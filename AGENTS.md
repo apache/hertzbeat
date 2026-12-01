@@ -16,6 +16,11 @@ contains the frontend-specific architecture and verification guidance.
 - `hertzbeat-warehouse/`, `hertzbeat-alerter/`, `hertzbeat-observability/`,
   `hertzbeat-ai/`, and `hertzbeat-ai-gateway/` contain storage, alerting,
   observability, and AI capabilities.
+- `hertzbeat-plugin/` defines the plugin SPI, including the `PluginRunner`
+  interface; `hertzbeat-base/` holds label and general configuration
+  persistence. `hertzbeat-push/` receives Prometheus metrics through the
+  Push Gateway; `hertzbeat-remoting/` is the Netty remoting layer;
+  `hertzbeat-grafana/` integrates Grafana dashboards.
 - `hertzbeat-otel-runtime/` is a separate Go runtime supervised by the Java
   collector; it is not a Maven module.
 - `web-app/` is the React frontend. `home/` contains the Docusaurus
@@ -24,6 +29,12 @@ contains the frontend-specific architecture and verification guidance.
   `hertzbeat-e2e/` contains Maven E2E modules.
 - `mcp-servers/` contains MCP servers; `script/` contains build and CI
   support; `hip/` contains HertzBeat Improvement Proposals.
+
+Use the relevant workflow to find CI verification commands and their
+prerequisites. See [backend CI](.github/workflows/backend-build-test.yml) for
+API and contract checks, and
+[hybrid collector release CI](.github/workflows/hybrid-collector-release.yml)
+for collector runtime and packaging checks.
 
 ## Development and verification
 
@@ -60,8 +71,16 @@ for the scope of these checks and JaCoCo coverage reporting.
 
 The backend CI builds the frontend first, then runs the Maven release package
 with `hertzbeat-e2e` excluded. It also runs separate schema and E2E checks. CI
-uses `mvnd`; these steps are not equivalent to one local Maven command. See
-`.github/workflows/backend-build-test.yml` for the current workflow.
+uses `mvnd`; these steps are not equivalent to one local Maven command.
+
+For Java collector changes, use the root Maven wrapper so the build can
+include the collector's required modules with `-am`. See the
+[collector CI script](script/ci/verify-hybrid-collector-java.sh) for the
+module selectors and targeted tests.
+
+For the Go runtime, run `make validate` from `hertzbeat-otel-runtime/` to
+build the runtime and validate its test configuration. See the
+[runtime README](hertzbeat-otel-runtime/README.md) for prerequisites.
 
 ### Frontend
 
