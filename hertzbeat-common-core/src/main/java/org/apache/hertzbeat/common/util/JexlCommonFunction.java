@@ -19,6 +19,7 @@
 
 package org.apache.hertzbeat.common.util;
 
+import java.util.Locale;
 import java.util.regex.Pattern;
 
 /**
@@ -65,7 +66,7 @@ public class JexlCommonFunction {
         if (left == null || right == null) {
             return false;
         }
-        return left.toLowerCase().contains(right.toLowerCase());
+        return left.toLowerCase(Locale.ROOT).contains(right.toLowerCase(Locale.ROOT));
     }
 
 
