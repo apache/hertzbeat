@@ -59,6 +59,21 @@ params:
     required: true
     # default value
     defaultValue: 11211
+  # field-param field key
+  - field: timeout
+    # name-param field display i18n name
+    name:
+      zh-CN: 连接超时时间(ms)
+      en-US: Connect Timeout(ms)
+      ja-JP: 接続タイムアウト（ｍｓ）
+    # type-param field type(most mapping the html input type)
+    type: number
+    # when type is number, range is required
+    range: '[1,100000]'
+    # required-true or false
+    required: false
+    # default value 5000
+    defaultValue: 5000
 # collect metrics config list
 metrics:
   # metrics - summary
@@ -185,3 +200,5 @@ metrics:
       # telnet host
       host: ^_^host^_^
       port: ^_^port^_^
+      # timeout
+      timeout: ^_^timeout^_^
