@@ -41,11 +41,13 @@ import org.apache.hertzbeat.collector.constants.CollectorConstants;
 import org.apache.hertzbeat.collector.dispatch.DispatchConstants;
 import org.apache.hertzbeat.collector.util.CollectUtil;
 import org.apache.hertzbeat.common.constants.CommonConstants;
+import org.apache.hertzbeat.common.constants.NetworkConstants;
 import org.apache.hertzbeat.common.entity.job.Metrics;
 import org.apache.hertzbeat.common.entity.job.SshTunnel;
 import org.apache.hertzbeat.common.entity.job.protocol.JdbcProtocol;
 import org.apache.hertzbeat.common.entity.message.CollectRep;
 import org.apache.hertzbeat.common.util.CommonUtil;
+import org.apache.hertzbeat.common.util.IpDomainUtil;
 import org.apache.hertzbeat.common.util.JdbcUrlSafetyUtil;
 import org.apache.sshd.common.SshException;
 import org.apache.sshd.common.channel.exception.SshChannelOpenException;
@@ -618,9 +620,14 @@ public class JdbcCommonCollect extends AbstractCollect {
                     + "/" + database;
             case "clickhouse" -> "jdbc:clickhouse://" + host + ":" + port
                     + "/" + database;
-            case "sqlserver" -> "jdbc:sqlserver://" + host + ":" + port
-                    + ";" + (database.isEmpty() ? "" : "DatabaseName=" + database)
-                    + ";trustServerCertificate=true;";
+            case "sqlserver" -> {
+                // SQL Server requires IPv6 literals in the serverName connection property.
+                String server = NetworkConstants.IPV6.equals(IpDomainUtil.checkIpAddressType(host))
+                        ? ";serverName=" + host + ";portNumber=" + port : host + ":" + port;
+                yield "jdbc:sqlserver://" + server
+                        + ";" + (database.isEmpty() ? "" : "DatabaseName=" + database)
+                        + ";trustServerCertificate=true;";
+            }
             case "oracle" -> "jdbc:oracle:thin:@" + host + ":" + port
                     + "/" + database;
             case "dm" -> "jdbc:dm://" + host + ":" + port;
