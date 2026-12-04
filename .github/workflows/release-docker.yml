@@ -1,0 +1,151 @@
+# Licensed to the Apache Software Foundation (ASF) under one
+# or more contributor license agreements.  See the NOTICE file
+# distributed with this work for additional information
+# regarding copyright ownership.  The ASF licenses this file
+# to you under the Apache License, Version 2.0 (the
+# "License"); you may not use this file except in compliance
+# with the License.  You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing,
+# software distributed under the License is distributed on an
+# "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+# KIND, either express or implied.  See the License for the
+# specific language governing permissions and limitations
+# under the License.
+
+name: Release Docker Images
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: 'Docker image tag. Defaults to hzb.version from pom.xml.'
+        required: false
+        type: string
+      latest:
+        description: 'Also publish apache/hertzbeat:latest and apache/hertzbeat-collector:latest'
+        required: true
+        default: false
+        type: boolean
+      platforms:
+        description: 'Comma-separated target platforms'
+        required: true
+        default: 'linux/amd64,linux/arm64'
+        type: string
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Build and publish release images
+    runs-on: ubuntu-latest
+    if: ${{ github.repository == 'apache/hertzbeat' }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./script/ci/github-actions/setup-deps
+      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: pnpm
+          cache-dependency-path: web-app/pnpm-lock.yaml
+
+      - name: Build the Frontend
+        run: |
+          cd web-app
+          pnpm install
+          pnpm package
+
+      - name: Build the Backend
+        run: |
+          mvnd -B clean package -Prelease,cluster -Dmaven.test.skip=false --file pom.xml
+
+      - name: Resolve image tags
+        id: image-tags
+        env:
+          INPUT_IMAGE_TAG: ${{ inputs.image_tag }}
+          PUSH_LATEST: ${{ inputs.latest }}
+        run: |
+          project_version="$(sed -n 's/.*<hzb.version>\([^<]*\)<\/hzb.version>.*/\1/p' pom.xml | head -n 1)"
+          image_tag="${INPUT_IMAGE_TAG:-$project_version}"
+
+          if [ -z "$image_tag" ]; then
+            echo "Unable to resolve the Docker image tag. Set the image_tag input or configure hzb.version in pom.xml." >&2
+            exit 1
+          fi
+
+          if ! printf '%s' "$image_tag" | grep -Eq '^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$'; then
+            echo "Invalid Docker image tag: $image_tag" >&2
+            exit 1
+          fi
+
+          if [ -n "$INPUT_IMAGE_TAG" ] && [ "$INPUT_IMAGE_TAG" != "$project_version" ]; then
+            echo "::warning::Publishing artifacts built as $project_version with Docker image tag $image_tag"
+          fi
+
+          server_tags="apache/hertzbeat:$image_tag"
+          collector_tags="apache/hertzbeat-collector:$image_tag"
+          if [ "$PUSH_LATEST" = "true" ]; then
+            server_tags="$server_tags,apache/hertzbeat:latest"
+            collector_tags="$collector_tags,apache/hertzbeat-collector:latest"
+          fi
+
+          echo "project-version=$project_version" >> "$GITHUB_OUTPUT"
+          echo "version=$image_tag" >> "$GITHUB_OUTPUT"
+          echo "server-tags=$server_tags" >> "$GITHUB_OUTPUT"
+          echo "collector-tags=$collector_tags" >> "$GITHUB_OUTPUT"
+
+      - name: Verify Docker build artifacts
+        env:
+          PROJECT_VERSION: ${{ steps.image-tags.outputs.project-version }}
+        run: |
+          server_package="dist/apache-hertzbeat-${PROJECT_VERSION}-docker-bin.tar.gz"
+          collector_package="dist/apache-hertzbeat-collector-${PROJECT_VERSION}-bin.tar.gz"
+
+          if [ ! -f "$server_package" ]; then
+            echo "Missing server Docker package: $server_package" >&2
+            exit 1
+          fi
+
+          if [ ! -f "$collector_package" ]; then
+            echo "Missing collector package: $collector_package" >&2
+            exit 1
+          fi
+
+          ls -lh "$server_package" "$collector_package"
+
+      - uses: docker/setup-qemu-action@96fe6ef7f33517b61c61be40b68a1882f3264fb8  # v4.2.0
+      - uses: docker/setup-buildx-action@37fe631027851001ddb9b187196cc803df7f5f0e  # v4.3.0
+      - name: Log in to Docker Hub
+        uses: docker/login-action@af1e73f918a031802d376d3c8bbc3fe56130a9b0  # v4.4.0
+        with:
+          username: ${{ secrets.DOCKERHUB_USER }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and Push Server
+        uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a  # v7.3.0
+        with:
+          context: ./dist
+          file: ./script/docker/server/Dockerfile
+          platforms: ${{ inputs.platforms }}
+          push: true
+          tags: ${{ steps.image-tags.outputs.server-tags }}
+
+      - name: Build and Push Collector
+        uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a  # v7.3.0
+        with:
+          context: ./dist
+          file: ./script/docker/collector/Dockerfile
+          platforms: ${{ inputs.platforms }}
+          push: true
+          tags: ${{ steps.image-tags.outputs.collector-tags }}
