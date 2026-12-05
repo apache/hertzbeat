@@ -22,6 +22,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.sql.Types;
 import org.flywaydb.core.Flyway;
 
 /** Reusable proof against disposable databases only; never called by application code. */
@@ -94,13 +95,19 @@ final class AgentWorkflowUpgradeProof {
             }
             verifyReceiptRollback(url, user, password);
             verifyMappings(url, user, password, "h2".equals(vendor) ? "org.hibernate.dialect.H2Dialect"
-                    : "mysql".equals(vendor) ? "org.hibernate.dialect.MySQLDialect" : "org.hibernate.dialect.PostgreSQLDialect");
+                    : "mysql".equals(vendor) ? "org.hibernate.dialect.MySQLDialect" : "org.hibernate.dialect.PostgreSQLDialect",
+                    "h2".equals(vendor));
         } finally {
             current.clean();
         }
     }
 
     static void verifyMappings(String url, String user, String password, String dialect) throws Exception {
+        verifyMappings(url, user, password, dialect, false);
+    }
+
+    private static void verifyMappings(String url, String user, String password, String dialect,
+                                       boolean releasedH2Upgrade) throws Exception {
         var registry = new org.hibernate.boot.registry.StandardServiceRegistryBuilder()
                 .applySetting("jakarta.persistence.jdbc.url", url)
                 .applySetting("jakarta.persistence.jdbc.user", user)
@@ -135,6 +142,16 @@ final class AgentWorkflowUpgradeProof {
                 }
             }
             assertThat(missingColumns).as("All current mapped columns must exist before type validation").isEmpty();
+            if (releasedH2Upgrade) {
+                // V190 deliberately widened expr to CLOB. Do not shrink it merely to pass
+                // the fresh-install TEXT mapping validator. Verify the released type explicitly.
+                try (var connection = DriverManager.getConnection(url, user, password);
+                        var columns = connection.getMetaData().getColumns(null, "PUBLIC", "HZB_ALERT_DEFINE", "EXPR")) {
+                    assertThat(columns.next()).isTrue();
+                    assertThat(columns.getInt("DATA_TYPE")).isEqualTo(Types.CLOB);
+                }
+                return;
+            }
             try (var factory = metadata.buildSessionFactory()) {
                 assertThat(factory.getMetamodel().getEntities()).hasSize(TargetSchemaBaselineResourceTest.mappedTables().size());
             }
