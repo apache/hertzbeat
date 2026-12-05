@@ -318,6 +318,7 @@
         tg_message_thread_id varchar(255),
         tg_user_id varchar(255),
         user_id varchar(255),
+        teams_web_hook_url varchar(1000),
         primary key (id),
         check ((type>=0))
     ) engine=InnoDB;

@@ -444,3 +444,7 @@ CREATE TABLE IF NOT EXISTS hzb_alert_integration_verification (
     verified_at BIGINT,
     PRIMARY KEY (workspace_id, source)
 );
+
+-- Microsoft Teams Workflows webhook URL for notice receiver type 17.
+ALTER TABLE IF EXISTS hzb_notice_receiver
+    ADD COLUMN IF NOT EXISTS teams_web_hook_url VARCHAR(1000);
