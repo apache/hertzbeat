@@ -17,6 +17,6 @@
 -- Current V200 schema baseline for provisioning an empty embedded H2 store.
 -- H2 runs in MySQL compatibility mode, so keep the shared current-schema
 -- definition executable rather than maintaining a third divergent snapshot.
--- Shared MySQL baseline SHA-256: f906692f2a63dba83e4ef730819f683692c92d29a8edca1643b0b5220014574a
+-- Shared MySQL baseline SHA-256: 7c478f34504e3cd244ad4489887824b101e1bfbe4389b8546946e23774326c2b
 
 RUNSCRIPT FROM 'classpath:db/migration/mysql/B200__current_schema.sql';

@@ -355,6 +355,13 @@ BEGIN
             ADD INDEX idx_alert_analysis_workspace_enabled (workspace_id, enabled);
     END IF;
 
+    -- Microsoft Teams Workflows webhook URL for notice receiver type 17.
+    IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS
+                   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'hzb_notice_receiver'
+                         AND COLUMN_NAME = 'teams_web_hook_url') THEN
+        ALTER TABLE hzb_notice_receiver ADD COLUMN teams_web_hook_url VARCHAR(1000);
+    END IF;
+
 END //
 
 DELIMITER ;
