@@ -24,7 +24,6 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import jakarta.persistence.Entity;
-import java.nio.file.Files;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
 import java.sql.DriverManager;
@@ -200,13 +199,7 @@ class TargetSchemaProvisionerDatabaseTest {
     }
 
     private static void verify(String jdbcUrl, MetadataDatabaseKind kind, String dialect) throws Exception {
-        var oldLocation = Files.createTempDirectory("agent-v200-" + kind.value());
-        try {
-            AgentWorkflowUpgradeProof.verify(jdbcUrl, USERNAME, PASSWORD, kind.value(), oldLocation);
-        } finally {
-            Files.deleteIfExists(oldLocation.resolve("B200__current_schema.sql"));
-            Files.deleteIfExists(oldLocation);
-        }
+        AgentWorkflowUpgradeProof.verify(jdbcUrl, USERNAME, PASSWORD, kind.value());
         assertStandardFlywayCreatesFreshBaseline(jdbcUrl, kind);
         MetadataDatabaseConfiguration target =
                 new MetadataDatabaseConfiguration(kind, jdbcUrl, USERNAME, PASSWORD);
@@ -225,7 +218,7 @@ class TargetSchemaProvisionerDatabaseTest {
                             "SELECT version, type, installed_by, success "
                                     + "FROM flyway_schema_history ORDER BY installed_rank")) {
                 assertThat(history.next()).isTrue();
-                assertThat(history.getString("version")).isEqualTo("201");
+                assertThat(history.getString("version")).isEqualTo("200");
                 assertThat(history.getString("type")).isEqualTo("SQL_BASELINE");
                 assertThat(history.getString("installed_by")).isEqualTo("hertzbeat-migration");
                 assertThat(history.getBoolean("success")).isTrue();
@@ -242,7 +235,7 @@ class TargetSchemaProvisionerDatabaseTest {
         assertThat(historyRows(jdbcUrl))
                 .extracting(HistoryRow::version)
                 .containsExactly("159", "160", "170", "172", "173", "180", "190",
-                        "200", "201");
+                        "200");
         try (Connection connection = DriverManager.getConnection(jdbcUrl, USERNAME, PASSWORD)) {
             assertLargeAgentTextRoundTrip(connection);
             MetadataSchemaSnapshot migrated = MetadataSchemaSnapshot.capture(connection);
@@ -276,9 +269,9 @@ class TargetSchemaProvisionerDatabaseTest {
                     ResultSet history = statement.executeQuery(
                             "SELECT version, type, script FROM flyway_schema_history ORDER BY installed_rank")) {
                 assertThat(history.next()).isTrue();
-                assertThat(history.getString("version")).isEqualTo("201");
+                assertThat(history.getString("version")).isEqualTo("200");
                 assertThat(history.getString("type")).isEqualTo("SQL_BASELINE");
-                assertThat(history.getString("script")).isEqualTo("B201__current_schema.sql");
+                assertThat(history.getString("script")).isEqualTo("B200__current_schema.sql");
                 assertThat(history.next()).isFalse();
             }
         }

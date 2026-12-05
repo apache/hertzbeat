@@ -20,8 +20,6 @@ package org.apache.hertzbeat.manager.setup.workflow;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import org.flywaydb.core.Flyway;
@@ -30,20 +28,13 @@ import org.flywaydb.core.Flyway;
 final class AgentWorkflowUpgradeProof {
     private AgentWorkflowUpgradeProof() { }
 
-    static void verify(String url, String user, String password, String vendor, Path oldDirectory) throws Exception {
-        verify(url, user, password, vendor, oldDirectory, false);
+    static void verify(String url, String user, String password, String vendor) throws Exception {
+        verify(url, user, password, vendor, false);
     }
 
-    static void verify(String url, String user, String password, String vendor, Path oldDirectory,
+    static void verify(String url, String user, String password, String vendor,
                        boolean autoUpdatedConversation) throws Exception {
-        // Only B200 is visible to the old installer; Flyway must not select B201.
-        try (var source = AgentWorkflowUpgradeProof.class.getResourceAsStream(
-                "/db/migration/" + vendor + "/B200__current_schema.sql")) {
-            Files.copy(source, oldDirectory.resolve("B200__current_schema.sql"));
-        }
-        Flyway old = Flyway.configure().dataSource(url, user, password)
-                .locations("filesystem:" + oldDirectory).load();
-        assertThat(old.migrate().migrationsExecuted).isEqualTo(1);
+        HistoricalMetadataSchema.rebuild(url, user, password, vendor, "190");
         try (var connection = DriverManager.getConnection(url, user, password); var statement = connection.createStatement()) {
             if (autoUpdatedConversation) {
                 statement.execute("ALTER TABLE hzb_ai_conversation ADD COLUMN security_data VARCHAR(255)");
@@ -56,14 +47,12 @@ final class AgentWorkflowUpgradeProof {
                 statement.execute("INSERT INTO hzb_ai_message(conversation_id,role,content) "
                         + "SELECT id,'user','synthetic-message-content' FROM hzb_ai_conversation");
             }
-            statement.execute("INSERT INTO hzb_config(type,content,config_revision) VALUES('agent-fixture','synthetic',1)");
-            statement.execute("INSERT INTO hzb_agent_run(run_uid,session_id,message_id,entry_type,status) "
-                    + "VALUES('old-run',1,'old-message','USER_INPUT','FAILED')");
+            statement.execute("INSERT INTO hzb_config(type,content) VALUES('agent-fixture','synthetic')");
         }
         Flyway current = Flyway.configure().dataSource(url, user, password)
                 .locations("classpath:db/migration/" + vendor).cleanDisabled(false).load();
         try {
-            assertThat(current.info().pending()).extracting(info -> info.getVersion().getVersion()).containsExactly("201");
+            assertThat(current.info().pending()).extracting(info -> info.getVersion().getVersion()).containsExactly("200");
             assertThat(current.migrate().migrationsExecuted).isEqualTo(1);
             current.validate();
             assertThat(current.migrate().migrationsExecuted).isZero();
@@ -72,7 +61,9 @@ final class AgentWorkflowUpgradeProof {
                     assertThat(row.next()).isTrue();
                     assertThat(row.getString(1)).isEqualTo("synthetic");
                 }
-                try (var row = statement.executeQuery("SELECT batch_root_run_uid FROM hzb_agent_run WHERE run_uid='old-run'")) {
+                statement.execute("INSERT INTO hzb_agent_run(run_uid,session_id,message_id,entry_type,status) "
+                        + "VALUES('root-run',1,'root-message','USER_INPUT','FAILED')");
+                try (var row = statement.executeQuery("SELECT batch_root_run_uid FROM hzb_agent_run WHERE run_uid='root-run'")) {
                     assertThat(row.next()).isTrue();
                     assertThat(row.getString(1)).isNull();
                 }
@@ -95,10 +86,10 @@ final class AgentWorkflowUpgradeProof {
                 }
                 statement.execute("INSERT INTO hzb_agent_run(run_uid,session_id,message_id,entry_type,status,"
                         + "batch_root_run_uid,batch_parent_run_uid,batch_segment) "
-                        + "VALUES('child',1,'child-message','USER_INPUT','FAILED','old-run','old-run',1)");
+                        + "VALUES('child',1,'child-message','USER_INPUT','FAILED','root-run','root-run',1)");
                 assertThatThrownBy(() -> statement.execute("INSERT INTO hzb_agent_run(run_uid,session_id,message_id,"
                         + "entry_type,status,batch_root_run_uid,batch_parent_run_uid,batch_segment) "
-                        + "VALUES('duplicate',1,'different-message','USER_INPUT','FAILED','old-run','old-run',2)"))
+                        + "VALUES('duplicate',1,'different-message','USER_INPUT','FAILED','root-run','root-run',2)"))
                         .isInstanceOf(SQLException.class);
             }
             verifyReceiptRollback(url, user, password);
