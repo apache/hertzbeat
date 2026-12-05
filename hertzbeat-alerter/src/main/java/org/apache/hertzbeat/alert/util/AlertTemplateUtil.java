@@ -77,16 +77,16 @@ public final class AlertTemplateUtil {
             return null;
         }
 
+        // Metric field names can contain dots; resolve an exact key before traversing nested properties.
+        if (replaceData.containsKey(propertyPath)) {
+            return replaceData.get(propertyPath);
+        }
+
         String[] parts = propertyPath.split("\\.");
         Object current = replaceData.get(parts[0]);
         
         if (current == null) {
             return null;
-        }
-
-        // If only one part, return the direct value
-        if (parts.length == 1) {
-            return current;
         }
 
         // Navigate through the property path
