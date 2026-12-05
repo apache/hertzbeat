@@ -62,6 +62,19 @@ pnpm md-lint-fix
 MD 文章的相关格式规则您可以参考：[Markdown-lint-rules](https://github.com/DavidAnson/markdownlint/blob/main/doc/Rules.md)
 项目中的 MD 格式配置文件：[.markdownlint-cli2.jsonc](https://github.com/apache/hertzbeat/blob/master/.markdownlint-cli2.jsonc)
 
+## 写作建议（推荐）
+
+Markdown 检查负责格式，无法判断说明是否清晰。关于内容组织和写作风格，可参考[阮一峰的文档写作指南](https://github.com/ruanyf/document-style-guide)。
+
+更新操作指南或参考文档时，建议注意以下几点：
+
+- 先说明任务、问题和预期结果，再给出具体步骤或详细内容。
+- 保持术语一致，命令、路径、配置项和代码标识符使用代码格式。
+- 相比互不关联的片段，优先给出完整、简洁的示例，并清晰标注占位符。
+- 说明适用版本和前置条件，区分已经验证的行为与尚属假设的内容。
+
+以上是写作建议，不是新增的强制检查。Markdown 格式检查仍然是必须通过的格式校验。
+
 ## 目录结构
 
 ```html
