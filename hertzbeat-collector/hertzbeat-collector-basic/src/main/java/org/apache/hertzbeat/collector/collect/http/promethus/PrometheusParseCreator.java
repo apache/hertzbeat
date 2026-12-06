@@ -18,7 +18,6 @@
 package org.apache.hertzbeat.collector.collect.http.promethus;
 
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.InitializingBean;
 import org.springframework.stereotype.Component;
 
 /**
@@ -26,7 +25,7 @@ import org.springframework.stereotype.Component;
  */
 @Slf4j
 @Component
-public class PrometheusParseCreator implements InitializingBean {
+public class PrometheusParseCreator {
     /**
      * scalar goes first: its type check never throws, so scalar responses do not reach the vector and
      * matrix checks, which log an error when the response cannot be deserialized into their shape
@@ -34,21 +33,12 @@ public class PrometheusParseCreator implements InitializingBean {
     private static final AbstractPrometheusParse PROMETHEUS_PARSE = new PrometheusScalarParser();
 
     static {
-        // the head no longer handles vector on its own, so the chain must exist before spring initializes this bean
-        create();
-    }
-
-    private static void create() {
+        // built once at class load, so the chain is complete before any caller can reach it
         PROMETHEUS_PARSE.setInstance(new PrometheusVectorParser()
                 .setInstance(new PrometheusMatrixParser().setInstance(new PrometheusLastParser())));
     }
 
     public static AbstractPrometheusParse getPrometheusParse(){
         return PROMETHEUS_PARSE;
-    }
-
-    @Override
-    public void afterPropertiesSet() throws Exception {
-        create();
     }
 }

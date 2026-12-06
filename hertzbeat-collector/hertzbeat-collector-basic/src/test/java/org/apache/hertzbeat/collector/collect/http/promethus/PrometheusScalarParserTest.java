@@ -25,6 +25,7 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import java.util.ArrayList;
 import java.util.List;
 import org.apache.hertzbeat.common.constants.CommonConstants;
 import org.apache.hertzbeat.common.entity.job.protocol.HttpProtocol;
@@ -63,8 +64,11 @@ class PrometheusScalarParserTest {
         assertFalse(parser.checkType(null));
     }
 
-    @Test
-    void testScalarThroughChainWithoutErrorLog() {
+    /**
+     * Run the chain and collect the ERROR logs it writes on the test thread
+     */
+    private static CollectRep.MetricsData.Builder handleCapturingErrors(String resp, List<String> aliasFields,
+                                                                         List<ILoggingEvent> errors) {
         Logger root = (Logger) LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME);
         Thread testThread = Thread.currentThread();
         ListAppender<ILoggingEvent> appender = new ListAppender<>() {
@@ -77,16 +81,22 @@ class PrometheusScalarParserTest {
         };
         appender.start();
         root.addAppender(appender);
-        CollectRep.MetricsData.Builder builder;
         try {
-            builder = handle(SCALAR, List.of("timestamp", "value"));
+            return handle(resp, aliasFields);
         } finally {
             root.detachAppender(appender);
             appender.stop();
+            errors.addAll(appender.list);
         }
+    }
+
+    @Test
+    void testScalarThroughChainWithoutErrorLog() {
+        List<ILoggingEvent> errors = new ArrayList<>();
+        CollectRep.MetricsData.Builder builder = handleCapturingErrors(SCALAR, List.of("timestamp", "value"), errors);
         assertEquals(1, builder.getValuesCount());
         assertEquals(List.of("1730000000000", "42"), builder.getValues(0).getColumnsList());
-        assertTrue(appender.list.isEmpty(), () -> "unexpected error logs: " + appender.list);
+        assertTrue(errors.isEmpty(), () -> "unexpected error logs: " + errors);
     }
 
     @Test
@@ -108,11 +118,14 @@ class PrometheusScalarParserTest {
     }
 
     @Test
-    void testTruncatedScalarProducesNoRow() {
-        CollectRep.MetricsData.Builder builder = handle("""
+    void testTruncatedScalarProducesNoRowWithoutErrorLog() {
+        List<ILoggingEvent> errors = new ArrayList<>();
+        CollectRep.MetricsData.Builder builder = handleCapturingErrors("""
                 {"status":"success","data":{"resultType":"scalar","result":[1730000000,""",
-                List.of("timestamp", "value"));
+                List.of("timestamp", "value"), errors);
         assertEquals(0, builder.getValuesCount());
+        // the malformed body is reported once as a warn, not as an error
+        assertTrue(errors.isEmpty(), () -> "unexpected error logs: " + errors);
     }
 
     @Test

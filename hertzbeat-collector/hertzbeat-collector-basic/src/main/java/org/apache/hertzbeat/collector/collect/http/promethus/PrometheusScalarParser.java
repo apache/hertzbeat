@@ -91,7 +91,8 @@ public class PrometheusScalarParser extends AbstractPrometheusParse {
     }
 
     private static JsonNode getData(String resp) {
-        JsonNode root = JsonUtil.fromJson(resp);
+        // quiet: a malformed body is already reported by the warn in parse
+        JsonNode root = JsonUtil.fromJsonQuietly(resp);
         if (root == null || !root.isObject()) {
             return null;
         }
