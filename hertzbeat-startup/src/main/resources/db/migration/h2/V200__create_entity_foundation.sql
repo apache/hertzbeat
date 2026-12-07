@@ -551,4 +551,5 @@ ALTER TABLE IF EXISTS hzb_notice_receiver ADD COLUMN IF NOT EXISTS ntfy_topic VA
 ALTER TABLE IF EXISTS hzb_notice_receiver ADD COLUMN IF NOT EXISTS wpush_channel VARCHAR(64);
 ALTER TABLE IF EXISTS hzb_notice_receiver ADD COLUMN IF NOT EXISTS wpush_token VARCHAR(300);
 ALTER TABLE IF EXISTS hzb_notice_receiver ADD COLUMN IF NOT EXISTS wpush_topic_code VARCHAR(300);
+ALTER TABLE IF EXISTS hzb_notice_receiver ADD COLUMN IF NOT EXISTS teams_web_hook_url VARCHAR(1000);
 ALTER TABLE IF EXISTS hzb_sop_schedule ALTER COLUMN enabled BOOLEAN;
