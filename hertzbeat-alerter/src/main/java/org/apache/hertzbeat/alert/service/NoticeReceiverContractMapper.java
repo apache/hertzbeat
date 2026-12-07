@@ -65,6 +65,14 @@ public class NoticeReceiverContractMapper {
             Map.entry((byte) 16, Set.of("wpushToken", "wpushChannel", "wpushTopicCode")),
             Map.entry((byte) 17, Set.of("teamsWebHookUrl")));
 
+    public static Set<String> secretFields() {
+        return SECRET_FIELDS;
+    }
+
+    public static boolean isSupportedType(int type) {
+        return type >= Byte.MIN_VALUE && type <= Byte.MAX_VALUE && TYPE_KEYS.containsKey((byte) type);
+    }
+
     public NoticeReceiver toEntity(NoticeReceiverRequest request, NoticeReceiver existing) {
         Byte type = request.getType();
         Set<String> allowed = ALLOWED_FIELDS.get(type);
