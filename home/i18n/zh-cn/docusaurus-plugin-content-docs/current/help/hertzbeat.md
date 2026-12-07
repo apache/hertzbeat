@@ -42,7 +42,7 @@ keywords: [开源监控系统, HertzBeat监控, HertzBeat自监控]
 |----------|----------|--------------|
 | app | 无 | 监控应用类型。 |
 | category | 无 | 监控类别。 |
-| status | 无 | 监控应用类型的状态。 |
+| status | 无 | `/api/summary` 不会为每种监控类型设置状态，因此该字段不表示可用性。请使用 `availableSize` 和 `Size`。 |
 | Size | 无 | 此类型的监控总数。 |
 | availableSize | 无 | 此类型中可用的监控数量。 |
 
@@ -53,10 +53,12 @@ keywords: [开源监控系统, HertzBeat监控, HertzBeat自监控]
 | 指标名称 | 指标单位 | 指标帮助描述 |
 |----------|----------|--------------|
 | responseTime | ms | 内部指标接口的响应时间。 |
-| alertDataQueue | 无 | 告警数据队列中的数据数量。 |
 | metricsDataToAlertQueue | 无 | 等待告警模块处理的指标数量。 |
-| metricsDataToPersistentStorageQueue | 无 | 等待写入持久化存储的指标数量。 |
-| metricsDataToMemoryStorageQueue | 无 | 等待写入内存存储的指标数量。 |
+| metricsDataToStorageQueue | 无 | 等待写入存储的指标数量。 |
+| logEntryQueue | 无 | 等待告警模块处理的日志条目数量。 |
+| logEntryToStorageQueue | 无 | 等待写入存储的日志条目数量。 |
+
+只有当目标服务使用内存数据队列（`common.queue.type: memory`，默认值）时才会返回队列长度。使用 Kafka 或 Redis 队列时，`/api/metrics` 不返回队列长度，这些指标为空。
 
 ### 指标集合：线程
 

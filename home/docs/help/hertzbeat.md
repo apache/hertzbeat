@@ -42,7 +42,7 @@ Provides an overview of the monitor types managed by the target HertzBeat server
 |--------------|------|--------------------------------------------------|
 | app          | None | Monitor application type.                        |
 | category     | None | Monitor category.                                |
-| status       | None | Status of the monitor application type.          |
+| status       | None | `/api/summary` does not set a status for each monitor type, so this field does not show availability. Use `availableSize` and `Size` instead. |
 | Size         | None | Total number of monitors for this type.           |
 | availableSize | None | Number of available monitors for this type.      |
 
@@ -50,13 +50,15 @@ Provides an overview of the monitor types managed by the target HertzBeat server
 
 Provides the current sizes of HertzBeat internal data queues.
 
-| Metric name                              | Unit | Description                                      |
-|------------------------------------------|------|--------------------------------------------------|
-| responseTime                             | ms   | Response time of the internal metrics endpoint.  |
-| alertDataQueue                           | None | Number of entries in the alert data queue.       |
-| metricsDataToAlertQueue                  | None | Metrics waiting to be processed by the alerter.  |
-| metricsDataToPersistentStorageQueue      | None | Metrics waiting for persistent storage.          |
-| metricsDataToMemoryStorageQueue          | None | Metrics waiting for in-memory storage.           |
+| Metric name               | Unit | Description                                          |
+|---------------------------|------|------------------------------------------------------|
+| responseTime              | ms   | Response time of the internal metrics endpoint.      |
+| metricsDataToAlertQueue   | None | Metrics waiting to be processed by the alerter.      |
+| metricsDataToStorageQueue | None | Metrics waiting to be written to storage.            |
+| logEntryQueue             | None | Log entries waiting to be processed by the alerter.  |
+| logEntryToStorageQueue    | None | Log entries waiting to be written to storage.        |
+
+The queue sizes are only reported when the target server uses the in-memory data queue (`common.queue.type: memory`, the default). With the Kafka or Redis queue, `/api/metrics` returns no queue sizes and these fields stay empty.
 
 ### Metric set: Threads
 
