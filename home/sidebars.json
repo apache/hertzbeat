@@ -320,7 +320,7 @@
         {
           "type": "category",
           "label": "network",
-          "items": ["help/huawei_switch"]
+          "items": ["help/huawei_switch", "help/cisco_switch"]
         },
         {
           "type": "category",
