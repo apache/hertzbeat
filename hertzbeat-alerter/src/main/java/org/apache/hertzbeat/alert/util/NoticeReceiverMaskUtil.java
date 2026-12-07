@@ -17,10 +17,13 @@
 
 package org.apache.hertzbeat.alert.util;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
+import java.util.stream.Stream;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hertzbeat.common.entity.alerter.NoticeReceiver;
 
@@ -69,7 +72,50 @@ public final class NoticeReceiverMaskUtil {
             new SecretField(NoticeReceiver::getWpushToken, NoticeReceiver::setWpushToken),
             new SecretField(NoticeReceiver::getTeamsWebHookUrl, NoticeReceiver::setTeamsWebHookUrl));
 
+    /**
+     * Every receiver value that must never appear in a notification error: the masked secrets
+     * plus the webhook URL and the WeCom robot key, which the receiver contract also treats as secrets.
+     */
+    private static final List<Function<NoticeReceiver, String>> REDACTED_VALUES = Stream.concat(
+            SECRET_FIELDS.stream().map(SecretField::getter),
+            Stream.<Function<NoticeReceiver, String>>of(NoticeReceiver::getHookUrl, NoticeReceiver::getWechatId))
+            .toList();
+
     private NoticeReceiverMaskUtil() {
+    }
+
+    /**
+     * Remove every configured secret of the receiver from a message that may reach logs or api responses.
+     * Notification errors often quote the request URL, and several channels put their token in the URL path.
+     * Spring's RestTemplate drops the query string from I/O error messages, so for a secret URL the part
+     * before its query is removed as well.
+     * @param message message to clean, may be null
+     * @param receiver receiver whose secrets must not appear, may be null
+     * @return the message with each secret replaced by {@link #SECRET_MASK}
+     */
+    public static String redactSecrets(String message, NoticeReceiver receiver) {
+        if (StringUtils.isEmpty(message) || receiver == null) {
+            return message;
+        }
+        List<String> secrets = new ArrayList<>();
+        for (Function<NoticeReceiver, String> getter : REDACTED_VALUES) {
+            String value = getter.apply(receiver);
+            if (StringUtils.isBlank(value)) {
+                continue;
+            }
+            secrets.add(value);
+            int queryStart = value.indexOf('?');
+            if (queryStart > 0) {
+                secrets.add(value.substring(0, queryStart));
+            }
+        }
+        // replace longer values first so a token is not cut out of a URL that is itself a secret
+        secrets.sort(Comparator.comparingInt(String::length).reversed());
+        String redacted = message;
+        for (String secret : secrets) {
+            redacted = StringUtils.replace(redacted, secret, SECRET_MASK);
+        }
+        return redacted;
     }
 
     /**

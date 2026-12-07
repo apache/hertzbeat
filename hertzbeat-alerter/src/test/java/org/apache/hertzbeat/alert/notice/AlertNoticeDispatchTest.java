@@ -18,6 +18,7 @@
 package org.apache.hertzbeat.alert.notice;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyByte;
@@ -130,6 +131,25 @@ class AlertNoticeDispatchTest {
 
         assertTrue(alertNoticeDispatch.sendNoticeMsg(receiver, null, alert));
         verify(alertNotifyHandler).send(eq(receiver), eq(template), eq(alert));
+    }
+
+    @Test
+    void sendNoticeMsgRemovesReceiverSecretsFromNotifyErrors() {
+        String botToken = "1499012345:AAEOB_wEYS-DZyPM3h5NzI8voJM";
+        receiver.setTgBotToken(botToken);
+        NoticeTemplate template = new NoticeTemplate();
+        when(noticeConfigService.getDefaultNoticeTemplateByType((byte) 1)).thenReturn(template);
+        // the message RestTemplate produces for an I/O error keeps the URL path, which holds the bot token
+        doThrow(new AlertNoticeException("[Telegram Bot Notify Error] I/O error on POST request for "
+                + "\"https://api.telegram.org/bot" + botToken + "/sendMessage\": Connect timed out"))
+                .when(alertNotifyHandler).send(eq(receiver), eq(template), eq(alert));
+
+        AlertNoticeException exception = assertThrows(AlertNoticeException.class,
+                () -> alertNoticeDispatch.sendNoticeMsg(receiver, null, alert));
+
+        assertFalse(exception.getMessage().contains(botToken));
+        assertTrue(exception.getMessage().contains("https://api.telegram.org/bot******/sendMessage"));
+        assertTrue(exception.getMessage().endsWith("Connect timed out"));
     }
 
     @Test
