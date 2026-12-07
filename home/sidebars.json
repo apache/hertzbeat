@@ -148,6 +148,7 @@
             "help/prometheus",
             "help/website",
             "help/api",
+            "help/api_code",
             "help/ping",
             "help/port",
             "help/udp_port",
