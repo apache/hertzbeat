@@ -17,6 +17,7 @@
 
 package org.apache.hertzbeat.alert.notice.impl;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -35,6 +36,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.apache.hertzbeat.common.util.JsonUtil;
+import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.client.RestTemplate;
@@ -123,5 +126,28 @@ class TelegramBotAlertNotifyHandlerImplTest {
 
         assertThrows(AlertNoticeException.class,
                 () -> telegramBotAlertNotifyHandler.send(receiver, template, groupAlert));
+    }
+
+    @Test
+    void sendsOversizedContentInOrder() {
+        receiver.setTgMessageThreadId("42");
+        String firstPart = "😀".repeat(4096);
+        template.setContent(firstPart + "尾");
+        List<String> sent = new ArrayList<>();
+        var success = new TelegramBotAlertNotifyHandlerImpl.TelegramBotNotifyResponse();
+        success.setOk(true);
+        when(restTemplate.postForEntity(any(String.class), any(), eq(TelegramBotAlertNotifyHandlerImpl.TelegramBotNotifyResponse.class)))
+                .thenAnswer(call -> {
+                    HttpEntity<?> request = call.getArgument(1);
+                    var payload = JsonUtil.fromJson(JsonUtil.toJson(request.getBody()));
+                    assertEquals("123456789", payload.at("/chat_id").asString());
+                    assertEquals("42", payload.at("/message_thread_id").asString());
+                    sent.add(payload.at("/text").asString());
+                    return ResponseEntity.ok(success);
+                });
+
+        telegramBotAlertNotifyHandler.send(receiver, template, groupAlert);
+
+        assertEquals(List.of(firstPart, "尾"), sent);
     }
 }

@@ -132,7 +132,7 @@ class WeComRobotAlertNotifyHandlerImplTest {
     @Test
     void splitMarkdownPreservesUnicodeAndRespectsByteLimit() {
         String content = "中文告警😀\n".repeat(800) + "长".repeat(1800);
-        List<String> parts = WeComRobotAlertNotifyHandlerImpl.splitMarkdown(content);
+        List<String> parts = AlertMessageLimit.WECOM_ROBOT.split(content);
         assertTrue(parts.size() > 1);
         assertEquals(content, String.join("", parts));
         assertTrue(parts.stream().allMatch(part -> part.getBytes(StandardCharsets.UTF_8).length <= 4096));
@@ -140,6 +140,14 @@ class WeComRobotAlertNotifyHandlerImplTest {
 
     @Test
     void splitMarkdownKeepsSmallMessagesUnchanged() {
-        assertEquals(List.of("告警😀"), WeComRobotAlertNotifyHandlerImpl.splitMarkdown("告警😀"));
+        assertEquals(List.of("告警😀"), AlertMessageLimit.WECOM_ROBOT.split("告警😀"));
+    }
+
+    @Test
+    void prefersCompleteLinesAndPreservesEmptyContent() {
+        String line = "x".repeat(3000) + "\n";
+        String tail = "中".repeat(500);
+        assertEquals(List.of(line, tail), AlertMessageLimit.WECOM_ROBOT.split(line + tail));
+        assertEquals(List.of(""), AlertMessageLimit.WECOM_ROBOT.split(""));
     }
 }
