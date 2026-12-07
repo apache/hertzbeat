@@ -328,6 +328,8 @@
         wpush_token varchar(300),
         wpush_topic_code varchar(300),
         teams_web_hook_url varchar(1000),
+        bark_server_url varchar(300),
+        bark_device_key varchar(300),
         primary key (id)
     );
 

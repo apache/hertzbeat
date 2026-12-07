@@ -59,7 +59,9 @@ export type NoticeReceiverOptionKey =
   | 'wpushToken'
   | 'wpushChannel'
   | 'wpushTopicCode'
-  | 'teamsWebHookUrl';
+  | 'teamsWebHookUrl'
+  | 'barkServerUrl'
+  | 'barkDeviceKey';
 
 export const noticeReceiverSecretKeyCatalog = [
   'hookUrl',
@@ -76,7 +78,8 @@ export const noticeReceiverSecretKeyCatalog = [
   'gotifyToken',
   'ntfyToken',
   'wpushToken',
-  'teamsWebHookUrl'
+  'teamsWebHookUrl',
+  'barkDeviceKey'
 ] as const;
 export type NoticeReceiverSecretKey = (typeof noticeReceiverSecretKeyCatalog)[number];
 
@@ -198,7 +201,12 @@ export const receiverTypeDefinitions = [
       field('wpushTopicCode', 'text', false)
     ]
   },
-  { type: 17, labelKey: 'noticeReceivers.types.teams', fields: [field('teamsWebHookUrl', 'password')] }
+  { type: 17, labelKey: 'noticeReceivers.types.teams', fields: [field('teamsWebHookUrl', 'password')] },
+  {
+    type: 18,
+    labelKey: 'noticeReceivers.types.bark',
+    fields: [field('barkServerUrl', 'url', false), field('barkDeviceKey', 'password')]
+  }
 ] as const satisfies readonly {
   type: number;
   labelKey: string;
@@ -227,7 +235,8 @@ export const noticeReceiverTypeKeys: Record<NoticeReceiverType, string> = {
   14: 'feishu-app',
   15: 'ntfy',
   16: 'wpush',
-  17: 'microsoft-teams'
+  17: 'microsoft-teams',
+  18: 'bark'
 };
 
 const receiverTypeDefinitionByType = new Map(

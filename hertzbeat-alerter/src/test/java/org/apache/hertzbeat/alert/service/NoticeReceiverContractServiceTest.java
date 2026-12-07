@@ -18,6 +18,7 @@
 package org.apache.hertzbeat.alert.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -30,6 +31,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.apache.hertzbeat.alert.dto.NoticeReceiverMutationResponse;
 import org.apache.hertzbeat.alert.dto.NoticeReceiverOptions;
 import org.apache.hertzbeat.alert.dto.NoticeReceiverRequest;
+import org.apache.hertzbeat.alert.dto.NoticeReceiverResponse;
 import org.apache.hertzbeat.common.entity.alerter.NoticeReceiver;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -115,6 +117,30 @@ class NoticeReceiverContractServiceTest {
 
         assertEquals("missing", result.status());
         verify(noticeConfigService, never()).editReceiver(any(NoticeReceiver.class));
+    }
+
+    @Test
+    void barkReceiverRequiresDeviceKeyAndNeverReturnsIt() {
+        NoticeReceiverContractMapper mapper = new NoticeReceiverContractMapper();
+        NoticeReceiverRequest withoutKey = request(null, (byte) 18);
+        withoutKey.getOptions().setBarkServerUrl("https://bark.example.com");
+
+        assertThrows(IllegalArgumentException.class, () -> mapper.toEntity(withoutKey, null));
+
+        NoticeReceiverRequest request = request(null, (byte) 18);
+        request.getOptions().setBarkServerUrl("https://bark.example.com");
+        request.getOptions().setBarkDeviceKey("bark-device-key");
+        NoticeReceiver entity = mapper.toEntity(request, null);
+
+        assertEquals("https://bark.example.com", entity.getBarkServerUrl());
+        assertEquals("bark-device-key", entity.getBarkDeviceKey());
+
+        NoticeReceiverResponse response = mapper.toResponse(entity);
+
+        assertEquals("bark", response.typeKey());
+        assertEquals("https://bark.example.com", response.options().getBarkServerUrl());
+        assertNull(response.options().getBarkDeviceKey());
+        assertTrue(response.configuredSecrets().contains("barkDeviceKey"));
     }
 
     private NoticeReceiverRequest request(Long id, byte type) {

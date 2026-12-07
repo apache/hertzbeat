@@ -60,7 +60,7 @@ describe('Notice Template wire schema', () => {
     for (const evidence of [
       { ...custom, id: 0 },
       { ...custom, id: Number.MAX_SAFE_INTEGER + 1 },
-      { ...custom, type: 18 },
+      { ...custom, type: 19 },
       { ...custom, content: '' },
       { ...custom, gmtUpdate: Number.POSITIVE_INFINITY }
     ]) {
