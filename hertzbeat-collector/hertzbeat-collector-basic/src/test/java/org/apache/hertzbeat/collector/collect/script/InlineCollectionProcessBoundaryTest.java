@@ -49,7 +49,7 @@ class InlineCollectionProcessBoundaryTest {
         return new InlineCollectionPermit(
                 List.of("bash", "-c", m.getScript().getScriptCommand()),
                 System.getProperty("user.dir"),
-                System.getProperty("user.name"),
+                InlineCollectionPermit.processAccount(),
                 System.getProperty("os.name"),
                 System.currentTimeMillis() + 10000,
                 Clock.systemUTC(),
