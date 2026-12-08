@@ -62,6 +62,19 @@ pnpm md-lint-fix
 For formatting rules for MD articles you can refer to: [Markdown-lint-rules](https://github.com/DavidAnson/markdownlint/blob/main/doc/Rules.md)
 MD format configuration file in the project: [.markdownlint-cli2.jsonc](https://github.com/apache/hertzbeat/blob/master/.markdownlint-cli2.jsonc)
 
+## Writing guidance (recommended)
+
+Markdown lint checks formatting, but it cannot decide whether an explanation is clear. For optional guidance on content structure and writing style, see [Ruan Yifeng's document style guide](https://github.com/ruanyf/document-style-guide).
+
+When updating a guide or reference, consider these recommendations:
+
+- Start with the task or problem and the expected result, then give the steps or details.
+- Use consistent terminology and format commands, paths, configuration keys, and code identifiers as code.
+- Prefer a small, complete example with clear placeholders over disconnected fragments.
+- State relevant versions and prerequisites, and distinguish verified behavior from assumptions.
+
+These are writing recommendations, not additional mandatory checks. Markdown lint remains the required formatting check.
+
 ## Directory structure
 
 ```html
