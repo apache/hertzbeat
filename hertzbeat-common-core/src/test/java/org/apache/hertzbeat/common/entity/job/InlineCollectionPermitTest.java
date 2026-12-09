@@ -35,7 +35,7 @@ class InlineCollectionPermitTest {
         return new InlineCollectionPermit(
                 List.of("bash", "-c", "printf fixture"),
                 "/tmp",
-                System.getProperty("user.name"),
+                InlineCollectionPermit.processAccount(),
                 System.getProperty("os.name"),
                 expires,
                 Clock.fixed(Instant.ofEpochMilli(10), ZoneOffset.UTC),
