@@ -186,7 +186,10 @@ public class SnmpCollectImpl extends AbstractCollect {
             } else if (OPERATION_WALK.equalsIgnoreCase(operation)) {
                 Map<String, String> oidMap = snmpProtocol.getOids();
                 Assert.notEmpty(oidMap, "snmp oids is required when operation is walk.");
-                TableUtils tableUtils = new TableUtils(snmpService, new DefaultPDUFactory(PDU.GETBULK));
+                DefaultPDUFactory pduFactory = new DefaultPDUFactory(PDU.GETBULK);
+                // TableUtils creates each walk PDU through this factory, not the GET target builder.
+                pduFactory.setContextName(new OctetString(getContextName(snmpProtocol.getContextName())));
+                TableUtils tableUtils = new TableUtils(snmpService, pduFactory);
                 OID[] oids = oidMap.values().stream().map(OID::new).toArray(OID[]::new);
                 List<TableEvent> tableEvents = tableUtils.getTable(target, oids, null, null);
                 Assert.notNull(tableEvents, "snmp walk response empty content.");
