@@ -7,9 +7,9 @@ keywords: [ open source monitoring tool, open source Milvus monitoring tool, mon
 
 > Collect and monitor general performance metrics of Milvus vector database.
 
-**Protocol Used: milvus**
+**Protocol Used: HTTP (Prometheus text format)**
 
-Milvus exposes a Prometheus-compatible metrics endpoint. HertzBeat scrapes this endpoint directly — no SDK or agent required.
+Milvus exposes a Prometheus-compatible metrics endpoint. HertzBeat scrapes this endpoint directly over HTTP — no SDK or agent required.
 
 **Default endpoint:** `http://<host>:9091/metrics`
 
@@ -30,8 +30,7 @@ If Milvus is deployed via Helm on Kubernetes, the metrics port is exposed by def
 | Monitoring Host     | Monitored IPv4, IPv6 or domain name. Note ⚠️ Do not include protocol headers (e.g. https://, http://)                                                                   |
 | Monitoring Name     | Identifies this monitoring instance. Must be unique.                                                                                                                     |
 | Port                | Milvus metrics port. Default: `9091`                                                                                                                                     |
-| HTTPS               | Whether to connect over HTTPS. Default: false                                                                                                                            |
-| Timeout             | Connection and read timeout in milliseconds. Default: `6000`                                                                                                             |
+| Query Timeout       | Timeout of the metrics request in milliseconds. Default: `6000`                                                                                                          |
 | Collection Interval | Interval for periodic data collection, unit: second. Minimum: 30 seconds                                                                                                |
 | Whether to Detect   | Whether to test availability before saving. The monitor is only saved if the availability check passes.                                                                  |
 | Description         | Additional notes or remarks for this monitoring instance.                                                                                                                |
@@ -79,8 +78,8 @@ If Milvus is deployed via Helm on Kubernetes, the metrics port is exposed by def
 
 | Metric Name | Unit | Description |
 |---|---|---|
-| le | | Histogram bucket upper bound (e.g. `1`, `5`, `+Inf`) |
-| value | ms | Number of requests whose latency falls within this bucket |
+| le_label | | Histogram bucket upper bound, taken from the Prometheus `le` label (e.g. `1`, `5`, `+Inf`) |
+| value | ms | Value of this bucket: the cumulative number of requests whose latency is at or below `le_label` |
 
 ### Metric Group: milvus_proxy_mutation_latency_bucket
 
@@ -88,8 +87,8 @@ If Milvus is deployed via Helm on Kubernetes, the metrics port is exposed by def
 
 | Metric Name | Unit | Description |
 |---|---|---|
-| le | | Histogram bucket upper bound |
-| value | ms | Number of mutation requests whose latency falls within this bucket |
+| le_label | | Histogram bucket upper bound, taken from the Prometheus `le` label |
+| value | ms | Value of this bucket: the cumulative number of mutation requests whose latency is at or below `le_label` |
 
 ### Metric Group: milvus_querynode_collection_num
 
