@@ -50,31 +50,37 @@ final class TelegramBotAlertNotifyHandlerImpl extends AbstractAlertNotifyHandler
                 throw new AlertNoticeException("Invalid Telegram Bot Token");
             }
             String url = String.format(alerterProperties.getTelegramWebhookUrl(), token);
-            TelegramBotNotifyDTO notifyBody = TelegramBotNotifyDTO.builder()
-                    .chatId(receiver.getTgUserId())
-                    .text(renderContent(noticeTemplate, alert))
-                    .messageThreadId(receiver.getTgMessageThreadId())
-                    .disableWebPagePreview(true)
-                    .build();
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_JSON);
-            HttpEntity<TelegramBotNotifyDTO> telegramEntity = new HttpEntity<>(notifyBody, headers);
-            ResponseEntity<TelegramBotNotifyResponse> entity = restTemplate.postForEntity(url, telegramEntity,
-                    TelegramBotNotifyResponse.class);
-            if (entity.getStatusCode() == HttpStatus.OK && entity.getBody() != null) {
-                TelegramBotNotifyResponse body = entity.getBody();
-                if (body.ok) {
-                    log.debug("Send Telegram Bot Success");
-                } else {
-                    log.warn("Send Telegram Bot Failed: {}, error_code: {}", body.description, body.errorCode);
-                    throw new AlertNoticeException(body.description);
-                }
-            } else {
-                log.warn("Send Telegram Bot Failed {}", entity.getBody());
-                throw new AlertNoticeException("Http StatusCode " + entity.getStatusCode());
+            for (String part : AlertMessageLimit.TELEGRAM_TEXT.split(renderContent(noticeTemplate, alert))) {
+                sendPart(receiver, url, headers, part);
             }
         } catch (Exception e) {
             throw new AlertNoticeException("[Telegram Bot Notify Error] " + e.getMessage());
+        }
+    }
+
+    private void sendPart(NoticeReceiver receiver, String url, HttpHeaders headers, String part) {
+        TelegramBotNotifyDTO notifyBody = TelegramBotNotifyDTO.builder()
+                .chatId(receiver.getTgUserId())
+                .text(part)
+                .messageThreadId(receiver.getTgMessageThreadId())
+                .disableWebPagePreview(true)
+                .build();
+        HttpEntity<TelegramBotNotifyDTO> telegramEntity = new HttpEntity<>(notifyBody, headers);
+        ResponseEntity<TelegramBotNotifyResponse> entity = restTemplate.postForEntity(url, telegramEntity,
+                TelegramBotNotifyResponse.class);
+        if (entity.getStatusCode() == HttpStatus.OK && entity.getBody() != null) {
+            TelegramBotNotifyResponse body = entity.getBody();
+            if (body.ok) {
+                log.debug("Send Telegram Bot Success");
+            } else {
+                log.warn("Send Telegram Bot Failed: {}, error_code: {}", body.description, body.errorCode);
+                throw new AlertNoticeException(body.description);
+            }
+        } else {
+            log.warn("Send Telegram Bot Failed {}", entity.getBody());
+            throw new AlertNoticeException("Http StatusCode " + entity.getStatusCode());
         }
     }
 

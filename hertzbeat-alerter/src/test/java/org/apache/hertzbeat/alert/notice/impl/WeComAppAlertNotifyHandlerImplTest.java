@@ -17,10 +17,13 @@
 
 package org.apache.hertzbeat.alert.notice.impl;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import org.apache.hertzbeat.common.entity.alerter.GroupAlert;
@@ -34,6 +37,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.apache.hertzbeat.common.util.JsonUtil;
+import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.client.RestTemplate;
@@ -130,5 +135,45 @@ class WeComAppAlertNotifyHandlerImplTest {
         
         assertThrows(AlertNoticeException.class, 
                 () -> weComAppAlertNotifyHandler.send(receiver, template, groupAlert));
+    }
+
+    @Test
+    void sendsOversizedContentInOrder() {
+        receiver.setUserId("ops");
+        String firstPart = "😀".repeat(512);
+        template.setContent(firstPart + "尾");
+        List<String> sent = new ArrayList<>();
+        var success = new WeComAppAlertNotifyHandlerImpl.WeChatAppReq();
+        success.setErrCode(0);
+        when(restTemplate.getForEntity(any(String.class), eq(WeComAppAlertNotifyHandlerImpl.WeChatAppReq.class)))
+                .thenReturn(ResponseEntity.ok(new WeComAppAlertNotifyHandlerImpl.WeChatAppReq(0, "ok", "token")));
+        when(restTemplate.postForEntity(any(String.class), any(), eq(WeComAppAlertNotifyHandlerImpl.WeChatAppReq.class)))
+                .thenAnswer(call -> {
+                    HttpEntity<?> request = call.getArgument(1);
+                    var payload = JsonUtil.fromJson(JsonUtil.toJson(request.getBody()));
+                    assertEquals("ops", payload.at("/touser").asString());
+                    assertEquals(22, payload.at("/agentid").asInt());
+                    sent.add(payload.at("/markdown/content").asString());
+                    return ResponseEntity.ok(success);
+                });
+
+        weComAppAlertNotifyHandler.send(receiver, template, groupAlert);
+
+        assertEquals(List.of(firstPart, "尾"), sent);
+    }
+
+    @Test
+    void stopsAfterRejectedPart() {
+        template.setContent("x".repeat(4097));
+        var success = ResponseEntity.ok(new WeComAppAlertNotifyHandlerImpl.WeChatAppReq(0, "ok", "token"));
+        var failure = ResponseEntity.ok(new WeComAppAlertNotifyHandlerImpl.WeChatAppReq(1, "rejected", null));
+        when(restTemplate.getForEntity(any(String.class), eq(WeComAppAlertNotifyHandlerImpl.WeChatAppReq.class)))
+                .thenReturn(success);
+        when(restTemplate.postForEntity(any(String.class), any(), eq(WeComAppAlertNotifyHandlerImpl.WeChatAppReq.class)))
+                .thenReturn(success).thenReturn(failure);
+
+        assertThrows(AlertNoticeException.class, () -> weComAppAlertNotifyHandler.send(receiver, template, groupAlert));
+
+        verify(restTemplate, times(2)).postForEntity(any(String.class), any(), eq(WeComAppAlertNotifyHandlerImpl.WeChatAppReq.class));
     }
 }

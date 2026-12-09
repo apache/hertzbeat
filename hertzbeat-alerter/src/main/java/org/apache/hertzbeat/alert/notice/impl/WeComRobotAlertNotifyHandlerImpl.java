@@ -18,8 +18,6 @@
 package org.apache.hertzbeat.alert.notice.impl;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import lombok.AllArgsConstructor;
@@ -49,8 +47,6 @@ import org.springframework.stereotype.Component;
 @Slf4j
 final class WeComRobotAlertNotifyHandlerImpl extends AbstractAlertNotifyHandlerImpl {
 
-    private static final int MAX_MARKDOWN_BYTES = 4096;
-
     @Override
     public void send(NoticeReceiver receiver, NoticeTemplate noticeTemplate, GroupAlert alert) {
         try {
@@ -63,7 +59,7 @@ final class WeComRobotAlertNotifyHandlerImpl extends AbstractAlertNotifyHandlerI
                 throw new AlertNoticeException("Invalid WeChat ID provided.");
             }
             String webHookUrl = alerterProperties.getWeWorkWebhookUrl() + wechatId;
-            for (String part : splitMarkdown(content)) {
+            for (String part : AlertMessageLimit.WECOM_ROBOT.split(content)) {
                 WeWorkWebHookDto request = new WeWorkWebHookDto();
                 WeWorkWebHookDto.MarkdownDTO markdown = new WeWorkWebHookDto.MarkdownDTO();
                 markdown.setContent(part);
@@ -90,39 +86,6 @@ final class WeComRobotAlertNotifyHandlerImpl extends AbstractAlertNotifyHandlerI
         } catch (Exception e) {
             throw new AlertNoticeException("[WeWork Notify Error] " + e.getMessage());
         }
-    }
-
-    /** Split at line boundaries when possible, without cutting a UTF-8 code point. */
-    static List<String> splitMarkdown(String content) {
-        List<String> parts = new ArrayList<>();
-        int start = 0;
-        while (start < content.length()) {
-            int end = start;
-            int lastLineEnd = -1;
-            int bytes = 0;
-            while (end < content.length()) {
-                int codePoint = content.codePointAt(end);
-                int next = end + Character.charCount(codePoint);
-                int size = content.substring(end, next).getBytes(StandardCharsets.UTF_8).length;
-                if (bytes + size > MAX_MARKDOWN_BYTES) {
-                    break;
-                }
-                bytes += size;
-                end = next;
-                if (codePoint == '\n') {
-                    lastLineEnd = end;
-                }
-            }
-            if (end < content.length() && lastLineEnd > start) {
-                end = lastLineEnd;
-            }
-            parts.add(content.substring(start, end));
-            start = end;
-        }
-        if (parts.isEmpty()) {
-            parts.add(content);
-        }
-        return parts;
     }
 
     private WeWorkWebHookDto checkNeedAtNominator(NoticeReceiver receiver, GroupAlert alert) {

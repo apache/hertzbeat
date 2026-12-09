@@ -75,11 +75,8 @@ public class WeComAppAlertNotifyHandlerImpl extends AbstractAlertNotifyHandlerIm
             ResponseEntity<WeChatAppReq> entityResponse = restTemplate.getForEntity(String.format(SECRET_URL, corpId, appSecret), WeChatAppReq.class);
             if (Objects.nonNull(entityResponse.getBody())) {
                 String accessToken = entityResponse.getBody().getAccessToken();
-                WeChatAppDTO.MarkdownDTO markdown = new WeChatAppDTO.MarkdownDTO();
-                markdown.setContent(renderContent(noticeTemplate, alert));
                 WeChatAppDTO.WeChatAppDTOBuilder weChatAppDTOBuilder = WeChatAppDTO.builder()
                         .msgType(WeChatAppDTO.MARKDOWN)
-                        .markdown(markdown)
                         .agentId(agentId);
                 boolean hasUserId = receiver.getUserId() != null;
                 boolean hasPartyId = receiver.getPartyId() != null;
@@ -99,15 +96,19 @@ public class WeComAppAlertNotifyHandlerImpl extends AbstractAlertNotifyHandlerIm
                     weChatAppDTOBuilder.toUser(DEFAULT_ALL);
                 }
 
-                WeChatAppDTO weChatAppDTO = weChatAppDTOBuilder.build();
-
                 HttpHeaders headers = new HttpHeaders();
                 headers.setContentType(MediaType.APPLICATION_JSON);
-                HttpEntity<WeChatAppDTO> weChatAppEntity = new HttpEntity<>(weChatAppDTO, headers);
-                ResponseEntity<WeChatAppReq> response = restTemplate.postForEntity(String.format(APP_MESSAGE_URL, accessToken), weChatAppEntity, WeChatAppReq.class);
-                if (Objects.nonNull(response.getBody()) && !Objects.equals(response.getBody().getErrCode(), 0)) {
-                    log.warn("Send Enterprise WeChat App Error: {}", response.getBody().getErrMsg());
-                    throw new AlertNoticeException("Http StatusCode " + response.getStatusCode() + " Error: " + response.getBody().getErrMsg());
+                String url = String.format(APP_MESSAGE_URL, accessToken);
+                for (String part : AlertMessageLimit.WECOM_APP.split(renderContent(noticeTemplate, alert))) {
+                    WeChatAppDTO.MarkdownDTO markdown = new WeChatAppDTO.MarkdownDTO();
+                    markdown.setContent(part);
+                    HttpEntity<WeChatAppDTO> request = new HttpEntity<>(weChatAppDTOBuilder.markdown(markdown).build(), headers);
+                    ResponseEntity<WeChatAppReq> response = restTemplate.postForEntity(url, request, WeChatAppReq.class);
+                    WeChatAppReq body = response.getBody();
+                    if (body == null || !Objects.equals(body.getErrCode(), 0)) {
+                        String error = body == null ? "Empty response" : body.getErrMsg();
+                        throw new AlertNoticeException("Http StatusCode " + response.getStatusCode() + " Error: " + error);
+                    }
                 }
             }
         } catch (Exception e) {
