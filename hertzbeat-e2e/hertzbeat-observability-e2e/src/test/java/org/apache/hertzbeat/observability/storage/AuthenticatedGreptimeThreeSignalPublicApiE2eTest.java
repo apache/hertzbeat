@@ -226,15 +226,22 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
     }
 
     private void assertMismatchedPublicQueriesEmpty(JsonNode context, String token) throws Exception {
-        Map<String, String> parameters = commonQueryParameters(context);
-        parameters.put("serviceName", "other-service");
+        for (String dimension : List.of("serviceName", "serviceNamespace", "environment")) {
+            Map<String, String> parameters = commonQueryParameters(context);
+            parameters.put(dimension, "outside-the-selected-scope");
+            assertPublicQueriesEmpty(parameters, token);
+        }
+    }
 
+    private void assertPublicQueriesEmpty(Map<String, String> parameters, String token) throws Exception {
         Map<String, String> metricParameters = new LinkedHashMap<>(parameters);
         metricParameters.put("query", METRIC_QUERY);
         metricParameters.put("step", "1");
         metricParameters.put("limit", "20");
         JsonNode metrics = authenticatedGet("/api/ingestion/otlp/metrics/console", metricParameters, token);
-        assertThat(metrics.path("stats").path("nonEmptySeries").asInt()).isZero();
+        JsonNode series = metrics.path("stats").path("nonEmptySeries");
+        assertThat(series.isIntegralNumber()).isTrue();
+        assertThat(series.asInt()).isZero();
 
         Map<String, String> pageParameters = new LinkedHashMap<>(parameters);
         pageParameters.put("pageIndex", "0");

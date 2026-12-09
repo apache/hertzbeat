@@ -19,6 +19,7 @@ import { useGo } from '@refinedev/core';
 import { App } from 'antd';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { matchPath } from 'react-router-dom';
 
 import { anonymousSession, logoutSession } from '@/core/auth/session-api';
 import { useSessionIdentityBoundary } from '@/core/auth/session-identity-context';
@@ -70,7 +71,7 @@ export function useShellHeaderActionController(location?: { pathname: string; se
 
   return {
     sharedTime,
-    showTimeControl: !isLiveLogs(location),
+    showTimeControl: !matchPath(applicationRoutePaths.explore, location?.pathname ?? ''),
     theme,
     fullscreen: fullscreen.state,
     loggingOut,
@@ -118,10 +119,4 @@ function useLogoutAction(onSuccess: () => void, onFailure: () => void) {
   }, [onFailure, onSuccess]);
 
   return { loggingOut, logout };
-}
-
-function isLiveLogs(location: { pathname: string; search: string } | undefined) {
-  if (!location || location.pathname !== applicationRoutePaths.explore) return false;
-  const params = new URLSearchParams(location.search);
-  return params.get('signal') === 'logs' && params.get('mode') === 'live';
 }
