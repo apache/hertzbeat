@@ -45,14 +45,11 @@ import org.snmp4j.Target;
 import org.snmp4j.fluent.SnmpBuilder;
 import org.snmp4j.fluent.SnmpCompletableFuture;
 import org.snmp4j.fluent.TargetBuilder;
-import org.snmp4j.mp.MPv3;
 import org.snmp4j.mp.SnmpConstants;
 import org.snmp4j.security.AuthMD5;
 import org.snmp4j.security.PrivDES;
 import org.snmp4j.security.SecurityModel;
-import org.snmp4j.security.SecurityModels;
 import org.snmp4j.security.SecurityProtocols;
-import org.snmp4j.security.USM;
 import org.snmp4j.security.UsmUser;
 import org.snmp4j.smi.Address;
 import org.snmp4j.smi.GenericAddress;
@@ -125,8 +122,6 @@ public class SnmpCollectImpl extends AbstractCollect {
                         .done()
                         .timeout(timeout).retries(1)
                         .build();
-                USM usm = new USM(SecurityProtocols.getInstance(), new OctetString(MPv3.createLocalEngineID()), 0);
-                SecurityModels.getInstance().addSecurityModel(usm);
                 snmpService.getUSM().addUser(
                         new OctetString(snmpProtocol.getUsername()),
                         new UsmUser(new OctetString(snmpProtocol.getUsername()),
@@ -246,13 +241,11 @@ public class SnmpCollectImpl extends AbstractCollect {
             builder.setCode(CollectRep.Code.FAIL);
             builder.setMsg(errorMsg);
         } finally {
-            if (snmpService != null) {
-                if (snmpVersion == SnmpConstants.version3) {
-                    try {
-                        snmpClose(snmpService, SnmpConstants.version3);
-                    } catch (IOException e) {
-                        throw new RuntimeException(e);
-                    }
+            if (snmpVersion == SnmpConstants.version3 && snmpService != null) {
+                try {
+                    snmpService.close();
+                } catch (IOException e) {
+                    log.warn("[snmp collect] could not close SNMPv3 session", e);
                 }
             }
         }
@@ -264,13 +257,15 @@ public class SnmpCollectImpl extends AbstractCollect {
     }
 
     private synchronized Snmp getSnmpService(int snmpVersion, SnmpBuilder snmpBuilder) throws IOException {
+        // Each v3 collection owns its transport and USM, including their lifetime.
+        if (snmpVersion == SnmpConstants.version3) {
+            return snmpBuilder.udp().v3().securityProtocols(SecurityProtocols.SecurityProtocolSet.maxCompatibility).usm().build();
+        }
         Snmp snmpService = versionSnmpService.get(snmpVersion);
         if (snmpService != null) {
             return snmpService;
         }
-        if (snmpVersion == SnmpConstants.version3) {
-            snmpService = snmpBuilder.udp().v3().securityProtocols(SecurityProtocols.SecurityProtocolSet.maxCompatibility).usm().threads(4).build();
-        } else if (snmpVersion == SnmpConstants.version1) {
+        if (snmpVersion == SnmpConstants.version1) {
             snmpService = snmpBuilder.udp().v1().threads(4).build();
         } else {
             snmpService = snmpBuilder.udp().v2c().threads(4).build();
@@ -381,11 +376,6 @@ public class SnmpCollectImpl extends AbstractCollect {
         return dateTime;
     }
 
-
-    private void snmpClose(Snmp snmp, int version) throws IOException {
-        snmp.close();
-        versionSnmpService.remove(version);
-    }
 
     private TargetBuilder.PrivProtocol getPrivPasswordEncryption(String privPasswordEncryption) {
         if (privPasswordEncryption == null) {
