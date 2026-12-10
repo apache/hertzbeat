@@ -1,0 +1,51 @@
+<!doctype html>
+<!--
+Licensed to the Apache Software Foundation (ASF) under one or more
+contributor license agreements. See the NOTICE file distributed with
+this work for additional information regarding copyright ownership.
+The ASF licenses this file to You under the Apache License, Version 2.0
+(the "License"); you may not use this file except in compliance with
+the License. You may obtain a copy of the License at
+
+http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+-->
+<html lang="en">
+<head><meta charset="UTF-8"><title>Synthetic login fixture</title>
+<style>
+body { margin: 0; font: 16px system-ui; color: #172b4d; background: #f5f7fb; }
+main { max-width: 720px; margin: 64px auto; padding: 32px; background: white; }
+form { display: grid; gap: 10px; max-width: 360px; } input, button { font: inherit; padding: 12px; }
+button { background: #195fc2; color: white; border: 0; cursor: pointer; } small { color: #526179; }
+</style></head>
+<body><main><h1>Synthetic workspace login</h1><p>Local fixture. All accounts and content are fictional.</p>
+<form method="post"><span>Account</span><input id="account" autocomplete="off"><span>Password</span><input id="password" type="password" autocomplete="off"><button type="submit">Sign in</button></form>
+<p role="status"></p><hr><small>Release status: no real services or customer data.</small></main>
+<script>
+const variant = new URL(location.href).searchParams.get('variant');
+if (variant === 'labels') {
+  document.querySelector('#account').setAttribute('aria-label', 'Account');
+  document.querySelector('#password').setAttribute('aria-label', 'Password');
+}
+if (variant === 'captcha') {
+  const challenge = document.createElement('input'); challenge.autocomplete = 'one-time-code';
+  challenge.setAttribute('aria-label', 'Verification code'); document.querySelector('form').append(challenge);
+}
+document.querySelector('form').addEventListener('submit', event => {
+  event.preventDefault();
+  if (document.querySelector('#account').value !== 'synthetic-user' || document.querySelector('#password').value !== 'synthetic-password') {
+    document.querySelector('[role=status]').textContent = 'Synthetic sign-in rejected'; return;
+  }
+  if (variant === 'timeout') return;
+  document.querySelector('main').replaceChildren();
+  const main = document.querySelector('main');
+  for (const [tag, text] of [['h1', 'Synthetic workspace'], ['p', 'Login complete'], ['p', 'Order HB-1042 — Ready for review'], ['p', 'Only fictional data is shown.']]) {
+    const element = document.createElement(tag); element.textContent = text; main.append(element);
+  }
+});
+</script></body></html>
