@@ -29,12 +29,12 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.apache.hertzbeat.manager.setup.api.SetupApiContract.MetadataDatabaseKind;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
 import org.springframework.core.type.filter.AnnotationTypeFilter;
-import org.junit.jupiter.params.provider.ValueSource;
-import org.apache.hertzbeat.manager.setup.api.SetupApiContract.MetadataDatabaseKind;
 
 /** Static schema contract for provisioning an empty external metadata database. */
 class TargetSchemaBaselineResourceTest {
@@ -101,6 +101,10 @@ class TargetSchemaBaselineResourceTest {
             "hzb_status_page_incident_content",
             "hzb_status_page_org",
             "hzb_tag");
+    private static final Set<String> MODEL_PROFILE_TABLES = Set.of(
+            "hzb_model_profile",
+            "hzb_model_profile_revision",
+            "hzb_model_credential_revision");
 
     @ParameterizedTest
     @ValueSource(strings = {"h2", "mysql", "postgresql"})
@@ -124,17 +128,17 @@ class TargetSchemaBaselineResourceTest {
             assertThat(table).as(candidate.getBeanClassName()).isNotNull();
             actual.add(table.name().toLowerCase(Locale.ROOT));
         }
-        assertThat(actual).containsExactlyInAnyOrderElementsOf(MAPPED_TABLES);
+        assertThat(actual).containsExactlyInAnyOrderElementsOf(baselineTables());
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"mysql", "postgresql"})
-    void currentBaselineDeclaresEveryMappedTable(String vendor) throws IOException {
+    void currentBaselineDeclaresMappedAndInspectionTables(String vendor) throws IOException {
         String resource = "db/migration/" + vendor + "/B200__current_schema.sql";
         try (InputStream input = getClass().getClassLoader().getResourceAsStream(resource)) {
             assertThat(input).as(resource).isNotNull();
             String sql = new String(input.readAllBytes(), StandardCharsets.UTF_8);
-            assertThat(createdTables(sql)).containsExactlyInAnyOrderElementsOf(MAPPED_TABLES);
+            assertThat(createdTables(sql)).containsExactlyInAnyOrderElementsOf(currentTables());
             String conversation = sql.substring(sql.indexOf("create table hzb_ai_conversation ("));
             assertThat(conversation.substring(0, conversation.indexOf(';'))).contains("security_data varchar(255)");
             String receiver = sql.substring(sql.indexOf("create table hzb_notice_receiver ("));
@@ -146,10 +150,22 @@ class TargetSchemaBaselineResourceTest {
                 ? MetadataDatabaseKind.MYSQL : MetadataDatabaseKind.POSTGRESQL;
         TargetSchemaBaseline baseline = TargetSchemaBaseline.load(kind);
         assertThat(baseline.expectedTables())
-                .containsExactlyInAnyOrderElementsOf(MAPPED_TABLES);
+                .containsExactlyInAnyOrderElementsOf(currentTables());
         assertThat(TargetSchemaBaseline.VERSION).isEqualTo("200");
         assertThat(TargetSchemaBaseline.SCRIPT).isEqualTo("B200__current_schema.sql");
         assertThat(TargetSchemaBaseline.DESCRIPTION).isEqualTo("current schema");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"h2", "mysql", "postgresql"})
+    void versionedUpgradeDeclaresBaseModelProfileIntegrity(String vendor) throws IOException {
+        assertModelProfileSchema("db/migration/" + vendor + "/V200__create_entity_foundation.sql");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"mysql", "postgresql"})
+    void currentBaselineDeclaresBaseModelProfileIntegrity(String vendor) throws IOException {
+        assertModelProfileSchema("db/migration/" + vendor + "/B200__current_schema.sql");
     }
 
     @ParameterizedTest
@@ -175,7 +191,63 @@ class TargetSchemaBaselineResourceTest {
         return Set.copyOf(tables);
     }
 
+    static Set<String> currentTables() {
+        Set<String> tables = new HashSet<>(MAPPED_TABLES);
+        tables.addAll(MODEL_PROFILE_TABLES);
+        tables.addAll(Set.of(
+                "hzb_model_verification",
+                "hzb_inspection_action",
+                "hzb_inspection_checkpoint_create",
+                "hzb_inspection_editor_checkpoint",
+                "hzb_inspection_schedule",
+                "hzb_inspection_schedule_occurrence",
+                "hzb_inspection_workflow",
+                "hzb_inspection_workflow_event",
+                "hzb_inspection_workflow_run",
+                "hzb_inspection_workflow_version",
+                "hzb_shared_variable",
+                "hzb_shared_variable_revision"));
+        return Set.copyOf(tables);
+    }
+
     static Set<String> mappedTables() {
         return MAPPED_TABLES;
+    }
+
+    static Set<String> baselineTables() {
+        Set<String> tables = new HashSet<>(MAPPED_TABLES);
+        tables.addAll(MODEL_PROFILE_TABLES);
+        return Set.copyOf(tables);
+    }
+
+    private void assertModelProfileSchema(String resource) throws IOException {
+        try (InputStream input = getClass().getClassLoader().getResourceAsStream(resource)) {
+            assertThat(input).as(resource).isNotNull();
+            String sql = new String(input.readAllBytes(), StandardCharsets.UTF_8).toLowerCase(Locale.ROOT);
+            String profile = tableBody(sql, "hzb_model_profile");
+            assertThat(profile)
+                    .contains("id varchar(36) primary key", "name varchar(100) not null",
+                            "current_version int not null", "row_version bigint");
+            String credential = tableBody(sql, "hzb_model_credential_revision");
+            assertThat(credential)
+                    .contains("id varchar(36) primary key", "encrypted_value text not null", "revoked_at bigint");
+            String revision = tableBody(sql, "hzb_model_profile_revision");
+            assertThat(revision)
+                    .contains("profile_id varchar(36) not null", "revision_number int not null",
+                            "credential_ref varchar(36)",
+                            "constraint uk_model_profile_revision unique (profile_id, revision_number)",
+                            "constraint fk_model_profile_revision foreign key (profile_id) "
+                                    + "references hzb_model_profile(id)",
+                            "constraint fk_model_credential_revision foreign key (credential_ref) "
+                                    + "references hzb_model_credential_revision(id)")
+                    .doesNotContain("iam_owner", "iam_workspace", "chatgpt", "inspection");
+        }
+    }
+
+    private static String tableBody(String sql, String table) {
+        String marker = "create table if not exists " + table + " (";
+        int start = sql.indexOf(marker);
+        assertThat(start).as(table).isNotNegative();
+        return sql.substring(start + marker.length(), sql.indexOf(';', start));
     }
 }

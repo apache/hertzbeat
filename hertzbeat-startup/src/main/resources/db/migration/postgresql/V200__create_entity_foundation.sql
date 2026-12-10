@@ -505,3 +505,196 @@ ALTER TABLE IF EXISTS hzb_notice_receiver ADD COLUMN IF NOT EXISTS teams_web_hoo
 
 -- Preserve the non-shrinking V190 expression type.
 ALTER TABLE IF EXISTS hzb_alert_define ALTER COLUMN expr TYPE TEXT;
+
+-- Visual inspection workflows, executions and shared variables.
+CREATE TABLE IF NOT EXISTS hzb_inspection_workflow (
+    id VARCHAR(36) PRIMARY KEY,
+    name VARCHAR(100) NOT NULL,
+    draft_version INT NOT NULL,
+    published_version INT NOT NULL,
+    definition_json TEXT NOT NULL,
+    updated_at BIGINT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS hzb_inspection_workflow_version (
+    reference VARCHAR(64) PRIMARY KEY,
+    workflow_id VARCHAR(36) NOT NULL,
+    revision_number INT NOT NULL,
+    draft_version INT NOT NULL,
+    name VARCHAR(100) NOT NULL,
+    snapshot_json TEXT NOT NULL,
+    created_at BIGINT NOT NULL,
+    CONSTRAINT uk_inspection_workflow_version UNIQUE (workflow_id, revision_number),
+    CONSTRAINT fk_inspection_workflow_version FOREIGN KEY (workflow_id) REFERENCES hzb_inspection_workflow(id)
+);
+CREATE TABLE IF NOT EXISTS hzb_inspection_workflow_run (
+    id VARCHAR(36) PRIMARY KEY,
+    workflow_id VARCHAR(36) NOT NULL,
+    workflow_ref VARCHAR(64) NOT NULL,
+    active_workflow VARCHAR(36) UNIQUE,
+    status VARCHAR(24) NOT NULL,
+    snapshot_json TEXT NOT NULL,
+    inputs_json TEXT NOT NULL,
+    timeout_ms INT NOT NULL,
+    outputs_json TEXT,
+    error_code VARCHAR(80),
+    process_cleaned BOOLEAN NOT NULL,
+    cancel_requested BOOLEAN NOT NULL,
+    created_at BIGINT NOT NULL,
+    started_at BIGINT,
+    finished_at BIGINT,
+    CONSTRAINT fk_inspection_run_version FOREIGN KEY (workflow_ref) REFERENCES hzb_inspection_workflow_version(reference)
+);
+CREATE INDEX idx_inspection_workflow_run_time ON hzb_inspection_workflow_run (workflow_id, created_at);
+CREATE TABLE IF NOT EXISTS hzb_inspection_workflow_event (
+    run_id VARCHAR(36) NOT NULL,
+    sequence_number BIGINT NOT NULL,
+    event_type VARCHAR(80) NOT NULL,
+    node_id VARCHAR(128),
+    node_run_id VARCHAR(128),
+    container_id VARCHAR(128),
+    created_at BIGINT NOT NULL,
+    PRIMARY KEY (run_id, sequence_number),
+    CONSTRAINT fk_inspection_event_run FOREIGN KEY (run_id) REFERENCES hzb_inspection_workflow_run(id)
+);
+
+CREATE TABLE IF NOT EXISTS hzb_inspection_action (
+    run_id VARCHAR(36) NOT NULL,
+    node_run_id VARCHAR(128) NOT NULL,
+    node_id VARCHAR(128) NOT NULL,
+    action_type VARCHAR(32) NOT NULL,
+    state VARCHAR(24) NOT NULL,
+    detail_json TEXT NOT NULL,
+    created_at BIGINT NOT NULL,
+    finished_at BIGINT,
+    PRIMARY KEY (run_id, node_run_id)
+);
+
+CREATE TABLE IF NOT EXISTS hzb_inspection_schedule (
+    workflow_id VARCHAR(36) PRIMARY KEY,
+    config_version INT NOT NULL,
+    workflow_ref VARCHAR(64) NOT NULL,
+    enabled BOOLEAN NOT NULL,
+    interval_ms BIGINT NOT NULL,
+    inputs_json TEXT NOT NULL,
+    timeout_ms INT NOT NULL,
+    next_fire_at BIGINT,
+    CONSTRAINT fk_inspection_schedule_version FOREIGN KEY (workflow_ref) REFERENCES hzb_inspection_workflow_version(reference)
+);
+CREATE TABLE IF NOT EXISTS hzb_inspection_schedule_occurrence (
+    id VARCHAR(36) PRIMARY KEY,
+    workflow_id VARCHAR(36) NOT NULL,
+    workflow_ref VARCHAR(64) NOT NULL,
+    scheduled_at BIGINT NOT NULL,
+    status VARCHAR(24) NOT NULL,
+    run_id VARCHAR(36),
+    error_code VARCHAR(80),
+    CONSTRAINT uk_inspection_schedule_slot UNIQUE (workflow_id, scheduled_at)
+);
+CREATE INDEX idx_inspection_schedule_due ON hzb_inspection_schedule (enabled, next_fire_at);
+
+CREATE TABLE hzb_inspection_editor_checkpoint (
+    id VARCHAR(36) PRIMARY KEY,
+    owner_id VARCHAR(256) NOT NULL,
+    revision INTEGER NOT NULL,
+    editor_session_id VARCHAR(36) NOT NULL,
+    workflow_id VARCHAR(36),
+    base_draft_version INTEGER NOT NULL,
+    editor_json TEXT NOT NULL,
+    updated_at BIGINT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS hzb_shared_variable (
+    id VARCHAR(36) PRIMARY KEY,
+    current_version INT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS hzb_shared_variable_revision (
+    reference VARCHAR(64) PRIMARY KEY,
+    variable_id VARCHAR(36) NOT NULL,
+    version INT NOT NULL,
+    name VARCHAR(32) NOT NULL,
+    value_type VARCHAR(16) NOT NULL,
+    value_json VARCHAR(2048) NOT NULL,
+    created_at BIGINT NOT NULL,
+    CONSTRAINT fk_shared_variable_revision FOREIGN KEY (variable_id) REFERENCES hzb_shared_variable(id),
+    CONSTRAINT uk_shared_variable_version UNIQUE (variable_id, version)
+);
+
+CREATE TABLE hzb_inspection_checkpoint_create (
+    owner_key BYTEA NOT NULL CHECK (octet_length(owner_key) = 32),
+    request_id VARCHAR(36) NOT NULL,
+    fingerprint_version INTEGER NOT NULL,
+    request_fingerprint BYTEA NOT NULL CHECK (octet_length(request_fingerprint) = 32),
+    checkpoint_id VARCHAR(36),
+    created_at BIGINT NOT NULL,
+    PRIMARY KEY (owner_key, request_id)
+);
+
+CREATE INDEX idx_checkpoint_create_target ON hzb_inspection_checkpoint_create(checkpoint_id);
+
+ALTER TABLE hzb_inspection_checkpoint_create ADD CONSTRAINT fk_checkpoint_create_target
+    FOREIGN KEY (checkpoint_id) REFERENCES hzb_inspection_editor_checkpoint(id) ON DELETE SET NULL;
+
+-- Standalone versioned model-profile prerequisite.
+CREATE TABLE IF NOT EXISTS hzb_model_profile (
+    id VARCHAR(36) PRIMARY KEY,
+    name VARCHAR(100) NOT NULL,
+    current_version INT NOT NULL,
+    row_version BIGINT
+);
+CREATE TABLE IF NOT EXISTS hzb_model_credential_revision (
+    id VARCHAR(36) PRIMARY KEY,
+    encrypted_value TEXT NOT NULL,
+    revoked_at BIGINT
+);
+CREATE TABLE IF NOT EXISTS hzb_model_profile_revision (
+    id VARCHAR(64) PRIMARY KEY,
+    profile_id VARCHAR(36) NOT NULL,
+    revision_number INT NOT NULL,
+    name VARCHAR(100) NOT NULL,
+    provider_uid VARCHAR(64) NOT NULL,
+    provider_type VARCHAR(64) NOT NULL,
+    provider_code VARCHAR(64),
+    base_url VARCHAR(2048) NOT NULL,
+    model VARCHAR(256) NOT NULL,
+    protocol VARCHAR(64),
+    capability VARCHAR(32) NOT NULL,
+    model_family VARCHAR(64),
+    credential_ref VARCHAR(36),
+    created_at BIGINT NOT NULL,
+    CONSTRAINT uk_model_profile_revision UNIQUE (profile_id, revision_number),
+    CONSTRAINT fk_model_profile_revision FOREIGN KEY (profile_id) REFERENCES hzb_model_profile(id),
+    CONSTRAINT fk_model_credential_revision FOREIGN KEY (credential_ref) REFERENCES hzb_model_credential_revision(id)
+);
+CREATE TABLE IF NOT EXISTS hzb_model_verification (
+    revision_id VARCHAR(64) PRIMARY KEY,
+    status VARCHAR(64) NOT NULL,
+    elapsed_ms BIGINT NOT NULL,
+    checked_at BIGINT NOT NULL,
+    CONSTRAINT fk_model_verification_revision
+        FOREIGN KEY (revision_id) REFERENCES hzb_model_profile_revision(id)
+);
+
+-- Hibernate can create these tables before Flyway. Repair the named integrity constraints if needed.
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint
+                   WHERE conname = 'uk_model_profile_revision'
+                     AND conrelid = 'hzb_model_profile_revision'::regclass) THEN
+        ALTER TABLE hzb_model_profile_revision
+            ADD CONSTRAINT uk_model_profile_revision UNIQUE (profile_id, revision_number);
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint
+                   WHERE conname = 'fk_model_profile_revision'
+                     AND conrelid = 'hzb_model_profile_revision'::regclass) THEN
+        ALTER TABLE hzb_model_profile_revision
+            ADD CONSTRAINT fk_model_profile_revision
+                FOREIGN KEY (profile_id) REFERENCES hzb_model_profile(id);
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint
+                   WHERE conname = 'fk_model_credential_revision'
+                     AND conrelid = 'hzb_model_profile_revision'::regclass) THEN
+        ALTER TABLE hzb_model_profile_revision
+            ADD CONSTRAINT fk_model_credential_revision
+                FOREIGN KEY (credential_ref) REFERENCES hzb_model_credential_revision(id);
+    END IF;
+END $$;
