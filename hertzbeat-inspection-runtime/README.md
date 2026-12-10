@@ -29,3 +29,17 @@ The tests use the pinned engine, synthetic host replies and a real worker subpro
 dist/worker/.venv/bin/python -m pip install pytest
 PYTHONPATH="$PWD/src:$PWD/dist/worker/vendor/graphon/src:$PWD" dist/worker/.venv/bin/python -m pytest -q tests
 ```
+
+To run the Java host and the assembled worker together, start in the repository root. The tests use the same synthetic workflow as the Python suite. Set `worker` to the local assembly prepared above.
+
+```sh
+worker="$PWD/hertzbeat-inspection-runtime/dist/worker"
+PYTHONPATH="$PWD/hertzbeat-inspection-runtime/tests" "$worker/.venv/bin/python" -B -c \
+  'import json; from workflow_fixture import snapshot; print(json.dumps(snapshot()))' > "$worker/test-snapshot.json"
+./mvnw -pl hertzbeat-manager -am test -Dtest=GraphonProcessDriverTest,GraphonInvocationRegistryTest \
+  -Dsurefire.failIfNoSpecifiedTests=false \
+  -Dhertzbeat.test.graphon.python="$worker/.venv/bin/python" \
+  -Dhertzbeat.test.graphon.worker="$worker/worker.py" \
+  -Dhertzbeat.test.graphon.pythonPath="$worker/src:$worker/vendor/graphon/src" \
+  -Dhertzbeat.test.graphon.snapshot="$worker/test-snapshot.json"
+```
