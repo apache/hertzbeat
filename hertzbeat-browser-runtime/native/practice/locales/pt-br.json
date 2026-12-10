@@ -1,0 +1,21 @@
+{
+  "console": "Console de treinamento de plantão",
+  "entryTitle": "Acesso ao treinamento",
+  "accountLabel": "Conta fictícia de treinamento",
+  "displayName": "Operador de plantão em treinamento",
+  "usernameLabel": "Nome de usuário",
+  "passwordLabel": "Senha",
+  "filled": "Preenchido",
+  "submitLabel": "Entrar",
+  "invalidLogin": "O nome de usuário ou a senha não corresponde à conta de treinamento. Tente novamente.",
+  "overviewTitle": "Visão geral do plantão",
+  "overviewSummary": "Este plantão tem um monitor de exemplo.",
+  "readyText": "Abrir lista de monitores",
+  "monitorsTitle": "Lista de monitores",
+  "sampleCaption": "Dados de exemplo do plantão",
+  "nameLabel": "Nome do monitor",
+  "checkLabel": "Verificação",
+  "resultLabel": "Resultado",
+  "check": "Disponibilidade HTTP",
+  "result": "Acessível"
+}
