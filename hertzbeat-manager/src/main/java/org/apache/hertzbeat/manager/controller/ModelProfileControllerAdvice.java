@@ -31,7 +31,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 /** Safe public codes; provider data and credential errors are never serialized. */
 @Order(Ordered.HIGHEST_PRECEDENCE)
-@RestControllerAdvice(assignableTypes = ModelProfileController.class)
+@RestControllerAdvice(assignableTypes = {ModelProfileController.class, ModelVerificationController.class})
 public class ModelProfileControllerAdvice {
     @ExceptionHandler(ModelProfileService.ProfileException.class)
     public ResponseEntity<Message<Void>> domain(ModelProfileService.ProfileException error) {

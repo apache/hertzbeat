@@ -17,5 +17,6 @@
 
 export const modelQueryKeys = {
   profiles: () => ['shared-model-profiles'] as const,
+  verifications: () => ['shared-model-verifications'] as const,
   families: () => ['shared-model-visual-families'] as const
 };

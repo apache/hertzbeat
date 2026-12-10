@@ -713,6 +713,14 @@ CREATE TABLE IF NOT EXISTS hzb_model_profile_revision (
     CONSTRAINT fk_model_profile_revision FOREIGN KEY (profile_id) REFERENCES hzb_model_profile(id),
     CONSTRAINT fk_model_credential_revision FOREIGN KEY (credential_ref) REFERENCES hzb_model_credential_revision(id)
 );
+CREATE TABLE IF NOT EXISTS hzb_model_verification (
+    revision_id VARCHAR(64) PRIMARY KEY,
+    status VARCHAR(64) NOT NULL,
+    elapsed_ms BIGINT NOT NULL,
+    checked_at BIGINT NOT NULL,
+    CONSTRAINT fk_model_verification_revision
+        FOREIGN KEY (revision_id) REFERENCES hzb_model_profile_revision(id)
+);
 ALTER TABLE hzb_model_profile_revision
     ADD CONSTRAINT IF NOT EXISTS uk_model_profile_revision UNIQUE (profile_id, revision_number);
 ALTER TABLE hzb_model_profile_revision

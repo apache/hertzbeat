@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import type { ModelProfile, ProfileWrite } from './model-contract';
+import type { ModelProfile, ModelVerification, ModelVerificationRead, ProfileWrite } from './model-contract';
 import type { AgentProviderViewModel } from '@/features/ai-workspace';
 export type ReturnTypeOfModelCenter = {
   editor: ModelProfile | null | undefined;
@@ -27,6 +27,10 @@ export type ReturnTypeOfModelCenter = {
   reloadEditor: () => Promise<void>;
   errorCode?: string | undefined;
   families: { data: string[] | undefined; isPending: boolean; isError: boolean; refetch: () => Promise<unknown> };
+  verifications: ModelVerificationRead;
+  testing: string | undefined;
+  test: (revision: string) => Promise<void>;
+  testError: string | undefined;
   publish: (write: ProfileWrite) => Promise<void>;
 };
 
@@ -39,4 +43,14 @@ export function supportsProfileCapability(
     capability !== 'VISION' ||
     (provider.type === 'openai-compatible' && (provider.protocol ?? 'chat-completions') === 'chat-completions')
   );
+}
+
+export function mergeVerifiedReceipts(history: ModelVerification[] | undefined, confirmed: ModelVerification[]) {
+  if (!confirmed.length) return history;
+  const receipts = new Map(history?.map(receipt => [receipt.revisionId, receipt]));
+  for (const receipt of confirmed) {
+    const previous = receipts.get(receipt.revisionId);
+    if (!previous || previous.checkedAt < receipt.checkedAt) receipts.set(receipt.revisionId, receipt);
+  }
+  return [...receipts.values()];
 }

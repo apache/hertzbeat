@@ -774,6 +774,14 @@ CREATE TABLE IF NOT EXISTS hzb_model_profile_revision (
     CONSTRAINT fk_model_profile_revision FOREIGN KEY (profile_id) REFERENCES hzb_model_profile(id),
     CONSTRAINT fk_model_credential_revision FOREIGN KEY (credential_ref) REFERENCES hzb_model_credential_revision(id)
 ) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS hzb_model_verification (
+    revision_id VARCHAR(64) PRIMARY KEY,
+    status VARCHAR(64) NOT NULL,
+    elapsed_ms BIGINT NOT NULL,
+    checked_at BIGINT NOT NULL,
+    CONSTRAINT fk_model_verification_revision
+        FOREIGN KEY (revision_id) REFERENCES hzb_model_profile_revision(id)
+) ENGINE=InnoDB;
 
 -- Hibernate can create these tables before Flyway. Repair the named integrity constraints if needed.
 SET @hzb_model_ddl = IF((SELECT COUNT(*) FROM information_schema.table_constraints WHERE constraint_schema=DATABASE() AND table_name='hzb_model_profile_revision' AND constraint_name='uk_model_profile_revision')=0, 'ALTER TABLE hzb_model_profile_revision ADD CONSTRAINT uk_model_profile_revision UNIQUE (profile_id, revision_number)', 'SELECT 1');
