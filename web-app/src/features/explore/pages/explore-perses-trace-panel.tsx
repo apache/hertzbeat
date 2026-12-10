@@ -126,7 +126,7 @@ function TraceResultContent({
   if (data.totalElements === 0)
     return (
       <SignalEmptyState
-        title={t('explore.empty.traces')}
+        title={t(data.query?.outsideRetention ? 'exploreInvestigation.trace.outsideRetention' : 'explore.empty.traces')}
         hint={t('explore.recovery.traces')}
         reviewQueryLabel={t('explore.recovery.reviewQuery')}
       />

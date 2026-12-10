@@ -65,11 +65,11 @@ const redMetricsSchema: z.ZodType<TopologyRedMetrics> = z
 const nodeSchema: z.ZodType<TopologyNode> = z
   .object({
     id: nonblankSchema,
-    entityId: positiveIdSchema,
+    entityId: nullableIdSchema,
     entityName: nonblankSchema,
     entityType: nonblankSchema,
-    namespace: nonblankSchema,
-    environment: nonblankSchema,
+    namespace: z.string(),
+    environment: z.string(),
     health: nonblankSchema,
     focus: z.boolean(),
     evidenceBadges: z.array(nonblankSchema),
@@ -83,7 +83,7 @@ const edgeSchema: z.ZodType<TopologyEdge> = z
     relationId: nullableIdSchema,
     sourceNodeId: nonblankSchema,
     targetNodeId: nullableTextSchema,
-    sourceEntityId: positiveIdSchema,
+    sourceEntityId: nullableIdSchema,
     targetEntityId: nullableIdSchema,
     targetRef: nullableTextSchema,
     sampleTraceId: nullableTextSchema,

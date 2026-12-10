@@ -17,6 +17,7 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, render, waitFor } from '@testing-library/react';
+import { useState } from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -56,6 +57,43 @@ describe('topology page controller evidence and time scope', () => {
     expect(api.loadTopologyGraph).toHaveBeenCalledWith(
       { depth: 1, pageIndex: 0, pageSize: 25, window: { from: 3000, to: 4000 } },
       expect.any(AbortSignal)
+    );
+  });
+
+  it('keeps the cursor page investigation window through first batch and later shared-window slides', async () => {
+    const cursor = `00000000-0000-4000-8000-000000000001.d${'0'.repeat(64)}`;
+    const view = renderController(`/topology?sourceKind=otlp-trace-call&centerService=cart&after=${cursor}`, {
+      from: 3_000,
+      to: 4_000
+    });
+    await waitFor(() => expect(view.current().state.evidence.kind).toBe('ready'));
+    expect(view.current().state.query?.window).toEqual({ from: 3_000, to: 4_000 });
+
+    act(() =>
+      view.current().actions.changeScope({
+        after: cursor,
+        window: view.current().state.query?.window
+      })
+    );
+    await waitFor(() => expect(new URLSearchParams(view.router.state.location.search).get('start')).toBe('3000'));
+    expect(new URLSearchParams(view.router.state.location.search).get('end')).toBe('4000');
+    const callsBeforeSlide = api.loadTopologyGraph.mock.calls.length;
+
+    act(() => view.slideWindow({ from: 5_000, to: 6_000 }));
+    expect(api.loadTopologyGraph.mock.calls).toHaveLength(callsBeforeSlide);
+    expect(api.loadTopologyGraph.mock.lastCall?.[0]).toMatchObject({
+      after: cursor,
+      window: { from: 3_000, to: 4_000 }
+    });
+
+    act(() => view.current().actions.changeScope({ after: undefined }));
+    await waitFor(() => expect(new URLSearchParams(view.router.state.location.search).get('after')).toBeNull());
+    expect(new URLSearchParams(view.router.state.location.search).get('start')).toBe('3000');
+    expect(new URLSearchParams(view.router.state.location.search).get('end')).toBe('4000');
+    await waitFor(() =>
+      expect(api.loadTopologyGraph.mock.lastCall?.[0]).toMatchObject({
+        window: { from: 3_000, to: 4_000 }
+      })
     );
   });
 
@@ -189,9 +227,12 @@ describe('topology page controller lifecycle', () => {
 
 function renderController(entry: string, effectiveWindow?: ExactTimeWindow, refreshRevision = 0) {
   let controller: ReturnType<typeof useTopologyPageController> | undefined;
+  let setEffectiveWindow: ((window: ExactTimeWindow | undefined) => void) | undefined;
   function Probe() {
+    const [window, setWindow] = useState<ExactTimeWindow | undefined>(effectiveWindow);
+    setEffectiveWindow = setWindow;
     controller = useTopologyPageController({
-      ...(effectiveWindow ? { effectiveWindow } : {}),
+      ...(window ? { effectiveWindow: window } : {}),
       refreshRevision
     });
     return null;
@@ -210,6 +251,10 @@ function renderController(entry: string, effectiveWindow?: ExactTimeWindow, refr
     current: () => {
       if (!controller) throw new Error('controller not mounted');
       return controller;
+    },
+    slideWindow: (window: ExactTimeWindow | undefined) => {
+      if (!setEffectiveWindow) throw new Error('controller not mounted');
+      setEffectiveWindow(window);
     }
   };
 }

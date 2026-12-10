@@ -118,6 +118,17 @@
       "externalTarget": "外部目标"
     },
     "detail": {
+      "observedCall": "跨服务调用",
+      "inferredCall": "调用方观测",
+      "viewCalls": "查看调用关系图",
+      "centerService": "中心服务",
+      "loadRelations": "加载更多调用",
+      "direction": "依赖方向",
+      "directionUpstream": "上游",
+      "directionDownstream": "下游",
+      "both": "双向依赖",
+      "firstBatch": "首批关系",
+      "openSample": "打开示例 Span",
       "title": "选择详情",
       "none": "选择节点或边以检查其证据。",
       "identity": "身份信息",

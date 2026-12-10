@@ -185,7 +185,7 @@ public class AgentTraceToolService {
         int index = AgentTraceToolArguments.integer(pageIndex, 0, 0, 10_000);
         int size = AgentTraceToolArguments.integer(pageSize, 20, 1, 50);
         Page<TraceListItemDto> page = data(controller().list(q.entityId(), q.entityType(), q.start(), q.end(),
-                q.traceId(), q.errorOnly(), q.serviceName(), q.serviceNamespace(), q.environment(), q.collectorId(),
+                q.traceId(), null, q.errorOnly(), q.serviceName(), q.serviceNamespace(), q.environment(), q.collectorId(),
                 q.instance(), q.endpoint(), q.resourceFilter(), q.attributeFilter(), q.operationName(),
                 q.minDurationMs(), q.maxDurationMs(), spanScope(q), q.hideInternal(), index, size,
                 (sort == null ? TraceSort.NEWEST : sort).value(), Boolean.toString(Boolean.TRUE.equals(endExclusive)),
@@ -316,7 +316,7 @@ public class AgentTraceToolService {
             @ToolParam(required = false, description = "Exact 16-character lowercase hexadecimal span id.") String spanId,
             @ToolParam(description = "Start Unix timestamp in milliseconds.") long start,
             @ToolParam(description = "End Unix timestamp in milliseconds; window at most 24 hours.") long end) {
-        return projected(data(controller().detail(traceId, start, end, spanId)));
+        return projected(data(controller().detail(traceId, start, end, spanId, null, null, null)));
     }
 
     private Selection selection(Selection selection) {

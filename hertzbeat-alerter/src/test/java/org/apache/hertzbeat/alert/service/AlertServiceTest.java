@@ -45,6 +45,8 @@ import org.apache.hertzbeat.common.observability.gateway.AuthTokenScopes;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -303,33 +305,37 @@ class AlertServiceTest {
         verify(singleAlertDao).updateSingleAlertsStatus(WORKSPACE_ID, CommonConstants.ALERT_STATUS_RESOLVED, ids);
     }
 
-    @Test
-    void getGroupAlertsFiltersByServiceNamespaceAndEnvironmentLabels() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void getGroupAlertsFiltersByServiceNamespaceAndEnvironmentLabels(boolean metricLabels) {
+        String serviceKey = metricLabels ? "service_name" : "service.name";
+        String namespaceKey = metricLabels ? "service_namespace" : "service.namespace";
+        String environmentKey = metricLabels ? "deployment_environment_name" : "deployment.environment.name";
         GroupAlert matching = GroupAlert.builder()
                 .id(1L)
                 .status(CommonConstants.ALERT_STATUS_FIRING)
                 .commonLabels(Map.of(
-                        "service.name", "checkout",
-                        "service.namespace", "payments",
-                        "deployment.environment.name", "prod"))
+                        serviceKey, "checkout",
+                        namespaceKey, "payments",
+                        environmentKey, "prod"))
                 .alertFingerprints(List.of("fingerprint-1"))
                 .build();
         GroupAlert wrongNamespace = GroupAlert.builder()
                 .id(2L)
                 .status(CommonConstants.ALERT_STATUS_FIRING)
                 .commonLabels(Map.of(
-                        "service.name", "checkout",
-                        "service.namespace", "orders",
-                        "deployment.environment.name", "prod"))
+                        serviceKey, "checkout",
+                        namespaceKey, "orders",
+                        environmentKey, "prod"))
                 .alertFingerprints(List.of("fingerprint-2"))
                 .build();
         GroupAlert wrongEnvironment = GroupAlert.builder()
                 .id(3L)
                 .status(CommonConstants.ALERT_STATUS_FIRING)
                 .commonLabels(Map.of(
-                        "service.name", "checkout",
-                        "service.namespace", "payments",
-                        "deployment.environment.name", "stage"))
+                        serviceKey, "checkout",
+                        namespaceKey, "payments",
+                        environmentKey, "stage"))
                 .alertFingerprints(List.of("fingerprint-3"))
                 .build();
         when(groupAlertDao.findAll(Mockito.<Specification<GroupAlert>>any(), Mockito.any(Sort.class)))
@@ -353,6 +359,23 @@ class AlertServiceTest {
         assertEquals(1, result.getTotalElements());
         assertEquals(1L, result.getContent().get(0).getId());
         verify(groupAlertDao, times(1)).findAll(Mockito.<Specification<GroupAlert>>any(), Mockito.any(Sort.class));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"prod", "stage"})
+    void conflictingDeploymentLabelsDoNotMatchEitherEnvironment(String requested) {
+        GroupAlert group = GroupAlert.builder()
+                .commonLabels(Map.of("deployment.environment.name", "prod"))
+                .groupLabels(Map.of("deployment_environment_name", "stage"))
+                .build();
+        when(groupAlertDao.findAll(Mockito.<Specification<GroupAlert>>any(), Mockito.any(Sort.class)))
+                .thenReturn(List.of(group));
+
+        Page<GroupAlert> result = alertService.getGroupAlerts(WORKSPACE_ID, null, null, null,
+                null, null, requested, "gmtUpdate", "desc", 0, 8);
+
+        assertEquals(0, result.getTotalElements());
+        verifyNoInteractions(singleAlertDao);
     }
 
     @Test

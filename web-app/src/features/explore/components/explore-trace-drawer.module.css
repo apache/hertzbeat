@@ -67,6 +67,6 @@
 
 @media (max-width: 700px) {
   .drawer :global(.ant-drawer-content-wrapper) {
-    width: 100vw !important;
+    width: 100% !important;
   }
 }

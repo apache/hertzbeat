@@ -19,7 +19,7 @@ import { validTelemetrySelection } from './explore-source';
 import { validLogExploreModes } from './explore-log-calculated-v2';
 import { validLogNumericRange } from '@/shared/log-numeric-range';
 import { validLogSort } from './explore-log-order';
-import { isLogRecordUid, validExploreTimeZone } from './explore-field-contract';
+import { isLogRecordUid, validExploreTimeZone, traceLookupError } from './explore-field-contract';
 import { parseTraceStructure } from './explore-trace-structure';
 
 import type { ExploreQuery, LogExploreQuery, TraceExploreQuery } from './explore-query-types';
@@ -64,7 +64,8 @@ export type { ExploreQueryPatch } from './explore-query-patch';
 
 export function exploreHandoffState(query: ExploreQuery): 'none' | 'scoped' | 'invalid' {
   if (!validTelemetrySelection(query)) return 'invalid';
-  if (query.signal === 'traces' && !validTraceStructureQuery(query)) return 'invalid';
+  if (query.signal === 'traces' && (traceLookupError(query.traceId, query.spanId) || !validTraceStructureQuery(query)))
+    return 'invalid';
   if (query.signal === 'logs' && !validLogHandoff(query)) return 'invalid';
   const focused = focusedInvestigationHandoffState(query) ?? entityInvestigationHandoffState(query);
   if (focused) return focused;

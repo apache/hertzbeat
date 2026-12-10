@@ -25,7 +25,8 @@ import {
   isOrderedTraceDurationRange,
   parseMetricAggregation,
   parseMetricStep,
-  parseTraceDuration
+  parseTraceDuration,
+  traceLookupError
 } from './explore-field-contract';
 import {
   enabledFilterValue,
@@ -113,33 +114,11 @@ function buildLogSubmissionPatch(draft: LogExploreSubmissionDraft): ExploreSubmi
 }
 
 function buildTraceSubmissionPatch(draft: TraceExploreSubmissionDraft): ExploreSubmissionResult {
-  if (draft.traceStructure !== undefined) {
-    if (!parseTraceStructure(draft.traceStructure)) {
-      return { valid: false, errors: [{ field: 'traceStructure', code: 'invalid_trace_structure' }] };
-    }
-    if (hasTraceStructureConflict(draft))
-      return { valid: false, errors: [{ field: 'traceStructure', code: 'trace_structure_conflict' }] };
-    return {
-      valid: true,
-      patch: {
-        ...sharedSubmissionPatch(draft),
-        traceStructure: draft.traceStructure,
-        traceId: undefined,
-        resourceFilter: undefined,
-        attributeFilter: undefined,
-        minDurationMs: undefined,
-        maxDurationMs: undefined,
-        errorOnly: undefined,
-        sort: undefined,
-        spanScope: undefined,
-        hideInternal: undefined,
-        traceView: undefined,
-        endExclusive: undefined,
-        pageIndex: undefined,
-        traceStructureView: undefined
-      }
-    };
-  }
+  if (draft.traceStructure !== undefined) return buildTraceStructureSubmission(draft);
+  const traceId = normalizedValue(draft.traceId);
+  const spanId = normalizedValue(draft.spanId ?? '');
+  const invalidIdentity = traceLookupError(traceId, spanId);
+  if (invalidIdentity) return { valid: false, errors: [invalidIdentity] };
   const minDuration = parseTraceDuration(draft.minDurationMs);
   const maxDuration = parseTraceDuration(draft.maxDurationMs);
   const errors: ExploreSubmissionError[] = [];
@@ -155,7 +134,8 @@ function buildTraceSubmissionPatch(draft: TraceExploreSubmissionDraft): ExploreS
       ...sharedSubmissionPatch(draft),
       traceStructure: undefined,
       traceStructureView: undefined,
-      traceId: normalizedValue(draft.traceId),
+      traceId,
+      spanId,
       resourceFilter: normalizedValue(draft.resourceFilter),
       attributeFilter: normalizedValue(draft.attributeFilter),
       minDurationMs: minDuration.value,
@@ -165,6 +145,35 @@ function buildTraceSubmissionPatch(draft: TraceExploreSubmissionDraft): ExploreS
       spanScope: traceSpanScopeValue(draft.spanScope.trim()),
       hideInternal: enabledFilterValue(draft.hideInternal),
       pageIndex: undefined
+    }
+  };
+}
+
+function buildTraceStructureSubmission(draft: TraceExploreSubmissionDraft): ExploreSubmissionResult {
+  if (!parseTraceStructure(draft.traceStructure)) {
+    return { valid: false, errors: [{ field: 'traceStructure', code: 'invalid_trace_structure' }] };
+  }
+  if (hasTraceStructureConflict(draft))
+    return { valid: false, errors: [{ field: 'traceStructure', code: 'trace_structure_conflict' }] };
+  return {
+    valid: true,
+    patch: {
+      ...sharedSubmissionPatch(draft),
+      traceStructure: draft.traceStructure,
+      traceId: undefined,
+      spanId: undefined,
+      resourceFilter: undefined,
+      attributeFilter: undefined,
+      minDurationMs: undefined,
+      maxDurationMs: undefined,
+      errorOnly: undefined,
+      sort: undefined,
+      spanScope: undefined,
+      hideInternal: undefined,
+      traceView: undefined,
+      endExclusive: undefined,
+      pageIndex: undefined,
+      traceStructureView: undefined
     }
   };
 }
@@ -179,6 +188,7 @@ function hasTraceStructureConflict(draft: TraceExploreSubmissionDraft) {
       draft.endpoint,
       draft.query,
       draft.traceId,
+      draft.spanId,
       draft.resourceFilter,
       draft.attributeFilter,
       draft.minDurationMs,

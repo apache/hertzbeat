@@ -77,7 +77,8 @@ describe('Trace server sorting contract', () => {
     { sort: 'oldest', coverage: 'window', rowLimit: null, truncated: false },
     { sort: 'newest', coverage: 'window', rowLimit: 1500, truncated: false },
     { sort: 'newest', coverage: 'bounded', rowLimit: null, truncated: false },
-    { sort: 'newest', coverage: 'bounded', rowLimit: 1500, truncated: 'false' }
+    { sort: 'newest', coverage: 'bounded', rowLimit: 1500, truncated: 'false' },
+    { sort: 'newest', coverage: 'bounded', rowLimit: 1500, truncated: true, outsideRetention: true }
   ])('rejects misleading query metadata: %s', query => {
     expect(() => parseTracePage({ ...empty, query }, 0, 20)).toThrow();
   });

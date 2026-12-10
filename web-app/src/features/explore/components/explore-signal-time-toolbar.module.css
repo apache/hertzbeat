@@ -20,22 +20,22 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: var(--hb-space-2);
-  flex: 1 1 850px;
+  gap: var(--hb-space-3);
+  flex: 1 1 540px;
   min-width: 0;
-  container-type: inline-size;
 }
 .toolbar > :first-child {
-  flex: 1 1 630px;
+  flex: none;
   max-width: 100%;
-  container-type: inline-size;
+  width: auto;
 }
 .actions {
   display: flex;
+  flex-wrap: wrap;
+  max-width: 100%;
   align-items: center;
   gap: var(--hb-space-2);
   flex: none;
-  width: 212px;
   justify-content: flex-end;
 }
 .actions :global([data-log-command-slot='mode'] > span) {
@@ -44,12 +44,10 @@
 .autoRefresh {
   width: 136px;
 }
-@media (width <= 600px) {
-  .toolbar > :first-child {
-    width: 100%;
-  }
-  .actions {
-    flex-wrap: wrap;
-    max-width: 100%;
-  }
+
+.timeEditor {
+  display: grid;
+  gap: var(--hb-space-2);
+  width: min(640px, calc(100vw - 48px));
+  container-type: inline-size;
 }

@@ -16,6 +16,7 @@
  */
 
 import { expect, it } from 'vitest';
+import { buildServicesPath } from '@/shared/navigation/services-path';
 import { buildTraceLogsPath, validatedTraceReturn } from './explore-trace-log-return';
 import { buildExplorePath, parseExploreQuery } from './explore-model';
 import { savedQueryConditions } from './explore-saved-query-model';
@@ -90,4 +91,43 @@ it('keeps the trace return after broadening a span log query to the whole trace'
   const result = parse(buildTraceLogsPath(focused, focused.traceId, focused.spanId));
   if (result.signal !== 'logs') throw new Error('wrong fixture');
   expect(validatedTraceReturn({ ...result, spanId: undefined })).toBe(buildExplorePath(focused));
+});
+
+it('uses the selected child scope for span logs without changing the checkout return context', () => {
+  const result = parse(
+    buildTraceLogsPath(focused, focused.traceId, 'c'.repeat(16), {
+      serviceName: 'inventory',
+      serviceNamespace: 'shop',
+      environment: 'staging'
+    })
+  );
+  if (result.signal !== 'logs') throw new Error('wrong fixture');
+  expect(result).toMatchObject({
+    serviceName: 'inventory',
+    serviceNamespace: 'shop',
+    environment: 'staging',
+    spanId: 'c'.repeat(16)
+  });
+  expect(validatedTraceReturn(result)).toBe(buildExplorePath({ ...focused, spanId: 'c'.repeat(16) }));
+});
+
+it('opens whole-Trace logs without inheriting a service scope', () => {
+  const result = parse(buildTraceLogsPath(focused, focused.traceId, undefined));
+  if (result.signal !== 'logs') throw new Error('wrong fixture');
+  expect(result.serviceName).toBeUndefined();
+  expect(result.serviceNamespace).toBeUndefined();
+  expect(result.environment).toBeUndefined();
+  expect(result.entityId).toBeUndefined();
+  expect(result.start).toBe(focused.start);
+  expect(result.end).toBe(focused.end);
+  expect(validatedTraceReturn(result)).toBe(buildExplorePath(focused));
+});
+
+it('retains the original service directory link when opening all trace logs', () => {
+  const servicesReturnTo = buildServicesPath({ start: focused.start, end: focused.end, timeZone: focused.timeZone });
+  const source = { ...focused, servicesReturnTo };
+  expect(parse(buildExplorePath(source)).servicesReturnTo).toBe(servicesReturnTo);
+  const result = parse(buildTraceLogsPath(source, source.traceId, undefined));
+  expect(result.servicesReturnTo).toBe(servicesReturnTo);
+  expect(validatedTraceReturn(result)).toBe(buildExplorePath(source));
 });

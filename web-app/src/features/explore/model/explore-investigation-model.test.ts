@@ -161,7 +161,8 @@ describe('Explore investigation route ownership', () => {
     '0123456789abcdef0123456789abcde',
     '0123456789abcdef0123456789abcdef0',
     '0123456789abcdef0123456789abcdeg',
-    '0123456789ABCDEF0123456789ABCDEF'
+    '0123456789ABCDEF0123456789ABCDEF',
+    '0'.repeat(32)
   ])('rejects non-canonical focused Trace identity %s', invalidTraceId => {
     const query = parseExploreQuery(
       new URLSearchParams(`signal=traces&traceId=${invalidTraceId}&start=1000&end=2000&timeZone=UTC`)

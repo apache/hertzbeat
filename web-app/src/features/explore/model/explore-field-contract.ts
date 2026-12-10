@@ -24,6 +24,16 @@ export {
 export type { OptionalExploreField } from '@/platform/perses';
 import { parseMetricAggregation, parseMetricStep, type OptionalExploreField } from '@/platform/perses';
 
+import { traceIdSchema, traceSpanIdSchema } from '@/shared/trace-evidence';
+
+export function traceLookupError(traceId?: string, spanId?: string) {
+  if (traceId !== undefined && !traceIdSchema.safeParse(traceId).success)
+    return { field: 'traceId', code: 'invalid_trace_id' } as const;
+  if (spanId !== undefined && !traceSpanIdSchema.safeParse(spanId).success)
+    return { field: 'spanId', code: 'invalid_span_id' } as const;
+  return undefined;
+}
+
 export function parseExploreAutoRefresh(value: string | null) {
   if (!value || !/^\d+$/u.test(value)) return undefined;
   const interval = Number(value);

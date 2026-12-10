@@ -35,6 +35,7 @@ import {
   type AlertSeverity,
   type AlertStatus
 } from '../model/alert-model';
+import { alertScopeValues } from '../model/alert-service-labels';
 import type { AlertListState } from '../model/alert-center-view-model';
 import { alertCenterActionColumn, type AlertCenterRowActionHandlers } from './alert-center-action-column';
 import { AlertCenterGroupDetails } from './alert-center-group-details';
@@ -66,13 +67,6 @@ type AlertCenterColumnsOptions = {
   busy: boolean;
   actions: AlertCenterRowActionHandlers;
 };
-
-const alertScopeLabelAliases = [
-  ['service.name', 'serviceName', 'service'],
-  ['service.namespace', 'serviceNamespace', 'namespace'],
-  ['deployment.environment.name', 'environment', 'env'],
-  ['instance']
-] as const;
 
 export function AlertCenterResults({
   actionPolicy,
@@ -212,7 +206,7 @@ function buildColumns({ t, actionPolicy, busy, actions }: AlertCenterColumnsOpti
 
 function AlertIdentityCell({ group }: { group: AlertGroup }) {
   const summary = group.commonAnnotations?.summary || group.commonAnnotations?.description;
-  const scope = alertScopeValues(group.commonLabels);
+  const scope = alertScopeValues(group);
   return (
     <div className={styles.alertIdentity}>
       <strong className={styles.alertName}>{alertGroupName(group)}</strong>
@@ -228,14 +222,6 @@ function AlertIdentityCell({ group }: { group: AlertGroup }) {
       ) : null}
     </div>
   );
-}
-
-function alertScopeValues(labels: AlertGroup['commonLabels']) {
-  if (!labels) return [];
-  return alertScopeLabelAliases
-    .map(keys => keys.map(key => labels[key]).find(Boolean))
-    .filter((value, index, values): value is string => Boolean(value) && values.indexOf(value) === index)
-    .slice(0, 3);
 }
 
 function AlertStatusBadge({ status, label }: { status: AlertStatus; label: string }) {

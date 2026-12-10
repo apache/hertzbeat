@@ -16,9 +16,9 @@
  */
 
 import dayjs, { type Dayjs } from 'dayjs';
-import { formatInTimeZone } from 'date-fns-tz';
+import utc from 'dayjs/plugin/utc';
 import { useRef, useState } from 'react';
-import { parseWallTime, inputFormat } from '../model/explore-time-input';
+import { formatWallTime, parseWallTime } from '../model/explore-time-input';
 import {
   exactTimeRangePatch,
   presetTimeRangePatch,
@@ -28,6 +28,8 @@ import {
 } from '../model/explore-model';
 import type { SharedTimeValue } from '@/shared/time';
 import type { ExploreTimeControlProps } from './explore-time-control-contract';
+
+dayjs.extend(utc);
 
 type Range = [Dayjs | null, Dayjs | null];
 const dayjsFormat = 'YYYY-MM-DDTHH:mm:ss.SSS';
@@ -39,10 +41,7 @@ export function initialWindow(query: ExploreQuery, time?: SharedTimeValue | null
     : { from: to - timeRangeMilliseconds(query.timeRange), to };
 }
 export function wallRange(window: { from: number; to: number }, zone: string): Range {
-  return [
-    dayjs(formatInTimeZone(window.from, zone, inputFormat)),
-    dayjs(formatInTimeZone(window.to, zone, inputFormat))
-  ];
+  return [dayjs.utc(formatWallTime(window.from, zone)), dayjs.utc(formatWallTime(window.to, zone))];
 }
 
 function useRangeInput(original: { from: number; to: number }, zone: string, setError: (value: boolean) => void) {
