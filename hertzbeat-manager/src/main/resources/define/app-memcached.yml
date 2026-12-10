@@ -178,6 +178,116 @@ metrics:
           zh-CN: Delete命令未命中次数
           en-US: Delete Misses
           ja-JP: Deleteコマンドのミス回数
+      - field: get_hits
+        type: 0
+        i18n:
+          zh-CN: 读取命中数
+          en-US: Get Hits
+          ja-JP: 取得ヒット数
+      - field: delete_hits
+        type: 0
+        i18n:
+          zh-CN: 删除命中数
+          en-US: Delete Hits
+          ja-JP: 削除ヒット数
+      - field: incr_hits
+        type: 0
+        i18n:
+          zh-CN: 递增命中数
+          en-US: Increment Hits
+          ja-JP: インクリメント成功数
+      - field: incr_misses
+        type: 0
+        i18n:
+          zh-CN: 递增未命中数
+          en-US: Increment Misses
+          ja-JP: インクリメントミス数
+      - field: decr_hits
+        type: 0
+        i18n:
+          zh-CN: 递减命中数
+          en-US: Decrement Hits
+          ja-JP: デクリメント成功数
+      - field: decr_misses
+        type: 0
+        i18n:
+          zh-CN: 递减未命中数
+          en-US: Decrement Misses
+          ja-JP: デクリメントミス数
+      - field: cas_hits
+        type: 0
+        i18n:
+          zh-CN: CAS 成功数
+          en-US: CAS Hits
+          ja-JP: CAS 成功数
+      - field: cas_misses
+        type: 0
+        i18n:
+          zh-CN: CAS 未命中数
+          en-US: CAS Misses
+          ja-JP: CAS ミス数
+      - field: cas_badval
+        type: 0
+        i18n:
+          zh-CN: CAS 令牌不匹配数
+          en-US: CAS Token Mismatches
+          ja-JP: CAS トークン不一致数
+      - field: cmd_touch
+        type: 0
+        i18n:
+          zh-CN: 过期时间更新请求数
+          en-US: Touch Requests
+          ja-JP: 有効期限更新リクエスト数
+      - field: touch_hits
+        type: 0
+        i18n:
+          zh-CN: 过期时间更新命中数
+          en-US: Touch Hits
+          ja-JP: 有効期限更新ヒット数
+      - field: touch_misses
+        type: 0
+        i18n:
+          zh-CN: 过期时间更新未命中数
+          en-US: Touch Misses
+          ja-JP: 有効期限更新ミス数
+      - field: auth_cmds
+        type: 0
+        i18n:
+          zh-CN: 认证请求数
+          en-US: Authentication Requests
+          ja-JP: 認証リクエスト数
+      - field: total_connections
+        type: 0
+        i18n:
+          zh-CN: 累计连接数
+          en-US: Total Connections Opened
+          ja-JP: 累計接続数
+      - field: conn_yields
+        type: 0
+        i18n:
+          zh-CN: 连接让出次数
+          en-US: Connection Yields
+          ja-JP: 接続の処理権譲渡回数
+      - field: bytes_read
+        type: 0
+        unit: byte
+        i18n:
+          zh-CN: 网络接收字节数
+          en-US: Network Bytes Received
+          ja-JP: ネットワーク受信バイト数
+      - field: bytes_written
+        type: 0
+        unit: byte
+        i18n:
+          zh-CN: 网络发送字节数
+          en-US: Network Bytes Sent
+          ja-JP: ネットワーク送信バイト数
+      - field: connection_structures
+        type: 0
+        i18n:
+          zh-CN: 已分配连接结构数
+          en-US: Allocated Connection Structures
+          ja-JP: 割り当て済み接続構造体数
     # the protocol used for monitoring, eg: sql, ssh, http, telnet, wmi, snmp, sdk
     protocol: memcached
     # Specific collection configuration when protocol is telnet protocol
