@@ -26,7 +26,7 @@ export type TopologyRedMetrics = {
 
 export type TopologyNode = {
   id: string;
-  entityId: number;
+  entityId: number | null;
   entityName: string;
   entityType: string;
   namespace: string;
@@ -42,9 +42,10 @@ export type TopologyEdge = {
   relationId: number | null;
   sourceNodeId: string;
   targetNodeId: string | null;
-  sourceEntityId: number;
+  sourceEntityId: number | null;
   targetEntityId: number | null;
   targetRef: string | null;
+  sampleTime?: number | undefined;
   sampleTraceId: string | null;
   sampleSpanId: string | null;
   firstSeen: string | null;
@@ -79,6 +80,7 @@ export type TopologyEdgePage = {
 };
 
 export type TopologyGraph = {
+  nextCursor?: string | undefined;
   apiBacked: true;
   focusEntityId: number | null;
   depth: number;

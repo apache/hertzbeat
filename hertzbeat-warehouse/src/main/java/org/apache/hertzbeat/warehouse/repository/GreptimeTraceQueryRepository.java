@@ -64,7 +64,7 @@ import org.springframework.web.util.UriUtils;
 @Slf4j
 public class GreptimeTraceQueryRepository implements TraceQueryRepository {
 
-    private static final String TRACE_TABLE = "hzb_traces";
+    private static final String TRACE_TABLE = GreptimeServiceSpans.TABLE;
     private static final String GREPTIME_QUERY_PATH = "/v1/sql";
     private static final String TRACE_SELECT_COLUMNS = "*";
     private static final String SELF_TELEMETRY_SERVICE_FILTER =
@@ -802,6 +802,17 @@ public class GreptimeTraceQueryRepository implements TraceQueryRepository {
         }
         return queryTraceServiceGraphRowsInternal(
                 limit, start, end, environment, workspaceId.trim(), serviceNames, hideInternal);
+    }
+
+    @Override
+    public ServiceGraphPage serviceGraphPage(long start, long end, String environment, String workspace,
+                                             ServiceGraphFocus focus, boolean hideInternal, String after) {
+        if (!StringUtils.hasText(workspace) || start < 0 || end <= start || end - start > Duration.ofDays(30).toMillis()
+                || after == null || !after.isEmpty() && !after.matches("[dp][0-9a-f]{64}")) {
+            throw new IllegalArgumentException("Invalid service graph page");
+        }
+        var spans = new GreptimeServiceSpans(workspace, start, end, GreptimePeerCalls.fields(this::spanAttributeColumn));
+        return GreptimeServiceRelations.page(spans, environment, focus, hideInternal, after, this::queryRows);
     }
 
     private List<Map<String, Object>> queryTraceServiceGraphRowsInternal(int limit,

@@ -23,12 +23,17 @@ import {
   type TopologyFailure,
   type TopologyQuery
 } from '../model/topology-model';
+import { loadRelationBatch } from './service-relation-batch';
+import { serviceCallSource } from '../model/topology-model';
 import { parseTopologyGraph } from './topology-schema';
 
 const topologyPath = '/api/topology';
 
 export async function loadTopologyGraph(query: TopologyQuery, signal?: AbortSignal) {
   const params = writeTopologyQuery(query);
+  if (query.sourceKind === serviceCallSource && query.focusEntityId === undefined && query.window) {
+    return loadRelationBatch(params, signal);
+  }
   const value = await apiMessageGet(`${topologyPath}?${params.toString()}`, signal ? { signal } : undefined);
   return parseTopologyGraph(value);
 }

@@ -22,12 +22,20 @@ import static org.springframework.http.MediaType.APPLICATION_JSON_VALUE;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+import java.time.Duration;
 import org.apache.hertzbeat.common.entity.dto.Message;
 import org.apache.hertzbeat.common.observability.gateway.AuthTokenRequestContext;
 import org.apache.hertzbeat.common.observability.gateway.AuthTokenScopes;
 import org.apache.hertzbeat.common.support.exception.CommonException;
 import org.apache.hertzbeat.manager.pojo.dto.EntityTopologyGraphInfo;
 import org.apache.hertzbeat.manager.service.entity.EntityTopologyQueryService;
+import org.apache.hertzbeat.manager.service.entity.ServiceRelationQueryService;
+import org.apache.hertzbeat.observability.shared.query.ObservabilityQueryRequestException;
+import org.apache.hertzbeat.warehouse.repository.TraceQueryRepository.ServiceGraphFocus;
 import org.apache.hertzbeat.warehouse.query.admission.ObservabilityQueryAdmissionService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.util.StringUtils;
@@ -47,8 +55,11 @@ public class TopologyController {
     private final EntityTopologyQueryService entityTopologyQueryService;
     private final ObservabilityQueryAdmissionService queryAdmissionService;
 
+    private final ServiceRelationQueryService relations;
+
     public TopologyController(EntityTopologyQueryService entityTopologyQueryService,
-                              ObservabilityQueryAdmissionService queryAdmissionService) {
+                              ObservabilityQueryAdmissionService queryAdmissionService, ServiceRelationQueryService relations) {
+        this.relations = relations;
         this.entityTopologyQueryService = entityTopologyQueryService;
         this.queryAdmissionService = queryAdmissionService;
     }
@@ -76,15 +87,40 @@ public class TopologyController {
             @RequestParam(required = false) Integer pageIndex,
             @Parameter(description = "Edge page size", example = "50")
             @RequestParam(required = false) Integer pageSize) {
-        String workspaceId = AuthTokenRequestContext.currentWorkspaceId();
-        if (!StringUtils.hasText(workspaceId)) {
-            throw new CommonException("topology_workspace_unavailable");
-        }
-        String trustedWorkspaceId = AuthTokenScopes.normalizeWorkspaceId(workspaceId);
+        String trustedWorkspaceId = currentWorkspace();
         EntityTopologyGraphInfo graph = queryAdmissionService.execute("topology",
                 () -> entityTopologyQueryService.buildFocusedTopology(
                         trustedWorkspaceId, focusEntityId, depth, environment, sourceKind, start, end,
                         relationType, hideInternal, pageIndex, pageSize));
         return ResponseEntity.ok(Message.success(graph));
+    }
+
+    @GetMapping("/relations")
+    @Operation(summary = "Page through observed service calls and inferred dependencies")
+    public Message<ServiceRelationQueryService.Page> relations(@RequestParam long start, @RequestParam long end,
+            @RequestParam(required = false) @Size(max = 128) String environment,
+            @RequestParam(required = false) @Size(min = 1, max = 128) String centerService,
+            @RequestParam(required = false) @Size(max = 128) String centerNamespace,
+            @RequestParam(defaultValue = "both") @Pattern(regexp = "both|upstream|downstream") String direction,
+            @RequestParam(defaultValue = "1") @Min(1) @Max(2) int depth,
+            @RequestParam(defaultValue = "true") boolean hideInternal, @RequestParam(required = false) String relationType,
+            @RequestParam(required = false) @Size(max = 110) String after) {
+        if (start < 0 || end <= start || end - start > Duration.ofDays(30).toMillis()
+                || centerService == null && (centerNamespace != null || !"both".equals(direction))
+                || centerService != null && centerService.isBlank()) {
+            throw new ObservabilityQueryRequestException();
+        }
+        String workspace = currentWorkspace();
+        var focus = centerService == null ? null : new ServiceGraphFocus(centerService, centerNamespace, direction, depth);
+        return Message.success(queryAdmissionService.execute("topology", () -> relations.relations(
+                workspace, start, end, environment, focus, hideInternal, relationType, after)));
+    }
+
+    private String currentWorkspace() {
+        String workspaceId = AuthTokenRequestContext.currentWorkspaceId();
+        if (!StringUtils.hasText(workspaceId)) {
+            throw new CommonException("topology_workspace_unavailable");
+        }
+        return AuthTokenScopes.normalizeWorkspaceId(workspaceId);
     }
 }

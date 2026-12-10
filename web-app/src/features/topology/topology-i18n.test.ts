@@ -34,10 +34,34 @@ describe('topology locale contract', () => {
     });
     expect(expected).toContain('evidence.runtimeFailure');
     expect(expected).toContain('metrics.unavailable');
+    expect(expected).toContain('detail.directionUpstream');
+    expect(expected).toContain('detail.directionDownstream');
+  });
+
+  it('keeps direction labels distinct from inspector count labels without duplicate JSON keys', () => {
+    const locales = [en, ja, pt, zhCn, zhTw] as unknown as LocaleCatalog[];
+    locales.forEach(locale => {
+      const detail = locale.topology.detail;
+      const directionUpstream = String(detail.directionUpstream).trim();
+      const directionDownstream = String(detail.directionDownstream).trim();
+      const countedUpstream = String(detail.upstream).trim();
+      const countedDownstream = String(detail.downstream).trim();
+      expect(directionUpstream).not.toBe('');
+      expect(directionDownstream).not.toBe('');
+      expect(directionUpstream).not.toContain('{{count}}');
+      expect(directionDownstream).not.toContain('{{count}}');
+      expect(countedUpstream).toContain('{{count}}');
+      expect(countedDownstream).toContain('{{count}}');
+      expect(directionUpstream).not.toBe(countedUpstream);
+      expect(directionDownstream).not.toBe(countedDownstream);
+    });
   });
 });
 
-type LocaleCatalog = { menu: { topology: string }; topology: Record<string, unknown> };
+type LocaleCatalog = {
+  menu: { topology: string };
+  topology: Record<string, unknown> & { detail: Record<string, unknown> };
+};
 
 function flatten(value: Record<string, unknown>, prefix = ''): string[] {
   return Object.entries(value)

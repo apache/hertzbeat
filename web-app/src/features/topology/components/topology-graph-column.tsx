@@ -23,6 +23,7 @@ import { TopologyCanvas, type TopologyCanvasHandle, type TopologyCanvasRuntimeSt
 import { TopologyCanvasControls } from './topology-canvas-controls';
 import { TopologyCanvasLegend } from './topology-canvas-legend';
 import { TopologyMetricTable } from './topology-metric-table';
+import { TopologyRelationPagination } from './topology-relation-pagination';
 import { TopologyToolbar } from './topology-toolbar';
 import styles from './topology-page.module.css';
 
@@ -55,6 +56,7 @@ export function TopologyGraphColumn({
   onZoomIn,
   onZoomOut
 }: Props) {
+  const cursor = presentation.summary.nextCursor;
   return (
     <main className={styles.graphColumn}>
       <div className={styles.canvasFrame}>
@@ -87,6 +89,7 @@ export function TopologyGraphColumn({
         edgePage={presentation.summary.edgePage}
         actions={actions}
       />
+      <TopologyRelationPagination query={state.query} nextCursor={cursor} changeScope={actions.changeScope} />
     </main>
   );
 }

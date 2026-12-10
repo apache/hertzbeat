@@ -126,6 +126,41 @@ const graph = {
 describe('topology API', () => {
   beforeEach(() => vi.clearAllMocks());
 
+  it('loads observed services and their edge sample time without catalog IDs', async () => {
+    const nodes = graph.nodes.map((node, index) => ({ ...node, id: index ? 'peer:b' : 'service:a', entityId: null }));
+    const edge = {
+      ...graph.edges[0],
+      sourceNodeId: 'service:a',
+      targetNodeId: 'peer:b',
+      sourceEntityId: null,
+      targetEntityId: null
+    };
+    const batch = {
+      ...graph,
+      nodes,
+      edges: [edge],
+      partial: false,
+      partialReasons: [],
+      edgePage: { pageIndex: 0, pageSize: 0, totalElements: 1, hasNext: false }
+    };
+    http.apiMessageGet.mockResolvedValue({ graph: batch, sampleTimes: { [edge.id!]: 1550 }, nextCursor: null });
+    const result = await loadTopologyGraph({
+      sourceKind: 'otlp-trace-call',
+      centerService: 'cart',
+      centerNamespace: 'shop',
+      depth: 2,
+      window: { from: 1000, to: 2000 }
+    });
+    const url = new URL(String(http.apiMessageGet.mock.calls[0]![0]), 'https://example.test');
+    expect(url.pathname).toBe('/api/topology/relations');
+    expect(Object.fromEntries(url.searchParams)).toMatchObject({
+      centerService: 'cart',
+      centerNamespace: 'shop',
+      depth: '2'
+    });
+    expect(result.edges[0]).toMatchObject({ sampleTime: 1550, sourceEntityId: null });
+  });
+
   it('forwards exact explicit filters and AbortSignal through apiMessageGet', async () => {
     http.apiMessageGet.mockResolvedValue(graph);
     const controller = new AbortController();
