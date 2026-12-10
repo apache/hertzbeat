@@ -1,0 +1,12 @@
+--- a/lib/server/chromium/crConnection.js
++++ b/lib/server/chromium/crConnection.js
+@@ -71,7 +71,8 @@
+     this._transport.onmessage = void 0;
+     this._transport.onclose = void 0;
+     this._browserDisconnectedLogs = import_helper.helper.formatBrowserLogs(this._browserLogsCollector.recentLogs(), reason);
+-    this.rootSession.dispose();
++    for (const session of [...this._sessions.values()])
++      session.dispose();
+     Promise.resolve().then(() => this.emit(ConnectionEvents.Disconnected));
+   }
+   close() {
