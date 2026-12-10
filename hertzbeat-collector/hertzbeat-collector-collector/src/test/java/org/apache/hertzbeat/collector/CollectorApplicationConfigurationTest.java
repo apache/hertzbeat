@@ -18,6 +18,7 @@
 package org.apache.hertzbeat.collector;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
 import java.util.List;
@@ -27,6 +28,20 @@ import org.springframework.core.env.PropertySource;
 import org.springframework.core.io.ClassPathResource;
 
 class CollectorApplicationConfigurationTest {
+
+    @Test
+    void packagedCollectorBindsTheNativeBrowserEnvironment() throws Exception {
+        var source = new YamlPropertySourceLoader().load("collector", new ClassPathResource("application.yml")).stream()
+                .filter(document -> "cluster".equals(document.getProperty("spring.config.activate.on-profile")))
+                .findFirst().orElseThrow();
+        String prefix = "collector.browser-runtime.";
+        assertEquals("${HERTZBEAT_BROWSER_RECORDING_EGRESS_MODE:disabled}", source.getProperty(prefix + "recording-egress-mode"));
+        assertEquals("${HERTZBEAT_BROWSER_WORKSPACE_TRANSPORT:screenshot}", source.getProperty(prefix + "workspace-transport"));
+        assertEquals("${HERTZBEAT_BROWSER_MAX_INTERACTIVE_WORKSPACES:2}", source.getProperty(prefix + "max-interactive-workspaces"));
+        assertEquals("${HERTZBEAT_BROWSER_MAX_REPLAY_WORKSPACES:8}", source.getProperty(prefix + "max-replay-workspaces"));
+        assertEquals("${HERTZBEAT_BROWSER_SMOKESCREEN_BINARY:}", source.getProperty(prefix + "smokescreen-binary"));
+        assertEquals("${HERTZBEAT_BROWSER_EGRESS_CONFIG:}", source.getProperty(prefix + "egress-config"));
+    }
 
     @Test
     void shouldReferenceAvailableAutoconfigurationClasses() throws Exception {
