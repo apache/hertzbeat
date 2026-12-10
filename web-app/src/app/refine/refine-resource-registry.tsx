@@ -43,6 +43,8 @@ import {
   MonitorOutlined,
   MutedOutlined,
   NotificationOutlined,
+  ExperimentOutlined,
+  NumberOutlined,
   RadarChartOutlined,
   RobotOutlined,
   ScheduleOutlined,
@@ -317,6 +319,19 @@ const staticRefineResources: ResourceProps[] = [
     order: 100,
     timePolicy: 'none'
   }),
+  routedNavigationResource('models', {
+    parent: 'shell-administration',
+    icon: <ExperimentOutlined />,
+    order: 7,
+    timePolicy: 'none'
+  }),
+  routedNavigationResource('shared-variables', {
+    parent: 'shell-administration',
+    icon: <NumberOutlined />,
+    order: 9,
+    timePolicy: 'none'
+  }),
+
   routedNavigationResource('tokens', {
     parent: 'shell-administration',
     icon: <KeyOutlined />,

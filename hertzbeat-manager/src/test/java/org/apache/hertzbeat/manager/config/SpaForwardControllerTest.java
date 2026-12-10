@@ -36,6 +36,7 @@ class SpaForwardControllerTest {
                 "/ai",
                 "/ai?source=log&start=1000&end=2000",
                 "/ai/schedules",
+                "/models",
                 "/dashboard",
                 "/entities/42/edit",
                 "/observability/integration",
