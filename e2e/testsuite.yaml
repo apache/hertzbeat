@@ -445,6 +445,16 @@ items:
     bodyFieldsExpect:
       code: "0"
 
+## Shared variables
+- name: listSharedVariables
+  request:
+    api: /api/shared-variables
+    header:
+      Authorization: Bearer {{.login.data.token}}
+  expect:
+    bodyFieldsExpect:
+      code: "0"
+
 ## Config
 - name: getConfigEmail
   request:

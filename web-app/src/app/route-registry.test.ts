@@ -359,7 +359,12 @@ describe('route registry', () => {
     expect(getAppRoute('plugins').resource).toMatchObject({ requiredRoles: ['ADMIN'] });
     expect(getAppRoute('deployment-settings').resource).toMatchObject({ requiredRoles: ['ADMIN'] });
     expect(getAppRoute('labels').resource).toMatchObject({ requiredRoles: ['ADMIN', 'USER', 'GUEST'] });
+    expect(getAppRoute('shared-variables')).toMatchObject({
+      path: '/settings/variables',
+      resource: { requiredRoles: ['ADMIN'] }
+    });
     expect(routeRegistry.flatMap(route => (route.resource?.requiredRoles ? [route.id] : []))).toEqual([
+      'shared-variables',
       'ai-workspace',
       'ai-schedules',
       'instrumentation',

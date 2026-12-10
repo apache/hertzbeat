@@ -153,6 +153,8 @@ resourceRole:
   - /api/sse/**===get===[admin,user]
   - /api/sse/**===post===[admin,user]
   - /api/models/profiles/**===*===[admin]
+  - /api/shared-variables/**===get===[admin]
+  - /api/shared-variables/**===post===[admin]
   - /api/agent/model-providers/**===get===[admin]
   - /api/agent/model-providers/**===post===[admin]
   - /api/agent/model-providers/**===put===[admin]

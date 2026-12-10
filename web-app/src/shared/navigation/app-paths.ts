@@ -25,6 +25,7 @@ const entityListPath = '/entities';
 
 export const applicationRoutePaths = {
   dashboard: defaultAuthenticatedPath,
+  sharedVariables: '/settings/variables',
   aiWorkspace: '/ai',
   aiSchedules: '/ai/schedules',
   instrumentation: '/observability/integration',

@@ -17,21 +17,16 @@
 
 package org.apache.hertzbeat.manager.controller;
 
-import com.usthe.sureness.subject.SubjectSum;
-import com.usthe.sureness.util.SurenessContextHolder;
-import java.util.Collection;
 import java.util.List;
 import org.apache.hertzbeat.common.entity.dto.Message;
 import org.apache.hertzbeat.manager.model.ModelProfileRevision;
 import org.apache.hertzbeat.manager.model.ModelProfileService;
-import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
 
 /** Shared model catalog API. Publication freezes metadata and a private credential revision. */
 @RestController
@@ -82,10 +77,6 @@ public class ModelProfileController {
     }
 
     static void requireAdmin() {
-        SubjectSum subject = SurenessContextHolder.getBindSubject();
-        if (subject == null || !(subject.getRoles() instanceof Collection<?> roles)
-                || roles.stream().map(String::valueOf).noneMatch(role -> "admin".equalsIgnoreCase(role))) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "MODEL_ADMIN_REQUIRED");
-        }
+        AdminResourceAccess.requireAdmin("MODEL_ADMIN_REQUIRED");
     }
 }
