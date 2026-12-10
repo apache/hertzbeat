@@ -36,9 +36,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Guards the shape of the Flyway migration chain shipped by the startup module.
- * The chain is part of the release contract: 1.9.0 ended at V190 and 2.0.0 adds
- * exactly one versioned migration per dialect, V200, alongside the B200 baseline
- * that provisions fresh installations.
+ * The chain is part of the release contract: 1.9.1 ended at V190. For 2.0.0, V200 upgrades released databases and
+ * B200 provisions fresh installations.
  */
 class MigrationInventoryTest {
 
@@ -60,12 +59,10 @@ class MigrationInventoryTest {
         for (String vendor : VENDORS) {
             List<Integer> versions = versionsOf(vendor);
 
-            assertTrue(versions.size() >= 2, () -> vendor + " must ship at least V180 and V190");
-            assertEquals(CURRENT_VERSION, versions.get(versions.size() - 1),
-                    () -> vendor + " must end at V" + CURRENT_VERSION + " but ends at " + versions);
-            assertEquals(LAST_RELEASED_VERSION, versions.get(versions.size() - 2),
-                    () -> vendor + " must apply V" + CURRENT_VERSION + " directly after the last released V"
-                            + LAST_RELEASED_VERSION + " but has " + versions);
+            assertTrue(versions.size() >= 2, () -> vendor + " must ship the released and current upgrade chain");
+            assertEquals(List.of(LAST_RELEASED_VERSION, CURRENT_VERSION),
+                    versions.subList(versions.size() - 2, versions.size()),
+                    () -> vendor + " must end at V190, V200 but has " + versions);
         }
     }
 
@@ -140,6 +137,10 @@ class MigrationInventoryTest {
                     .filter(name -> !VERSIONED_SCRIPT.matcher(name).matches()
                             && !BASELINE_SCRIPT.matcher(name).matches())
                     .toList();
+            assertEquals(List.of("B200__current_schema.sql"), Arrays.stream(files)
+                    .map(File::getName)
+                    .filter(name -> BASELINE_SCRIPT.matcher(name).matches())
+                    .toList(), () -> vendor + " must ship only the 2.0.0 baseline");
             assertTrue(unexpected.isEmpty(),
                     () -> "db/migration/" + vendor + " holds non-migration files: " + unexpected);
         }

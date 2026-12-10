@@ -61,7 +61,7 @@ class TargetSchemaProvisionerDatabaseTest {
     private static final String PASSWORD = "test-only-password";
 
     @Test
-    void provisionsAndValidatesFreshMysqlSchema() throws Exception {
+    void provisionsFreshMysqlAndPreservesV200WorkflowDataDuringUpgrade() throws Exception {
         try (MySQLContainer database = new MySQLContainer("mysql:8.4")
                 .withDatabaseName(DATABASE)
                 .withUsername(USERNAME)
@@ -75,7 +75,7 @@ class TargetSchemaProvisionerDatabaseTest {
     }
 
     @Test
-    void provisionsAndValidatesFreshPostgresqlSchema() throws Exception {
+    void provisionsFreshPostgresqlAndPreservesV200WorkflowDataDuringUpgrade() throws Exception {
         try (PostgreSQLContainer database = new PostgreSQLContainer("postgres:17.6")
                 .withDatabaseName(DATABASE)
                 .withUsername(USERNAME)
@@ -199,6 +199,7 @@ class TargetSchemaProvisionerDatabaseTest {
     }
 
     private static void verify(String jdbcUrl, MetadataDatabaseKind kind, String dialect) throws Exception {
+        AgentWorkflowUpgradeProof.verify(jdbcUrl, USERNAME, PASSWORD, kind.value());
         assertStandardFlywayCreatesFreshBaseline(jdbcUrl, kind);
         MetadataDatabaseConfiguration target =
                 new MetadataDatabaseConfiguration(kind, jdbcUrl, USERNAME, PASSWORD);
@@ -233,7 +234,7 @@ class TargetSchemaProvisionerDatabaseTest {
         HistoricalMetadataSchema.rebuild(jdbcUrl, USERNAME, PASSWORD, kind.value());
         assertThat(historyRows(jdbcUrl))
                 .extracting(HistoryRow::version)
-                .containsExactly("159", "160", "170", "172", "173", "180", "181",
+                .containsExactly("159", "160", "170", "172", "173", "180", "190",
                         "200");
         try (Connection connection = DriverManager.getConnection(jdbcUrl, USERNAME, PASSWORD)) {
             assertLargeAgentTextRoundTrip(connection);

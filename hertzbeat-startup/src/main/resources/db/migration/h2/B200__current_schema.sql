@@ -13,10 +13,19 @@
 -- See the License for the specific language governing permissions and
 -- limitations under the License.
 
---
--- Current V200 schema baseline for provisioning an empty embedded H2 store.
--- H2 runs in MySQL compatibility mode, so keep the shared current-schema
--- definition executable rather than maintaining a third divergent snapshot.
--- Shared MySQL baseline SHA-256: f906692f2a63dba83e4ef730819f683692c92d29a8edca1643b0b5220014574a
+-- Current V200 baseline; shared MySQL compatibility-mode schema.
+-- Shared MySQL baseline SHA-256: 083e033d0b025e45785d425193dcfd4c05fbf58cbf73d56d899a9eec83d71c2d
 
 RUNSCRIPT FROM 'classpath:db/migration/mysql/B200__current_schema.sql';
+
+-- MySQL LONGTEXT/TEXT aliases are VARCHAR in H2; preserve the mapped LOB types.
+ALTER TABLE hzb_ai_message ALTER COLUMN content CLOB;
+ALTER TABLE hzb_define ALTER COLUMN content CLOB;
+ALTER TABLE hzb_notice_template ALTER COLUMN content CLOB;
+ALTER TABLE hzb_collector ALTER COLUMN runtime_config CLOB;
+ALTER TABLE hzb_collector ALTER COLUMN instrumentation_intake CLOB;
+ALTER TABLE hzb_monitor_metric_layout ALTER COLUMN layout_document CLOB;
+ALTER TABLE hzb_signal_dashboard_panel_draft ALTER COLUMN query_snapshot CLOB;
+ALTER TABLE hzb_signal_dashboard_panel_draft ALTER COLUMN payload CLOB;
+ALTER TABLE hzb_entity_identity ALTER COLUMN primary_identity BOOLEAN;
+ALTER TABLE hzb_sop_schedule ALTER COLUMN enabled BOOLEAN;

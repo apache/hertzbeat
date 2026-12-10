@@ -5,5 +5,5 @@
   "otelContribVersion": "0.156.0",
   "controlProtocol": "loopback-health-v1",
   "desiredConfigSchema": 3,
-  "componentInventorySha256": "5ea40cbbf99eb140df6beaba04d224eba14a7624bb1b2efb584749721a5e9e38"
+  "componentInventorySha256": "2fc13b2465ce43efcf802a9a7a29bc941a201786c811220898a7f20d844ce9b3"
 }

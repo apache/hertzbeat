@@ -70,4 +70,35 @@ class MetricsCollectTest {
         assertEquals("pod-b-pending", rows.get(1).getColumns(0));
         assertEquals(CommonConstants.NULL_VALUE, rows.get(1).getColumns(1));
     }
+
+    @Test
+    void calculateFieldsKeepsSignedPercentValues() {
+        Metrics metrics = Metrics.builder()
+                .name("business")
+                .priority((byte) 0)
+                .fields(List.of(Metrics.Field.builder()
+                        .field("growth").type(CommonConstants.TYPE_NUMBER).unit("%").build()))
+                .aliasFields(List.of("growth"))
+                .build();
+
+        Timeout timeout = mock(Timeout.class);
+        WheelTimerTask timerTask = mock(WheelTimerTask.class);
+        when(timeout.task()).thenReturn(timerTask);
+        when(timerTask.getJob()).thenReturn(Job.builder().build());
+        MetricsCollect metricsCollect = new MetricsCollect(metrics, timeout, null, "test", List.of());
+
+        CollectRep.MetricsData.Builder collectData = CollectRep.MetricsData.newBuilder();
+        for (String raw : List.of("12.5%", "-12.5%", "-12.5", "abc%")) {
+            collectData.addValueRow(CollectRep.ValueRow.newBuilder().addColumn(raw).build());
+        }
+
+        metricsCollect.calculateFields(metrics, collectData);
+
+        List<CollectRep.ValueRow> rows = collectData.getValuesList();
+        assertEquals(4, rows.size());
+        assertEquals("12.5", rows.get(0).getColumns(0));
+        assertEquals("-12.5", rows.get(1).getColumns(0));
+        assertEquals("-12.5", rows.get(2).getColumns(0));
+        assertEquals(CommonConstants.NULL_VALUE, rows.get(3).getColumns(0));
+    }
 }

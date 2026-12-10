@@ -36,6 +36,11 @@ final class HistoricalMetadataSchema {
 
     static void rebuild(String jdbcUrl, String username, String password, String vendor)
             throws SQLException, IOException {
+        rebuild(jdbcUrl, username, password, vendor, TargetSchemaBaseline.VERSION);
+    }
+
+    static void rebuild(String jdbcUrl, String username, String password, String vendor, String targetVersion)
+            throws SQLException, IOException {
         Flyway.configure()
                 .dataSource(jdbcUrl, username, password)
                 .locations("classpath:db/migration/" + vendor)
@@ -43,7 +48,13 @@ final class HistoricalMetadataSchema {
                 .load()
                 .clean();
         try (Connection connection = DriverManager.getConnection(jdbcUrl, username, password)) {
-            executeFixture(connection, resource(vendor));
+            executeFixture(connection, resource("h2".equals(vendor) ? "mysql" : vendor));
+            if ("h2".equals(vendor)) {
+                // This MySQL-only fixture index is not needed to model an already-upgraded H2 database.
+                try (Statement statement = connection.createStatement()) {
+                    statement.execute("DROP INDEX IF EXISTS history_query_index");
+                }
+            }
         }
         Flyway flyway = Flyway.configure()
                 .dataSource(jdbcUrl, username, password)
@@ -51,7 +62,7 @@ final class HistoricalMetadataSchema {
                 .baselineVersion("159")
                 .baselineOnMigrate(true)
                 .cleanDisabled(true)
-                .target("200")
+                .target(targetVersion)
                 .validateMigrationNaming(true)
                 .load();
         flyway.migrate();
