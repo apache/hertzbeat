@@ -22,8 +22,10 @@ import org.junit.jupiter.api.Test;
 
 import static org.apache.hertzbeat.alert.util.NoticeReceiverMaskUtil.SECRET_MASK;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Test case for {@link NoticeReceiverMaskUtil}
@@ -197,5 +199,40 @@ class NoticeReceiverMaskUtilTest {
         NoticeReceiverMaskUtil.resolveMaskForTest(incoming, existing);
 
         assertEquals("hook-auth-token-abcd", incoming.getHookAuthToken());
+    }
+
+    @Test
+    void redactSecretsRemovesEverySecretQuotedInAnErrorMessage() {
+        NoticeReceiver receiver = buildReceiverWithSecrets();
+        receiver.setHookUrl("https://example.com/hooks/h00k-path-secret");
+        receiver.setWechatId("4c6e9e0a-6c4d-4a8b-9b37-wecom-robot-key");
+        String message = "I/O error on POST request for \"https://api.telegram.org/bot"
+                + receiver.getTgBotToken() + "/sendMessage\"; "
+                + "I/O error on POST request for \"" + receiver.getSlackWebHookUrl() + "\"; "
+                // RestTemplate drops the query string, so only the path of the Teams URL is quoted
+                + "I/O error on POST request for \"https://prod-00.westus.logic.azure.com/workflows/xxx/triggers/manual/paths/invoke\"; "
+                + "Invalid webhook URL: " + receiver.getHookUrl() + "; "
+                + "key " + receiver.getWechatId() + "; "
+                + "token " + receiver.getServerChanToken();
+
+        String redacted = NoticeReceiverMaskUtil.redactSecrets(message, receiver);
+
+        for (String secret : new String[] {receiver.getTgBotToken(), receiver.getSlackWebHookUrl(),
+            "logic.azure.com/workflows/xxx", "h00k-path-secret", receiver.getWechatId(),
+            receiver.getServerChanToken()}) {
+            assertFalse(redacted.contains(secret), secret);
+        }
+        assertTrue(redacted.startsWith("I/O error on POST request for \"https://api.telegram.org/bot"
+                + SECRET_MASK + "/sendMessage\""));
+    }
+
+    @Test
+    void redactSecretsLeavesMessagesWithoutSecretsAlone() {
+        assertEquals("Connect timed out",
+                NoticeReceiverMaskUtil.redactSecrets("Connect timed out", buildReceiverWithSecrets()));
+        assertEquals("Connect timed out", NoticeReceiverMaskUtil.redactSecrets("Connect timed out", null));
+        assertNull(NoticeReceiverMaskUtil.redactSecrets(null, buildReceiverWithSecrets()));
+        assertEquals("Connect timed out",
+                NoticeReceiverMaskUtil.redactSecrets("Connect timed out", new NoticeReceiver()));
     }
 }

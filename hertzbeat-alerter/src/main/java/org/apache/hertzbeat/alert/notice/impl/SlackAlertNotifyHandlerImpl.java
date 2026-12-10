@@ -100,7 +100,8 @@ final class SlackAlertNotifyHandlerImpl extends AbstractAlertNotifyHandlerImpl {
             String host = uri.getHost();
             return "hooks.slack.com".equals(host);
         } catch (Exception e) {
-            log.warn("Error validating Slack Webhook URL: {}", url, e);
+            // neither the URL nor the exception, which quotes it, is logged: the webhook URL is the credential
+            log.warn("Error validating Slack Webhook URL");
             return false;
         }
     }
