@@ -1,5 +1,6 @@
 {
   "exploreTrace": {
+    "httpStatus": "HTTP 状态码",
     "structure": {
       "modeLabel": "追踪查询模式",
       "spans": "Span 搜索",
@@ -145,6 +146,11 @@
       "truncated": "以下 {{count}} 条日志的属性值最多展示前 4,096 个字符。打开日志可查看完整值：{{fields}}。"
     },
     "trace": {
+      "invalidTraceId": "请输入 32 位小写十六进制的 Trace ID，且不能全为 0。",
+      "invalidSpanId": "请输入 16 位小写十六进制的 Span ID，且不能全为 0。",
+      "missingTrace": "在所选时间窗口内未找到该链路的跨度。",
+      "missingSpan": "这个时间窗口内没有找到跨度 {{spanId}}。",
+      "outsideRetention": "所选时间窗口已全部超出链路数据的保留期。",
       "copySuccess": "Span JSON 已复制",
       "copyFailed": "无法复制 Span JSON",
       "parentSpanId": "父 Span ID",
@@ -202,6 +208,10 @@
       "operationStatistics": {
         "title": "操作统计",
         "sample": "已加载 {{loaded}} 个 span，可用 {{count}} 个",
+        "serviceTime": "各服务占用的链路时间",
+        "serviceTimeExplanation": "并行执行的末端 Span 平分其重叠的时间。",
+        "serviceTimeIncomplete": "已观测的 Span 无法组成一条完整且时间对齐的链路。",
+        "serviceTimeLimit": "服务耗时分布支持最多 {{count}} 个 Span 的链路。",
         "selfExplanation": "已观测自身耗时减去已加载直接子 Span 与父区间交集的并集；它不是 CPU 自耗时或完整链路排他耗时。缺失子 Span 可能使其偏高；包含耗时总和可能超过链路墙钟时间。",
         "partial": "样本不完整",
         "capped": "已达 5000 个 span 样本上限",

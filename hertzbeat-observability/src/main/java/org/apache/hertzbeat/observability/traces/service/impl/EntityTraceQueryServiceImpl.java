@@ -328,7 +328,7 @@ public class EntityTraceQueryServiceImpl implements EntityTraceQueryService {
                                                String serviceNamespace, String environment, String resourceFilter,
                                                String operationName, Long minDurationMs, Long maxDurationMs,
                                                int pageIndex, int pageSize, Boolean hideInternal, String spanScope,
-                                               String attributeFilter, TraceSort requestedSort, boolean endExclusive) {
+                                               String attributeFilter, TraceSort requestedSort, boolean endExclusive, String spanId) {
         String trustedWorkspaceId = requireTrustedWorkspaceId(workspaceId);
         TraceSort sort = requestedSort == null ? TraceSort.NEWEST : requestedSort;
         var windowQuery = new TraceListPageDto.Query(sort.value(), "window", null, false);
@@ -349,7 +349,7 @@ public class EntityTraceQueryServiceImpl implements EntityTraceQueryService {
         Long minDurationNanos = durationMillisToNanos(minDurationMs);
         Long maxDurationNanos = durationMillisToNanos(maxDurationMs);
         String normalizedSpanScope = normalizeSpanScope(spanScope);
-        if (!StringUtils.hasText(traceId) && !resourceFilters.requiresRowFallback()
+        if (spanId == null && !StringUtils.hasText(traceId) && !resourceFilters.requiresRowFallback()
                 && attributeFilters.isEmpty()
                 && traceQueryRepository.supportsTraceListRows()) {
             TraceQueryRepository.TraceListPage page = traceQueryRepository.queryTraceListRows(
@@ -376,7 +376,7 @@ public class EntityTraceQueryServiceImpl implements EntityTraceQueryService {
         }
         int rowLimit = StringUtils.hasText(traceId) ? TRACE_DETAIL_LIMIT : TRACE_LIST_SAMPLE_LIMIT;
         List<Map<String, Object>> rows = queryRowsForList(
-                trustedWorkspaceId, traceId, start, end, queryScope.serviceName(), queryScope.serviceNamespace(),
+                trustedWorkspaceId, traceId, spanId, start, end, queryScope.serviceName(), queryScope.serviceNamespace(),
                 queryScope.environment(), operationName, minDurationNanos, maxDurationNanos, pushedResourceFilters,
                 pushableSpanAttributeFilters(attributeFilters), hideInternal, rowLimit + 1);
         if (rows == null) {
@@ -387,7 +387,8 @@ public class EntityTraceQueryServiceImpl implements EntityTraceQueryService {
                 rows.subList(0, Math.min(rowLimit, rows.size()))).stream()
                 .filter(trace -> matchingTraceSpans(trace, identityValues, resourceFilters, start, end, traceId, errorOnly,
                         queryScope.serviceName(), queryScope.serviceNamespace(), queryScope.environment(), operationName,
-                        minDurationNanos, maxDurationNanos, hideInternal, normalizedSpanScope, attributeFilters, endExclusive).findAny().isPresent())
+                        minDurationNanos, maxDurationNanos, hideInternal, normalizedSpanScope, attributeFilters, endExclusive)
+                        .anyMatch(span -> spanId == null || spanId.equals(span.getSpanId())))
                 .sorted(traceListComparator(sort, trace -> matchingTraceSpans(trace, identityValues, resourceFilters, start, end,
                         traceId, false, queryScope.serviceName(), queryScope.serviceNamespace(), queryScope.environment(), operationName,
                         minDurationNanos, maxDurationNanos, hideInternal, normalizedSpanScope, attributeFilters, endExclusive)
@@ -398,8 +399,10 @@ public class EntityTraceQueryServiceImpl implements EntityTraceQueryService {
         List<TraceListItemDto> items = filtered.subList(safeStart, safeEnd).stream()
                 .map(this::toTraceListItem)
                 .toList();
+        boolean expired = filtered.isEmpty() && !truncated && (traceId != null || spanId != null)
+                && end != null && traceQueryRepository.isTraceWindowExpired(end);
         return new TraceListPageDto(items, pageRequest, filtered.size(),
-                new TraceListPageDto.Query(sort.value(), "bounded", rowLimit, truncated));
+                new TraceListPageDto.Query(sort.value(), "bounded", rowLimit, truncated, expired ? Boolean.TRUE : null));
     }
 
     @Override
@@ -423,7 +426,7 @@ public class EntityTraceQueryServiceImpl implements EntityTraceQueryService {
 
     private StructureSample structureSample(String workspaceId, TraceStructureQuery query) {
         String workspace = requireTrustedWorkspaceId(workspaceId);
-        List<Map<String, Object>> rows = queryRowsForList(workspace, null, query.start(), query.end(), null, null,
+        List<Map<String, Object>> rows = queryRowsForList(workspace, null, null, query.start(), query.end(), null, null,
                 null, null, null, null, Map.of(), Map.of(), false, TRACE_LIST_SAMPLE_LIMIT + 1);
         if (rows == null) throw new TelemetryStorageUnavailableException();
         boolean truncated = rows.size() > TRACE_LIST_SAMPLE_LIMIT;
@@ -1064,17 +1067,17 @@ public class EntityTraceQueryServiceImpl implements EntityTraceQueryService {
                                                        Map<String, Set<String>> identityValues,
                                                        Map<String, Set<String>> attributeFilters,
                                                        Boolean hideInternal) {
-        return queryRowsForList(workspaceId, traceId, start, end, serviceName, serviceNamespace, environment,
+        return queryRowsForList(workspaceId, traceId, null, start, end, serviceName, serviceNamespace, environment,
                 operationName, minDurationNanos, maxDurationNanos, identityValues, attributeFilters,
                 hideInternal, StringUtils.hasText(traceId) ? TRACE_DETAIL_LIMIT : TRACE_LIST_SAMPLE_LIMIT);
     }
 
-    private List<Map<String, Object>> queryRowsForList(String workspaceId, String traceId, Long start, Long end,
+    private List<Map<String, Object>> queryRowsForList(String workspaceId, String traceId, String spanId, Long start, Long end,
                                                     String serviceName, String serviceNamespace, String environment,
                                                     String operationName, Long minDurationNanos, Long maxDurationNanos,
                                                     Map<String, Set<String>> identityValues,
                                                     Map<String, Set<String>> attributeFilters, Boolean hideInternal, int limit) {
-        if (CollectionUtils.isEmpty(attributeFilters)) {
+        if (spanId == null && CollectionUtils.isEmpty(attributeFilters)) {
             if (StringUtils.hasText(traceId)) {
                 return queryTraceRows(workspaceId, traceId, start, end, serviceName, serviceNamespace, environment,
                         operationName, minDurationNanos, maxDurationNanos, identityValues, hideInternal, limit);
@@ -1095,7 +1098,7 @@ public class EntityTraceQueryServiceImpl implements EntityTraceQueryService {
         }
         TraceRowQuery rowQuery = new TraceRowQuery(
                 traceId,
-                null,
+                spanId,
                 start,
                 end,
                 serviceName,
@@ -1208,7 +1211,7 @@ public class EntityTraceQueryServiceImpl implements EntityTraceQueryService {
             return analyticsResult(query, options, List.of(), new TraceAnalytics.Coverage("window", null, null, false));
         }
         try {
-            if (!StringUtils.hasText(query.traceId()) && !resources.requiresRowFallback() && attributes.isEmpty()) {
+            if (query.spanId() == null && !StringUtils.hasText(query.traceId()) && !resources.requiresRowFallback() && attributes.isEmpty()) {
                 try {
                     var result = traceQueryRepository.queryAnalytics(new TraceAnalytics.Scope(query.window(), workspace,
                             query.traceId(), Boolean.TRUE.equals(query.errorOnly()), query.population(), scope.serviceName(),
@@ -1220,7 +1223,7 @@ public class EntityTraceQueryServiceImpl implements EntityTraceQueryService {
                 }
             }
             int limit = StringUtils.hasText(query.traceId()) ? TRACE_DETAIL_LIMIT : TRACE_LIST_SAMPLE_LIMIT;
-            var rows = queryRowsForList(workspace, query.traceId(), query.window().start(), query.window().end(),
+            var rows = queryRowsForList(workspace, query.traceId(), query.spanId(), query.window().start(), query.window().end(),
                     scope.serviceName(), scope.serviceNamespace(), scope.environment(), query.operationName(), minimum, maximum,
                     pushed, pushableSpanAttributeFilters(attributes), query.hideInternal(), limit + 1);
             if (rows == null) {
@@ -1230,7 +1233,8 @@ public class EntityTraceQueryServiceImpl implements EntityTraceQueryService {
                     .flatMap(trace -> matchingTraceSpans(trace, identities, resources, query.window().start(), query.window().end(),
                             query.traceId(), false, scope.serviceName(), scope.serviceNamespace(), scope.environment(),
                             query.operationName(), minimum, maximum, query.hideInternal(), spanScope, attributes,
-                            query.window().endExclusive()).map(span -> analyticsSpan(trace, span))).toList();
+                            query.window().endExclusive()).filter(span -> query.spanId() == null || query.spanId().equals(span.getSpanId()))
+                        .map(span -> analyticsSpan(trace, span))).toList();
             return analyticsResult(query, options, matched,
                     new TraceAnalytics.Coverage("bounded", limit, Math.min(limit, rows.size()), rows.size() > limit));
         } catch (RuntimeException unavailable) {
@@ -1429,6 +1433,16 @@ public class EntityTraceQueryServiceImpl implements EntityTraceQueryService {
         Map<String, String> values = new LinkedHashMap<>();
         if (!CollectionUtils.isEmpty(span.getSpanAttributes())) {
             values.putAll(span.getSpanAttributes());
+        }
+        values.remove(TraceAnalytics.HTTP_CODE);
+        values.remove(TraceAnalytics.HTTP_CLASS);
+        for (String key : List.of("http.response.status_code", "http.status_code")) {
+            String code = values.get(key);
+            if (code != null && code.matches("[1-5][0-9]{2}")) {
+                values.put(TraceAnalytics.HTTP_CODE, code);
+                values.put(TraceAnalytics.HTTP_CLASS, code.charAt(0) + "xx");
+                break;
+            }
         }
         String spanName = trimText(span.getSpanName());
         if (spanName != null) {

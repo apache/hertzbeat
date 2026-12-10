@@ -16,9 +16,16 @@
  */
 
 import { appendStructuredClause } from './explore-log-structured-facet-action';
+import { encodeLogAnalysis, parseLogAnalysis } from '@/platform/perses';
 
 /** Keep old literal links literal while new searches use one structured query. */
 type LogSearchInput = { query?: string | undefined; searchSyntax?: string | undefined };
+type LogHistoryQuery = {
+  logAnalysis?: string | undefined;
+  logCalculatedV2?: string | undefined;
+  logSubquery?: string | undefined;
+  logReferenceJoin?: string | undefined;
+};
 
 export function normalizeLogSearch(query: LogSearchInput) {
   if (query.searchSyntax) return { query: query.query, searchSyntax: query.searchSyntax };
@@ -63,4 +70,37 @@ export function migrateVisibleLegacyLogFilters(
     resourceFilter: query.resourceFilter,
     attributeFilter: query.attributeFilter
   };
+}
+
+export function normalizeLegacyLogRepresentation(raw: string | undefined) {
+  if (!raw) return raw;
+  try {
+    const state = parseLogAnalysis(raw);
+    if (state.representation !== 'table' && state.representation !== 'toplist') return raw;
+    // Extra table measures cannot be represented by either remaining view.
+    if (state.additionalMeasures?.length) return raw;
+    const compatible = { ...state, representation: state.comparison ? ('timeseries' as const) : ('logs' as const) };
+    return encodeLogAnalysis(compatible);
+  } catch {
+    return raw;
+  }
+}
+
+export function shouldUseHistoryOnlyLogQuery(query: LogHistoryQuery) {
+  return (
+    historyOnlyLogAnalysis(query.logAnalysis) ||
+    query.logCalculatedV2 !== undefined ||
+    query.logSubquery !== undefined ||
+    query.logReferenceJoin !== undefined
+  );
+}
+
+function historyOnlyLogAnalysis(raw: string | undefined) {
+  if (!raw) return false;
+  try {
+    const analysis = parseLogAnalysis(raw);
+    return Boolean(analysis.comparison || analysis.querySet);
+  } catch {
+    return false;
+  }
 }

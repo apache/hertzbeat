@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { applicationRoutePaths } from '@/shared/navigation/app-paths';
 import { exploreInvestigationRoute } from './explore-investigation-model';
 import { buildExplorePath, mergeExploreQuery, normalizeExploreReturnTo, parseExploreQuery } from './explore-model';
 import { createTraceNavigation } from './explore-trace-navigation';
@@ -24,7 +25,7 @@ import type { ExploreQuery } from './explore-query';
 export function traceBackgroundQuery(query: ExploreQuery): ExploreQuery {
   if (exploreInvestigationRoute(query).kind !== 'trace') return query;
   const returnTo = normalizeExploreReturnTo(query.returnTo);
-  if (returnTo) {
+  if (returnTo?.startsWith(applicationRoutePaths.explore + '?')) {
     const source = parseExploreQuery(new URLSearchParams(returnTo.split('?')[1]));
     if (
       (source.source ?? 'external') === (query.source ?? 'external') &&
@@ -38,6 +39,9 @@ export function traceBackgroundQuery(query: ExploreQuery): ExploreQuery {
 }
 
 export function traceBackgroundPath(query: ExploreQuery) {
+  const source = normalizeExploreReturnTo(query.returnTo);
+  if (query.signal === 'traces' && query.traceId && source?.startsWith(applicationRoutePaths.topology + '?'))
+    return source;
   return buildExplorePath(traceBackgroundQuery(query));
 }
 

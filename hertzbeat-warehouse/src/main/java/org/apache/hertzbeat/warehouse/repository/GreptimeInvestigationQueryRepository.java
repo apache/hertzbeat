@@ -77,6 +77,11 @@ public class GreptimeInvestigationQueryRepository implements InvestigationQueryR
 
     private final ObjectProvider<GreptimeSqlQueryExecutor> executorProvider;
 
+    @Override
+    public boolean isTraceWindowExpired(long endMillis) {
+        return GreptimeTraceRetention.isWindowExpired(executorProvider, endMillis);
+    }
+
     public GreptimeInvestigationQueryRepository(ObjectProvider<GreptimeSqlQueryExecutor> executorProvider) {
         this.executorProvider = executorProvider;
     }
@@ -86,7 +91,14 @@ public class GreptimeInvestigationQueryRepository implements InvestigationQueryR
         String scope = " FROM hzb_traces WHERE trace_id = " + literal(query.traceId())
                 + " AND \"resource_attributes.hertzbeat.workspace_id\" = " + literal(query.workspaceId())
                 + window("timestamp", query.start(), query.end());
-        String sql = "SELECT " + TRACE_COLUMNS + scope + " ORDER BY timestamp ASC, span_id ASC LIMIT "
+        DeploymentFilter deployment = query.deployment();
+        // Qualify the trace before paging so a child from another service remains in the waterfall.
+        String qualifyingTrace = DeploymentFilter.ALL.equals(deployment) ? "" : " AND trace_id IN (SELECT trace_id"
+                + scope + exactOptionalScope("service_name", deployment.serviceName())
+                + exactOptionalScope("\"resource_attributes.service.namespace\"", deployment.serviceNamespace())
+                + exactOptionalScope("\"resource_attributes.deployment.environment.name\"", deployment.environment())
+                + " LIMIT 1)";
+        String sql = "SELECT " + TRACE_COLUMNS + scope + qualifyingTrace + " ORDER BY timestamp ASC, span_id ASC LIMIT "
                 + (MAX_TRACE_SPANS + 1);
         try {
             List<Map<String, Object>> rawRows = execute(sql);
@@ -148,6 +160,9 @@ public class GreptimeInvestigationQueryRepository implements InvestigationQueryR
         String sql = "SELECT " + LOG_COLUMNS + " FROM " + LOG_TABLE + " WHERE trace_id = "
                 + literal(query.traceId())
                 + " AND hertzbeat_workspace_id = " + literal(query.workspaceId())
+                + exactOptionalScope("service_name", query.deployment().serviceName())
+                + optionalJsonScope("service.namespace", query.deployment().serviceNamespace())
+                + optionalEnvironmentScope(query.deployment().environment())
                 + window("timestamp", query.start(), query.end())
                 + " ORDER BY timestamp ASC, log_record_uid ASC LIMIT " + (MAX_TRACE_LOGS + 1);
         try {
@@ -202,8 +217,8 @@ public class GreptimeInvestigationQueryRepository implements InvestigationQueryR
     @Override
     public RowsResult<TraceSummaryRow> identityTraces(IdentityQuery query) {
         String sql = "SELECT trace_id, CAST(MIN(timestamp) AS BIGINT) AS start_time_unix_nano, "
-                + "MAX(CAST(timestamp AS BIGINT) + duration_nano) - MIN(CAST(timestamp AS BIGINT)) "
-                + "AS duration_nanos, COUNT(*) AS span_count, service_name, "
+                + "MAX(CAST(timestamp AS BIGINT) + duration_nano) - CAST(MIN(timestamp) AS BIGINT) "
+                + "AS duration_nanos, COUNT(DISTINCT span_id) AS span_count, COUNT(*) AS row_count, service_name, "
                 + "SUM(CASE WHEN span_status_code = 'STATUS_CODE_ERROR' THEN 1 ELSE 0 END) AS error_count, "
                 + "SUM(CASE WHEN span_status_code = 'STATUS_CODE_OK' THEN 1 ELSE 0 END) AS ok_count, "
                 + "SUM(CASE WHEN span_status_code = 'STATUS_CODE_UNSET' THEN 1 ELSE 0 END) AS unset_count "
@@ -272,7 +287,8 @@ public class GreptimeInvestigationQueryRepository implements InvestigationQueryR
         long startNanos = positiveLong(value(row, "start_time_unix_nano"));
         long durationNanos = nonNegativeLong(value(row, "duration_nanos"));
         long spanCount = positiveLong(value(row, "span_count"));
-        if (spanCount > MAX_TRACE_SPANS || !query.serviceName().equals(required(row, "service_name", 256))) {
+        long rowCount = positiveLong(value(row, "row_count"));
+        if (spanCount > MAX_TRACE_SPANS || spanCount > rowCount || !query.serviceName().equals(required(row, "service_name", 256))) {
             throw new MalformedRowException();
         }
         BigInteger start = BigInteger.valueOf(query.start()).multiply(BigInteger.valueOf(1_000_000L));
@@ -284,7 +300,7 @@ public class GreptimeInvestigationQueryRepository implements InvestigationQueryR
         long errors = nonNegativeLong(value(row, "error_count"));
         long ok = nonNegativeLong(value(row, "ok_count"));
         long unset = nonNegativeLong(value(row, "unset_count"));
-        String status = errors > 0L ? "error" : ok == spanCount ? "ok" : unset == spanCount ? "unset" : "unknown";
+        String status = errors > 0L ? "error" : ok == rowCount ? "ok" : unset == rowCount ? "unset" : "unknown";
         return new TraceSummaryRow(traceId, Long.toString(startNanos), Long.toString(durationNanos), status,
                 (int) spanCount, query.serviceName());
     }

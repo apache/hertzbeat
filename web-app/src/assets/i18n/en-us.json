@@ -118,6 +118,17 @@
       "externalTarget": "External target"
     },
     "detail": {
+      "observedCall": "Cross-service call",
+      "inferredCall": "Observed by caller",
+      "viewCalls": "View service map",
+      "centerService": "Center service",
+      "loadRelations": "Load more calls",
+      "direction": "Dependency direction",
+      "directionUpstream": "Upstream",
+      "directionDownstream": "Downstream",
+      "both": "Both directions",
+      "firstBatch": "First batch",
+      "openSample": "Open sample span",
       "title": "Selection details",
       "none": "Select a node or edge to inspect its evidence.",
       "identity": "Identity",

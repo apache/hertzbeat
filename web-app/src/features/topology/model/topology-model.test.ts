@@ -23,6 +23,7 @@ import {
   hasTopologyScopeRestrictions,
   TopologyContractError,
   parseTopologyQuery,
+  topologyDefaultHideInternal,
   withTopologyPageDefaults,
   writeTopologyQuery
 } from './topology-model';
@@ -61,6 +62,12 @@ describe('topology query model', () => {
 
   it('applies the bounded first edge page before every ordinary request', () => {
     expect(withTopologyPageDefaults({ depth: 1 })).toEqual({ depth: 1, pageIndex: 0, pageSize: 25 });
+  });
+
+  it('matches the backend default for each topology endpoint when hideInternal is omitted', () => {
+    expect(topologyDefaultHideInternal('otlp-trace-call')).toBe(true);
+    expect(topologyDefaultHideInternal('entity-relation')).toBe(false);
+    expect(topologyDefaultHideInternal(undefined)).toBe(false);
   });
 
   it('distinguishes constrained empty scopes and clears every result-limiting field canonically', () => {

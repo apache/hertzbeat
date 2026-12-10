@@ -15,27 +15,32 @@
  * limitations under the License.
  */
 
-import {
-  buildExplorePath,
-  mergeExploreQuery,
-  parseExploreQuery,
-  signalSelectionPatch,
-  exploreHandoffState
-} from './explore-model';
+import type { QueryContext } from '@/shared/query-context';
+
+import { buildExplorePath, parseExploreQuery, exploreQueryContext, exploreHandoffState } from './explore-model';
 import type { ExploreQuery, TraceExploreQuery, LogExploreQuery } from './explore-query';
-export function buildTraceLogsPath(query: TraceExploreQuery, traceId: string, spanId: string | undefined) {
+export function buildTraceLogsPath(
+  query: TraceExploreQuery,
+  traceId: string,
+  spanId: string | undefined,
+  scope?: QueryContext
+) {
   // The selected span belongs to the return context; only span-scoped log actions filter by it.
   const source = buildExplorePath({ ...query, traceId, spanId: spanId ?? query.spanId });
-  return buildExplorePath(
-    mergeExploreQuery(query, {
-      ...signalSelectionPatch('logs'),
-      traceId,
-      spanId,
-      resourceFilter: undefined,
-      attributeFilter: undefined,
-      traceReturnTo: source
-    })
-  );
+  return buildExplorePath({
+    ...(spanId ? (scope ?? exploreQueryContext(query)) : {}),
+    signal: 'logs',
+    timeRange: query.timeRange,
+    start: query.start,
+    end: query.end,
+    timeZone: query.timeZone,
+    source: query.source,
+    servicesReturnTo: query.servicesReturnTo,
+    dashboardReturnTo: query.dashboardReturnTo,
+    traceId,
+    spanId,
+    traceReturnTo: source
+  });
 }
 export function validatedTraceReturn(query: ExploreQuery): string | undefined {
   if (query.signal !== 'logs') return undefined;

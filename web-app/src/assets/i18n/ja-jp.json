@@ -118,6 +118,17 @@
       "externalTarget": "外部ターゲット"
     },
     "detail": {
+      "observedCall": "サービス間呼び出し",
+      "inferredCall": "呼び出し元で観測",
+      "viewCalls": "呼び出しマップを表示",
+      "centerService": "中心サービス",
+      "loadRelations": "呼び出しをさらに表示",
+      "direction": "依存関係の方向",
+      "directionUpstream": "上流",
+      "directionDownstream": "下流",
+      "both": "両方向",
+      "firstBatch": "最初のグループ",
+      "openSample": "サンプルスパンを開く",
       "title": "選択の詳細",
       "none": "ノードまたはエッジを選択して証拠を確認します。",
       "identity": "識別情報",

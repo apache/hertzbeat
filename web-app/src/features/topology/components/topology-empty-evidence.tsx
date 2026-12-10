@@ -21,15 +21,17 @@ import { useTranslation } from 'react-i18next';
 import { OperationalStatePanel } from '@/shared/operational-page';
 
 import type { TopologyPageActions } from '../model/topology-page-contract';
+import { ServiceCallEntry } from './service-call-entry';
 import { clearTopologyScopePatch } from '../model/topology-model';
 
 type TopologyEmptyEvidenceProps = {
   actions: TopologyPageActions;
   onRefresh: () => void;
+  showServiceCalls?: boolean;
   scope: 'global' | 'filtered';
 };
 
-export function TopologyEmptyEvidence({ actions, onRefresh, scope }: TopologyEmptyEvidenceProps) {
+export function TopologyEmptyEvidence({ actions, onRefresh, scope, showServiceCalls }: TopologyEmptyEvidenceProps) {
   const { t } = useTranslation();
   const filtered = scope === 'filtered';
   return (
@@ -39,6 +41,7 @@ export function TopologyEmptyEvidence({ actions, onRefresh, scope }: TopologyEmp
       description={t(`topology.evidence.${filtered ? 'emptyFilteredDescription' : 'emptyGlobalDescription'}`)}
       action={
         <Space wrap>
+          {showServiceCalls && <ServiceCallEntry changeScope={actions.changeScope} />}
           {filtered ? (
             <Button size="small" type="primary" onClick={() => actions.changeScope(clearTopologyScopePatch())}>
               {t('topology.evidence.clearScope')}

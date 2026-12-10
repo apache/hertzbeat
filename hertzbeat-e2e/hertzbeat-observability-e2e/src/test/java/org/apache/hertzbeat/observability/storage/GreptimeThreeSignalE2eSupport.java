@@ -17,6 +17,8 @@
 
 package org.apache.hertzbeat.observability.storage;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import com.google.protobuf.ByteString;
 import io.opentelemetry.proto.collector.logs.v1.ExportLogsServiceRequest;
 import io.opentelemetry.proto.collector.metrics.v1.ExportMetricsServiceRequest;
@@ -35,9 +37,11 @@ import io.opentelemetry.proto.resource.v1.Resource;
 import io.opentelemetry.proto.trace.v1.ResourceSpans;
 import io.opentelemetry.proto.trace.v1.ScopeSpans;
 import io.opentelemetry.proto.trace.v1.Span;
+import io.opentelemetry.proto.trace.v1.Status;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import org.apache.hertzbeat.common.constants.CommonConstants;
 import org.apache.hertzbeat.common.entity.dto.ManagedOtelRuntimeStatus;
 import org.apache.hertzbeat.common.entity.manager.Collector;
@@ -49,6 +53,8 @@ import org.apache.hertzbeat.manager.pojo.dto.CollectorInstrumentationIntake.Gate
 import org.apache.hertzbeat.manager.scheduler.runtime.CollectorRuntimeStatusRegistry;
 import org.apache.hertzbeat.observability.fixture.GreptimeE2eSupport;
 import org.apache.hertzbeat.startup.TrustedStartup;
+import org.apache.hertzbeat.warehouse.db.GreptimeSqlQueryExecutor;
+import org.apache.hertzbeat.warehouse.store.history.tsdb.greptime.GreptimeProperties;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /** Shared real-Greptime container and deterministic OTLP payloads for three-signal E2E tests. */
@@ -64,6 +70,16 @@ abstract class GreptimeThreeSignalE2eSupport extends GreptimeE2eSupport {
     static final String ENDPOINT = "/checkout";
     static final String TRACE_ID = "0123456789abcdef0123456789abcdef";
     static final String SPAN_ID = "0123456789abcdef";
+    static final String CURRENT_STATUS_FAILURE_TRACE_ID = "11111111111111111111111111111111";
+    static final String CURRENT_STATUS_FAILURE_SPAN_ID = "1111111111111111";
+    static final String LEGACY_STATUS_FAILURE_TRACE_ID = "22222222222222222222222222222222";
+    static final String LEGACY_STATUS_FAILURE_ROOT_SPAN_ID = "2222222222222222";
+    static final String LEGACY_STATUS_FAILURE_SPAN_ID = "3333333333333333";
+    static final String INVENTORY_SPAN_ID = "4444444444444444";
+    static final String INVALID_ZERO_SPAN_ID = "0000000000000000";
+    static final String MISSING_SPAN_ID = "ffffffffffffffff";
+    static final String MISSING_TRACE_ID = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    static final String TRACE_TTL = "1h";
     static final String METRIC_NAME = "hertzbeat.e2e.requests";
     static final String METRIC_QUERY = "hertzbeat_e2e_requests";
     static final String LOG_BODY = "three-signal-e2e";
@@ -74,6 +90,12 @@ abstract class GreptimeThreeSignalE2eSupport extends GreptimeE2eSupport {
 
     @Autowired
     private CollectorRuntimeStatusRegistry collectorRuntimeStatusRegistry;
+
+    @Autowired
+    private GreptimeSqlQueryExecutor greptimeSqlQueryExecutor;
+
+    @Autowired
+    private GreptimeProperties greptimeProperties;
 
     final void advertiseCollectorProfile() {
         String advertisement = new CollectorIntakeAdvertisementCodec().encode(
@@ -90,6 +112,23 @@ abstract class GreptimeThreeSignalE2eSupport extends GreptimeE2eSupport {
                 .instrumentationIntake(advertisement)
                 .build());
         collectorRuntimeStatusRegistry.report(COLLECTOR_ID, availableCollectorGateway());
+    }
+
+    final void applyFiniteTraceTtl() {
+        String testcontainersEndpoint =
+                "http://" + GREPTIME.getHost() + ":" + GREPTIME.getMappedPort(4000);
+        assertThat(greptimeProperties.httpEndpoint()).isEqualTo(testcontainersEndpoint);
+
+        List<Map<String, Object>> traceRows =
+                greptimeSqlQueryExecutor.executeStrict("SELECT COUNT(*) AS trace_count FROM hzb_traces");
+        assertThat(traceRows).hasSize(1);
+        assertThat(((Number) traceRows.getFirst().get("trace_count")).longValue()).isPositive();
+
+        greptimeSqlQueryExecutor.executeMutationStrict("ALTER TABLE hzb_traces SET 'ttl'='" + TRACE_TTL + "'");
+    }
+
+    final void clearTraceTtlOverride() {
+        greptimeSqlQueryExecutor.executeMutationStrict("ALTER TABLE hzb_traces UNSET 'ttl'");
     }
 
     private ManagedOtelRuntimeStatus availableCollectorGateway() {
@@ -129,26 +168,49 @@ abstract class GreptimeThreeSignalE2eSupport extends GreptimeE2eSupport {
     }
 
     static ExportLogsServiceRequest logs(long timeNanos) {
+        return logs(timeNanos, TRACE_ID, SPAN_ID);
+    }
+
+    static ExportLogsServiceRequest logs(long timeNanos, String traceId, String spanId) {
+        return logs(timeNanos, traceId, spanId, LOG_BODY, SERVICE_NAME, SERVICE_NAMESPACE, ENVIRONMENT);
+    }
+
+    static ExportLogsServiceRequest logs(long timeNanos,
+                                         String traceId,
+                                         String spanId,
+                                         String body,
+                                         String serviceName,
+                                         String serviceNamespace,
+                                         String environment) {
         LogRecord record = LogRecord.newBuilder()
                 .setTimeUnixNano(timeNanos)
                 .setObservedTimeUnixNano(timeNanos)
                 .setSeverityText("INFO")
-                .setBody(AnyValue.newBuilder().setStringValue(LOG_BODY))
-                .setTraceId(ByteString.copyFrom(HexFormat.of().parseHex(TRACE_ID)))
-                .setSpanId(ByteString.copyFrom(HexFormat.of().parseHex(SPAN_ID)))
+                .setBody(AnyValue.newBuilder().setStringValue(body))
+                .setTraceId(ByteString.copyFrom(HexFormat.of().parseHex(traceId)))
+                .setSpanId(ByteString.copyFrom(HexFormat.of().parseHex(spanId)))
                 .addAttributes(attribute("http.route", ENDPOINT))
                 .build();
         return ExportLogsServiceRequest.newBuilder()
                 .addResourceLogs(ResourceLogs.newBuilder()
-                        .setResource(resource())
+                        .setResource(resource(serviceName, serviceNamespace, environment))
                         .addScopeLogs(ScopeLogs.newBuilder().addLogRecords(record)))
                 .build();
     }
 
     static ExportTraceServiceRequest traces(long timeNanos) {
+        return traces(timeNanos, TRACE_ID, SPAN_ID, SERVICE_NAME, SERVICE_NAMESPACE, ENVIRONMENT);
+    }
+
+    static ExportTraceServiceRequest traces(long timeNanos,
+                                            String traceId,
+                                            String spanId,
+                                            String serviceName,
+                                            String serviceNamespace,
+                                            String environment) {
         Span span = Span.newBuilder()
-                .setTraceId(ByteString.copyFrom(HexFormat.of().parseHex(TRACE_ID)))
-                .setSpanId(ByteString.copyFrom(HexFormat.of().parseHex(SPAN_ID)))
+                .setTraceId(ByteString.copyFrom(HexFormat.of().parseHex(traceId)))
+                .setSpanId(ByteString.copyFrom(HexFormat.of().parseHex(spanId)))
                 .setName(SPAN_NAME)
                 .setKind(Span.SpanKind.SPAN_KIND_SERVER)
                 .setStartTimeUnixNano(timeNanos)
@@ -157,16 +219,66 @@ abstract class GreptimeThreeSignalE2eSupport extends GreptimeE2eSupport {
                 .build();
         return ExportTraceServiceRequest.newBuilder()
                 .addResourceSpans(ResourceSpans.newBuilder()
-                        .setResource(resource())
+                        .setResource(resource(serviceName, serviceNamespace, environment))
                         .addScopeSpans(ScopeSpans.newBuilder().addSpans(span)))
                 .build();
     }
 
+    static ExportTraceServiceRequest requestLookupTraces(long timeNanos) {
+        List<Span> spans = List.of(
+                requestSpan(CURRENT_STATUS_FAILURE_TRACE_ID, CURRENT_STATUS_FAILURE_SPAN_ID, null,
+                        timeNanos, 20_000_000L, true,
+                        attribute("http.route", ENDPOINT),
+                        integerAttribute("http.response.status_code", 500)),
+                requestSpan(LEGACY_STATUS_FAILURE_TRACE_ID, LEGACY_STATUS_FAILURE_ROOT_SPAN_ID, null,
+                        timeNanos, 45_000_000L, true,
+                        attribute("http.route", ENDPOINT)),
+                requestSpan(LEGACY_STATUS_FAILURE_TRACE_ID, LEGACY_STATUS_FAILURE_SPAN_ID,
+                        LEGACY_STATUS_FAILURE_ROOT_SPAN_ID, timeNanos + 2_000_000L, 40_000_000L, true,
+                        attribute("http.route", ENDPOINT),
+                        integerAttribute("http.status_code", 503)));
+        return ExportTraceServiceRequest.newBuilder()
+                .addResourceSpans(ResourceSpans.newBuilder()
+                        .setResource(resource())
+                        .addScopeSpans(ScopeSpans.newBuilder().addAllSpans(spans)))
+                .addResourceSpans(ResourceSpans.newBuilder()
+                        .setResource(Resource.newBuilder().addAttributes(attribute("service.name", "inventory"))
+                                .addAttributes(attribute("service.namespace", "stock"))
+                                .addAttributes(attribute("deployment.environment.name", ENVIRONMENT)))
+                        .addScopeSpans(ScopeSpans.newBuilder().addSpans(requestSpan(LEGACY_STATUS_FAILURE_TRACE_ID,
+                                INVENTORY_SPAN_ID, LEGACY_STATUS_FAILURE_SPAN_ID, timeNanos + 3_000_000L,
+                                1_000_000L, false))))
+                .build();
+    }
+
+    private static Span requestSpan(String traceId, String spanId, String parentSpanId, long startTimeUnixNano,
+                                    long durationNanos, boolean error, KeyValue... attributes) {
+        Span.Builder builder = Span.newBuilder()
+                .setTraceId(ByteString.copyFrom(HexFormat.of().parseHex(traceId)))
+                .setSpanId(ByteString.copyFrom(HexFormat.of().parseHex(spanId)))
+                .setName(SPAN_NAME)
+                .setKind(Span.SpanKind.SPAN_KIND_SERVER)
+                .setStartTimeUnixNano(startTimeUnixNano)
+                .setEndTimeUnixNano(startTimeUnixNano + durationNanos)
+                .addAllAttributes(List.of(attributes));
+        if (parentSpanId != null) {
+            builder.setParentSpanId(ByteString.copyFrom(HexFormat.of().parseHex(parentSpanId)));
+        }
+        if (error) {
+            builder.setStatus(Status.newBuilder().setCode(Status.StatusCode.STATUS_CODE_ERROR));
+        }
+        return builder.build();
+    }
+
     private static Resource resource() {
+        return resource(SERVICE_NAME, SERVICE_NAMESPACE, ENVIRONMENT);
+    }
+
+    private static Resource resource(String serviceName, String serviceNamespace, String environment) {
         return Resource.newBuilder().addAllAttributes(List.of(
-                attribute("service.name", SERVICE_NAME),
-                attribute("service.namespace", SERVICE_NAMESPACE),
-                attribute("deployment.environment.name", ENVIRONMENT),
+                attribute("service.name", serviceName),
+                attribute("service.namespace", serviceNamespace),
+                attribute("deployment.environment.name", environment),
                 attribute("service.instance.id", INSTANCE_ID),
                 attribute("hertzbeat.collector.id", COLLECTOR_ID))).build();
     }
@@ -175,6 +287,13 @@ abstract class GreptimeThreeSignalE2eSupport extends GreptimeE2eSupport {
         return KeyValue.newBuilder()
                 .setKey(key)
                 .setValue(AnyValue.newBuilder().setStringValue(value))
+                .build();
+    }
+
+    private static KeyValue integerAttribute(String key, long value) {
+        return KeyValue.newBuilder()
+                .setKey(key)
+                .setValue(AnyValue.newBuilder().setIntValue(value))
                 .build();
     }
 }

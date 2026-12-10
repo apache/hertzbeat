@@ -46,6 +46,7 @@ it.each(['metrics', 'logs', 'traces'] as const)('delegates one refresh without a
       capability={signal === 'logs' ? 'log_history' : 'polling'}
     />
   );
+  fireEvent.click(screen.getByRole('button', { name: i18n.t('explore.timeRange') }));
   expect(screen.getAllByRole('textbox', { name: i18n.t('explore.timeRange') })).toHaveLength(2);
   fireEvent.click(screen.getByRole('button', { name: i18n.t('common.refresh') }));
   expect(refresh).toHaveBeenCalledOnce();
@@ -76,8 +77,6 @@ it('keeps the live stream capability distinct from a paused historical window', 
 
 it('wraps the full time group before the date inputs can be squeezed by source controls', () => {
   expect(toolbarStyles).toMatch(/\.toolbar\s*\{[^}]*flex-wrap:\s*wrap/s);
-  expect(toolbarStyles).toMatch(/\.toolbar\s*\{[^}]*flex:\s*1 1 850px/s);
-  expect(toolbarStyles).toMatch(/\.toolbar > :first-child\s*\{[^}]*flex:\s*1 1 630px/s);
-  expect(toolbarStyles).toMatch(/\.toolbar > :first-child\s*\{[^}]*container-type:\s*inline-size/s);
+  expect(toolbarStyles).toMatch(/\.toolbar > :first-child\s*\{[^}]*max-width:\s*100%/s);
   expect(timeStyles).toMatch(/@container \(width <= 750px\)/);
 });

@@ -306,6 +306,23 @@ describe('explore query state', () => {
     );
   });
 
+  it('keeps both instants of a repeated local hour and the service identity through a full signal cycle', () => {
+    const context = {
+      start: String(Date.parse('2026-11-01T08:25:04.123Z')),
+      end: String(Date.parse('2026-11-01T09:25:04.789Z')),
+      timeZone: 'America/Los_Angeles',
+      serviceName: 'checkout',
+      serviceNamespace: 'commerce',
+      environment: 'staging'
+    };
+    let search = new URLSearchParams({ signal: 'metrics', timeRange: 'last-30m', ...context });
+    for (const signal of ['logs', 'traces', 'metrics'] as const) {
+      const path = buildExploreSignalNavigationPath('?' + search.toString(), signal);
+      search = new URL(path, 'http://localhost').searchParams;
+      expect(Object.fromEntries(search)).toMatchObject({ signal, ...context });
+    }
+  });
+
   it('preserves trace context when moving from logs to traces', () => {
     expect(
       buildCrossSignalPath(
