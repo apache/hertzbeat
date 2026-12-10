@@ -1,5 +1,6 @@
 {
   "exploreTrace": {
+    "httpStatus": "HTTP 狀態碼",
     "structure": {
       "modeLabel": "追蹤查詢模式",
       "spans": "Span 搜尋",
@@ -145,6 +146,11 @@
       "truncated": "以下 {{count}} 筆日誌的屬性值最多顯示前 4,096 個字元。開啟日誌可查看完整值：{{fields}}。"
     },
     "trace": {
+      "invalidTraceId": "請輸入 32 位小寫十六進位的 Trace ID，且不能全為 0。",
+      "invalidSpanId": "請輸入 16 位小寫十六進位的 Span ID，且不能全為 0。",
+      "missingTrace": "在所選時間範圍內找不到此追蹤的跨度。",
+      "missingSpan": "這個時間範圍內找不到跨度 {{spanId}}。",
+      "outsideRetention": "所選時間範圍已全部超出追蹤資料的保留期限。",
       "copySuccess": "Span JSON 已複製",
       "copyFailed": "無法複製 Span JSON",
       "parentSpanId": "父 Span ID",
@@ -202,6 +208,10 @@
       "operationStatistics": {
         "title": "操作統計",
         "sample": "已載入 {{loaded}} 個 span，可用 {{count}} 個",
+        "serviceTime": "各服務占用的追蹤時間",
+        "serviceTimeExplanation": "並行執行的末端 Span 平分其重疊的時間。",
+        "serviceTimeIncomplete": "已觀測的 Span 無法組成一條完整且時間對齊的追蹤。",
+        "serviceTimeLimit": "服務耗時分布支援最多 {{count}} 個 Span 的追蹤。",
         "selfExplanation": "已觀測自身耗時減去已載入直接子 Span 與父區間交集的聯集；它不是 CPU 自耗時或完整鏈路排他耗時。缺失子 Span 可能使其偏高；包含耗時總和可能超過鏈路牆鐘時間。",
         "partial": "樣本不完整",
         "capped": "已達 5000 個 span 樣本上限",

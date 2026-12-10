@@ -38,6 +38,78 @@ function span(
 const stats = (spans: OperationSpan[]) => traceOperationStatistics(spans);
 const self = (spans: OperationSpan[]) => stats(spans).groups.find(group => group.spanName === 'parent')?.selfNanos;
 
+describe('trace wall time by service', () => {
+  it('allocates each nanosecond once across concurrent leaves and preserves operation self time', () => {
+    const spans = [
+      span('root', '0', '12', null, 'checkout', 'parent'),
+      span('b', '2', '6', 'root', 'database'),
+      span('c', '6', '4', 'root', 'inventory')
+    ];
+    const expected = {
+      state: 'complete',
+      totalNanos: 12n,
+      services: [
+        { service: 'database', nanos: 5n },
+        { service: 'checkout', nanos: 4n },
+        { service: 'inventory', nanos: 3n }
+      ]
+    };
+    expect(stats(spans).execution).toEqual(expected);
+    expect(stats([...spans].reverse()).execution).toEqual(expected);
+    expect(self(spans)).toBe(4n);
+  });
+
+  it('retains exact large timestamps, zero-duration spans and indivisible nanoseconds', () => {
+    const t = '1780000000000000001';
+    const spans = [
+      span('root', t, '5', null, 'checkout'),
+      span('b', t, '5', 'root', 'inventory'),
+      span('a', t, '5', 'root', 'database'),
+      span('z', t, '0', 'root', 'inventory')
+    ];
+    const execution = stats(spans).execution;
+    expect(execution).toEqual({
+      state: 'complete',
+      totalNanos: 5n,
+      services: [
+        { service: 'database', nanos: 3n },
+        { service: 'inventory', nanos: 2n },
+        { service: 'checkout', nanos: 0n }
+      ]
+    });
+    expect(stats([span('root', t, '0')]).execution).toEqual({
+      state: 'complete',
+      totalNanos: 0n,
+      services: [{ service: 'api', nanos: 0n }]
+    });
+  });
+
+  it('withholds the service partition for partial, ill-timed and disconnected samples', () => {
+    const root = span('root', '10', '12');
+    expect(traceOperationStatistics([root], { partial: true }).execution).toEqual({ state: 'incomplete' });
+    for (const child of [
+      span('a', '5', '8', 'root'),
+      span('a', '20', '8', 'root'),
+      span('a', '10', '2', 'absent'),
+      span('a', '10', '2', null),
+      span('a', '10', '2', 'root', null),
+      root
+    ]) {
+      expect(stats([root, child]).execution).toEqual({ state: 'incomplete' });
+    }
+  });
+
+  it('keeps operation statistics available above the 256-span service timing limit', () => {
+    const root = span('root', '0', '10', null, 'checkout', 'request');
+    const children = Array.from({ length: 256 }, (_, id) => span(String(id), '0', '10', 'root', 'inventory'));
+    const atLimit = stats([root, ...children.slice(1)]);
+    expect(atLimit.execution).toMatchObject({ state: 'complete', totalNanos: 10n });
+    const aboveLimit = stats([root, ...children]);
+    expect(aboveLimit.execution).toEqual({ state: 'limit' });
+    expect(aboveLimit.groups.find(group => group.serviceName === 'inventory')?.count).toBe(256);
+  });
+});
+
 describe('TR02 newly defined sample-statistics contract (original attachment unread)', () => {
   it('1: measures a single span and formats an exact fractional average', () => {
     const result = stats([span('a', '100', '93')]);
