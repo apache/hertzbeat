@@ -33,10 +33,10 @@ export function SharedVariableEditor({ value, busy, error, save, close, reload }
   const { modal } = App.useApp();
   const [form] = Form.useForm<Values>();
   const [invalid, setInvalid] = useState(false);
-  const leave = (next: () => void) => {
+  const leave = (next: () => void | Promise<void>) => {
     if (busy) return;
     if (form.isFieldsTouched()) confirmUnsavedNavigation(modal, t, next);
-    else next();
+    else void next();
   };
   const submit = async (fields: Values) => {
     setInvalid(false);
