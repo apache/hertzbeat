@@ -69,13 +69,13 @@ public class NoticeReceiver {
 
     @Schema(title = "Notification information method: 0-SMS 1-Email 2-webhook 3-WeChat Official Account 4-Enterprise WeChat Robot "
             + "5-DingTalk Robot 6-FeiShu Robot 7-Telegram Bot 8-SlackWebHook 9-Discord Bot 10-Enterprise WeChat app message "
-            + "11-Huawei Cloud SMN 12-ServerChan 13-Gotify 14-FeiShu app message 15-Ntfy 16-WPUSH 17-Microsoft Teams",
+            + "11-Huawei Cloud SMN 12-ServerChan 13-Gotify 14-FeiShu app message 15-Ntfy 16-WPUSH 17-Microsoft Teams 18-Bark",
             description = "Notification information method: "
                     + "0-SMS 1-Email 2-webhook 3-WeChat Official Account "
                     + "4-Enterprise WeChat Robot 5-DingTalk Robot 6-FeiShu Robot "
                     + "7-Telegram Bot 8-SlackWebHook 9-Discord Bot 10-Enterprise "
                     + "WeChat app message 11-Huawei Cloud SMN 12-ServerChan 13-Gotify 14-FeiShu app message "
-                    + "15-Ntfy 16-WPUSH 17-Microsoft Teams",
+                    + "15-Ntfy 16-WPUSH 17-Microsoft Teams 18-Bark",
             accessMode = READ_WRITE)
     @Min(0)
     @NotNull(message = "type can not null")
@@ -308,6 +308,20 @@ public class NoticeReceiver {
     @Size(max = 1000)
     @Column(length = 1000)
     private String teamsWebHookUrl;
+
+    @Schema(title = "Bark server URL : The notification method is valid for Bark",
+            description = "Bark server URL : The notification method is valid for Bark, default is https://api.day.app",
+            example = "https://api.day.app", accessMode = READ_WRITE)
+    @Size(max = 300)
+    @Column(length = 300)
+    private String barkServerUrl;
+
+    @Schema(title = "Bark device key : The notification method is valid for Bark",
+            description = "Bark device key : The key the Bark app shows for the device that receives the push",
+            example = "pBNbGYVqcDFCLQmDSTEPdG", accessMode = READ_WRITE)
+    @Size(max = 300)
+    @Column(length = 300)
+    private String barkDeviceKey;
 
     @Schema(title = "The creator of this record", example = "tom",
             accessMode = READ_ONLY)

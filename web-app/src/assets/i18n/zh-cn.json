@@ -2893,7 +2893,8 @@
       "ntfy": "Ntfy",
       "unknown": "未知",
       "wpush": "WPUSH",
-      "teams": "Microsoft Teams"
+      "teams": "Microsoft Teams",
+      "bark": "Bark"
     },
     "larkReceiveTypes": {
       "0": "用户",
@@ -2937,7 +2938,9 @@
       "wpushToken": "WPUSH API Key",
       "wpushChannel": "WPUSH 渠道",
       "wpushTopicCode": "WPUSH 主题码",
-      "teamsWebHookUrl": "Microsoft Teams Workflows Webhook 地址"
+      "teamsWebHookUrl": "Microsoft Teams Workflows Webhook 地址",
+      "barkServerUrl": "Bark 服务地址",
+      "barkDeviceKey": "Bark 设备密钥"
     }
   },
   "noticeTemplates": {

@@ -502,6 +502,8 @@ ALTER TABLE IF EXISTS hzb_notice_receiver ADD COLUMN IF NOT EXISTS wpush_channel
 ALTER TABLE IF EXISTS hzb_notice_receiver ADD COLUMN IF NOT EXISTS wpush_token VARCHAR(300);
 ALTER TABLE IF EXISTS hzb_notice_receiver ADD COLUMN IF NOT EXISTS wpush_topic_code VARCHAR(300);
 ALTER TABLE IF EXISTS hzb_notice_receiver ADD COLUMN IF NOT EXISTS teams_web_hook_url VARCHAR(1000);
+ALTER TABLE IF EXISTS hzb_notice_receiver ADD COLUMN IF NOT EXISTS bark_server_url VARCHAR(300);
+ALTER TABLE IF EXISTS hzb_notice_receiver ADD COLUMN IF NOT EXISTS bark_device_key VARCHAR(300);
 
 -- Preserve the non-shrinking V190 expression type.
 ALTER TABLE IF EXISTS hzb_alert_define ALTER COLUMN expr TYPE TEXT;

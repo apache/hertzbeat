@@ -142,6 +142,7 @@ More details see&emsp;&#x1F449;&emsp;[Alarm grouping](alarm_group) <br />
 &emsp;&#x1F449;&emsp;[Configure FeiShu Robot Notification](alert_feishu) <br />
 &emsp;&#x1F449;&emsp;[Configure FeiShu App Notification](alert_feishu_app) <br />
 &emsp;&#x1F449;&emsp;[Configure Huawei Cloud SMN Notification](alert_smn) <br />
+&emsp;&#x1F449;&emsp;[Configure Bark Notification](alert_bark) <br />
 &emsp;&#x1F449;&emsp;[Notification Template](alert_notification_template) <br />
 
 ### Plugins
