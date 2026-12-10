@@ -161,6 +161,7 @@ resourceRole:
   - /api/actions/catalog===post===[admin]
   - /api/sse/**===get===[admin,user]
   - /api/sse/**===post===[admin,user]
+  - /api/models/profiles/**===*===[admin]
   - /api/agent/model-providers/**===get===[admin]
   - /api/agent/model-providers/**===post===[admin]
   - /api/agent/model-providers/**===put===[admin]

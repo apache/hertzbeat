@@ -435,6 +435,16 @@ items:
     bodyFieldsExpect:
       code: "0"
 
+## Model profiles
+- name: listModelProfiles
+  request:
+    api: /api/models/profiles
+    header:
+      Authorization: Bearer {{.login.data.token}}
+  expect:
+    bodyFieldsExpect:
+      code: "0"
+
 ## Config
 - name: getConfigEmail
   request:
