@@ -35,6 +35,7 @@ import org.apache.hertzbeat.common.observability.dto.trace.TraceRepresentativeSp
 import org.apache.hertzbeat.common.observability.dto.trace.TraceOverviewDto;
 import org.apache.hertzbeat.common.observability.gateway.AuthTokenRequestContext;
 import org.apache.hertzbeat.common.support.exception.TelemetryStorageUnavailableException;
+import org.apache.hertzbeat.observability.shared.query.ObservabilityQueryRequestException;
 import org.apache.hertzbeat.observability.traces.service.EntityTraceQueryService;
 import org.apache.hertzbeat.observability.traces.dto.TraceListPageDto;
 import org.apache.hertzbeat.observability.traces.dto.TraceStructureQuery;
@@ -80,6 +81,30 @@ class TraceQueryControllerTest {
     void tearDown() {
         AuthTokenRequestContext.clear();
         org.apache.hertzbeat.common.observability.gateway.TelemetrySourceContext.clear();
+    }
+
+    @Test
+    void rejectsAnInvalidExactSpanBeforeReadingTheTraceList() {
+        Exception failure = assertThrows(Exception.class, () -> mockMvc.perform(
+                get("/api/traces/list").param("spanId", "0000000000000000")));
+        assertInstanceOf(ObservabilityQueryRequestException.class, failure.getCause());
+        verifyNoInteractions(entityTraceQueryService);
+    }
+
+    @Test
+    void rejectsInvalidDurationRangesOnListAndAnalyticsBeforeReadingStorage() {
+        for (Map<String, String> invalidRange : List.of(
+                Map.of("minDurationMs", "-1"),
+                Map.of("maxDurationMs", "-1"),
+                Map.of("minDurationMs", "20", "maxDurationMs", "10"))) {
+            for (String path : List.of("/api/traces/list", "/api/traces/spans")) {
+                var request = get(path).param("start", "100").param("end", "200");
+                invalidRange.forEach(request::param);
+                Exception failure = assertThrows(Exception.class, () -> mockMvc.perform(request));
+                assertInstanceOf(ObservabilityQueryRequestException.class, failure.getCause());
+            }
+        }
+        verifyNoInteractions(entityTraceQueryService);
     }
 
     @Test
@@ -171,7 +196,7 @@ class TraceQueryControllerTest {
     @Test
     void forwardsDurationOrderingAndSerializesExplicitQueryCoverageAlongsidePageFields() throws Exception {
         when(entityTraceQueryService.queryTraceList("team-a", null, null, null, null, null,
-                null, null, null, null, null, null, null, 0, 20, null, null, null, TraceSort.DURATION_DESC, false))
+                null, null, null, null, null, null, null, 0, 20, null, null, null, TraceSort.DURATION_DESC, false, null))
                 .thenReturn(new TraceListPageDto(
                         List.of(), PageRequest.of(0, 20), 0,
                         new TraceListPageDto.Query(
@@ -228,7 +253,7 @@ class TraceQueryControllerTest {
         when(entityTraceQueryService.queryTraceList(
                 "team-a", 1L, 100L, 200L, VALID_TRACE_ID, true, "checkout", "commerce", "prod",
                 "service.version=1.2.3 and hertzbeat.entity_type=\"service\" and hertzbeat.collector.id=\"collector-a\"", "GET /checkout",
-                100L, 500L, 2, 50, true, null, "http.route CONTAINS checkout", TraceSort.NEWEST, false))
+                100L, 500L, 2, 50, true, null, "http.route CONTAINS checkout", TraceSort.NEWEST, false, null))
                 .thenReturn(new PageImpl<>(List.of(item), PageRequest.of(2, 50), 1));
 
         mockMvc.perform(get("/api/traces/list")
@@ -259,7 +284,7 @@ class TraceQueryControllerTest {
         verify(entityTraceQueryService).queryTraceList(
                 "team-a", 1L, 100L, 200L, VALID_TRACE_ID, true, "checkout", "commerce", "prod",
                 "service.version=1.2.3 and hertzbeat.entity_type=\"service\" and hertzbeat.collector.id=\"collector-a\"", "GET /checkout",
-                100L, 500L, 2, 50, true, null, "http.route CONTAINS checkout", TraceSort.NEWEST, false);
+                100L, 500L, 2, 50, true, null, "http.route CONTAINS checkout", TraceSort.NEWEST, false, null);
     }
 
     @Test
@@ -281,7 +306,7 @@ class TraceQueryControllerTest {
         );
         when(entityTraceQueryService.queryTraceList(
                 "team-a", null, 100L, 200L, null, false, "checkout", null, "prod",
-                null, "POST /checkout", 100L, 500L, 0, 20, null, "entrypoint", null, TraceSort.NEWEST, false))
+                null, "POST /checkout", 100L, 500L, 0, 20, null, "entrypoint", null, TraceSort.NEWEST, false, null))
                 .thenReturn(new PageImpl<>(List.of(item), PageRequest.of(0, 20), 1));
 
         mockMvc.perform(get("/api/traces/list")
@@ -300,7 +325,7 @@ class TraceQueryControllerTest {
 
         verify(entityTraceQueryService).queryTraceList(
                 "team-a", null, 100L, 200L, null, false, "checkout", null, "prod",
-                null, "POST /checkout", 100L, 500L, 0, 20, null, "entrypoint", null, TraceSort.NEWEST, false);
+                null, "POST /checkout", 100L, 500L, 0, 20, null, "entrypoint", null, TraceSort.NEWEST, false, null);
     }
 
     @Test
@@ -322,7 +347,7 @@ class TraceQueryControllerTest {
         );
         when(entityTraceQueryService.queryTraceList(
                 "team-a", null, 100L, 200L, null, null, null, null, null,
-                null, null, null, null, 0, 20, null, null, null, TraceSort.NEWEST, false))
+                null, null, null, null, 0, 20, null, null, null, TraceSort.NEWEST, false, null))
                 .thenReturn(new PageImpl<>(List.of(incomplete), PageRequest.of(0, 20), 1));
 
         Exception exception = assertThrows(Exception.class, () -> mockMvc.perform(get("/api/traces/list")
@@ -352,7 +377,7 @@ class TraceQueryControllerTest {
         );
         when(entityTraceQueryService.queryTraceList(
                 "team-a", null, 100L, 200L, null, null, null, null, null,
-                null, null, null, null, 0, 20, null, null, null, TraceSort.NEWEST, false))
+                null, null, null, null, 0, 20, null, null, null, TraceSort.NEWEST, false, null))
                 .thenReturn(new PageImpl<>(List.of(inconsistent), PageRequest.of(0, 20), 1));
 
         Exception exception = assertThrows(Exception.class, () -> mockMvc.perform(get("/api/traces/list")
@@ -383,7 +408,7 @@ class TraceQueryControllerTest {
         );
         when(entityTraceQueryService.queryTraceList(
                 "team-a", null, 100L, 200L, null, null, null, null, null,
-                null, null, null, null, 0, 20, null, null, null, TraceSort.NEWEST, false))
+                null, null, null, null, 0, 20, null, null, null, TraceSort.NEWEST, false, null))
                 .thenReturn(new PageImpl<>(List.of(oversized), PageRequest.of(0, 20), 1));
 
         Exception exception = assertThrows(Exception.class, () -> mockMvc.perform(get("/api/traces/list")
@@ -419,7 +444,7 @@ class TraceQueryControllerTest {
                 oversizedStart, missingDuration, negativeDuration, oversizedDuration)) {
             when(entityTraceQueryService.queryTraceList(
                     "team-a", null, 100L, 200L, null, null, null, null, null,
-                    null, null, null, null, 0, 20, null, null, null, TraceSort.NEWEST, false))
+                    null, null, null, null, 0, 20, null, null, null, TraceSort.NEWEST, false, null))
                     .thenReturn(new PageImpl<>(List.of(malformed), PageRequest.of(0, 20), 1));
 
             Exception exception = assertThrows(Exception.class, () -> mockMvc.perform(get("/api/traces/list")
@@ -435,7 +460,7 @@ class TraceQueryControllerTest {
         when(entityTraceQueryService.queryTraceList(
                 "team-a", null, 100L, 200L, null, false, "checkout", "commerce", "prod",
                 "service.instance.id=\"checkout-7d9\"", null, null, null, 0, 20, null, null,
-                "http.route=\"/checkout\"", TraceSort.NEWEST, false))
+                "http.route=\"/checkout\"", TraceSort.NEWEST, false, null))
                 .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 20), 0));
 
         mockMvc.perform(get("/api/traces/list")
@@ -452,7 +477,7 @@ class TraceQueryControllerTest {
         verify(entityTraceQueryService).queryTraceList(
                 "team-a", null, 100L, 200L, null, false, "checkout", "commerce", "prod",
                 "service.instance.id=\"checkout-7d9\"", null, null, null, 0, 20, null, null,
-                "http.route=\"/checkout\"", TraceSort.NEWEST, false);
+                "http.route=\"/checkout\"", TraceSort.NEWEST, false, null);
     }
 
     private static Throwable rootCause(Throwable throwable) {
@@ -509,7 +534,7 @@ class TraceQueryControllerTest {
         clearRoot(ambiguous);
         when(entityTraceQueryService.queryTraceList(
                 "team-a", null, 100L, 200L, null, null, null, null, null,
-                null, null, null, null, 0, 20, null, null, null, TraceSort.NEWEST, false))
+                null, null, null, null, 0, 20, null, null, null, TraceSort.NEWEST, false, null))
                 .thenReturn(new PageImpl<>(List.of(unique, missing, ambiguous), PageRequest.of(0, 20), 3));
         mockMvc.perform(get("/api/traces/list").param("start", "100").param("end", "200"))
                 .andExpect(status().isOk())

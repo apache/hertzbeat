@@ -77,6 +77,11 @@ public class GreptimeInvestigationQueryRepository implements InvestigationQueryR
 
     private final ObjectProvider<GreptimeSqlQueryExecutor> executorProvider;
 
+    @Override
+    public boolean isTraceWindowExpired(long endMillis) {
+        return GreptimeTraceRetention.isWindowExpired(executorProvider, endMillis);
+    }
+
     public GreptimeInvestigationQueryRepository(ObjectProvider<GreptimeSqlQueryExecutor> executorProvider) {
         this.executorProvider = executorProvider;
     }
@@ -86,7 +91,14 @@ public class GreptimeInvestigationQueryRepository implements InvestigationQueryR
         String scope = " FROM hzb_traces WHERE trace_id = " + literal(query.traceId())
                 + " AND \"resource_attributes.hertzbeat.workspace_id\" = " + literal(query.workspaceId())
                 + window("timestamp", query.start(), query.end());
-        String sql = "SELECT " + TRACE_COLUMNS + scope + " ORDER BY timestamp ASC, span_id ASC LIMIT "
+        DeploymentFilter deployment = query.deployment();
+        // Qualify the trace before paging so a child from another service remains in the waterfall.
+        String qualifyingTrace = DeploymentFilter.ALL.equals(deployment) ? "" : " AND trace_id IN (SELECT trace_id"
+                + scope + exactOptionalScope("service_name", deployment.serviceName())
+                + exactOptionalScope("\"resource_attributes.service.namespace\"", deployment.serviceNamespace())
+                + exactOptionalScope("\"resource_attributes.deployment.environment.name\"", deployment.environment())
+                + " LIMIT 1)";
+        String sql = "SELECT " + TRACE_COLUMNS + scope + qualifyingTrace + " ORDER BY timestamp ASC, span_id ASC LIMIT "
                 + (MAX_TRACE_SPANS + 1);
         try {
             List<Map<String, Object>> rawRows = execute(sql);
@@ -148,6 +160,9 @@ public class GreptimeInvestigationQueryRepository implements InvestigationQueryR
         String sql = "SELECT " + LOG_COLUMNS + " FROM " + LOG_TABLE + " WHERE trace_id = "
                 + literal(query.traceId())
                 + " AND hertzbeat_workspace_id = " + literal(query.workspaceId())
+                + exactOptionalScope("service_name", query.deployment().serviceName())
+                + optionalJsonScope("service.namespace", query.deployment().serviceNamespace())
+                + optionalEnvironmentScope(query.deployment().environment())
                 + window("timestamp", query.start(), query.end())
                 + " ORDER BY timestamp ASC, log_record_uid ASC LIMIT " + (MAX_TRACE_LOGS + 1);
         try {
