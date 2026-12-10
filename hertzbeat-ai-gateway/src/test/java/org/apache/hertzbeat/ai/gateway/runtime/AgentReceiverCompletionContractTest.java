@@ -273,4 +273,51 @@ class AgentReceiverCompletionContractTest {
         when(nativeService.getReceiverById(7L)).thenReturn(null);
         assertThrows(RuntimeException.class, () -> invoke("notice.receiver_create", args));
     }
+
+    @Test
+    void teamsMetadataRenameVerifiesAndNeverExposesOrAcceptsWebhookSecret() {
+        setup();
+        var existing = new NoticeReceiver();
+        existing.setId(7L);
+        existing.setName("ai-teams");
+        existing.setType((byte) 17);
+        existing.setTeamsWebHookUrl("https://outlook.office.com/webhook/fixture-teams-secret");
+        rows.put(7L, existing);
+
+        var update =
+                Map.<String, Object>of(
+                        "id", 7L, "name", "ai-teams-renamed", "fields", Map.of());
+        var result = invoke("notice.receiver_update_metadata", update);
+        assertTrue(
+                evidence("notice.receiver_update_metadata", update, result)
+                        .completes(
+                                goal(
+                                        AgentTaskAssessment.Operation.UPDATE,
+                                        Map.of("name", "ai-teams-renamed"))));
+        assertEquals(
+                "https://outlook.office.com/webhook/fixture-teams-secret",
+                rows.get(7L).getTeamsWebHookUrl());
+        assertFalse(JsonUtil.toJson(result).contains("fixture-teams-secret"));
+        assertThrows(
+                RuntimeException.class,
+                () ->
+                        invoke(
+                                "notice.receiver_update_metadata",
+                                Map.of(
+                                        "id",
+                                        7L,
+                                        "fields",
+                                        Map.of("teamsWebHookUrl", "never-accepted"))));
+        assertFalse(
+                AgentReceiverMutationSemantics.permits(
+                        goal(
+                                AgentTaskAssessment.Operation.UPDATE,
+                                Map.of("teamsWebHookUrl", "never-accepted")),
+                        "notice.receiver_update_metadata",
+                        Map.of(
+                                "id",
+                                7L,
+                                "fields",
+                                Map.of("teamsWebHookUrl", "never-accepted"))));
+    }
 }
