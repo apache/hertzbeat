@@ -1,0 +1,19 @@
+{
+  "graphon": {
+    "revision": "4fa22141774dff80e90e4dfa98ea3e6fbf0421bb",
+    "version": "0.8.0",
+    "url": "https://codeload.github.com/langgenius/graphon/tar.gz/4fa22141774dff80e90e4dfa98ea3e6fbf0421bb",
+    "sha256": "ec0d50fbc3360f8045460d22c6a55a47dcf218c8297a4581fcb9bb2b8bbdd08a",
+    "license": "Apache-2.0"
+  },
+  "python": ">=3.12,<3.14",
+  "assembly": "HertzBeat-owned core source assembly; not the full upstream Graphon distribution",
+  "exclusions": [
+    "Dify DSL import",
+    "plugin daemon",
+    "code nodes",
+    "document extraction",
+    "pandas/excel",
+    "transformers"
+  ]
+}
