@@ -57,7 +57,6 @@ import java.util.Map;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 public class PrestodbMonitorE2eTest extends AbstractCollectE2eTest {
 
-    private static final int MOCK_SERVER_PORT = 52390;
     private static final String LOCALHOST = "127.0.0.1";
     private static final String USERNAME = "presto-admin";
     private static final String PASSWORD = "presto-secret";
@@ -96,7 +95,7 @@ public class PrestodbMonitorE2eTest extends AbstractCollectE2eTest {
         super.setUp();
         collect = new HttpCollectImpl();
 
-        mockServer = HttpServer.create(new InetSocketAddress(MOCK_SERVER_PORT), 0);
+        mockServer = HttpServer.create(new InetSocketAddress(LOCALHOST, 0), 0);
         mockServer.setExecutor(null);
         mockServer.start();
         mockServer.createContext("/v1/cluster", exchange -> sendAuthenticatedJson(exchange, CLUSTER_JSON));
@@ -149,7 +148,7 @@ public class PrestodbMonitorE2eTest extends AbstractCollectE2eTest {
     private Map<String, Configmap> buildParamConfigmap(boolean withAuth) {
         Map<String, Configmap> configmap = new HashMap<>();
         configmap.put("host", new Configmap("host", LOCALHOST, (byte) 1));
-        configmap.put("port", new Configmap("port", String.valueOf(MOCK_SERVER_PORT), (byte) 1));
+        configmap.put("port", new Configmap("port", String.valueOf(mockServer.getAddress().getPort()), (byte) 1));
         configmap.put("ssl", new Configmap("ssl", "false", (byte) 1));
         configmap.put("timeout", new Configmap("timeout", "6000", (byte) 1));
         if (withAuth) {
