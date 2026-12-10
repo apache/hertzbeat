@@ -127,7 +127,7 @@ class SignalSavedViewPersistenceTest {
                 sources.addAnnotatedClass(Class.forName(definition.getBeanClassName()));
             }
             Metadata metadata = sources.buildMetadata();
-            assertEquals(TargetSchemaBaselineResourceTest.mappedTables().size(), metadata.getEntityBindings().size());
+            assertEquals(TargetSchemaBaselineResourceTest.baselineTables().size(), metadata.getEntityBindings().size());
             verifyQuotedColumns(url, username, password, metadata, registry);
             try (SessionFactory factory = metadata.buildSessionFactory()) {
                 try (EntityManager reader = factory.createEntityManager()) {

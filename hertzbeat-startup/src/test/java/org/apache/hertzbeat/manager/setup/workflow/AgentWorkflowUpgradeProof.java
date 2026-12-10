@@ -153,7 +153,8 @@ final class AgentWorkflowUpgradeProof {
                 return;
             }
             try (var factory = metadata.buildSessionFactory()) {
-                assertThat(factory.getMetamodel().getEntities()).hasSize(TargetSchemaBaselineResourceTest.mappedTables().size());
+                assertThat(factory.getMetamodel().getEntities())
+                        .hasSize(TargetSchemaBaselineResourceTest.baselineTables().size());
             }
         } finally {
             org.hibernate.boot.registry.StandardServiceRegistryBuilder.destroy(registry);

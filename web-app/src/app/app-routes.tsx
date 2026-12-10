@@ -120,6 +120,19 @@ export const appRoutes: RouteObject[] = [
                 }
               },
               {
+                ...getAppRouteIdentity('shared-variables'),
+                element: <ResourceRouteAccess routeId="shared-variables" />,
+                children: [
+                  {
+                    index: true,
+                    lazy: async () => {
+                      const { SharedVariablesPage } = await import('@/features/shared-variables');
+                      return { Component: SharedVariablesPage };
+                    }
+                  }
+                ]
+              },
+              {
                 ...getAppRouteIdentity('ai-workspace'),
                 element: <ResourceRouteAccess routeId="ai-workspace" />,
                 children: [

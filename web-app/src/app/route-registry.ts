@@ -49,6 +49,9 @@ export const appRouteCatalog = {
   dashboard: pageRoute('dashboard', applicationRoutePaths.dashboard, {
     resource: { labelKey: 'menu.dashboard' }
   }),
+  'shared-variables': pageRoute('shared-variables', applicationRoutePaths.sharedVariables, {
+    resource: { labelKey: 'sharedVariables.title', requiredRoles: ['ADMIN'] }
+  }),
   'ai-workspace': pageRoute('ai-workspace', applicationRoutePaths.aiWorkspace, {
     resource: { labelKey: 'menu.aiWorkspace', requiredRoles: ['ADMIN', 'USER'] }
   }),
