@@ -18,7 +18,6 @@
 package org.apache.hertzbeat.alert.reduce;
 
 import com.google.common.util.concurrent.ThreadFactoryBuilder;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -27,7 +26,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
-import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.hertzbeat.alert.AlerterProperties;
 import org.apache.hertzbeat.alert.dao.AlertInhibitDao;
@@ -50,7 +48,7 @@ import lombok.AllArgsConstructor;
 @Component
 @Slf4j
 public class AlarmInhibitReduce implements DisposableBean {
-    
+
     /**
      * Interval for checking and cleaning up expired source alerts
      */
@@ -65,42 +63,39 @@ public class AlarmInhibitReduce implements DisposableBean {
      * rule cache
      */
     private final Map<Long, AlertInhibit> inhibitRules;
-    
+
     /**
      * Cache for source alerts
      * key: ruleId
      * value: map of source alerts with their fingerprints
      */
-    private final Map<Long, Map<String, SourceAlertEntry>> sourceAlertCache;
+    private final Map<WorkspaceRuleKey, Map<String, SourceAlertEntry>> sourceAlertCache;
 
     /**
      * Default TTL for source alerts (4 hours)
      */
     private final long sourceAlertTtl;
 
-    private final ScheduledExecutorService cleanupScheduler;
+    private final AlertInhibitDao alertInhibitDao;
+    private final VirtualThreadProperties virtualThreadProperties;
+    private ScheduledExecutorService cleanupScheduler;
 
-    private final ExecutorService cleanupExecutor;
+    private ExecutorService cleanupExecutor;
 
-    private final ScheduledDispatchTask cleanupTask;
-    
+    private ScheduledDispatchTask cleanupTask;
+
     public AlarmInhibitReduce(AlarmSilenceReduce alarmSilenceReduce, AlertInhibitDao alertInhibitDao
             , AlerterProperties alerterProperties) {
-        this(alarmSilenceReduce, alertInhibitDao, alerterProperties, VirtualThreadProperties.defaults(), true);
+        this(alarmSilenceReduce, alertInhibitDao, alerterProperties, VirtualThreadProperties.defaults());
     }
 
     @Autowired
     public AlarmInhibitReduce(AlarmSilenceReduce alarmSilenceReduce, AlertInhibitDao alertInhibitDao,
                               AlerterProperties alerterProperties, VirtualThreadProperties virtualThreadProperties) {
-        this(alarmSilenceReduce, alertInhibitDao, alerterProperties, virtualThreadProperties, true);
-    }
-
-    AlarmInhibitReduce(AlarmSilenceReduce alarmSilenceReduce, AlertInhibitDao alertInhibitDao,
-                       AlerterProperties alerterProperties, VirtualThreadProperties virtualThreadProperties,
-                       boolean autoStart) {
         this.alarmSilenceReduce = alarmSilenceReduce;
-        VirtualThreadProperties properties =
-                virtualThreadProperties == null ? VirtualThreadProperties.defaults() : virtualThreadProperties;
+        this.alertInhibitDao = alertInhibitDao;
+        this.virtualThreadProperties = virtualThreadProperties == null
+                ? VirtualThreadProperties.defaults() : virtualThreadProperties;
         if (alerterProperties.getInhibit() != null && alerterProperties.getInhibit().getTtl() > 0) {
             this.sourceAlertTtl = alerterProperties.getInhibit().getTtl();
         } else {
@@ -108,34 +103,49 @@ public class AlarmInhibitReduce implements DisposableBean {
         }
         inhibitRules = new ConcurrentHashMap<>(8);
         sourceAlertCache = new ConcurrentHashMap<>(8);
-        this.cleanupScheduler = createCleanupScheduler();
-        this.cleanupExecutor = createCleanupExecutor(properties);
-        this.cleanupTask = new ScheduledDispatchTask(cleanupExecutor, this::runCleanupCache);
-        List<AlertInhibit> inhibits = alertInhibitDao.findAlertInhibitsByEnableIsTrue();
-        refreshInhibitRules(inhibits);
-        if (autoStart) {
-            startScheduledCleanupCache();
-        }
     }
 
-    private void startScheduledCleanupCache() {
-        cleanupScheduler.scheduleAtFixedRate(this::dispatchCleanupCache, CHECK_INTERVAL, CHECK_INTERVAL,
+    synchronized void start() {
+        if (cleanupScheduler != null) {
+            return;
+        }
+        cleanupScheduler = createCleanupScheduler();
+        cleanupExecutor = createCleanupExecutor(virtualThreadProperties);
+        ScheduledDispatchTask currentCleanupTask =
+                new ScheduledDispatchTask(cleanupExecutor, this::runCleanupCache);
+        cleanupTask = currentCleanupTask;
+        refreshInhibitRules(alertInhibitDao.findAlertInhibitsByEnableIsTrue());
+        startScheduledCleanupCache(currentCleanupTask);
+    }
+
+    private void startScheduledCleanupCache(ScheduledDispatchTask currentCleanupTask) {
+        cleanupScheduler.scheduleAtFixedRate(currentCleanupTask::dispatch, CHECK_INTERVAL, CHECK_INTERVAL,
                 TimeUnit.MILLISECONDS);
     }
 
-    void dispatchCleanupCache() {
-        cleanupTask.dispatch();
+    synchronized void dispatchCleanupCache() {
+        if (cleanupTask != null) {
+            cleanupTask.dispatch();
+        }
     }
 
     void beforeCleanupCacheRun() {
     }
 
     @Override
-    public void destroy() {
-        cleanupScheduler.shutdownNow();
+    public synchronized void destroy() {
+        if (cleanupTask != null) {
+            cleanupTask.cancel();
+        }
+        if (cleanupScheduler != null) {
+            cleanupScheduler.shutdownNow();
+            cleanupScheduler = null;
+        }
         if (cleanupExecutor != null) {
             cleanupExecutor.shutdownNow();
+            cleanupExecutor = null;
         }
+        cleanupTask = null;
     }
 
     private ScheduledExecutorService createCleanupScheduler() {
@@ -191,35 +201,47 @@ public class AlarmInhibitReduce implements DisposableBean {
      * If alert is inhibited, it will not be forwarded
      * @param groupAlert Grouped and pending alerts to be processed
      */
-    public void inhibitAlarm(GroupAlert groupAlert) {
+    public boolean inhibitAlarm(GroupAlert groupAlert) {
         if (groupAlert == null) {
             log.warn("Received null GroupAlert. Skipping processing.");
-            return;
+            return false;
         }
         try {
-            if (inhibitRules.isEmpty()) {
-                alarmSilenceReduce.silenceAlarm(groupAlert);
-                return;
+            // A resolved source alert must stop inhibiting immediately rather than lingering until TTL expiry.
+            // Evict before the empty-rules shortcut so stale entries cannot come back if rules are re-enabled later.
+            for (var alert : groupAlert.getAlerts()) {
+                if (alert != null && CommonConstants.ALERT_STATUS_RESOLVED.equals(alert.getStatus())) {
+                    evictSourceAlert(groupAlert.getWorkspaceId(), alert);
+                }
             }
 
-            // Process each individual alert
+            if (inhibitRules.isEmpty()) {
+                return alarmSilenceReduce.silenceAlarm(groupAlert);
+            }
+
+            // Cache firing source alerts
             for (var alert : groupAlert.getAlerts()) {
+                if (alert == null || CommonConstants.ALERT_STATUS_RESOLVED.equals(alert.getStatus())) {
+                    continue;
+                }
                 for (AlertInhibit rule : inhibitRules.values()) {
                     if (isSourceAlert(alert, rule)) {
-                        cacheSourceAlert(alert, rule);
+                        cacheSourceAlert(groupAlert.getWorkspaceId(), alert, rule);
                     }
                 }
             }
 
             // Filter out inhibited alerts
-            groupAlert.getAlerts().removeIf(this::shouldInhibit);
+            groupAlert.getAlerts().removeIf(alert -> shouldInhibit(groupAlert.getWorkspaceId(), alert));
 
             // Continue processing if there are remaining alerts
             if (!groupAlert.getAlerts().isEmpty()) {
-                alarmSilenceReduce.silenceAlarm(groupAlert);
+                return alarmSilenceReduce.silenceAlarm(groupAlert);
             }
+            return true;
         } catch (Exception e) {
-            log.error("Error inhibiting alarm for {}", groupAlert, e);
+            log.error("Alarm inhibit metadata processing failed");
+            return false;
         }
     }
 
@@ -243,7 +265,7 @@ public class AlarmInhibitReduce implements DisposableBean {
      * Check if alert should be inhibited by any active source alerts
      * @param alert Single alert to be processed
      */
-    private boolean shouldInhibit(SingleAlert alert) {
+    private boolean shouldInhibit(String workspaceId, SingleAlert alert) {
         if (alert == null) {
             log.warn("Received null alert in shouldInhibit");
             return false;
@@ -253,19 +275,8 @@ public class AlarmInhibitReduce implements DisposableBean {
         }
 
         for (AlertInhibit rule : inhibitRules.values()) {
-            if (!matchLabels(alert.getLabels(), rule.getTargetLabels())) {
-                continue;
-            }
-
-            List<SingleAlert> sourceAlerts = getActiveSourceAlerts(rule);
-            if (sourceAlerts.isEmpty()) {
-                continue;
-            }
-
-            for (SingleAlert source : sourceAlerts) {
-                if (matchEqualLabels(source, alert, rule.getEqualLabels())) {
-                    return true;
-                }
+            if (matchLabels(alert.getLabels(), rule.getTargetLabels()) && hasInhibitingSource(workspaceId, rule, alert)) {
+                return true;
             }
         }
         return false;
@@ -281,8 +292,12 @@ public class AlarmInhibitReduce implements DisposableBean {
             log.warn("Received null alertLabels or requiredLabels in matchLabels");
             return false;
         }
-        return requiredLabels.entrySet().stream()
-                .allMatch(entry -> entry.getValue().equals(alertLabels.get(entry.getKey())));
+        for (Map.Entry<String, String> entry : requiredLabels.entrySet()) {
+            if (!entry.getValue().equals(alertLabels.get(entry.getKey()))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
@@ -302,11 +317,13 @@ public class AlarmInhibitReduce implements DisposableBean {
         Map<String, String> sourceLabels = source.getLabels();
         Map<String, String> targetLabels = target.getLabels();
 
-        return equalLabels.stream().allMatch(label -> {
+        for (String label : equalLabels) {
             String sourceValue = sourceLabels.get(label);
-            String targetValue = targetLabels.get(label);
-            return sourceValue != null && sourceValue.equals(targetValue);
-        });
+            if (sourceValue == null || !sourceValue.equals(targetLabels.get(label))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
@@ -314,16 +331,16 @@ public class AlarmInhibitReduce implements DisposableBean {
      * @param alert Single alert to be processed
      * @param rule The rule of inhibition
      */
-    private void cacheSourceAlert(SingleAlert alert, AlertInhibit rule) {
+    private void cacheSourceAlert(String workspaceId, SingleAlert alert, AlertInhibit rule) {
         if (alert == null || rule == null) {
             log.warn("Received null alert or rule in cacheSourceAlert");
             return;
         }
         Map<String, SourceAlertEntry> ruleCache = sourceAlertCache.computeIfAbsent(
-                rule.getId(),
+                new WorkspaceRuleKey(requireWorkspace(workspaceId), rule.getId()),
                 k -> new ConcurrentHashMap<>()
         );
-        
+
         SourceAlertEntry entry = new SourceAlertEntry(
                 alert,
                 System.currentTimeMillis(),
@@ -334,25 +351,44 @@ public class AlarmInhibitReduce implements DisposableBean {
     }
 
     /**
-     * Get active source alerts for inhibit rule
-     * @param rule The rule of inhibition
-     * @return List of active source alerts
+     * Remove a resolved alert from the source cache of every rule in its workspace.
+     * Eviction is keyed by fingerprint only, so it still applies if the rule's source labels changed meanwhile.
+     * @param workspaceId Workspace of the alert
+     * @param alert Resolved alert
      */
-    private List<SingleAlert> getActiveSourceAlerts(AlertInhibit rule) {
-        if (rule == null) {
-            log.warn("Received null rule in getActiveSourceAlerts");
-            return Collections.emptyList();
+    private void evictSourceAlert(String workspaceId, SingleAlert alert) {
+        String fingerprint = alert.getFingerprint();
+        if (fingerprint == null) {
+            return;
         }
-        Map<String, SourceAlertEntry> ruleCache = sourceAlertCache.get(rule.getId());
+        String workspace = requireWorkspace(workspaceId);
+        sourceAlertCache.forEach((key, ruleCache) -> {
+            if (workspace.equals(key.workspaceId())) {
+                ruleCache.remove(fingerprint);
+            }
+        });
+    }
+
+    private boolean hasInhibitingSource(String workspaceId, AlertInhibit rule, SingleAlert target) {
+        Map<String, SourceAlertEntry> ruleCache = sourceAlertCache.get(
+                new WorkspaceRuleKey(requireWorkspace(workspaceId), rule.getId()));
         if (ruleCache == null || ruleCache.isEmpty()) {
-            return Collections.emptyList();
+            return false;
         }
 
         long now = System.currentTimeMillis();
-        return ruleCache.values().stream()
-                .filter(entry -> entry.getExpiryTime() > now)
-                .map(SourceAlertEntry::getAlert)
-                .collect(Collectors.toList());
+        boolean targetMatchesSource = matchLabels(target.getLabels(), rule.getSourceLabels());
+        for (SourceAlertEntry entry : ruleCache.values()) {
+            SingleAlert source = entry.getAlert();
+            if (entry.getExpiryTime() <= now || !matchEqualLabels(source, target, rule.getEqualLabels())) {
+                continue;
+            }
+            // Alerts matching both sides of the same rule cannot inhibit each other.
+            if (!targetMatchesSource || !matchLabels(source.getLabels(), rule.getTargetLabels())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -366,6 +402,16 @@ public class AlarmInhibitReduce implements DisposableBean {
         }
         long now = System.currentTimeMillis();
         cache.entrySet().removeIf(entry -> entry.getValue().getExpiryTime() <= now);
+    }
+
+    private static String requireWorkspace(String workspaceId) {
+        if (workspaceId == null || workspaceId.isBlank()) {
+            throw new IllegalArgumentException("workspace_required");
+        }
+        return workspaceId;
+    }
+
+    private record WorkspaceRuleKey(String workspaceId, Long ruleId) {
     }
 
     /**
@@ -389,6 +435,8 @@ public class AlarmInhibitReduce implements DisposableBean {
 
         private int pendingRuns;
 
+        private boolean cancelled;
+
         private ScheduledDispatchTask(ExecutorService executor, Runnable task) {
             this.executor = executor;
             this.task = task;
@@ -397,6 +445,9 @@ public class AlarmInhibitReduce implements DisposableBean {
         private void dispatch() {
             boolean shouldSchedule;
             synchronized (this) {
+                if (cancelled) {
+                    return;
+                }
                 pendingRuns++;
                 shouldSchedule = !running;
                 if (shouldSchedule) {
@@ -427,6 +478,11 @@ public class AlarmInhibitReduce implements DisposableBean {
         private void scheduleNextIfNeeded() {
             boolean shouldSchedule;
             synchronized (this) {
+                if (cancelled) {
+                    pendingRuns = 0;
+                    running = false;
+                    return;
+                }
                 pendingRuns = Math.max(0, pendingRuns - 1);
                 shouldSchedule = pendingRuns > 0;
                 if (!shouldSchedule) {
@@ -435,6 +491,11 @@ public class AlarmInhibitReduce implements DisposableBean {
                 }
             }
             scheduleRun();
+        }
+
+        private synchronized void cancel() {
+            cancelled = true;
+            pendingRuns = 0;
         }
     }
 }

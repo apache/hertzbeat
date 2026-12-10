@@ -31,7 +31,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
-import org.apache.hertzbeat.manager.config.ManagerSseManager;
+import org.apache.hertzbeat.manager.service.importtask.ImportTaskService;
 import org.apache.hertzbeat.manager.pojo.dto.MonitorDto;
 import org.apache.hertzbeat.manager.service.impl.AbstractImExportServiceImpl;
 import org.apache.hertzbeat.manager.service.impl.ExcelImExportServiceImpl;
@@ -57,7 +57,7 @@ class ExcelImExportServiceTest {
     private MonitorService monitorService;
 
     @Mock
-    private ManagerSseManager managerSseManager;
+    private ImportTaskService importTaskService;
 
     @BeforeEach
     public void setUp() {
@@ -87,6 +87,45 @@ class ExcelImExportServiceTest {
         assertNotNull(result);
         assertEquals(1, result.size());
         assertEquals("Monitor1", result.get(0).getMonitor().getName());
+    }
+
+    @Test
+    public void testParseImportKeepsHandEditedCellValues() throws IOException {
+
+        Workbook workbook = new XSSFWorkbook();
+        var sheet = workbook.createSheet();
+        sheet.createRow(0).createCell(0).setCellValue("name");
+        // cells typed by hand in Excel are stored as numeric / boolean cells rather than strings
+        Object[][] params = {{"port", 3306D}, {"timeout", 6000D}, {"big", 12345678901D},
+            {"ratio", 0.5D}, {"zero", 0D}, {"ssl", true}, {"host", "127.0.0.1"}};
+        for (int i = 0; i < params.length; i++) {
+            var row = sheet.createRow(i + 1);
+            if (i == 0) {
+                row.createCell(0).setCellValue("Monitor1");
+                row.createCell(1).setCellValue("mysql");
+                row.createCell(2).setCellValue("127.0.0.1");
+            }
+            row.createCell(11).setCellValue((String) params[i][0]);
+            row.createCell(12).setCellValue(0);
+            var valueCell = row.createCell(13);
+            if (params[i][1] instanceof Double number) {
+                valueCell.setCellValue(number);
+            } else if (params[i][1] instanceof Boolean bool) {
+                valueCell.setCellValue(bool);
+            } else {
+                valueCell.setCellValue((String) params[i][1]);
+            }
+        }
+
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        workbook.write(bos);
+        ByteArrayInputStream bis = new ByteArrayInputStream(bos.toByteArray());
+
+        List<AbstractImExportServiceImpl.ExportMonitorDTO> result = excelImExportService.parseImport(bis);
+        assertEquals(1, result.size());
+        List<String> values = result.get(0).getParams().stream()
+                .map(AbstractImExportServiceImpl.ParamDTO::getValue).toList();
+        assertEquals(List.of("3306", "6000", "12345678901", "0.5", "0", "true", "127.0.0.1"), values);
     }
 
     @Test
@@ -130,7 +169,7 @@ class ExcelImExportServiceTest {
         excelImExportService.importConfig("task", is);
         verify(monitorService, times(2)).validate(any(MonitorDto.class), eq(false));
         verify(monitorService, times(2)).addMonitor(any(), any(), any(), any());
-        verify(managerSseManager).broadcastImportTaskSuccess("task");
+        verify(importTaskService).complete("task");
     }
 
     @Test
@@ -138,7 +177,7 @@ class ExcelImExportServiceTest {
         ByteArrayInputStream is = buildImportStream(List.of("DupMonitor", "DupMonitor"));
         assertThrows(IllegalArgumentException.class, () -> excelImExportService.importConfig("task", is));
         verify(monitorService, never()).addMonitor(any(), any(), any(), any());
-        verify(managerSseManager, never()).broadcastImportTaskSuccess(any());
+        verify(importTaskService, never()).complete(any());
     }
 
     @Test
@@ -148,7 +187,7 @@ class ExcelImExportServiceTest {
         ByteArrayInputStream is = buildImportStream(List.of("Monitor1", "Monitor2"));
         assertThrows(IllegalArgumentException.class, () -> excelImExportService.importConfig("task", is));
         verify(monitorService, never()).addMonitor(any(), any(), any(), any());
-        verify(managerSseManager, never()).broadcastImportTaskSuccess(any());
+        verify(importTaskService, never()).complete(any());
     }
 
     private ByteArrayInputStream buildImportStream(List<String> names) throws IOException {

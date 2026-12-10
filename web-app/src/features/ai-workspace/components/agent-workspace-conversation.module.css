@@ -1,0 +1,210 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+.investigation {
+  position: relative;
+  display: grid;
+  grid-template-rows: max-content minmax(0, 1fr) max-content;
+  min-width: 0;
+  min-height: 0;
+  background: var(--hb-bg-chrome);
+}
+.messageMeta {
+  display: flex;
+  align-items: center;
+  gap: var(--hb-space-2);
+}
+.transcript {
+  overflow: auto;
+  overflow-anchor: none;
+  min-width: 0;
+  padding: clamp(28px, 4vw, 48px) clamp(16px, 5%, 64px);
+}
+.emptyConversation {
+  display: grid;
+  place-content: center;
+  align-content: center;
+  min-height: 100%;
+  padding-bottom: 72px;
+  text-align: center;
+}
+.emptyConversation h4 {
+  margin: 0 0 var(--hb-space-2);
+}
+.message {
+  display: grid;
+  gap: var(--hb-space-2);
+  min-width: 0;
+  max-width: 880px;
+  margin: 0 auto var(--hb-space-6);
+}
+.message[data-role='user'] {
+  justify-items: end;
+  padding-left: min(16%, 140px);
+}
+.messageMeta {
+  min-height: 28px;
+}
+.message[data-role='user'] .messageMeta {
+  justify-content: flex-end;
+}
+.assistantMark {
+  width: 28px;
+  height: 27px;
+  border-radius: 7px;
+}
+.messageRole,
+.messageTime {
+  font-size: 12px;
+}
+.messageRole {
+  font-weight: 600;
+}
+.messageText {
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+  white-space: pre-wrap;
+}
+.message[data-role='toolResult'] {
+  gap: var(--hb-space-1);
+  padding: var(--hb-space-3);
+  border-left: 2px solid var(--ai-divider);
+}
+.messageError {
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.message[data-role='user'] .messageText {
+  padding: 11px 14px;
+  border-radius: 12px 12px 3px;
+  background: color-mix(in srgb, var(--hb-bg-selected) 72%, var(--hb-bg-chrome));
+}
+.inlineActivity {
+  display: grid;
+  max-width: 880px;
+  margin: calc(-1 * var(--hb-space-2)) auto var(--hb-space-6);
+  border-top: 1px solid var(--ai-divider);
+  overflow: hidden;
+}
+.inlineTool {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content max-content max-content;
+  align-items: center;
+  gap: var(--hb-space-2);
+  min-height: 48px;
+  padding: 9px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--ai-divider-muted);
+  color: var(--hb-text-primary);
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.inlineTool:last-child {
+  border-bottom: 0;
+}
+.inlineTool:hover {
+  background: color-mix(in srgb, var(--hb-bg-hover) 44%, transparent);
+}
+.inlineToolName {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.inlineToolChevron {
+  color: var(--hb-text-secondary);
+  font-size: 11px;
+}
+
+.toolSummary {
+  padding: var(--hb-space-1) 0;
+  color: var(--hb-text-secondary);
+  cursor: pointer;
+}
+.toolSummary:focus-visible {
+  outline: 2px solid var(--hb-focus-ring);
+  outline-offset: 3px;
+}
+.toolSummaryContent {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--hb-space-2);
+  max-width: calc(100% - 24px);
+  font-size: 12px;
+}
+.toolOutput {
+  max-height: 320px;
+  margin: var(--hb-space-3) 0 0;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.assistantText {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+}
+.assistantText :global(p),
+.assistantText :global(ul),
+.assistantText :global(ol) {
+  margin: 0 0 var(--hb-space-3);
+}
+.assistantText :global(table) {
+  display: block;
+  max-width: 100%;
+  margin-bottom: var(--hb-space-4);
+  overflow: auto;
+  border-collapse: collapse;
+  color: var(--hb-text-primary);
+  background: var(--hb-bg-chrome);
+}
+.assistantText :global(th),
+.assistantText :global(td) {
+  padding: var(--hb-space-2) var(--hb-space-3);
+  border: 1px solid var(--hb-border-subtle);
+  min-width: 96px;
+  text-align: left;
+}
+.assistantText :global(pre) {
+  max-width: 100%;
+  padding: var(--hb-space-3);
+  overflow: auto;
+  background: var(--hb-bg-raised);
+}
+.assistantText :global(img) {
+  max-width: 100%;
+}
+
+.assistantText :global(th) {
+  background: var(--hb-bg-hover);
+  font-weight: 600;
+}
+.assistantText :global(tbody tr:nth-child(even)) {
+  background: var(--hb-bg-canvas);
+}
+.conversationFooter {
+  display: grid;
+  min-width: 0;
+}
+.latest {
+  justify-self: center;
+  margin: 0 0 var(--hb-space-2);
+}

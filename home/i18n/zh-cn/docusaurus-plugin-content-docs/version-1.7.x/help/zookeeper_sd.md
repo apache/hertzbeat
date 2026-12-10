@@ -15,7 +15,7 @@ Zookeeper 服务发现允许 HertzBeat 连接到您的 Zookeeper 服务器并自
 
 #### 部署 Zookeeper 服务器
 
-1. 根据 [Zookeeper 官方文档](https://zookeeper.apache.org/doc/current/zookeeperStarted.html)部署 Zookeeper 服务器。
+1. 根据 [Zookeeper 官方文档](https://zookeeper.apache.org/doc/r3.9.6/zookeeperStarted.html)部署 Zookeeper 服务器。
 2. 确保 Zookeeper 服务器可从 HertzBeat 访问。
 3. 使用 Zookeeper 客户端工具验证 Zookeeper 运行正常
 

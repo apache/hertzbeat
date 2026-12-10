@@ -22,12 +22,9 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.Charset;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
-import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.hertzbeat.collector.collect.AbstractCollect;
 import org.apache.hertzbeat.collector.collect.common.OneRowResponseSupport;
@@ -74,6 +71,7 @@ public class ScriptCollectImpl extends AbstractCollect {
     public void collect(CollectRep.MetricsData.Builder builder, Metrics metrics) {
         ScriptProtocol scriptProtocol = metrics.getScript();
         long startTime = System.currentTimeMillis();
+        var inlinePermit = org.apache.hertzbeat.common.entity.job.InlineCollectionPermit.find(metrics);
         ProcessBuilder processBuilder;
         // use command
         if (StringUtils.hasText(scriptProtocol.getScriptCommand())) {
@@ -111,7 +109,12 @@ public class ScriptCollectImpl extends AbstractCollect {
         }
         // execute command
         try {
+            if (inlinePermit != null) {
+                inlinePermit.consume(processBuilder.command(),
+                        processBuilder.directory() == null ? System.getProperty("user.dir") : processBuilder.directory().getAbsolutePath());
+            }
             Process process = processBuilder.start();
+            if (inlinePermit != null) inlinePermit.markStarted();
             BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream(), Charset.forName(scriptProtocol.getCharset())));
             BufferedReader errorReader = new BufferedReader(
                     new InputStreamReader(process.getErrorStream(), Charset.forName(scriptProtocol.getCharset())));
@@ -153,8 +156,8 @@ public class ScriptCollectImpl extends AbstractCollect {
             }
             switch (scriptProtocol.getParseType()) {
                 case PARSE_TYPE_LOG -> parseResponseDataByLog(result, metrics.getAliasFields(), builder, responseTime);
-                case PARSE_TYPE_NETCAT -> parseResponseDataByNetcat(result, metrics.getAliasFields(), builder, responseTime);
-                case OneRowResponseSupport.PARSE_TYPE_ONE_ROW -> parseResponseDataByOne(result, metrics.getAliasFields(), builder, responseTime);
+                case PARSE_TYPE_NETCAT -> ScriptResponseParser.parseResponseDataByNetcat(result, metrics.getAliasFields(), builder, responseTime);
+                case OneRowResponseSupport.PARSE_TYPE_ONE_ROW -> ScriptResponseParser.parseResponseDataByOne(result, metrics.getAliasFields(), builder, responseTime);
                 case PARSE_TYPE_MULTI_ROW -> parseResponseDataByMulti(result, metrics.getAliasFields(), builder, responseTime);
                 default -> {
                     builder.setCode(CollectRep.Code.FAIL);
@@ -203,36 +206,6 @@ public class ScriptCollectImpl extends AbstractCollect {
         }
     }
 
-    private void parseResponseDataByNetcat(String result, List<String> aliasFields, CollectRep.MetricsData.Builder builder, Long responseTime) {
-        String[] lines = result.split("\n");
-        if (lines.length + 1 < aliasFields.size()) {
-            log.error("ssh response data not enough: {}", result);
-            return;
-        }
-        boolean contains = lines[0].contains("=");
-        Map<String, String> mapValue = Arrays.stream(lines)
-                .map(item -> {
-                    if (contains) {
-                        return item.split("=");
-                    } else {
-                        return item.split("\t");
-                    }
-                })
-                .filter(item -> item.length == 2)
-                .collect(Collectors.toMap(x -> x[0], x -> x[1]));
-
-        CollectRep.ValueRow.Builder valueRowBuilder = CollectRep.ValueRow.newBuilder();
-        for (String field : aliasFields) {
-            String fieldValue = mapValue.get(field);
-            valueRowBuilder.addColumn(Objects.requireNonNullElse(fieldValue, CommonConstants.NULL_VALUE));
-        }
-        builder.addValueRow(valueRowBuilder.build());
-    }
-
-    private void parseResponseDataByOne(String result, List<String> aliasFields, CollectRep.MetricsData.Builder builder, Long responseTime) {
-        OneRowResponseSupport.appendResponseValues(result, aliasFields, builder, responseTime);
-    }
-
     private void parseResponseDataByMulti(String result, List<String> aliasFields,
                                           CollectRep.MetricsData.Builder builder, Long responseTime) {
         String[] lines = result.split("\n");
@@ -240,13 +213,14 @@ public class ScriptCollectImpl extends AbstractCollect {
             log.error("ssh response data only has header: {}", result);
             return;
         }
-        String[] fields = lines[0].split("\\s+");
+        // Ignore alignment padding so headers and data rows use the same column indexes.
+        String[] fields = lines[0].trim().split("\\s+");
         Map<String, Integer> fieldMapping = new HashMap<>(fields.length);
         for (int i = 0; i < fields.length; i++) {
             fieldMapping.put(fields[i].trim().toLowerCase(), i);
         }
         for (int i = 1; i < lines.length; i++) {
-            String[] values = lines[i].split("\\s+");
+            String[] values = lines[i].trim().split("\\s+");
             CollectRep.ValueRow.Builder valueRowBuilder = CollectRep.ValueRow.newBuilder();
             for (String alias : aliasFields) {
                 if (CollectorConstants.RESPONSE_TIME.equalsIgnoreCase(alias)) {
