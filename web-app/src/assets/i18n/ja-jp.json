@@ -5247,6 +5247,14 @@
     "loadLatest": "最新リビジョンを読み込む",
     "search": "モデルや接続先を検索",
     "connection": "接続先 / プロトコル",
+    "connectionStatus": "接続テスト",
+    "verificationsLoading": "検証記録を読み込み中",
+    "verificationsUnavailable": "検証記録を利用できません",
+    "unverified": "未検証",
+    "verificationMetadata": "{{checkedAt}} · {{elapsedMs}} ms",
+    "test": "接続をテスト",
+    "testConfirm": "この保存済みモデルを使って {{endpoint}} に短いテスト文を送信しますか？",
+    "testUnavailable": "このプロバイダーは汎用接続テストに対応していません。",
     "empty": "一致するモデルはありません",
     "errors": {
       "REQUEST_FAILED": "モデル設定を保存できません。",
@@ -5260,7 +5268,8 @@
       "MODEL_PROFILE_VERSION_CONFLICT": "設定が変更されました。最新リビジョンを読み込んでから保存してください。",
       "MODEL_PROFILE_NOT_FOUND": "このモデルプロファイルはモデルカタログで利用できません。モデルカタログを再読み込みして再試行してください。",
       "MODEL_PROFILE_RELOAD_FAILED": "最新リビジョンを読み込めません。再試行してください。",
-      "MODEL_CREDENTIAL_UNAVAILABLE": "モデル認証情報を利用できません。"
+      "MODEL_CREDENTIAL_UNAVAILABLE": "モデル認証情報を利用できません。",
+      "MODEL_TEST_UNAVAILABLE": "モデル接続テストを利用できません。保存済みプロバイダーを確認して再試行してください。"
     }
   },
   "browserModel": {

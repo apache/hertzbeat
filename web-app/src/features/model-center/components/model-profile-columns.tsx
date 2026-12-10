@@ -15,13 +15,29 @@
  * limitations under the License.
  */
 
-import { Button, Space, Tag, Typography } from 'antd';
+import { Space, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import type { TFunction } from 'i18next';
-import type { ModelProfile } from '../model/model-contract';
+import type { ModelProfile, ModelVerificationRead } from '../model/model-contract';
+import { ModelActions } from './model-profile-actions';
+import { ModelVerificationStatus } from './model-verification-status';
 
-type ColumnOptions = { t: TFunction; edit: (profile: ModelProfile) => void };
-export function modelColumns({ t, edit }: ColumnOptions): ColumnsType<ModelProfile> {
+type ColumnOptions = {
+  t: TFunction;
+  locale: string;
+  read: ModelVerificationRead;
+  edit: (profile: ModelProfile) => void;
+  confirmTest: (profile: ModelProfile) => void;
+  testing: string | undefined;
+};
+export function modelColumns({
+  t,
+  locale,
+  read,
+  edit,
+  confirmTest,
+  testing
+}: ColumnOptions): ColumnsType<ModelProfile> {
   return [
     {
       title: t('modelCenter.name'),
@@ -52,18 +68,17 @@ export function modelColumns({ t, edit }: ColumnOptions): ColumnsType<ModelProfi
       render: (_, row) => (
         <Space direction="vertical" size={2}>
           <Tag>{t(`modelCenter.${row.capability.toLowerCase()}`)}</Tag>
-          {row.credentialRevoked && <Tag color="error">{t('modelCenter.revoked')}</Tag>}
           {row.modelFamily && <Typography.Text type="secondary">{row.modelFamily}</Typography.Text>}
         </Space>
       )
     },
     {
+      title: t('modelCenter.connectionStatus'),
+      render: (_, row) => <ModelVerificationStatus profile={row} read={read} locale={locale} t={t} />
+    },
+    {
       title: t('common.actions'),
-      render: (_, row) => (
-        <Button size="small" onClick={() => edit(row)}>
-          {t('modelCenter.revise')}
-        </Button>
-      )
+      render: (_, row) => <ModelActions row={row} edit={edit} confirmTest={confirmTest} testing={testing} t={t} />
     }
   ];
 }

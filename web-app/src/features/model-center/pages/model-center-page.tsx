@@ -28,9 +28,14 @@ export function ModelCenterPage() {
   const { t } = useTranslation();
   const [tab, setTab] = useState('providers');
   const controller = useModelCenterController();
-  const { providers, profiles, busy, editor, edit } = controller;
+  const { providers, profiles, verifications, busy, editor, edit, testing, test, testError } = controller;
   const reload = () =>
-    void Promise.all([providers.actions.reload(), profiles.refetch(), controller.families.refetch()]);
+    void Promise.all([
+      providers.actions.reload(),
+      profiles.refetch(),
+      verifications.refetch(),
+      controller.families.refetch()
+    ]);
   const createAction =
     providers.phase === 'ready' &&
     !providers.view?.providers.some(provider => supportsProfileCapability(provider, 'LANGUAGE'))
@@ -61,6 +66,10 @@ export function ModelCenterPage() {
                     edit={edit}
                     createAction={createAction}
                     reload={reload}
+                    read={verifications}
+                    testing={testing}
+                    test={test}
+                    testError={testError}
                   />
                 )
             }
@@ -80,8 +89,8 @@ function ProfileReadError({
   reload: () => void;
 }) {
   const { t } = useTranslation();
-  const { profiles, providers } = controller;
-  if (!profiles.isError && providers.phase !== 'error') return null;
+  const { profiles, providers, verifications } = controller;
+  if (!profiles.isError && !verifications.isError && providers.phase !== 'error') return null;
   return (
     <Alert
       type="error"

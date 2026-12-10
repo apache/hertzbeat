@@ -17,9 +17,16 @@
 
 import { useRef, useState } from 'react';
 import { useAgentProviderController } from '@/features/ai-workspace';
-import { loadModelProfiles, loadVisualFamilies, publishModelProfile } from '../api/model-api';
-import type { ModelProfile, ProfileWrite } from '../model/model-contract';
-import { useQuery, type UseQueryResult } from '@tanstack/react-query';
+import {
+  loadModelProfiles,
+  loadModelVerifications,
+  loadVisualFamilies,
+  publishModelProfile,
+  testModelProfile
+} from '../api/model-api';
+import type { ModelProfile, ModelVerification, ProfileWrite } from '../model/model-contract';
+import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
+import { mergeVerifiedReceipts } from '../model/model-center-view';
 import { modelQueryKeys } from '../model/model-query-keys';
 const reloadErrors = new Set([
   'MODEL_PROFILE_VERSION_CONFLICT',
@@ -32,7 +39,42 @@ export function useModelCenterController() {
   const profiles = useQuery({ queryKey: modelQueryKeys.profiles(), queryFn: loadModelProfiles });
   const families = useQuery({ queryKey: modelQueryKeys.families(), queryFn: loadVisualFamilies });
   const editor = useProfileEditor(profiles);
-  return { providers, profiles, families, ...editor };
+  const verification = useModelVerification();
+  return { providers, profiles, families, ...verification, ...editor };
+}
+
+function useModelVerification() {
+  const queryClient = useQueryClient();
+  const history = useQuery({ queryKey: modelQueryKeys.verifications(), queryFn: loadModelVerifications });
+  const [confirmed, setConfirmed] = useState<ModelVerification[]>([]);
+  const active = useRef(false);
+  const [testing, setTesting] = useState<string>();
+  const [testError, setTestError] = useState<string>();
+  const test = async (revision: string) => {
+    if (active.current) return;
+    active.current = true;
+    setTesting(revision);
+    setTestError(undefined);
+    try {
+      const receipt = await testModelProfile(revision);
+      setConfirmed(current => [receipt, ...current.filter(item => item.revisionId !== revision)]);
+      void queryClient.invalidateQueries({ queryKey: modelQueryKeys.verifications() });
+    } catch (failure) {
+      setTestError(
+        failure instanceof Error && /^[A-Z_]+$/.test(failure.message) ? failure.message : 'MODEL_TEST_UNAVAILABLE'
+      );
+    } finally {
+      active.current = false;
+      setTesting(undefined);
+    }
+  };
+  const verifications = {
+    data: mergeVerifiedReceipts(history.data, confirmed),
+    isPending: history.isPending,
+    isError: history.isError,
+    refetch: history.refetch
+  };
+  return { verifications, testing, test, testError };
 }
 
 function useProfileEditor(profiles: Pick<UseQueryResult<ModelProfile[]>, 'refetch'>) {

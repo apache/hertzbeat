@@ -38,6 +38,7 @@ public final class ModelProfileSchemaProof {
     private static final String PROFILE = "hzb_model_profile";
     private static final String CREDENTIAL = "hzb_model_credential_revision";
     private static final String REVISION = "hzb_model_profile_revision";
+    private static final String VERIFICATION = "hzb_model_verification";
     private static final int LARGE_CIPHERTEXT_LENGTH = 64 * 1024;
 
     private ModelProfileSchemaProof() {
@@ -64,6 +65,8 @@ public final class ModelProfileSchemaProof {
                 .containsExactly("base_url", "capability", "created_at", "credential_ref", "id", "model",
                         "model_family", "name", "profile_id", "protocol", "provider_code", "provider_type",
                         "provider_uid", "revision_number");
+        assertThat(columns(connection, VERIFICATION))
+                .containsExactly("checked_at", "elapsed_ms", "revision_id", "status");
     }
 
     private static void assertConstraints(Connection connection) throws SQLException {
@@ -72,6 +75,10 @@ public final class ModelProfileSchemaProof {
         assertThat(foreignKeys(connection, REVISION))
                 .containsEntry("fk_model_profile_revision", List.of(PROFILE, "profile_id", "id"))
                 .containsEntry("fk_model_credential_revision", List.of(CREDENTIAL, "credential_ref", "id"));
+        assertThat(indexes(connection, VERIFICATION).values())
+                .contains(List.of("revision_id"));
+        assertThat(foreignKeys(connection, VERIFICATION))
+                .containsEntry("fk_model_verification_revision", List.of(REVISION, "revision_id", "id"));
     }
 
     private static void assertReferences(Connection connection) throws SQLException {
@@ -116,6 +123,22 @@ public final class ModelProfileSchemaProof {
             assertThat(credential.next()).isFalse();
         }
 
+        execute(connection, "INSERT INTO " + VERIFICATION
+                + " (revision_id, status, elapsed_ms, checked_at) "
+                + "VALUES ('revision-a', 'TEXT_CONNECTION_ONLY', 12, 34)");
+        try (Statement statement = connection.createStatement();
+                ResultSet verification = statement.executeQuery("SELECT status, elapsed_ms, checked_at "
+                        + "FROM " + VERIFICATION + " WHERE revision_id = 'revision-a'")) {
+            assertThat(verification.next()).isTrue();
+            assertThat(verification.getString("status")).isEqualTo("TEXT_CONNECTION_ONLY");
+            assertThat(verification.getLong("elapsed_ms")).isEqualTo(12);
+            assertThat(verification.getLong("checked_at")).isEqualTo(34);
+            assertThat(verification.next()).isFalse();
+        }
+        assertThatThrownBy(() -> execute(connection, "DELETE FROM " + REVISION + " WHERE id = 'revision-a'"))
+                .isInstanceOf(SQLException.class);
+
+        execute(connection, "DELETE FROM " + VERIFICATION + " WHERE revision_id = 'revision-a'");
         execute(connection, "DELETE FROM " + REVISION + " WHERE id = 'revision-a'");
         execute(connection, "DELETE FROM " + PROFILE + " WHERE id = 'profile-a'");
         execute(connection, "DELETE FROM " + CREDENTIAL + " WHERE id = 'credential-a'");

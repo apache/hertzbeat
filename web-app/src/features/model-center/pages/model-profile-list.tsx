@@ -16,10 +16,11 @@
  */
 
 import { useMemo, useState } from 'react';
-import { Empty, Table } from 'antd';
+import { Alert, App, Empty, Table } from 'antd';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { ModelToolbar, type ModelCreateAction } from '../components/model-profile-toolbar';
-import type { ModelProfile } from '../model/model-contract';
+import type { ModelProfile, ModelVerificationRead } from '../model/model-contract';
 import { modelColumns } from '../components/model-profile-columns';
 
 type ListProps = {
@@ -28,10 +29,62 @@ type ListProps = {
   createAction: ModelCreateAction;
   edit: (profile: ModelProfile | null) => void;
   reload: () => void;
+  read: ModelVerificationRead;
+  testing: string | undefined;
+  test: (revision: string) => Promise<void>;
+  testError: string | undefined;
 };
 
-export function ModelProfileList({ profiles, edit, ...tools }: ListProps) {
-  const { t } = useTranslation();
+function ProfileTable({
+  profiles,
+  rows,
+  edit,
+  read,
+  testing,
+  confirmTest,
+  t,
+  locale
+}: {
+  profiles: ListProps['profiles'];
+  rows: ModelProfile[];
+  edit: ListProps['edit'];
+  read: ModelVerificationRead;
+  testing: string | undefined;
+  confirmTest: (profile: ModelProfile) => void;
+  t: TFunction;
+  locale: string;
+}) {
+  return (
+    <Table<ModelProfile>
+      size="middle"
+      rowKey="revisionId"
+      loading={profiles.isPending}
+      dataSource={rows}
+      pagination={false}
+      locale={{
+        emptyText: (
+          <Empty
+            image={Empty.PRESENTED_IMAGE_SIMPLE}
+            description={t(profiles.data?.length ? 'modelCenter.empty' : 'modelCenter.noProfiles')}
+          />
+        )
+      }}
+      scroll={{ x: 860 }}
+      columns={modelColumns({
+        t,
+        locale,
+        read,
+        edit,
+        confirmTest,
+        testing
+      })}
+    />
+  );
+}
+
+export function ModelProfileList({ profiles, edit, read, testing, test, testError, ...tools }: ListProps) {
+  const { t, i18n } = useTranslation();
+  const { modal } = App.useApp();
   const [search, setSearch] = useState('');
   const [capability, setCapability] = useState<string>();
   const rows = useMemo(
@@ -43,6 +96,22 @@ export function ModelProfileList({ profiles, edit, ...tools }: ListProps) {
       ),
     [profiles.data, capability, search]
   );
+  const confirmTest = (profile: ModelProfile): void => {
+    modal.confirm({
+      title: t('modelCenter.test'),
+      content: (
+        <>
+          <strong>
+            {profile.name} · v{profile.version}
+          </strong>
+          <div>{t('modelCenter.testConfirm', { endpoint: profile.baseUrl })}</div>
+        </>
+      ),
+      okText: t('modelCenter.test'),
+      cancelText: t('common.cancel'),
+      onOk: () => void test(profile.revisionId)
+    });
+  };
   return (
     <>
       <ModelToolbar
@@ -52,22 +121,23 @@ export function ModelProfileList({ profiles, edit, ...tools }: ListProps) {
         setCapability={setCapability}
         {...tools}
       />
-      <Table<ModelProfile>
-        size="middle"
-        rowKey="revisionId"
-        loading={profiles.isPending}
-        dataSource={rows}
-        pagination={false}
-        locale={{
-          emptyText: (
-            <Empty
-              image={Empty.PRESENTED_IMAGE_SIMPLE}
-              description={t(profiles.data?.length ? 'modelCenter.empty' : 'modelCenter.noProfiles')}
-            />
-          )
-        }}
-        scroll={{ x: 620 }}
-        columns={modelColumns({ t, edit })}
+      {testError && (
+        <Alert
+          type="error"
+          message={t(`modelCenter.errors.${testError}`, {
+            defaultValue: t('modelCenter.errors.MODEL_TEST_UNAVAILABLE')
+          })}
+        />
+      )}
+      <ProfileTable
+        profiles={profiles}
+        rows={rows}
+        edit={edit}
+        read={read}
+        testing={testing}
+        confirmTest={confirmTest}
+        t={t}
+        locale={i18n.language}
       />
     </>
   );
