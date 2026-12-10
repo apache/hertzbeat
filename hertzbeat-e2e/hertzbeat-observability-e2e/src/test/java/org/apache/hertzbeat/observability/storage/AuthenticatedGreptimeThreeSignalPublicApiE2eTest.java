@@ -31,8 +31,10 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -97,6 +99,19 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
         assertMismatchedPublicQueriesEmpty(queryContext, adminToken);
         awaitEntityEvidence(entityId, adminToken);
         awaitEntityEvidenceEmpty(mismatchedEntityId, adminToken);
+
+        postSignal("traces", requestLookupTraces(signalTimeNanos).toByteArray(), collectorIntakeToken);
+        postSignal("logs", logs(signalTimeNanos, LEGACY_STATUS_FAILURE_TRACE_ID,
+                LEGACY_STATUS_FAILURE_SPAN_ID).toByteArray(), collectorIntakeToken);
+        awaitRequestLookupFilters(queryContext, adminToken);
+        assertTraceDetailDeployment(queryContext, adminToken);
+        try {
+            applyFiniteTraceTtl();
+            assertRequestLookupFilters(queryContext, adminToken);
+            assertMissingExactLookupRetention(queryContext, adminToken);
+        } finally {
+            clearTraceTtlOverride();
+        }
     }
 
     private void assertUnauthenticatedRequestsAreRejected(byte[] detectionBody) throws Exception {
@@ -223,6 +238,133 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
                 assertThat(data.path(field).isEmpty()).isTrue();
             }
         });
+    }
+
+    private void assertTraceDetailDeployment(JsonNode context, String token) throws Exception {
+        String path = "/api/traces/" + LEGACY_STATUS_FAILURE_TRACE_ID;
+        Map<String, String> scope = commonQueryParameters(context);
+        scope.put("spanId", INVENTORY_SPAN_ID);
+        await().atMost(REQUEST_TIMEOUT).untilAsserted(() -> {
+            JsonNode match = authenticatedGet(path, scope, token);
+            assertThat(match.path("gantt").path("state").asText()).as(match.path("gantt").toString())
+                    .isEqualTo("ready");
+            assertThat(match.path("gantt").path("detail").findValuesAsText("spanId"))
+                    .contains(LEGACY_STATUS_FAILURE_ROOT_SPAN_ID, LEGACY_STATUS_FAILURE_SPAN_ID, INVENTORY_SPAN_ID);
+            assertThat(match.path("selectedSpanId").asText()).isEqualTo(INVENTORY_SPAN_ID);
+            assertThat(match.path("sameTraceLogs").path("logs").findValuesAsText("spanId"))
+                    .contains(LEGACY_STATUS_FAILURE_SPAN_ID);
+        });
+        Map<String, String> allEnvironments = new LinkedHashMap<>(scope);
+        allEnvironments.put("environment", "all");
+        assertThat(authenticatedGet(path, allEnvironments, token).path("gantt").path("state").asText())
+                .isEqualTo("ready");
+        for (String dimension : List.of("environment", "serviceNamespace", "serviceName")) {
+            Map<String, String> other = new LinkedHashMap<>(scope);
+            other.put(dimension, "other");
+            JsonNode miss = authenticatedGet(path, other, token);
+            assertThat(miss.path("gantt").path("state").asText()).as(dimension).isEqualTo("empty");
+            assertThat(miss.path("sameTraceLogs").path("state").asText()).as(dimension).isEqualTo("empty");
+        }
+    }
+
+    private void awaitRequestLookupFilters(JsonNode context, String token) {
+        await().atMost(Duration.ofSeconds(30)).pollInterval(Duration.ofSeconds(1)).untilAsserted(() ->
+                assertTraceLookup(context, token,
+                        Map.of("attributeFilter", "hertzbeat.http.status_class=5xx"),
+                        CURRENT_STATUS_FAILURE_TRACE_ID, LEGACY_STATUS_FAILURE_TRACE_ID));
+    }
+
+    private void assertRequestLookupFilters(JsonNode context, String token) throws Exception {
+        JsonNode exactSpanPage = traceLookupPage(context, token, Map.of("spanId", LEGACY_STATUS_FAILURE_SPAN_ID));
+        assertTraceIds(exactSpanPage, Set.of(LEGACY_STATUS_FAILURE_TRACE_ID));
+        JsonNode exactSpan = exactSpanPage.path("content").get(0);
+        assertThat(exactSpan.path("representativeSpan").path("spanId").asText())
+                .isEqualTo(LEGACY_STATUS_FAILURE_SPAN_ID);
+
+        Map<String, String> invalid = commonQueryParameters(context);
+        invalid.put("spanId", INVALID_ZERO_SPAN_ID);
+        invalid.put("pageIndex", "0");
+        invalid.put("pageSize", "20");
+        HttpResponse<byte[]> invalidResponse = send(get("/api/traces/list" + queryString(invalid), token));
+        assertThat(invalidResponse.statusCode()).isEqualTo(400);
+        JsonNode invalidEnvelope = OBJECT_MAPPER.readTree(invalidResponse.body());
+        assertThat(invalidEnvelope.path("code").asInt()).isPositive();
+
+        JsonNode missingSpanPage = traceLookupPage(context, token, Map.of("spanId", MISSING_SPAN_ID));
+        assertTraceIds(missingSpanPage, Set.of());
+
+        assertTraceLookup(context, token,
+                Map.of("attributeFilter", "hertzbeat.http.status_code=500"),
+                CURRENT_STATUS_FAILURE_TRACE_ID);
+        assertTraceLookup(context, token,
+                Map.of("attributeFilter", "hertzbeat.http.status_code=503"),
+                LEGACY_STATUS_FAILURE_TRACE_ID);
+        assertTraceLookup(context, token,
+                Map.of("attributeFilter", "hertzbeat.http.status_class=5xx"),
+                CURRENT_STATUS_FAILURE_TRACE_ID, LEGACY_STATUS_FAILURE_TRACE_ID);
+        assertTraceLookup(context, token,
+                Map.of("minDurationMs", "30", "maxDurationMs", "50"),
+                LEGACY_STATUS_FAILURE_TRACE_ID);
+        assertTraceLookup(context, token,
+                Map.of(
+                        "spanId", LEGACY_STATUS_FAILURE_SPAN_ID,
+                        "attributeFilter", "hertzbeat.http.status_class=5xx",
+                        "minDurationMs", "30",
+                        "maxDurationMs", "50"),
+                LEGACY_STATUS_FAILURE_TRACE_ID);
+    }
+
+    private void assertMissingExactLookupRetention(JsonNode context, String token) throws Exception {
+        long recentEnd = System.currentTimeMillis();
+        assertMissingExactLookupPages(context, token, recentEnd, false);
+        assertMissingExactLookupPages(
+                context, token, recentEnd - Duration.ofHours(2).toMillis(), true);
+    }
+
+    private void assertMissingExactLookupPages(JsonNode context, String token, long end, boolean outsideRetention)
+            throws Exception {
+        assertMissingExactLookupPage(context, token, end, Map.of("spanId", MISSING_SPAN_ID), outsideRetention);
+        assertMissingExactLookupPage(context, token, end, Map.of("traceId", MISSING_TRACE_ID), outsideRetention);
+    }
+
+    private void assertMissingExactLookupPage(JsonNode context, String token, long end,
+                                              Map<String, String> filters, boolean outsideRetention) throws Exception {
+        Map<String, String> parameters = commonQueryParameters(context);
+        parameters.put("start", Long.toString(end - Duration.ofMinutes(1).toMillis()));
+        parameters.put("end", Long.toString(end));
+        parameters.put("pageIndex", "0");
+        parameters.put("pageSize", "20");
+        parameters.putAll(filters);
+        JsonNode page = authenticatedGet("/api/traces/list", parameters, token);
+        assertTraceIds(page, Set.of());
+        assertThat(page.path("query").has("outsideRetention")).isEqualTo(outsideRetention);
+        if (outsideRetention) {
+            assertThat(page.path("query").path("outsideRetention").asBoolean()).isTrue();
+        }
+    }
+
+    private void assertTraceLookup(JsonNode context, String token, Map<String, String> filters,
+                                   String... expectedTraceIds) throws Exception {
+        assertTraceIds(traceLookupPage(context, token, filters), Set.of(expectedTraceIds));
+    }
+
+    private JsonNode traceLookupPage(JsonNode context, String token, Map<String, String> filters) throws Exception {
+        Map<String, String> parameters = commonQueryParameters(context);
+        parameters.put("pageIndex", "0");
+        parameters.put("pageSize", "20");
+        parameters.putAll(filters);
+        return authenticatedGet("/api/traces/list", parameters, token);
+    }
+
+    private void assertTraceIds(JsonNode page, Set<String> expectedTraceIds) {
+        assertThat(page.path("content").isArray()).isTrue();
+        assertThat(traceIds(page)).containsExactlyInAnyOrderElementsOf(expectedTraceIds);
+    }
+
+    private Set<String> traceIds(JsonNode page) {
+        Set<String> traceIds = new LinkedHashSet<>();
+        page.path("content").forEach(trace -> traceIds.add(trace.path("traceId").asText()));
+        return traceIds;
     }
 
     private void assertMismatchedPublicQueriesEmpty(JsonNode context, String token) throws Exception {

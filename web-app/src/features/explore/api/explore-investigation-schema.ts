@@ -40,6 +40,7 @@ const reasonSchema = z.enum([
   'observed',
   'no_data',
   'not_found',
+  'outside_retention',
   'not_correlated',
   'storage_unavailable',
   'malformed_data',
@@ -208,7 +209,7 @@ export function parseLogInvestigation(
 
 function validStateReason(state: z.infer<typeof stateSchema>, reason: z.infer<typeof reasonSchema>) {
   if (state === 'ready') return reason === 'observed';
-  if (state === 'empty') return ['no_data', 'not_found', 'not_correlated'].includes(reason);
+  if (state === 'empty') return ['no_data', 'not_found', 'outside_retention', 'not_correlated'].includes(reason);
   return [
     'storage_unavailable',
     'malformed_data',

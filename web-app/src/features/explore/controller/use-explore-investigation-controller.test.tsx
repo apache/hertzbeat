@@ -71,12 +71,42 @@ describe('Explore focused investigation controllers', () => {
       spanId,
       { from: 1_000, to: 2_000, timeZone: 'UTC' },
       expect.any(AbortSignal),
-      undefined
+      undefined,
+      expect.objectContaining({ entityId: '7' })
     );
     if (result.current.state.kind === 'ready') {
       expect(result.current.state.perses.gantt).toBeUndefined();
       expect(result.current.state.snapshot.gantt.state).toBe('empty');
     }
+  });
+
+  it('forwards query context as trace scope while preserving the selected child span', async () => {
+    loadTrace.mockResolvedValue(traceSnapshot());
+    renderHook(
+      () =>
+        useTraceInvestigationController(
+          traceQuery(
+            `signal=traces&traceId=${traceId}&spanId=${spanId}&start=1000&end=2000&timeZone=UTC` +
+              '&serviceName=checkout&serviceNamespace=commerce&environment=production'
+          )
+        ),
+      { wrapper: wrapper() }
+    );
+
+    await waitFor(() =>
+      expect(loadTrace).toHaveBeenCalledWith(
+        traceId,
+        spanId,
+        { from: 1_000, to: 2_000, timeZone: 'UTC' },
+        expect.any(AbortSignal),
+        undefined,
+        expect.objectContaining({
+          serviceName: 'checkout',
+          serviceNamespace: 'commerce',
+          environment: 'production'
+        })
+      )
+    );
   });
 
   it('uses source as part of detail identity for the same trace and clears retained selection evidence', async () => {
@@ -99,7 +129,8 @@ describe('Explore focused investigation controllers', () => {
         spanId,
         { from: 1000, to: 2000, timeZone: 'UTC' },
         expect.any(AbortSignal),
-        'self'
+        'self',
+        expect.objectContaining({ serviceName: undefined })
       )
     );
   });

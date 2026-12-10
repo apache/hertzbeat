@@ -1,5 +1,6 @@
 {
   "exploreTrace": {
+    "httpStatus": "HTTP status",
     "structure": {
       "modeLabel": "Trace query mode",
       "spans": "Span search",
@@ -145,6 +146,11 @@
       "truncated": "Attribute values for {{count}} log(s) show up to the first 4,096 characters. Open the log to view the full values: {{fields}}."
     },
     "trace": {
+      "invalidTraceId": "Enter a nonzero Trace ID with 32 lowercase hexadecimal characters.",
+      "invalidSpanId": "Enter a nonzero Span ID with 16 lowercase hexadecimal characters.",
+      "missingTrace": "No spans for this trace were found in this window.",
+      "missingSpan": "Span {{spanId}} was not found in this time window.",
+      "outsideRetention": "This entire time window is outside the trace retention period.",
       "copySuccess": "Span JSON copied",
       "copyFailed": "Span JSON could not be copied",
       "parentSpanId": "Parent span ID",
