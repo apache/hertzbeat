@@ -1,0 +1,85 @@
+{{/*
+Licensed to the Apache Software Foundation (ASF) under one or more
+contributor license agreements.  See the NOTICE file distributed with
+this work for additional information regarding copyright ownership.
+The ASF licenses this file to You under the Apache License, Version 2.0
+(the "License"); you may not use this file except in compliance with
+the License.  You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/ -}}
+{{define "title"}}{{if eq .Page "overview"}}{{.Text.overviewTitle}}{{else if eq .Page "monitors"}}{{.Text.monitorsTitle}}{{else}}{{.Text.entryTitle}}{{end}}{{end -}}
+<!doctype html>
+<html lang="{{.Language}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{template "title" .}} · {{.Text.console}}</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: white; color: #202b38; font: 1rem/1.5 system-ui, sans-serif; }
+    .wrap { width: min(50rem, calc(100% - 3rem)); margin-inline: auto; }
+    header { border-bottom: 1px solid #dce2e8; }
+    header .wrap { padding-block: .85rem; font-weight: 600; }
+    main { padding-block: 2rem; }
+    h1 { margin: 0 0 1.25rem; font-size: 1.65rem; line-height: 1.25; }
+    dl, p { margin: 0 0 1.25rem; }
+    dt, caption { color: #4f5f70; }
+    dd { margin: .15rem 0 0; font-weight: 600; }
+    form { max-width: 24rem; }
+    .field { display: grid; grid-template-columns: max-content 1fr; gap: .3rem .6rem; align-items: baseline; }
+    label { font-weight: 600; }
+    .field input { grid-column: 1 / -1; grid-row: 2; width: 100%; margin-bottom: 1rem; padding: .5rem .65rem; border: 1px solid #8492a1; border-radius: .25rem; font: inherit; }
+    .filled { grid-area: 1 / 2; justify-self: start; color: #246247; font-size: .8125rem; visibility: hidden; }
+    .field input:not(:placeholder-shown) + .filled { visibility: visible; }
+    button, .action { display: inline-block; border: 0; border-radius: .25rem; padding: .55rem 1rem; background: #184e82; color: white; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
+    button:hover, .action:hover { background: #123f6a; }
+    :focus-visible { outline: 3px solid #246cb2; outline-offset: 3px; }
+    [role=alert] { color: #9c2828; }
+    table { width: 100%; border-collapse: collapse; }
+    caption { padding-bottom: .65rem; text-align: start; }
+    th, td { padding: .65rem .8rem; border-bottom: 1px solid #dce2e8; text-align: start; }
+    thead { background: #f2f5f8; }
+    th[scope=row] { font-family: ui-monospace, monospace; }
+  </style>
+</head>
+<body>
+  <header><div class="wrap">{{.Text.console}}</div></header>
+  <main class="wrap">
+    <h1>{{template "title" .}}</h1>
+    {{if eq .Page "overview" -}}
+    <p>{{.Text.overviewSummary}}</p>
+    <a class="action" id="training-open-monitors" href="{{.Base}}monitors">{{.Text.readyText}}</a>
+    {{else if eq .Page "monitors" -}}
+    <table>
+      <caption>{{.Text.sampleCaption}}</caption>
+      <thead><tr><th scope="col">{{.Text.nameLabel}}</th><th scope="col">{{.Text.checkLabel}}</th><th scope="col">{{.Text.resultLabel}}</th></tr></thead>
+      <tbody><tr><th scope="row" id="training-monitor-name">edge-gateway</th><td>{{.Text.check}}</td><td>{{.Text.result}}</td></tr></tbody>
+    </table>
+    {{else -}}
+    <dl><dt>{{.Text.accountLabel}}</dt><dd>{{.Text.displayName}}</dd></dl>
+    <form method="post" action="{{.Base}}login" autocomplete="off">
+      {{if eq .Page "retry"}}<p role="alert">{{.Text.invalidLogin}}</p>{{end}}
+      <input type="hidden" name="formProof" value="{{.FormProof}}">
+      <div class="field">
+        <label for="training-username">{{.Text.usernameLabel}}</label>
+        <input id="training-username" name="username" type="text" placeholder=" " required maxlength="128" spellcheck="false" autocapitalize="none">
+        <span class="filled" aria-hidden="true">{{.Text.filled}}</span>
+      </div>
+      <div class="field">
+        <label for="training-password">{{.Text.passwordLabel}}</label>
+        <input id="training-password" name="password" type="password" placeholder=" " required maxlength="128">
+        <span class="filled" aria-hidden="true">{{.Text.filled}}</span>
+      </div>
+      <button id="training-sign-in" type="submit">{{.Text.submitLabel}}</button>
+    </form>
+    {{end -}}
+  </main>
+</body>
+</html>

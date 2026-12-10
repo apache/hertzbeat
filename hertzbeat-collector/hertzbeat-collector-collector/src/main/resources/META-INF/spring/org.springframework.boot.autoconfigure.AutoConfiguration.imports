@@ -15,3 +15,4 @@
 
 org.apache.hertzbeat.collector.config.CollectorAutoConfiguration
 org.apache.hertzbeat.collector.runtime.otel.OtelRuntimeConfiguration
+org.apache.hertzbeat.collector.runtime.browser.BrowserRuntimeConfiguration

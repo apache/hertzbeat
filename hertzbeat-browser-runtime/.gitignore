@@ -1,0 +1,7 @@
+node_modules/
+artifacts/
+.tmp/
+midscene_run/
+*.tgz
+__pycache__/
+/target-gate/target-gate.crx

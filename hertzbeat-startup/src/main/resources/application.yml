@@ -429,3 +429,37 @@ hertzbeat:
     max-auto-created-monitors: ${HERTZBEAT_PUSH_MAX_AUTO_CREATED_MONITORS:10000}
     max-body-bytes: ${HERTZBEAT_PUSH_MAX_BODY_BYTES:5242880}
     max-samples: ${HERTZBEAT_PUSH_MAX_SAMPLES:10000}
+
+collector:
+  browser-runtime:
+    enabled: ${HERTZBEAT_BROWSER_RUNTIME_ENABLED:false}
+    home: ${HERTZBEAT_HOME:.}
+    # Optional absolute path to the extracted browser-runtime directory. Explicit component paths take precedence.
+    # Without it, node comes from PATH and the worker from hertzbeat-browser-runtime/src under home.
+    install-dir: ${HERTZBEAT_BROWSER_RUNTIME_INSTALL_DIR:}
+    node: ${HERTZBEAT_BROWSER_NODE:}
+    worker: ${HERTZBEAT_BROWSER_WORKER:}
+    playwright-browsers-path: ${HERTZBEAT_BROWSER_PLAYWRIGHT_CACHE:}
+    workspace-transport: ${HERTZBEAT_BROWSER_WORKSPACE_TRANSPORT:screenshot}
+    direct-recording-transport: ${HERTZBEAT_BROWSER_DIRECT_RECORDING_TRANSPORT:}
+    # For an installed runtime, enable it and select a managed mode. chromium-proxy uses screenshot transport,
+    # packaged Chromium and bin/target-proxy with the service's egress-config. namespace uses its own guest proxy.
+    recording-egress-mode: ${HERTZBEAT_BROWSER_RECORDING_EGRESS_MODE:disabled}
+    smokescreen-binary: ${HERTZBEAT_BROWSER_SMOKESCREEN_BINARY:}
+    egress-config: ${HERTZBEAT_BROWSER_EGRESS_CONFIG:}
+    neko-binary: ${HERTZBEAT_BROWSER_NEKO_BINARY:}
+    neko-nat-ip: ${HERTZBEAT_BROWSER_NEKO_NAT_IP:127.0.0.1}
+    executable-path: ${HERTZBEAT_BROWSER_EXECUTABLE_PATH:}
+    neko-http-port: ${HERTZBEAT_BROWSER_NEKO_HTTP_PORT:}
+    neko-media-port: ${HERTZBEAT_BROWSER_NEKO_MEDIA_PORT:}
+    artifacts: ${HERTZBEAT_BROWSER_ARTIFACTS:data/browser-runtime/artifacts}
+    model-base-url: ${HERTZBEAT_BROWSER_MODEL_BASE_URL:}
+    model-name: ${HERTZBEAT_BROWSER_MODEL_NAME:}
+    model-family: ${HERTZBEAT_BROWSER_MODEL_FAMILY:}
+    model-protocol: ${HERTZBEAT_BROWSER_MODEL_PROTOCOL:openai-chat}
+    model-api-key-file: ${HERTZBEAT_BROWSER_MODEL_API_KEY_FILE:}
+    adapter: ${HERTZBEAT_BROWSER_ADAPTER:midscene}
+    max-concurrent: ${HERTZBEAT_BROWSER_MAX_CONCURRENT:1}
+    max-interactive-workspaces: ${HERTZBEAT_BROWSER_MAX_INTERACTIVE_WORKSPACES:2}
+    max-replay-workspaces: ${HERTZBEAT_BROWSER_MAX_REPLAY_WORKSPACES:8}
+    queue-capacity: ${HERTZBEAT_BROWSER_QUEUE_CAPACITY:20}

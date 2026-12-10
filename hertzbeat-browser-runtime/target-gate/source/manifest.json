@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "HertzBeat target gate packed candidate",
+  "version": "0.0.3",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAoyJk0iEJHEP1RwO2EakmQncfylhz68SYFD2KWOPR8xdBqc7W2UaaZdlmXsWcXpoZLMjsRel58dXMhDtsS80rGa+8qGcmm6/WFrvriQEklVvASESpFgbg4dG0sjY4XMTmMbKC2JIos0EeipuoyXYVOvlx9O3PnUTcurM38Nkaga5/kToDFzSyJ5TtmA62IkFCytEcuZHgtoHdsuJcAINbuKzugBpSkZVw0bb2qstvKBqg7DPvuGX78Jg07PWYbPYe3+m9Qu2p3KcN7h4F8SOcNb5SXGT41GBldNZHr1L4572xd1dyBfhgi5LyR4arpUMuI5NlKvrqP2CU0h7iOEIllQIDAQAB",
+  "permissions": [
+    "declarativeNetRequest"
+  ],
+  "background": {
+    "service_worker": "gate.js"
+  }
+}
