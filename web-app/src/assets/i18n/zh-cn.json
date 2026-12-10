@@ -5226,5 +5226,44 @@
   "sharedVariables.errors.INVALID_SHARED_VARIABLE": "请填写有效名称和匹配类型的值。",
   "sharedVariables.loadLatest": "载入最新版本",
   "sharedVariables.errors.SHARED_VARIABLE_CONFLICT": "变量已更新，请刷新后编辑。",
-  "sharedVariables.errors.REQUEST_FAILED": "无法加载或保存变量。"
+  "sharedVariables.errors.REQUEST_FAILED": "无法加载或保存变量。",
+  "modelCenter": {
+    "familiesUnavailable": "无法加载支持的视觉模型系列。",
+    "configureProvider": "配置服务商",
+    "noProfiles": "暂无模型配置",
+    "title": "模型配置",
+    "profiles": "模型配置",
+    "providers": "服务商",
+    "create": "新建模型配置",
+    "failed": "模型目录操作失败，请检查已保存的服务商并重试。",
+    "name": "名称",
+    "capability": "能力",
+    "language": "语言",
+    "vision": "视觉",
+    "revoked": "凭据已撤销",
+    "revise": "发布新版本",
+    "provider": "已保存服务商",
+    "publish": "发布",
+    "loadLatest": "加载最新版本",
+    "search": "搜索模型或连接",
+    "connection": "连接／协议",
+    "empty": "暂无匹配的模型",
+    "errors": {
+      "REQUEST_FAILED": "无法保存模型配置。",
+      "INVALID_MODEL_PROFILE": "请填写 1 至 100 个字符的模型配置名称。",
+      "INVALID_MODEL_PROVIDER": "请选择可用的提供方。",
+      "UNSUPPORTED_MODEL_PROVIDER": "此服务商不支持所选能力。",
+      "MODEL_PROVIDER_NOT_FOUND": "所选服务商已不存在，请重新加载模型目录后重试。",
+      "INVALID_MODEL_ENDPOINT": "请输入完整的 HTTP 或 HTTPS 基础地址。",
+      "UNSUPPORTED_MODEL_CAPABILITY": "请选择支持的模型能力。",
+      "UNSUPPORTED_VISUAL_MODEL_ADAPTER": "请选择支持的视觉模型系列及兼容 OpenAI 的 Chat Completions 提供方。",
+      "MODEL_PROFILE_VERSION_CONFLICT": "配置已被修改，请加载最新版本后再保存。",
+      "MODEL_PROFILE_NOT_FOUND": "此模型配置已不在模型目录中，请重新加载模型目录后重试。",
+      "MODEL_PROFILE_RELOAD_FAILED": "无法加载最新版本，请重试。",
+      "MODEL_CREDENTIAL_UNAVAILABLE": "模型凭据不可用。"
+    }
+  },
+  "browserModel": {
+    "modelFamily": "Midscene 模型系列"
+  }
 }

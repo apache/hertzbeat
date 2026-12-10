@@ -128,6 +128,7 @@ describe('Refine shell resource registry', () => {
       'message-server'
     ]);
     expect(navigationChildren(tree, 'shell-administration')).toEqual([
+      'models',
       'shared-variables',
       'system-config',
       'deployment-settings',

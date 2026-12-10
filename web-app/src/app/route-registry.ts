@@ -49,6 +49,9 @@ export const appRouteCatalog = {
   dashboard: pageRoute('dashboard', applicationRoutePaths.dashboard, {
     resource: { labelKey: 'menu.dashboard' }
   }),
+  models: pageRoute('models', applicationRoutePaths.modelCenter, {
+    resource: { labelKey: 'modelCenter.title', requiredRoles: ['ADMIN'] }
+  }),
   'shared-variables': pageRoute('shared-variables', applicationRoutePaths.sharedVariables, {
     resource: { labelKey: 'sharedVariables.title', requiredRoles: ['ADMIN'] }
   }),

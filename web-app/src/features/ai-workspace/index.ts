@@ -20,3 +20,7 @@ export { AgentSchedulePage } from './pages/agent-schedule-page';
 export { buildAgentWorkspacePath } from './model/agent-workspace-context';
 
 export { entityInvestigationTarget } from './model/agent-entity-investigation-context';
+
+export { AgentProviderContent } from './components/agent-provider-dialog';
+export { useAgentProviderController } from './controller/use-agent-provider-controller';
+export type { AgentProviderViewModel } from './model/agent-workspace-view-model';

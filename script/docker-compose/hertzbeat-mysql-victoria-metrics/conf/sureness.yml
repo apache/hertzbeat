@@ -278,6 +278,7 @@ excludedResource:
   - /monitors/**===get
   - /observability/**===get
   - /overview/**===get
+  - /models===get
   - /settings/**===get
   - /topology/**===get
   - /alert/**===get

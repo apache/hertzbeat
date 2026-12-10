@@ -5226,5 +5226,44 @@
   "sharedVariables.errors.INVALID_SHARED_VARIABLE": "Informe um nome válido e um valor compatível com o tipo.",
   "sharedVariables.loadLatest": "Carregar a versão mais recente",
   "sharedVariables.errors.SHARED_VARIABLE_CONFLICT": "A variável mudou. Atualize antes de editar.",
-  "sharedVariables.errors.REQUEST_FAILED": "Não foi possível carregar ou salvar variáveis."
+  "sharedVariables.errors.REQUEST_FAILED": "Não foi possível carregar ou salvar variáveis.",
+  "modelCenter": {
+    "familiesUnavailable": "Não foi possível carregar as famílias de modelos de visão disponíveis.",
+    "configureProvider": "Configurar provedor",
+    "noProfiles": "Nenhum perfil de modelo cadastrado",
+    "title": "Configuração de modelos",
+    "profiles": "Perfis de modelo",
+    "providers": "Provedores",
+    "create": "Novo perfil",
+    "failed": "A operação do catálogo de modelos falhou. Verifique o provedor salvo e tente novamente.",
+    "name": "Nome",
+    "capability": "Capacidade",
+    "language": "Idioma",
+    "vision": "Visão",
+    "revoked": "Credencial revogada",
+    "revise": "Publicar revisão",
+    "provider": "Provedor salvo",
+    "publish": "Publicar",
+    "loadLatest": "Carregar revisão mais recente",
+    "search": "Buscar modelo ou conexão",
+    "connection": "Conexão / protocolo",
+    "empty": "Nenhum modelo correspondente",
+    "errors": {
+      "REQUEST_FAILED": "Não foi possível salvar o modelo.",
+      "INVALID_MODEL_PROFILE": "Informe um nome de perfil com 1 a 100 caracteres.",
+      "INVALID_MODEL_PROVIDER": "Selecione um provedor disponível.",
+      "UNSUPPORTED_MODEL_PROVIDER": "Este provedor não oferece suporte à capacidade selecionada.",
+      "MODEL_PROVIDER_NOT_FOUND": "O provedor selecionado não existe mais. Recarregue o catálogo de modelos e tente novamente.",
+      "INVALID_MODEL_ENDPOINT": "Insira uma URL base HTTP ou HTTPS completa.",
+      "UNSUPPORTED_MODEL_CAPABILITY": "Selecione uma capacidade compatível.",
+      "UNSUPPORTED_VISUAL_MODEL_ADAPTER": "Selecione uma família de modelos de visão compatível e um provedor Chat Completions compatível com OpenAI.",
+      "MODEL_PROFILE_VERSION_CONFLICT": "A configuração mudou. Carregue a revisão mais recente antes de salvar.",
+      "MODEL_PROFILE_NOT_FOUND": "Este perfil de modelo não está mais disponível no catálogo. Recarregue o catálogo de modelos e tente novamente.",
+      "MODEL_PROFILE_RELOAD_FAILED": "Não foi possível carregar a revisão mais recente. Tente novamente.",
+      "MODEL_CREDENTIAL_UNAVAILABLE": "A credencial do modelo está indisponível."
+    }
+  },
+  "browserModel": {
+    "modelFamily": "Família de modelo do Midscene"
+  }
 }

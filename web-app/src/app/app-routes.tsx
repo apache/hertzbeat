@@ -120,6 +120,19 @@ export const appRoutes: RouteObject[] = [
                 }
               },
               {
+                ...getAppRouteIdentity('models'),
+                element: <ResourceRouteAccess routeId="models" />,
+                children: [
+                  {
+                    index: true,
+                    lazy: async () => {
+                      const { ModelCenterPage } = await import('@/features/model-center');
+                      return { Component: ModelCenterPage };
+                    }
+                  }
+                ]
+              },
+              {
                 ...getAppRouteIdentity('shared-variables'),
                 element: <ResourceRouteAccess routeId="shared-variables" />,
                 children: [

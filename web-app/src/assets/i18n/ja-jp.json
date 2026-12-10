@@ -5226,5 +5226,44 @@
   "sharedVariables.errors.INVALID_SHARED_VARIABLE": "有効な名前と型に一致する値を入力してください。",
   "sharedVariables.loadLatest": "最新バージョンを読み込む",
   "sharedVariables.errors.SHARED_VARIABLE_CONFLICT": "変数が更新されました。再読み込みしてください。",
-  "sharedVariables.errors.REQUEST_FAILED": "変数を読み込めないか保存できません。"
+  "sharedVariables.errors.REQUEST_FAILED": "変数を読み込めないか保存できません。",
+  "modelCenter": {
+    "familiesUnavailable": "対応する視覚モデルのファミリーを読み込めません。",
+    "configureProvider": "プロバイダーを設定",
+    "noProfiles": "モデル設定はまだありません",
+    "title": "モデル設定",
+    "profiles": "モデルプロファイル",
+    "providers": "プロバイダー",
+    "create": "新規プロファイル",
+    "failed": "モデルカタログの操作に失敗しました。保存済みのプロバイダーを確認して再試行してください。",
+    "name": "名前",
+    "capability": "機能",
+    "language": "言語",
+    "vision": "視覚",
+    "revoked": "認証情報が失効しました",
+    "revise": "リビジョンを公開",
+    "provider": "保存済みプロバイダー",
+    "publish": "公開",
+    "loadLatest": "最新リビジョンを読み込む",
+    "search": "モデルや接続先を検索",
+    "connection": "接続先 / プロトコル",
+    "empty": "一致するモデルはありません",
+    "errors": {
+      "REQUEST_FAILED": "モデル設定を保存できません。",
+      "INVALID_MODEL_PROFILE": "プロファイル名を 1～100 文字で入力してください。",
+      "INVALID_MODEL_PROVIDER": "利用可能なプロバイダーを選択してください。",
+      "UNSUPPORTED_MODEL_PROVIDER": "このプロバイダーは選択した機能に対応していません。",
+      "MODEL_PROVIDER_NOT_FOUND": "選択したプロバイダーは存在しません。モデルカタログを再読み込みして再試行してください。",
+      "INVALID_MODEL_ENDPOINT": "完全な HTTP または HTTPS ベース URL を入力してください。",
+      "UNSUPPORTED_MODEL_CAPABILITY": "対応するモデル機能を選択してください。",
+      "UNSUPPORTED_VISUAL_MODEL_ADAPTER": "対応する視覚モデル系列と OpenAI 互換の Chat Completions プロバイダーを選択してください。",
+      "MODEL_PROFILE_VERSION_CONFLICT": "設定が変更されました。最新リビジョンを読み込んでから保存してください。",
+      "MODEL_PROFILE_NOT_FOUND": "このモデルプロファイルはモデルカタログで利用できません。モデルカタログを再読み込みして再試行してください。",
+      "MODEL_PROFILE_RELOAD_FAILED": "最新リビジョンを読み込めません。再試行してください。",
+      "MODEL_CREDENTIAL_UNAVAILABLE": "モデル認証情報を利用できません。"
+    }
+  },
+  "browserModel": {
+    "modelFamily": "Midscene モデルファミリー"
+  }
 }
