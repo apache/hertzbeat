@@ -5260,9 +5260,18 @@
       "MODEL_PROFILE_VERSION_CONFLICT": "A configuração mudou. Carregue a revisão mais recente antes de salvar.",
       "MODEL_PROFILE_NOT_FOUND": "Este perfil de modelo não está mais disponível no catálogo. Recarregue o catálogo de modelos e tente novamente.",
       "MODEL_PROFILE_RELOAD_FAILED": "Não foi possível carregar a revisão mais recente. Tente novamente.",
-      "MODEL_CREDENTIAL_UNAVAILABLE": "A credencial do modelo está indisponível."
+      "MODEL_CREDENTIAL_UNAVAILABLE": "A credencial do modelo está indisponível.",
+      "MODEL_TEST_UNAVAILABLE": "O teste de conexão do modelo está indisponível. Verifique o provedor salvo e tente novamente."
     },
-    "useDefault": "Use default model"
+    "useDefault": "Use default model",
+    "connectionStatus": "Teste de conexão",
+    "verificationsLoading": "Carregando verificação",
+    "verificationsUnavailable": "Verificação indisponível",
+    "unverified": "Não verificado",
+    "verificationMetadata": "{{checkedAt}} · {{elapsedMs}} ms",
+    "test": "Testar conexão",
+    "testConfirm": "Usar este modelo salvo para enviar um texto sintético curto para {{endpoint}}?",
+    "testUnavailable": "Este provedor não oferece suporte a um teste genérico de conexão."
   },
   "browserModel": {
     "modelFamily": "Família de modelo do Midscene"

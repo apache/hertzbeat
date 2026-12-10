@@ -15,8 +15,14 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
-import { parseProfiles } from './api/model-api';
+import { describe, expect, it, vi } from 'vitest';
+import { apiMessageGet, apiMessagePostWithErrorEnvelope } from '@/core/http/api-message';
+import { loadModelVerifications, parseProfiles, testModelProfile } from './api/model-api';
+
+vi.mock('@/core/http/api-message', () => ({
+  apiMessageGet: vi.fn(),
+  apiMessagePostWithErrorEnvelope: vi.fn()
+}));
 
 describe('public model profiles', () => {
   it('rejects any credential-bearing response', () => {
@@ -43,5 +49,32 @@ describe('public model profiles', () => {
         }
       ])[0]!.modelFamily
     ).toBe('qwen3.6');
+  });
+});
+
+describe('model verification receipts', () => {
+  const receipt = {
+    revisionId: 'profile@2',
+    status: 'OK',
+    elapsedMs: 17,
+    checkedAt: 1765456800000
+  };
+
+  it('loads only the safe receipt fields from the verification history', async () => {
+    vi.mocked(apiMessageGet).mockResolvedValue([receipt]);
+    await expect(loadModelVerifications()).resolves.toEqual([receipt]);
+    expect(apiMessageGet).toHaveBeenCalledWith('/api/models/verifications');
+
+    vi.mocked(apiMessageGet).mockResolvedValue([{ ...receipt, credential: 'synthetic-private-fixture' }]);
+    await expect(loadModelVerifications()).rejects.toThrow();
+  });
+
+  it('checks the exact encoded revision through an explicit action', async () => {
+    const encodedReceipt = { ...receipt, revisionId: 'profile @2' };
+    vi.mocked(apiMessagePostWithErrorEnvelope).mockResolvedValue(encodedReceipt);
+    await expect(testModelProfile('profile @2')).resolves.toEqual(encodedReceipt);
+    expect(apiMessagePostWithErrorEnvelope).toHaveBeenCalledWith('/api/models/verifications/profile%20%402', {});
+    vi.mocked(apiMessagePostWithErrorEnvelope).mockResolvedValue(receipt);
+    await expect(testModelProfile('profile @2')).rejects.toThrow('MODEL_TEST_RECEIPT_REVISION_MISMATCH');
   });
 });

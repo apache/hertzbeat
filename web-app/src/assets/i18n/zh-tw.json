@@ -5260,9 +5260,18 @@
       "MODEL_PROFILE_VERSION_CONFLICT": "設定已被修改，請載入最新版本後再儲存。",
       "MODEL_PROFILE_NOT_FOUND": "此模型設定已不在模型目錄中，請重新載入模型目錄後再試。",
       "MODEL_PROFILE_RELOAD_FAILED": "無法載入最新版本，請再試一次。",
-      "MODEL_CREDENTIAL_UNAVAILABLE": "模型憑據無法使用。"
+      "MODEL_CREDENTIAL_UNAVAILABLE": "模型憑據無法使用。",
+      "MODEL_TEST_UNAVAILABLE": "模型連線測試無法使用，請檢查已儲存的服務商後再試。"
     },
-    "useDefault": "使用預設模型"
+    "useDefault": "使用預設模型",
+    "connectionStatus": "連線驗證",
+    "verificationsLoading": "正在載入驗證記錄",
+    "verificationsUnavailable": "驗證記錄無法使用",
+    "unverified": "尚未驗證",
+    "verificationMetadata": "{{checkedAt}} · {{elapsedMs}} 毫秒",
+    "test": "測試連線",
+    "testConfirm": "使用此已儲存模型向 {{endpoint}} 傳送一段簡短測試文字？",
+    "testUnavailable": "此服務商不支援通用連線測試。"
   },
   "browserModel": {
     "modelFamily": "Midscene 模型系列"

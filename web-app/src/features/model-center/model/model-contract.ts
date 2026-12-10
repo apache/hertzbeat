@@ -39,3 +39,16 @@ export type ProfileWrite = {
   modelFamily?: string | null | undefined;
   expectedVersion?: number | undefined;
 };
+
+export type ModelVerification = {
+  revisionId: string;
+  status: string;
+  elapsedMs: number;
+  checkedAt: number;
+};
+
+export type ModelVerificationRead = {
+  data: ModelVerification[] | undefined;
+  isPending: boolean;
+  isError: boolean;
+};

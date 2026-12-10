@@ -197,6 +197,7 @@ class TargetSchemaBaselineResourceTest {
         Set<String> tables = new HashSet<>(MAPPED_TABLES);
         tables.addAll(MODEL_PROFILE_TABLES);
         tables.addAll(Set.of(
+                "hzb_model_verification",
                 "hzb_inspection_action",
                 "hzb_inspection_checkpoint_create",
                 "hzb_inspection_editor_checkpoint",

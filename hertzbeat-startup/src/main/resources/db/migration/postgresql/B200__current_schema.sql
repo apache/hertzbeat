@@ -1411,3 +1411,12 @@ CREATE INDEX IF NOT EXISTS idx_browser_inspection_plan_run_time
     ON browser_inspection_plan_run (plan_id, started_at);
 CREATE INDEX IF NOT EXISTS idx_browser_inspection_run_task_time
     ON browser_inspection_run (monitor_id, started_at);
+
+CREATE TABLE IF NOT EXISTS hzb_model_verification (
+    revision_id VARCHAR(64) PRIMARY KEY,
+    status VARCHAR(64) NOT NULL,
+    elapsed_ms BIGINT NOT NULL,
+    checked_at BIGINT NOT NULL,
+    CONSTRAINT fk_model_verification_revision
+        FOREIGN KEY (revision_id) REFERENCES hzb_model_profile_revision(id)
+);

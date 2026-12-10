@@ -5260,9 +5260,18 @@
       "MODEL_PROFILE_VERSION_CONFLICT": "This configuration changed. Load the latest revision before saving.",
       "MODEL_PROFILE_NOT_FOUND": "This model profile is no longer available in the catalog. Reload the catalog and try again.",
       "MODEL_PROFILE_RELOAD_FAILED": "Unable to load the latest revision. Try again.",
-      "MODEL_CREDENTIAL_UNAVAILABLE": "The model credential is unavailable."
+      "MODEL_CREDENTIAL_UNAVAILABLE": "The model credential is unavailable.",
+      "MODEL_TEST_UNAVAILABLE": "The model connection test is unavailable. Check the saved provider and retry."
     },
-    "useDefault": "Use default model"
+    "useDefault": "Use default model",
+    "connectionStatus": "Connection test",
+    "verificationsLoading": "Loading verification",
+    "verificationsUnavailable": "Verification unavailable",
+    "unverified": "Not verified",
+    "verificationMetadata": "{{checkedAt}} · {{elapsedMs}} ms",
+    "test": "Test connection",
+    "testConfirm": "Use this saved model to send a short synthetic text to {{endpoint}}?",
+    "testUnavailable": "This provider does not support a generic connection test."
   },
   "browserModel": {
     "modelFamily": "Midscene model family"

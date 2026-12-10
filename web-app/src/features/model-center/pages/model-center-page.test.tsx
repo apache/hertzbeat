@@ -23,8 +23,12 @@ import { ModelCenterPage } from './model-center-page';
 const model = vi.hoisted(() => ({
   providers: { phase: 'loading', view: { providers: [] as { uid: string }[] }, actions: { reload: vi.fn() } },
   profiles: { data: [] as unknown[] | undefined, isError: false, refetch: vi.fn() },
+  verifications: { data: [] as unknown[] | undefined, isPending: false, isError: false, refetch: vi.fn() },
   families: { refetch: vi.fn() },
-  edit: vi.fn()
+  edit: vi.fn(),
+  testing: undefined as string | undefined,
+  test: vi.fn(),
+  testError: undefined as string | undefined
 }));
 vi.mock('../controller/use-model-center-controller', () => ({ useModelCenterController: () => model }));
 vi.mock('@/features/ai-workspace', () => ({ AgentProviderContent: () => null }));
@@ -62,6 +66,8 @@ it('opens providers first and gates model creation on a successful provider read
 it('keeps a failed initial profile read distinct from an empty catalog', () => {
   model.profiles.data = undefined;
   model.profiles.isError = true;
+  model.verifications.data = [];
+  model.verifications.isError = false;
   try {
     render(
       <MemoryRouter>
@@ -76,5 +82,45 @@ it('keeps a failed initial profile read distinct from an empty catalog', () => {
   } finally {
     model.profiles.data = [];
     model.profiles.isError = false;
+  }
+});
+
+it('reports an unavailable verification history without treating profiles as empty', () => {
+  model.verifications.refetch.mockClear();
+  model.profiles.data = [
+    {
+      revisionId: 'profile@1',
+      profileId: 'profile',
+      version: 1,
+      name: 'Fixture profile',
+      providerUid: 'provider',
+      providerType: 'openai-compatible',
+      baseUrl: 'https://model.example/v1',
+      model: 'fixture-model',
+      capability: 'LANGUAGE',
+      credentialConfigured: true,
+      credentialRevoked: false,
+      verificationStatus: 'UNVERIFIED',
+      createdAt: 1
+    }
+  ];
+  model.profiles.isError = false;
+  model.verifications.data = undefined;
+  model.verifications.isError = true;
+  try {
+    render(
+      <MemoryRouter>
+        <ModelCenterPage />
+      </MemoryRouter>
+    );
+    fireEvent.click(screen.getByRole('tab', { name: 'modelCenter.profiles' }));
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    expect(screen.getByText('modelCenter.verificationsUnavailable')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'common.retry' }));
+    expect(model.verifications.refetch).toHaveBeenCalledOnce();
+  } finally {
+    model.profiles.data = [];
+    model.verifications.data = [];
+    model.verifications.isError = false;
   }
 });

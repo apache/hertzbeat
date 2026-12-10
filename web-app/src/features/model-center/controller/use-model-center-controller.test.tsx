@@ -19,16 +19,20 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { PropsWithChildren } from 'react';
 import { expect, it, vi } from 'vitest';
-import { loadModelProfiles, publishModelProfile } from '../api/model-api';
+import { loadModelProfiles, loadModelVerifications, publishModelProfile, testModelProfile } from '../api/model-api';
 import { useModelCenterController } from './use-model-center-controller';
-import type { ModelProfile } from '../model/model-contract';
+import type { ModelProfile, ModelVerification } from '../model/model-contract';
 
 vi.mock('../api/model-api', () => ({
   loadModelProfiles: vi.fn(),
+  loadModelVerifications: vi.fn(),
   publishModelProfile: vi.fn(),
+  testModelProfile: vi.fn(),
   loadVisualFamilies: vi.fn().mockResolvedValue([])
 }));
 vi.mock('@/features/ai-workspace', () => ({ useAgentProviderController: () => ({ phase: 'ready' }) }));
+
+vi.mocked(loadModelVerifications).mockResolvedValue([]);
 
 it('retains a stale revision until the latest read succeeds and pins the retry to that version', async () => {
   const first: ModelProfile = {
@@ -77,6 +81,95 @@ it('retains a stale revision until the latest read succeeds and pins the retry t
       { ...write, modelFamily: null, expectedVersion: 2 },
       'profile'
     );
+  } finally {
+    unmount();
+    client.clear();
+  }
+});
+
+it('tests one exact revision after an operator action and publishes only its safe receipt', async () => {
+  const first: ModelProfile = {
+    revisionId: 'profile@1',
+    profileId: 'profile',
+    version: 1,
+    name: 'Initial',
+    providerUid: 'provider',
+    providerType: 'openai-compatible',
+    model: 'demo',
+    baseUrl: 'https://model.example',
+    capability: 'LANGUAGE',
+    credentialConfigured: true,
+    credentialRevoked: false,
+    verificationStatus: 'UNVERIFIED',
+    createdAt: 1
+  };
+  const receipt: ModelVerification = {
+    revisionId: first.revisionId,
+    status: 'OK',
+    elapsedMs: 9,
+    checkedAt: 1765456800000
+  };
+  let finish!: (value: ModelVerification) => void;
+  vi.mocked(loadModelProfiles).mockResolvedValue([first]);
+  vi.mocked(testModelProfile).mockImplementation(
+    () =>
+      new Promise(resolve => {
+        finish = resolve;
+      })
+  );
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const wrapper = ({ children }: PropsWithChildren) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
+  const { result, unmount } = renderHook(useModelCenterController, { wrapper });
+  try {
+    await waitFor(() => expect(result.current.profiles.data).toEqual([first]));
+    let checked!: Promise<void>;
+    act(() => {
+      checked = result.current.test(first.revisionId);
+    });
+    expect(testModelProfile).toHaveBeenCalledWith('profile@1');
+    expect(result.current.testing).toBe('profile@1');
+    await act(() => result.current.test(first.revisionId));
+    expect(testModelProfile).toHaveBeenCalledTimes(1);
+    vi.mocked(loadModelVerifications).mockResolvedValue([receipt]);
+    await act(async () => {
+      finish(receipt);
+      await checked;
+    });
+    expect(result.current.testing).toBeUndefined();
+    expect(result.current.verifications.data).toEqual([receipt]);
+  } finally {
+    unmount();
+    client.clear();
+  }
+});
+
+it('keeps a confirmed receipt when an older list read finishes and retains failed read state', async () => {
+  const receipt: ModelVerification = { revisionId: 'profile@2', status: 'OK', elapsedMs: 11, checkedAt: 80 };
+  let finishRead!: (value: ModelVerification[]) => void;
+  vi.mocked(loadModelVerifications).mockImplementationOnce(
+    () =>
+      new Promise(resolve => {
+        finishRead = resolve;
+      })
+  );
+  vi.mocked(testModelProfile).mockResolvedValueOnce(receipt);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const wrapper = ({ children }: PropsWithChildren) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
+  const { result, unmount } = renderHook(useModelCenterController, { wrapper });
+  try {
+    await act(() => result.current.test(receipt.revisionId));
+    expect(result.current.verifications.isPending).toBe(true);
+    act(() => finishRead([]));
+    await waitFor(() => expect(result.current.verifications.isPending).toBe(false));
+    expect(result.current.verifications.data).toContainEqual(receipt);
+    vi.mocked(loadModelVerifications).mockRejectedValueOnce(new Error('unavailable'));
+    await act(() => result.current.verifications.refetch());
+    await waitFor(() => expect(result.current.verifications.isError).toBe(true));
+    expect(result.current.verifications.data).toContainEqual(receipt);
   } finally {
     unmount();
     client.clear();

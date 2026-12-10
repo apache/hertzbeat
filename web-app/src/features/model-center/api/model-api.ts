@@ -48,3 +48,22 @@ export const publishModelProfile = (write: ProfileWrite, id?: string) =>
     id ? `/api/models/profiles/${encodeURIComponent(id)}/revisions` : '/api/models/profiles',
     write
   ).then(value => profileSchema.parse(value));
+
+const verificationSchema = z
+  .object({
+    revisionId: z.string().min(1),
+    status: z.string().min(1),
+    elapsedMs: z.number().int().nonnegative(),
+    checkedAt: z.number().int().nonnegative()
+  })
+  .strict();
+
+export const loadModelVerifications = () =>
+  apiMessageGet('/api/models/verifications').then(value => z.array(verificationSchema).parse(value));
+
+export const testModelProfile = (revision: string) =>
+  apiMessagePostWithErrorEnvelope(`/api/models/verifications/${encodeURIComponent(revision)}`, {}).then(value => {
+    const receipt = verificationSchema.parse(value);
+    if (receipt.revisionId !== revision) throw new Error('MODEL_TEST_RECEIPT_REVISION_MISMATCH');
+    return receipt;
+  });

@@ -60,6 +60,8 @@ resourceRole:
   - /api/browser-domain-policies/**===*===[admin]
   - /api/managed-credentials/**===*===[admin]
   - /api/shared-variables/**===*===[admin]
+  - /api/models/verifications/**===get===[admin]
+  - /api/models/verifications/**===post===[admin]
   - /api/models/**===*===[admin]
   # A private artifact override must outrank the broader monitor read rule.
   - /api/monitor/*/browser-visual-inspections/**===*===[admin]

@@ -71,7 +71,8 @@ const modelCatalogErrorKeys = [
   'MODEL_PROFILE_VERSION_CONFLICT',
   'MODEL_PROFILE_NOT_FOUND',
   'MODEL_PROFILE_RELOAD_FAILED',
-  'MODEL_CREDENTIAL_UNAVAILABLE'
+  'MODEL_CREDENTIAL_UNAVAILABLE',
+  'MODEL_TEST_UNAVAILABLE'
 ];
 
 describe('locale catalog shape', () => {
@@ -164,6 +165,9 @@ describe('locale catalog shape', () => {
       }
       expect(catalog.modelCenter.errors.UNSUPPORTED_VISUAL_MODEL_ADAPTER).toContain('OpenAI');
       expect(catalog.modelCenter.errors.UNSUPPORTED_VISUAL_MODEL_ADAPTER).toContain('Chat Completions');
+      expect(catalog.modelCenter.testConfirm).toContain('{{endpoint}}');
+      expect(catalog.modelCenter.verificationMetadata).toContain('{{checkedAt}}');
+      expect(catalog.modelCenter.verificationMetadata).toContain('{{elapsedMs}}');
       expect(catalog.browserModel.modelFamily).toBeTruthy();
     }
   );
