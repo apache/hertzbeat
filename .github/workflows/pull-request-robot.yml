@@ -15,20 +15,51 @@
 # limitations under the License.
 #
 
+# Labels pull requests from .github/labeler.yml. GitHub runs workflow_run from the
+# default branch, so this job never checks out or runs code from the pull request.
+# It only reads the commit SHA of the signal run and asks the API for the matching
+# pull request. See pull-request-signal.yml and
+# https://infra.apache.org/github-actions-policy.html
 name: "Pull Request Robot"
+
 on:
-  - pull_request_target
+  workflow_run:
+    workflows: ["Pull Request Signal"]
+    types: [completed]
+
+permissions: {}
 
 jobs:
   labeler:
+    if: github.event.workflow_run.event == 'pull_request'
     permissions:
       contents: read
       pull-requests: write
     runs-on: ubuntu-latest
     steps:
+      - name: Check out the labeler configuration from the default branch
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/labeler.yml
+          sparse-checkout-cone-mode: false
+      - name: Find the pull request
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::bad head sha"; exit 1; }
+          PR=$(gh pr list -R "$REPO" --state open --search "$HEAD_SHA" \
+                 --json number,headRefOid \
+                 --jq ".[] | select(.headRefOid == \"$HEAD_SHA\") | .number" | head -n1)
+          echo "number=$PR" >> "$GITHUB_OUTPUT"
       - name: Label pull request
+        if: steps.pr.outputs.number != ''
         uses: actions/labeler@v5
         with:
-          repo-token: "${{ secrets.GITHUB_TOKEN }}"
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
           configuration-path: .github/labeler.yml
           sync-labels: true
+          pr-number: ${{ steps.pr.outputs.number }}
