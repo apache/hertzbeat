@@ -17,6 +17,7 @@
 
 package org.apache.hertzbeat.collector.collect.redis;
 
+import static org.apache.hertzbeat.common.constants.CommonConstants.NULL_VALUE;
 import static org.apache.hertzbeat.common.constants.CommonConstants.TYPE_STRING;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -89,18 +90,21 @@ class RedisSingleCollectImplTest {
     }
 
     @Test
-    void collect() {
+    void collectPreservesIpv6MasterHost() {
         String info = """
-                # CPU
-                used_cpu_sys:0.544635
-                used_cpu_user:0.330690
+                # Replication
+                master_host:2001:db8::1
+                master_port:6379
+                master_replid:
                 """;
         CollectRep.MetricsData.Builder builder = CollectRep.MetricsData.newBuilder();
         List<String> aliasField = new ArrayList<>();
-        aliasField.add("used_cpu_sys");
+        aliasField.add("master_host");
+        aliasField.add("master_port");
+        aliasField.add("master_replid");
         Metrics metrics = new Metrics();
         metrics.setRedis(redisProtocol);
-        metrics.setName("cpu");
+        metrics.setName("replication");
         metrics.setAliasFields(aliasField);
         metrics.setFields(List.of());
 
@@ -111,7 +115,9 @@ class RedisSingleCollectImplTest {
         Mockito.when(connection.sync()).thenReturn(cmd);
         Mockito.when(cmd.info(metrics.getName())).thenReturn(info);
         redisSingleCollect.collect(builder, metrics);
-        assertEquals(builder.getValues(0).getColumns(0), "0.544635");
+        assertEquals("2001:db8::1", builder.getValues(0).getColumns(0));
+        assertEquals("6379", builder.getValues(0).getColumns(1));
+        assertEquals(NULL_VALUE, builder.getValues(0).getColumns(2));
         clientMockedStatic.close();
     }
 
