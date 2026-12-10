@@ -64,7 +64,24 @@ MySQL 监控现在既支持 JVM 部署，也支持 Native 部署。
 
 |        指标名称         | 指标单位 |         指标帮助描述          |
 |---------------------|------|-------------------------|
-| innodb_data_reads   | 无    | innodb平均每秒从文件中读取的次数     |
-| innodb_data_writes  | 无    | innodb平均每秒从文件中写入的次数     |
-| innodb_data_read    | KB   | innodb平均每秒钟读取的数据量，单位为KB |
-| innodb_data_written | KB   | innodb平均每秒钟写入的数据量，单位为KB |
+| innodb_data_reads | 无 | 文件读取次数 |
+| innodb_data_writes | 无 | 文件写入次数 |
+| innodb_data_read | KB | 从文件读取的数据量 |
+| innodb_data_written | KB | 写入文件的数据量 |
+| innodb_buffer_pool_pages_total | 无 | 缓冲池的总页数 |
+| innodb_buffer_pool_pages_data | 无 | 当前存放数据的页数 |
+| innodb_buffer_pool_pages_dirty | 无 | 已修改但尚未刷盘的页数 |
+| innodb_buffer_pool_pages_free | 无 | 当前可用的空闲页数 |
+| innodb_buffer_pool_pages_misc | 无 | 用于缓冲池内部管理的页数 |
+| innodb_buffer_pool_bytes_data | B | 当前缓冲池中的数据量 |
+| innodb_buffer_pool_bytes_dirty | B | 已修改但尚未刷盘的数据量 |
+| innodb_buffer_pool_read_requests | 无 | InnoDB 收到的逻辑读取请求数 |
+| innodb_buffer_pool_reads | 无 | 缓冲池未命中、需要从磁盘读取的逻辑读取次数 |
+| innodb_buffer_pool_read_ahead | 无 | 通过预读加载的页数 |
+| innodb_buffer_pool_read_ahead_evicted | 无 | 预读后未经访问便被驱逐的页数 |
+| innodb_buffer_pool_read_ahead_rnd | 无 | InnoDB 发起随机预读的次数 |
+| innodb_buffer_pool_write_requests | 无 | 向缓冲池写入的请求数 |
+| innodb_buffer_pool_pages_flushed | 无 | 将缓冲池页面刷盘的请求数 |
+| innodb_buffer_pool_wait_free | 无 | InnoDB 读取或创建页面前因缺少空闲页而等待刷盘的次数 |
+
+空闲页数和脏页数反映缓冲池当前的状态，不是累计值。要衡量一段时间内的活动量，使用相邻两次采样的累计计数之差，并排除计数器发生重置的区间。

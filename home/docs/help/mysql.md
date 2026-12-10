@@ -64,7 +64,24 @@ MySQL monitoring supports both JVM and native deployment now.
 
 |     Metric name     | Metric unit |               Metric help description                |
 |---------------------|-------------|------------------------------------------------------|
-| innodb_data_reads   | none        | innodb average number of reads from files per second |
-| innodb_data_writes  | none        | innodb average number of writes from file per second |
-| innodb_data_read    | KB          | innodb average amount of data read per second        |
-| innodb_data_written | KB          | innodb average amount of data written per second     |
+| innodb_data_reads | — | File read operations |
+| innodb_data_writes | — | File write operations |
+| innodb_data_read | KB | Data read from files |
+| innodb_data_written | KB | Data written to files |
+| innodb_buffer_pool_pages_total | — | Total pages in the pool |
+| innodb_buffer_pool_pages_data | — | Pages currently holding data |
+| innodb_buffer_pool_pages_dirty | — | Modified pages not yet flushed |
+| innodb_buffer_pool_pages_free | — | Pages currently available for use |
+| innodb_buffer_pool_pages_misc | — | Pages in use for administrative overhead |
+| innodb_buffer_pool_bytes_data | B | Bytes of data currently in the pool |
+| innodb_buffer_pool_bytes_dirty | B | Bytes in modified pages awaiting flush |
+| innodb_buffer_pool_read_requests | — | Logical read requests served by InnoDB |
+| innodb_buffer_pool_reads | — | Logical reads that required a disk read |
+| innodb_buffer_pool_read_ahead | — | Pages loaded by read-ahead |
+| innodb_buffer_pool_read_ahead_evicted | — | Read-ahead pages evicted without being accessed |
+| innodb_buffer_pool_read_ahead_rnd | — | Random read-aheads initiated by InnoDB |
+| innodb_buffer_pool_write_requests | — | Requests to write to the buffer pool |
+| innodb_buffer_pool_pages_flushed | — | Requests to flush buffer pool pages |
+| innodb_buffer_pool_wait_free | — | Times InnoDB had to wait for a page to be flushed before it could read or create a page |
+
+Free and dirty page counts are snapshots, not cumulative totals. Use differences between consecutive counter samples to measure activity over an interval; discard intervals containing a counter reset.
