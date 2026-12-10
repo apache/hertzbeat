@@ -24,6 +24,7 @@ import { BasicLayout } from '@/layout/basic/basic-layout';
 import { RouteLoadingState } from '@/shared/route-state/route-state';
 
 import {
+  WorkbenchBrowserDomainPolicyRoutePage,
   AdministrativeDeploymentMigrationRoutePage,
   AdministrativeDeploymentRoutePage,
   AdministrativePluginRoutePage,
@@ -107,6 +108,19 @@ export const appRoutes: RouteObject[] = [
               }
             ]
           },
+          {
+            ...getAppRouteIdentity('inspection-recording'),
+            element: <ResourceRouteAccess routeId="inspections" />,
+            children: [
+              {
+                index: true,
+                lazy: async () => {
+                  const { InspectionRecordingWorkspacePage } = await import('@/features/inspection');
+                  return { Component: InspectionRecordingWorkspacePage };
+                }
+              }
+            ]
+          },
           ...legacyRedirectRoutes('blank'),
           {
             id: 'basic-layout',
@@ -118,6 +132,37 @@ export const appRoutes: RouteObject[] = [
                   const { DashboardPage } = await import('@/features/dashboard');
                   return { Component: DashboardPage };
                 }
+              },
+              {
+                ...getAppRouteIdentity('browser-domain-policies'),
+                element: <ResourceRouteAccess routeId="browser-domain-policies" />,
+                children: [{ index: true, element: <WorkbenchBrowserDomainPolicyRoutePage /> }]
+              },
+              {
+                ...getAppRouteIdentity('browser-sessions'),
+                element: <ResourceRouteAccess routeId="browser-sessions" />,
+                children: [
+                  {
+                    index: true,
+                    lazy: async () => {
+                      const { BrowserSessionsPage } = await import('@/features/credentials');
+                      return { Component: BrowserSessionsPage };
+                    }
+                  }
+                ]
+              },
+              {
+                ...getAppRouteIdentity('credentials'),
+                element: <ResourceRouteAccess routeId="credentials" />,
+                children: [
+                  {
+                    index: true,
+                    lazy: async () => {
+                      const { CredentialsPage } = await import('@/features/credentials');
+                      return { Component: CredentialsPage };
+                    }
+                  }
+                ]
               },
               {
                 ...getAppRouteIdentity('models'),
@@ -176,6 +221,41 @@ export const appRoutes: RouteObject[] = [
                 lazy: async () => {
                   const { MonitorListPage } = await import('@/features/monitor');
                   return { Component: MonitorListPage };
+                }
+              },
+              {
+                ...getAppRouteIdentity('inspections'),
+                lazy: async () => {
+                  const { InspectionListPage } = await import('@/features/inspection');
+                  return { Component: InspectionListPage };
+                }
+              },
+              {
+                ...getAppRouteIdentity('inspection-new'),
+                lazy: async () => {
+                  const { InspectionEditorPage } = await import('@/features/inspection');
+                  return { Component: InspectionEditorPage };
+                }
+              },
+              {
+                ...getAppRouteIdentity('inspection-detail'),
+                lazy: async () => {
+                  const { InspectionDetailPage } = await import('@/features/inspection');
+                  return { Component: InspectionDetailPage };
+                }
+              },
+              {
+                ...getAppRouteIdentity('inspection-run'),
+                lazy: async () => {
+                  const { InspectionRunDetailPage } = await import('@/features/inspection');
+                  return { Component: InspectionRunDetailPage };
+                }
+              },
+              {
+                ...getAppRouteIdentity('inspection-edit'),
+                lazy: async () => {
+                  const { InspectionEditorPage } = await import('@/features/inspection');
+                  return { Component: InspectionEditorPage };
                 }
               },
               {

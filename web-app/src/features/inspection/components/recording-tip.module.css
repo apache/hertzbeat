@@ -1,0 +1,127 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+.anchor:empty {
+  display: none;
+}
+.anchor {
+  max-inline-size: 21rem;
+  min-inline-size: 0;
+}
+.tip,
+.reopen {
+  display: flex;
+  align-items: baseline;
+  gap: var(--hb-space-2);
+  font-size: var(--hb-font-size-secondary);
+  line-height: 1.5;
+}
+.tip {
+  max-inline-size: 21rem;
+  box-sizing: border-box;
+  position: relative;
+  margin-block: var(--hb-space-2);
+  padding: var(--hb-space-2) var(--hb-space-3);
+  border-inline-start: 3px solid var(--ant-color-primary);
+  background: var(--ant-color-primary-bg);
+  color: var(--hb-text-primary);
+  text-align: start;
+}
+.tip::before {
+  content: '';
+  position: absolute;
+  inset-block-start: -4px;
+  inset-inline-start: var(--hb-space-3);
+  width: 8px;
+  height: 8px;
+  background: var(--ant-color-primary-bg);
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+.tip strong {
+  color: var(--ant-color-primary-text);
+  white-space: nowrap;
+}
+.tip button,
+.reopen button {
+  margin-inline-start: auto;
+  padding: 2px;
+  border: 0;
+  background: transparent;
+  color: var(--ant-color-link);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  flex: none;
+}
+.tip button:focus-visible,
+.reopen button:focus-visible {
+  outline: 2px solid var(--ant-color-primary);
+}
+.anchor > .tip,
+.anchor > .reopen {
+  margin-block: 0;
+}
+.tip[data-recording-tip='business']::before,
+.tip[data-recording-tip='submit']::before {
+  inset-block-start: auto;
+  inset-block-end: -4px;
+}
+.tip[data-recording-tip='stop'] {
+  margin-block: 0;
+  padding-block: 0;
+}
+.tip[data-recording-tip='stop']::before {
+  inset-block-start: calc(50% - 4px);
+  inset-inline-start: auto;
+  inset-inline-end: -4px;
+}
+.action {
+  display: inline-grid;
+  justify-items: end;
+  max-inline-size: min(16rem, 100%);
+}
+.action > .tip::before {
+  inset-inline-start: auto;
+  inset-inline-end: 1.5rem;
+}
+:global(.ant-modal-footer) > .tip,
+:global(.ant-modal-footer) > .reopen {
+  margin-inline-start: auto;
+  margin-block: 0 var(--hb-space-2);
+}
+.tip[data-recording-tip='assertion']::before,
+.tip[data-recording-tip='replay']::before,
+.tip[data-recording-tip='prepare']::before {
+  inset-inline-start: auto;
+  inset-inline-end: 2rem;
+}
+.tip[data-recording-tip='consent']::before,
+.tip[data-recording-tip='start']::before,
+.tip[data-recording-tip='import']::before,
+.tip[data-recording-tip='save']::before,
+.tip[data-recording-tip='link']::before {
+  inset-block-start: auto;
+  inset-block-end: -4px;
+  inset-inline-start: auto;
+  inset-inline-end: 1.5rem;
+}
+@media (max-width: 759px) {
+  .tip,
+  .reopen {
+    display: none;
+  }
+}

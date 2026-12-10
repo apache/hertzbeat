@@ -18,8 +18,10 @@ import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { loadSharedVariables, saveSharedVariable } from '../api/shared-variable-api';
 import { sharedVariableKey, type SharedVariable, type VariableWrite } from '../model/shared-variable';
+export const useSharedVariableCatalog = () => useQuery({ queryKey: sharedVariableKey, queryFn: loadSharedVariables });
+
 export function useSharedVariables() {
-  const query = useQuery({ queryKey: sharedVariableKey, queryFn: loadSharedVariables });
+  const query = useSharedVariableCatalog();
   const client = useQueryClient();
   const [editor, edit] = useState<SharedVariable | null | undefined>();
   const [busy, setBusy] = useState(false);

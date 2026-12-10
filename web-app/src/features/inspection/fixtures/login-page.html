@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head
+    ><meta charset="utf-8" /><title>Internal synthetic login fixture</title></head
+  >
+  <body>
+    <p>Internal deterministic fixture. Synthetic credentials only; no network authentication.</p>
+    <form id="login" method="post">
+      <label>Test username <input id="username" autocomplete="off" /></label>
+      <label>Test password <input id="password" type="password" autocomplete="off" /></label>
+      <button type="submit">Sign in</button>
+      <p id="error" role="alert"></p>
+    </form>
+    <main id="account" hidden>
+      <h1>Account overview</h1>
+      <button type="button" id="check">Run check</button>
+      <p id="result">Check pending</p>
+    </main>
+    <script>
+      document.querySelector('#login').addEventListener('submit', event => {
+        event.preventDefault();
+        if (
+          document.querySelector('#username').value !== 'synthetic-user' ||
+          document.querySelector('#password').value !== 'synthetic-password'
+        ) {
+          document.querySelector('#error').textContent = 'Synthetic credentials rejected';
+          return;
+        }
+        document.querySelector('#login').remove();
+        document.querySelector('#account').hidden = false;
+      });
+      document.querySelector('#check').addEventListener('click', () => {
+        document.querySelector('#result').textContent = 'Check completed';
+      });
+    </script>
+  </body>
+</html>

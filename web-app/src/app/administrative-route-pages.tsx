@@ -20,6 +20,10 @@ import { lazy, Suspense } from 'react';
 import { loadTokenPageRoute } from '@/features/settings/token';
 import { RouteLoadingState } from '@/shared/route-state/route-state';
 
+const BrowserDomainPolicyRoutePage = lazy(async () => {
+  const { BrowserDomainPolicyPage } = await import('@/features/browser-domain-policy');
+  return { default: BrowserDomainPolicyPage };
+});
 const TokenRoutePage = lazy(async () => {
   const route = await loadTokenPageRoute();
   if (!route.Component) throw new Error('Token route loader did not provide a component.');
@@ -66,6 +70,14 @@ export function AdministrativeDeploymentMigrationRoutePage() {
   return (
     <Suspense fallback={<RouteLoadingState />}>
       <DeploymentMigrationRoutePage />
+    </Suspense>
+  );
+}
+
+export function WorkbenchBrowserDomainPolicyRoutePage() {
+  return (
+    <Suspense fallback={<RouteLoadingState />}>
+      <BrowserDomainPolicyRoutePage />
     </Suspense>
   );
 }

@@ -20,6 +20,7 @@ import {
   applicationRoutePaths,
   entityRoutePaths,
   buildAlertIntegrationPath,
+  inspectionRoutePaths,
   monitorRoutePaths
 } from '@/shared/navigation/app-paths';
 import { settingsPaths } from '@/shared/settings/settings-routes';
@@ -55,6 +56,15 @@ export const appRouteCatalog = {
   'shared-variables': pageRoute('shared-variables', applicationRoutePaths.sharedVariables, {
     resource: { labelKey: 'sharedVariables.title', requiredRoles: ['ADMIN'] }
   }),
+  'browser-domain-policies': pageRoute('browser-domain-policies', applicationRoutePaths.browserDomainPolicies, {
+    resource: { labelKey: 'browserDomain.rules.title', requiredRoles: ['ADMIN'] }
+  }),
+  'browser-sessions': pageRoute('browser-sessions', applicationRoutePaths.browserSessions, {
+    resource: { labelKey: 'sessions.title', requiredRoles: ['ADMIN'] }
+  }),
+  credentials: pageRoute('credentials', applicationRoutePaths.credentials, {
+    resource: { labelKey: 'credentials.title', requiredRoles: ['ADMIN'] }
+  }),
   'ai-workspace': pageRoute('ai-workspace', applicationRoutePaths.aiWorkspace, {
     resource: { labelKey: 'menu.aiWorkspace', requiredRoles: ['ADMIN', 'USER'] }
   }),
@@ -64,6 +74,14 @@ export const appRouteCatalog = {
   monitors: pageRoute('monitors', monitorRoutePaths.list, {
     resource: { labelKey: 'menu.monitors' }
   }),
+  inspections: pageRoute('inspections', inspectionRoutePaths.list, {
+    resource: { labelKey: 'inspection.title', requiredRoles: ['ADMIN', 'USER'] }
+  }),
+  'inspection-new': pageRoute('inspection-new', inspectionRoutePaths.create),
+  'inspection-detail': pageRoute('inspection-detail', inspectionRoutePaths.detail),
+  'inspection-run': pageRoute('inspection-run', inspectionRoutePaths.run),
+  'inspection-edit': pageRoute('inspection-edit', inspectionRoutePaths.edit),
+  'inspection-recording': pageRoute('inspection-recording', inspectionRoutePaths.recording, { layout: 'blank' }),
   'monitor-new': pageRoute('monitor-new', monitorRoutePaths.create),
   'monitor-edit': pageRoute('monitor-edit', monitorRoutePaths.edit),
   'monitor-detail': pageRoute('monitor-detail', monitorRoutePaths.detail),

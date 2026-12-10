@@ -20,10 +20,14 @@ import { defaultAuthenticatedPath, loginPath, sessionLockPath } from '@/core/aut
 const alertCenterPath = '/alerts';
 const alertRuleListPath = `${alertCenterPath}/rules`;
 const alertIntegrationPath = `${alertCenterPath}/integrations/:source`;
+const inspectionListPath = '/inspections';
 const monitorListPath = '/monitors';
 const entityListPath = '/entities';
 
 export const applicationRoutePaths = {
+  credentials: '/settings/credentials',
+  browserSessions: '/settings/browser-sessions',
+  browserDomainPolicies: '/settings/browser-domain-policies',
   dashboard: defaultAuthenticatedPath,
   modelCenter: '/models',
   sharedVariables: '/settings/variables',
@@ -44,6 +48,39 @@ export const monitorRoutePaths = {
   detail: `${monitorListPath}/:monitorId`,
   edit: `${monitorListPath}/:monitorId/edit`
 } as const;
+
+export const inspectionRoutePaths = {
+  recording: `${inspectionListPath}/recordings/:recordingId`,
+  list: inspectionListPath,
+  create: `${inspectionListPath}/new`,
+  detail: `${inspectionListPath}/:inspectionId`,
+  run: `${inspectionListPath}/:inspectionId/runs/:runId`,
+  edit: `${inspectionListPath}/:inspectionId/edit`
+} as const;
+
+export function buildInspectionRecordingPath(id: string) {
+  if (!/^[a-f0-9-]{36}$/i.test(id)) throw new Error('Inspection recording identity is invalid');
+  return inspectionRoutePaths.recording.replace(':recordingId', id);
+}
+
+export function buildInspectionDetailPath(id: number) {
+  if (!Number.isSafeInteger(id) || id <= 0) throw new Error('Inspection identity is invalid');
+  return `${inspectionListPath}/${id}`;
+}
+
+export function buildInspectionRunPath(id: number, runId: string) {
+  if (!Number.isSafeInteger(id) || id <= 0 || !/^[a-f0-9-]{36}$/i.test(runId)) {
+    throw new Error('Inspection run identity is invalid');
+  }
+  return `${inspectionListPath}/${id}/runs/${encodeURIComponent(runId)}`;
+}
+
+export function buildInspectionWorkflowEditPath(id: string) {
+  if (!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id)) {
+    throw new Error('Inspection workflow identity is invalid');
+  }
+  return inspectionRoutePaths.edit.replace(':inspectionId', id);
+}
 
 export const entityRoutePaths = {
   list: entityListPath,

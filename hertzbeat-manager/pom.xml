@@ -102,6 +102,10 @@
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-websocket</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-configuration-processor</artifactId>
             <optional>true</optional>
         </dependency>
@@ -240,5 +244,21 @@
             <version>1.65.1</version>
         </dependency>
     </dependencies>
+
+    <build>
+        <testResources>
+            <testResource>
+                <directory>src/test/resources</directory>
+            </testResource>
+            <testResource>
+                <directory>../hertzbeat-startup/src/main/resources/db/migration</directory>
+                <targetPath>db/migration</targetPath>
+                <includes>
+                    <include>h2/B200__current_schema.sql</include>
+                    <include>mysql/B200__current_schema.sql</include>
+                </includes>
+            </testResource>
+        </testResources>
+    </build>
 
 </project>

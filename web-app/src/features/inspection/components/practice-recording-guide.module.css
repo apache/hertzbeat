@@ -1,0 +1,56 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+.practice {
+  flex: none;
+  padding: var(--hb-space-3);
+  border-block-end: 1px solid var(--hb-border-subtle);
+}
+.tour:global(.ant-tour) {
+  width: min(16rem, calc(100vw - 2rem));
+  min-width: min(16rem, calc(100vw - 2rem));
+  max-width: calc(100vw - 2rem);
+  pointer-events: auto;
+}
+.tour :global(.ant-tour-arrow) {
+  pointer-events: none;
+}
+:global([data-practice-tour-active]) {
+  outline: 2px solid var(--ant-color-primary);
+  outline-offset: 2px;
+}
+/* rc-tour also mounts a fixed mask container in non-modal mode. */
+.tour:global(.ant-tour-mask) {
+  pointer-events: none !important;
+}
+
+.practiceForm :global(.ant-form-item-explain),
+.practiceForm :global(.ant-form-item-extra) {
+  font-size: var(--hb-font-size-secondary);
+}
+.practice p {
+  overflow-wrap: anywhere;
+  margin: var(--hb-space-2) 0;
+}
+.practiceForm :global(.ant-form-item) {
+  margin-block-end: var(--hb-space-2);
+}
+.practiceForm :global(.ant-form-item-label) {
+  padding-bottom: 2px;
+}
+.practiceForm :global(.ant-form-item-extra) {
+  min-height: 0;
+}

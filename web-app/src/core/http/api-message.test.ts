@@ -1,10 +1,10 @@
 /*
  * Licensed to the Apache Software Foundation (ASF) under one or more
- * contributor license agreements. See the NOTICE file distributed with
+ * contributor license agreements.  See the NOTICE file distributed with
  * this work for additional information regarding copyright ownership.
  * The ASF licenses this file to You under the Apache License, Version 2.0
  * (the "License"); you may not use this file except in compliance with
- * the License. You may obtain a copy of the License at
+ * the License.  You may obtain a copy of the License at
  *
  *     http://www.apache.org/licenses/LICENSE-2.0
  *
@@ -31,6 +31,30 @@ import {
 
 describe('api message errors', () => {
   beforeEach(() => vi.clearAllMocks());
+
+  it('exposes the original successful envelope only to opted-in readers and writers', async () => {
+    const source = '{"code":0,"data":{"order":9007199254740993}}';
+    const onResponseText = vi.fn();
+    for (const read of [
+      () => apiMessageGet('/api/logs/list', { onResponseText }),
+      () => apiMessagePostWithErrorEnvelope('/api/logs/calculated/query', {}, { onResponseText }),
+      () => apiMessagePut('/api/log-findings/key', {}, { onResponseText })
+    ]) {
+      apiFetch.mockResolvedValueOnce(new Response(source));
+      await expect(read()).resolves.toEqual({ order: 2 ** 53 });
+      expect(onResponseText).toHaveBeenLastCalledWith(source);
+    }
+    apiFetch.mockResolvedValueOnce(new Response('{"code":409,"data":null}'));
+    await expect(apiMessageGet('/api/log-findings/key', { onResponseText })).rejects.toThrow();
+    expect(onResponseText).toHaveBeenCalledTimes(3);
+  });
+
+  it('requests JSON explicitly from content-negotiated endpoints', async () => {
+    apiFetch.mockResolvedValue(new Response(JSON.stringify({ code: 0, data: [] })));
+    await apiMessageGet('/api/models/profiles');
+    const request = apiFetch.mock.calls[0]?.[1] as RequestInit;
+    expect(new Headers(request.headers).get('Accept')).toBe('application/json');
+  });
 
   it('preserves the backend envelope code and message', async () => {
     apiFetch.mockResolvedValue(
@@ -85,7 +109,21 @@ describe('api message errors', () => {
       status: 400,
       message: 'observability_query_context_invalid'
     });
-    expect(apiFetch).toHaveBeenCalledWith('/api/metrics', {});
+    expect(apiFetch).toHaveBeenCalledWith('/api/metrics', expect.objectContaining({ headers: expect.any(Headers) }));
+  });
+
+  it('distinguishes archive revision conflicts from a removed deployment destination on PUT', async () => {
+    const response = () =>
+      new Response(JSON.stringify({ code: 1, msg: 'archive_destination_unconfigured', data: null }), { status: 409 });
+    apiFetch.mockResolvedValueOnce(response()).mockResolvedValueOnce(response());
+    await expect(apiMessagePut('/api/logs/archives', {})).rejects.toMatchObject({
+      status: 409,
+      message: 'Request failed with status 409'
+    });
+    await expect(apiMessagePut('/api/logs/archives', {}, { preserveErrorEnvelope: true })).rejects.toMatchObject({
+      status: 409,
+      message: 'archive_destination_unconfigured'
+    });
   });
 
   it('preserves an intentional backend diagnostic from a non-success response only when requested', async () => {

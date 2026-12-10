@@ -41,7 +41,11 @@ const identityRules = new Set([
 ]);
 const baselinePath = join('scripts', 'feature-debt-baseline.json');
 const sourceExtensions = new Set(['.ts', '.tsx', '.css']);
-const publicFeatureSubpaths = new Set(['features/entity/queries', 'features/topology/navigation']);
+const publicFeatureSubpaths = new Set([
+  'features/entity/queries',
+  'features/topology/navigation',
+  'features/model-center/selection'
+]);
 const primitiveParserNames = new Set([
   'array',
   'boolean',

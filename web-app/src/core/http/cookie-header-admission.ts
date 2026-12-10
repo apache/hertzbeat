@@ -1,10 +1,10 @@
 /*
  * Licensed to the Apache Software Foundation (ASF) under one or more
- * contributor license agreements. See the NOTICE file distributed with
+ * contributor license agreements.  See the NOTICE file distributed with
  * this work for additional information regarding copyright ownership.
  * The ASF licenses this file to You under the Apache License, Version 2.0
  * (the "License"); you may not use this file except in compliance with
- * the License. You may obtain a copy of the License at
+ * the License.  You may obtain a copy of the License at
  *
  *     http://www.apache.org/licenses/LICENSE-2.0
  *
@@ -14,6 +14,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+
+import { requestAbortSignal } from './request-abort-signal';
 
 const SESSION_COOKIE_LOCK = 'hertzbeat-ui-session-mutation';
 const HEADER_DEADLINE_MS = 30_000;
@@ -27,13 +29,14 @@ let writer = false;
 export function withCookieHeaderAdmission<T>(
   mode: Mode,
   operation: (signal: AbortSignal) => Promise<T>,
-  caller?: AbortSignal | null
+  caller?: AbortSignal | null,
+  timeoutMs = HEADER_DEADLINE_MS
 ): Promise<T> {
   const controller = new AbortController();
-  const signal = caller ? AbortSignal.any([caller, controller.signal]) : controller.signal;
-  const deadline = Date.now() + HEADER_DEADLINE_MS;
+  const signal = requestAbortSignal(caller, controller.signal);
+  const deadline = Date.now() + timeoutMs;
   const expire = () => controller.abort(new DOMException('Response headers timed out', 'TimeoutError'));
-  const timer = setTimeout(expire, HEADER_DEADLINE_MS);
+  const timer = setTimeout(expire, timeoutMs);
   const submit = () => {
     if (Date.now() >= deadline) expire();
     signal.throwIfAborted();

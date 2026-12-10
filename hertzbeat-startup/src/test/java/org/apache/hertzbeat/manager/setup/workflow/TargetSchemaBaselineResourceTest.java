@@ -63,6 +63,8 @@ class TargetSchemaBaselineResourceTest {
             "hzb_alert_silence",
             "hzb_alert_single",
             "hzb_auth_token",
+            "browser_inspection_plan",
+            "browser_inspection_plan_run",
             "hzb_bulletin",
             "hzb_collector",
             "hzb_collector_monitor_bind",
@@ -205,7 +207,16 @@ class TargetSchemaBaselineResourceTest {
                 "hzb_inspection_workflow_run",
                 "hzb_inspection_workflow_version",
                 "hzb_shared_variable",
-                "hzb_shared_variable_revision"));
+                "hzb_shared_variable_revision",
+                "browser_inspection_run",
+                "hzb_browser_domain_policy",
+                "hzb_browser_session",
+                "hzb_browser_session_audit",
+                "hzb_browser_target_policy",
+                "hzb_credential_target_binding",
+                "hzb_managed_credential",
+                "hzb_managed_credential_audit",
+                "hzb_managed_credential_revision"));
         return Set.copyOf(tables);
     }
 

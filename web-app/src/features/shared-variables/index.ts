@@ -15,3 +15,4 @@
  * limitations under the License.
  */
 export { SharedVariablesPage } from './pages/shared-variables-page';
+export { useSharedVariableCatalog } from './controller/use-shared-variables';

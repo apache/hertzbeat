@@ -1,0 +1,31 @@
+.fields {
+  display: grid;
+  gap: var(--hb-space-3);
+}
+
+.fields p {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--hb-text-secondary);
+}
+
+.preparing {
+  display: flex;
+  align-items: center;
+  gap: var(--hb-space-2);
+  font-weight: var(--hb-font-weight-strong);
+}
+
+.preparing:not(:empty) {
+  margin-block-end: var(--hb-space-3);
+}
+
+.reopen {
+  justify-self: start;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .preparing :global(.anticon-spin) {
+    animation: none;
+  }
+}
