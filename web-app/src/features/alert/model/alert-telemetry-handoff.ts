@@ -18,17 +18,11 @@
 import { buildExplorePath } from '@/features/explore';
 
 import type { AlertRecord } from './alert-model';
+import { exactAlertServiceLabel } from './alert-service-labels';
 
 const alertTelemetrySignals = ['metrics', 'logs', 'traces'] as const;
 const alertWindowPaddingMs = 15 * 60_000;
-const maximumScopeLength = 512;
 const maximumJavaScriptTimestamp = 8_640_000_000_000_000;
-
-const scopeLabelKeys = {
-  serviceName: 'service.name',
-  serviceNamespace: 'service.namespace',
-  environment: 'deployment.environment.name'
-} as const;
 
 export type AlertTelemetryHandoff = {
   signal: (typeof alertTelemetrySignals)[number];
@@ -48,35 +42,15 @@ export function alertTelemetryHandoffs(alert: AlertRecord): AlertTelemetryHandof
 
 function exactTelemetryScope(labels: AlertRecord['labels']) {
   if (!labels) return null;
-  const serviceName = exactLabelValue(labels, scopeLabelKeys.serviceName);
-  const serviceNamespace = exactLabelValue(labels, scopeLabelKeys.serviceNamespace);
-  const environment = exactLabelValue(labels, scopeLabelKeys.environment);
+  const serviceName = exactAlertServiceLabel('serviceName', labels);
+  const serviceNamespace = exactAlertServiceLabel('serviceNamespace', labels);
+  const environment = exactAlertServiceLabel('environment', labels);
   if (!serviceName || serviceNamespace === null || environment === null) return null;
   return {
     serviceName,
     ...(serviceNamespace ? { serviceNamespace } : {}),
     ...(environment ? { environment } : {})
   };
-}
-
-function exactLabelValue(labels: Record<string, string>, key: string) {
-  const value = labels[key];
-  return value === undefined ? undefined : boundedScopeValue(value);
-}
-
-function boundedScopeValue(value: string) {
-  const normalized = value.trim();
-  if (!normalized || normalized.length > maximumScopeLength || hasControlCharacter(normalized)) {
-    return null;
-  }
-  return normalized;
-}
-
-function hasControlCharacter(value: string) {
-  return [...value].some(character => {
-    const code = character.charCodeAt(0);
-    return code < 32 || code === 127;
-  });
 }
 
 function exactAlertWindow(alert: Pick<AlertRecord, 'startAt' | 'activeAt' | 'endAt'>) {

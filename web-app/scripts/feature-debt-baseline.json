@@ -9,7 +9,7 @@
     {
       "rule": "feature-module-size",
       "path": "features/alert/components/alert-center-results.tsx",
-      "allowedMax": 226
+      "allowedMax": 214
     },
     {
       "rule": "feature-module-size",

@@ -217,8 +217,8 @@ public class GreptimeInvestigationQueryRepository implements InvestigationQueryR
     @Override
     public RowsResult<TraceSummaryRow> identityTraces(IdentityQuery query) {
         String sql = "SELECT trace_id, CAST(MIN(timestamp) AS BIGINT) AS start_time_unix_nano, "
-                + "MAX(CAST(timestamp AS BIGINT) + duration_nano) - MIN(CAST(timestamp AS BIGINT)) "
-                + "AS duration_nanos, COUNT(*) AS span_count, service_name, "
+                + "MAX(CAST(timestamp AS BIGINT) + duration_nano) - CAST(MIN(timestamp) AS BIGINT) "
+                + "AS duration_nanos, COUNT(DISTINCT span_id) AS span_count, COUNT(*) AS row_count, service_name, "
                 + "SUM(CASE WHEN span_status_code = 'STATUS_CODE_ERROR' THEN 1 ELSE 0 END) AS error_count, "
                 + "SUM(CASE WHEN span_status_code = 'STATUS_CODE_OK' THEN 1 ELSE 0 END) AS ok_count, "
                 + "SUM(CASE WHEN span_status_code = 'STATUS_CODE_UNSET' THEN 1 ELSE 0 END) AS unset_count "
@@ -287,7 +287,8 @@ public class GreptimeInvestigationQueryRepository implements InvestigationQueryR
         long startNanos = positiveLong(value(row, "start_time_unix_nano"));
         long durationNanos = nonNegativeLong(value(row, "duration_nanos"));
         long spanCount = positiveLong(value(row, "span_count"));
-        if (spanCount > MAX_TRACE_SPANS || !query.serviceName().equals(required(row, "service_name", 256))) {
+        long rowCount = positiveLong(value(row, "row_count"));
+        if (spanCount > MAX_TRACE_SPANS || spanCount > rowCount || !query.serviceName().equals(required(row, "service_name", 256))) {
             throw new MalformedRowException();
         }
         BigInteger start = BigInteger.valueOf(query.start()).multiply(BigInteger.valueOf(1_000_000L));
@@ -299,7 +300,7 @@ public class GreptimeInvestigationQueryRepository implements InvestigationQueryR
         long errors = nonNegativeLong(value(row, "error_count"));
         long ok = nonNegativeLong(value(row, "ok_count"));
         long unset = nonNegativeLong(value(row, "unset_count"));
-        String status = errors > 0L ? "error" : ok == spanCount ? "ok" : unset == spanCount ? "unset" : "unknown";
+        String status = errors > 0L ? "error" : ok == rowCount ? "ok" : unset == rowCount ? "unset" : "unknown";
         return new TraceSummaryRow(traceId, Long.toString(startNanos), Long.toString(durationNanos), status,
                 (int) spanCount, query.serviceName());
     }

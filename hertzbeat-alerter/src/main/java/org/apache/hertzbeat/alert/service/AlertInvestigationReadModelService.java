@@ -52,9 +52,6 @@ import org.springframework.stereotype.Service;
 @Service
 public class AlertInvestigationReadModelService {
 
-    private static final String SERVICE_NAME = "service.name";
-    private static final String SERVICE_NAMESPACE = "service.namespace";
-    private static final String DEPLOYMENT_ENVIRONMENT = "deployment.environment.name";
     private static final String SUMMARY = "summary";
 
     private final AlertService alertService;
@@ -198,9 +195,9 @@ public class AlertInvestigationReadModelService {
 
     private IdentityResolution identity(Map<String, String> labels) {
         try {
-            String serviceName = label(labels, SERVICE_NAME, 256);
-            String namespace = label(labels, SERVICE_NAMESPACE, 256);
-            String environment = label(labels, DEPLOYMENT_ENVIRONMENT, 128);
+            String serviceName = AlertServiceLabel.NAME.resolve(labels);
+            String namespace = AlertServiceLabel.NAMESPACE.resolve(labels);
+            String environment = AlertServiceLabel.ENVIRONMENT.resolve(labels);
             Long entityId = positiveLabel(labels, CommonConstants.LABEL_ENTITY_ID);
             Long monitorId = positiveLabel(labels, CommonConstants.LABEL_MONITOR_ID);
             if (serviceName == null && entityId == null && monitorId == null) {
