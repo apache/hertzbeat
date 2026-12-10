@@ -1,0 +1,21 @@
+{
+  "console": "值班演練主控台",
+  "entryTitle": "演練登入",
+  "accountLabel": "虛構演練帳號",
+  "displayName": "演練值班人員",
+  "usernameLabel": "使用者名稱",
+  "passwordLabel": "密碼",
+  "filled": "已填入",
+  "submitLabel": "登入",
+  "invalidLogin": "使用者名稱或密碼與演練帳號不符，請再試一次。",
+  "overviewTitle": "值班概覽",
+  "overviewSummary": "本班次有一項範例監控。",
+  "readyText": "開啟監控清單",
+  "monitorsTitle": "監控清單",
+  "sampleCaption": "本班次的範例資料",
+  "nameLabel": "監控名稱",
+  "checkLabel": "檢查項目",
+  "resultLabel": "結果",
+  "check": "HTTP 可用性",
+  "result": "可連線"
+}

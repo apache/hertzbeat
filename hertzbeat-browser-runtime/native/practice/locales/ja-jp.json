@@ -1,0 +1,21 @@
+{
+  "console": "オンコール訓練コンソール",
+  "entryTitle": "訓練用ログイン",
+  "accountLabel": "架空の訓練用アカウント",
+  "displayName": "訓練用のオンコール担当者",
+  "usernameLabel": "ユーザー名",
+  "passwordLabel": "パスワード",
+  "filled": "入力済み",
+  "submitLabel": "ログイン",
+  "invalidLogin": "ユーザー名またはパスワードが訓練用アカウントと一致しません。もう一度入力してください。",
+  "overviewTitle": "当番の概要",
+  "overviewSummary": "この当番にはサンプルの監視項目が1件あります。",
+  "readyText": "監視一覧を開く",
+  "monitorsTitle": "監視一覧",
+  "sampleCaption": "この当番のサンプルデータ",
+  "nameLabel": "監視項目名",
+  "checkLabel": "確認項目",
+  "resultLabel": "結果",
+  "check": "HTTP 疎通確認",
+  "result": "接続可能"
+}
