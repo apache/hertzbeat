@@ -208,6 +208,10 @@
       "operationStatistics": {
         "title": "Estatísticas de operações",
         "sample": "{{count}} spans utilizáveis / {{loaded}} carregados",
+        "serviceTime": "Tempo do trace por serviço",
+        "serviceTimeExplanation": "Spans folha simultâneos dividem igualmente o tempo em que se sobrepõem.",
+        "serviceTimeIncomplete": "Os spans observados não formam um trace completo com intervalos de tempo coerentes.",
+        "serviceTimeLimit": "A distribuição por serviço está disponível para traces com até {{count}} spans.",
         "selfExplanation": "O tempo próprio observado subtrai a união dos intervalos de filhos diretos carregados, limitados ao pai. Não é tempo de CPU nem tempo exclusivo do trace completo. Filhos ausentes podem superestimá-lo. A soma inclusiva pode exceder o tempo decorrido do trace.",
         "partial": "Amostra incompleta",
         "capped": "Limite de amostra de 5000 spans",
