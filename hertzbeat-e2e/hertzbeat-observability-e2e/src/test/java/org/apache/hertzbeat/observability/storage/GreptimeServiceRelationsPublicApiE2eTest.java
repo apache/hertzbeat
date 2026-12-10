@@ -42,6 +42,7 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.Test;
@@ -76,6 +77,13 @@ class GreptimeServiceRelationsPublicApiE2eTest extends GreptimeThreeSignalE2eSup
     private static final String STOCK_NAMESPACE = "stock";
     private static final String PRODUCTION = "prod";
     private static final String STAGING = "staging";
+    private static final String WINDOW_ORIGIN_SERVICE = "relations-window-origin";
+    private static final String WINDOW_HUB_SERVICE = "relations-window-hub";
+    private static final String WINDOW_CONSUMER_SERVICE = "relations-window-consumer";
+    private static final String MISSING_PRODUCER_CONSUMER_SERVICE = "relations-missing-producer-consumer";
+    private static final String HISTORICAL_SERVICE = "relations-window-historical";
+    private static final String LEDGER_NAMESPACE = "ledger";
+    private static final String LEDGER_ENVIRONMENT = "ledger-canary";
     private static final String REPORTED_TRACE_ID = "61000000000000000000000000000001";
     private static final String REPORTED_CLIENT_SPAN_ID = "6100000000000001";
     private static final String REPORTED_SERVER_SPAN_ID = "6100000000000002";
@@ -84,6 +92,22 @@ class GreptimeServiceRelationsPublicApiE2eTest extends GreptimeThreeSignalE2eSup
     private static final String UNMATCHED_TRACE_ID = "63000000000000000000000000000003";
     private static final String UNMATCHED_CLIENT_SPAN_ID = "6300000000000001";
     private static final String UNMATCHED_SERVER_SPAN_ID = "6300000000000002";
+    private static final String WINDOW_PARENT_TRACE_ID = "71000000000000000000000000000001";
+    private static final String WINDOW_PARENT_SPAN_ID = "7100000000000001";
+    private static final String WINDOW_HUB_SPAN_ID = "7100000000000002";
+    private static final String LINKED_PRODUCER_TRACE_ID = "72000000000000000000000000000002";
+    private static final String LINKED_PRODUCER_SPAN_ID = "7200000000000001";
+    private static final String FIRST_CONSUMER_TRACE_ID = "73000000000000000000000000000003";
+    private static final String FIRST_CONSUMER_SPAN_ID = "7300000000000001";
+    private static final String SECOND_CONSUMER_TRACE_ID = "74000000000000000000000000000004";
+    private static final String SECOND_CONSUMER_SPAN_ID = "7400000000000001";
+    private static final String MISSING_PRODUCER_CONSUMER_TRACE_ID = "75000000000000000000000000000005";
+    private static final String MISSING_PRODUCER_CONSUMER_SPAN_ID = "7500000000000001";
+    private static final String MISSING_PRODUCER_TRACE_ID = "76000000000000000000000000000006";
+    private static final String MISSING_PRODUCER_SPAN_ID = "7600000000000001";
+    private static final String HISTORICAL_TRACE_ID = "77000000000000000000000000000007";
+    private static final String HISTORICAL_SPAN_ID = "7700000000000001";
+    private static final String RELATION_ROUTE = "/api/topology/relations";
 
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(REQUEST_TIMEOUT)
@@ -115,16 +139,71 @@ class GreptimeServiceRelationsPublicApiE2eTest extends GreptimeThreeSignalE2eSup
         parameters.put("depth", "1");
         parameters.put("relationType", "trace-call");
 
-        String route = "/api/topology/relations";
-        HttpResponse<byte[]> initial = send(get(route + queryString(parameters), token));
+        HttpResponse<byte[]> initial = send(get(RELATION_ROUTE + queryString(parameters), token));
         assertThat(initial.statusCode())
-                .as("GET %s response: %s", route, new String(initial.body(), StandardCharsets.UTF_8))
+                .as("GET %s response: %s", RELATION_ROUTE, new String(initial.body(), StandardCharsets.UTF_8))
                 .isEqualTo(200);
 
         await().atMost(Duration.ofSeconds(30)).pollInterval(Duration.ofSeconds(1)).untilAsserted(() -> {
-            JsonNode page = authenticatedGet(route, parameters, token);
+            JsonNode page = authenticatedGet(RELATION_ROUTE, parameters, token);
             assertRelationPage(page, startedAt, windowEnd);
         });
+    }
+
+    @Test
+    void authenticatedPublicApiResolvesWindowParentsAndLinkedConsumersWithoutDoubleCounting() throws Exception {
+        initializeAdministrator();
+        String token = login();
+        long windowStart = System.currentTimeMillis() - Duration.ofMinutes(8).toMillis();
+        long windowEnd = windowStart + Duration.ofMinutes(2).toMillis();
+        long hubObservedAt = windowStart + 10_000L;
+        long firstConsumptionAt = windowStart + 20_000L;
+        long secondConsumptionAt = windowStart + 30_000L;
+
+        postSignal("traces", historicalServer(windowStart - Duration.ofMinutes(10).toMillis()).toByteArray(), token);
+        postSignal("traces", synchronousCall(windowStart - 45_000L, hubObservedAt).toByteArray(), token);
+        postSignal("traces", linkedProducer(windowStart - 15_000L).toByteArray(), token);
+
+        byte[] firstConsumption =
+                linkedConsumption(FIRST_CONSUMER_TRACE_ID, FIRST_CONSUMER_SPAN_ID, firstConsumptionAt, true)
+                        .toByteArray();
+        postSignal("traces", firstConsumption, token);
+        postSignal("traces", firstConsumption, token);
+        postSignal("traces",
+                linkedConsumption(SECOND_CONSUMER_TRACE_ID, SECOND_CONSUMER_SPAN_ID, secondConsumptionAt, false)
+                        .toByteArray(), token);
+        postSignal("traces", missingProducerConsumption(windowStart + 40_000L).toByteArray(), token);
+
+        awaitRelations(relationParameters(windowStart, windowEnd, WINDOW_HUB_SERVICE, "upstream", 1), token, page -> {
+            JsonNode graph = assertGraphPage(page, 1, 1);
+            assertOutsideParentEdge(page, graph, hubObservedAt);
+        });
+
+        awaitRelations(relationParameters(windowStart, windowEnd, WINDOW_HUB_SERVICE, "downstream", 1), token, page -> {
+            JsonNode graph = assertGraphPage(page, 1, 1);
+            assertLinkedConsumerEdge(page, graph, firstConsumptionAt, secondConsumptionAt);
+        });
+
+        awaitRelations(relationParameters(windowStart, windowEnd, WINDOW_ORIGIN_SERVICE, "downstream", 2), token, page -> {
+            JsonNode graph = assertGraphPage(page, 2, 2);
+            JsonNode upstream = assertOutsideParentEdge(page, graph, hubObservedAt);
+            JsonNode downstream = assertLinkedConsumerEdge(page, graph, firstConsumptionAt, secondConsumptionAt);
+
+            assertThat(graph.path("nodes").findValuesAsText("entityName"))
+                    .containsExactlyInAnyOrder(WINDOW_ORIGIN_SERVICE, WINDOW_HUB_SERVICE, WINDOW_CONSUMER_SERVICE);
+            assertThat(graph.path("nodes").findValuesAsText("entityName")).doesNotContain(HISTORICAL_SERVICE);
+            Set<String> edgeIds = Set.of(upstream.path("id").asText(), downstream.path("id").asText());
+            assertThat(textValues(page.path("sampleTimes").fieldNames()))
+                    .containsExactlyInAnyOrderElementsOf(edgeIds);
+        });
+
+        awaitRelations(
+                relationParameters(windowStart, windowEnd, MISSING_PRODUCER_CONSUMER_SERVICE, "upstream", 1),
+                token, page -> {
+                    JsonNode graph = assertGraphPage(page, 1, 0);
+                    assertThat(graph.path("nodes")).isEmpty();
+                    assertThat(page.path("sampleTimes")).isEmpty();
+                });
     }
 
     private void assertRelationPage(JsonNode page, long startedAt, long windowEnd) {
@@ -191,6 +270,10 @@ class GreptimeServiceRelationsPublicApiE2eTest extends GreptimeThreeSignalE2eSup
     }
 
     private void assertCommonEdge(JsonNode edge, long observationTime) {
+        assertCommonEdge(edge, observationTime, observationTime);
+    }
+
+    private void assertCommonEdge(JsonNode edge, long firstSeen, long lastSeen) {
         assertThat(edge.isObject()).isTrue();
         assertThat(edge.path("relationType").asText()).isEqualTo("trace-call");
         assertThat(edge.path("relationSource").asText()).isEqualTo("otlp-trace-call");
@@ -199,13 +282,89 @@ class GreptimeServiceRelationsPublicApiE2eTest extends GreptimeThreeSignalE2eSup
         assertThat(edge.path("targetEntityId").isNull()).isTrue();
         assertThat(edge.path("sourceNodeId").asText()).isNotBlank();
         assertThat(edge.path("targetNodeId").asText()).isNotBlank();
-        assertThat(edge.path("firstSeen").asText()).isEqualTo(Instant.ofEpochMilli(observationTime).toString());
-        assertThat(edge.path("lastSeen").asText()).isEqualTo(Instant.ofEpochMilli(observationTime).toString());
+        assertThat(edge.path("firstSeen").asText()).isEqualTo(Instant.ofEpochMilli(firstSeen).toString());
+        assertThat(edge.path("lastSeen").asText()).isEqualTo(Instant.ofEpochMilli(lastSeen).toString());
         assertThat(edge.path("sampleTraceId").asText()).isNotBlank();
         assertThat(edge.path("sampleSpanId").asText()).isNotBlank();
         assertThat(edge.path("redMetrics").path("requestRatePerSecond").asDouble()).isPositive();
         assertThat(edge.path("redMetrics").path("errorCount").asLong()).isZero();
         assertThat(edge.path("redMetrics").path("errorRate").asDouble()).isZero();
+    }
+
+    private JsonNode assertGraphPage(JsonNode page, int depth, int edgeCount) {
+        assertThat(page.has("graph")).isTrue();
+        assertThat(page.has("nextCursor")).isTrue();
+        assertThat(page.path("nextCursor").isNull()).isTrue();
+        assertThat(page.path("sampleTimes").isObject()).isTrue();
+        JsonNode graph = page.path("graph");
+        assertThat(graph.path("depth").asInt()).isEqualTo(depth);
+        assertThat(graph.path("edges")).hasSize(edgeCount);
+        return graph;
+    }
+
+    private void assertEdge(JsonNode edge, Map<String, JsonNode> nodes, String sourceName, String targetName,
+                            long firstSeen, long lastSeen, long requestCount) {
+        assertCommonEdge(edge, firstSeen, lastSeen);
+        JsonNode source = nodes.get(edge.path("sourceNodeId").asText());
+        JsonNode target = nodes.get(edge.path("targetNodeId").asText());
+        assertThat(source).isNotNull();
+        assertThat(target).isNotNull();
+        assertThat(source.path("entityName").asText()).isEqualTo(sourceName);
+        assertThat(target.path("entityName").asText()).isEqualTo(targetName);
+        assertThat(edge.path("redMetrics").path("requestCount").asLong()).isEqualTo(requestCount);
+    }
+
+    private JsonNode assertOutsideParentEdge(JsonNode page, JsonNode graph, long observedAt) {
+        Map<String, JsonNode> nodes = nodesById(graph);
+        JsonNode edge = edgeTo(graph.path("edges"), nodes, WINDOW_HUB_SERVICE);
+        assertEdge(edge, nodes, WINDOW_ORIGIN_SERVICE, WINDOW_HUB_SERVICE, observedAt, observedAt, 1L);
+        assertThat(edge.path("sampleTraceId").asText()).isEqualTo(WINDOW_PARENT_TRACE_ID);
+        assertThat(edge.path("sampleSpanId").asText()).isEqualTo(WINDOW_HUB_SPAN_ID);
+        assertSampleTime(page, edge, observedAt);
+        return edge;
+    }
+
+    private JsonNode assertLinkedConsumerEdge(JsonNode page, JsonNode graph, long firstObservedAt, long lastObservedAt) {
+        Map<String, JsonNode> nodes = nodesById(graph);
+        JsonNode edge = edgeTo(graph.path("edges"), nodes, WINDOW_CONSUMER_SERVICE);
+        assertEdge(edge, nodes, WINDOW_HUB_SERVICE, WINDOW_CONSUMER_SERVICE,
+                firstObservedAt, lastObservedAt, 2L);
+        assertThat(edge.path("sampleTraceId").asText()).isEqualTo(SECOND_CONSUMER_TRACE_ID);
+        assertThat(edge.path("sampleSpanId").asText()).isEqualTo(SECOND_CONSUMER_SPAN_ID);
+        assertThat(edge.path("targetRef").asText()).isEqualTo("trace:" + SECOND_CONSUMER_TRACE_ID);
+        assertSampleTime(page, edge, lastObservedAt);
+        return edge;
+    }
+
+    private void assertSampleTime(JsonNode page, JsonNode edge, long observedAt) {
+        assertThat(page.path("sampleTimes").path(edge.path("id").asText()).asLong()).isEqualTo(observedAt);
+    }
+
+    private Map<String, JsonNode> nodesById(JsonNode graph) {
+        return StreamSupport.stream(graph.path("nodes").spliterator(), false)
+                .collect(Collectors.toMap(node -> node.path("id").asText(), node -> node));
+    }
+
+    private void awaitRelations(Map<String, String> parameters, String token, Consumer<JsonNode> assertion)
+            throws Exception {
+        await().atMost(Duration.ofSeconds(30)).pollInterval(Duration.ofSeconds(1)).untilAsserted(() -> {
+            JsonNode page = authenticatedGet(RELATION_ROUTE, parameters, token);
+            assertion.accept(page);
+        });
+    }
+
+    private Map<String, String> relationParameters(long startedAt, long windowEnd, String centerService,
+                                                   String direction, int depth) {
+        Map<String, String> parameters = new LinkedHashMap<>();
+        parameters.put("start", Long.toString(startedAt));
+        parameters.put("end", Long.toString(windowEnd));
+        parameters.put("centerService", centerService);
+        parameters.put("centerNamespace", LEDGER_NAMESPACE);
+        parameters.put("environment", LEDGER_ENVIRONMENT);
+        parameters.put("direction", direction);
+        parameters.put("depth", Integer.toString(depth));
+        parameters.put("relationType", "trace-call");
+        return parameters;
     }
 
     private JsonNode edgeTo(JsonNode edges, Map<String, JsonNode> nodes, String targetName) {
@@ -260,6 +419,67 @@ class GreptimeServiceRelationsPublicApiE2eTest extends GreptimeThreeSignalE2eSup
         return ExportTraceServiceRequest.newBuilder()
                 .addResourceSpans(resourceSpans(CHECKOUT_SERVICE, SHOP_NAMESPACE, STAGING, client))
                 .addResourceSpans(resourceSpans("staging-unmatched", SHOP_NAMESPACE, STAGING, server))
+                .build();
+    }
+
+    private ExportTraceServiceRequest synchronousCall(long parentTimeMillis, long hubTimeMillis) {
+        Span origin = baseSpan(WINDOW_PARENT_TRACE_ID, WINDOW_PARENT_SPAN_ID, null, "POST /ledger",
+                Span.SpanKind.SPAN_KIND_CLIENT, parentTimeMillis, 120_000L).build();
+        Span hub = baseSpan(WINDOW_PARENT_TRACE_ID, WINDOW_HUB_SPAN_ID, WINDOW_PARENT_SPAN_ID,
+                "POST /ledger", Span.SpanKind.SPAN_KIND_SERVER, hubTimeMillis, 5L).build();
+        return ExportTraceServiceRequest.newBuilder()
+                .addResourceSpans(resourceSpans(WINDOW_ORIGIN_SERVICE, LEDGER_NAMESPACE, LEDGER_ENVIRONMENT, origin))
+                .addResourceSpans(resourceSpans(WINDOW_HUB_SERVICE, LEDGER_NAMESPACE, LEDGER_ENVIRONMENT, hub))
+                .build();
+    }
+
+    private ExportTraceServiceRequest linkedProducer(long timeMillis) {
+        Span producer = baseSpan(LINKED_PRODUCER_TRACE_ID, LINKED_PRODUCER_SPAN_ID, null, "publish ledger",
+                Span.SpanKind.SPAN_KIND_PRODUCER, timeMillis, 3L).build();
+        return ExportTraceServiceRequest.newBuilder()
+                .addResourceSpans(resourceSpans(WINDOW_HUB_SERVICE, LEDGER_NAMESPACE, LEDGER_ENVIRONMENT, producer))
+                .build();
+    }
+
+    private ExportTraceServiceRequest linkedConsumption(String traceId, String spanId, long timeMillis,
+                                                        boolean duplicateLink) {
+        Span.Link producerLink = spanLink(LINKED_PRODUCER_TRACE_ID, LINKED_PRODUCER_SPAN_ID);
+        Span.Builder consumer = baseSpan(traceId, spanId, null, "consume ledger",
+                Span.SpanKind.SPAN_KIND_CONSUMER, timeMillis, 4L)
+                .addLinks(spanLink(MISSING_PRODUCER_TRACE_ID, MISSING_PRODUCER_SPAN_ID))
+                .addLinks(producerLink);
+        if (duplicateLink) {
+            consumer.addLinks(producerLink);
+        }
+        return ExportTraceServiceRequest.newBuilder()
+                .addResourceSpans(resourceSpans(WINDOW_CONSUMER_SERVICE, LEDGER_NAMESPACE, LEDGER_ENVIRONMENT,
+                        consumer.build()))
+                .build();
+    }
+
+    private ExportTraceServiceRequest missingProducerConsumption(long timeMillis) {
+        Span consumer = baseSpan(MISSING_PRODUCER_CONSUMER_TRACE_ID, MISSING_PRODUCER_CONSUMER_SPAN_ID, null,
+                "consume missing ledger event", Span.SpanKind.SPAN_KIND_CONSUMER, timeMillis, 4L)
+                .addLinks(spanLink(MISSING_PRODUCER_TRACE_ID, MISSING_PRODUCER_SPAN_ID))
+                .build();
+        return ExportTraceServiceRequest.newBuilder()
+                .addResourceSpans(resourceSpans(MISSING_PRODUCER_CONSUMER_SERVICE, LEDGER_NAMESPACE,
+                        LEDGER_ENVIRONMENT, consumer))
+                .build();
+    }
+
+    private ExportTraceServiceRequest historicalServer(long timeMillis) {
+        Span historical = baseSpan(HISTORICAL_TRACE_ID, HISTORICAL_SPAN_ID, null, "GET /historical-ledger",
+                Span.SpanKind.SPAN_KIND_SERVER, timeMillis, 5L).build();
+        return ExportTraceServiceRequest.newBuilder()
+                .addResourceSpans(resourceSpans(HISTORICAL_SERVICE, LEDGER_NAMESPACE, LEDGER_ENVIRONMENT, historical))
+                .build();
+    }
+
+    private Span.Link spanLink(String traceId, String spanId) {
+        return Span.Link.newBuilder()
+                .setTraceId(id(traceId))
+                .setSpanId(id(spanId))
                 .build();
     }
 

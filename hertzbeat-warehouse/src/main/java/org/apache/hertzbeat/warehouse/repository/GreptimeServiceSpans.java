@@ -19,8 +19,11 @@
 
 package org.apache.hertzbeat.warehouse.repository;
 
+import java.util.Set;
+import java.util.stream.Collectors;
+
 /** The native trace v1 table flattens span and resource attributes into separate columns. */
-record GreptimeServiceSpans(String workspace, long start, long end, String peerFields) {
+record GreptimeServiceSpans(String workspace, long start, long end, String peerFields, Set<String> outsideTraces) {
     static final String TABLE = "hzb_traces";
     static final String WORKSPACE = "\"resource_attributes.hertzbeat.workspace_id\"";
     private static final String RECEIVER = "c.span_kind IN ('SERVER','SPAN_KIND_SERVER','CONSUMER','SPAN_KIND_CONSUMER')";
@@ -29,6 +32,14 @@ record GreptimeServiceSpans(String workspace, long start, long end, String peerF
     private static final String SENDER = "p.span_kind IN ('CLIENT','SPAN_KIND_CLIENT','PRODUCER','SPAN_KIND_PRODUCER')";
     private static final String SENDER_FAILED = SENDER
             + " AND p.span_status_code" + FAILED + " AND COALESCE(c.span_status_code,'') NOT" + FAILED;
+
+    GreptimeServiceSpans(String workspace, long start, long end, String peerFields) {
+        this(workspace, start, end, peerFields, null);
+    }
+
+    GreptimeServiceSpans includingHistory(Set<String> traces) {
+        return new GreptimeServiceSpans(workspace, start, end, peerFields, traces);
+    }
 
     static String inWindow(String time, long start, long end) {
         return time + " BETWEEN to_timestamp_millis(" + start + ") AND to_timestamp_millis(" + end + ")";
@@ -51,20 +62,28 @@ record GreptimeServiceSpans(String workspace, long start, long end, String peerF
     }
 
     String spans() {
-        String traceIds = "SELECT trace_id FROM " + TABLE + " WHERE " + tenant() + " AND " + inWindow("timestamp", start, end);
-        return "WITH RECURSIVE scoped AS " + observations("trace_id IN (" + traceIds + ")");
+        String window = inWindow("timestamp", start, end);
+        String range = window;
+        if (outsideTraces == null) {
+            range = "trace_id IN (SELECT trace_id FROM " + TABLE + " WHERE " + tenant() + " AND " + window + ")";
+        } else if (!outsideTraces.isEmpty()) {
+            String ids = outsideTraces.stream().sorted().map(GreptimePeerCalls::literal).collect(Collectors.joining(","));
+            range = "(" + window + " OR trace_id IN (" + ids + "))";
+        }
+        return "WITH RECURSIVE scoped AS " + observations(range);
     }
 
     /** Synchronous calls use parentage. A messaging link identifies one producer and one consumer across traces. */
     String reported() {
         String window = inWindow("c.timestamp", start, end);
         String direct = " FROM scoped c JOIN scoped p ON c.trace_id=p.trace_id AND c.parent_span_id=p.span_id";
+        String producerSource = outsideTraces == null ? "producers" : "scoped";
         String linked = " FROM message_refs r JOIN scoped c ON c.trace_id=r.consumer_trace AND c.span_id=r.consumer_span"
-                + " AND c.workspace IS NOT DISTINCT FROM r.workspace JOIN producers p"
+                + " AND c.workspace IS NOT DISTINCT FROM r.workspace JOIN " + producerSource + " p"
                 + " ON p.trace_id=r.producer_trace AND p.span_id=r.producer_span AND p.span_kind" + PRODUCER;
         // The native engine cannot distribute a ranked scan with a recursive link subquery as its filter.
-        String producers = observations("true");
-        return messageRefs(window) + ", producers AS " + producers + ", reported AS ("
+        String producers = outsideTraces == null ? ", producers AS " + observations("true") : "";
+        return messageRefs(window) + producers + ", reported AS ("
                 + call(direct, window) + " UNION ALL " + call(linked, window) + ")";
     }
 
