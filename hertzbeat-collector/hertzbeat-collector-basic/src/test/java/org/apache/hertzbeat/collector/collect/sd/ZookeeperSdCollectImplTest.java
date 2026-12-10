@@ -99,15 +99,30 @@ class ZookeeperSdCollectImplTest {
     @Test
     void testCollectSuccess() throws Exception {
         try (MockedConstruction<ZooKeeper> mocked = Mockito.mockConstruction(ZooKeeper.class,
-                (mock, context) -> Mockito.when(mock.getChildren("/services", false)).thenReturn(List.of("host1:8080", "host2:9090")))) {
+                (mock, context) -> Mockito.when(mock.getChildren("/services", false)).thenReturn(List.of(" 127.0.0.1 : 8080 ", "host2:9090")))) {
 
             zookeeperSdCollect.collect(builder, metrics);
 
             assertEquals(2, builder.getValuesCount());
-            assertEquals("host1", builder.getValues(0).getColumns(0));
+            assertEquals("127.0.0.1", builder.getValues(0).getColumns(0));
             assertEquals("8080", builder.getValues(0).getColumns(1));
             assertEquals("host2", builder.getValues(1).getColumns(0));
             assertEquals("9090", builder.getValues(1).getColumns(1));
+        }
+    }
+
+    @Test
+    void testCollectMixedNodesAndIpv6() {
+        List<String> nodes = List.of("[::1]:8080", "", " ", "missing", ":80", "host: ", "a:b:c", "::1:80",
+                "[::1:80", "::1]:80", "[]:80", "[::1]80", "[::1]:", "[[::1]]:80", "[host]:80",
+                "host:80]", "[::1]extra:80", " [2001:db8::1] : 9090 ");
+        try (MockedConstruction<ZooKeeper> mocked = Mockito.mockConstruction(ZooKeeper.class,
+                (mock, context) -> Mockito.when(mock.getChildren("/services", false)).thenReturn(nodes))) {
+            zookeeperSdCollect.collect(builder, metrics);
+
+            assertEquals(2, builder.getValuesCount());
+            assertEquals(List.of("::1", "8080"), builder.getValues(0).getColumnsList());
+            assertEquals(List.of("2001:db8::1", "9090"), builder.getValues(1).getColumnsList());
         }
     }
 }
