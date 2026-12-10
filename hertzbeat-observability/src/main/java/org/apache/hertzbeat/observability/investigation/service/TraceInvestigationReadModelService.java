@@ -19,6 +19,8 @@
 
 package org.apache.hertzbeat.observability.investigation.service;
 
+import io.opentelemetry.api.trace.SpanId;
+import io.opentelemetry.api.trace.TraceId;
 import java.util.List;
 import org.apache.hertzbeat.common.observability.dto.investigation.InvestigationReason;
 import org.apache.hertzbeat.common.observability.dto.investigation.InvestigationServiceIdentity;
@@ -37,19 +39,17 @@ import org.apache.hertzbeat.observability.shared.query.ObservabilityQueryRequest
 import org.apache.hertzbeat.warehouse.repository.ApmRedQueryRepository;
 import org.apache.hertzbeat.warehouse.repository.ApmRedQueryRepository.ApmRedQuery;
 import org.apache.hertzbeat.warehouse.repository.InvestigationQueryRepository;
+import org.apache.hertzbeat.warehouse.repository.InvestigationQueryRepository.DeploymentFilter;
 import org.apache.hertzbeat.warehouse.repository.InvestigationQueryRepository.RowsResult;
 import org.apache.hertzbeat.warehouse.repository.InvestigationQueryRepository.Status;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
-import java.util.regex.Pattern;
 
 /** Composes one honest bounded Trace investigation. */
 @Service
 public class TraceInvestigationReadModelService {
 
     private static final int MAX_DEPENDENCIES = 100;
-    private static final Pattern TRACE_ID = Pattern.compile("[0-9a-f]{32}");
-    private static final Pattern SPAN_ID = Pattern.compile("[0-9a-f]{16}");
     private final ObjectProvider<InvestigationQueryRepository> repositoryProvider;
     private final ObjectProvider<ApmRedQueryRepository> redRepositoryProvider;
 
@@ -64,9 +64,14 @@ public class TraceInvestigationReadModelService {
                                         String selectedSpanId,
                                         long start,
                                         long end) {
+        return query(workspaceId, traceId, selectedSpanId, start, end, DeploymentFilter.ALL);
+    }
+
+    public TraceInvestigationView query(String workspaceId, String traceId, String selectedSpanId,
+                                        long start, long end, DeploymentFilter deployment) {
         InvestigationWindow window = new InvestigationWindow(start, end);
-        if (traceId == null || !TRACE_ID.matcher(traceId).matches()
-                || selectedSpanId != null && !SPAN_ID.matcher(selectedSpanId).matches()) {
+        if (!TraceId.isValid(traceId)
+                || selectedSpanId != null && !SpanId.isValid(selectedSpanId)) {
             throw new ObservabilityQueryRequestException();
         }
         InvestigationQueryRepository repository = repository();
@@ -74,28 +79,32 @@ public class TraceInvestigationReadModelService {
             return unavailable(traceId, selectedSpanId, window, InvestigationReason.STORAGE_UNAVAILABLE,
                     LogsBlock.unavailable(InvestigationReason.STORAGE_UNAVAILABLE));
         }
-        var traceQuery = new InvestigationQueryRepository.TraceQuery(workspaceId, traceId, start, end, selectedSpanId);
-        var logsQuery = new InvestigationQueryRepository.TraceLogsQuery(workspaceId, traceId, start, end);
-        LogsBlock logs = logs(repository, logsQuery);
+        var traceQuery = new InvestigationQueryRepository.TraceQuery(workspaceId, traceId, start, end, selectedSpanId,
+                deployment);
         RowsResult<InvestigationQueryRepository.TraceSpanRow> traceResult;
         try {
             traceResult = repository.trace(traceQuery);
         } catch (RuntimeException exception) {
-            return unavailable(traceId, selectedSpanId, window, InvestigationReason.STORAGE_UNAVAILABLE, logs);
+            traceResult = RowsResult.failed(Status.STORAGE_UNAVAILABLE);
         }
+        // Without a qualifying span, a log can still establish its own deployment from its resource.
+        DeploymentFilter logScope = traceResult.rows().isEmpty() ? deployment : DeploymentFilter.ALL;
+        LogsBlock logs = logs(repository, new InvestigationQueryRepository.TraceLogsQuery(
+                workspaceId, traceId, start, end, logScope));
         if (traceResult.status() != Status.AVAILABLE) {
             return unavailable(traceId, selectedSpanId, window, reason(traceResult.status()), logs);
         }
         if (traceResult.rows().isEmpty()) {
-            return selectedSpanId == null ? empty(traceId, null, window, logs)
-                    : notFound(traceId, selectedSpanId, window, logs);
+            var reason = repository.isTraceWindowExpired(end)
+                    ? InvestigationReason.OUTSIDE_RETENTION : InvestigationReason.NO_DATA;
+            return empty(traceId, selectedSpanId, window, logs, reason);
         }
         AssembledTrace trace;
         try {
             trace = InvestigationTraceAssembler.assemble(traceId, selectedSpanId, traceResult.rows(),
                     traceResult.truncated());
         } catch (ObservabilityQueryRequestException exception) {
-            return notFound(traceId, selectedSpanId, window, logs);
+            return empty(traceId, selectedSpanId, window, logs, InvestigationReason.NOT_FOUND);
         } catch (MalformedTraceException exception) {
             return unavailable(traceId, selectedSpanId, window, InvestigationReason.MALFORMED_DATA, logs);
         }
@@ -163,14 +172,9 @@ public class TraceInvestigationReadModelService {
         }
     }
 
-    private TraceInvestigationView empty(String traceId, String spanId, InvestigationWindow window, LogsBlock logs) {
-        return new TraceInvestigationView(traceId, spanId, window, GanttBlock.empty(), logs,
-                RedBlock.unavailable(InvestigationReason.UPSTREAM_UNAVAILABLE, null),
-                MetricsBlock.unavailable(InvestigationReason.UPSTREAM_UNAVAILABLE), DependenciesBlock.empty());
-    }
-
-    private TraceInvestigationView notFound(String traceId, String spanId, InvestigationWindow window, LogsBlock logs) {
-        return new TraceInvestigationView(traceId, spanId, window, GanttBlock.empty(InvestigationReason.NOT_FOUND), logs,
+    private TraceInvestigationView empty(String traceId, String spanId, InvestigationWindow window, LogsBlock logs,
+                                         InvestigationReason reason) {
+        return new TraceInvestigationView(traceId, spanId, window, GanttBlock.empty(reason), logs,
                 RedBlock.unavailable(InvestigationReason.UPSTREAM_UNAVAILABLE, null),
                 MetricsBlock.unavailable(InvestigationReason.UPSTREAM_UNAVAILABLE), DependenciesBlock.empty());
     }

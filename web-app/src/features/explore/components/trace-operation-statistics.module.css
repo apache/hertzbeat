@@ -151,3 +151,37 @@
 .sampleScope summary:focus-visible {
   outline: 2px solid var(--hb-focus-ring);
 }
+.serviceTiming {
+  padding-block: var(--hb-space-2);
+  border-bottom: 1px solid var(--hb-border-subtle);
+}
+.serviceTiming summary {
+  width: fit-content;
+  max-width: 100%;
+  cursor: pointer;
+  font-weight: 600;
+}
+.serviceTiming summary:focus-visible {
+  outline: 2px solid var(--hb-focus-ring);
+}
+.serviceTiming dl {
+  max-block-size: 12rem;
+  overflow: auto;
+  margin: var(--hb-space-2) 0;
+}
+.serviceTiming dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--hb-space-2);
+  padding-block: 2px;
+}
+.serviceTiming dt {
+  overflow-wrap: anywhere;
+}
+.serviceTiming dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.serviceTiming p {
+  color: var(--hb-text-secondary);
+}

@@ -181,6 +181,24 @@ it('confirms the exact range with unchanged milliseconds', async () => {
   expect(updateScope).toHaveBeenCalledWith(expect.objectContaining({ start: 1788786000120, end: 1788787800340 }));
 });
 
+it('clears displayed milliseconds when the operator types the same whole second', async () => {
+  const start = Date.parse('2026-09-07T21:00:00.120Z');
+  const end = start + 30_220;
+  const updateScope = vi.fn();
+  render(
+    <ExploreTimeControl
+      query={{ signal: 'logs', timeRange: 'last-30m', start, end, timeZone: 'UTC' }}
+      t={i18n.t}
+      updateScope={updateScope}
+    />
+  );
+  const [field] = screen.getAllByRole('textbox', { name: 'Time range' });
+  fireEvent.click(field!);
+  fireEvent.change(field!, { target: { value: '2026-09-07 21:00:00' } });
+  fireEvent.click(await screen.findByRole('button', { name: 'Apply time' }));
+  expect(updateScope).toHaveBeenCalledWith(expect.objectContaining({ start: start - 120, end }));
+});
+
 it('keeps a typed start edit when switching to the end input and applying', async () => {
   const updateScope = vi.fn();
   render(
@@ -344,8 +362,8 @@ it('shows the selected timezone without changing exact endpoint values or applyi
     i18n.t('explore.timeControl.zone', { zone: 'Asia/Shanghai' })
   );
   const [start, end] = screen.getAllByRole<HTMLInputElement>('textbox', { name: 'Time range' });
-  expect(start).toHaveValue('2026-09-07 21:00:00');
-  expect(end).toHaveValue('2026-09-07 21:30:00');
+  expect(start).toHaveValue('2026-09-07 21:00:00.120');
+  expect(end).toHaveValue('2026-09-07 21:30:00.340');
   expect(updateScope).not.toHaveBeenCalled();
 });
 
@@ -369,8 +387,8 @@ it('keeps a compact timezone in the log time-control row with keyboard access to
   expect(zone.closest('[data-explore-time-part="range"]')).not.toBeNull();
   expect(screen.queryByText('Asia/Shanghai')).not.toBeInTheDocument();
   const [start, end] = screen.getAllByRole<HTMLInputElement>('textbox', { name: 'Time range' });
-  expect(start).toHaveValue('2026-09-07 21:00:00');
-  expect(end).toHaveValue('2026-09-07 21:30:00');
+  expect(start).toHaveValue('2026-09-07 21:00:00.120');
+  expect(end).toHaveValue('2026-09-07 21:30:00.340');
   expect(updateScope).not.toHaveBeenCalled();
 });
 
@@ -389,4 +407,23 @@ it('identifies both offsets when a log window crosses a daylight-saving change',
     />
   );
   expect(screen.getByText('GMT-7 → GMT-8')).toBeVisible();
+});
+
+it('shows and reapplies a Shanghai wall time inside the browser time zone spring gap', async () => {
+  const start = Date.parse('2026-03-07T18:30:00.123Z');
+  const end = start + 30_000;
+  const updateScope = vi.fn();
+  render(
+    <ExploreTimeControl
+      query={{ signal: 'metrics', timeRange: 'last-30m', start, end, timeZone: 'Asia/Shanghai' }}
+      t={i18n.t}
+      updateScope={updateScope}
+    />
+  );
+  const [from, to] = screen.getAllByRole('textbox', { name: i18n.t('explore.timeRange') });
+  expect(from).toHaveValue('2026-03-08 02:30:00.123');
+  expect(to).toHaveValue('2026-03-08 02:30:30.123');
+  fireEvent.click(from!);
+  fireEvent.click(await screen.findByRole('button', { name: i18n.t('explore.timeControl.apply') }));
+  expect(updateScope).toHaveBeenCalledWith(expect.objectContaining({ start, end, timeZone: 'Asia/Shanghai' }));
 });

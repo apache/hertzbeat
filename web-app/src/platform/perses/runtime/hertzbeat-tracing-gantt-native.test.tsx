@@ -169,6 +169,9 @@ describe('official Gantt host controls', () => {
       </ThemeProvider>
     );
     const view = render(subject(first));
+    const trigger = (id: string) => screen.getByRole('button', { name: new RegExp(id + '$') });
+    expect(trigger(first)).toHaveAttribute('aria-pressed', 'true');
+    expect(trigger(second)).toHaveAttribute('aria-pressed', 'false');
     const fills = () =>
       screen
         .getAllByTestId('span-duration-bar')
@@ -178,6 +181,8 @@ describe('official Gantt host controls', () => {
     expect(fills()).toEqual(expected);
     expect(screen.getByTitle('error')).toBeInTheDocument();
     view.rerender(subject(second));
+    expect(trigger(first)).toHaveAttribute('aria-pressed', 'false');
+    expect(trigger(second)).toHaveAttribute('aria-pressed', 'true');
     expect(fills()).toEqual(expected);
   });
   it('focuses a subtree and resets without changing full trace data', () => {

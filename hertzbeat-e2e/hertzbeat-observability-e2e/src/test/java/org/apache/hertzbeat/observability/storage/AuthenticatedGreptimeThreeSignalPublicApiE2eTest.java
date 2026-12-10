@@ -31,9 +31,15 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.apache.hertzbeat.alert.dao.SingleAlertDao;
+import org.apache.hertzbeat.common.entity.alerter.SingleAlert;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -58,10 +64,19 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
 
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(20);
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+    private static final String WRONG_NAMESPACE = "orders";
+    private static final String WRONG_ENVIRONMENT = "staging";
+    private static final String WRONG_NAMESPACE_TRACE_ID = "55555555555555555555555555555555";
+    private static final String WRONG_NAMESPACE_SPAN_ID = "5555555555555555";
+    private static final String WRONG_ENVIRONMENT_TRACE_ID = "66666666666666666666666666666666";
+    private static final String WRONG_ENVIRONMENT_SPAN_ID = "6666666666666666";
 
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(REQUEST_TIMEOUT)
             .build();
+
+    @Autowired
+    private SingleAlertDao singleAlertDao;
 
     @LocalServerPort
     private int serverPort;
@@ -97,6 +112,20 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
         assertMismatchedPublicQueriesEmpty(queryContext, adminToken);
         awaitEntityEvidence(entityId, adminToken);
         awaitEntityEvidenceEmpty(mismatchedEntityId, adminToken);
+        assertServiceScopedMetricAlertInvestigation(queryContext, adminToken, collectorIntakeToken);
+
+        postSignal("traces", requestLookupTraces(signalTimeNanos).toByteArray(), collectorIntakeToken);
+        postSignal("logs", logs(signalTimeNanos, LEGACY_STATUS_FAILURE_TRACE_ID,
+                LEGACY_STATUS_FAILURE_SPAN_ID).toByteArray(), collectorIntakeToken);
+        awaitRequestLookupFilters(queryContext, adminToken);
+        assertTraceDetailDeployment(queryContext, adminToken);
+        try {
+            applyFiniteTraceTtl();
+            assertRequestLookupFilters(queryContext, adminToken);
+            assertMissingExactLookupRetention(queryContext, adminToken);
+        } finally {
+            clearTraceTtlOverride();
+        }
     }
 
     private void assertUnauthenticatedRequestsAreRejected(byte[] detectionBody) throws Exception {
@@ -225,16 +254,273 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
         });
     }
 
-    private void assertMismatchedPublicQueriesEmpty(JsonNode context, String token) throws Exception {
-        Map<String, String> parameters = commonQueryParameters(context);
-        parameters.put("serviceName", "other-service");
+    private void assertServiceScopedMetricAlertInvestigation(
+            JsonNode context, String adminToken, String collectorIntakeToken) throws Exception {
+        long observedAt = System.currentTimeMillis();
+        long signalTimeNanos = observedAt * 1_000_000L;
+        String wrongNamespaceBody = "wrong-namespace-must-not-leak";
+        String wrongEnvironmentBody = "wrong-environment-must-not-leak";
 
+        postSignal("logs", logs(signalTimeNanos, WRONG_NAMESPACE_TRACE_ID, WRONG_NAMESPACE_SPAN_ID,
+                wrongNamespaceBody, SERVICE_NAME, WRONG_NAMESPACE, ENVIRONMENT).toByteArray(), collectorIntakeToken);
+        postSignal("traces", traces(signalTimeNanos, WRONG_NAMESPACE_TRACE_ID, WRONG_NAMESPACE_SPAN_ID,
+                SERVICE_NAME, WRONG_NAMESPACE, ENVIRONMENT).toByteArray(), collectorIntakeToken);
+        postSignal("logs", logs(signalTimeNanos, WRONG_ENVIRONMENT_TRACE_ID, WRONG_ENVIRONMENT_SPAN_ID,
+                wrongEnvironmentBody, SERVICE_NAME, SERVICE_NAMESPACE, WRONG_ENVIRONMENT).toByteArray(),
+                collectorIntakeToken);
+        postSignal("traces", traces(signalTimeNanos, WRONG_ENVIRONMENT_TRACE_ID, WRONG_ENVIRONMENT_SPAN_ID,
+                SERVICE_NAME, SERVICE_NAMESPACE, WRONG_ENVIRONMENT).toByteArray(), collectorIntakeToken);
+
+        Map<String, String> window = Map.of("start", context.path("startedAt").asText(),
+                "end", Long.toString(observedAt + 1));
+        awaitScopedSignal(window, adminToken, WRONG_NAMESPACE_TRACE_ID, WRONG_NAMESPACE_SPAN_ID,
+                wrongNamespaceBody, WRONG_NAMESPACE, ENVIRONMENT);
+        awaitScopedSignal(window, adminToken, WRONG_ENVIRONMENT_TRACE_ID, WRONG_ENVIRONMENT_SPAN_ID,
+                wrongEnvironmentBody, SERVICE_NAMESPACE, WRONG_ENVIRONMENT);
+
+        Map<String, String> metricLabels = Map.of(
+                "alertname", "MetricServiceLatencyHigh",
+                "severity", "critical",
+                "service_name", SERVICE_NAME,
+                "service_namespace", SERVICE_NAMESPACE,
+                "deployment_environment_name", ENVIRONMENT);
+        long alertId = persistReadBoundaryAlert("default", metricLabels, observedAt);
+
+        JsonNode investigation = authenticatedGet(
+                "/api/alerts/" + alertId + "/investigation", window, adminToken);
+        assertThat(investigation.path("identity").path("state").asText()).isEqualTo("ready");
+        JsonNode identity = investigation.path("identity").path("identity");
+        assertThat(identity.path("serviceName").asText()).isEqualTo(SERVICE_NAME);
+        assertThat(identity.path("serviceNamespace").asText()).isEqualTo(SERVICE_NAMESPACE);
+        assertThat(identity.path("deploymentEnvironment").asText()).isEqualTo(ENVIRONMENT);
+        assertThat(investigation.path("alert").path("labels").path("service_name").asText())
+                .isEqualTo(SERVICE_NAME);
+
+        assertThat(investigation.path("logs").path("state").asText()).isEqualTo("ready");
+        JsonNode records = investigation.path("logs").path("records");
+        assertThat(records).isNotEmpty();
+        records.forEach(record -> {
+            assertThat(record.path("traceId").asText()).isEqualTo(TRACE_ID);
+            assertThat(record.path("body").asText()).isEqualTo(LOG_BODY);
+        });
+
+        assertThat(investigation.path("traces").path("state").asText())
+                .as("trace availability: %s", investigation.path("traces").path("reason"))
+                .isEqualTo("ready");
+        JsonNode traceRows = investigation.path("traces").path("traces");
+        assertThat(traceRows).hasSize(1);
+        assertThat(traceRows.get(0).path("traceId").asText()).isEqualTo(TRACE_ID);
+        assertThat(traceRows.get(0).path("spanCount").asInt()).isEqualTo(1);
+
+        Map<String, String> conflictingLabels = Map.of(
+                "alertname", "ConflictingMetricServiceLatencyHigh",
+                "severity", "warning",
+                "service.name", SERVICE_NAME,
+                "service_name", "inventory-service",
+                "service.namespace", SERVICE_NAMESPACE,
+                "deployment.environment.name", ENVIRONMENT);
+        long conflictingAlertId = persistReadBoundaryAlert("default", conflictingLabels, observedAt);
+        JsonNode conflicting = authenticatedGet(
+                "/api/alerts/" + conflictingAlertId + "/investigation", window, adminToken);
+        assertThat(conflicting.path("identity").path("state").asText()).isEqualTo("unavailable");
+        assertThat(conflicting.path("identity").path("reason").asText()).isEqualTo("malformed_data");
+        assertThat(conflicting.path("logs").path("reason").asText()).isEqualTo("malformed_data");
+        assertThat(conflicting.path("traces").path("reason").asText()).isEqualTo("malformed_data");
+
+        long foreignAlertId = persistReadBoundaryAlert("other-workspace", metricLabels, observedAt);
+        HttpResponse<byte[]> foreign = send(get(
+                "/api/alerts/" + foreignAlertId + "/investigation" + queryString(window), adminToken));
+        assertThat(foreign.statusCode()).isEqualTo(200);
+        JsonNode foreignEnvelope = OBJECT_MAPPER.readTree(foreign.body());
+        assertThat(foreignEnvelope.path("code").asInt()).isNotZero();
+        assertThat(foreignEnvelope.path("msg").asText()).isEqualTo("Alert was not found.");
+    }
+
+    private void awaitScopedSignal(Map<String, String> window,
+                                   String token,
+                                   String traceId,
+                                   String spanId,
+                                   String body,
+                                   String serviceNamespace,
+                                   String environment) {
+        await().atMost(Duration.ofSeconds(30)).pollInterval(Duration.ofSeconds(1)).untilAsserted(() -> {
+            Map<String, String> parameters = new LinkedHashMap<>(window);
+            parameters.put("serviceName", SERVICE_NAME);
+            parameters.put("serviceNamespace", serviceNamespace);
+            parameters.put("environment", environment);
+            parameters.put("traceId", traceId);
+            parameters.put("spanId", spanId);
+            parameters.put("pageIndex", "0");
+            parameters.put("pageSize", "20");
+
+            JsonNode logs = authenticatedGet("/api/logs/list", parameters, token).path("content");
+            assertThat(logs.size()).isEqualTo(1);
+            assertThat(logs.get(0).path("traceId").asText()).isEqualTo(traceId);
+            assertThat(logs.get(0).path("body").asText()).isEqualTo(body);
+
+            JsonNode traces = authenticatedGet("/api/traces/list", parameters, token);
+            assertThat(traceIds(traces)).containsExactly(traceId);
+        });
+    }
+
+    private long persistReadBoundaryAlert(String workspaceId, Map<String, String> labels, long activeAt) {
+        return singleAlertDao.saveAndFlush(SingleAlert.builder()
+                .workspaceId(workspaceId)
+                .fingerprint("read-boundary-alert-" + UUID.randomUUID())
+                .labels(labels)
+                .annotations(Map.of("summary", "Service-scoped metric alert read-boundary fixture"))
+                .content("Persisted alert fixture for investigation read-boundary verification")
+                .status("firing")
+                .triggerTimes(1)
+                .startAt(activeAt)
+                .activeAt(activeAt)
+                .build()).getId();
+    }
+
+    private void assertTraceDetailDeployment(JsonNode context, String token) throws Exception {
+        String path = "/api/traces/" + LEGACY_STATUS_FAILURE_TRACE_ID;
+        Map<String, String> scope = commonQueryParameters(context);
+        scope.put("spanId", INVENTORY_SPAN_ID);
+        await().atMost(REQUEST_TIMEOUT).untilAsserted(() -> {
+            JsonNode match = authenticatedGet(path, scope, token);
+            assertThat(match.path("gantt").path("state").asText()).as(match.path("gantt").toString())
+                    .isEqualTo("ready");
+            assertThat(match.path("gantt").path("detail").findValuesAsText("spanId"))
+                    .contains(LEGACY_STATUS_FAILURE_ROOT_SPAN_ID, LEGACY_STATUS_FAILURE_SPAN_ID, INVENTORY_SPAN_ID);
+            assertThat(match.path("selectedSpanId").asText()).isEqualTo(INVENTORY_SPAN_ID);
+            assertThat(match.path("sameTraceLogs").path("logs").findValuesAsText("spanId"))
+                    .contains(LEGACY_STATUS_FAILURE_SPAN_ID);
+        });
+        Map<String, String> allEnvironments = new LinkedHashMap<>(scope);
+        allEnvironments.put("environment", "all");
+        assertThat(authenticatedGet(path, allEnvironments, token).path("gantt").path("state").asText())
+                .isEqualTo("ready");
+        for (String dimension : List.of("environment", "serviceNamespace", "serviceName")) {
+            Map<String, String> other = new LinkedHashMap<>(scope);
+            other.put(dimension, "other");
+            JsonNode miss = authenticatedGet(path, other, token);
+            assertThat(miss.path("gantt").path("state").asText()).as(dimension).isEqualTo("empty");
+            assertThat(miss.path("sameTraceLogs").path("state").asText()).as(dimension).isEqualTo("empty");
+        }
+    }
+
+    private void awaitRequestLookupFilters(JsonNode context, String token) {
+        await().atMost(Duration.ofSeconds(30)).pollInterval(Duration.ofSeconds(1)).untilAsserted(() ->
+                assertTraceLookup(context, token,
+                        Map.of("attributeFilter", "hertzbeat.http.status_class=5xx"),
+                        CURRENT_STATUS_FAILURE_TRACE_ID, LEGACY_STATUS_FAILURE_TRACE_ID));
+    }
+
+    private void assertRequestLookupFilters(JsonNode context, String token) throws Exception {
+        JsonNode exactSpanPage = traceLookupPage(context, token, Map.of("spanId", LEGACY_STATUS_FAILURE_SPAN_ID));
+        assertTraceIds(exactSpanPage, Set.of(LEGACY_STATUS_FAILURE_TRACE_ID));
+        JsonNode exactSpan = exactSpanPage.path("content").get(0);
+        assertThat(exactSpan.path("representativeSpan").path("spanId").asText())
+                .isEqualTo(LEGACY_STATUS_FAILURE_SPAN_ID);
+
+        Map<String, String> invalid = commonQueryParameters(context);
+        invalid.put("spanId", INVALID_ZERO_SPAN_ID);
+        invalid.put("pageIndex", "0");
+        invalid.put("pageSize", "20");
+        HttpResponse<byte[]> invalidResponse = send(get("/api/traces/list" + queryString(invalid), token));
+        assertThat(invalidResponse.statusCode()).isEqualTo(400);
+        JsonNode invalidEnvelope = OBJECT_MAPPER.readTree(invalidResponse.body());
+        assertThat(invalidEnvelope.path("code").asInt()).isPositive();
+
+        JsonNode missingSpanPage = traceLookupPage(context, token, Map.of("spanId", MISSING_SPAN_ID));
+        assertTraceIds(missingSpanPage, Set.of());
+
+        assertTraceLookup(context, token,
+                Map.of("attributeFilter", "hertzbeat.http.status_code=500"),
+                CURRENT_STATUS_FAILURE_TRACE_ID);
+        assertTraceLookup(context, token,
+                Map.of("attributeFilter", "hertzbeat.http.status_code=503"),
+                LEGACY_STATUS_FAILURE_TRACE_ID);
+        assertTraceLookup(context, token,
+                Map.of("attributeFilter", "hertzbeat.http.status_class=5xx"),
+                CURRENT_STATUS_FAILURE_TRACE_ID, LEGACY_STATUS_FAILURE_TRACE_ID);
+        assertTraceLookup(context, token,
+                Map.of("minDurationMs", "30", "maxDurationMs", "50"),
+                LEGACY_STATUS_FAILURE_TRACE_ID);
+        assertTraceLookup(context, token,
+                Map.of(
+                        "spanId", LEGACY_STATUS_FAILURE_SPAN_ID,
+                        "attributeFilter", "hertzbeat.http.status_class=5xx",
+                        "minDurationMs", "30",
+                        "maxDurationMs", "50"),
+                LEGACY_STATUS_FAILURE_TRACE_ID);
+    }
+
+    private void assertMissingExactLookupRetention(JsonNode context, String token) throws Exception {
+        long recentEnd = System.currentTimeMillis();
+        assertMissingExactLookupPages(context, token, recentEnd, false);
+        assertMissingExactLookupPages(
+                context, token, recentEnd - Duration.ofHours(2).toMillis(), true);
+    }
+
+    private void assertMissingExactLookupPages(JsonNode context, String token, long end, boolean outsideRetention)
+            throws Exception {
+        assertMissingExactLookupPage(context, token, end, Map.of("spanId", MISSING_SPAN_ID), outsideRetention);
+        assertMissingExactLookupPage(context, token, end, Map.of("traceId", MISSING_TRACE_ID), outsideRetention);
+    }
+
+    private void assertMissingExactLookupPage(JsonNode context, String token, long end,
+                                              Map<String, String> filters, boolean outsideRetention) throws Exception {
+        Map<String, String> parameters = commonQueryParameters(context);
+        parameters.put("start", Long.toString(end - Duration.ofMinutes(1).toMillis()));
+        parameters.put("end", Long.toString(end));
+        parameters.put("pageIndex", "0");
+        parameters.put("pageSize", "20");
+        parameters.putAll(filters);
+        JsonNode page = authenticatedGet("/api/traces/list", parameters, token);
+        assertTraceIds(page, Set.of());
+        assertThat(page.path("query").has("outsideRetention")).isEqualTo(outsideRetention);
+        if (outsideRetention) {
+            assertThat(page.path("query").path("outsideRetention").asBoolean()).isTrue();
+        }
+    }
+
+    private void assertTraceLookup(JsonNode context, String token, Map<String, String> filters,
+                                   String... expectedTraceIds) throws Exception {
+        assertTraceIds(traceLookupPage(context, token, filters), Set.of(expectedTraceIds));
+    }
+
+    private JsonNode traceLookupPage(JsonNode context, String token, Map<String, String> filters) throws Exception {
+        Map<String, String> parameters = commonQueryParameters(context);
+        parameters.put("pageIndex", "0");
+        parameters.put("pageSize", "20");
+        parameters.putAll(filters);
+        return authenticatedGet("/api/traces/list", parameters, token);
+    }
+
+    private void assertTraceIds(JsonNode page, Set<String> expectedTraceIds) {
+        assertThat(page.path("content").isArray()).isTrue();
+        assertThat(traceIds(page)).containsExactlyInAnyOrderElementsOf(expectedTraceIds);
+    }
+
+    private Set<String> traceIds(JsonNode page) {
+        Set<String> traceIds = new LinkedHashSet<>();
+        page.path("content").forEach(trace -> traceIds.add(trace.path("traceId").asText()));
+        return traceIds;
+    }
+
+    private void assertMismatchedPublicQueriesEmpty(JsonNode context, String token) throws Exception {
+        for (String dimension : List.of("serviceName", "serviceNamespace", "environment")) {
+            Map<String, String> parameters = commonQueryParameters(context);
+            parameters.put(dimension, "outside-the-selected-scope");
+            assertPublicQueriesEmpty(parameters, token);
+        }
+    }
+
+    private void assertPublicQueriesEmpty(Map<String, String> parameters, String token) throws Exception {
         Map<String, String> metricParameters = new LinkedHashMap<>(parameters);
         metricParameters.put("query", METRIC_QUERY);
         metricParameters.put("step", "1");
         metricParameters.put("limit", "20");
         JsonNode metrics = authenticatedGet("/api/ingestion/otlp/metrics/console", metricParameters, token);
-        assertThat(metrics.path("stats").path("nonEmptySeries").asInt()).isZero();
+        JsonNode series = metrics.path("stats").path("nonEmptySeries");
+        assertThat(series.isIntegralNumber()).isTrue();
+        assertThat(series.asInt()).isZero();
 
         Map<String, String> pageParameters = new LinkedHashMap<>(parameters);
         pageParameters.put("pageIndex", "0");

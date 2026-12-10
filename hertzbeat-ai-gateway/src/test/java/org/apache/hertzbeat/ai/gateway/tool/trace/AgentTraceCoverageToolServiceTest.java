@@ -64,6 +64,7 @@ import org.apache.hertzbeat.common.observability.dto.trace.TraceOverviewDto;
 import org.apache.hertzbeat.common.observability.gateway.AuthTokenRequestContext;
 import org.apache.hertzbeat.common.support.exception.CommonException;
 import org.apache.hertzbeat.observability.investigation.service.TraceInvestigationReadModelService;
+import org.apache.hertzbeat.warehouse.repository.InvestigationQueryRepository.DeploymentFilter;
 import org.apache.hertzbeat.observability.shared.query.ObservabilityQueryRequestException;
 import org.apache.hertzbeat.observability.traces.controller.TraceQueryController;
 import org.apache.hertzbeat.observability.traces.dto.TraceListPageDto;
@@ -180,7 +181,7 @@ class AgentTraceCoverageToolServiceTest {
     @Test
     void shouldDelegateFullListSortAndExclusiveBoundary() {
         when(queries.queryTraceList("team-b", null, 1000L, 2000L, null, null, null, null, null,
-                null, null, null, null, 0, 20, null, null, null, TraceSort.DURATION_DESC, true))
+                null, null, null, null, 0, 20, null, null, null, TraceSort.DURATION_DESC, true, null))
                 .thenReturn(emptyPage("window"));
 
         Map<String, Object> result = invoke(() -> tools.listTraces(selection(), null, null, TraceSort.DURATION_DESC, true));
@@ -216,7 +217,7 @@ class AgentTraceCoverageToolServiceTest {
                 TraceInvestigationView.GanttBlock.empty(), TraceInvestigationView.LogsBlock.empty(),
                 TraceInvestigationView.RedBlock.unavailable(InvestigationReason.IDENTITY_UNAVAILABLE, null),
                 TraceInvestigationView.MetricsBlock.empty(), TraceInvestigationView.DependenciesBlock.empty());
-        when(investigation.query("team-b", TRACE_ID, null, 1000, 2000)).thenReturn(view);
+        when(investigation.query("team-b", TRACE_ID, null, 1000, 2000, DeploymentFilter.ALL)).thenReturn(view);
 
         Map<String, Object> result = invoke(() -> tools.detail(TRACE_ID, null, 1000, 2000));
 

@@ -15,14 +15,21 @@
  * limitations under the License.
  */
 
-import { formatInTimeZone, fromZonedTime } from 'date-fns-tz';
-export const inputFormat = "yyyy-MM-dd'T'HH:mm:ss.SSS";
+import { tz } from '@date-fns/tz';
+import { format, parseISO } from 'date-fns';
+
+export function formatWallTime(instant: Date | number, zone: string) {
+  return format(instant, "yyyy-MM-dd'T'HH:mm:ss.SSS", { in: tz(zone) });
+}
+
 export function parseWallTime(value: string, zone: string, original: number) {
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?$/u.test(value)) return NaN;
   const [clock, fraction = ''] = value.split('.');
   const normalized = `${clock?.length === 16 ? `${clock}:00` : clock}.${fraction.padEnd(3, '0')}`;
-  if (normalized === formatInTimeZone(original, zone, inputFormat)) return original;
-  const date = fromZonedTime(normalized, zone);
+  // The same wall time occurs twice when clocks move back. An edit stays on its original offset when possible.
+  const sameOffset = Date.parse(normalized + format(original, 'XXX', { in: tz(zone) }));
+  if (Number.isFinite(sameOffset) && formatWallTime(sameOffset, zone) === normalized) return sameOffset;
+  const date = parseISO(normalized, { in: tz(zone) });
   if (!Number.isFinite(date.getTime())) return NaN;
-  return formatInTimeZone(date, zone, inputFormat) === normalized ? date.getTime() : NaN;
+  return formatWallTime(date, zone) === normalized ? date.getTime() : NaN;
 }

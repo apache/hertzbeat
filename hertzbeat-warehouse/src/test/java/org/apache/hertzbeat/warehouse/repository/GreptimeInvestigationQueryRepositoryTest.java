@@ -561,6 +561,7 @@ class GreptimeInvestigationQueryRepositoryTest {
                 "start_time_unix_nano", "1787934874782123456",
                 "duration_nanos", 42_000L,
                 "span_count", 2L,
+                "row_count", 2L,
                 "service_name", "checkout",
                 "error_count", 1L,
                 "ok_count", 1L,
@@ -607,7 +608,8 @@ class GreptimeInvestigationQueryRepositoryTest {
                         "trace_id", "0123456789abcdef0123456789abcdef",
                         "start_time_unix_nano", "1787934874782123456",
                         "duration_nanos", 42_000L,
-                        "span_count", 2L,
+                        "span_count", 1L,
+                        "row_count", 2L,
                         "service_name", "checkout",
                         "error_count", 0L,
                         "ok_count", 2L,
@@ -621,6 +623,8 @@ class GreptimeInvestigationQueryRepositoryTest {
         assertEquals(100, logs.rows().size());
         assertTrue(logs.truncated());
         assertEquals(50, traces.rows().size());
+        assertEquals(1, traces.rows().getFirst().spanCount());
+        assertEquals("ok", traces.rows().getFirst().status());
         assertTrue(traces.truncated());
     }
 
