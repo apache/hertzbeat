@@ -213,6 +213,7 @@ class TargetSchemaProvisionerDatabaseTest {
         try (Connection connection = DriverManager.getConnection(jdbcUrl, USERNAME, PASSWORD)) {
             assertThat(metadataTables(connection)).containsExactlyInAnyOrderElementsOf(
                     TargetSchemaBaselineResourceTest.currentTables());
+            ModelProfileSchemaProof.assertInstalled(connection);
             try (Statement statement = connection.createStatement();
                     ResultSet history = statement.executeQuery(
                             "SELECT version, type, installed_by, success "
@@ -264,6 +265,7 @@ class TargetSchemaProvisionerDatabaseTest {
         try (Connection connection = DriverManager.getConnection(jdbcUrl, USERNAME, PASSWORD)) {
             assertThat(metadataTables(connection)).containsExactlyInAnyOrderElementsOf(
                     TargetSchemaBaselineResourceTest.currentTables());
+            ModelProfileSchemaProof.assertInstalled(connection);
             assertLargeAgentTextRoundTrip(connection);
             try (Statement statement = connection.createStatement();
                     ResultSet history = statement.executeQuery(
@@ -621,7 +623,8 @@ class TargetSchemaProvisionerDatabaseTest {
                     .map(TargetSchemaProvisionerDatabaseTest::loadClass)
                     .forEach(sources::addAnnotatedClass);
             try (SessionFactory ignored = sources.buildMetadata().buildSessionFactory()) {
-                assertThat(ignored.getMetamodel().getEntities()).hasSize(TargetSchemaBaselineResourceTest.mappedTables().size());
+                assertThat(ignored.getMetamodel().getEntities())
+                        .hasSize(TargetSchemaBaselineResourceTest.baselineTables().size());
             }
         } finally {
             StandardServiceRegistryBuilder.destroy(registry);

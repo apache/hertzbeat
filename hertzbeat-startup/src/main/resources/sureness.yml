@@ -197,6 +197,7 @@ resourceRole:
   - /api/actions/catalog===post===[admin]
   - /api/mcp/**===get===[admin]
   - /api/mcp/**===post===[admin]
+  - /api/models/profiles/**===*===[admin]
   - /api/agent/model-providers/**===get===[admin]
   - /api/agent/model-providers/**===post===[admin]
   - /api/agent/model-providers/**===put===[admin]

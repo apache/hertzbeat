@@ -39,6 +39,7 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import javax.sql.DataSource;
+import org.apache.hertzbeat.manager.setup.workflow.ModelProfileSchemaProof;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.MigrationInfo;
 import org.flywaydb.core.api.MigrationVersion;
@@ -134,9 +135,10 @@ abstract class AbstractMigrationUpgradeTest {
     protected abstract List<String> storedRoutines() throws SQLException;
 
     @Test
-    void freshBaselineSupportsInspectionWorkflows() {
+    void freshBaselineSupportsInspectionWorkflows() throws SQLException {
         Flyway fresh = flyway();
         assertEquals(1, fresh.migrate().migrationsExecuted);
+        assertModelProfileSchema();
         InspectionWorkflowSchemaTestSupport.exercise(dataSource());
         assertEquals(0, fresh.migrate().migrationsExecuted);
     }
@@ -171,6 +173,7 @@ abstract class AbstractMigrationUpgradeTest {
                 SCHEDULE_INDEX_CREATOR_CONVERSATION));
         assertNoStoredRoutinesLeftBehind();
         assertHistoryChain();
+        assertModelProfileSchema();
         InspectionWorkflowSchemaTestSupport.exercise(dataSource());
 
         assertSecondStartupChangesNothing();
@@ -199,6 +202,7 @@ abstract class AbstractMigrationUpgradeTest {
         assertScheduleIndexes(List.of(SCHEDULE_INDEX_CONVERSATION, SCHEDULE_INDEX_ENABLED_NEXT));
         assertNoStoredRoutinesLeftBehind();
         assertHistoryChain();
+        assertModelProfileSchema();
 
         // The migration ran against an empty table, so replay its own update statement to prove
         // the column it created accepts the FALSE literal the script uses.
@@ -207,6 +211,12 @@ abstract class AbstractMigrationUpgradeTest {
         assertScheduleRowsScopedToOwner();
 
         assertSecondStartupChangesNothing();
+    }
+
+    private void assertModelProfileSchema() throws SQLException {
+        try (Connection connection = dataSource().getConnection()) {
+            ModelProfileSchemaProof.assertInstalled(connection);
+        }
     }
 
     /**

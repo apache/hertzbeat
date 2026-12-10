@@ -1217,3 +1217,35 @@ CREATE INDEX idx_checkpoint_create_target ON hzb_inspection_checkpoint_create(ch
 
 ALTER TABLE hzb_inspection_checkpoint_create ADD CONSTRAINT fk_checkpoint_create_target
     FOREIGN KEY (checkpoint_id) REFERENCES hzb_inspection_editor_checkpoint(id) ON DELETE SET NULL;
+
+-- Standalone versioned model-profile prerequisite.
+CREATE TABLE IF NOT EXISTS hzb_model_profile (
+    id VARCHAR(36) PRIMARY KEY,
+    name VARCHAR(100) NOT NULL,
+    current_version INT NOT NULL,
+    row_version BIGINT
+);
+CREATE TABLE IF NOT EXISTS hzb_model_credential_revision (
+    id VARCHAR(36) PRIMARY KEY,
+    encrypted_value TEXT NOT NULL,
+    revoked_at BIGINT
+);
+CREATE TABLE IF NOT EXISTS hzb_model_profile_revision (
+    id VARCHAR(64) PRIMARY KEY,
+    profile_id VARCHAR(36) NOT NULL,
+    revision_number INT NOT NULL,
+    name VARCHAR(100) NOT NULL,
+    provider_uid VARCHAR(64) NOT NULL,
+    provider_type VARCHAR(64) NOT NULL,
+    provider_code VARCHAR(64),
+    base_url VARCHAR(2048) NOT NULL,
+    model VARCHAR(256) NOT NULL,
+    protocol VARCHAR(64),
+    capability VARCHAR(32) NOT NULL,
+    model_family VARCHAR(64),
+    credential_ref VARCHAR(36),
+    created_at BIGINT NOT NULL,
+    CONSTRAINT uk_model_profile_revision UNIQUE (profile_id, revision_number),
+    CONSTRAINT fk_model_profile_revision FOREIGN KEY (profile_id) REFERENCES hzb_model_profile(id),
+    CONSTRAINT fk_model_credential_revision FOREIGN KEY (credential_ref) REFERENCES hzb_model_credential_revision(id)
+);
