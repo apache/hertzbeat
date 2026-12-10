@@ -134,6 +134,14 @@ abstract class AbstractMigrationUpgradeTest {
     protected abstract List<String> storedRoutines() throws SQLException;
 
     @Test
+    void freshBaselineSupportsInspectionWorkflows() {
+        Flyway fresh = flyway();
+        assertEquals(1, fresh.migrate().migrationsExecuted);
+        InspectionWorkflowSchemaTestSupport.exercise(dataSource());
+        assertEquals(0, fresh.migrate().migrationsExecuted);
+    }
+
+    @Test
     @DisplayName("V200 upgrade a V190 database whose schedule table Hibernate owns")
     void upgradesDatabaseWhoseScheduleTableHibernateOwns() throws SQLException {
         startFromLastReleasedState();
@@ -163,6 +171,7 @@ abstract class AbstractMigrationUpgradeTest {
                 SCHEDULE_INDEX_CREATOR_CONVERSATION));
         assertNoStoredRoutinesLeftBehind();
         assertHistoryChain();
+        InspectionWorkflowSchemaTestSupport.exercise(dataSource());
 
         assertSecondStartupChangesNothing();
         assertScheduleRowsScopedToOwner();

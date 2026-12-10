@@ -212,7 +212,7 @@ class TargetSchemaProvisionerDatabaseTest {
         MetadataSchemaSnapshot baseline;
         try (Connection connection = DriverManager.getConnection(jdbcUrl, USERNAME, PASSWORD)) {
             assertThat(metadataTables(connection)).containsExactlyInAnyOrderElementsOf(
-                    TargetSchemaBaselineResourceTest.mappedTables());
+                    TargetSchemaBaselineResourceTest.currentTables());
             try (Statement statement = connection.createStatement();
                     ResultSet history = statement.executeQuery(
                             "SELECT version, type, installed_by, success "
@@ -263,7 +263,7 @@ class TargetSchemaProvisionerDatabaseTest {
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         try (Connection connection = DriverManager.getConnection(jdbcUrl, USERNAME, PASSWORD)) {
             assertThat(metadataTables(connection)).containsExactlyInAnyOrderElementsOf(
-                    TargetSchemaBaselineResourceTest.mappedTables());
+                    TargetSchemaBaselineResourceTest.currentTables());
             assertLargeAgentTextRoundTrip(connection);
             try (Statement statement = connection.createStatement();
                     ResultSet history = statement.executeQuery(
