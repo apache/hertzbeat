@@ -1,0 +1,199 @@
+# Licensed to the Apache Software Foundation (ASF) under one
+# or more contributor license agreements.  See the NOTICE file
+# distributed with this work for additional information
+# regarding copyright ownership.  The ASF licenses this file
+# to you under the Apache License, Version 2.0 (the
+# "License"); you may not use this file except in compliance
+# with the License.  You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing,
+# software distributed under the License is distributed on an
+# "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+# KIND, either express or implied.  See the License for the
+# specific language governing permissions and limitations
+# under the License.
+
+name: Release Docker Images
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-docker-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: 'Docker image tag, for example 2.0.0. Defaults to hzb.version from pom.xml.'
+        required: false
+        type: string
+      latest:
+        description: 'Also publish apache/hertzbeat:latest and apache/hertzbeat-collector:latest'
+        required: true
+        default: false
+        type: boolean
+      platforms:
+        description: 'Comma-separated target platforms'
+        required: true
+        default: 'linux/amd64,linux/arm64'
+        type: string
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    if: ${{ github.repository == 'apache/hertzbeat' }}
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Resolve image tags
+      id: image-tags
+      env:
+        INPUT_IMAGE_TAG: ${{ inputs.image_tag }}
+        PUSH_LATEST: ${{ inputs.latest }}
+      run: |
+        project_version="$(sed -n 's/.*<hzb.version>\([^<]*\)<\/hzb.version>.*/\1/p' pom.xml | head -n 1)"
+        image_tag="${INPUT_IMAGE_TAG:-$project_version}"
+
+        if [ -z "$image_tag" ]; then
+          echo "Unable to resolve the Docker image tag. Set the image_tag input or configure hzb.version in pom.xml." >&2
+          exit 1
+        fi
+
+        if ! printf '%s' "$image_tag" | grep -Eq '^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$'; then
+          echo "Invalid Docker image tag: $image_tag" >&2
+          exit 1
+        fi
+
+        if [ -n "$INPUT_IMAGE_TAG" ] && [ "$INPUT_IMAGE_TAG" != "$project_version" ]; then
+          echo "::warning::Publishing artifacts built as $project_version with Docker image tag $image_tag"
+        fi
+
+        echo "project-version=$project_version" >> "$GITHUB_OUTPUT"
+        echo "version=$image_tag" >> "$GITHUB_OUTPUT"
+        echo "collector-primary-tag=apache/hertzbeat-collector:$image_tag" >> "$GITHUB_OUTPUT"
+        {
+          echo 'server-tags<<EOF'
+          echo "apache/hertzbeat:$image_tag"
+          if [ "$PUSH_LATEST" = "true" ]; then
+            echo 'apache/hertzbeat:latest'
+          fi
+          echo 'EOF'
+        } >> "$GITHUB_OUTPUT"
+
+    - uses: ./script/ci/github-actions/setup-deps
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+    - uses: actions/setup-go@v6
+      with:
+        go-version-file: hertzbeat-otel-runtime/go.mod
+        cache-dependency-path: hertzbeat-otel-runtime/go.mod
+    - uses: actions/setup-java@v4
+      with:
+        distribution: zulu
+        java-version: 25
+
+    - name: Build the Frontend
+      run: |
+        corepack enable
+        corepack prepare pnpm@10.9.0 --activate
+        cd web-app
+        pnpm install --frozen-lockfile
+        pnpm build
+
+    - name: Build and verify managed Collector runtimes
+      run: |
+        make -C hertzbeat-otel-runtime release-assets
+        ./script/ci/verify-otel-runtime-package-layout.sh
+
+    - name: Build the Backend
+      run: |
+        mvn clean install
+        mvn clean package -Prelease -DskipTests
+        ./mvnw -pl hertzbeat-collector/hertzbeat-collector-collector -am \
+          -Pruntime -DskipTests package
+
+    - name: Verify Linux Collector release content
+      run: |
+        set -- dist/apache-hertzbeat-collector-*-bin-linux_amd64.tar.gz
+        if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then
+          echo "expected exactly one generated linux-amd64 Hybrid Collector archive" >&2
+          exit 1
+        fi
+        ./script/ci/verify-hybrid-collector-jvm-package.sh "$1" linux-amd64
+        set -- dist/apache-hertzbeat-collector-*-bin-linux_arm64.tar.gz
+        if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then
+          echo "expected exactly one generated linux-arm64 Hybrid Collector archive" >&2
+          exit 1
+        fi
+        ./script/ci/verify-hybrid-collector-jvm-package.sh "$1" linux-arm64
+
+    - name: Verify Docker build artifacts
+      env:
+        PROJECT_VERSION: ${{ steps.image-tags.outputs.project-version }}
+      run: |
+        server_package="dist/apache-hertzbeat-${PROJECT_VERSION}-docker-bin.tar.gz"
+        collector_amd64_package="dist/apache-hertzbeat-collector-${PROJECT_VERSION}-bin-linux_amd64.tar.gz"
+        collector_arm64_package="dist/apache-hertzbeat-collector-${PROJECT_VERSION}-bin-linux_arm64.tar.gz"
+
+        for package in "$server_package" "$collector_amd64_package" "$collector_arm64_package"; do
+          if [ ! -f "$package" ]; then
+            echo "Missing Docker build artifact: $package" >&2
+            exit 1
+          fi
+        done
+
+        ls -lh "$server_package" "$collector_amd64_package" "$collector_arm64_package"
+
+    - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1  # v4.4.0
+    - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
+    - name: Log in to Docker Hub
+      uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
+      with:
+        username: ${{ secrets.DOCKERHUB_USER }}
+        password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+    - name: Build and Push Server
+      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
+      with:
+        context: ./dist
+        file: ./script/docker/server/Dockerfile
+        platforms: ${{ inputs.platforms }}
+        push: true
+        build-args: |
+          HERTZBEAT_VERSION=${{ steps.image-tags.outputs.project-version }}
+        tags: ${{ steps.image-tags.outputs.server-tags }}
+
+    - name: Build Collector image for verification
+      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
+      with:
+        context: ./dist
+        file: ./script/docker/collector/Dockerfile
+        platforms: ${{ inputs.platforms }}
+        tags: ${{ steps.image-tags.outputs.collector-primary-tag }}
+        outputs: type=oci,dest=/tmp/hybrid-collector-release.oci.tar
+
+    - name: Verify final Collector image content
+      run: python3 script/ci/verify-hybrid-collector-release-content.py --container-image /tmp/hybrid-collector-release.oci.tar
+
+    - name: Push verified Collector image
+      env:
+        COLLECTOR_PRIMARY_TAG: ${{ steps.image-tags.outputs.collector-primary-tag }}
+        PUSH_LATEST: ${{ inputs.latest }}
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y skopeo
+        skopeo copy --all --authfile "$HOME/.docker/config.json" \
+          oci-archive:/tmp/hybrid-collector-release.oci.tar \
+          "docker://$COLLECTOR_PRIMARY_TAG"
+
+        if [ "$PUSH_LATEST" = "true" ] && [ "$COLLECTOR_PRIMARY_TAG" != "apache/hertzbeat-collector:latest" ]; then
+          skopeo copy --all --authfile "$HOME/.docker/config.json" \
+            "docker://$COLLECTOR_PRIMARY_TAG" \
+            docker://apache/hertzbeat-collector:latest
+        fi

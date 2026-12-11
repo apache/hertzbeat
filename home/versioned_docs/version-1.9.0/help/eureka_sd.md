@@ -15,7 +15,7 @@ Eureka Service Discovery allows HertzBeat to connect to your Eureka server and a
 
 #### Deploy Eureka Server
 
-1. Deploy Eureka server according to [Eureka official documentation](https://spring.io/guides/gs/service-registration-and-discovery/).
+1. Deploy Eureka server according to [Eureka official documentation](https://docs.spring.io/spring-cloud-netflix/reference/spring-cloud-netflix.html#spring-cloud-eureka-server).
 2. Ensure Eureka server is accessible from HertzBeat.
 3. Verify that you can access Eureka dashboard at `http://your-eureka-server:port/`
 
