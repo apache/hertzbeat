@@ -143,32 +143,6 @@ git checkout master
 git pull upstream master
 ```
 
-### 领取贡献者证书
-
-在您的 PR 被合并后，您可以发送如下内容邮件到 `dev@hertzbeat.apache.org` 来申请领取属于您的 Apache HertzBeat™ 贡献者电子证书。
-
-```text
-Title: [Contributor] Request for a Contributor Certificate: <Your Full Name>
-Body:
-Hello,
-I would like to request a Contributor Certificate for my contributions to the Apache HertzBeat™ project.
-
-- Full Name: <Your Full Name> # The Full Name will be printed on the certificate, any name you want.
-- GitHub Username: <Your GitHub Username>
-- Pull Request Links: <List the URLs of the pull requests you have submitted>
-- Email Address: <Your Email Address>
-
-Best regards,
-<Your Name>
-```
-
-在几个工作日内，您会收到携带电子证书的回复，您的名字也会出现在贡献者列表中。
-注意贡献者的证书是电子的，待您成为 `Committer` 或者 `PMC` 的证书是实体的。
-
-证书样例：
-
-![cert](/img/docs/hertzbeat-cert.png)
-
 ### 如何成为 Committer？
 
 通过上述步骤，您就是 HertzBeat 的贡献者了。重复前面的步骤，在社区中保持活跃，坚持下去，您就能成为 Committer！
