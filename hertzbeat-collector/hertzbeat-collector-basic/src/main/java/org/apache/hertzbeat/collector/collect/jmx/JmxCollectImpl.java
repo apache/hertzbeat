@@ -153,8 +153,8 @@ public class JmxCollectImpl extends AbstractCollect {
         }
 
         // Simplified hostname/IP validation regex
-        // This regex accepts valid hostnames, IPv4 and IPv6 addresses
-        String hostnameRegex = "^([a-zA-Z0-9][-a-zA-Z0-9]*\\.)+[a-zA-Z0-9][-a-zA-Z0-9]*$|^(\\d{1,3}\\.){3}\\d{1,3}$|^([0-9a-fA-F]{0,4}:){2,7}[0-9a-fA-F]{0,4}$";
+        // This regex accepts single-label hostnames such as localhost, domain names, IPv4 and IPv6 addresses
+        String hostnameRegex = "^([a-zA-Z0-9][-a-zA-Z0-9]*\\.)*[a-zA-Z0-9][-a-zA-Z0-9]*$|^(\\d{1,3}\\.){3}\\d{1,3}$|^([0-9a-fA-F]{0,4}:){2,7}[0-9a-fA-F]{0,4}$";
         return hostname.matches(hostnameRegex);
     }
 
