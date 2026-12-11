@@ -89,6 +89,30 @@ class AlertTemplateUtilTest {
     }
 
     @Test
+    void renderDottedMetricFields() {
+        Map<String, Object> param = Map.of(
+                "physical.memory.total", 1024,
+                "rocksdb.backup.read.bytes", 2048,
+                "log", Map.of("attributes", Map.of("level", "ERROR")));
+
+        assertEquals("Memory: 1024, backup: 2048, level: ERROR", AlertTemplateUtil.render(
+                "Memory: ${physical.memory.total}, backup: ${rocksdb.backup.read.bytes}, level: ${log.attributes.level}", param));
+    }
+
+    @Test
+    void renderDottedFieldBeforeNestedProperty() {
+        Map<String, Object> param = new HashMap<>();
+        param.put("physical.memory.total", 1024);
+        param.put("physical", Map.of("memory", Map.of("total", 2048)));
+
+        assertEquals("1024", AlertTemplateUtil.render("${physical.memory.total}", param));
+
+        // A missing metric value must not fall back to an unrelated nested property.
+        param.put("physical.memory.total", null);
+        assertEquals("NullValue", AlertTemplateUtil.render("${physical.memory.total}", param));
+    }
+
+    @Test
     void renderNestedMapProperties() {
         Map<String, Object> param = new HashMap<>();
         Map<String, Object> log = new HashMap<>();
