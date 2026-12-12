@@ -8,7 +8,13 @@ sidebar_label: Update Account Secret
 
 Create the first administrator in the setup wizard. Management requires an enabled account with the exact lowercase role `admin`. Choose a username appropriate to your deployment.
 
-Before upgrading, review each account that needs management access. The management database takes precedence for persisted identities. For a custom identity still provided by `config/sureness.yml`, the deployment administrator explicitly assigns `role: [admin]`, restarts the server and verifies a fresh sign-in. Grant administrator access individually. Check the workspace and scope when replacing credentials or reissuing tokens. After migrating an account to the management database, sign in again if a legacy session token predates credential versioning. Changing the password invalidates management sessions from earlier credential versions.
+Before upgrading, review each account that needs management access.
+The management database takes precedence for persisted identities.
+For a custom identity still provided by `config/sureness.yml`, the deployment administrator explicitly assigns `role: [admin]`, restarts the server and verifies a fresh sign-in.
+Grant administrator access individually.
+Check the workspace and scope when replacing credentials or reissuing tokens.
+After migrating an account to the management database, sign in again if a legacy session token predates credential versioning.
+Changing the password invalidates management sessions from earlier credential versions.
 
 These management rules are an excerpt from the release policy. Machine ingestion retains its endpoint-specific authentication.
 
