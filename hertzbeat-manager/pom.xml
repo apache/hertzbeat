@@ -251,11 +251,10 @@
                 <directory>src/test/resources</directory>
             </testResource>
             <testResource>
-                <directory>../hertzbeat-startup/src/main/resources/db/migration</directory>
-                <targetPath>db/migration</targetPath>
+                <directory>../hertzbeat-startup/src/main/resources</directory>
                 <includes>
-                    <include>h2/B200__current_schema.sql</include>
-                    <include>mysql/B200__current_schema.sql</include>
+                    <include>db/migration/h2/B200__current_schema.sql</include>
+                    <include>db/migration/mysql/B200__current_schema.sql</include>
                 </includes>
             </testResource>
         </testResources>
