@@ -143,6 +143,41 @@ class InspectionHostActionsTest {
         org.mockito.Mockito.verifyNoInteractions(models);
     }
 
+    @Test void languageChecksBothExpandedPromptAndAutomaticallyAttachedInputsBeforeDispatch() throws Exception {
+        var workflows = mock(InspectionWorkflowStore.class);
+        var receipts = mock(InspectionActionStore.class);
+        String id = UUID.randomUUID().toString();
+        when(workflows.run(id)).thenReturn(new InspectionWorkflowStore.Run(id, "workflow", "workflow@1", "RUNNING",
+                "{}", "{}", 30000, "{}", null, false, false, System.currentTimeMillis(), System.currentTimeMillis(), null));
+        when(receipts.claim(any(), any(), any(), any(), any())).thenReturn(true);
+        var sent = new java.util.ArrayList<String>();
+        InspectionLanguageAction adapter = (revision, prompt, cancelled) -> {
+            sent.add(prompt);
+            return "Summary";
+        };
+        @SuppressWarnings("unchecked") ObjectProvider<InspectionLanguageAction> language = mock(ObjectProvider.class);
+        when(language.getIfAvailable()).thenReturn(adapter);
+        var host = new InspectionHostActions(workflows, receipts, mock(ModelProfileService.class), mock(BrowserInspectionArtifactStorage.class),
+                language, mock(InspectionReadCheck.class), mock(InspectionMailDelivery.class), mock(InspectionReportService.class), false);
+        var request = JsonParser.parseString("""
+                {"runId":"%s","nodeRunId":"summarize","nodeId":"language","action":"language","modelProfile":"profile@1",
+                 "parameters":{"prompt":"Summarize"},"inputs":{"text":"{\\"pwd\\":\\"private-example\\"}"}}
+                """.formatted(id)).getAsJsonObject();
+        var parameters = request.getAsJsonObject("parameters");
+        assertEquals("WORKFLOW_SECRET_FIELD_NOT_ALLOWED", host.execute(request, () -> false).errorCode());
+        parameters.addProperty("prompt", "Summarize {{vars.text}}");
+        assertEquals("WORKFLOW_SECRET_FIELD_NOT_ALLOWED", host.execute(request, () -> false).errorCode());
+        request.getAsJsonObject("inputs").addProperty("text", "-----BEGIN " + "PRIVATE KEY-----\nSYNTHETIC");
+        assertEquals("WORKFLOW_SECRET_FIELD_NOT_ALLOWED", host.execute(request, () -> false).errorCode());
+        request.getAsJsonObject("inputs").addProperty("text", "Ready");
+        parameters.addProperty("prompt", "Authorization: {{vars.text}}");
+        assertEquals("WORKFLOW_SECRET_FIELD_NOT_ALLOWED", host.execute(request, () -> false).errorCode());
+        assertTrue(sent.isEmpty());
+        parameters.addProperty("prompt", "Summarize {{vars.text}}");
+        assertTrue(host.execute(request, () -> false).success());
+        assertEquals(java.util.List.of("Summarize Ready\nInput data:\n{\"text\":\"Ready\"}"), sent);
+    }
+
     @Test void receiptFailureAfterSmtpAcceptanceRemainsUnknownAndNeverRetries() throws Exception {
         var workflows = mock(InspectionWorkflowStore.class);
         var receipts = mock(InspectionActionStore.class);

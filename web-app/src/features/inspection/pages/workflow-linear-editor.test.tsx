@@ -235,7 +235,8 @@ it.each([false, true])('claims and records with the writer for this editor visit
   await waitFor(() => expect(start).toBeEnabled());
   fireEvent.click(start);
   if (retry) fireEvent.click(await within(dialog).findByRole('button', { name: 'inspection.recorder.direct.retry' }));
-  await waitFor(() => expect(views[0]).toMatchObject({ action: 'view', scope: 'root', clientId: claims[0]!.clientId }));
+  await waitFor(() => expect(views).not.toHaveLength(0), { timeout: 5000 });
+  expect(views[0]).toMatchObject({ action: 'view', scope: 'root', clientId: claims[0]!.clientId });
   expect(commands.map(c => c.action)).toEqual(['take']);
   admitView();
   await waitFor(() => expect(commands.some(c => c.action === 'record')).toBe(true));

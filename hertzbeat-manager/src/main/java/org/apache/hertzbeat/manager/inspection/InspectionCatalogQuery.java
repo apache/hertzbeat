@@ -67,14 +67,14 @@ public class InspectionCatalogQuery {
         String placeholders = String.join(",", java.util.Collections.nCopies(ids.size(), "?"));
         var args = new ArrayList<Object>(ids);
         args.add(MAX_CHECKS + 1);
-        List<Check> checks = sql.query("select run_id,state,detail_json from hzb_inspection_action where run_id in ("
+        List<Check> checks = sql.query("select run_id,action_type,state,detail_json from hzb_inspection_action where run_id in ("
                 + placeholders + ") and action_type in ('inspection','browserCheck','readCheck') order by run_id,node_run_id limit ?",
-                (row, index) -> new Check(row.getString("run_id"), row.getString("state"), row.getString("detail_json")), args.toArray());
+                (row, index) -> new Check(row.getString("run_id"), row.getString("action_type"), row.getString("state"), row.getString("detail_json")), args.toArray());
         // Never turn a truncated set of observed checks into an all-passed claim.
         if (checks.size() > MAX_CHECKS) return ids.stream().collect(java.util.stream.Collectors.toMap(id -> id, id -> "UNAVAILABLE"));
         Map<String, String> result = new HashMap<>();
         for (Check check : checks) {
-            String outcome = InspectionReportProjection.outcome(check.state(), InspectionReportProjection.object(check.detail()));
+            String outcome = InspectionReportProjection.outcome(check.action(), check.state(), InspectionReportProjection.object(check.detail()));
             result.merge(check.runId(), outcome, InspectionCatalogQuery::mergeOutcome);
         }
         return result;
@@ -115,7 +115,7 @@ public class InspectionCatalogQuery {
         return new Scope(List.copyOf(origins), references);
     }
 
-    private record Check(String runId, String state, String detail) { }
+    private record Check(String runId, String action, String state, String detail) { }
 
     private record Row(String id, String name, int draftVersion, int publishedVersion, Scope scope, RecentRun run, Schedule schedule) { }
 

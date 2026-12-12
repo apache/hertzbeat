@@ -43,6 +43,7 @@ public final class InspectionAuthoringContract {
     static String context(Write write) {
         if (write == null || write.modelProfile() == null || write.modelProfile().length() > 128
                 || write.instruction() == null || write.instruction().isBlank() || write.instruction().length() > 4000
+                || InspectionSecretBoundary.sensitiveText(write.instruction())
                 || write.nodes() == null || write.nodes().isEmpty() || write.nodes().size() > 64) throw invalid();
         var ids = new HashSet<String>();
         var publicNodes = new ArrayList<Node>();
@@ -60,7 +61,10 @@ public final class InspectionAuthoringContract {
                         && field.getValue() instanceof String mode && ASSERTION_MODES.contains(mode)) {
                     publicFields.put("assertionMode", mode);
                 } else if ("prompt".equals(field.getKey()) && field.getValue() instanceof String text && text.length() <= 500) {
-                    if (isVisualAssertion(node)) publicFields.put("prompt", text);
+                    if (isVisualAssertion(node)) {
+                        if (InspectionSecretBoundary.sensitiveText(text)) throw invalid();
+                        publicFields.put("prompt", text);
+                    }
                 } else if (!LEGACY_FIELDS.contains(field.getKey()) || !(field.getValue() instanceof Number
                         || field.getValue() instanceof String text && text.length() <= 2048)) throw invalid();
             }

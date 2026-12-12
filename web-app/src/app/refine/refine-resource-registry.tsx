@@ -50,6 +50,7 @@ import {
   NumberOutlined,
   RadarChartOutlined,
   RobotOutlined,
+  ScanOutlined,
   ScheduleOutlined,
   ShareAltOutlined,
   SettingOutlined,
@@ -202,7 +203,8 @@ const staticRefineResources: ResourceProps[] = [
     timePolicy: 'none'
   }),
   routedNavigationResource('inspections', {
-    icon: <FileSearchOutlined />,
+    parent: 'shell-basic-monitoring',
+    icon: <ScanOutlined />,
     order: 25,
     create: getAppRoute('inspection-new').path,
     show: getAppRoute('inspection-detail').path,

@@ -18,7 +18,13 @@ import { executionState, executionDuration, executionError } from '../model/work
 
 import { Alert, Button, Descriptions, Tag } from 'antd';
 import { useTranslation } from 'react-i18next';
-import { receiptDetail, receiptFiles, type ActionReceipt, type WorkflowRun } from '../model/workflow-contract';
+import {
+  receiptDetail,
+  receiptFiles,
+  receiptTechnicalDetail,
+  type ActionReceipt,
+  type WorkflowRun
+} from '../model/workflow-contract';
 import { useWorkflowArtifact, useWorkflowDownload } from '../controller/use-workflow-artifact';
 export function RunSummary({ run, active }: { run: WorkflowRun | undefined; active: boolean }) {
   const { t, i18n } = useTranslation();
@@ -40,6 +46,7 @@ export function RunSummary({ run, active }: { run: WorkflowRun | undefined; acti
 }
 export function NodeEvidence({ runId, receipt }: { runId: string; receipt: ActionReceipt }) {
   const value = receiptDetail(receipt);
+  const technical = receiptTechnicalDetail(receipt);
   const { t } = useTranslation();
   return (
     <div>
@@ -58,7 +65,7 @@ export function NodeEvidence({ runId, receipt }: { runId: string; receipt: Actio
       <details>
         <summary>{t('inspection.execution.technical')}</summary>
         <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: 300, overflow: 'auto' }}>
-          {JSON.stringify(value, null, 2)}
+          {JSON.stringify(technical, null, 2)}
         </pre>
       </details>
       {receiptFiles(receipt)

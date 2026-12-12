@@ -67,7 +67,7 @@ public class InspectionActionStore {
         if (detail.toString().length() > 16_384) throw new IllegalArgumentException("ACTION_RESULT_TOO_LARGE");
         try {
             sql.update("insert into hzb_inspection_action (run_id,node_run_id,node_id,action_type,state,detail_json,created_at) values (?,?,?,?, 'STARTED',?,?)",
-                    runId, nodeRunId, nodeId, action, detail.toString(), System.currentTimeMillis());
+                    runId, nodeRunId, nodeId, action, InspectionSecretBoundary.publicResult(detail.toString()), System.currentTimeMillis());
             return true;
         } catch (DuplicateKeyException duplicate) {
             return false;
@@ -78,7 +78,7 @@ public class InspectionActionStore {
         String value = detail.toString();
         if (value.length() > 256 * 1024) throw new IllegalArgumentException("ACTION_RESULT_TOO_LARGE");
         sql.update("update hzb_inspection_action set state=?,detail_json=?,finished_at=? where run_id=? and node_run_id=? and state='STARTED'",
-                state, value, System.currentTimeMillis(), runId, nodeRunId);
+                state, InspectionSecretBoundary.publicResult(value), System.currentTimeMillis(), runId, nodeRunId);
     }
 
     public void settle(String runId) {
@@ -114,7 +114,7 @@ public class InspectionActionStore {
         identity(runId);
         return sql.query("select * from hzb_inspection_action where run_id=? order by created_at,node_run_id",
                 (row, index) -> new Receipt(row.getString("node_run_id"), row.getString("node_id"),
-                        row.getString("action_type"), row.getString("state"), row.getString("detail_json"),
+                        row.getString("action_type"), row.getString("state"), InspectionSecretBoundary.publicResult(row.getString("detail_json")),
                         row.getLong("created_at"), row.getObject("finished_at", Long.class)), runId);
     }
 

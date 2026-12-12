@@ -20,6 +20,9 @@ package org.apache.hertzbeat.manager.inspection;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.spy;
 
 import com.google.gson.JsonParser;
 import java.nio.file.Path;
@@ -38,6 +41,24 @@ class InspectionGraphExecutionServiceTest {
         String imports = System.getProperty("hertzbeat.test.graphon.pythonPath");
         Assumptions.assumeTrue(python != null && worker != null && imports != null);
         return new GraphonProcessDriver(new GraphonProcessDriver.Configuration(Path.of(python), Path.of(worker), imports));
+    }
+
+    @Test
+    void manualRunReportsUnavailableModelIfAccessIsLostAfterAdmission() throws Exception {
+        var store = spy(InspectionWorkflowStoreTest.store());
+        var draft = store.saveDraft(null, "Revoked profile", 0, InspectionWorkflowStoreTest.definition());
+        var version = store.publish(draft.id(), 1);
+        doReturn(false).when(store).scheduledExecutionAllowed(any());
+        try (var service = new InspectionGraphExecutionService(store, driver(), (request, cancelled) -> {
+            throw new AssertionError("Model access must be checked before starting");
+        })) {
+            var inputs = JsonParser.parseString("{\"score\":17}").getAsJsonObject();
+            var accepted = service.submit(version.reference(), inputs, 5000);
+            var finished = awaitTerminal(store, accepted.id());
+            assertEquals("FAILED", finished.status());
+            assertEquals("MODEL_CAPABILITY_OR_REVISION_UNAVAILABLE", finished.errorCode());
+            assertTrue(store.events(finished.id()).isEmpty());
+        }
     }
 
     @Test

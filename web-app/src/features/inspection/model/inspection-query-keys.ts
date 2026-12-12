@@ -39,6 +39,7 @@ export const inspectionQueryKeys = {
   workflowEvents: (id: string, status: string) => [...inspectionQueryKeys.root, 'events', id, status] as const,
   workflowHtml: (id: string, locale: string, status: string) =>
     [...inspectionQueryKeys.root, 'html', id, locale, status] as const,
+  workflowSnapshot: (id: string, file: string | null) => [...inspectionQueryKeys.root, 'snapshot', id, file] as const,
   workflowRun: (id: string) => [...inspectionQueryKeys.root, 'workflow-run', id] as const,
   workflowActions: (id: string, status: string | undefined) =>
     [...inspectionQueryKeys.root, 'workflow-actions', id, status] as const,

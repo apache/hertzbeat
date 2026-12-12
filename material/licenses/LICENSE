@@ -541,6 +541,7 @@ The text of each license is the standard Apache 2.0 license.
     https://mvnrepository.com/artifact/org.springframework.boot/spring-boot-starter-validation/4.0.3 Apache-2.0
     https://mvnrepository.com/artifact/org.springframework.boot/spring-boot-starter-web/4.0.3 Apache-2.0
     https://mvnrepository.com/artifact/org.springframework.boot/spring-boot-starter-webflux/4.0.3 Apache-2.0
+    https://mvnrepository.com/artifact/org.springframework.boot/spring-boot-starter-websocket/4.0.3 Apache-2.0
     https://mvnrepository.com/artifact/org.springframework.boot/spring-boot-thymeleaf/4.0.3 Apache-2.0
     https://mvnrepository.com/artifact/org.springframework.boot/spring-boot-tomcat/4.0.3 Apache-2.0
     https://mvnrepository.com/artifact/org.springframework.boot/spring-boot-transaction/4.0.3 Apache-2.0
@@ -548,6 +549,7 @@ The text of each license is the standard Apache 2.0 license.
     https://mvnrepository.com/artifact/org.springframework.boot/spring-boot-web-server/4.0.3 Apache-2.0
     https://mvnrepository.com/artifact/org.springframework.boot/spring-boot-webflux/4.0.3 Apache-2.0
     https://mvnrepository.com/artifact/org.springframework.boot/spring-boot-webmvc/4.0.3 Apache-2.0
+    https://mvnrepository.com/artifact/org.springframework.boot/spring-boot-websocket/4.0.3 Apache-2.0
     https://mvnrepository.com/artifact/org.springframework.data/spring-data-commons/4.0.3 Apache-2.0
     https://mvnrepository.com/artifact/org.springframework.data/spring-data-jpa/4.0.3 Apache-2.0
     https://mvnrepository.com/artifact/org.springframework/spring-aop/7.0.5 Apache-2.0
@@ -564,6 +566,7 @@ The text of each license is the standard Apache 2.0 license.
     https://mvnrepository.com/artifact/org.springframework/spring-web/7.0.5 Apache-2.0
     https://mvnrepository.com/artifact/org.springframework/spring-webflux/7.0.5 Apache-2.0
     https://mvnrepository.com/artifact/org.springframework/spring-webmvc/7.0.5 Apache-2.0
+    https://mvnrepository.com/artifact/org.springframework/spring-websocket/7.0.5 Apache-2.0
     https://mvnrepository.com/artifact/org.thymeleaf/thymeleaf/3.1.3.RELEASE Apache-2.0
     https://mvnrepository.com/artifact/org.thymeleaf/thymeleaf-spring6/3.1.3.RELEASE Apache-2.0
     https://mvnrepository.com/artifact/org.unbescape/unbescape/1.1.6.RELEASE Apache-2.0

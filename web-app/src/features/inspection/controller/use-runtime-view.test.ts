@@ -15,10 +15,21 @@
  * limitations under the License.
  */
 import { act, renderHook } from '@testing-library/react';
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
+import type { ActionReceipt } from '../model/workflow-contract';
+import type { ReportEntry } from '../model/workflow-report-contract';
 import { useRuntimeView } from './use-runtime-view';
 
-const state = vi.hoisted(() => ({ children: [] as Array<{ id: string; caller: string }> }));
+const state = vi.hoisted(() => ({
+  children: [] as Array<{ id: string; caller: string }>,
+  receipts: [] as ActionReceipt[],
+  checks: [] as ReportEntry[]
+}));
+afterEach(() => {
+  state.children = [];
+  state.receipts = [];
+  state.checks = [];
+});
 vi.mock('./use-workflow-queries', () => ({
   useWorkflowRun: () => ({
     active: false,
@@ -30,7 +41,10 @@ vi.mock('./use-workflow-queries', () => ({
             'root@1': {
               graph: {
                 editorWorkflow: {
-                  nodes: [{ id: 'call', type: 'childFlow', data: { workflowRef: 'child@1' } }],
+                  nodes: [
+                    { id: 'call', type: 'childFlow', data: { workflowRef: 'child@1' } },
+                    { id: 'monitor', type: 'readCheck' }
+                  ],
                   edges: []
                 }
               }
@@ -40,7 +54,9 @@ vi.mock('./use-workflow-queries', () => ({
         })
       }
     },
-    receipts: { data: [{ detailJson: JSON.stringify({ invocationId: 'root', executionScopeId: 'root' }) }] }
+    receipts: {
+      data: [{ detailJson: JSON.stringify({ invocationId: 'root', executionScopeId: 'root' }) }, ...state.receipts]
+    }
   })
 }));
 vi.mock('./use-workflow-report', () => ({
@@ -48,7 +64,7 @@ vi.mock('./use-workflow-report', () => ({
     events: { data: [] },
     report: {
       data: {
-        checks: [],
+        checks: state.checks,
         deliveries: state.children.map(child => ({
           nodeRunId: `invocation-${child.id}`,
           nodeId: child.caller,
@@ -64,6 +80,67 @@ vi.mock('./use-workflow-report', () => ({
     }
   })
 }));
+
+function monitorReceipt(outputs: Record<string, unknown>): ActionReceipt {
+  return {
+    nodeId: 'monitor',
+    nodeRunId: 'sample-2',
+    action: 'readCheck',
+    state: 'COMPLETED',
+    createdAt: 10,
+    finishedAt: 15,
+    detailJson: JSON.stringify({ invocationId: 'root', workflowRef: 'root@1', outputs })
+  };
+}
+
+function monitorCheck(receipt: ActionReceipt, outcome: string): ReportEntry {
+  return { ...receipt, workflowRef: 'root@1', invocationId: 'root', title: 'Monitor', outcome, errorCode: '' };
+}
+
+it.each([
+  ['MISSING', false, 'INCOMPLETE'],
+  ['UNAVAILABLE', false, 'INCOMPLETE'],
+  ['STALE', false, 'INCOMPLETE'],
+  ['AMBIGUOUS', false, 'INCOMPLETE'],
+  ['TIME_UNAVAILABLE', false, 'INCOMPLETE'],
+  ['NON_NUMERIC', false, 'INCOMPLETE'],
+  ['MISSING', true, 'INCOMPLETE'],
+  ['PASSED', false, 'INCOMPLETE'],
+  ['ASSERTION_FAILED', true, 'INCOMPLETE'],
+  ['unknown', false, 'INCOMPLETE'],
+  [undefined, true, 'INCOMPLETE'],
+  ['PASSED', 'true', 'INCOMPLETE'],
+  ['ASSERTION_FAILED', undefined, 'INCOMPLETE'],
+  ['PASSED', true, 'PASSED'],
+  ['ASSERTION_FAILED', false, 'FAILED']
+] as const)('projects readCheck %s with passed=%s as %s with or without a report', (sample, passed, expected) => {
+  const receipt = monitorReceipt({ state: sample, passed });
+  state.receipts = [receipt];
+  const { result, rerender } = renderHook(() => useRuntimeView('run'));
+  expect(result.current.execution.nodes.get('monitor')).toMatchObject({ state: expected, durationMs: 5, receipt });
+  state.checks = [monitorCheck(receipt, expected)];
+  rerender();
+  expect(result.current.execution.nodes.get('monitor')).toMatchObject({ state: expected, durationMs: 5, receipt });
+});
+
+it('uses only the readCheck outcome for the same workflow, invocation and node execution', () => {
+  const receipt = monitorReceipt({ state: 'PASSED', passed: true });
+  state.receipts = [receipt];
+  const check = monitorCheck(receipt, 'INCOMPLETE');
+  state.checks = [
+    { ...check, invocationId: 'child' },
+    { ...check, workflowRef: 'child@1' },
+    { ...check, nodeRunId: 'sample-1' },
+    { ...check, state: 'STARTED' }
+  ];
+  const { result, rerender } = renderHook(() => useRuntimeView('run'));
+  expect(result.current.execution.nodes.get('monitor')?.state).toBe('PASSED');
+  state.checks = [...state.checks, check];
+  rerender();
+  expect(result.current.execution.nodes.get('monitor')?.state).toBe('INCOMPLETE');
+  act(() => result.current.execution.select('monitor'));
+  expect(result.current.ui.selected).toBe('sample-2');
+});
 
 it('selects the exact child invocation for its frozen caller', () => {
   state.children = [

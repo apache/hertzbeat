@@ -75,7 +75,7 @@ export const appRouteCatalog = {
     resource: { labelKey: 'menu.monitors' }
   }),
   inspections: pageRoute('inspections', inspectionRoutePaths.list, {
-    resource: { labelKey: 'inspection.title', requiredRoles: ['ADMIN', 'USER'] }
+    resource: { labelKey: 'inspection.title', requiredRoles: ['ADMIN'] }
   }),
   'inspection-new': pageRoute('inspection-new', inspectionRoutePaths.create),
   'inspection-detail': pageRoute('inspection-detail', inspectionRoutePaths.detail),

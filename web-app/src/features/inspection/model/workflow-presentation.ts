@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 import type { TFunction } from 'i18next';
+import { assertionMode } from './browser-assertion';
 import type { ReportEntry } from './workflow-report-contract';
 
 const legacyTitles: Record<string, [string, string, string]> = {
@@ -47,7 +48,7 @@ export function executionRevision(t: TFunction, reference = '') {
     : t('inspection.execution.version', { version });
 }
 export const executionStepState = (t: TFunction, type: string, state: string) =>
-  executionState(t, state === 'PASSED' && type !== 'assert' ? 'COMPLETED' : state);
+  executionState(t, state === 'PASSED' && !assertionMode(type) ? 'COMPLETED' : state);
 export const executionAction = (t: TFunction, action: string) =>
   t(`inspection.execution.action.${action}`, { defaultValue: t('inspection.execution.action.unknown') });
 export const executionError = (t: TFunction, code: string) =>

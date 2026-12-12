@@ -26,10 +26,12 @@ import java.net.http.WebSocket;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import org.apache.hertzbeat.collector.runtime.browser.BrowserWorkspaceCommand;
 import org.apache.hertzbeat.collector.runtime.browser.BrowserWorkspaceReply;
 import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
 import java.util.function.ToIntFunction;
 import org.apache.hertzbeat.collector.runtime.browser.BrowserFlowProcess;
 import org.apache.hertzbeat.collector.runtime.browser.BrowserInspectionLogin;
@@ -44,6 +46,7 @@ import org.springframework.stereotype.Service;
 /** Run/invocation ownership is private host state, separate from persisted login sessions and public graph variables. */
 @Service
 public class InspectionBrowserFlows {
+    private static final Set<String> RUN_COMMANDS = Set.of("take", "frame", "authInput", "authSubmit", "resume", "release");
     private final BrowserInspectionRuntimeGateway browser;
     private final BrowserInspectionSessions sessions;
     private final BrowserInspectionCredentialResolver credentials;
@@ -120,7 +123,7 @@ public class InspectionBrowserFlows {
             String client, BrowserWorkspaceCommand command) {
         if (ownedDomains == null) throw new WorkspaceException(403, "BROWSER_DOMAIN_FORBIDDEN");
         ownedDomains.requireOwner(owner);
-        return workspaceInternal(run, scope, owner.principal(), client, command, owner);
+        return workspaceInternal(run, scope, owner.principal(), client, command, owner, false);
     }
 
     /** Private binding lookup; the caller must already hold the recording document writer fence. */
@@ -354,6 +357,7 @@ public class InspectionBrowserFlows {
                         case MANAGED_REPLAY -> browser.openFlow(url, deadline, prepared.bootstrap());
                     };
                     lease = new Lease(reference, url, process, saved, login, deadline);
+                    lease.interactiveRun = mode == OpenMode.REPLAY || (managed && "INTERACTIVE".equals(admission.executionMode()));
                     if (prepared != null) {
                         lease.namespaceOwner = admission.owner();
                         lease.domainLease = prepared.bootstrap().binding().leaseId();
@@ -481,10 +485,24 @@ public class InspectionBrowserFlows {
 
     /** Metadata only: no URLs, authentication state or operator identity. */
     public List<String> workspaces(String runId) {
+        return workspaces(runId, null);
+    }
+
+    public List<String> workspaces(String runId, InspectionRecordingStore.Owner owner) {
+        return workspaces(runId, owner, lease -> owner == null || lease.allowsRun(owner));
+    }
+
+    List<String> recordingWorkspaces(String runId, String recordingId, InspectionRecordingStore.Owner owner) {
+        String reference = "recording:" + recordingId;
+        return workspaces(runId, owner, lease -> lease.allowsRecording(owner, reference));
+    }
+
+    private List<String> workspaces(String runId, InspectionRecordingStore.Owner owner, Predicate<Lease> allowed) {
+        if (owner != null && ownedDomains != null) ownedDomains.requireOwner(owner);
         synchronized (leases) {
             String prefix = runId + "/";
-            return leases.entrySet().stream().filter(entry -> entry.getKey().startsWith(prefix)
-                    && !entry.getValue().process.headlessReplay() && entry.getValue().workspaceAvailable())
+            return leases.entrySet().stream().filter(entry -> entry.getKey().startsWith(prefix))
+                    .filter(entry -> allowed.test(entry.getValue()) && entry.getValue().operatorWorkspaceAvailable())
                     .map(entry -> entry.getKey().substring(prefix.length())).sorted().toList();
         }
     }
@@ -564,6 +582,7 @@ public class InspectionBrowserFlows {
             synchronized (leases) {
                 if (leases.get(key) != lease) return new BrowserWorkspaceReply("WORKSPACE_ACTION_UNCONFIRMED", List.of());
             }
+            lease.requireOperatorWorkspace();
             if (lease.actor != null && (!actor.equals(lease.actor) || !java.util.Objects.equals(clientId, lease.clientId))) {
                 throw new WorkspaceException(409, "WORKSPACE_OWNER_CONFLICT");
             }
@@ -624,11 +643,17 @@ public class InspectionBrowserFlows {
     }
 
     public BrowserWorkspaceReply workspace(String runId, String scope, String actor, String clientId, BrowserWorkspaceCommand command) {
-        return workspaceInternal(runId, scope, actor, clientId, command, null);
+        return workspaceInternal(runId, scope, actor, clientId, command, null, false);
+    }
+
+    public BrowserWorkspaceReply runWorkspace(String runId, String scope, InspectionRecordingStore.Owner owner,
+            String clientId, BrowserWorkspaceCommand command) {
+        if (ownedDomains != null) ownedDomains.requireOwner(owner);
+        return workspaceInternal(runId, scope, owner.principal(), clientId, command, owner, true);
     }
 
     private BrowserWorkspaceReply workspaceInternal(String runId, String scope, String actor, String clientId,
-            BrowserWorkspaceCommand command, InspectionRecordingStore.Owner namespaceOwner) {
+            BrowserWorkspaceCommand command, InspectionRecordingStore.Owner namespaceOwner, boolean runRoute) {
         if (actor == null || actor.isBlank() || clientId == null || !clientId.matches("[a-zA-Z0-9-]{1,64}")) {
             throw new WorkspaceException(400, "INVALID_WORKSPACE_OWNER");
         }
@@ -638,6 +663,9 @@ public class InspectionBrowserFlows {
         BrowserWorkspaceReply reply;
         DomainAccess synchronizeAfter = null;
         synchronized (lease) {
+            if (runRoute && (!lease.allowsRun(namespaceOwner) || (lease.managedRun && !RUN_COMMANDS.contains(command.action())))) {
+                throw new WorkspaceException(403, "BROWSER_DOMAIN_FORBIDDEN");
+            }
             if (!lease.workspaceAvailable()) throw new WorkspaceException(410, "WORKSPACE_CLOSED");
             if (lease.namespaceOwner != null && !lease.namespaceOwner.equals(namespaceOwner)) throw new WorkspaceException(403, "BROWSER_DOMAIN_FORBIDDEN");
             lease.requireOperatorWorkspace();
@@ -746,6 +774,7 @@ public class InspectionBrowserFlows {
         if (lease == null) throw new WorkspaceException(404, "WORKSPACE_NOT_FOUND");
         synchronized (lease) {
             if (!lease.process.available()) throw new WorkspaceException(410, "WORKSPACE_CLOSED");
+            lease.requireOperatorWorkspace();
             if (lease.namespaceOwner != null && !lease.namespaceOwner.workspace().equals(java.util.Objects.requireNonNullElse(
                     org.apache.hertzbeat.common.observability.gateway.AuthTokenRequestContext.currentAuthenticatedWorkspaceId(), ""))) {
                 throw new WorkspaceException(403, "BROWSER_DOMAIN_FORBIDDEN");
@@ -857,6 +886,7 @@ public class InspectionBrowserFlows {
         private volatile boolean probedRecording;
         private InspectionRecordingStore.Owner namespaceOwner;
         private boolean managedRun;
+        private boolean interactiveRun;
         private boolean resetBeforeNextWriter;
         private String domainLease;
         private String initialOrigin;
@@ -868,8 +898,22 @@ public class InspectionBrowserFlows {
             return process.available() && (writerExpiry == 0 || System.currentTimeMillis() < writerExpiry);
         }
 
+        private boolean allowsRun(InspectionRecordingStore.Owner owner) {
+            return interactiveRun && (!managedRun || namespaceOwner.equals(owner));
+        }
+
+        private boolean allowsRecording(InspectionRecordingStore.Owner owner, String recordingReference) {
+            if (managedRun) return allowsRun(owner);
+            return !interactiveRun && recordingReference.equals(reference) && (namespaceOwner == null || namespaceOwner.equals(owner));
+        }
+
+        private boolean operatorWorkspaceAvailable() {
+            return (!managedRun || interactiveRun) && !process.headlessReplay() && workspaceAvailable();
+        }
+
         private void requireOperatorWorkspace() {
             if (process.headlessReplay()) throw new WorkspaceException(409, "WORKSPACE_TRANSPORT_MISMATCH");
+            if (managedRun && !interactiveRun) throw new WorkspaceException(403, "BROWSER_DOMAIN_FORBIDDEN");
         }
 
         private void revoke() {

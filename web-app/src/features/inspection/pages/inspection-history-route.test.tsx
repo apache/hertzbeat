@@ -52,6 +52,7 @@ it('opens a prior edit bookmark at the plan history and links to the recorded ru
     </MemoryRouter>
   );
   expect(await screen.findByRole('heading', { name: 'Prior inspection' })).toBeInTheDocument();
+  expect(screen.getByRole('columnheader', { name: 'common.actions' })).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'inspection.viewRun' })).toHaveAttribute(
     'href',
     '/inspections/17/runs/' + runId

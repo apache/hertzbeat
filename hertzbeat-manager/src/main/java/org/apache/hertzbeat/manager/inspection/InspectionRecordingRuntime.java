@@ -231,7 +231,8 @@ public class InspectionRecordingRuntime {
 
     public List<String> scopes(InspectionRecordingStore.Owner owner, String id) {
         var draft = checkpoint(owner, id);
-        return flows.workspaces(InspectionRecordingDraft.text(InspectionRecordingStore.content(draft).getAsJsonObject("recording"), "runId"));
+        var recording = InspectionRecordingStore.content(draft).getAsJsonObject("recording");
+        return flows.recordingWorkspaces(InspectionRecordingDraft.text(recording, "runId"), draft.id(), owner);
     }
 
     public Result command(InspectionRecordingStore.Owner owner, String id, String client, String scope, BrowserWorkspaceCommand command) {

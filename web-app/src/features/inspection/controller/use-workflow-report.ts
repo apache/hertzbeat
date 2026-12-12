@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 import { useQuery } from '@tanstack/react-query';
+import { loadWorkflowArtifact } from '../api/workflow-api';
 import { loadRunTrajectory, loadReadableReport, loadRunEvents } from '../api/workflow-report-api';
 import { workflowIsActive } from '../model/workflow-contract';
 import { inspectionQueryKeys as keys } from '../model/inspection-query-keys';
@@ -31,10 +32,16 @@ export function useRunEvidence(id: string, active: boolean, status: string) {
   });
   return { report, events };
 }
-export const useReadableReport = (id: string, locale: string, status: string) =>
-  useQuery({
-    queryKey: keys.workflowHtml(id, locale, status),
-    queryFn: () => loadReadableReport(id, locale),
-    refetchInterval: workflowIsActive(status) ? 1000 : false,
+export function useReadableReport(id: string, locale: string, status: string, snapshot?: string | null) {
+  return useQuery({
+    queryKey: snapshot === undefined ? keys.workflowHtml(id, locale, status) : keys.workflowSnapshot(id, snapshot),
+    enabled: snapshot !== null,
+    queryFn: async () => {
+      if (snapshot === undefined) return loadReadableReport(id, locale);
+      if (!snapshot) throw new Error('REPORT_UNAVAILABLE');
+      return (await loadWorkflowArtifact(id, snapshot)).text();
+    },
+    refetchInterval: snapshot === undefined && workflowIsActive(status) ? 1000 : false,
     staleTime: 0
   });
+}

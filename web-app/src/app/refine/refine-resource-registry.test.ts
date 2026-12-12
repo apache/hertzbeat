@@ -105,7 +105,12 @@ describe('Refine shell resource registry', () => {
       'status-management',
       'shell-administration'
     ]);
-    expect(navigationChildren(tree, 'shell-basic-monitoring')).toEqual(['monitors', 'bulletin', 'monitor-definitions']);
+    expect(navigationChildren(tree, 'shell-basic-monitoring')).toEqual([
+      'monitors',
+      'bulletin',
+      'inspections',
+      'monitor-definitions'
+    ]);
     expect(navigationChildren(tree, 'shell-application-observability')).toEqual([
       'instrumentation',
       'services',
@@ -129,8 +134,11 @@ describe('Refine shell resource registry', () => {
     ]);
     expect(navigationChildren(tree, 'shell-administration')).toEqual([
       'models',
+      'credentials',
+      'browser-sessions',
       'shared-variables',
       'system-config',
+      'browser-domain-policies',
       'deployment-settings',
       'plugins',
       'collectors',
@@ -264,7 +272,7 @@ describe('Refine shell resource registry', () => {
     await expect(canAccess(instrumentation, ['USER'])).resolves.toEqual({ can: true });
     await expect(canAccess(instrumentation, ['GUEST'])).resolves.toEqual({ can: false, reason: 'ROLE_REQUIRED' });
 
-    for (const name of ['tokens', 'plugins']) {
+    for (const name of ['tokens', 'plugins', 'inspections']) {
       const resource = refineResources.find(candidate => candidate.name === name);
       expect(readShellResourceMeta(resource?.meta?.shell)).toMatchObject({ requiredRoles: ['ADMIN'] });
       await expect(canAccess(resource, ['ADMIN'])).resolves.toEqual({ can: true });

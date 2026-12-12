@@ -75,6 +75,7 @@ header:
     # pnpm verifies these exact upstream diff payloads by their lockfile hashes.
     # Keep the patches intact; their package sources retain upstream licensing.
     - 'hertzbeat-browser-runtime/patches/playwright-core@1.56.1.patch'
+    - 'web-app/patches/@m1k1o__neko@3.2.0.patch'
     - 'web-app/patches/@perses-dev__components@0.54.0.patch'
     - 'web-app/patches/@perses-dev__logs-table-plugin@0.3.0.patch'
     - 'web-app/patches/@perses-dev__plugin-system@0.54.0.patch'

@@ -170,6 +170,7 @@ public class InspectionHostActions implements GraphonProcessDriver.ActionHandler
                     if (adapter == null) throw new IllegalArgumentException("LANGUAGE_ADAPTER_UNAVAILABLE");
                     String prompt = InspectionPublicVariables.expand(text(parameters, "prompt"), inputs, 8000);
                     if (prompt.isBlank() || prompt.length() > 8000) throw new IllegalArgumentException("INVALID_LANGUAGE_PROMPT");
+                    if (InspectionSecretBoundary.sensitiveText(prompt)) throw InspectionWorkflowStore.error("WORKFLOW_SECRET_FIELD_NOT_ALLOWED");
                     String input = inputs == null ? "{}" : inputs.toString();
                     if (input.length() > 16_384) throw new IllegalArgumentException("LANGUAGE_INPUT_LIMIT");
                     outputs.addProperty("text", adapter.generate(text(request, "modelProfile"), prompt + "\nInput data:\n" + input, cancelled));

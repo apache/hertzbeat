@@ -41,6 +41,7 @@ public class SpaForwardController {
                     "/entities", "/entities/**",
                     "/explore", "/explore/**",
                     "/ingestion", "/ingestion/**",
+                    "/inspections", "/inspections/**",
                     "/log", "/log/**",
                     "/models",
                     "/monitors", "/monitors/**",

@@ -24,24 +24,35 @@ import {
 import { Alert, Button, Modal, Spin, theme } from 'antd';
 import { useTranslation } from 'react-i18next';
 import type { ReportEntry } from '../model/workflow-report-contract';
+import { reportEntryTechnicalDetail } from '../model/workflow-report-contract';
 import type { WorkflowRun, ActionReceipt } from '../model/workflow-contract';
 import { receiptFiles } from '../model/workflow-contract';
 import { useReadableReport } from '../controller/use-workflow-report';
 import { InspectionScreenshot } from './workflow-screenshot';
 import { themedReport } from '../model/workflow-report-theme';
 import { ArtifactDownload } from './workflow-run-evidence';
+type ReportReceipt = ActionReceipt | 'pending' | 'unavailable' | undefined;
+function reportArtifacts(receipt: ReportReceipt) {
+  const files = typeof receipt === 'object' ? receiptFiles(receipt) : [];
+  const html = receipt === undefined ? undefined : (files.find(file => file.endsWith('.html')) ?? null);
+  const json = files.find(file => file.endsWith('.json'));
+  return { html, json };
+}
 export function WorkflowReportModal({
   run,
   receipt,
   close
 }: {
   run: WorkflowRun;
-  receipt: ActionReceipt | undefined;
+  receipt: ReportReceipt;
   close: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const { token } = theme.useToken();
-  const report = useReadableReport(run.id, i18n.language, run.status);
+  const { html, json } = reportArtifacts(receipt);
+  const report = useReadableReport(run.id, i18n.language, run.status, html);
+  const title = t(receipt === undefined ? 'inspection.execution.report' : 'inspection.execution.reportSnapshot');
+  const failed = report.isError || (html === null && receipt !== 'pending');
   const exportView = () => {
     if (!report.data) return;
     const url = URL.createObjectURL(new Blob([report.data], { type: 'text/html' }));
@@ -56,26 +67,26 @@ export function WorkflowReportModal({
       open
       closable={{ 'aria-label': t('inspection.execution.backCanvas') }}
       width="min(1160px, 95vw)"
-      title={t('inspection.execution.report')}
+      title={title}
       onCancel={close}
       footer={
         <>
           <Button onClick={close}>{t('inspection.execution.backCanvas')}</Button>
-          <Button disabled={!report.data} onClick={exportView}>
-            {t('inspection.execution.exportHtml')}
-          </Button>
-          {receipt &&
-            receiptFiles(receipt)
-              .filter(file => file.endsWith('.json'))
-              .map(file => <ArtifactDownload key={file} runId={run.id} file={file} />)}
+          {receipt === undefined && (
+            <Button disabled={!report.data} onClick={exportView}>
+              {t('inspection.execution.exportHtml')}
+            </Button>
+          )}
+          {html && <ArtifactDownload key={html} runId={run.id} file={html} />}
+          {json && <ArtifactDownload key={json} runId={run.id} file={json} />}
         </>
       }
     >
-      {report.isPending && <Spin />}
-      {report.isError && <Alert type="error" message={t('inspection.execution.loadFailed')} />}
+      {report.isPending && !failed && <Spin />}
+      {failed && <Alert type="error" message={t('inspection.execution.loadFailed')} />}
       {report.data && (
         <iframe
-          title={t('inspection.execution.report')}
+          title={title}
           srcDoc={themedReport(report.data, token)}
           sandbox=""
           className="inspection-runtime__report"
@@ -118,7 +129,7 @@ export function InspectionStepEvidence({
       {technical && (
         <details>
           <summary>{t('inspection.execution.technical')}</summary>
-          <pre>{JSON.stringify(entry, null, 2)}</pre>
+          <pre>{JSON.stringify(reportEntryTechnicalDetail(entry), null, 2)}</pre>
         </details>
       )}
     </div>

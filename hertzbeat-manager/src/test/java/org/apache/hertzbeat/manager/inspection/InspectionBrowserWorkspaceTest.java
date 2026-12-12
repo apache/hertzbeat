@@ -72,8 +72,56 @@ class InspectionBrowserWorkspaceTest {
         verify(domains).acknowledge(any());
         var denied = assertThrows(InspectionBrowserFlows.WorkspaceException.class, () -> flows.runDomain("run", "root", owner));
         assertEquals("WORKSPACE_TRANSPORT_MISMATCH", denied.getMessage());
+        when(process.headlessReplay()).thenReturn(false);
+        var take = new BrowserWorkspaceCommand("take", "take", null);
+        assertEquals(List.of(), flows.workspaces("run", owner));
+        assertEquals(List.of(), flows.workspaces("run"));
+        assertEquals(403, assertThrows(InspectionBrowserFlows.WorkspaceException.class,
+                () -> flows.runWorkspace("run", "root", owner, "tab", take)).status());
+        assertThrows(InspectionBrowserFlows.WorkspaceException.class, () -> flows.workspaceOwned("run", "root", owner, "tab", take));
+        assertThrows(InspectionBrowserFlows.WorkspaceException.class, () -> flows.runDomain("run", "root", owner));
+        assertThrows(InspectionBrowserFlows.WorkspaceException.class, () -> flows.prepareDocumentClaim("run", "root", "alice", null, "writer", false));
+        verify(process, never()).workspace(any());
         verify(process, never()).domainPending(any());
         verify(process, never()).close();
+        flows.close("run");
+    }
+
+    @Test
+    void directRecordingRequiresItsDocumentWriterEvenForTheSameOwner() {
+        var gateway = mock(BrowserInspectionRuntimeGateway.class);
+        var process = mock(BrowserFlowProcess.class);
+        var domains = mock(BrowserDomainOwnedScopes.class);
+        var flows = new InspectionBrowserFlows(gateway, mock(BrowserInspectionSessions.class), mock(BrowserInspectionCredentialResolver.class));
+        flows.setOwnedDomains(domains);
+        var owner = new InspectionRecordingStore.Owner("alice", "workspace");
+        long deadline = System.currentTimeMillis() + 60_000;
+        String context = UUID.randomUUID().toString();
+        String scope = "direct-recording";
+        String url = "http://example.test/";
+        var session = new BrowserDomainPolicy.Session("run", scope, context, "collector", deadline);
+        var bootstrap = new BrowserDomainBootstrap(new BrowserDomainReply.Binding(context, context, deadline), 1, context,
+                List.of("http://example.test:80"), new BrowserDomainReply.Epoch(context, "0", "0"));
+        when(domains.prepare(owner, "run", scope, url, deadline, "recording:id"))
+                .thenReturn(new BrowserDomainOwnedScopes.Prepared(owner, session, "http://example.test:80", null, bootstrap));
+        when(gateway.openRecording(url, deadline, bootstrap)).thenReturn(process);
+        when(process.available()).thenReturn(true);
+        var opened = mock(BrowserVisualResult.class);
+        when(opened.passed()).thenReturn(true);
+        when(process.execute(any(), isNull(), isNull(), isNull(), anyLong(), any())).thenReturn(opened);
+        when(process.workspace(any())).thenReturn(new BrowserWorkspaceReply(null, List.of()));
+        var task = JsonParser.parseString("{\"url\":\"http://example.test/\"}").getAsJsonObject();
+        flows.executeOwned(owner, "run", scope, "recording:id", task, deadline, deadline, () -> false);
+        var take = new BrowserWorkspaceCommand("take", "take", null);
+        assertEquals(List.of(), flows.workspaces("run", owner));
+        assertEquals(List.of(scope), flows.workspaces("run"));
+        assertEquals(403, assertThrows(InspectionBrowserFlows.WorkspaceException.class,
+                () -> flows.runWorkspace("run", scope, owner, "tab", take)).status());
+        verify(process, never()).workspace(any());
+        flows.workspaceOwned("run", scope, owner, "writer", take);
+        var record = new BrowserWorkspaceCommand("record", "record", null);
+        flows.workspaceOwned("run", scope, owner, "writer", record);
+        verify(process).workspace(record);
         flows.close("run");
     }
 

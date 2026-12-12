@@ -75,6 +75,10 @@ public final class BrowserDomainPolicyService {
         this(store, permissions, (owner, session, origin) -> BrowserDomainPolicy.Capability.UNVERIFIED, Clock.systemUTC());
     }
 
+    boolean intentExpired(long expiresAt) {
+        return expiresAt <= clock.millis();
+    }
+
     public BrowserDomainPolicy.Result request(Owner owner, BrowserDomainPolicy.Session session,
                                              String origin, BrowserDomainPolicy.Navigation navigation) {
         return request(owner, session, origin, navigation, Long.MAX_VALUE);
@@ -85,7 +89,7 @@ public final class BrowserDomainPolicyService {
             String origin, BrowserDomainPolicy.Navigation navigation, long intentExpiresAt) {
         String canonical = BrowserDomainOrigin.canonical(origin);
         if (navigation == null) throw failure("BROWSER_DOMAIN_PENDING_INVALID");
-        if (intentExpiresAt <= clock.millis()) throw failure("BROWSER_DOMAIN_INTENT_EXPIRED");
+        if (intentExpired(intentExpiresAt)) throw failure("BROWSER_DOMAIN_INTENT_EXPIRED");
         State state = state(owner, session);
         synchronized (state) {
             check(owner, session, state);

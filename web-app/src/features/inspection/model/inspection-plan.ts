@@ -51,5 +51,4 @@ export const runSchema = z.object({
   modelRequestBudget: z.number().int().nullable()
 });
 
-export type InspectionPlan = z.infer<typeof planSchema>;
 export type InspectionPlanRun = z.infer<typeof runSchema>;

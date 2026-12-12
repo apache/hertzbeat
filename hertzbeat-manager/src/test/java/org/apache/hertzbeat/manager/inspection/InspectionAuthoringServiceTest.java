@@ -100,6 +100,26 @@ class InspectionAuthoringServiceTest {
         } finally { service.close(); }
     }
 
+    @Test void rejectsSensitiveInstructionsAndVisualPromptsBeforeCallingTheAdapter() {
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        InspectionLanguageAction action = (model, prompt, cancelled) -> {
+            calls.incrementAndGet();
+            return "{}";
+        };
+        var factory = new StaticListableBeanFactory(new java.util.HashMap<>(Map.of("language", action)));
+        var service = new InspectionAuthoringService(factory.getBeanProvider(InspectionLanguageAction.class));
+        try {
+            var instruction = new InspectionAuthoringContract.Write("language@1", "pwd=EXAMPLE", "ready", request().nodes());
+            var prompt = new InspectionAuthoringContract.Write("language@1", "Check", "ready",
+                    List.of(new InspectionAuthoringContract.Node("ready", "naturalCheck", Map.of("prompt", "Bearer EXAMPLE"))));
+            for (var write : List.of(instruction, prompt)) {
+                assertEquals("INVALID_AUTHORING_REQUEST", assertThrows(InspectionWorkflowStore.WorkflowException.class,
+                        () -> service.propose(write)).getMessage());
+            }
+            assertEquals(0, calls.get());
+        } finally { service.close(); }
+    }
+
     private static InspectionAuthoringContract.Write request() {
         return new InspectionAuthoringContract.Write("language@1", "Assert the table is visible", "ready",
                 List.of(new InspectionAuthoringContract.Node("ready", "naturalCheck", Map.of("prompt", "Ready"))));

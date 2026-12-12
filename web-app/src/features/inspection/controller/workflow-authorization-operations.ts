@@ -39,6 +39,10 @@ export async function loadAuthorizationReview(ticket: AuthorizationTicket, ports
       const review = await reviewWorkflowAuthorization(ticket.draft, ticket.sourceRecordingId, ticket.abort.signal);
       if (!ports.current(ticket)) return;
       validateFutureReview(review, ticket.draft);
+      if (review.entries.length === 0) {
+        ports.finish(ticket, true);
+        return;
+      }
       ticket.review = review;
       ticket.choices = {};
       ticket.attempt = undefined;

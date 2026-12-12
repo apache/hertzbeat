@@ -73,7 +73,7 @@ function RunTable({ rows, planId }: { rows: InspectionPlanRun[]; planId: number 
         },
         { title: t('inspection.failure'), dataIndex: 'failureKind', render: (value: string | null) => value ?? '—' },
         {
-          title: t('inspection.actions', { defaultValue: 'Actions' }),
+          title: t('common.actions'),
           render: (_: unknown, run: InspectionPlanRun) => (
             <Link to={buildInspectionRunPath(planId, run.id)}>
               {t('inspection.viewRun', { defaultValue: 'View run' })}

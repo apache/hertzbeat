@@ -29,6 +29,7 @@ import java.util.Base64;
 import java.util.Locale;
 import java.util.Map;
 import java.util.ResourceBundle;
+import java.util.Set;
 import static org.apache.hertzbeat.manager.inspection.InspectionReportProjection.array;
 import static org.apache.hertzbeat.manager.inspection.InspectionReportProjection.child;
 import static org.apache.hertzbeat.manager.inspection.InspectionReportProjection.text;
@@ -75,6 +76,11 @@ final class InspectionHtmlReport {
         String workflowStatus = text(report, "workflowStatus");
         html.append("</div><p>").append(label(snapshot ? "executionAtGeneration" : "execution")).append(": ").append(state(workflowStatus))
                 .append(" · ").append(label("duration")).append(": ").append(duration(report)).append("</p>");
+        String workflowError = text(report, "errorCode");
+        if ("FAILED".equals(workflowStatus) && !workflowError.isBlank()
+                && array(report, "checks").isEmpty() && array(report, "deliveries").isEmpty()) {
+            html.append("<p class=\"fail\">").append(label("error")).append(": ").append(failure(workflowError)).append("</p>");
+        }
         if (snapshot && ("RUNNING".equals(workflowStatus) || "QUEUED".equals(workflowStatus))) {
             html.append("<p class=\"muted\">").append(label("snapshotNonFinal")).append("</p>");
         }
@@ -88,8 +94,13 @@ final class InspectionHtmlReport {
             }
         }
         deliveries(report);
+        JsonObject technical = new JsonObject();
+        for (String key : new String[]{"schemaVersion", "runId", "workflowRef", "scope", "workflowStatus", "errorCode",
+                "createdAt", "generatedAt", "durationMs"}) {
+            if (report.has(key) && report.get(key).isJsonPrimitive()) technical.add(key, report.get(key));
+        }
         html.append("<details><summary>").append(label("technical")).append("</summary><pre>")
-                .append(escape(new GsonBuilder().setPrettyPrinting().create().toJson(report))).append("</pre></details>");
+                .append(escape(new GsonBuilder().setPrettyPrinting().create().toJson(technical))).append("</pre></details>");
         return html.append("</main></html>").toString();
     }
 
@@ -100,7 +111,11 @@ final class InspectionHtmlReport {
                 .append(nodeTitle(check)).append(" · ").append(duration(check)).append("</summary>");
         html.append("<p><strong>").append(label("target")).append(": </strong>").append(escape(text(check, "target"))).append("</p>");
         String error = text(check, "errorCode");
-        if (!error.isBlank()) html.append("<p class=\"fail\">").append(label("error")).append(": ").append(failure(error)).append("</p>");
+        if (!error.isBlank()) {
+            boolean sample = "readCheck".equals(text(check, "action")) && InspectionReportProjection.INCOMPLETE_SAMPLES.contains(error);
+            String reason = sample && !words.containsKey("error." + error) ? escape(error) : failure(error);
+            html.append("<p class=\"fail\">").append(label("error")).append(": ").append(reason).append("</p>");
+        }
         if (check.has("expected")) html.append("<p>").append(label("expected")).append(": ").append(escape(text(check, "expected")))
                 .append(" · ").append(label("observed")).append(": ").append(escape(text(check, "observed"))).append("</p>");
         if (!array(check, "steps").isEmpty()) {
@@ -124,7 +139,9 @@ final class InspectionHtmlReport {
 
     private void step(JsonObject step) {
         String status = text(step, "status");
-        if ("PASSED".equals(status) && !"assert".equals(text(step, "type"))) status = "COMPLETED";
+        if ("PASSED".equals(status) && !Set.of("assert", "assertText", "assertElement", "assertRequest").contains(text(step, "type"))) {
+            status = "COMPLETED";
+        }
         html.append("<tr><td>").append(state(text(step, "type"))).append("</td><td>")
                 .append(escape(text(step, "instruction"))).append("</td><td>").append(state(status));
         if (!text(step, "observed").isBlank()) html.append("<p>").append(label("observed")).append(": ")

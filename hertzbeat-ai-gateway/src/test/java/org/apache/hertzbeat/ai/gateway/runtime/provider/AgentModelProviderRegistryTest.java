@@ -20,17 +20,54 @@ package org.apache.hertzbeat.ai.gateway.runtime.provider;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import java.util.List;
+import java.util.concurrent.CancellationException;
+import org.apache.hertzbeat.ai.gateway.runtime.AgentRuntimeModelRequest;
+import org.apache.hertzbeat.ai.gateway.runtime.AgentRuntimeModelResponse;
 import org.apache.hertzbeat.ai.gateway.runtime.HertzBeatModel;
+import org.apache.hertzbeat.ai.gateway.runtime.InspectionLanguageModelAdapter;
 import org.apache.hertzbeat.common.entity.dto.ModelProviderConfig;
+import org.apache.hertzbeat.manager.model.ModelProfileService;
 import org.junit.jupiter.api.Test;
 
 /**
  * Test case for {@link AgentModelProviderRegistry}.
  */
 class AgentModelProviderRegistryTest {
+
+    @Test
+    void inspectionUsesTheFrozenLanguageProfileWithoutTools() throws Exception {
+        var profiles = mock(ModelProfileService.class);
+        var model = mock(HertzBeatModel.class);
+        var adapter = new InspectionLanguageModelAdapter(profiles, registry("synthetic", model));
+        when(profiles.resolve("profile@1", "LANGUAGE")).thenReturn(config("synthetic"));
+        when(model.stream(any(), any(), any())).thenAnswer(call -> {
+            AgentRuntimeModelRequest request = call.getArgument(0);
+            assertTrue(request.getAvailableTools().isEmpty());
+            assertEquals("Read this report", request.getPrompt().getBlocks().getFirst().getContent());
+            return AgentRuntimeModelResponse.finalAnswer("Report read", null);
+        }).thenReturn(AgentRuntimeModelResponse.invalidResponse("invalid", null));
+        assertEquals("Report read", adapter.generate("profile@1", "Read this report", () -> false));
+        assertThrows(IllegalStateException.class, () -> adapter.generate("profile@1", "Read this report", () -> false));
+    }
+
+    @Test
+    void inspectionDoesNotInvokeTheProviderAfterCancellationOrRevocation() {
+        var profiles = mock(ModelProfileService.class);
+        var model = mock(HertzBeatModel.class);
+        var adapter = new InspectionLanguageModelAdapter(profiles, registry("synthetic", model));
+        assertThrows(CancellationException.class, () -> adapter.generate("profile@1", "Report", () -> true));
+        verifyNoInteractions(profiles);
+        when(profiles.resolve("profile@1", "LANGUAGE")).thenThrow(new ModelProfileService.ProfileException("REVOKED"));
+        assertThrows(ModelProfileService.ProfileException.class, () -> adapter.generate("profile@1", "Report", () -> false));
+        verifyNoInteractions(model);
+    }
 
     @Test
     void blankProviderTypeShouldFailFast() {

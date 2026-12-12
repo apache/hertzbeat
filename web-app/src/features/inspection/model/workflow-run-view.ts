@@ -54,6 +54,9 @@ export function nodeExecutions(
   const result = new Map<string, NodeExecution>();
   const canvas = frozenCanvas(run, reference);
   const scope = trustedEventScope(receipts, reference, run.workflowRef, invocationId);
+  const scopedChecks = checks.filter(
+    row => row.workflowRef === reference && (!invocationId || row.invocationId === invocationId)
+  );
   for (const node of canvas?.nodes ?? []) {
     // Start is compiled to the reserved graph node.
     const id = ['login', 'start'].includes(String(node.type)) ? 'start' : node.id;
@@ -65,7 +68,7 @@ export function nodeExecutions(
     );
     const last = invocationReceipt(matching, invocationId);
     const observation = eventObservation(events, id, scope);
-    const state = last ? receiptState(last, node.type) : observation.state;
+    const state = last ? receiptState(last, node.type, scopedChecks) : observation.state;
     const durationMs = last?.finishedAt ? last.finishedAt - last.createdAt : observation.durationMs;
     result.set(node.id, {
       nodeId: node.id,
@@ -74,12 +77,7 @@ export function nodeExecutions(
       ...(last ? { receipt: last } : {})
     });
   }
-  projectActionGroups(
-    canvas,
-    reference,
-    checks.filter(row => !invocationId || row.invocationId === invocationId),
-    result
-  );
+  projectActionGroups(canvas, reference, scopedChecks, result);
   return result;
 }
 function invocationReceipt(rows: ActionReceipt[], invocationId?: string) {
@@ -124,15 +122,33 @@ function eventObservation(events: RunEvent[], id: string, scope: string | undefi
   return { state, durationMs };
 }
 
-function receiptState(receipt: ActionReceipt, nodeType: string | number) {
+function receiptState(receipt: ActionReceipt, nodeType: string | number, checks: ReportEntry[]) {
   const detail = receiptDetail(receipt);
   const browser = detail.browser as Record<string, unknown> | undefined;
   if ([detail.errorCode, browser?.failureKind].includes('RUNTIME_CANCELLED')) return 'CANCELLED';
+  if (receipt.state !== 'COMPLETED') return receipt.state;
+  if (receipt.action === 'readCheck') return readCheckOutcome(receipt, detail, checks);
   const outputs = detail.outputs as Record<string, unknown> | undefined;
-  if (receipt.state === 'COMPLETED' && ['inspection', 'browserCheck', 'readCheck'].includes(receipt.action)) {
+  if (['inspection', 'browserCheck'].includes(receipt.action)) {
     if (typeof outputs?.passed !== 'boolean') return 'INCOMPLETE';
     if (!outputs.passed) return 'FAILED';
     return nodeType === 'stepGroup' ? 'COMPLETED' : 'PASSED';
   }
   return receipt.state;
+}
+
+function readCheckOutcome(receipt: ActionReceipt, detail: Record<string, unknown>, checks: ReportEntry[]) {
+  const outputs = detail.outputs as Record<string, unknown> | undefined;
+  if (typeof outputs?.passed !== 'boolean') return 'INCOMPLETE';
+  if (outputs.state !== (outputs.passed ? 'PASSED' : 'ASSERTION_FAILED')) return 'INCOMPLETE';
+  const outcome = checks.find(
+    row =>
+      row.action === receipt.action &&
+      row.nodeId === receipt.nodeId &&
+      row.nodeRunId === receipt.nodeRunId &&
+      row.invocationId === detail.invocationId &&
+      row.state === receipt.state
+  )?.outcome;
+  const observed = outputs.passed ? 'PASSED' : 'FAILED';
+  return outcome === undefined || outcome === observed ? observed : 'INCOMPLETE';
 }

@@ -17,12 +17,15 @@
 
 package org.apache.hertzbeat.manager.inspection;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -35,8 +38,16 @@ import com.google.gson.JsonParser;
 import com.google.gson.JsonObject;
 import java.util.List;
 import java.util.UUID;
+import org.apache.hertzbeat.collector.runtime.browser.BrowserDomainBootstrap;
+import org.apache.hertzbeat.collector.runtime.browser.BrowserDomainReply;
+import org.apache.hertzbeat.collector.runtime.browser.BrowserFlowProcess;
+import org.apache.hertzbeat.collector.runtime.browser.BrowserInspectionRuntimeGateway;
+import org.apache.hertzbeat.collector.runtime.browser.BrowserVisualResult;
 import org.apache.hertzbeat.collector.runtime.browser.BrowserWorkspaceCommand;
 import org.apache.hertzbeat.collector.runtime.browser.BrowserWorkspaceReply;
+import org.apache.hertzbeat.manager.inspection.domain.BrowserDomainOwnedScopes;
+import org.apache.hertzbeat.manager.inspection.domain.BrowserDomainPolicy;
+import org.apache.hertzbeat.manager.inspection.domain.BrowserTargetScopeService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -45,6 +56,62 @@ import org.mockito.ArgumentCaptor;
 class InspectionRecordingRuntimeTest {
     private static final String RUN = "11111111-1111-4111-8111-111111111111";
     private static final InspectionRecordingStore.Owner OWNER = new InspectionRecordingStore.Owner("alice", "workspace-a");
+    private static final String EDITOR = "{\"name\":\"Fixture\",\"nodeId\":\"\",\"canvas\":{\"nodes\":[],\"edges\":[]}}";
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void recordingScopesRequireMatchingPrincipalAndWorkspace(boolean direct) {
+        var checkpoints = InspectionRecordingCheckpointTest.store(InspectionRecordingCheckpointTest.source());
+        var store = new InspectionRecordingStore(checkpoints);
+        var gateway = mock(BrowserInspectionRuntimeGateway.class);
+        var process = mock(BrowserFlowProcess.class);
+        var domains = mock(BrowserDomainOwnedScopes.class);
+        var flows = new InspectionBrowserFlows(gateway, mock(BrowserInspectionSessions.class), mock(BrowserInspectionCredentialResolver.class));
+        flows.setOwnedDomains(domains);
+        var runtime = new InspectionRecordingRuntime(store, flows);
+        var otherUser = new InspectionRecordingStore.Owner("bob", OWNER.workspace());
+        var otherWorkspace = new InspectionRecordingStore.Owner(OWNER.principal(), "workspace-b");
+        var userDraft = linkedDraft(checkpoints, store, otherUser);
+        var workspaceDraft = linkedDraft(checkpoints, store, otherWorkspace);
+        String url = "http://example.test/";
+        String scope = direct ? "direct-recording" : "root";
+        var draft = direct ? store.createDirect(OWNER, new InspectionRecordingStore.Create(UUID.randomUUID().toString(), 1, RUN,
+                UUID.randomUUID().toString()), EDITOR, url, "collector") : linkedDraft(checkpoints, store, OWNER);
+        long deadline = System.currentTimeMillis() + 60_000;
+        String context = UUID.randomUUID().toString();
+        var session = new BrowserDomainPolicy.Session(RUN, scope, context, "collector", deadline);
+        var bootstrap = new BrowserDomainBootstrap(new BrowserDomainReply.Binding(context, context, deadline), 1, context,
+                List.of("http://example.test:80"), new BrowserDomainReply.Epoch(context, "0", "0"));
+        var prepared = new BrowserDomainOwnedScopes.Prepared(OWNER, session, "http://example.test:80", null, bootstrap);
+        var opened = mock(BrowserVisualResult.class);
+        when(opened.passed()).thenReturn(true);
+        when(process.available()).thenReturn(true);
+        when(process.execute(any(), isNull(), isNull(), isNull(), anyLong(), any())).thenReturn(opened);
+        var task = new JsonObject();
+        task.addProperty("url", url);
+        if (direct) {
+            String reference = "recording:" + draft.id();
+            when(domains.prepare(OWNER, RUN, scope, url, deadline, reference)).thenReturn(prepared);
+            when(gateway.openRecording(url, deadline, bootstrap)).thenReturn(process);
+            flows.executeOwned(OWNER, RUN, scope, reference, task, deadline, deadline, () -> false);
+        } else {
+            var admission = new BrowserTargetScopeService.Admission(OWNER, "flow", "target", "collector", "EXPLICIT_USER_START", "INTERACTIVE", false, null);
+            when(domains.prepare(admission, RUN, scope, url, deadline)).thenReturn(prepared);
+            when(gateway.openFlow(url, deadline, bootstrap)).thenReturn(process);
+            flows.executeManaged(RUN, scope, "flow@1", "open", task, null, deadline, 1000, () -> false, admission);
+        }
+        try {
+            assertAll(
+                    () -> assertEquals(List.of(scope), runtime.scopes(OWNER, draft.id()), "Lease owner"),
+                    () -> assertEquals(List.of(), runtime.scopes(otherUser, userDraft.id()), "Different principal"),
+                    () -> assertEquals(List.of(), runtime.scopes(otherWorkspace, workspaceDraft.id()), "Different workspace"));
+            when(process.headlessReplay()).thenReturn(true);
+            assertEquals(List.of(), runtime.scopes(OWNER, draft.id()));
+            verify(process, never()).workspace(any());
+        } finally {
+            flows.close(RUN);
+        }
+    }
 
     @Test
     void originAwareStartSerializesConcurrentEditorWrites() throws Exception {
@@ -379,12 +446,17 @@ class InspectionRecordingRuntimeTest {
         return JsonParser.parseString(view.editorJson()).getAsJsonObject().getAsJsonObject("recording");
     }
 
+    private static InspectionRecordingStore.View linkedDraft(InspectionEditorCheckpointStore checkpoints, InspectionRecordingStore store,
+            InspectionRecordingStore.Owner owner) {
+        var source = checkpoints.save(owner.principal(), new InspectionEditorCheckpointStore.Write(null, 0, null, UUID.randomUUID().toString(),
+                null, 0, EDITOR, UUID.randomUUID().toString()));
+        return store.create(owner, new InspectionRecordingStore.Create(source.id(), 1, RUN, UUID.randomUUID().toString()));
+    }
+
     private static Fixture fixture() {
         var checkpoints = InspectionRecordingCheckpointTest.store(InspectionRecordingCheckpointTest.source());
-        var source = checkpoints.save("alice", new InspectionEditorCheckpointStore.Write(null, 0, null, UUID.randomUUID().toString(),
-                null, 0, "{\"name\":\"Fixture\",\"nodeId\":\"\",\"canvas\":{\"nodes\":[],\"edges\":[]}}", UUID.randomUUID().toString()));
         var store = new InspectionRecordingStore(checkpoints);
-        var draft = store.create(OWNER, new InspectionRecordingStore.Create(source.id(), 1, RUN, UUID.randomUUID().toString()));
+        var draft = linkedDraft(checkpoints, store, OWNER);
         var flows = mock(InspectionBrowserFlows.class);
         when(flows.workspaces(RUN)).thenReturn(List.of("root"));
         when(flows.workspace(any(), any(), any(), any(), any())).thenReturn(new BrowserWorkspaceReply(null, List.of()));

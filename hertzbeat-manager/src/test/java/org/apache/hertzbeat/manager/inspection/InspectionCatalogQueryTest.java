@@ -75,6 +75,23 @@ class InspectionCatalogQueryTest {
     }
 
     @Test
+    void incompleteSampleTakesPrecedenceOverPassButNotAnObservedFailure() throws Exception {
+        var sql = database();
+        var store = new InspectionWorkflowStore(sql, new TransactionTemplate(new DataSourceTransactionManager(sql.getDataSource())),
+                mock(ModelProfileService.class));
+        var draft = store.saveDraft(null, "Sample outcomes", 0, InspectionWorkflowStoreTest.definition());
+        var run = store.enqueue(store.publish(draft.id(), 1).reference(), new com.google.gson.JsonObject(), 5000);
+        var query = new InspectionCatalogQuery(sql);
+        String insert = "insert into hzb_inspection_action (run_id,node_run_id,node_id,action_type,state,detail_json,created_at,finished_at)"
+                + " values (?,?,?,?,'COMPLETED',?,1000,1001)";
+        sql.update(insert, run.id(), "browser", "browser", "browserCheck", "{\"outputs\":{\"passed\":true}}");
+        sql.update(insert, run.id(), "missing", "missing", "readCheck", "{\"outputs\":{\"passed\":false,\"state\":\"MISSING\"}}");
+        assertEquals("INCOMPLETE", query.page(0, 10, "").items().getFirst().recentRun().checkOutcome());
+        sql.update(insert, run.id(), "threshold", "threshold", "readCheck", "{\"outputs\":{\"passed\":false,\"state\":\"ASSERTION_FAILED\"}}");
+        assertEquals("FAILED", query.page(0, 10, "").items().getFirst().recentRun().checkOutcome());
+    }
+
+    @Test
     void truncatedEvidenceCannotProduceAnAllPassedSummary() throws Exception {
         var sql = database();
         var store = new InspectionWorkflowStore(sql, new TransactionTemplate(new DataSourceTransactionManager(sql.getDataSource())),
@@ -104,9 +121,10 @@ class InspectionCatalogQueryTest {
 
     @Test
     void missingAndNonBooleanCheckEvidenceNeverPasses() {
-        assertEquals("INCOMPLETE", InspectionReportProjection.outcome("COMPLETED", InspectionReportProjection.object("{}")));
-        assertEquals("INCOMPLETE", InspectionReportProjection.outcome("FAILED", InspectionReportProjection.object("{\"outputs\":{\"passed\":true}}")));
-        assertEquals("INCOMPLETE", InspectionReportProjection.outcome("COMPLETED", InspectionReportProjection.object("{\"outputs\":{\"passed\":\"true\"}}")));
+        assertEquals("INCOMPLETE", InspectionReportProjection.outcome("readCheck", "COMPLETED", InspectionReportProjection.object("{\"outputs\":{\"passed\":false}}")));
+        assertEquals("INCOMPLETE", InspectionReportProjection.outcome("browserCheck", "COMPLETED", InspectionReportProjection.object("{}")));
+        assertEquals("INCOMPLETE", InspectionReportProjection.outcome("browserCheck", "FAILED", InspectionReportProjection.object("{\"outputs\":{\"passed\":true}}")));
+        assertEquals("INCOMPLETE", InspectionReportProjection.outcome("browserCheck", "COMPLETED", InspectionReportProjection.object("{\"outputs\":{\"passed\":\"true\"}}")));
     }
 
     private JdbcTemplate database() throws Exception {

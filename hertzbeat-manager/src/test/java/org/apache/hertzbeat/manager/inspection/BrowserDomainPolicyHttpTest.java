@@ -225,9 +225,9 @@ class BrowserDomainPolicyHttpTest {
         assertTrue(doc.process().available.get());
         assertEquals("WAITING", data(fixture.get(doc)).get("status").getAsString());
         fixture.transport.events.put(fixture.context(doc), List.of(new BrowserDomainTransport.NavigationIntent(
-                UUID.randomUUID().toString(), ORIGIN, BrowserDomainPolicy.Navigation.POPUP, System.currentTimeMillis() + 100)));
+                UUID.randomUUID().toString(), ORIGIN, BrowserDomainPolicy.Navigation.POPUP, fixture.clock.millis() + 30000)));
         request = data(fixture.get(doc)).getAsJsonArray("pending").get(0).getAsJsonObject().get("requestId").getAsString();
-        Thread.sleep(120);
+        fixture.clock.offset += 30000;
         var expired = fixture.decide(doc, request, "ALLOW");
         assertEquals(410, expired.getStatus());
         assertTrue(expired.getContentAsString().contains("BROWSER_DOMAIN_INTENT_EXPIRED"));

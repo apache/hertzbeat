@@ -247,8 +247,12 @@ class InspectionWorkflowStoreTest {
         assertEquals(1, store.events(run.id()).size());
         assertEquals("root", store.events(run.id()).getFirst().containerId());
         assertTrue(!store.events(run.id()).toString().contains("must-not-be-recorded"));
-        var finished = store.finish(run.id(), "SUCCEEDED", null, new JsonObject(), true);
+        var outputs = JsonParser.parseString("{\"score\":8,\"result\":\"pass=RUN_SAMPLE\"}").getAsJsonObject();
+        var finished = store.finish(run.id(), "SUCCEEDED", null, outputs, true);
         assertEquals("SUCCEEDED", finished.status());
+        var visible = JsonParser.parseString(finished.outputsJson()).getAsJsonObject();
+        assertEquals(8, visible.get("score").getAsInt());
+        assertEquals("[redacted]", visible.get("result").getAsString());
         assertNull(store.finish(run.id(), "FAILED", "LATE_CALLBACK", new JsonObject(), false));
         assertEquals("SUCCEEDED", store.run(run.id()).status());
         var interrupted = store.enqueue(version.reference(), new JsonObject(), 5000);

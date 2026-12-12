@@ -371,7 +371,7 @@ public class InspectionWorkflowStore {
      */
     public Run finish(String id, String status, String errorCode, JsonObject outputs, boolean cleaned) {
         if (!TERMINAL.contains(status)) throw error("INVALID_RUN_STATUS");
-        String outputsJson = bounded(outputs, 65_536);
+        String outputsJson = InspectionSecretBoundary.publicResult(bounded(outputs, 65_536));
         return transactions.execute(transaction -> {
             var active = sql.query("select * from hzb_inspection_workflow_run where id=? and status in ('QUEUED','RUNNING') for update",
                     this::runRow, id);
@@ -443,7 +443,7 @@ public class InspectionWorkflowStore {
 
     private Run runRow(ResultSet row, int index) throws SQLException {
         return new Run(row.getString("id"), row.getString("workflow_id"), row.getString("workflow_ref"), row.getString("status"),
-                row.getString("snapshot_json"), row.getString("inputs_json"), row.getInt("timeout_ms"), row.getString("outputs_json"),
+                row.getString("snapshot_json"), row.getString("inputs_json"), row.getInt("timeout_ms"), InspectionSecretBoundary.publicResult(row.getString("outputs_json")),
                 row.getString("error_code"), row.getBoolean("process_cleaned"), row.getBoolean("cancel_requested"), row.getLong("created_at"),
                 (Long) row.getObject("started_at"), (Long) row.getObject("finished_at"));
     }

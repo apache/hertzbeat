@@ -154,7 +154,7 @@ public final class InspectionGraphExecutionService implements AutoCloseable {
     private void execute(InspectionWorkflowStore.Run run, AtomicBoolean cancelled) {
         try {
             if (!store.scheduledExecutionAllowed(run)) {
-                store.finish(run.id(), "FAILED", "CHATGPT_SCHEDULE_AUTHORIZATION_REQUIRED", new JsonObject(), true);
+                store.finish(run.id(), "FAILED", "MODEL_CAPABILITY_OR_REVISION_UNAVAILABLE", new JsonObject(), true);
                 return;
             }
             if (cancelled.get() || !store.started(run.id())) {

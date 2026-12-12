@@ -124,6 +124,34 @@ it('keeps inspector tabs read-only and closes selection without leaving the run'
   expect(actions.select).toHaveBeenCalledWith(undefined);
 });
 
+it('keeps operator result text out of the technical projection', () => {
+  const sensitiveEntry = {
+    ...entries[0]!,
+    target: 'https://example.invalid/private-target',
+    expected: 'sensitive-expected',
+    observed: 'sensitive-observed',
+    text: 'sensitive-output-text',
+    steps: [
+      {
+        ...entries[0]!.steps![0]!,
+        instruction: 'sensitive-instruction',
+        observed: 'sensitive-step-observed'
+      }
+    ]
+  };
+  render(<WorkflowTrajectory {...props()} selected="receipt" entries={[sensitiveEntry]} />);
+  fireEvent.click(screen.getByRole('tab', { name: 'inspection.execution.technical' }));
+  const technical = within(screen.getByRole('tabpanel', { name: 'inspection.execution.technical' }));
+  const projection = technical.getByText(/"nodeId": "check"/).closest('pre');
+
+  expect(projection).toHaveTextContent('"nodeRunId": "receipt"');
+  expect(projection).not.toHaveTextContent('sensitive-expected');
+  expect(projection).not.toHaveTextContent('sensitive-observed');
+  expect(projection).not.toHaveTextContent('sensitive-output-text');
+  expect(projection).not.toHaveTextContent('sensitive-instruction');
+  expect(projection).not.toHaveTextContent('sensitive-step-observed');
+});
+
 it('renders login discovery evidence without negative step numbers or credential data', () => {
   const loginSteps = [
     { index: -2, type: 'login-discovery-visual', instruction: '', status: 'PASSED', errorCode: '', observed: '' },

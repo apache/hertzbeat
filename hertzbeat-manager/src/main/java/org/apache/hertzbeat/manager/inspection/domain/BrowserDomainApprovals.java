@@ -140,7 +140,7 @@ public class BrowserDomainApprovals {
             var handle = access.currentBinding(owner, session);
             var observed = pendingIntents.getOrDefault(session.contextId(), Map.of()).get(requestId);
             if (observed == null) throw BrowserDomainPolicy.failure("BROWSER_DOMAIN_INTENT_STALE");
-            if (observed.expiresAt() <= System.currentTimeMillis()) throw BrowserDomainPolicy.failure("BROWSER_DOMAIN_INTENT_EXPIRED");
+            if (policy.intentExpired(observed.expiresAt())) throw BrowserDomainPolicy.failure("BROWSER_DOMAIN_INTENT_EXPIRED");
             var result = policy.decide(owner, session, requestId, decision);
             try {
                 var receipt = transport.apply(handle, () -> policy.snapshot(owner, session),
@@ -218,11 +218,10 @@ public class BrowserDomainApprovals {
                 return action.apply(owner, session);
             }
             var priorDecision = deciding == null ? null : pendingIntents.getOrDefault(session.contextId(), Map.of()).get(deciding);
-            if (priorDecision != null && priorDecision.expiresAt() <= System.currentTimeMillis()) {
+            if (priorDecision != null && policy.intentExpired(priorDecision.expiresAt())) {
                 throw BrowserDomainPolicy.failure("BROWSER_DOMAIN_INTENT_EXPIRED");
             }
-            long now = System.currentTimeMillis();
-            pendingIntents.values().removeIf(values -> values.values().stream().allMatch(intent -> intent.expiresAt() <= now));
+            pendingIntents.values().removeIf(values -> values.values().stream().allMatch(intent -> policy.intentExpired(intent.expiresAt())));
             if (handle.namespace()) policy.adopt(owner, session, handle.initialOrigin());
             // This is a retained private collector snapshot; neither origins nor intent identities come from HTTP.
             var intents = transport.navigationIntents(handle);
@@ -233,7 +232,7 @@ public class BrowserDomainApprovals {
                 var next = new HashMap<String, BrowserDomainTransport.NavigationIntent>();
                 var activeIds = intents.stream().map(BrowserDomainTransport.NavigationIntent::intentId).collect(java.util.stream.Collectors.toSet());
                 for (var intent : intents) {
-                    if (intent.expiresAt() <= System.currentTimeMillis()) continue;
+                    if (policy.intentExpired(intent.expiresAt())) continue;
                     String origin = BrowserDomainOrigin.canonical(intent.origin());
                     BrowserDomainPolicy.Result result;
                     try { result = policy.request(owner, session, origin, intent.kind(), intent.expiresAt()); }

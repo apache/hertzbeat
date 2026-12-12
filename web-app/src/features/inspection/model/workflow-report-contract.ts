@@ -57,3 +57,50 @@ export type ReportData = {
   checks: ReportEntry[];
   deliveries: ReportEntry[];
 };
+const reportEntryTechnicalFields = [
+  'nodeId',
+  'nodeRunId',
+  'workflowRef',
+  'invocationId',
+  'parentInvocationId',
+  'executionScopeId',
+  'action',
+  'state',
+  'createdAt',
+  'durationMs',
+  'outcome',
+  'errorCode',
+  'screenshotRef',
+  'executionMode',
+  'cleanupStatus',
+  'reportStatus',
+  'artifactStatus',
+  'stage',
+  'modelRequestsUsed'
+] as const;
+const reportStepTechnicalFields = ['index', 'type', 'status', 'durationMs', 'errorCode'] as const;
+export function reportEntryTechnicalDetail(entry: ReportEntry): Record<string, unknown> {
+  const projected = projectTechnicalFields(entry, reportEntryTechnicalFields);
+  if (entry.steps) projected.steps = entry.steps.map(step => projectTechnicalFields(step, reportStepTechnicalFields));
+  return projected;
+}
+export function reportStepTechnicalDetail(step: ReportStep): Record<string, unknown> {
+  return projectTechnicalFields(step, reportStepTechnicalFields);
+}
+
+function projectTechnicalFields(value: object, fields: readonly string[]): Record<string, unknown> {
+  const source = value as Record<string, unknown>;
+  const projected: Record<string, unknown> = {};
+  for (const field of fields) {
+    const fieldValue = source[field];
+    if (
+      fieldValue === null ||
+      typeof fieldValue === 'string' ||
+      typeof fieldValue === 'number' ||
+      typeof fieldValue === 'boolean'
+    ) {
+      projected[field] = fieldValue;
+    }
+  }
+  return projected;
+}

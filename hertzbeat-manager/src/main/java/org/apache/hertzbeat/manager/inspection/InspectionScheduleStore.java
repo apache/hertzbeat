@@ -19,6 +19,9 @@ package org.apache.hertzbeat.manager.inspection;
 
 import static org.apache.hertzbeat.manager.inspection.InspectionWorkflowStore.error;
 
+import com.google.gson.Gson;
+import com.google.gson.JsonObject;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -29,6 +32,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 /** Fixed-version, skip-missed interval triggers. Claim before dispatch; never replay an uncertain occurrence. */
 @Service
 public class InspectionScheduleStore {
+    private static final Gson GSON = new Gson();
+    private static final int MAX_INPUT_BYTES = 65_536;
     private final JdbcTemplate sql;
     private final TransactionTemplate transactions;
     private final InspectionWorkflowStore workflows;
@@ -65,17 +70,17 @@ public class InspectionScheduleStore {
 
     public Schedule save(String workflowId, Write write, long now) {
         if (authorization != null && write != null && write.enabled()) throw org.apache.hertzbeat.manager.inspection.domain.BrowserDomainPolicy.failure("BROWSER_TARGET_AUTHORIZATION_REQUIRED");
+        validateWrite(write);
         return workflows.exclusive(() -> saveLocked(workflowId, write, now, false));
     }
 
     public Schedule saveOwned(InspectionRecordingStore.Owner owner, String workflowId, Write write, long now) {
-        validateWrite(write);
+        var inputs = validateWrite(write);
         return workflows.exclusive(() -> transactions.execute(status -> {
             var version = write.enabled() ? workflows.executableVersion(write.workflowRef()) : workflows.version(write.workflowRef());
             if (!workflowId.equals(version.workflowId())) throw error("SCHEDULE_VERSION_MISMATCH");
             if (write.enabled()) workflows.schedulableVersion(write.workflowRef());
-            var manifest = write.enabled() ? authorization.reviewed(owner, version,
-                    InspectionWorkflowStore.object(write.inputsJson()), "UNATTENDED") : null;
+            var manifest = write.enabled() ? authorization.reviewed(owner, version, inputs, "UNATTENDED") : null;
             var result = saveLocked(workflowId, write, now, true);
             if (manifest != null) authorization.bindSchedule(workflowId, manifest);
             return result;
@@ -83,12 +88,10 @@ public class InspectionScheduleStore {
     }
 
     private Schedule saveLocked(String workflowId, Write write, long now, boolean reviewed) {
-        validateWrite(write);
         // Pausing remains possible even when an old frozen configuration is no longer executable.
         var version = write.enabled() ? reviewed ? workflows.executableVersion(write.workflowRef())
                 : workflows.schedulableVersion(write.workflowRef()) : workflows.version(write.workflowRef());
         if (!workflowId.equals(version.workflowId())) throw error("SCHEDULE_VERSION_MISMATCH");
-        InspectionWorkflowStore.object(write.inputsJson());
         return transactions.execute(status -> {
             Schedule previous = get(workflowId);
             if (previous.version() != write.expectedVersion()) throw error("SCHEDULE_VERSION_CONFLICT");
@@ -110,12 +113,15 @@ public class InspectionScheduleStore {
         });
     }
 
-    private static void validateWrite(Write write) {
+    private static JsonObject validateWrite(Write write) {
         if (write == null || write.expectedVersion() < 0 || write.workflowRef() == null
                 || write.intervalMs() < 60_000 || write.intervalMs() > 2_592_000_000L
                 || write.timeoutMs() < 1000 || write.timeoutMs() > 3_600_000
-                || write.inputsJson() == null || write.inputsJson().length() > 65_536) throw error("INVALID_SCHEDULE");
-        InspectionSecretBoundary.validatePublic(InspectionWorkflowStore.object(write.inputsJson()));
+                || write.inputsJson() == null || write.inputsJson().length() > MAX_INPUT_BYTES) throw error("INVALID_SCHEDULE");
+        var inputs = InspectionWorkflowStore.object(write.inputsJson());
+        InspectionSecretBoundary.validatePublic(inputs);
+        if (write.enabled() && GSON.toJson(inputs).getBytes(StandardCharsets.UTF_8).length > MAX_INPUT_BYTES) throw error("INVALID_SCHEDULE");
+        return inputs;
     }
 
     public List<Dispatch> claimDue(long now) {

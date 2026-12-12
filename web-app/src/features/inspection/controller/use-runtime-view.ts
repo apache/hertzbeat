@@ -26,10 +26,9 @@ import type { TrajectoryEntry } from '../model/workflow-trajectory-contract';
 type ViewState = {
   selected?: string | undefined;
   trajectory?: boolean;
-  reportOpen?: boolean;
+  report?: 'run' | { nodeRunId: string } | undefined;
   reference?: string;
   invocationId?: string | undefined;
-  reportReceiptId?: string | undefined;
 };
 export function useRuntimeView(runId: string, initialTrajectory = false) {
   const control = useWorkflowRun(runId);
@@ -92,7 +91,7 @@ function useRuntimeSelection(
         return;
       }
       const receipt = nodes.get(id)?.receipt;
-      if (receipt?.action === 'report') update({ reportOpen: true, reportReceiptId: receipt.nodeRunId });
+      if (receipt?.action === 'report') update({ report: { nodeRunId: receipt.nodeRunId } });
       else
         update({
           selected:

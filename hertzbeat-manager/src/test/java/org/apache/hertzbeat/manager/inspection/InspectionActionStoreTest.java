@@ -33,6 +33,27 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class InspectionActionStoreTest {
     @TempDir Path home;
 
+    @Test void filtersRecordedTextWithoutChangingTransientOutputsOrRewritingOldRows() {
+        var sql = new JdbcTemplate(PublicB200Schema.fresh("receipt_text"));
+        var store = new InspectionActionStore(sql, home);
+        String run = UUID.randomUUID().toString();
+        var detail = com.google.gson.JsonParser.parseString("""
+                {"browser":{"steps":[{"extractedText":"pwd=RECEIPT_SAMPLE"},{"extractedText":"Order ready"}]},
+                 "outputs":{"text":"Bearer RECEIPT_SAMPLE","accessToken":"RECEIPT_SAMPLE","passed":true}}
+                """).getAsJsonObject();
+        assertTrue(store.claim(run, "check", "check", "browserCheck"));
+        store.finish(run, "check", "COMPLETED", detail);
+        String select = "select detail_json from hzb_inspection_action where run_id=?";
+        assertFalse(sql.queryForObject(select, String.class, run).contains("RECEIPT_SAMPLE"));
+        assertTrue(detail.toString().contains("RECEIPT_SAMPLE"));
+        sql.update("update hzb_inspection_action set detail_json=? where run_id=?", detail.toString(), run);
+        var visible = store.list(run).getFirst().detailJson();
+        assertFalse(visible.contains("RECEIPT_SAMPLE"));
+        assertTrue(visible.contains("Order ready"));
+        assertTrue(visible.contains("\"passed\":true"));
+        assertEquals(detail.toString(), sql.queryForObject(select, String.class, run));
+    }
+
     @Test void receiptsPreventReplayAndFilesAreBoundToTheirRun() throws Exception {
         var source = PublicB200Schema.fresh("actions");
         var store = new InspectionActionStore(new JdbcTemplate(source), home);

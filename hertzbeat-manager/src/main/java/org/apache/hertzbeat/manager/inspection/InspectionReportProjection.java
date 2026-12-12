@@ -27,6 +27,8 @@ import java.util.Set;
 
 /** Public report projection. Frozen configuration and observed results remain distinct. */
 final class InspectionReportProjection {
+    static final Set<String> INCOMPLETE_SAMPLES = Set.of("MISSING", "UNAVAILABLE", "STALE", "AMBIGUOUS", "TIME_UNAVAILABLE", "NON_NUMERIC");
+
     private InspectionReportProjection() { }
 
     static JsonObject create(InspectionWorkflowStore.Run run, String name, List<InspectionActionStore.Receipt> receipts,
@@ -109,7 +111,7 @@ final class InspectionReportProjection {
     static void check(JsonObject item, InspectionActionStore.Receipt receipt, JsonObject detail, JsonObject config) {
         JsonObject outputs = child(detail, "outputs");
         JsonObject browser = child(detail, "browser");
-        String outcome = outcome(receipt.state(), detail);
+        String outcome = outcome(receipt.action(), receipt.state(), detail);
         item.addProperty("outcome", outcome);
         item.addProperty("target", safeUrl(text(config, "url")));
         item.addProperty("targetSource", "FROZEN_CONFIGURATION");
@@ -122,6 +124,11 @@ final class InspectionReportProjection {
         if (browser.has("durationMs")) item.add("durationMs", browser.get("durationMs").deepCopy());
         item.addProperty("modelProfile", safeText(text(detail, "modelProfile")));
         if ("readCheck".equals(receipt.action())) {
+            String sample = text(outputs, "state");
+            if ("COMPLETED".equals(receipt.state()) && text(item, "errorCode").isBlank()
+                    && (INCOMPLETE_SAMPLES.contains(sample) || "FAILED".equals(outcome))) {
+                item.addProperty("errorCode", sample);
+            }
             item.addProperty("target", "Monitor " + safeText(text(config, "monitorId")) + " / "
                     + safeText(text(config, "metrics")) + " / " + safeText(text(config, "field")));
             item.addProperty("expected", safeText(text(config, "operator") + " " + text(config, "expected")));
@@ -130,12 +137,17 @@ final class InspectionReportProjection {
         item.add("steps", steps(config, browser));
     }
 
-    static String outcome(String state, JsonObject detail) {
+    static String outcome(String action, String state, JsonObject detail) {
         JsonObject outputs = child(detail, "outputs");
         boolean observed = outputs.has("passed") && outputs.get("passed").isJsonPrimitive()
                 && outputs.get("passed").getAsJsonPrimitive().isBoolean();
         if (!"COMPLETED".equals(state) || !observed) return "INCOMPLETE";
-        return outputs.get("passed").getAsBoolean() ? "PASSED" : "FAILED";
+        boolean passed = outputs.get("passed").getAsBoolean();
+        if ("readCheck".equals(action)) {
+            String expected = passed ? "PASSED" : "ASSERTION_FAILED";
+            if (!expected.equals(text(outputs, "state"))) return "INCOMPLETE";
+        }
+        return passed ? "PASSED" : "FAILED";
     }
 
     private static JsonArray steps(JsonObject config, JsonObject browser) {
@@ -196,9 +208,8 @@ final class InspectionReportProjection {
 
     static String safeText(String raw) {
         if (raw == null) return "";
-        String value = raw.replaceAll("(?i)(password|passwd|secret|token|api[_ -]?key|authorization)(\\s*[:=]\\s*)[^\\s,;]+", "$1$2[redacted]")
-                .replaceAll("(?i)Bearer\\s+[A-Za-z0-9._~+/=-]+", "Bearer [redacted]");
-        return value.length() <= 8000 ? value : value.substring(0, 8000) + "…";
+        if (InspectionSecretBoundary.sensitiveText(raw)) return "[redacted]";
+        return raw.length() <= 8000 ? raw : raw.substring(0, 8000) + "…";
     }
 
     static JsonObject object(String json) {

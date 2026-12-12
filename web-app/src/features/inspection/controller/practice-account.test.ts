@@ -15,7 +15,13 @@
  * limitations under the License.
  */
 import { expect, it, vi } from 'vitest';
-import { configurePracticeAccount, practiceBinding, type PracticeAccountReceipt } from './practice-account';
+import {
+  configurePracticeAccount,
+  practiceBinding,
+  practiceSiteLabels,
+  type PracticeAccountReceipt
+} from './practice-account';
+import english from '@/assets/i18n/en-us.json';
 import { practiceOrigin } from '../model/inspection-practice';
 import type { Credential } from '@/features/credentials';
 
@@ -36,6 +42,15 @@ const labels = {
   submitLabel: 'Sign in',
   readyText: 'Open monitor list'
 };
+vi.mock('@/assets/i18n/ja-jp.json', () => ({
+  default: () => Promise.resolve({ inspection: { practice: { siteFields: labels } } })
+}));
+
+it('loads the requested practice site labels from production loaders and development objects', async () => {
+  await expect(practiceSiteLabels('ja-JP')).resolves.toEqual(labels);
+  await expect(practiceSiteLabels('en-US')).resolves.toEqual(english.inspection.practice.siteFields);
+});
+
 function setup() {
   let receipt: PracticeAccountReceipt | undefined;
   const create = vi.fn().mockResolvedValue(account);

@@ -193,6 +193,23 @@ describe('locale catalog shape', () => {
     );
   });
 
+  it.each(Object.entries(catalogFamilies.root).filter(([locale]) => locale !== 'en'))(
+    '%s localizes inspection authorization and recovery instructions',
+    (_locale, catalog) => {
+      const instructions = (inspection: typeof enRoot.inspection) => [
+        inspection.authoring.credentialRequired,
+        inspection.authoring.credentialUnauthorized,
+        inspection.schedule.authorization.required,
+        inspection.browser.disconnected,
+        inspection.recorder.recovery
+      ];
+      const english = instructions(enRoot.inspection);
+      instructions(catalog.inspection).forEach((message, index) => {
+        expect(message).not.toBe(english[index]);
+      });
+    }
+  );
+
   it('reports missing, extra, and wrong-typed leaves with stable paths', () => {
     expect(
       compareLocaleCatalogShape(

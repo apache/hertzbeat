@@ -28,7 +28,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
+import org.apache.hertzbeat.manager.inspection.domain.BrowserFlowAuthorization;
+import org.apache.hertzbeat.manager.inspection.domain.BrowserRunAuthorization;
 import org.springframework.beans.factory.ObjectProvider;
 import org.apache.hertzbeat.manager.model.ModelProfileService;
 import org.apache.hertzbeat.manager.test.PublicB200Schema;
@@ -47,6 +50,47 @@ class InspectionScheduleStoreTest {
         var models = mock(ModelProfileService.class);
         var workflows = new InspectionWorkflowStore(sql, transactions, models);
         return new Fixture(workflows, new InspectionScheduleStore(sql, transactions, workflows), models, sql);
+    }
+
+    @Test
+    void previewAndEnableCheckTheSameSerializedInputBytesAsScheduledAdmission() throws Exception {
+        var fixture = fixture();
+        var definition = InspectionWorkflowStoreTest.definition();
+        for (String schema : List.of("inputSchema", "outputSchema")) {
+            definition.getAsJsonObject(schema).getAsJsonObject("properties").getAsJsonObject("score").addProperty("type", "string");
+        }
+        var draft = fixture.workflows.saveDraft(null, "Input budget", 0, definition);
+        var version = fixture.workflows.publish(draft.id(), 1);
+        var owner = new InspectionRecordingStore.Owner("alice", "workspace-a");
+        var authorization = new BrowserRunAuthorization(fixture.sql, mock(BrowserFlowAuthorization.class));
+        fixture.schedules.setAuthorization(authorization);
+        String multibyte = "\u20ac".repeat(21_841);
+        for (String value : List.of(multibyte + "ab", "<".repeat(10_921))) {
+            String json = "{\"score\":\"" + value + "\"}";
+            var write = new InspectionScheduleStore.Write(0, version.reference(), true, 60_000, json, 1000);
+            assertEquals("INVALID_SCHEDULE", assertThrows(InspectionWorkflowStore.WorkflowException.class,
+                    () -> fixture.schedules.preview(owner, draft.id(), write)).getMessage());
+            assertEquals("INVALID_SCHEDULE", assertThrows(InspectionWorkflowStore.WorkflowException.class,
+                    () -> fixture.schedules.saveOwned(owner, draft.id(), write, 0)).getMessage());
+            assertEquals(0, fixture.schedules.get(draft.id()).version());
+        }
+        String exact = "{\"score\":\"" + multibyte + "a\"}";
+        var write = new InspectionScheduleStore.Write(0, version.reference(), true, 60_000, exact, 1000);
+        fixture.schedules.preview(owner, draft.id(), write);
+        fixture.schedules.saveOwned(owner, draft.id(), write, 0);
+        var dispatch = fixture.schedules.claimDue(60_000).getFirst();
+        var run = fixture.schedules.withCurrentDispatch(dispatch, () -> {
+            var accepted = fixture.workflows.enqueueScheduled(dispatch.workflowRef(), InspectionWorkflowStore.object(dispatch.inputsJson()), dispatch.timeoutMs(), null);
+            fixture.schedules.admitted(dispatch, accepted);
+            return accepted;
+        });
+        assertEquals(65_536, run.inputsJson().getBytes(StandardCharsets.UTF_8).length);
+        assertEquals(owner, authorization.schedule(draft.id()).owner());
+        String legacy = "{\"score\":\"" + multibyte + "ab\"}";
+        fixture.sql.update("update hzb_inspection_schedule set inputs_json=? where workflow_id=?", legacy, draft.id());
+        var pause = new InspectionScheduleStore.Write(1, version.reference(), false, 60_000, legacy, 1000);
+        assertFalse(fixture.schedules.saveOwned(owner, draft.id(), pause, 60_001).enabled());
+        assertTrue(fixture.schedules.claimDue(120_000).isEmpty());
     }
 
     @Test

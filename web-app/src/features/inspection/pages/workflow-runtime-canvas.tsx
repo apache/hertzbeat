@@ -102,6 +102,7 @@ function RuntimeOverlays({
   openBrowser: () => void;
 }) {
   const run = view.run.data!;
+  const target = view.ui.report;
   return (
     <>
       {view.ui.trajectory && (
@@ -115,20 +116,23 @@ function RuntimeOverlays({
           close={() => view.update({ trajectory: false })}
           backAction={backAction}
           openBrowser={view.active ? openBrowser : undefined}
-          openReport={() => view.update({ reportOpen: true })}
+          openReport={nodeRunId => view.update({ report: nodeRunId === undefined ? 'run' : { nodeRunId } })}
         />
       )}
-      {view.ui.reportOpen && (
+      {target && (
         <WorkflowReportModal
           run={run}
-          receipt={view.receipts.data?.find(item =>
-            view.ui.reportReceiptId ? item.nodeRunId === view.ui.reportReceiptId : item.action === 'report'
-          )}
-          close={() => view.update({ reportOpen: false })}
+          receipt={target === 'run' ? undefined : reportReceipt(view, target.nodeRunId)}
+          close={() => view.update({ report: undefined })}
         />
       )}
     </>
   );
+}
+
+function reportReceipt({ receipts }: RuntimeView, nodeRunId: string) {
+  if (receipts.isPending) return 'pending';
+  return receipts.data?.find(item => item.action === 'report' && item.nodeRunId === nodeRunId) ?? 'unavailable';
 }
 
 function trajectoryEvidenceStatus({ report, events }: RuntimeView) {

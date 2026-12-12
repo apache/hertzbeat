@@ -16,5 +16,4 @@
  */
 
 // Consumer entry intentionally excludes the model-management page and its AI provider UI.
-export { SharedModelProfileSelect } from '../components/shared-model-profile-select';
 export { useModelProfileSelection } from '../controller/use-model-profile-selection';

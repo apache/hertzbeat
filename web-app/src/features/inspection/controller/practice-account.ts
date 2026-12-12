@@ -24,9 +24,10 @@ type SiteLabels = Required<
   Pick<RecordingCredentialInput, 'usernameLabel' | 'passwordLabel' | 'submitLabel' | 'readyText'>
 >;
 type Catalog = { inspection: { practice: { siteFields: SiteLabels } } };
-const catalogs = import.meta.glob<Catalog>('/src/assets/i18n/*.json', { import: 'default' });
+const catalogs = import.meta.glob<Catalog | (() => Promise<Catalog>)>('/src/assets/i18n/*.json', { import: 'default' });
 export async function practiceSiteLabels(locale: SupportedLocale) {
-  const catalog = await catalogs['/src/assets/i18n/' + locale.toLowerCase() + '.json']!();
+  const source = await catalogs['/src/assets/i18n/' + locale.toLowerCase() + '.json']!();
+  const catalog = typeof source === 'function' ? await source() : source;
   return catalog.inspection.practice.siteFields;
 }
 

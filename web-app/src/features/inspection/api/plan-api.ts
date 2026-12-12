@@ -19,7 +19,6 @@ import { apiMessageGet } from '@/core/http/api-message';
 import { apiFetch } from '@/core/http/http-client';
 import { z } from 'zod';
 import { planSchema, runSchema } from '../model/inspection-plan';
-export type { InspectionPlanRun } from '../model/inspection-plan';
 
 const plansPath = '/api/browser-inspections/plans';
 

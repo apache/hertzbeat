@@ -22,7 +22,9 @@ import java.util.List;
 import org.apache.hertzbeat.collector.runtime.browser.BrowserWorkspaceCommand;
 import org.apache.hertzbeat.collector.runtime.browser.BrowserWorkspaceReply;
 import org.apache.hertzbeat.common.entity.dto.Message;
+import org.apache.hertzbeat.common.observability.gateway.AuthTokenRequestContext;
 import org.apache.hertzbeat.manager.inspection.InspectionBrowserFlows;
+import org.apache.hertzbeat.manager.inspection.InspectionRecordingStore.Owner;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -44,21 +46,24 @@ public class InspectionBrowserWorkspaceController {
 
     @GetMapping
     public ResponseEntity<Message<List<String>>> list(@PathVariable String runId) {
-        actor();
-        return ResponseEntity.ok().header("Cache-Control", "no-store").body(Message.success(flows.workspaces(runId)));
+        return ResponseEntity.ok().header("Cache-Control", "no-store").body(Message.success(flows.workspaces(runId, owner())));
     }
 
     @PostMapping("/{scope}/commands")
     public ResponseEntity<Message<BrowserWorkspaceReply>> command(@PathVariable String runId, @PathVariable String scope,
                                                                 @RequestBody Input input) {
-        String actor = actor();
+        Owner owner = owner();
         var command = new BrowserWorkspaceCommand(input.id(), input.action(), input.target(), input.frameId(), input.value(), input.originAware(), input.origin(), input.documentId());
-        var reply = flows.workspace(runId, scope, actor, input.clientId(), command);
+        var reply = flows.runWorkspace(runId, scope, owner, input.clientId(), command);
         Message<BrowserWorkspaceReply> message = reply.error() == null ? Message.success(reply)
                 : Message.fail(org.apache.hertzbeat.common.constants.CommonConstants.FAIL_CODE, reply.error());
         if (reply.error() != null) message.setData(reply);
         return ResponseEntity.status(reply.error() == null ? 200 : 409).header("Cache-Control", "no-store")
                 .body(message);
+    }
+
+    private static Owner owner() {
+        return new Owner(actor(), AuthTokenRequestContext.currentAuthenticatedWorkspaceId());
     }
 
     static String actor() {

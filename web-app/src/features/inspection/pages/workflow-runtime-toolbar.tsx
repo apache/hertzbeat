@@ -60,7 +60,7 @@ export function RuntimeToolbar({
         }}
       />
       <Button onClick={() => view.update({ trajectory: true })}>{t('inspection.execution.trajectory')}</Button>
-      <Button onClick={() => view.update({ reportOpen: true })}>{t('inspection.execution.report')}</Button>
+      <Button onClick={() => view.update({ report: 'run' })}>{t('inspection.execution.report')}</Button>
       {view.active && <Button onClick={openBrowser}>{t('inspection.browser.title')}</Button>}
       {view.active && openRecording && (
         <Button loading={recordingPending} disabled={recordingPending} onClick={openRecording}>

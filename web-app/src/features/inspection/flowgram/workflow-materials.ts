@@ -33,7 +33,7 @@ export type MaterialWorkflow = WorkflowJSON & {
   reusableGroups: PlanGroup[];
 };
 
-export class PlanAuthoringError extends Error {
+class PlanAuthoringError extends Error {
   constructor(readonly code: 'INVALID_PLAN_VARIABLES' | 'INVALID_GROUP_SIZE' | 'MISSING_REUSABLE_GROUP') {
     super(code);
   }

@@ -353,7 +353,11 @@ describe('route registry', () => {
   });
 
   it('owns backend read roles for restricted resource routes', () => {
+    expect(getAppRoute('browser-domain-policies').resource).toMatchObject({ requiredRoles: ['ADMIN'] });
+    expect(getAppRoute('browser-sessions').resource).toMatchObject({ requiredRoles: ['ADMIN'] });
+    expect(getAppRoute('credentials').resource).toMatchObject({ requiredRoles: ['ADMIN'] });
     expect(getAppRoute('ai-workspace').resource).toMatchObject({ requiredRoles: ['ADMIN', 'USER'] });
+    expect(getAppRoute('inspections').resource).toMatchObject({ requiredRoles: ['ADMIN'] });
     expect(getAppRoute('instrumentation').resource).toMatchObject({ requiredRoles: ['ADMIN', 'USER'] });
     expect(getAppRoute('tokens').resource).toMatchObject({ requiredRoles: ['ADMIN'] });
     expect(getAppRoute('plugins').resource).toMatchObject({ requiredRoles: ['ADMIN'] });
@@ -367,8 +371,12 @@ describe('route registry', () => {
     expect(routeRegistry.flatMap(route => (route.resource?.requiredRoles ? [route.id] : []))).toEqual([
       'models',
       'shared-variables',
+      'browser-domain-policies',
+      'browser-sessions',
+      'credentials',
       'ai-workspace',
       'ai-schedules',
+      'inspections',
       'instrumentation',
       'tokens',
       'plugins',

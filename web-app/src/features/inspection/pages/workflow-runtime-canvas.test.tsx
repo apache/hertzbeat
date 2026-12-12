@@ -14,7 +14,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useState } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import type { WorkflowDraft } from '../model/workflow-contract';
@@ -25,7 +27,17 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => k
 vi.mock('../controller/use-workflow-queries', () => ({ useWorkflowRuns: () => ({ data: [] }) }));
 vi.mock('../controller/use-runtime-view', () => ({ useRuntimeView: vi.fn() }));
 vi.mock('../flowgram/flowgram-plan-canvas', () => ({ FlowgramPlanCanvas: () => <div>Canvas</div> }));
-vi.mock('./workflow-run-inspector', () => ({ WorkflowReportModal: () => <div>Report</div> }));
+const reports = vi.hoisted(() => ({
+  current: vi.fn(() => Promise.resolve('<p>Current run</p>')),
+  artifact: vi.fn((_run: string, file: string) => Promise.resolve({ text: () => Promise.resolve(`<p>${file}</p>`) })),
+  download: vi.fn<(run: string, file: string) => void>()
+}));
+vi.mock('../api/workflow-report-api', () => ({ loadReadableReport: reports.current }));
+vi.mock('../api/workflow-api', () => ({ loadWorkflowArtifact: reports.artifact }));
+vi.mock('../controller/use-workflow-artifact', async importOriginal => ({
+  ...(await importOriginal<typeof import('../controller/use-workflow-artifact')>()),
+  useWorkflowDownload: (run: string, file: string) => ({ download: () => reports.download(run, file) })
+}));
 vi.mock('./workflow-browser-workspace', () => ({
   WorkflowBrowserWorkspace: ({ close, readOnly }: { close: () => void; readOnly?: boolean }) => (
     <div role="dialog" data-read-only={String(readOnly)}>
@@ -34,6 +46,102 @@ vi.mock('./workflow-browser-workspace', () => ({
   )
 }));
 afterEach(cleanup);
+
+const reportEntries = ['first', 'second'].map((nodeRunId, index) => ({
+  nodeId: 'report',
+  nodeRunId,
+  workflowRef: 'trial@1',
+  action: 'report',
+  title: nodeRunId,
+  state: 'COMPLETED',
+  createdAt: index + 1,
+  errorCode: ''
+}));
+const reportFiles = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222'];
+function renderReports(selected?: string, count = 2) {
+  vi.clearAllMocks();
+  const receipts = reportEntries.slice(0, count).map((entry, index) => ({
+    ...entry,
+    detailJson: JSON.stringify({
+      htmlArtifactRef: `${reportFiles[index]}.html`,
+      jsonArtifactRef: `${reportFiles[index]}.json`
+    })
+  }));
+  vi.mocked(useRuntimeView).mockImplementation(function useReportView() {
+    const [ui, setUi] = useState<RuntimeView['ui']>({ trajectory: true, selected });
+    return {
+      run: { data: { id: 'trial', workflowRef: 'trial@1', status: 'SUCCEEDED' } },
+      report: {},
+      events: {},
+      receipts: { data: receipts },
+      entries: reportEntries,
+      ui,
+      update: (change: RuntimeView['ui']) => setUi(current => ({ ...current, ...change }))
+    } as unknown as RuntimeView;
+  });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <WorkflowRuntimeCanvas runId="trial" back={vi.fn()} />
+    </QueryClientProvider>
+  );
+}
+const reportButton = { name: 'inspection.execution.report' };
+function openNodeReport() {
+  fireEvent.click(within(screen.getByRole('complementary')).getByRole('button', reportButton));
+}
+
+it('previews and downloads the selected report receipt, then clears it for the run', async () => {
+  renderReports('second');
+  openNodeReport();
+  await waitFor(() => expect(reports.artifact).toHaveBeenCalledWith('trial', `${reportFiles[1]}.html`));
+  expect(reports.current).not.toHaveBeenCalled();
+  await waitFor(() => expect(document.querySelector('iframe')?.srcdoc).toContain(`${reportFiles[1]}.html`));
+  expect(screen.queryByText('inspection.execution.exportHtml')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'inspection.workflow.download HTML' }));
+  expect(reports.download).toHaveBeenCalledWith('trial', `${reportFiles[1]}.html`);
+  fireEvent.click(screen.getByRole('button', { name: 'inspection.workflow.download JSON' }));
+  expect(reports.download).toHaveBeenCalledWith('trial', `${reportFiles[1]}.json`);
+  fireEvent.click(screen.getByText('inspection.execution.backCanvas'));
+  fireEvent.click(screen.getByRole('button', { name: 'inspection.trace.canvas' }));
+  fireEvent.click(screen.getByRole('button', reportButton));
+  await waitFor(() => expect(document.querySelector('iframe')?.srcdoc).toContain('Current run'));
+  expect(screen.getByRole('button', { name: 'inspection.execution.exportHtml' })).toBeEnabled();
+  expect(screen.queryByText('inspection.workflow.download HTML')).not.toBeInTheDocument();
+  expect(screen.queryByText('inspection.workflow.download JSON')).not.toBeInTheDocument();
+});
+
+it('switches snapshots between executions of the same report node in either direction', async () => {
+  renderReports();
+  const ledger = within(screen.getByRole('list', { name: 'inspection.trace.steps' }));
+  for (const index of [0, 1, 0]) {
+    fireEvent.click(ledger.getByText(reportEntries[index]!.title));
+    openNodeReport();
+    await waitFor(() => expect(document.querySelector('iframe')?.srcdoc).toContain(`${reportFiles[index]}.html`));
+    fireEvent.click(screen.getByRole('button', { name: 'inspection.workflow.download JSON' }));
+    expect(reports.download).toHaveBeenLastCalledWith('trial', `${reportFiles[index]}.json`);
+    fireEvent.click(screen.getByText('inspection.execution.backCanvas'));
+  }
+  expect(reports.current).not.toHaveBeenCalled();
+});
+
+it('opens a whole-run report without borrowing the first receipt', async () => {
+  renderReports();
+  fireEvent.click(screen.getByRole('button', reportButton));
+  await waitFor(() => expect(document.querySelector('iframe')?.srcdoc).toContain('Current run'));
+  expect(screen.queryByText('inspection.workflow.download HTML')).not.toBeInTheDocument();
+  expect(screen.queryByText('inspection.workflow.download JSON')).not.toBeInTheDocument();
+  expect(reports.artifact).not.toHaveBeenCalled();
+});
+
+it('does not substitute a different report when the selected receipt is missing', async () => {
+  renderReports('second', 1);
+  openNodeReport();
+  expect(await screen.findByRole('alert')).toHaveTextContent('inspection.execution.loadFailed');
+  expect(reports.current).not.toHaveBeenCalled();
+  expect(reports.artifact).not.toHaveBeenCalled();
+  expect(screen.queryByText('inspection.workflow.download JSON')).not.toBeInTheDocument();
+});
+
 it.each(['pending', 'error', 'success'] as const)('shows the %s evidence state inside the open trajectory', status => {
   const partial = {
     nodeId: 'open',
@@ -161,7 +269,7 @@ it('keeps recorded evidence reachable when an execution-only run has no editor c
   fireEvent.click(screen.getByRole('button', { name: 'inspection.execution.trajectory' }));
   expect(update).toHaveBeenCalledWith({ trajectory: true });
   fireEvent.click(screen.getByRole('button', { name: 'inspection.execution.report' }));
-  expect(update).toHaveBeenCalledWith({ reportOpen: true });
+  expect(update).toHaveBeenCalledWith({ report: 'run' });
 });
 it('does not expose a fabricated ready state when the run itself cannot be read', () => {
   vi.mocked(useRuntimeView).mockReturnValue({ run: { isError: true }, canvas: undefined } as unknown as RuntimeView);

@@ -91,6 +91,33 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+it('completes a current review with no browser targets without writing a policy', async () => {
+  api.future.mockResolvedValueOnce({ ...review, entries: [] });
+  const { result } = renderHook(() => useWorkflowAuthorization(() => undefined), harness());
+  let awaiting!: Promise<boolean>;
+  act(() => {
+    awaiting = result.current.future(draft);
+  });
+  await waitFor(() => expect(result.current.view.kind).toBe('closed'));
+  expect(await awaiting).toBe(true);
+  expect(api.future).toHaveBeenCalledOnce();
+  expect(api.commit).not.toHaveBeenCalled();
+});
+
+it('rejects an empty review for a previous draft', async () => {
+  api.future.mockResolvedValueOnce({ ...review, draftVersion: 1, entries: [] });
+  const { result } = renderHook(() => useWorkflowAuthorization(() => undefined), harness());
+  let awaiting!: Promise<boolean>;
+  act(() => {
+    awaiting = result.current.future(draft);
+  });
+  await waitFor(() => expect(result.current.view.error).toBeDefined());
+  expect(result.current.view.canSubmit).toBe(false);
+  act(() => result.current.view.cancel());
+  expect(await awaiting).toBe(false);
+  expect(api.commit).not.toHaveBeenCalled();
+});
+
 it('does not promote session choices or write future policy before explicit selection and submit', async () => {
   const { result } = renderHook(() => useWorkflowAuthorization(() => undefined), harness());
   let awaiting!: Promise<boolean>;

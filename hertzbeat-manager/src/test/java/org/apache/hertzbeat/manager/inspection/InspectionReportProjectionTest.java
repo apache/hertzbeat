@@ -18,14 +18,20 @@
 package org.apache.hertzbeat.manager.inspection;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import com.google.gson.JsonObject;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.ResourceBundle;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class InspectionReportProjectionTest {
     private static InspectionWorkflowStore.Run run() {
@@ -44,6 +50,47 @@ class InspectionReportProjectionTest {
                 "{\"outputs\":{" + passed + "},\"browser\":{\"steps\":[{\"index\":0,\"status\":\"PASSED\",\"durationMs\":123}]}}", 1100, 4000L);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"MISSING", "UNAVAILABLE", "STALE", "AMBIGUOUS", "TIME_UNAVAILABLE", "NON_NUMERIC"})
+    void incompleteSamplesRetainTheReasonWithoutCountingAnAssertionFailure(String state) {
+        String detail = "{\"outputs\":{\"passed\":false,\"state\":\"" + state + "\",\"value\":\"\"}}";
+        var receipt = new InspectionActionStore.Receipt("read", "check", "readCheck", "COMPLETED", detail, 1100, 1200L);
+        var report = InspectionReportProjection.create(run(), "Example", List.of(receipt), null);
+        var item = report.getAsJsonArray("checks").get(0).getAsJsonObject();
+        assertEquals("COMPLETED", item.get("state").getAsString());
+        assertEquals("INCOMPLETE", item.get("outcome").getAsString());
+        assertEquals(state, item.get("errorCode").getAsString());
+        assertEquals("", item.get("observed").getAsString());
+        assertEquals(1, report.getAsJsonObject("counts").get("incomplete").getAsInt());
+        assertEquals(0, report.getAsJsonObject("counts").get("failed").getAsInt());
+        String key = "error." + state;
+        var english = ResourceBundle.getBundle("inspection-report", Locale.ROOT);
+        var chinese = ResourceBundle.getBundle("inspection-report", Locale.SIMPLIFIED_CHINESE);
+        assertNotEquals(english.getString(key), chinese.getString(key), key);
+        for (var labels : List.of(english, chinese)) {
+            String reason = labels.getString(key);
+            assertFalse(reason.isBlank(), key);
+            String html = new String(InspectionHtmlReport.render(report, Map.of(), labels.getLocale()), StandardCharsets.UTF_8);
+            assertTrue(html.contains(labels.getString("error") + ": " + reason + "</p>"), key);
+            assertFalse(html.contains(labels.getString("error.unknown")), key);
+            assertFalse(html.contains(state + "</p>"), key);
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "PASSED,true,PASSED", "ASSERTION_FAILED,false,FAILED", "MISSING,true,INCOMPLETE",
+        "PASSED,false,INCOMPLETE", "ASSERTION_FAILED,true,INCOMPLETE", "unknown,false,INCOMPLETE"
+    })
+    void requiresConsistentSamplingEvidence(String sample, boolean passed, String expected) {
+        String detail = "{\"outputs\":{\"passed\":" + passed + ",\"state\":\"" + sample + "\"}}";
+        var receipt = new InspectionActionStore.Receipt("read", "check", "readCheck", "COMPLETED", detail, 1100, 1200L);
+        var report = InspectionReportProjection.create(run(), "Example", List.of(receipt), null);
+        var item = report.getAsJsonArray("checks").get(0).getAsJsonObject();
+        assertEquals(expected, item.get("outcome").getAsString());
+        if ("unknown".equals(sample)) assertEquals("", item.get("errorCode").getAsString());
+    }
+
     @Test void usesFrozenExpectationsAndRecordedResultsWithoutSecretsOrInventedObservations() {
         JsonObject report = InspectionReportProjection.create(run(), "Example", List.of(check("COMPLETED", "\"passed\":true")), null);
         var item = report.getAsJsonArray("checks").get(0).getAsJsonObject();
@@ -53,6 +100,34 @@ class InspectionReportProjectionTest {
         assertEquals("NOT_RECORDED", item.getAsJsonArray("steps").get(1).getAsJsonObject().get("status").getAsString());
         assertFalse(report.toString().contains("never-show"));
         assertFalse(report.toString().contains("private"));
+    }
+
+    @Test void keepsSensitiveTextOutOfCurrentReportsSnapshotsAndTrajectory() {
+        for (String sample : List.of("Authorization: Bearer REPORT_SAMPLE", "Bearer REPORT_SAMPLE",
+                "token=REPORT_SAMPLE", "{\"token\":\"REPORT_SAMPLE\"}", "{\"apiKey\": \"REPORT_SAMPLE value\"}",
+                "{\"pwd\":\"REPORT_SAMPLE\"}", "{\"pass\":\"REPORT_SAMPLE\"}", "{\"bearer\":\"REPORT_SAMPLE\"}",
+                "{\\\"username\\\":\\\"REPORT_SAMPLE\\\"}", "user_name=REPORT_SAMPLE",
+                "-----BEGIN RSA " + "PRIVATE KEY-----\nREPORT_SAMPLE\n-----END RSA PRIVATE KEY-----",
+                "Authorization: Basic REPORT_SAMPLE", "cookie: id=REPORT_SAMPLE; session=REPORT_SAMPLE")) {
+            var detail = new JsonObject();
+            var outputs = new JsonObject();
+            outputs.addProperty("text", sample);
+            detail.add("outputs", outputs);
+            var receipt = new InspectionActionStore.Receipt("model-run", "model", "language", "COMPLETED",
+                    detail.toString(), 1100, 4000L);
+            var records = List.of(receipt);
+            for (var view : List.of(InspectionReportProjection.create(run(), "Example", records, null),
+                    InspectionReportProjection.create(run(), "Example", records, "report-run"),
+                    InspectionTrajectoryProjection.create(run(), "Example", records))) {
+                assertFalse(view.toString().contains("REPORT_SAMPLE"));
+                assertTrue(view.toString().contains("[redacted]"));
+                String html = new String(InspectionHtmlReport.render(view, java.util.Map.of()), java.nio.charset.StandardCharsets.UTF_8);
+                assertFalse(html.contains("REPORT_SAMPLE"));
+            }
+        }
+        assertEquals("Password field", InspectionReportProjection.safeText("Password field"));
+        assertEquals("Pass: 12, Fail: 0", InspectionReportProjection.safeText("Pass: 12, Fail: 0"));
+        assertEquals("[redacted]", InspectionReportProjection.safeText("Pass: 12, Fail: 0, pwd=REPORT_SAMPLE"));
     }
 
     @Test void keepsLoginEvidenceInTrajectoryOnlyWithoutCredentialFields() {

@@ -40,18 +40,11 @@ type TrajectoryProps = {
   close: () => void;
   backAction: ReactNode;
   openBrowser?: (() => void) | undefined;
-  openReport: () => void;
+  openReport: (nodeRunId?: string) => void;
 };
 
-export function WorkflowTrajectory({
-  run,
-  name,
-  entries,
-  evidenceStatus = 'success',
-  selected,
-  select,
-  ...headerActions
-}: TrajectoryProps) {
+export function WorkflowTrajectory(props: TrajectoryProps) {
+  const { run, name, entries, evidenceStatus = 'success', selected, select, openReport, ...headerActions } = props;
   const { t } = useTranslation();
   const [search, setSearch] = useState('');
   const [collapsed, setCollapsed] = useState(false);
@@ -62,7 +55,12 @@ export function WorkflowTrajectory({
   const requests = traceModelRequests(entries);
   return (
     <section className="inspection-trace" aria-label={t('inspection.execution.trajectory')}>
-      <TrajectoryHeader name={name} version={run.workflowRef.split('@').at(-1)} {...headerActions} />
+      <TrajectoryHeader
+        name={name}
+        version={run.workflowRef.split('@').at(-1)}
+        openReport={() => openReport()}
+        {...headerActions}
+      />
       {evidenceStatus === 'success' && (
         <PracticeTrialEvidence run={run} entries={entries} selected={selected} select={select} />
       )}
@@ -96,7 +94,7 @@ export function WorkflowTrajectory({
             entry={focused}
             position={entries.indexOf(focused) + 1}
             close={() => select(undefined)}
-            openReport={headerActions.openReport}
+            openReport={() => openReport(focused.nodeRunId)}
           />
         )}
       </div>

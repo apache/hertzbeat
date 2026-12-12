@@ -14,7 +14,13 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import type { ReportData, ReportEntry, ReportStep } from './workflow-report-contract';
+import {
+  reportEntryTechnicalDetail,
+  reportStepTechnicalDetail,
+  type ReportData,
+  type ReportEntry,
+  type ReportStep
+} from './workflow-report-contract';
 
 export type LoginNetworkEvidence = {
   reason: string;
@@ -47,3 +53,13 @@ export type TrajectoryData = Omit<ReportData, 'checks' | 'deliveries'> & {
   checks: TrajectoryEntry[];
   deliveries: TrajectoryEntry[];
 };
+export function trajectoryTechnicalDetail(entry: TrajectoryEntry): Record<string, unknown> {
+  const projected = reportEntryTechnicalDetail(entry);
+  if (entry.steps) {
+    projected.steps = entry.steps.map(step => ({
+      ...reportStepTechnicalDetail(step),
+      ...(step.evidence ? { evidence: step.evidence } : {})
+    }));
+  }
+  return projected;
+}

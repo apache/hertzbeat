@@ -20,13 +20,17 @@ package org.apache.hertzbeat.manager.inspection;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 import com.google.gson.JsonObject;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 import java.util.Locale;
 import java.util.ResourceBundle;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class InspectionHtmlReportTest {
     @Test void snapshotStatusExplainsGenerationWithoutChangingRecordedState() {
@@ -55,7 +59,8 @@ class InspectionHtmlReportTest {
     }
 
     @Test void recordedBrowserActionsHaveLocalizedTypesWithoutChangingTheirOutcomes() {
-        var types = new String[]{"navigate", "select", "check", "scroll", "key", "drag", "dragdrop"};
+        var types = new String[]{"navigate", "select", "check", "scroll", "key", "drag", "dragdrop",
+                "assert", "assertText", "assertElement", "assertRequest"};
         for (Locale locale : new Locale[]{Locale.US, Locale.SIMPLIFIED_CHINESE}) {
             var labels = ResourceBundle.getBundle("inspection-report", locale,
                     ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_DEFAULT));
@@ -79,7 +84,8 @@ class InspectionHtmlReportTest {
             for (String type : types) {
                 assertTrue(labels.containsKey("state." + type), type);
                 assertTrue(html.contains("<td>" + labels.getString("state." + type) + "</td>"), type);
-                assertTrue(html.contains("Known action " + type + "</td><td>" + labels.getString("state.COMPLETED")), type);
+                String status = type.startsWith("assert") ? "state.PASSED" : "state.COMPLETED";
+                assertTrue(html.contains("Known action " + type + "</td><td>" + labels.getString(status)), type);
             }
             assertTrue(html.contains("<td>" + labels.getString("state.UNKNOWN") + "</td><td>Unknown action</td><td>"
                     + labels.getString("state.UNKNOWN")));
@@ -97,6 +103,47 @@ class InspectionHtmlReportTest {
                 assertTrue(html.contains(labels.getString("error." + code)));
                 assertFalse(html.contains(labels.getString("error.unknown")));
             }
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en-US", "zh-CN"})
+    void showsLocalizedWorkflowFailureBeforeAnyActionRuns(String language) {
+        String code = "MODEL_CAPABILITY_OR_REVISION_UNAVAILABLE";
+        var run = new InspectionWorkflowStore.Run("run", "flow", "flow@1", "FAILED", "{}", "{}", 5000,
+                "{}", code, true, false, 1000, null, 1100L);
+        var report = InspectionReportProjection.create(run, "Example", List.of(), null);
+        assertEquals(code, report.get("errorCode").getAsString());
+        assertTrue(report.getAsJsonArray("checks").isEmpty());
+        assertTrue(report.getAsJsonArray("deliveries").isEmpty());
+        var locale = Locale.forLanguageTag(language);
+        var labels = ResourceBundle.getBundle("inspection-report", locale,
+                ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_DEFAULT));
+        String html = new String(InspectionHtmlReport.render(report, Map.of(), locale), StandardCharsets.UTF_8);
+        int technical = html.indexOf("<summary>" + labels.getString("technical") + "</summary>");
+        assertTrue(technical > 0);
+        String body = html.substring(0, technical);
+        assertTrue(body.contains(labels.getString("error." + code)), language);
+        assertFalse(body.contains(labels.getString("error.unknown")));
+        assertFalse(body.contains(code));
+    }
+
+    @Test void modelCapabilityOrRevisionErrorHasSpecificLocalizedMessage() {
+        String code = "MODEL_CAPABILITY_OR_REVISION_UNAVAILABLE";
+        var report = com.google.gson.JsonParser.parseString("""
+                {"workflowStatus":"FAILED","deliveries":[{"action":"language","state":"FAILED","errorCode":"%s"}]}
+                """.formatted(code)).getAsJsonObject();
+        String key = "error." + code;
+        var english = ResourceBundle.getBundle("inspection-report", Locale.ROOT);
+        var chinese = ResourceBundle.getBundle("inspection-report", Locale.SIMPLIFIED_CHINESE);
+        assertNotEquals(english.getString(key), chinese.getString(key), key);
+        for (var labels : new ResourceBundle[]{english, chinese}) {
+            String reason = labels.getString(key);
+            assertFalse(reason.isBlank());
+            String html = new String(InspectionHtmlReport.render(report, Map.of(), labels.getLocale()), StandardCharsets.UTF_8);
+            assertTrue(html.contains(labels.getString("state.FAILED") + " " + reason + "</td>"));
+            assertFalse(html.contains(labels.getString("error.unknown")));
+            assertFalse(html.contains(code));
         }
     }
 

@@ -17,7 +17,7 @@
 import { Button, Tabs } from 'antd';
 import { CloseOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
-import type { TrajectoryEntry } from '../model/workflow-trajectory-contract';
+import { trajectoryTechnicalDetail, type TrajectoryEntry } from '../model/workflow-trajectory-contract';
 import type { WorkflowRun } from '../model/workflow-contract';
 import { entryTitle, executionAction } from '../model/workflow-presentation';
 import { TrajectoryTiming, TrajectoryInput, TrajectorySummary } from './workflow-trajectory-fields';
@@ -78,7 +78,7 @@ export function TrajectoryInspector({
           {
             key: 'raw',
             label: t('inspection.execution.technical'),
-            children: <pre>{JSON.stringify(entry, null, 2)}</pre>
+            children: <pre>{JSON.stringify(trajectoryTechnicalDetail(entry), null, 2)}</pre>
           }
         ]}
       />
