@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "runtimeVersion": "2.0.0-phase1",
-  "otelCoreVersion": "0.156.0",
-  "otelContribVersion": "0.156.0",
+  "otelCoreVersion": "0.165.0",
+  "otelContribVersion": "0.165.0",
   "controlProtocol": "loopback-health-v1",
   "desiredConfigSchema": 3,
-  "componentInventorySha256": "2fc13b2465ce43efcf802a9a7a29bc941a201786c811220898a7f20d844ce9b3"
+  "componentInventorySha256": "65a16c4724634b3801ae4c10d85c3b8219859d6e70ad422dc17059d47165fd3f"
 }
