@@ -297,11 +297,12 @@ class SurenessSpring7ServletFilterTest {
 
     @Test
     void onlyRegisteredIntakeWritesAreOutsideTheManagementBoundary() {
-        for (String route : List.of("/api/otlp/v1/logs", "/api/otlp/v1/traces", "/api/alerts/report/source")) {
+        for (String route : List.of("/api/otlp/v1/logs", "/api/otlp/v1/traces", "/api/alerts/report/source",
+                "/api/logs/ingest/OTLP", "/api/logs/ingest/OtLp")) {
             assertThat(ManagementRoutes.requiresAdministrator(new MockHttpServletRequest("POST", route))).as(route).isFalse();
         }
         for (String route : List.of("/api/otlp/config", "/api/logs/otlp/v1/settings", "/api/logs/ingest/vector", "/api/logs/ingest/source/edit",
-                "/api/alerts/report/source/edit")) {
+                "/api/logs/ingest/OTLP/edit", "/api/logs/INGEST/OTLP", "/api/logs/ingest/otlpx", "/api/alerts/report/source/edit")) {
             assertThat(ManagementRoutes.requiresAdministrator(new MockHttpServletRequest("POST", route))).as(route).isTrue();
         }
     }

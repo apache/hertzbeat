@@ -48,8 +48,9 @@ final class ManagementRoutes {
             SetupApiContract.OPTIONS_PATH,
             SetupApiContract.EXPORT_PATH,
             SetupApiContract.COMPLETE_PATH);
+    private static final String LOG_INGEST_PREFIX = "/api/logs/ingest/";
     private static final Set<String> MACHINE_WRITES = Set.of("/api/otlp/v1/logs", "/api/otlp/v1/metrics",
-            "/api/otlp/v1/traces", "/api/logs/otlp/v1/logs", "/api/logs/ingest/otlp",
+            "/api/otlp/v1/traces", "/api/logs/otlp/v1/logs",
             "/api/v2/alerts", "/api/alerts/report");
 
     private ManagementRoutes() {
@@ -68,6 +69,7 @@ final class ManagementRoutes {
                     && !child(path, "/api/setup/operations/");
             case "POST" -> !SESSION_AND_SETUP_WRITES.contains(path)
                     && !MACHINE_WRITES.contains(path)
+                    && !isLegacyOtlpIngest(path)
                     && !under(path, "/api/push/prometheus")
                     && !child(path, "/api/alerts/report/");
             case "DELETE" -> !"/api/ui/session".equals(path);
@@ -77,6 +79,10 @@ final class ManagementRoutes {
 
     static boolean isDatabaseConsole(HttpServletRequest request) {
         return under(UrlPathHelper.defaultInstance.getPathWithinApplication(request), "/h2-console");
+    }
+
+    private static boolean isLegacyOtlpIngest(String path) {
+        return path.startsWith(LOG_INGEST_PREFIX) && "otlp".equalsIgnoreCase(path.substring(LOG_INGEST_PREFIX.length()));
     }
 
     private static boolean under(String path, String root) {
