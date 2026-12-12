@@ -19,22 +19,46 @@ import 'antd/dist/reset.css';
 import 'react-grid-layout/css/styles.css';
 import './styles.css';
 
+import { Button, ConfigProvider } from 'antd';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
-import { initializeI18n } from '@/core/i18n/i18n';
+import { initialLocale, initializeI18n, type SupportedLocale } from '@/core/i18n/i18n';
 import { readRuntimeTheme } from '@/core/runtime-preferences';
+import { RouteStateFrame } from '@/shared/route-state/route-state';
+import { createHertzBeatTheme } from '@/shared/theme/hertzbeat-theme';
 
 import { AppProviders } from './providers';
 import { AppRouter } from './router';
 
-async function bootstrap() {
-  document.documentElement.dataset.theme = readRuntimeTheme();
-  await initializeI18n();
-  const root = document.getElementById('root');
-  if (!root) throw new Error('The HertzBeat application root was not found.');
+declare const __HB_STARTUP_MESSAGES__: Record<SupportedLocale, { title: string; retry: string }>;
 
-  createRoot(root).render(
+const container = document.getElementById('root');
+if (!container) throw new Error('The HertzBeat application root was not found.');
+const root = createRoot(container);
+
+async function bootstrap() {
+  const theme = readRuntimeTheme();
+  document.documentElement.dataset.theme = theme;
+  try {
+    await initializeI18n().catch(() => initializeI18n());
+  } catch {
+    const messages = __HB_STARTUP_MESSAGES__[initialLocale()];
+    root.render(
+      <ConfigProvider theme={createHertzBeatTheme(theme)}>
+        <RouteStateFrame
+          placement="viewport"
+          kind="error"
+          headingLevel={1}
+          title={messages.title}
+          action={<Button onClick={() => window.location.reload()}>{messages.retry}</Button>}
+        />
+      </ConfigProvider>
+    );
+    return;
+  }
+
+  root.render(
     <StrictMode>
       <AppProviders>
         <AppRouter />

@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import type { Plugin } from 'vite';
@@ -31,13 +32,25 @@ export function localeCatalogPlugin(directory: string): Plugin {
     transform(_code, id) {
       if (!id.endsWith('.json') || !normalizePath(resolve(id)).startsWith(directory)) return;
       const source = JSON.stringify(JSON.parse(readFileSync(id, 'utf8')));
+      const integrity = `sha256-${createHash('sha256').update(source).digest('base64')}`;
       const name = `locale-${normalizePath(relative(directory, id)).replaceAll('/', '-')}`;
       const reference = this.emitFile({ type: 'asset', name, source });
       return {
-        code: `export default async function loadCatalog() {
-  const response = await fetch(import.meta.ROLLUP_FILE_URL_${reference});
-  if (!response.ok) throw new Error('LOCALE_ASSET_UNAVAILABLE:' + response.status);
-  return response.json();
+        code: `let retry = false;
+export default async function loadCatalog() {
+  try {
+    const response = await fetch(import.meta.ROLLUP_FILE_URL_${reference}, {
+      integrity: '${integrity}',
+      cache: retry ? 'reload' : 'default'
+    });
+    if (!response.ok) throw new Error('LOCALE_ASSET_UNAVAILABLE:' + response.status);
+    const messages = await response.json();
+    retry = false;
+    return messages;
+  } catch (error) {
+    retry = true;
+    throw error;
+  }
 }`,
         map: null
       };

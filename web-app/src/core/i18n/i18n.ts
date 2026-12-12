@@ -163,6 +163,10 @@ function messageGroup(value: unknown): object {
   return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
 }
 
+export function initialLocale() {
+  return readRuntimeLocale() ?? resolveLocale(globalThis.navigator?.language);
+}
+
 export async function initializeI18n() {
   if (!i18n.isInitialized) {
     await i18n.init({
@@ -171,6 +175,6 @@ export async function initializeI18n() {
       resources: {}
     });
   }
-  await loadLocale(readRuntimeLocale() ?? resolveLocale(globalThis.navigator?.language));
+  await loadLocale(initialLocale());
   return i18n;
 }

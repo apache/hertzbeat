@@ -18,12 +18,14 @@
 import react from '@vitejs/plugin-react';
 import { fileURLToPath, URL } from 'node:url';
 import { createRequire } from 'node:module';
-import { realpathSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { configDefaults, defineConfig } from 'vitest/config';
+import { z } from 'zod';
 
 import bundleLimits from './scripts/bundle-limits.json' with { type: 'json' };
 import vitestResourcePolicy from './scripts/vitest-resource-policy.json' with { type: 'json' };
 import { localeCatalogPlugin } from './scripts/locale-catalog-plugin';
+import { supportedLocales } from './src/core/i18n/locale';
 
 const backendOrigin = process.env.BACKEND_ORIGIN || 'http://127.0.0.1:1157';
 const requireGanttDependency = createRequire(
@@ -37,7 +39,19 @@ const backendProxy = {
   }
 };
 
+const startupCatalog = z.object({
+  common: z.object({ routeError: z.object({ title: z.string().min(1) }), retry: z.string().min(1) })
+});
+const startupMessages = Object.fromEntries(
+  supportedLocales.map(locale => {
+    const file = new URL(`./src/assets/i18n/${locale.toLowerCase()}.json`, import.meta.url);
+    const { common } = startupCatalog.parse(JSON.parse(readFileSync(file, 'utf8')));
+    return [locale, { title: common.routeError.title, retry: common.retry }];
+  })
+);
+
 export default defineConfig({
+  define: { __HB_STARTUP_MESSAGES__: JSON.stringify(startupMessages) },
   plugins: [react(), localeCatalogPlugin(fileURLToPath(new URL('./src/assets/i18n/', import.meta.url)))],
   resolve: {
     alias: {
