@@ -24,32 +24,39 @@ import { resolveLocale, type SupportedLocale } from './locale';
 export type { SupportedLocale } from './locale';
 export { resolveLocale } from './locale';
 
+type LocaleMessages = Record<string, unknown>;
+
+// Vite serves JSON objects in development and lazy asset loaders in production.
+// Calling the loader here lets a failed download retry from the cached module.
+function readCatalog({ default: catalog }: { default: LocaleMessages | (() => Promise<LocaleMessages>) }) {
+  return typeof catalog === 'function' ? catalog() : catalog;
+}
+
 const localeLoaders: Record<SupportedLocale, () => Promise<Record<string, unknown>>> = {
-  'en-US': () => import('@/assets/i18n/en-us.json').then(module => module.default),
-  'zh-CN': () => import('@/assets/i18n/zh-cn.json').then(module => module.default),
-  'zh-TW': () => import('@/assets/i18n/zh-tw.json').then(module => module.default),
-  'ja-JP': () => import('@/assets/i18n/ja-jp.json').then(module => module.default),
-  'pt-BR': () => import('@/assets/i18n/pt-br.json').then(module => module.default)
+  'en-US': () => import('@/assets/i18n/en-us.json').then(readCatalog),
+  'zh-CN': () => import('@/assets/i18n/zh-cn.json').then(readCatalog),
+  'zh-TW': () => import('@/assets/i18n/zh-tw.json').then(readCatalog),
+  'ja-JP': () => import('@/assets/i18n/ja-jp.json').then(readCatalog),
+  'pt-BR': () => import('@/assets/i18n/pt-br.json').then(readCatalog)
 };
 
 const shellLocaleLoaders: Record<SupportedLocale, () => Promise<Record<string, unknown>>> = {
-  'en-US': () => import('@/assets/i18n/shell/en-us.json').then(module => module.default),
-  'zh-CN': () => import('@/assets/i18n/shell/zh-cn.json').then(module => module.default),
-  'zh-TW': () => import('@/assets/i18n/shell/zh-tw.json').then(module => module.default),
-  'ja-JP': () => import('@/assets/i18n/shell/ja-jp.json').then(module => module.default),
-  'pt-BR': () => import('@/assets/i18n/shell/pt-br.json').then(module => module.default)
+  'en-US': () => import('@/assets/i18n/shell/en-us.json').then(readCatalog),
+  'zh-CN': () => import('@/assets/i18n/shell/zh-cn.json').then(readCatalog),
+  'zh-TW': () => import('@/assets/i18n/shell/zh-tw.json').then(readCatalog),
+  'ja-JP': () => import('@/assets/i18n/shell/ja-jp.json').then(readCatalog),
+  'pt-BR': () => import('@/assets/i18n/shell/pt-br.json').then(readCatalog)
 };
 
 const exploreLocaleLoaders: Record<SupportedLocale, () => Promise<Record<string, unknown>>> = {
-  'en-US': () => import('@/assets/i18n/explore/en-us.json').then(module => module.default),
-  'zh-CN': () => import('@/assets/i18n/explore/zh-cn.json').then(module => module.default),
-  'zh-TW': () => import('@/assets/i18n/explore/zh-tw.json').then(module => module.default),
-  'ja-JP': () => import('@/assets/i18n/explore/ja-jp.json').then(module => module.default),
-  'pt-BR': () => import('@/assets/i18n/explore/pt-br.json').then(module => module.default)
+  'en-US': () => import('@/assets/i18n/explore/en-us.json').then(readCatalog),
+  'zh-CN': () => import('@/assets/i18n/explore/zh-cn.json').then(readCatalog),
+  'zh-TW': () => import('@/assets/i18n/explore/zh-tw.json').then(readCatalog),
+  'ja-JP': () => import('@/assets/i18n/explore/ja-jp.json').then(readCatalog),
+  'pt-BR': () => import('@/assets/i18n/explore/pt-br.json').then(readCatalog)
 };
 
 export const i18n = i18next.createInstance();
-type LocaleMessages = Record<string, unknown>;
 const loadedCatalogs = new Map<
   SupportedLocale,
   { root: LocaleMessages; shell: LocaleMessages; explore: LocaleMessages }
@@ -156,6 +163,10 @@ function messageGroup(value: unknown): object {
   return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
 }
 
+export function initialLocale() {
+  return readRuntimeLocale() ?? resolveLocale(globalThis.navigator?.language);
+}
+
 export async function initializeI18n() {
   if (!i18n.isInitialized) {
     await i18n.init({
@@ -164,6 +175,6 @@ export async function initializeI18n() {
       resources: {}
     });
   }
-  await loadLocale(readRuntimeLocale() ?? resolveLocale(globalThis.navigator?.language));
+  await loadLocale(initialLocale());
   return i18n;
 }
