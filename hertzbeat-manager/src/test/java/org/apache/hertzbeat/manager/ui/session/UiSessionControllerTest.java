@@ -34,6 +34,8 @@ import javax.naming.AuthenticationException;
 import org.apache.hertzbeat.common.constants.CommonConstants;
 import org.apache.hertzbeat.common.observability.gateway.AuthTokenScopes;
 import org.apache.hertzbeat.manager.pojo.dto.LoginDto;
+import org.apache.hertzbeat.manager.inspection.InspectionBrowserDesktopSessions;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -168,6 +170,83 @@ class UiSessionControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data").value(nullValue()))
                 .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("Max-Age=0")));
+    }
+
+    @Test
+    void refreshThenLogoutClosesOldAndReplacementDesktopTokensWithoutClosingAnotherBrowser() throws Exception {
+        var desktop = new InspectionBrowserDesktopSessions(service);
+        var view = new UiSessionView(true, "admin", List.of("admin"), AuthTokenScopes.DEFAULT_WORKSPACE_ID, Instant.now().plusSeconds(3600));
+        String tokenFirst = desktopToken("first");
+        String tokenReplacement = desktopToken("replacement");
+        String tokenOther = desktopToken("other");
+        when(service.inspect(tokenFirst)).thenReturn(view);
+        when(service.inspect(tokenReplacement)).thenReturn(view);
+        when(service.inspect(tokenOther)).thenReturn(view);
+        var revokedFirst = new AtomicInteger();
+        var revokedReplacement = new AtomicInteger();
+        var revokedOther = new AtomicInteger();
+        var first = desktop.open("Bearer " + tokenFirst, "admin");
+        first.bind(revokedFirst::incrementAndGet);
+        var other = desktop.open("Bearer " + tokenOther, "admin");
+        other.bind(revokedOther::incrementAndGet);
+        UiSessionTokens replacement = new UiSessionTokens(tokenReplacement, "refresh-B", view.expiresAt(),
+                Instant.now().plusSeconds(7200), view);
+        when(service.refresh("refresh-A")).thenReturn(replacement);
+        var mvc = MockMvcBuilders.standaloneSetup(new UiSessionController(service, new UiSessionCookieManager(), event -> {
+            if (event instanceof UiSessionLoggedOut loggedOut) desktop.loggedOut(loggedOut);
+        })).build();
+        mvc.perform(MockMvcRequestBuilders.post("/api/ui/session/refresh")
+                        .cookie(new MockCookie(UiSessionCookieManager.ACCESS_COOKIE, tokenFirst),
+                                new MockCookie(UiSessionCookieManager.REFRESH_COOKIE, "refresh-A")))
+                .andExpect(status().isOk());
+        org.junit.jupiter.api.Assertions.assertEquals(1, revokedFirst.get());
+        org.junit.jupiter.api.Assertions.assertEquals(0, revokedOther.get());
+        org.junit.jupiter.api.Assertions.assertThrows(org.apache.hertzbeat.manager.inspection.InspectionBrowserFlows.WorkspaceException.class,
+                () -> desktop.open("Bearer " + tokenFirst, "admin"));
+        var renewed = desktop.open("Bearer " + tokenReplacement, "admin");
+        renewed.bind(revokedReplacement::incrementAndGet);
+        mvc.perform(MockMvcRequestBuilders.delete("/api/ui/session")
+                        .cookie(new MockCookie(UiSessionCookieManager.ACCESS_COOKIE, tokenReplacement)))
+                .andExpect(status().isOk());
+        org.junit.jupiter.api.Assertions.assertEquals(1, revokedReplacement.get());
+        org.junit.jupiter.api.Assertions.assertEquals(1, revokedFirst.get());
+        org.junit.jupiter.api.Assertions.assertEquals(0, revokedOther.get());
+        org.junit.jupiter.api.Assertions.assertThrows(org.apache.hertzbeat.manager.inspection.InspectionBrowserFlows.WorkspaceException.class,
+                () -> desktop.open("Bearer " + tokenReplacement, "admin"));
+        other.check();
+        other.close();
+    }
+
+    private static String desktopToken(String fixture) {
+        com.usthe.sureness.util.JsonWebTokenUtil.setDefaultSecretKey(
+                "desktop-test-signing-key-private-fixture-012345678901234567890123456789012345678901234567890123456789");
+        return com.usthe.sureness.util.JsonWebTokenUtil.issueJwt("admin", 3600L, List.of("admin"), new java.util.HashMap<>(java.util.Map.of(
+                AuthTokenScopes.CLAIM_TOKEN_SCOPE, AuthTokenScopes.UI_SESSION, "fixture", fixture)));
+    }
+
+    @Test
+    void successfulLoginOnlyClosesTheDesktopOfTheCookieBeingReplaced() throws Exception {
+        var desktop = new InspectionBrowserDesktopSessions(service);
+        var view = tokens().session();
+        when(service.inspect("access-old")).thenReturn(view);
+        when(service.inspect("access-other")).thenReturn(view);
+        var revokedOld = new AtomicInteger();
+        var revokedOther = new AtomicInteger();
+        var old = desktop.open("Bearer access-old", "admin");
+        old.bind(revokedOld::incrementAndGet);
+        var other = desktop.open("Bearer access-other", "admin");
+        other.bind(revokedOther::incrementAndGet);
+        when(service.login(any(LoginDto.class))).thenReturn(tokens());
+        var mvc = MockMvcBuilders.standaloneSetup(new UiSessionController(service, new UiSessionCookieManager(), event -> {
+            if (event instanceof UiSessionLoggedOut loggedOut) desktop.loggedOut(loggedOut);
+        })).build();
+        mvc.perform(MockMvcRequestBuilders.post("/api/ui/session").contentType(MediaType.APPLICATION_JSON)
+                        .cookie(new MockCookie(UiSessionCookieManager.ACCESS_COOKIE, "access-old"))
+                        .content("{\"type\":1,\"identifier\":\"admin\",\"credential\":\"secret\"}"))
+                .andExpect(status().isOk());
+        org.junit.jupiter.api.Assertions.assertEquals(1, revokedOld.get());
+        org.junit.jupiter.api.Assertions.assertEquals(0, revokedOther.get());
+        other.close();
     }
 
     private static UiSessionTokens tokens() {

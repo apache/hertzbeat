@@ -20,6 +20,13 @@ import { describe, expect, it } from 'vitest';
 import shellStyles from './hertzbeat-shell.module.css?raw';
 
 describe('shell content layout contract', () => {
+  it('gives the inspection editor and run canvas the space below the header', () => {
+    const workspace = shellStyles.match(/\.content:has\(\[data-inspection-workspace='true'\]\)\s*\{([^}]*)\}/)?.[1];
+    expect(workspace).toContain('grid-template-rows: minmax(0, 1fr)');
+    expect(workspace).toContain('align-content: stretch');
+    expect(workspace).toContain('height: calc(100vh - var(--hb-shell-header-height))');
+  });
+
   it('contains narrow Explore header actions in the shared scroll spine without shrinking the status', () => {
     const narrow = shellStyles.match(/@media \(max-width:\s*700px\)(?<body>[\s\S]*?)(?=@media|$)/)?.groups?.body;
     expect(narrow).toContain(".shell:has([data-explore-workspace='true'], [data-explore-investigation='true'])");

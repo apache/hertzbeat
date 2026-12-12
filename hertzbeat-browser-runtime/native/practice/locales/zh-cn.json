@@ -1,0 +1,21 @@
+{
+  "console": "值班演练控制台",
+  "entryTitle": "演练登录",
+  "accountLabel": "虚构演练账号",
+  "displayName": "演练值班员",
+  "usernameLabel": "用户名",
+  "passwordLabel": "密码",
+  "filled": "已填入",
+  "submitLabel": "登录",
+  "invalidLogin": "用户名或密码与演练账号不匹配，请重试。",
+  "overviewTitle": "值班概览",
+  "overviewSummary": "本班次有一项示例监控。",
+  "readyText": "打开监控列表",
+  "monitorsTitle": "监控列表",
+  "sampleCaption": "本班次的示例数据",
+  "nameLabel": "监控名称",
+  "checkLabel": "检查项目",
+  "resultLabel": "结果",
+  "check": "HTTP 可用性",
+  "result": "可访问"
+}

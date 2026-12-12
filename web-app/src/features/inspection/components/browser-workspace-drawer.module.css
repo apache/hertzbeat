@@ -1,0 +1,136 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.controls > :first-child {
+  min-width: 180px;
+  flex: 1;
+}
+.recording {
+  border-block-start: 1px solid var(--ant-color-border-secondary);
+  padding-block-start: 12px;
+}
+.recording h3 {
+  margin-block: 0 8px;
+}
+.recording ol {
+  max-height: 160px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.recording .controls > button:first-child {
+  flex: none;
+  min-width: auto;
+}
+.viewport {
+  aspect-ratio: 16 / 9;
+  display: grid;
+  align-items: center;
+  border-block: 1px solid var(--ant-color-border-secondary);
+  margin-block: 16px;
+  padding-block: 12px;
+}
+.frame {
+  position: relative;
+  width: 100%;
+}
+.frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.target {
+  position: absolute;
+  background: transparent;
+  border: 1px solid var(--ant-color-primary);
+  cursor: pointer;
+}
+.target:hover,
+.target:focus-visible {
+  border-color: var(--ant-color-primary);
+  outline: 2px solid var(--ant-color-primary);
+  outline-offset: 1px;
+}
+
+.authentication {
+  margin-block: 16px;
+  padding-block-start: 12px;
+  border-block-start: 1px solid var(--ant-color-border-secondary);
+}
+.authentication > button {
+  margin-inline-end: 8px;
+  margin-block-end: 8px;
+}
+.secret {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: end;
+  margin-block-end: 12px;
+}
+.secret label {
+  display: grid;
+  gap: 4px;
+  width: min(320px, 100%);
+}
+.secret input {
+  height: 32px;
+  width: 100%;
+  padding-inline: 11px;
+  color: var(--ant-color-text);
+  background: var(--ant-color-bg-container);
+  border: 1px solid var(--ant-color-border);
+  border-radius: var(--ant-border-radius);
+}
+.secret input:focus-visible {
+  outline: 2px solid var(--ant-color-primary);
+  outline-offset: 1px;
+}
+.compactInput {
+  flex-shrink: 0;
+  padding: 10px 16px;
+  border-block-start: 1px solid var(--ant-color-border-secondary);
+}
+.compactInput .secret {
+  margin: 0;
+  align-items: center;
+  flex-wrap: nowrap;
+}
+.compactInput .secret > :global(.ant-select) {
+  width: 148px;
+  flex-shrink: 0;
+}
+.compactInput .secret label {
+  width: auto;
+  min-width: 80px;
+  flex: 1;
+}
+@media (width < 760px) {
+  .compactInput {
+    padding: 10px 12px;
+  }
+  .compactInput .secret {
+    flex-wrap: wrap;
+  }
+  .compactInput .secret > :global(.ant-select) {
+    width: 100%;
+  }
+}

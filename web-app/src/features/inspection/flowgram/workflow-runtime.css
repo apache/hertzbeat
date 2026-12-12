@@ -1,0 +1,138 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+.inspection-runtime__toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--hb-border-subtle);
+  background: var(--hb-bg-raised);
+}
+.inspection-runtime__muted {
+  color: var(--hb-text-secondary);
+  font-size: var(--hb-font-size-secondary);
+}
+.inspection-runtime__node {
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  width: 100%;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  color: inherit;
+}
+.inspection-runtime__node-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px;
+  width: 100%;
+}
+.inspection-runtime__node strong {
+  font-size: 14px;
+  line-height: 22px;
+  overflow-wrap: anywhere;
+}
+.inspection-runtime__node-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 8px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--hb-border-subtle);
+  background: color-mix(in srgb, var(--hb-bg-canvas) 42%, var(--hb-bg-raised));
+  border-radius: 0 0 10px 10px;
+  font-size: var(--hb-font-size-secondary);
+}
+.inspection-runtime__node-status > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.inspection-runtime__node:focus-visible {
+  outline: 2px solid var(--hb-brand-accent);
+  outline-offset: -3px;
+}
+.inspection-runtime__node small {
+  color: var(--hb-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.inspection-runtime__report {
+  width: 100%;
+  height: 70vh;
+  border: 0;
+  display: block;
+}
+.inspection-runtime__evidence h3 {
+  margin: 0 0 16px;
+}
+.inspection-runtime__evidence p {
+  overflow-wrap: anywhere;
+}
+.inspection-runtime__evidence pre {
+  font-size: var(--hb-font-size-secondary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.inspection-runtime__evidence details {
+  margin-top: 20px;
+  border-top: 1px solid var(--hb-border-subtle);
+  padding-top: 12px;
+}
+.inspection-runtime__evidence summary {
+  cursor: pointer;
+  color: var(--hb-text-secondary);
+}
+.inspection-runtime__screenshot {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 18px 0;
+}
+.inspection-runtime__step {
+  border-top: 1px solid var(--hb-border-subtle);
+  padding: 12px 0;
+}
+.inspection-runtime__step header {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: var(--hb-font-size-secondary);
+}
+.inspection-runtime__node i {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--hb-status-unknown);
+}
+.inspection-runtime__node i[data-state='COMPLETED'],
+.inspection-runtime__node i[data-state='PASSED'] {
+  background: var(--hb-status-available);
+}
+.inspection-runtime__node i[data-state='FAILED'] {
+  background: var(--hb-status-unavailable);
+}
+.inspection-runtime__node i[data-state='RUNNING'],
+.inspection-runtime__node i[data-state='STARTED'] {
+  background: var(--hb-brand-accent);
+}

@@ -40,6 +40,41 @@ const catalogFamilies = {
   explore: { en: enExplore, ja: jaExplore, pt: ptExplore, zhCn: zhCnExplore, zhTw: zhTwExplore }
 };
 
+const modelCatalogWorkflowKeys = [
+  'profiles',
+  'providers',
+  'create',
+  'failed',
+  'name',
+  'capability',
+  'language',
+  'vision',
+  'revoked',
+  'revise',
+  'provider',
+  'publish',
+  'loadLatest',
+  'search',
+  'connection',
+  'empty'
+] as const;
+
+const modelCatalogErrorKeys = [
+  'REQUEST_FAILED',
+  'INVALID_MODEL_PROFILE',
+  'INVALID_MODEL_PROVIDER',
+  'UNSUPPORTED_MODEL_PROVIDER',
+  'MODEL_PROVIDER_NOT_FOUND',
+  'INVALID_MODEL_ENDPOINT',
+  'UNSUPPORTED_MODEL_CAPABILITY',
+  'UNSUPPORTED_VISUAL_MODEL_ADAPTER',
+  'MODEL_PROFILE_VERSION_CONFLICT',
+  'MODEL_PROFILE_NOT_FOUND',
+  'MODEL_PROFILE_RELOAD_FAILED',
+  'MODEL_CREDENTIAL_UNAVAILABLE',
+  'MODEL_TEST_UNAVAILABLE'
+];
+
 describe('locale catalog shape', () => {
   it.each(Object.entries(catalogFamilies))(
     '%s keeps every locale structurally identical to English',
@@ -115,6 +150,63 @@ describe('locale catalog shape', () => {
     '%s saved-query copy has no literal unicode escape text',
     (_locale, catalog) => {
       expect(JSON.stringify(catalog.exploreSaved)).not.toMatch(/\\u[0-9a-f]{4}/iu);
+    }
+  );
+
+  it.each(Object.entries(catalogFamilies.root))(
+    '%s provides the complete model catalog workflow copy',
+    (_locale, catalog) => {
+      for (const key of modelCatalogWorkflowKeys) {
+        expect(catalog.modelCenter[key]).toBeTruthy();
+      }
+      expect(Object.keys(catalog.modelCenter.errors).sort()).toEqual([...modelCatalogErrorKeys].sort());
+      for (const key of modelCatalogErrorKeys) {
+        expect(catalog.modelCenter.errors[key as keyof typeof catalog.modelCenter.errors]).toBeTruthy();
+      }
+      expect(catalog.modelCenter.errors.UNSUPPORTED_VISUAL_MODEL_ADAPTER).toContain('OpenAI');
+      expect(catalog.modelCenter.errors.UNSUPPORTED_VISUAL_MODEL_ADAPTER).toContain('Chat Completions');
+      expect(catalog.modelCenter.testConfirm).toContain('{{endpoint}}');
+      expect(catalog.modelCenter.verificationMetadata).toContain('{{checkedAt}}');
+      expect(catalog.modelCenter.verificationMetadata).toContain('{{elapsedMs}}');
+      expect(catalog.browserModel.modelFamily).toBeTruthy();
+    }
+  );
+
+  it.each(Object.entries(catalogFamilies.root).filter(([locale]) => locale !== 'en'))(
+    '%s does not reuse the English model catalog workflow copy',
+    (_locale, catalog) => {
+      for (const key of modelCatalogWorkflowKeys) {
+        expect(catalog.modelCenter[key]).not.toBe(enRoot.modelCenter[key]);
+      }
+      for (const key of modelCatalogErrorKeys) {
+        expect(catalog.modelCenter.errors[key as keyof typeof catalog.modelCenter.errors]).not.toBe(
+          enRoot.modelCenter.errors[key as keyof typeof enRoot.modelCenter.errors]
+        );
+      }
+      expect(catalog.browserModel.modelFamily).not.toBe(enRoot.browserModel.modelFamily);
+    }
+  );
+
+  it('uses the authored English copy for failed latest-revision reads', () => {
+    expect(enRoot.modelCenter.errors.MODEL_PROFILE_RELOAD_FAILED).toBe(
+      'Unable to load the latest revision. Try again.'
+    );
+  });
+
+  it.each(Object.entries(catalogFamilies.root).filter(([locale]) => locale !== 'en'))(
+    '%s localizes inspection authorization and recovery instructions',
+    (_locale, catalog) => {
+      const instructions = (inspection: typeof enRoot.inspection) => [
+        inspection.authoring.credentialRequired,
+        inspection.authoring.credentialUnauthorized,
+        inspection.schedule.authorization.required,
+        inspection.browser.disconnected,
+        inspection.recorder.recovery
+      ];
+      const english = instructions(enRoot.inspection);
+      instructions(catalog.inspection).forEach((message, index) => {
+        expect(message).not.toBe(english[index]);
+      });
     }
   );
 

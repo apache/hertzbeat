@@ -1,0 +1,197 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+.workbench {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  min-height: 0;
+  color: var(--hb-text-primary);
+  background: var(--hb-bg-canvas);
+  overflow: auto;
+}
+.settings {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--hb-toolbar-gap) var(--hb-section-gap);
+  padding: var(--hb-space-2) var(--hb-page-inset-inline);
+  border-block-end: 1px solid var(--hb-border-subtle);
+}
+.settings > :global(.ant-alert) {
+  flex: 1 1 24rem;
+  min-width: 0;
+  padding: 0;
+  background: transparent;
+}
+.settings > :global(.ant-alert) :global(.ant-alert-icon) {
+  font-size: var(--hb-section-title-size);
+}
+.settings > :global(.ant-alert) :global(.ant-alert-message) {
+  margin: 0;
+  font-size: var(--hb-font-size-body);
+  font-weight: var(--hb-font-weight-strong);
+}
+.settings :global(.ant-alert-description),
+.settings p {
+  font-size: var(--hb-font-size-secondary);
+  color: var(--hb-text-secondary);
+}
+.settings p {
+  margin: var(--hb-space-1) 0 0;
+}
+.settings > section {
+  max-width: min(24rem, 100%);
+}
+.settings :global(.ant-select) {
+  max-width: 100%;
+}
+.panes {
+  display: grid;
+  grid-template-columns: clamp(320px, 26vw, 400px) minmax(0, 1fr);
+  flex: 1 0 20rem;
+  min-height: 20rem;
+}
+.review {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  border-inline-end: 1px solid var(--ant-color-border-secondary);
+}
+.sectionHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 52px;
+  padding: 0 20px;
+  gap: 12px;
+  border-block-end: 1px solid var(--ant-color-border-secondary);
+}
+.sectionHeading h2 {
+  font-size: var(--hb-font-size-body);
+  font-weight: var(--hb-font-weight-strong);
+  margin: 0;
+}
+.sectionHeading span {
+  font-size: var(--hb-font-size-body);
+  font-variant-numeric: tabular-nums;
+}
+.sectionHeading small {
+  color: var(--ant-color-text-tertiary);
+}
+.notice:global(.ant-alert) {
+  border: 0;
+  border-block-end: 1px solid var(--ant-color-border-secondary);
+  border-radius: 0;
+  padding: 8px 20px;
+  flex-shrink: 0;
+}
+.actions,
+.captureActions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.captureActions {
+  padding: var(--hb-space-2) var(--hb-page-inset-inline);
+  border-block-end: 1px solid var(--hb-border-subtle);
+}
+.paneTabs {
+  display: none;
+}
+@media (width < 760px) {
+  .paneTabs {
+    display: flex;
+    gap: 4px;
+    padding-inline: 12px;
+    border-block-end: 1px solid var(--ant-color-border-secondary);
+  }
+  .paneTabs button {
+    display: flex;
+    flex: 1;
+    justify-content: center;
+    align-items: center;
+    gap: 8px;
+    min-height: var(--hb-control-height-touch);
+  }
+  .paneTabs span {
+    font-variant-numeric: tabular-nums;
+    font-size: var(--hb-font-size-secondary);
+  }
+  .panes {
+    display: flex;
+  }
+  .panes > * {
+    flex: 1;
+    min-width: 0;
+  }
+  .review {
+    border: 0;
+  }
+  .workbench[data-pane='browser'] .review,
+  .workbench[data-pane='steps'] .panes > :last-child {
+    display: none;
+  }
+  .notice:global(.ant-alert) {
+    padding: 8px 12px;
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+  .notice :global(.ant-alert-content) {
+    flex: 1;
+    min-width: 0;
+  }
+  .notice :global(.ant-alert-action) {
+    flex-basis: 100%;
+    margin: 8px 0 0;
+    padding-inline-start: 20px;
+  }
+}
+
+.authentication {
+  flex-shrink: 0;
+  padding: 12px 20px;
+  border-block-end: 1px solid var(--ant-color-border-secondary);
+}
+.authentication h3 {
+  margin: 0 0 6px;
+  font-size: var(--hb-font-size-body);
+  font-weight: var(--hb-font-weight-medium);
+}
+.authentication :global(.ant-alert) {
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  background: transparent;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  font-size: var(--hb-font-size-secondary);
+}
+.authentication :global(.ant-alert-action) {
+  margin: 0;
+}
+.practiceSettings > summary {
+  padding: var(--hb-space-2) var(--hb-page-inset-inline);
+  cursor: pointer;
+}
+.emptyBusiness {
+  flex: 1;
+  min-height: 0;
+}

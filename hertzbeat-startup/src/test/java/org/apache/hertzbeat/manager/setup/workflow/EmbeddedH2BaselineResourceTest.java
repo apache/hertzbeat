@@ -53,7 +53,8 @@ class EmbeddedH2BaselineResourceTest {
 
         try (Connection connection = DriverManager.getConnection(jdbcUrl, "sa", "")) {
             assertThat(metadataTables(connection))
-                    .containsExactlyInAnyOrderElementsOf(TargetSchemaBaselineResourceTest.mappedTables());
+                    .containsExactlyInAnyOrderElementsOf(TargetSchemaBaselineResourceTest.currentTables());
+            ModelProfileSchemaProof.assertInstalled(connection);
             try (Statement statement = connection.createStatement();
                     ResultSet history = statement.executeQuery(
                             "SELECT \"version\", \"type\", \"script\" FROM \"flyway_schema_history\" "
@@ -87,9 +88,12 @@ class EmbeddedH2BaselineResourceTest {
 
     private static Set<String> metadataTables(Connection connection) throws Exception {
         Set<String> tables = new HashSet<>();
-        try (ResultSet result = connection.getMetaData().getTables(null, "PUBLIC", "HZB_%", new String[]{"TABLE"})) {
-            while (result.next()) {
-                tables.add(result.getString("TABLE_NAME").toLowerCase());
+        for (String pattern : new String[]{"HZB_%", "BROWSER_%"}) {
+            try (ResultSet result = connection.getMetaData().getTables(
+                    null, "PUBLIC", pattern, new String[]{"TABLE"})) {
+                while (result.next()) {
+                    tables.add(result.getString("TABLE_NAME").toLowerCase());
+                }
             }
         }
         return Set.copyOf(tables);

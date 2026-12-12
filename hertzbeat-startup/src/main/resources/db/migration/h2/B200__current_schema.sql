@@ -14,7 +14,7 @@
 -- limitations under the License.
 
 -- Current V200 baseline; shared MySQL compatibility-mode schema.
--- Shared MySQL baseline SHA-256: 083e033d0b025e45785d425193dcfd4c05fbf58cbf73d56d899a9eec83d71c2d
+-- Shared MySQL baseline SHA-256: 3211fec3a719b6f18f5ed4c83307285b8c15485a8fcb7eddeca1e82c808aa790
 
 RUNSCRIPT FROM 'classpath:db/migration/mysql/B200__current_schema.sql';
 
@@ -29,3 +29,4 @@ ALTER TABLE hzb_signal_dashboard_panel_draft ALTER COLUMN query_snapshot CLOB;
 ALTER TABLE hzb_signal_dashboard_panel_draft ALTER COLUMN payload CLOB;
 ALTER TABLE hzb_entity_identity ALTER COLUMN primary_identity BOOLEAN;
 ALTER TABLE hzb_sop_schedule ALTER COLUMN enabled BOOLEAN;
+ALTER TABLE hzb_inspection_editor_checkpoint ALTER COLUMN editor_json CLOB;

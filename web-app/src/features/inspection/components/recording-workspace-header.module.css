@@ -1,0 +1,95 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+.header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 10px 20px;
+  flex-shrink: 0;
+  border-block-end: 1px solid var(--ant-color-border-secondary);
+}
+.header > :global(.ant-btn) {
+  flex-shrink: 0;
+  min-width: var(--hb-control-height);
+  min-height: var(--hb-control-height);
+}
+.title {
+  flex: 1;
+  min-width: 0;
+}
+.title h1 {
+  margin: 0;
+  font-size: var(--hb-section-title-size);
+  font-weight: var(--hb-font-weight-strong);
+  line-height: 1.5;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.title > span {
+  font-size: var(--hb-font-size-secondary);
+  color: var(--ant-color-text-tertiary);
+}
+.status {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+  font-size: var(--hb-font-size-secondary);
+  color: var(--ant-color-text-secondary);
+}
+.status small {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--hb-font-size-secondary);
+  color: var(--ant-color-text-tertiary);
+}
+.status[data-active] > span {
+  color: var(--ant-color-error);
+}
+.help {
+  width: min(320px, calc(100vw - 64px));
+  color: var(--ant-color-text-secondary);
+  font-size: var(--hb-font-size-secondary);
+  line-height: 1.8;
+}
+.help p {
+  margin: 8px 0;
+}
+@media (width < 960px) {
+  .status {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+  }
+}
+@media (width < 760px) {
+  .header {
+    padding: 10px 12px;
+    min-height: 64px;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .title {
+    flex-basis: calc(100% - 48px);
+  }
+  .status {
+    flex: 1;
+  }
+}

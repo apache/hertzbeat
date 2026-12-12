@@ -31,6 +31,9 @@ import {
   DatabaseOutlined,
   DeploymentUnitOutlined,
   FileTextOutlined,
+  DesktopOutlined,
+  SafetyCertificateOutlined,
+  SafetyOutlined,
   FileSearchOutlined,
   HddOutlined,
   HeartOutlined,
@@ -43,8 +46,11 @@ import {
   MonitorOutlined,
   MutedOutlined,
   NotificationOutlined,
+  ExperimentOutlined,
+  NumberOutlined,
   RadarChartOutlined,
   RobotOutlined,
+  ScanOutlined,
   ScheduleOutlined,
   ShareAltOutlined,
   SettingOutlined,
@@ -158,6 +164,24 @@ const staticRefineResources: ResourceProps[] = [
     order: 5,
     timePolicy: 'none'
   }),
+  routedNavigationResource('browser-domain-policies', {
+    parent: 'shell-administration',
+    icon: <SafetyOutlined />,
+    order: 11,
+    timePolicy: 'none'
+  }),
+  routedNavigationResource('browser-sessions', {
+    parent: 'shell-administration',
+    icon: <DesktopOutlined />,
+    order: 9,
+    timePolicy: 'none'
+  }),
+  routedNavigationResource('credentials', {
+    parent: 'shell-administration',
+    icon: <SafetyCertificateOutlined />,
+    order: 8,
+    timePolicy: 'none'
+  }),
   routedNavigationResource('ai-workspace', {
     icon: <RobotOutlined />,
     order: 6,
@@ -176,6 +200,15 @@ const staticRefineResources: ResourceProps[] = [
     create: getAppRoute('monitor-new').path,
     edit: getAppRoute('monitor-edit').path,
     show: getAppRoute('monitor-detail').path,
+    timePolicy: 'none'
+  }),
+  routedNavigationResource('inspections', {
+    parent: 'shell-basic-monitoring',
+    icon: <ScanOutlined />,
+    order: 25,
+    create: getAppRoute('inspection-new').path,
+    show: getAppRoute('inspection-detail').path,
+    edit: getAppRoute('inspection-edit').path,
     timePolicy: 'none'
   }),
   routedNavigationResource('entities', {
@@ -317,6 +350,19 @@ const staticRefineResources: ResourceProps[] = [
     order: 100,
     timePolicy: 'none'
   }),
+  routedNavigationResource('models', {
+    parent: 'shell-administration',
+    icon: <ExperimentOutlined />,
+    order: 7,
+    timePolicy: 'none'
+  }),
+  routedNavigationResource('shared-variables', {
+    parent: 'shell-administration',
+    icon: <NumberOutlined />,
+    order: 9,
+    timePolicy: 'none'
+  }),
+
   routedNavigationResource('tokens', {
     parent: 'shell-administration',
     icon: <KeyOutlined />,

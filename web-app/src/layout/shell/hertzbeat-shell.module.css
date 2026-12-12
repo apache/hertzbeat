@@ -447,6 +447,15 @@
   padding-bottom: 0;
 }
 
+.content:has([data-inspection-workspace='true']) {
+  grid-template-rows: minmax(0, 1fr);
+  align-content: stretch;
+  height: calc(100vh - var(--hb-shell-header-height));
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
 :where(.content > *) {
   grid-template-columns: minmax(0, 1fr);
   width: 100%;

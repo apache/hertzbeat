@@ -212,7 +212,8 @@ class TargetSchemaProvisionerDatabaseTest {
         MetadataSchemaSnapshot baseline;
         try (Connection connection = DriverManager.getConnection(jdbcUrl, USERNAME, PASSWORD)) {
             assertThat(metadataTables(connection)).containsExactlyInAnyOrderElementsOf(
-                    TargetSchemaBaselineResourceTest.mappedTables());
+                    TargetSchemaBaselineResourceTest.currentTables());
+            ModelProfileSchemaProof.assertInstalled(connection);
             try (Statement statement = connection.createStatement();
                     ResultSet history = statement.executeQuery(
                             "SELECT version, type, installed_by, success "
@@ -263,7 +264,8 @@ class TargetSchemaProvisionerDatabaseTest {
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         try (Connection connection = DriverManager.getConnection(jdbcUrl, USERNAME, PASSWORD)) {
             assertThat(metadataTables(connection)).containsExactlyInAnyOrderElementsOf(
-                    TargetSchemaBaselineResourceTest.mappedTables());
+                    TargetSchemaBaselineResourceTest.currentTables());
+            ModelProfileSchemaProof.assertInstalled(connection);
             assertLargeAgentTextRoundTrip(connection);
             try (Statement statement = connection.createStatement();
                     ResultSet history = statement.executeQuery(
@@ -593,9 +595,12 @@ class TargetSchemaProvisionerDatabaseTest {
     private static Set<String> metadataTables(Connection connection) throws Exception {
         Set<String> tables = new HashSet<>();
         DatabaseMetaData metadata = connection.getMetaData();
-        try (ResultSet result = metadata.getTables(connection.getCatalog(), null, "hzb_%", new String[]{"TABLE"})) {
-            while (result.next()) {
-                tables.add(result.getString("TABLE_NAME").toLowerCase(Locale.ROOT));
+        for (String pattern : new String[]{"hzb_%", "browser_%"}) {
+            try (ResultSet result = metadata.getTables(
+                    connection.getCatalog(), null, pattern, new String[]{"TABLE"})) {
+                while (result.next()) {
+                    tables.add(result.getString("TABLE_NAME").toLowerCase(Locale.ROOT));
+                }
             }
         }
         return tables;
@@ -621,7 +626,8 @@ class TargetSchemaProvisionerDatabaseTest {
                     .map(TargetSchemaProvisionerDatabaseTest::loadClass)
                     .forEach(sources::addAnnotatedClass);
             try (SessionFactory ignored = sources.buildMetadata().buildSessionFactory()) {
-                assertThat(ignored.getMetamodel().getEntities()).hasSize(TargetSchemaBaselineResourceTest.mappedTables().size());
+                assertThat(ignored.getMetamodel().getEntities())
+                        .hasSize(TargetSchemaBaselineResourceTest.baselineTables().size());
             }
         } finally {
             StandardServiceRegistryBuilder.destroy(registry);

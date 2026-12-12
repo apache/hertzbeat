@@ -53,7 +53,7 @@ export function AgentProviderDialog({
   );
 }
 
-function AgentProviderContent({ controller }: { controller: AgentProviderViewModel }) {
+export function AgentProviderContent({ controller }: { controller: AgentProviderViewModel }) {
   const { t } = useTranslation();
   const [editor, setEditor] = useState<ProviderEditor>();
   if (controller.phase === 'loading') {

@@ -1089,3 +1089,334 @@ CREATE TABLE IF NOT EXISTS hzb_website_batch_item (
 CREATE INDEX idx_agent_run_batch_root ON hzb_agent_run(batch_root_run_uid);
 CREATE UNIQUE INDEX uk_agent_run_batch_parent ON hzb_agent_run(batch_parent_run_uid);
 CREATE UNIQUE INDEX uk_agent_run_batch_segment ON hzb_agent_run(batch_root_run_uid, batch_segment);
+
+-- Visual inspection workflows, executions and shared variables.
+CREATE TABLE IF NOT EXISTS hzb_inspection_workflow (
+    id VARCHAR(36) PRIMARY KEY,
+    name VARCHAR(100) NOT NULL,
+    draft_version INT NOT NULL,
+    published_version INT NOT NULL,
+    definition_json TEXT NOT NULL,
+    updated_at BIGINT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS hzb_inspection_workflow_version (
+    reference VARCHAR(64) PRIMARY KEY,
+    workflow_id VARCHAR(36) NOT NULL,
+    revision_number INT NOT NULL,
+    draft_version INT NOT NULL,
+    name VARCHAR(100) NOT NULL,
+    snapshot_json TEXT NOT NULL,
+    created_at BIGINT NOT NULL,
+    CONSTRAINT uk_inspection_workflow_version UNIQUE (workflow_id, revision_number),
+    CONSTRAINT fk_inspection_workflow_version FOREIGN KEY (workflow_id) REFERENCES hzb_inspection_workflow(id)
+);
+CREATE TABLE IF NOT EXISTS hzb_inspection_workflow_run (
+    authorization_owner_principal VARCHAR(256),
+    authorization_workspace_id VARCHAR(256),
+    execution_mode VARCHAR(16),
+    authorization_manifest_json TEXT,
+    id VARCHAR(36) PRIMARY KEY,
+    workflow_id VARCHAR(36) NOT NULL,
+    workflow_ref VARCHAR(64) NOT NULL,
+    active_workflow VARCHAR(36) UNIQUE,
+    status VARCHAR(24) NOT NULL,
+    snapshot_json TEXT NOT NULL,
+    inputs_json TEXT NOT NULL,
+    timeout_ms INT NOT NULL,
+    outputs_json TEXT,
+    error_code VARCHAR(80),
+    process_cleaned BOOLEAN NOT NULL,
+    cancel_requested BOOLEAN NOT NULL,
+    created_at BIGINT NOT NULL,
+    started_at BIGINT,
+    finished_at BIGINT,
+    CONSTRAINT fk_inspection_run_version FOREIGN KEY (workflow_ref) REFERENCES hzb_inspection_workflow_version(reference)
+);
+CREATE INDEX idx_inspection_workflow_run_time ON hzb_inspection_workflow_run (workflow_id, created_at);
+CREATE TABLE IF NOT EXISTS hzb_inspection_workflow_event (
+    run_id VARCHAR(36) NOT NULL,
+    sequence_number BIGINT NOT NULL,
+    event_type VARCHAR(80) NOT NULL,
+    node_id VARCHAR(128),
+    node_run_id VARCHAR(128),
+    container_id VARCHAR(128),
+    created_at BIGINT NOT NULL,
+    PRIMARY KEY (run_id, sequence_number),
+    CONSTRAINT fk_inspection_event_run FOREIGN KEY (run_id) REFERENCES hzb_inspection_workflow_run(id)
+);
+
+CREATE TABLE IF NOT EXISTS hzb_inspection_action (
+    run_id VARCHAR(36) NOT NULL,
+    node_run_id VARCHAR(128) NOT NULL,
+    node_id VARCHAR(128) NOT NULL,
+    action_type VARCHAR(32) NOT NULL,
+    state VARCHAR(24) NOT NULL,
+    detail_json TEXT NOT NULL,
+    created_at BIGINT NOT NULL,
+    finished_at BIGINT,
+    PRIMARY KEY (run_id, node_run_id)
+);
+
+CREATE TABLE IF NOT EXISTS hzb_inspection_schedule (
+    authorization_owner_principal VARCHAR(256),
+    authorization_workspace_id VARCHAR(256),
+    authorization_manifest_json TEXT,
+    workflow_id VARCHAR(36) PRIMARY KEY,
+    config_version INT NOT NULL,
+    workflow_ref VARCHAR(64) NOT NULL,
+    enabled BOOLEAN NOT NULL,
+    interval_ms BIGINT NOT NULL,
+    inputs_json TEXT NOT NULL,
+    timeout_ms INT NOT NULL,
+    next_fire_at BIGINT,
+    CONSTRAINT fk_inspection_schedule_version FOREIGN KEY (workflow_ref) REFERENCES hzb_inspection_workflow_version(reference)
+);
+CREATE TABLE IF NOT EXISTS hzb_inspection_schedule_occurrence (
+    id VARCHAR(36) PRIMARY KEY,
+    workflow_id VARCHAR(36) NOT NULL,
+    workflow_ref VARCHAR(64) NOT NULL,
+    scheduled_at BIGINT NOT NULL,
+    status VARCHAR(24) NOT NULL,
+    run_id VARCHAR(36),
+    error_code VARCHAR(80),
+    CONSTRAINT uk_inspection_schedule_slot UNIQUE (workflow_id, scheduled_at)
+);
+CREATE INDEX idx_inspection_schedule_due ON hzb_inspection_schedule (enabled, next_fire_at);
+
+CREATE TABLE hzb_inspection_editor_checkpoint (
+    id VARCHAR(36) PRIMARY KEY,
+    owner_id VARCHAR(256) NOT NULL,
+    revision INTEGER NOT NULL,
+    editor_session_id VARCHAR(36) NOT NULL,
+    workflow_id VARCHAR(36),
+    base_draft_version INTEGER NOT NULL,
+    editor_json TEXT NOT NULL,
+    updated_at BIGINT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS hzb_shared_variable (
+    id VARCHAR(36) PRIMARY KEY,
+    current_version INT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS hzb_shared_variable_revision (
+    reference VARCHAR(64) PRIMARY KEY,
+    variable_id VARCHAR(36) NOT NULL,
+    version INT NOT NULL,
+    name VARCHAR(32) NOT NULL,
+    value_type VARCHAR(16) NOT NULL,
+    value_json VARCHAR(2048) NOT NULL,
+    created_at BIGINT NOT NULL,
+    CONSTRAINT fk_shared_variable_revision FOREIGN KEY (variable_id) REFERENCES hzb_shared_variable(id),
+    CONSTRAINT uk_shared_variable_version UNIQUE (variable_id, version)
+);
+
+CREATE TABLE hzb_inspection_checkpoint_create (
+    owner_key BYTEA NOT NULL CHECK (octet_length(owner_key) = 32),
+    request_id VARCHAR(36) NOT NULL,
+    fingerprint_version INTEGER NOT NULL,
+    request_fingerprint BYTEA NOT NULL CHECK (octet_length(request_fingerprint) = 32),
+    checkpoint_id VARCHAR(36),
+    created_at BIGINT NOT NULL,
+    PRIMARY KEY (owner_key, request_id)
+);
+
+CREATE INDEX idx_checkpoint_create_target ON hzb_inspection_checkpoint_create(checkpoint_id);
+
+ALTER TABLE hzb_inspection_checkpoint_create ADD CONSTRAINT fk_checkpoint_create_target
+    FOREIGN KEY (checkpoint_id) REFERENCES hzb_inspection_editor_checkpoint(id) ON DELETE SET NULL;
+
+-- Standalone versioned model-profile prerequisite.
+CREATE TABLE IF NOT EXISTS hzb_model_profile (
+    id VARCHAR(36) PRIMARY KEY,
+    name VARCHAR(100) NOT NULL,
+    current_version INT NOT NULL,
+    row_version BIGINT
+);
+CREATE TABLE IF NOT EXISTS hzb_model_credential_revision (
+    id VARCHAR(36) PRIMARY KEY,
+    encrypted_value TEXT NOT NULL,
+    revoked_at BIGINT
+);
+CREATE TABLE IF NOT EXISTS hzb_model_profile_revision (
+    id VARCHAR(64) PRIMARY KEY,
+    profile_id VARCHAR(36) NOT NULL,
+    revision_number INT NOT NULL,
+    name VARCHAR(100) NOT NULL,
+    provider_uid VARCHAR(64) NOT NULL,
+    provider_type VARCHAR(64) NOT NULL,
+    provider_code VARCHAR(64),
+    base_url VARCHAR(2048) NOT NULL,
+    model VARCHAR(256) NOT NULL,
+    protocol VARCHAR(64),
+    capability VARCHAR(32) NOT NULL,
+    model_family VARCHAR(64),
+    credential_ref VARCHAR(36),
+    created_at BIGINT NOT NULL,
+    CONSTRAINT uk_model_profile_revision UNIQUE (profile_id, revision_number),
+    CONSTRAINT fk_model_profile_revision FOREIGN KEY (profile_id) REFERENCES hzb_model_profile(id),
+    CONSTRAINT fk_model_credential_revision FOREIGN KEY (credential_ref) REFERENCES hzb_model_credential_revision(id)
+);
+
+-- Inspection-managed credentials, reusable browser sessions and target policy.
+CREATE TABLE IF NOT EXISTS hzb_managed_credential (
+    id VARCHAR(36) PRIMARY KEY,
+    current_version INT NOT NULL,
+    revoked BOOLEAN NOT NULL
+);
+CREATE TABLE IF NOT EXISTS hzb_managed_credential_revision (
+    reference VARCHAR(64) PRIMARY KEY,
+    credential_id VARCHAR(36) NOT NULL,
+    version INT NOT NULL,
+    name VARCHAR(100) NOT NULL,
+    kind VARCHAR(32) NOT NULL,
+    target_origin VARCHAR(2048) NOT NULL,
+    account_mask VARCHAR(16) NOT NULL,
+    encrypted_payload TEXT NOT NULL,
+    created_at BIGINT NOT NULL,
+    CONSTRAINT fk_managed_credential_revision FOREIGN KEY (credential_id) REFERENCES hzb_managed_credential(id),
+    CONSTRAINT uk_managed_credential_version UNIQUE (credential_id, version)
+);
+CREATE TABLE IF NOT EXISTS hzb_managed_credential_audit (
+    id VARCHAR(36) PRIMARY KEY,
+    actor VARCHAR(256) NOT NULL,
+    credential_ref VARCHAR(64) NOT NULL,
+    action VARCHAR(32) NOT NULL,
+    run_id VARCHAR(100),
+    created_at BIGINT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS hzb_browser_session (
+    credential_binding_ref VARCHAR(64) NOT NULL DEFAULT '',
+    id VARCHAR(36) PRIMARY KEY,
+    name VARCHAR(100) NOT NULL,
+    login_url VARCHAR(2048) NOT NULL,
+    target_origin VARCHAR(2048) NOT NULL,
+    ready_text VARCHAR(500) NOT NULL,
+    auth_origins TEXT NOT NULL,
+    credential_ref VARCHAR(80) NOT NULL,
+    retention_minutes INT NOT NULL,
+    generation INT NOT NULL,
+    status VARCHAR(32) NOT NULL,
+    encrypted_state TEXT,
+    checked_at BIGINT,
+    valid_until BIGINT,
+    issue_sequence INT NOT NULL,
+    issue_code VARCHAR(64),
+    updated_at BIGINT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS hzb_browser_session_audit (
+    id VARCHAR(36) PRIMARY KEY,
+    session_id VARCHAR(36) NOT NULL,
+    actor VARCHAR(256) NOT NULL,
+    action VARCHAR(32) NOT NULL,
+    created_at BIGINT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS hzb_credential_target_binding (
+    reference VARCHAR(64) PRIMARY KEY,
+    credential_ref VARCHAR(64) NOT NULL,
+    target_origin VARCHAR(2048) NOT NULL,
+    revoked BOOLEAN NOT NULL,
+    created_at BIGINT NOT NULL,
+    CONSTRAINT fk_credential_target_revision FOREIGN KEY (credential_ref) REFERENCES hzb_managed_credential_revision(reference)
+);
+CREATE INDEX idx_credential_target_revision ON hzb_credential_target_binding(credential_ref);
+CREATE TABLE IF NOT EXISTS hzb_browser_domain_policy (
+    partition_key BYTEA NOT NULL CHECK (octet_length(partition_key) = 32),
+    workspace_id VARCHAR(256) NOT NULL,
+    collector_identity VARCHAR(200) NOT NULL,
+    policy_revision BIGINT NOT NULL CHECK (policy_revision > 0),
+    rules_json TEXT NOT NULL,
+    updated_by VARCHAR(256) NOT NULL,
+    updated_at BIGINT NOT NULL,
+    PRIMARY KEY (partition_key)
+);
+CREATE TABLE IF NOT EXISTS hzb_browser_target_policy (
+    partition_key BYTEA NOT NULL CHECK (octet_length(partition_key) = 32),
+    workspace_id VARCHAR(256) NOT NULL,
+    owner_principal VARCHAR(256) NOT NULL,
+    root_flow_id VARCHAR(200) NOT NULL,
+    collector_zone VARCHAR(200) NOT NULL,
+    realm_fingerprint VARCHAR(64) NOT NULL,
+    policy_revision BIGINT NOT NULL CHECK (policy_revision >= 0),
+    rules_json TEXT NOT NULL,
+    observations_revision BIGINT NOT NULL CHECK (observations_revision >= 0),
+    observations_json TEXT NOT NULL,
+    reviewed_definitions_json TEXT NOT NULL,
+    reviewed_at BIGINT,
+    last_observed_at BIGINT NOT NULL DEFAULT 0,
+    updated_by VARCHAR(256) NOT NULL,
+    updated_at BIGINT NOT NULL,
+    PRIMARY KEY (partition_key)
+);
+
+-- Historical inspection plans and run evidence.
+CREATE TABLE IF NOT EXISTS browser_inspection_plan (
+    id BIGINT GENERATED BY DEFAULT AS IDENTITY,
+    name VARCHAR(100) NOT NULL,
+    target_url VARCHAR(2048) NOT NULL,
+    schema_version INT NOT NULL,
+    plan_version INT NOT NULL,
+    timeout_ms INT NOT NULL,
+    workflow_json TEXT NOT NULL,
+    created_at BIGINT NOT NULL,
+    updated_at BIGINT NOT NULL,
+    row_version BIGINT NULL,
+    PRIMARY KEY (id)
+);
+CREATE TABLE IF NOT EXISTS browser_inspection_plan_run (
+    id VARCHAR(36) NOT NULL,
+    plan_id BIGINT NOT NULL,
+    plan_version INT NOT NULL,
+    definition_snapshot TEXT NOT NULL,
+    started_at BIGINT NOT NULL,
+    finished_at BIGINT NULL,
+    status VARCHAR(24) NOT NULL,
+    duration_ms BIGINT NULL,
+    failure_kind VARCHAR(48) NULL,
+    stage VARCHAR(32) NULL,
+    step_results_json TEXT NULL,
+    screenshot_run_id VARCHAR(64) NULL,
+    artifact_status VARCHAR(32) NULL,
+    report_status VARCHAR(32) NULL,
+    cleanup_status VARCHAR(32) NULL,
+    config_revision VARCHAR(64) NULL,
+    execution_mode VARCHAR(32) NULL,
+    model_requests_used INT NULL,
+    model_request_budget INT NULL,
+    PRIMARY KEY (id)
+);
+CREATE TABLE IF NOT EXISTS browser_inspection_run (
+    id VARCHAR(36) NOT NULL,
+    monitor_id BIGINT NOT NULL,
+    started_at BIGINT NOT NULL,
+    finished_at BIGINT NULL,
+    status VARCHAR(24) NOT NULL,
+    duration_ms BIGINT NULL,
+    failure_kind VARCHAR(48) NULL,
+    execution_mode VARCHAR(32) NULL,
+    screenshot_run_id VARCHAR(64) NULL,
+    error_code VARCHAR(48) NULL,
+    trigger_type VARCHAR(16) NOT NULL,
+    stage VARCHAR(32) NULL,
+    steps_json VARCHAR(8192) NULL,
+    report_status VARCHAR(32) NULL,
+    artifact_status VARCHAR(32) NULL,
+    cleanup_status VARCHAR(32) NULL,
+    config_revision VARCHAR(64) NULL,
+    model_requests_used INT NULL,
+    model_request_budget INT NULL,
+    PRIMARY KEY (id)
+);
+CREATE INDEX IF NOT EXISTS idx_browser_inspection_plan_run_time
+    ON browser_inspection_plan_run (plan_id, started_at);
+CREATE INDEX IF NOT EXISTS idx_browser_inspection_run_task_time
+    ON browser_inspection_run (monitor_id, started_at);
+
+CREATE TABLE IF NOT EXISTS hzb_model_verification (
+    revision_id VARCHAR(64) PRIMARY KEY,
+    status VARCHAR(64) NOT NULL,
+    elapsed_ms BIGINT NOT NULL,
+    checked_at BIGINT NOT NULL,
+    CONSTRAINT fk_model_verification_revision
+        FOREIGN KEY (revision_id) REFERENCES hzb_model_profile_revision(id)
+);

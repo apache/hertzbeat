@@ -103,7 +103,7 @@ describe('application data router', () => {
     expect(applicationChildren.find(route => route.index)?.element).toBeDefined();
   });
 
-  it('protects the immersive instrumentation route without the basic shell', () => {
+  it('protects immersive routes without the basic shell', () => {
     const authenticatedRoute = appRoutes[0]?.children?.find(route => route.id === 'authenticated');
     const basicRoute = authenticatedRoute?.children?.find(route => route.id === 'basic-layout');
     const authenticatedCanonicalRoutes = (authenticatedRoute?.children ?? []).filter(
@@ -112,13 +112,25 @@ describe('application data router', () => {
     expect(isValidElement(authenticatedRoute?.element)).toBe(true);
     if (!isValidElement(authenticatedRoute?.element)) throw new Error('The authenticated route gate is missing.');
     expect(authenticatedRoute.element.type).toBe(AuthGate);
-    expect(authenticatedCanonicalRoutes.map(route => route.id)).toEqual(['instrumentation']);
+    expect(authenticatedCanonicalRoutes.map(route => route.id)).toEqual(['instrumentation', 'inspection-recording']);
     expect(authenticatedCanonicalRoutes[0]).toMatchObject({
       id: getAppRoute('instrumentation').id,
       path: getAppRoute('instrumentation').path
     });
     expectResourceBoundary(authenticatedCanonicalRoutes[0], 'instrumentation');
+    expectResourceBoundary(authenticatedCanonicalRoutes[1], 'inspections');
     expect((basicRoute?.children ?? []).some(route => route.id === 'instrumentation')).toBe(false);
+  });
+
+  it('guards every inspection entry point with the shared ADMIN resource', () => {
+    const authenticatedRoute = appRoutes[0]?.children?.find(route => route.id === 'authenticated');
+    const basicRoute = authenticatedRoute?.children?.find(route => route.id === 'basic-layout');
+
+    for (const routeId of ['inspections', 'inspection-new', 'inspection-detail', 'inspection-run', 'inspection-edit']) {
+      const route = basicRoute?.children?.find(candidate => candidate.id === routeId);
+      expectResourceBoundary(route, 'inspections');
+      expect(route?.children?.some(child => child.index && child.lazy)).toBe(true);
+    }
   });
 
   it('keeps basic canonical routes and redirect ownership inside the shell', () => {

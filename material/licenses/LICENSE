@@ -541,6 +541,7 @@ The text of each license is the standard Apache 2.0 license.
     https://mvnrepository.com/artifact/org.springframework.boot/spring-boot-starter-validation/4.0.3 Apache-2.0
     https://mvnrepository.com/artifact/org.springframework.boot/spring-boot-starter-web/4.0.3 Apache-2.0
     https://mvnrepository.com/artifact/org.springframework.boot/spring-boot-starter-webflux/4.0.3 Apache-2.0
+    https://mvnrepository.com/artifact/org.springframework.boot/spring-boot-starter-websocket/4.0.3 Apache-2.0
     https://mvnrepository.com/artifact/org.springframework.boot/spring-boot-thymeleaf/4.0.3 Apache-2.0
     https://mvnrepository.com/artifact/org.springframework.boot/spring-boot-tomcat/4.0.3 Apache-2.0
     https://mvnrepository.com/artifact/org.springframework.boot/spring-boot-transaction/4.0.3 Apache-2.0
@@ -548,6 +549,7 @@ The text of each license is the standard Apache 2.0 license.
     https://mvnrepository.com/artifact/org.springframework.boot/spring-boot-web-server/4.0.3 Apache-2.0
     https://mvnrepository.com/artifact/org.springframework.boot/spring-boot-webflux/4.0.3 Apache-2.0
     https://mvnrepository.com/artifact/org.springframework.boot/spring-boot-webmvc/4.0.3 Apache-2.0
+    https://mvnrepository.com/artifact/org.springframework.boot/spring-boot-websocket/4.0.3 Apache-2.0
     https://mvnrepository.com/artifact/org.springframework.data/spring-data-commons/4.0.3 Apache-2.0
     https://mvnrepository.com/artifact/org.springframework.data/spring-data-jpa/4.0.3 Apache-2.0
     https://mvnrepository.com/artifact/org.springframework/spring-aop/7.0.5 Apache-2.0
@@ -564,6 +566,7 @@ The text of each license is the standard Apache 2.0 license.
     https://mvnrepository.com/artifact/org.springframework/spring-web/7.0.5 Apache-2.0
     https://mvnrepository.com/artifact/org.springframework/spring-webflux/7.0.5 Apache-2.0
     https://mvnrepository.com/artifact/org.springframework/spring-webmvc/7.0.5 Apache-2.0
+    https://mvnrepository.com/artifact/org.springframework/spring-websocket/7.0.5 Apache-2.0
     https://mvnrepository.com/artifact/org.thymeleaf/thymeleaf/3.1.3.RELEASE Apache-2.0
     https://mvnrepository.com/artifact/org.thymeleaf/thymeleaf-spring6/3.1.3.RELEASE Apache-2.0
     https://mvnrepository.com/artifact/org.unbescape/unbescape/1.1.6.RELEASE Apache-2.0
@@ -1019,3 +1022,79 @@ The following components are provided under the Unlicense License. See project l
 The text of each license is also included in licenses/LICENSE-[project].txt.
 
     https://npmjs.com/package/robust-predicates/v/3.0.2 3.0.2 Unlicense
+
+========================================================================
+Inspection editor additions
+========================================================================
+
+FlowGram 0.1.8 packages are provided under the MIT License. The copyright
+notice and permission text from published source revision
+f3116a8e29f7fb95b3f47bd1f130b934af1631a3 are included in
+licenses/LICENSE-flowgram.txt.
+
+    https://npmjs.com/package/@flowgram.ai/background-plugin/v/0.1.8 0.1.8 MIT
+    https://npmjs.com/package/@flowgram.ai/command/v/0.1.8 0.1.8 MIT
+    https://npmjs.com/package/@flowgram.ai/core/v/0.1.8 0.1.8 MIT
+    https://npmjs.com/package/@flowgram.ai/document/v/0.1.8 0.1.8 MIT
+    https://npmjs.com/package/@flowgram.ai/editor/v/0.1.8 0.1.8 MIT
+    https://npmjs.com/package/@flowgram.ai/form/v/0.1.8 0.1.8 MIT
+    https://npmjs.com/package/@flowgram.ai/form-core/v/0.1.8 0.1.8 MIT
+    https://npmjs.com/package/@flowgram.ai/free-auto-layout-plugin/v/0.1.8 0.1.8 MIT
+    https://npmjs.com/package/@flowgram.ai/free-history-plugin/v/0.1.8 0.1.8 MIT
+    https://npmjs.com/package/@flowgram.ai/free-hover-plugin/v/0.1.8 0.1.8 MIT
+    https://npmjs.com/package/@flowgram.ai/free-layout-core/v/0.1.8 0.1.8 MIT
+    https://npmjs.com/package/@flowgram.ai/free-layout-editor/v/0.1.8 0.1.8 MIT
+    https://npmjs.com/package/@flowgram.ai/free-lines-plugin/v/0.1.8 0.1.8 MIT
+    https://npmjs.com/package/@flowgram.ai/free-stack-plugin/v/0.1.8 0.1.8 MIT
+    https://npmjs.com/package/@flowgram.ai/group-plugin/v/0.1.8 0.1.8 MIT
+    https://npmjs.com/package/@flowgram.ai/history/v/0.1.8 0.1.8 MIT
+    https://npmjs.com/package/@flowgram.ai/history-node-plugin/v/0.1.8 0.1.8 MIT
+    https://npmjs.com/package/@flowgram.ai/i18n/v/0.1.8 0.1.8 MIT
+    https://npmjs.com/package/@flowgram.ai/i18n-plugin/v/0.1.8 0.1.8 MIT
+    https://npmjs.com/package/@flowgram.ai/materials-plugin/v/0.1.8 0.1.8 MIT
+    https://npmjs.com/package/@flowgram.ai/minimap-plugin/v/0.1.8 0.1.8 MIT
+    https://npmjs.com/package/@flowgram.ai/node/v/0.1.8 0.1.8 MIT
+    https://npmjs.com/package/@flowgram.ai/node-core-plugin/v/0.1.8 0.1.8 MIT
+    https://npmjs.com/package/@flowgram.ai/node-variable-plugin/v/0.1.8 0.1.8 MIT
+    https://npmjs.com/package/@flowgram.ai/playground-react/v/0.1.8 0.1.8 MIT
+    https://npmjs.com/package/@flowgram.ai/reactive/v/0.1.8 0.1.8 MIT
+    https://npmjs.com/package/@flowgram.ai/redux-devtool-plugin/v/0.1.8 0.1.8 MIT
+    https://npmjs.com/package/@flowgram.ai/renderer/v/0.1.8 0.1.8 MIT
+    https://npmjs.com/package/@flowgram.ai/select-box-plugin/v/0.1.8 0.1.8 MIT
+    https://npmjs.com/package/@flowgram.ai/shortcuts-plugin/v/0.1.8 0.1.8 MIT
+    https://npmjs.com/package/@flowgram.ai/utils/v/0.1.8 0.1.8 MIT
+    https://npmjs.com/package/@flowgram.ai/variable-core/v/0.1.8 0.1.8 MIT
+    https://npmjs.com/package/@flowgram.ai/variable-layout/v/0.1.8 0.1.8 MIT
+    https://npmjs.com/package/@flowgram.ai/variable-plugin/v/0.1.8 0.1.8 MIT
+
+reflect-metadata 0.2.2 is provided under Apache-2.0. Its copyright notice and
+license are included in licenses/LICENSE-reflect-metadata.txt.
+
+    https://npmjs.com/package/reflect-metadata/v/0.2.2 0.2.2 Apache-2.0
+
+The browser session client uses @m1k1o/neko 3.2.0 under Apache-2.0.
+
+    https://npmjs.com/package/@m1k1o/neko/v/3.2.0 3.2.0 Apache-2.0
+
+The inspection editor also bundles the following components. Their copyright
+notices and license texts are included in
+licenses/LICENSE-inspection-editor-dependencies.txt.
+
+    https://npmjs.com/package/@dagrejs/graphlib/v/2.2.2 2.2.2 MIT
+    https://npmjs.com/package/@emotion/stylis/v/0.8.5 0.8.5 MIT
+    https://npmjs.com/package/@inversifyjs/common/v/1.4.0 1.4.0 MIT
+    https://npmjs.com/package/@inversifyjs/core/v/1.3.5 1.3.5 MIT
+    https://npmjs.com/package/@inversifyjs/reflect-metadata-utils/v/0.2.4 0.2.4 MIT
+    https://npmjs.com/package/@phosphor/algorithm/v/1.2.0 1.2.0 BSD-3-Clause
+    https://npmjs.com/package/@phosphor/collections/v/1.2.0 1.2.0 BSD-3-Clause
+    https://npmjs.com/package/@phosphor/messaging/v/1.3.0 1.3.0 BSD-3-Clause
+    https://npmjs.com/package/@rc-component/tour/v/1.15.1 1.15.1 MIT
+    https://npmjs.com/package/@tweenjs/tween.js/v/18.6.4 18.6.4 MIT
+    https://npmjs.com/package/bezier-js/v/6.1.4 6.1.4 MIT
+    https://npmjs.com/package/fast-equals/v/2.0.4 2.0.4 MIT
+    https://npmjs.com/package/inversify/v/6.2.2 6.2.2 MIT
+    https://npmjs.com/package/nanoid/v/4.0.2 4.0.2 MIT
+    https://npmjs.com/package/rxjs/v/7.8.2 7.8.2 Apache-2.0
+    https://npmjs.com/package/shallowequal/v/1.1.0 1.1.0 MIT
+    https://npmjs.com/package/styled-components/v/5.3.11 5.3.11 MIT
+    https://npmjs.com/package/zustand/v/5.0.15 5.0.15 MIT

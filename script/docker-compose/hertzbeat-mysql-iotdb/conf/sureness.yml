@@ -47,6 +47,22 @@ resourceRole:
   - /api/entities===delete===[admin]
   - /api/entities/**===delete===[admin]
   - /api/monitor===get===[admin,user,guest]
+  # Browser inspection APIs expose credentials, control channels and recorded pages.
+  - /api/inspection-authoring/**===*===[admin]
+  - /api/inspection-workflows/**===*===[admin]
+  - /api/inspection-editor-checkpoints/**===*===[admin]
+  - /api/browser-inspections/**===*===[admin]
+  - /api/browser-visual-inspections/**===*===[admin]
+  - /api/browser-sessions/**===*===[admin]
+  - /api/browser-domain-approvals/**===*===[admin]
+  - /api/browser-domain-policies/**===*===[admin]
+  - /api/managed-credentials/**===*===[admin]
+  - /api/shared-variables/**===*===[admin]
+  - /api/models/verifications/**===get===[admin]
+  - /api/models/verifications/**===post===[admin]
+  - /api/models/**===*===[admin]
+  # A private artifact override must outrank the broader monitor read rule.
+  - /api/monitor/*/browser-visual-inspections/**===*===[admin]
   - /api/monitor/**===get===[admin,user,guest]
   - /api/monitor===post===[admin,user]
   - /api/monitor/**===post===[admin,user]
@@ -265,6 +281,10 @@ excludedResource:
   - /===get
   - /ai===get
   - /ai/schedules===get
+  - /inspections===get
+  - /inspections/**===get
+  - /models===get
+  - /models/**===get
   - /assets/**===get
   - /alerts/**===get
   - /bulletin/**===get

@@ -1,0 +1,21 @@
+{
+  "console": "On-call training console",
+  "entryTitle": "Practice sign-in",
+  "accountLabel": "Fictional training account",
+  "displayName": "Practice on-call operator",
+  "usernameLabel": "Username",
+  "passwordLabel": "Password",
+  "filled": "Filled",
+  "submitLabel": "Sign in",
+  "invalidLogin": "The username or password did not match the training account. Try again.",
+  "overviewTitle": "Shift overview",
+  "overviewSummary": "One sample monitor is assigned to this shift.",
+  "readyText": "Open monitor list",
+  "monitorsTitle": "Monitor list",
+  "sampleCaption": "Sample data for this shift",
+  "nameLabel": "Monitor name",
+  "checkLabel": "Check",
+  "resultLabel": "Result",
+  "check": "HTTP availability",
+  "result": "Reachable"
+}

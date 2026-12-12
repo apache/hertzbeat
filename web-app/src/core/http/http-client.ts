@@ -1,10 +1,10 @@
 /*
  * Licensed to the Apache Software Foundation (ASF) under one or more
- * contributor license agreements. See the NOTICE file distributed with
+ * contributor license agreements.  See the NOTICE file distributed with
  * this work for additional information regarding copyright ownership.
  * The ASF licenses this file to You under the Apache License, Version 2.0
  * (the "License"); you may not use this file except in compliance with
- * the License. You may obtain a copy of the License at
+ * the License.  You may obtain a copy of the License at
  *
  *     http://www.apache.org/licenses/LICENSE-2.0
  *
@@ -15,7 +15,10 @@
  * limitations under the License.
  */
 
+import { requestAbortSignal } from './request-abort-signal';
+
 import { withCookieHeaderAdmission } from './cookie-header-admission';
+import { trackResponseCancellation } from './response-cancellation';
 
 const CSRF_COOKIE = 'hb_ui_csrf';
 const CSRF_HEADER = 'X-HertzBeat-CSRF';
@@ -40,7 +43,9 @@ type BrowserSessionRefreshCoordinator = (
 
 let sessionRefreshCoordinator: BrowserSessionRefreshCoordinator | undefined;
 
-export async function apiFetch(input: RequestInfo | URL, init: RequestInit = {}) {
+export type ApiRequestInit = RequestInit & { timeoutMs?: number };
+
+export async function apiFetch(input: RequestInfo | URL, init: ApiRequestInit = {}) {
   const request = inputDefaults(input, init);
   const response = await fetchWithTimeout(input, request);
   const method = (request.method ?? 'GET').toUpperCase();
@@ -82,7 +87,7 @@ function requestUrl(input: RequestInfo | URL) {
   return input.url;
 }
 
-function inputDefaults(input: RequestInfo | URL, init: RequestInit): RequestInit {
+function inputDefaults(input: RequestInfo | URL, init: ApiRequestInit): ApiRequestInit {
   return input instanceof Request
     ? {
         method: input.method,
@@ -148,7 +153,12 @@ export function registerBrowserSessionRefreshCoordinator(coordinator: BrowserSes
   };
 }
 
-function fetchHeaders(input: RequestInfo | URL, init: RequestInit, observe?: (phase: StreamHeaderPhase) => void) {
+function fetchHeaders(
+  input: RequestInfo | URL,
+  init: RequestInit,
+  observe?: (phase: StreamHeaderPhase) => void,
+  headerTimeoutMs?: number
+) {
   const publish = (phase: StreamHeaderPhase) => {
     try {
       observe?.(phase);
@@ -164,17 +174,21 @@ function fetchHeaders(input: RequestInfo | URL, init: RequestInit, observe?: (ph
       publish('fetch_started');
       return fetch(input, prepared);
     },
-    init.signal
+    init.signal,
+    headerTimeoutMs
   ).then(response => {
     publish('headers_received');
-    return response;
+    return trackResponseCancellation(response, init.signal);
   });
 }
 
-function fetchWithTimeout(input: RequestInfo | URL, init: RequestInit) {
-  const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
-  const signal = init.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
-  return fetchHeaders(input, { ...init, signal });
+function fetchWithTimeout(input: RequestInfo | URL, init: ApiRequestInit) {
+  const { timeoutMs = REQUEST_TIMEOUT_MS, ...request } = init;
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 605_000)
+    throw new Error('Invalid request timeout');
+  const timeout = AbortSignal.timeout(timeoutMs);
+  const signal = requestAbortSignal(request.signal, timeout);
+  return fetchHeaders(input, { ...request, signal }, undefined, timeoutMs);
 }
 
 function readCookie(name: string) {

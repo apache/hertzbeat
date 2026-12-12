@@ -1,0 +1,56 @@
+<!--
+  ~ Licensed to the Apache Software Foundation (ASF) under one
+  ~ or more contributor license agreements.  See the NOTICE file
+  ~ distributed with this work for additional information
+  ~ regarding copyright ownership.  The ASF licenses this file
+  ~ to you under the Apache License, Version 2.0 (the
+  ~ "License"); you may not use this file except in compliance
+  ~ with the License.  You may obtain a copy of the License at
+  ~
+  ~   http://www.apache.org/licenses/LICENSE-2.0
+  ~
+  ~ Unless required by applicable law or agreed to in writing,
+  ~ software distributed under the License is distributed on an
+  ~ "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+  ~ KIND, either express or implied.  See the License for the
+  ~ specific language governing permissions and limitations
+  ~ under the License.
+-->
+
+<!doctype html>
+<html lang="en">
+  <head
+    ><meta charset="utf-8" /><title>Internal synthetic login fixture</title></head
+  >
+  <body>
+    <p>Internal deterministic fixture. Synthetic credentials only; no network authentication.</p>
+    <form id="login" method="post">
+      <label>Test username <input id="username" autocomplete="off" /></label>
+      <label>Test password <input id="password" type="password" autocomplete="off" /></label>
+      <button type="submit">Sign in</button>
+      <p id="error" role="alert"></p>
+    </form>
+    <main id="account" hidden>
+      <h1>Account overview</h1>
+      <button type="button" id="check">Run check</button>
+      <p id="result">Check pending</p>
+    </main>
+    <script>
+      document.querySelector('#login').addEventListener('submit', event => {
+        event.preventDefault();
+        if (
+          document.querySelector('#username').value !== 'synthetic-user' ||
+          document.querySelector('#password').value !== 'synthetic-password'
+        ) {
+          document.querySelector('#error').textContent = 'Synthetic credentials rejected';
+          return;
+        }
+        document.querySelector('#login').remove();
+        document.querySelector('#account').hidden = false;
+      });
+      document.querySelector('#check').addEventListener('click', () => {
+        document.querySelector('#result').textContent = 'Check completed';
+      });
+    </script>
+  </body>
+</html>

@@ -1,0 +1,45 @@
+{
+  "name": "@apache-hertzbeat/browser-runtime",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@10.9.0",
+  "description": "Optional, isolated Playwright and Midscene browser inspection worker for HertzBeat Collector",
+  "type": "module",
+  "engines": {
+    "node": ">=22 <23"
+  },
+  "scripts": {
+    "prepare:target-gate": "python3 -B build_target_gate.py",
+    "test": "python3 -B build_target_gate.py && node --test",
+    "run": "node src/worker.mjs",
+    "doctor": "sh scripts/doctor.sh"
+  },
+  "dependencies": {
+    "@midscene/web": "1.9.8",
+    "@playwright/test": "1.56.1",
+    "@smithy/hash-node": "4.5.2",
+    "@smithy/signature-v4": "5.7.5",
+    "playwright": "1.56.1",
+    "sharp": "0.34.5"
+  },
+  "license": "Apache-2.0",
+  "files": [
+    "src/*.mjs",
+    "!src/*.test.mjs",
+    "pnpm-lock.yaml",
+    "LICENSE",
+    "NOTICE",
+    "README.md",
+    "scripts/doctor.sh",
+    "scripts/browser-egress.sh",
+    "scripts/neko-automation-infobar.py",
+    "config/native-linux.env.example",
+    "NATIVE-LINUX.md",
+    "patches/*.patch"
+  ],
+  "pnpm": {
+    "patchedDependencies": {
+      "playwright-core@1.56.1": "patches/playwright-core@1.56.1.patch"
+    }
+  }
+}

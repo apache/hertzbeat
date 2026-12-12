@@ -1,0 +1,178 @@
+--- a/dist/transport/webrtc.js
++++ b/dist/transport/webrtc.js
+@@ -24,6 +24,7 @@ export class WebRTCTransport {
+     session = null;
+     unsubs = [];
+     pc = null;
++    peerGeneration = 0;
+     // the server trickles its candidates before signal/provide; hold them until the offer is applied
+     candidates = [];
+     failures = 0;
+@@ -93,18 +94,39 @@ export class WebRTCTransport {
+     closePeer() {
+         clearTimeout(this.retryTimer);
+         clearTimeout(this.offerTimer);
+-        this.pc?.close();
++        const pc = this.pc;
+         this.pc = null;
++        if (pc) this.emitPeerState(pc, 'closed');
++        pc?.close();
+         this.input.bind(null);
+         this.events.emit('cursor.position', null);
+     }
++    // Public, enum-only diagnostics; observer failures must not affect transport.
++    emitPeerState(pc, kind) {
++        if (kind !== 'closed' && this.pc !== pc) return;
++        const { connectionState, iceConnectionState, signalingState } = pc;
++        if (!['new', 'connecting', 'connected', 'disconnected', 'failed', 'closed'].includes(connectionState)
++            || !['new', 'checking', 'connected', 'completed', 'disconnected', 'failed', 'closed'].includes(iceConnectionState)
++            || !['stable', 'have-local-offer', 'have-remote-offer', 'have-local-pranswer', 'have-remote-pranswer', 'closed'].includes(signalingState)) return;
++        try {
++            this.events.emit('peer.state', Object.freeze({ generation: this.peerGeneration, kind, connectionState, iceConnectionState, signalingState }));
++        } catch { /* diagnostics are best-effort */ }
++    }
+     async onProvide({ sdp, iceservers }) {
+         this.closePeer();
+         const pc = (this.pc = new RTCPeerConnection({ iceServers: iceservers ?? [] }));
+-        pc.onicecandidate = (e) => e.candidate && this.session?.send('signal/candidate', e.candidate.toJSON());
+-        pc.ontrack = (e) => this.onTrack(e);
+-        pc.ondatachannel = (e) => this.input.bind(e.channel);
+-        pc.onconnectionstatechange = () => this.pc === pc && this.onPeerState(pc.connectionState);
++        this.peerGeneration = Math.min(Number.MAX_SAFE_INTEGER, this.peerGeneration + 1);
++        pc.onicecandidate = (e) => this.pc === pc && e.candidate && this.session?.send('signal/candidate', e.candidate.toJSON());
++        pc.ontrack = (e) => this.pc === pc && this.onTrack(e);
++        pc.ondatachannel = (e) => this.pc === pc && this.input.bind(e.channel);
++        pc.onconnectionstatechange = () => {
++            if (this.pc !== pc) return;
++            this.emitPeerState(pc, 'changed');
++            if (this.pc === pc) this.onPeerState(pc.connectionState);
++        };
++        pc.oniceconnectionstatechange = () => this.emitPeerState(pc, 'changed');
++        pc.onsignalingstatechange = () => this.emitPeerState(pc, 'changed');
++        this.emitPeerState(pc, 'created');
+         // only fires after a local addTrack (microphone), the server offers everything else
+         pc.onnegotiationneeded = async () => {
+             if (pc.signalingState !== 'stable' || !pc.remoteDescription)
+--- a/dist/transport/webrtc.d.ts
++++ b/dist/transport/webrtc.d.ts
+@@ -10,6 +10,7 @@ export declare class WebRTCTransport implements StreamTransport {
+     private session;
+     private unsubs;
+     private pc;
++    private peerGeneration;
+     private candidates;
+     private failures;
+     private retryTimer;
+@@ -22,6 +23,7 @@ export declare class WebRTCTransport implements StreamTransport {
+     private unsubscribe;
+     private requestPeer;
+     private closePeer;
++    private emitPeerState;
+     private onProvide;
+     private onOffer;
+     private onPeerState;
+--- a/dist/transport.d.ts
++++ b/dist/transport.d.ts
+@@ -15,7 +15,15 @@ export interface TransportState {
+         mutedByAutoplay: boolean;
+     };
+ }
++export interface PeerStateDiagnostic {
++    generation: number;
++    kind: 'created' | 'changed' | 'closed';
++    connectionState: RTCPeerConnectionState;
++    iceConnectionState: RTCIceConnectionState;
++    signalingState: RTCSignalingState;
++}
+ export interface TransportEvents {
++    'peer.state': (state: PeerStateDiagnostic) => void;
+     state: (state: TransportState) => void;
+     stats: (stats: Record<string, number>) => void;
+     error: (error: Error) => void;
+--- a/dist/client.js
++++ b/dist/client.js
+@@ -424,7 +424,7 @@ export class NekoClient {
+     // remote text is also written to the local clipboard, so the two then match). Otherwise the
+     // local text becomes the remote clipboard, and this resolves once the server has confirmed it.
+     async preparePaste(text) {
+-        const stale = this.localSeen.at < this.clipboardAt;
++        const stale = text === this.localSeen.text && this.localSeen.at < this.clipboardAt;
+         const fresh = text !== '' && text !== this.state.control.clipboard?.text && !stale;
+         this.localSeen = { text, at: Date.now() };
+         if (!fresh)
+--- a/dist/keyboard/guacamole.js
++++ b/dist/keyboard/guacamole.js
+@@ -185,6 +185,11 @@ Guacamole.Keyboard = function Keyboard(element) {
+          */
+         this.key = orig && orig.key;
+-
++
++        // Unknown lock state must not be inferred as Caps Lock being off.
++        this.unshiftedText = !!(orig && typeof orig.getModifierState === "function"
++            && ["CapsLock", "AltGraph", "Shift", "Control", "Alt", "Meta", "OS", "Super", "Hyper", "Win"]
++                .every(function(name) { return orig.getModifierState(name) === false; }));
++
+         /**
+          * The location on the keyboard corresponding to the key pressed, as
+          * defined at:
+@@ -905,9 +910,24 @@ Guacamole.Keyboard = function Keyboard(element) {
+             var codepoint = str.codePointAt ? str.codePointAt(i) : str.charCodeAt(i);
+             var keysym = keysym_from_charcode(codepoint);
+-
++
+-            // Press and release key for current character
+-            guac_keyboard.press(keysym);
+-            guac_keyboard.release(keysym);
++            // X11 alphabetic keysyms need Shift on the text-input path. Never alter held shortcuts.
++            var ownsKey = !guac_keyboard.pressed[keysym];
++            var ownsShift = ownsKey && codepoint >= 0x41 && codepoint <= 0x5A
++                && !Object.keys(guac_keyboard.pressed).some(function(key) {
++                    return +key === 0xFE03 || (+key >= 0xFFE1 && +key <= 0xFFEE);
++                });
++            try {
++                if (ownsShift) guac_keyboard.press(0xFFE1);
++                guac_keyboard.press(keysym);
++            }
++            finally {
++                try {
++                    if (ownsKey) guac_keyboard.release(keysym);
++                }
++                finally {
++                    if (ownsShift) guac_keyboard.release(0xFFE1);
++                }
++            }
+-
++
+         }
+-
++
+@@ -1197,8 +1217,26 @@ Guacamole.Keyboard = function Keyboard(element) {
+             // Fire a key press if valid events were found
+             if (accepted_events.length > 0) {
+-
++
++                // Missing-modifier uppercase events are text pulses: one per DOM repeat, no SDK hold repeat.
++                var textPulse = keysym >= 0x41 && keysym <= 0x5A && first.unshiftedText
++                    && ["shift", "ctrl", "alt", "meta", "hyper"].every(function(name) {
++                        return first.modifiers[name] === false;
++                    })
++                    && !guac_keyboard.pressed[keysym]
++                    && !Object.keys(guac_keyboard.pressed).some(function(key) {
++                        return +key === 0xFE03 || (+key >= 0xFFE1 && +key <= 0xFFEE);
++                    });
++
+                 syncModifierStates(first);
+-
++
++                if (textPulse) {
++                    delete recentKeysym[first.keyCode];
++                    guac_keyboard.type(String.fromCharCode(keysym));
++                    for (var i=0; i<accepted_events.length; i++)
++                        accepted_events[i].defaultPrevented = true;
++                    return first;
++                }
++
+                 if (keysym) {
+-
++
+                     // Fire event

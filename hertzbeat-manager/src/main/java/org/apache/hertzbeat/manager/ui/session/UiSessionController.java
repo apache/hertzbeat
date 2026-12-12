@@ -25,6 +25,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import org.apache.hertzbeat.common.entity.dto.Message;
 import org.apache.hertzbeat.manager.pojo.dto.LoginDto;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -46,10 +48,17 @@ public class UiSessionController {
 
     private final UiSessionService service;
     private final UiSessionCookieManager cookies;
+    private final ApplicationEventPublisher events;
 
     public UiSessionController(UiSessionService service, UiSessionCookieManager cookies) {
+        this(service, cookies, event -> { });
+    }
+
+    @Autowired
+    public UiSessionController(UiSessionService service, UiSessionCookieManager cookies, ApplicationEventPublisher events) {
         this.service = service;
         this.cookies = cookies;
+        this.events = events;
     }
 
     @GetMapping
@@ -71,6 +80,7 @@ public class UiSessionController {
             @Valid @RequestBody LoginDto login, HttpServletRequest request, HttpServletResponse response) {
         try {
             UiSessionTokens tokens = service.login(login);
+            replaced(request, tokens.accessToken());
             cookies.write(request, response, tokens);
             return response(Message.success(tokens.session()));
         } catch (Exception ignored) {
@@ -84,6 +94,7 @@ public class UiSessionController {
             HttpServletRequest request, HttpServletResponse response) {
         try {
             UiSessionTokens tokens = service.refresh(cookies.refreshToken(request));
+            replaced(request, tokens.accessToken());
             cookies.write(request, response, tokens);
             return response(Message.success(tokens.session()));
         } catch (Exception ignored) {
@@ -94,8 +105,14 @@ public class UiSessionController {
 
     @DeleteMapping
     public ResponseEntity<Message<Void>> logout(HttpServletRequest request, HttpServletResponse response) {
+        replaced(request, null);
         cookies.clear(request, response);
         return response(Message.success());
+    }
+
+    private void replaced(HttpServletRequest request, String replacement) {
+        String previous = cookies.accessToken(request);
+        if (previous != null && !previous.equals(replacement)) events.publishEvent(UiSessionLoggedOut.forToken(previous));
     }
 
     private static <T> ResponseEntity<Message<T>> response(Message<T> message) {

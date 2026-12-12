@@ -1,0 +1,208 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+.surface {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  background: var(--hb-bg-canvas);
+  color: var(--hb-text-primary);
+}
+.page[hidden] {
+  display: none;
+}
+.sheet {
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: clamp(12px, 3vw, 40px);
+}
+.heading,
+.tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.heading {
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+.heading h2 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.4;
+  font-weight: var(--hb-font-weight-strong);
+  overflow-wrap: anywhere;
+}
+.tools {
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--hb-border-subtle);
+  background: var(--hb-bg-chrome);
+}
+.tools a {
+  overflow-wrap: anywhere;
+}
+.steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-block: 1px solid var(--hb-border-subtle);
+  background: var(--hb-bg-raised);
+}
+.step + .step {
+  border-top: 1px solid var(--hb-border-subtle);
+}
+.row {
+  width: 100%;
+  min-height: 60px;
+  display: grid;
+  grid-template-columns: 28px minmax(100px, 1fr) minmax(0, 2fr) 16px;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  background: transparent;
+  text-align: start;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+  border: 0;
+}
+.row:hover {
+  background: var(--hb-bg-canvas);
+}
+.row:focus-visible {
+  outline: 2px solid var(--hb-brand-accent);
+  outline-offset: -2px;
+}
+.number {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--hb-border-subtle);
+  border-radius: 50%;
+  color: var(--hb-text-secondary);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--hb-font-size-secondary);
+}
+.step[data-expanded='true'] .number {
+  border-color: var(--hb-brand-accent);
+  color: var(--hb-brand-accent);
+}
+.title {
+  font-weight: var(--hb-font-weight-strong);
+  overflow-wrap: anywhere;
+}
+.summary {
+  color: var(--hb-text-secondary);
+  overflow-wrap: anywhere;
+}
+.chevron {
+  font-size: 11px;
+  color: var(--hb-text-secondary);
+}
+.fields {
+  min-width: 0;
+  padding: 0 44px 16px 56px;
+}
+.fields p {
+  margin: 0 0 8px;
+  color: var(--hb-text-secondary);
+}
+.field,
+.readiness,
+.assertion {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.readiness,
+.assertion {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 12px;
+  align-items: start;
+}
+.assertion :global(.ant-select) {
+  width: 100%;
+}
+.settings {
+  margin-top: 8px;
+}
+.fields .settings,
+.assertion :global(.ant-btn) {
+  justify-self: start;
+  max-width: 100%;
+  min-height: var(--ant-control-height-sm);
+  height: auto;
+  white-space: normal;
+  text-align: start;
+}
+.metadata {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.metadata :global(.ant-tag) {
+  margin: 0;
+}
+@media (max-width: 700px) {
+  .page :global(.inspection-flow__primary .inspection-flow__name) {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .metadata {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+  .page :global(.inspection-flow__primary > .ant-alert) {
+    grid-column: 1 / -1;
+  }
+
+  .sheet {
+    padding: 16px 10px;
+  }
+  .tools {
+    gap: 6px 10px;
+    padding: 6px 8px;
+  }
+  .tools[data-editing='true'] :global(.inspection-flow__history-select) {
+    display: none;
+  }
+  .row {
+    grid-template-columns: 26px minmax(0, 1fr) 12px;
+    gap: 3px 10px;
+    padding: 10px;
+  }
+  .number {
+    grid-row: 1 / 3;
+  }
+  .summary {
+    grid-column: 2;
+  }
+  .chevron {
+    grid-column: 3;
+    grid-row: 1 / 3;
+  }
+  .fields {
+    padding: 0 12px 12px 46px;
+  }
+  .readiness,
+  .assertion {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
