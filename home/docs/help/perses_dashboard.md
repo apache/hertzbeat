@@ -5,7 +5,7 @@ sidebar_label: Dashboards
 keywords: [HertzBeat, Perses, dashboard, metrics, logs, traces]
 ---
 
-HertzBeat 2.0 alpha embeds a restricted Perses dashboard editor and renderer. Open **Application observability → Dashboards** (`/observability/dashboards`). Dashboards are shared across the installation; accounts with write access can change or delete them. Guest accounts can inspect them.
+HertzBeat 2.0 alpha embeds a restricted Perses dashboard editor and renderer. Open **Application observability → Dashboards** (`/observability/dashboards`). Dashboards are shared across the installation. Only enabled accounts with the `admin` role can view, create, update or delete them.
 
 No separate Perses server is required. Panels query HertzBeat's configured signal storage. A saved document contains query definitions and layout, not copied result rows. This alpha does not accept arbitrary Perses plugins, external data sources, or SQL.
 

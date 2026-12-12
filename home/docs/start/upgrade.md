@@ -42,7 +42,7 @@ For rollback, stop the new writer and restore the matching old artifact, configu
 
 ## Saved queries and Dashboards
 
-Saved queries and Dashboards remain installation-shared assets with existing administrator/user write permissions. Reopening or listing historical records does not silently rewrite them.
+Saved queries and dashboards remain shared across the installation. Only enabled accounts with the `admin` role can view or change them in the console. Before upgrading, [review administrator access](./account-modify.md) for the people who maintain these records. Listing or reopening existing records leaves them unchanged.
 
 - Current saved queries store a versioned query document, preserving relative or exact time mode. Payload and legacy query snapshots are limited to 65,535 UTF-8 bytes. Convertible old routes can be reopened; invalid or unsupported records remain available for raw export rather than being overwritten.
 - New Dashboards use the supported standard Perses document as their content source. Native revisions reject stale updates/deletes. Only a recognized, empty legacy composition with lossless metadata can be upgraded automatically on an explicit save; nonempty legacy widget/draft references are not reconstructed into guessed queries. See the [Dashboard guide](../help/perses_dashboard.md).

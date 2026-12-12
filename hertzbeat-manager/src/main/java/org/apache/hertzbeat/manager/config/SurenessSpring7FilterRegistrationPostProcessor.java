@@ -18,6 +18,7 @@
 package org.apache.hertzbeat.manager.config;
 
 import com.usthe.sureness.mgt.SecurityManager;
+import com.usthe.sureness.provider.SurenessAccountProvider;
 import jakarta.servlet.Filter;
 import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.ObjectProvider;
@@ -35,8 +36,12 @@ final class SurenessSpring7FilterRegistrationPostProcessor implements BeanPostPr
 
     private final ObjectProvider<SecurityManager> securityManagerProvider;
 
-    SurenessSpring7FilterRegistrationPostProcessor(ObjectProvider<SecurityManager> securityManagerProvider) {
+    private final ObjectProvider<SurenessAccountProvider> accounts;
+
+    SurenessSpring7FilterRegistrationPostProcessor(ObjectProvider<SecurityManager> securityManagerProvider,
+            ObjectProvider<SurenessAccountProvider> accounts) {
         this.securityManagerProvider = securityManagerProvider;
+        this.accounts = accounts;
     }
 
     @Override
@@ -52,6 +57,7 @@ final class SurenessSpring7FilterRegistrationPostProcessor implements BeanPostPr
     @SuppressWarnings("unchecked")
     private void replaceFilter(FilterRegistrationBean<?> registration) {
         FilterRegistrationBean<Filter> filterRegistration = (FilterRegistrationBean<Filter>) registration;
-        filterRegistration.setFilter(new SurenessSpring7ServletFilter(securityManagerProvider.getObject()));
+        filterRegistration.setFilter(new SurenessSpring7ServletFilter(
+                securityManagerProvider.getObject(), accounts.getObject()));
     }
 }

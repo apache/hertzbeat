@@ -34,7 +34,7 @@ import org.junit.jupiter.api.function.Executable;
 class LogComparisonAuthorizationConfigTest {
 
     private static final List<String> ADMIN_RULES = List.of(
-            "  - /api/logs/analysis/compare===post===[admin,user,guest]");
+            "  - /api/logs/analysis/compare===post===[admin]");
     private static final List<String> SURENESS_CONFIGS = List.of(
             "hertzbeat-startup/src/main/resources/sureness.yml",
             "hertzbeat-manager/src/test/resources/sureness.yml",

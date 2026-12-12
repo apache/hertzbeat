@@ -32,7 +32,7 @@ import org.junit.jupiter.api.function.Executable;
 class LogSseRouteAuthorizationConfigTest {
 
     private static final String LOG_SSE_GET_RULE =
-            "  - /api/logs/sse/**===get===[admin,user,guest]";
+            "  - /api/logs/sse/**===get===[admin]";
     private static final List<String> SURENESS_CONFIGS = List.of(
             "hertzbeat-startup/src/main/resources/sureness.yml",
             "hertzbeat-manager/src/test/resources/sureness.yml",
@@ -45,7 +45,7 @@ class LogSseRouteAuthorizationConfigTest {
             "script/docker-compose/hertzbeat-postgresql-victoria-metrics/conf/sureness.yml");
 
     @Test
-    void shippedConfigsAuthorizeOnlyAuthenticatedLogStreamReads() {
+    void shippedConfigsRequireAdminForLogStreamReads() {
         List<Executable> checks = new ArrayList<>();
         for (String config : SURENESS_CONFIGS) {
             checks.add(() -> assertLogStreamRule(config));
@@ -58,7 +58,7 @@ class LogSseRouteAuthorizationConfigTest {
                 .filter(line -> line.contains("/api/logs/sse/"))
                 .toList();
         assertEquals(List.of(LOG_SSE_GET_RULE), matchingRules,
-                () -> config + " must authorize only authenticated log stream reads");
+                () -> config + " must require admin for log stream reads");
     }
 
     private static Path repoRoot() {

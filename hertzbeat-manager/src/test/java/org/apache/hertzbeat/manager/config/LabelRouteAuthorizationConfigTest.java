@@ -38,9 +38,9 @@ import org.junit.jupiter.api.function.Executable;
 class LabelRouteAuthorizationConfigTest {
 
     private static final List<String> LABEL_RULES = List.of(
-            "  - /api/label===get===[admin,user,guest]",
-            "  - /api/label===post===[admin,user]",
-            "  - /api/label===put===[admin,user]",
+            "  - /api/label===get===[admin]",
+            "  - /api/label===post===[admin]",
+            "  - /api/label===put===[admin]",
             "  - /api/label===delete===[admin]");
     private static final List<String> SURENESS_CONFIGS = List.of(
             "hertzbeat-startup/src/main/resources/sureness.yml",
@@ -68,8 +68,8 @@ class LabelRouteAuthorizationConfigTest {
                 .toList();
         List<String> expected = new ArrayList<>(LABEL_RULES);
         if (SurenessPolicyTestSupport.releaseProfile(config)) {
-            expected.addAll(List.of("  - /api/label/**===get===[admin,user,guest]",
-                    "  - /api/label/**===post===[admin,user]", "  - /api/label/**===put===[admin,user]",
+            expected.addAll(List.of("  - /api/label/**===get===[admin]",
+                    "  - /api/label/**===post===[admin]", "  - /api/label/**===put===[admin]",
                     "  - /api/label/**===delete===[admin]"));
         }
         assertEquals(expected, actualRules, () -> config + " must preserve exact roots and its fallback profile");
@@ -77,17 +77,12 @@ class LabelRouteAuthorizationConfigTest {
 
     @ParameterizedTest
     @MethodSource("configurations")
-    void realMatcherKeepsRootRolesAndAuthenticatedChildFallback(String config) throws Exception {
+    void realMatcherRequiresAdminAtRootAndPreservesChildFallbackByProfile(String config) throws Exception {
         var matcher = SurenessPolicyTestSupport.matcher(config);
         for (String method : List.of("get", "post", "put", "delete")) {
-            String roles = switch (method) {
-                case "get" -> "[admin,user,guest]";
-                case "post", "put" -> "[admin,user]";
-                default -> "[admin]";
-            };
-            SurenessPolicyTestSupport.assertPolicy(matcher, config, "/api/label", method, roles);
+            SurenessPolicyTestSupport.assertPolicy(matcher, config, "/api/label", method, "[admin]");
             SurenessPolicyTestSupport.assertPolicy(matcher, config, "/api/label/child", method,
-                    SurenessPolicyTestSupport.releaseProfile(config) ? roles : null);
+                    SurenessPolicyTestSupport.releaseProfile(config) ? "[admin]" : null);
         }
     }
 

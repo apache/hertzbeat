@@ -186,7 +186,7 @@ class UiSessionJwtSecurityChainHttpTest {
         verify(context.getBean(UiSessionService.class)).inspect(expired);
         verify(jwtProcessor()).canSupportSubjectClass(NoneSubject.class);
         verify(jwtProcessor(), never()).authenticated(any());
-        verify(context.getBean(AccountService.class)).checkSessionAccess(USER, List.of("user"), 1L);
+        verify(context.getBean(AccountService.class)).checkSessionAccess(USER, List.of("admin"), 1L);
         verify(context.getBean(DatabaseAccountRepository.class)).findByUsername(USER);
         assertDeniedDownstream();
     }
@@ -205,9 +205,9 @@ class UiSessionJwtSecurityChainHttpTest {
         assertThat(response.getHeaders("Set-Cookie")).isEmpty();
         verify(context.getBean(UiSessionService.class)).inspect(valid);
         verify(jwtProcessor()).authenticated(any(JwtSubject.class));
-        verify(context.getBean(AccountService.class)).checkSessionAccess(USER, List.of("user"), 1L);
-        // Inspection and production JWT credential validation each use the real provider.
-        verify(context.getBean(DatabaseAccountRepository.class), times(2)).findByUsername(USER);
+        verify(context.getBean(AccountService.class)).checkSessionAccess(USER, List.of("admin"), 1L);
+        // Cookie inspection, production JWT validation and management authorization use the real provider.
+        verify(context.getBean(DatabaseAccountRepository.class), times(3)).findByUsername(USER);
         verify(context.getBean(SignalSavedViewService.class)).listSignalSavedViews(USER, "logs");
         verify(context.getBean(ApiTokenValidationFilter.class)).preHandle(any(), any(), any());
         assertContextsCleared();
@@ -224,13 +224,26 @@ class UiSessionJwtSecurityChainHttpTest {
     }
 
     @Test
+    void authenticatedNonAdministratorCannotReachTheManagementApi() throws Exception {
+        String ordinary = JsonWebTokenUtil.issueJwt(USER, 3600L, List.of("user"), new HashMap<>(Map.of(
+                AuthTokenScopes.CLAIM_TOKEN_SCOPE, AuthTokenScopes.UI_SESSION,
+                AuthTokenScopes.CLAIM_WORKSPACE_ID, AuthTokenScopes.DEFAULT_WORKSPACE_ID,
+                "credentialVersion", 1L)));
+
+        mvc.perform(get("/api/signal/saved-view/logs").header("Authorization", "Bearer " + ordinary))
+                .andExpect(status().isForbidden());
+
+        assertDeniedDownstream();
+    }
+
+    @Test
     void activeManagedTokenPassesRealStatusAndRoleChecksAndReachesController() throws Exception {
         String active = managedToken(3600L);
         mockActiveStorage(active);
         mvc.perform(get("/api/signal/saved-view/logs").header("Authorization", "Bearer " + active))
                 .andExpect(status().isOk());
         verify(context.getBean(AccountService.class)).checkTokenStatus(active, AuthTokenScopes.READONLY_QUERY, "default");
-        verify(context.getBean(AccountService.class)).checkManagedTokenAccess(USER, List.of("user"), 1L);
+        verify(context.getBean(AccountService.class)).checkManagedTokenAccess(USER, List.of("admin"), 1L);
         verify(context.getBean(AuthTokenDao.class)).updateLastUsedTime(org.mockito.ArgumentMatchers.eq(CryptoUtils.sha256Hex(active)), any());
         verify(context.getBean(SignalSavedViewService.class)).listSignalSavedViews(USER, "logs");
         assertContextsCleared();
@@ -263,9 +276,9 @@ class UiSessionJwtSecurityChainHttpTest {
         when(context.getBean(DatabaseAccountRepository.class).findByUsername(USER))
                 .thenReturn(Optional.of(DatabaseAccount.ordinary(USER, "unused-fixture-hash", "guest")));
         mvc.perform(get("/api/signal/saved-view/logs").header("Authorization", "Bearer " + token))
-                .andExpect(status().isUnauthorized());
-        verify(context.getBean(AccountService.class)).checkManagedTokenAccess(USER, List.of("user"), 1L);
-        assertManagedRejection();
+                .andExpect(status().isForbidden());
+        verify(context.getBean(DatabaseAccountRepository.class)).findByUsername(USER);
+        assertDeniedDownstream();
     }
 
     @Test
@@ -425,7 +438,7 @@ class UiSessionJwtSecurityChainHttpTest {
     }
 
     private String managedToken(long lifetime, String workspace) {
-        return JsonWebTokenUtil.issueJwt(USER, lifetime, List.of("user"), new HashMap<>(Map.of(
+        return JsonWebTokenUtil.issueJwt(USER, lifetime, List.of("admin"), new HashMap<>(Map.of(
                 "managed", true,
                 AuthTokenScopes.CLAIM_TOKEN_SCOPE, AuthTokenScopes.READONLY_QUERY,
                 AuthTokenScopes.CLAIM_WORKSPACE_ID, workspace,
@@ -433,7 +446,7 @@ class UiSessionJwtSecurityChainHttpTest {
     }
 
     private String token(long lifetime) {
-        return JsonWebTokenUtil.issueJwt(USER, lifetime, List.of("user"), new HashMap<>(Map.of(
+        return JsonWebTokenUtil.issueJwt(USER, lifetime, List.of("admin"), new HashMap<>(Map.of(
                 AuthTokenScopes.CLAIM_TOKEN_SCOPE, AuthTokenScopes.UI_SESSION,
                 AuthTokenScopes.CLAIM_WORKSPACE_ID, AuthTokenScopes.DEFAULT_WORKSPACE_ID,
                 "credentialVersion", 1L)));
@@ -503,7 +516,7 @@ class UiSessionJwtSecurityChainHttpTest {
         DatabaseAccountRepository repository() {
             var repository = mock(DatabaseAccountRepository.class);
             when(repository.findByUsername(USER)).thenReturn(Optional.of(
-                    DatabaseAccount.ordinary(USER, "unused-fixture-hash", "user")));
+                    DatabaseAccount.ordinary(USER, "unused-fixture-hash", "admin")));
             return repository;
         }
 
