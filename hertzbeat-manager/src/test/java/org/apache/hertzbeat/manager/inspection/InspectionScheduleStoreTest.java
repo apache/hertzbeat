@@ -30,6 +30,8 @@ import static org.mockito.Mockito.when;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import org.apache.hertzbeat.common.runtime.BusinessRuntimeGate;
+import org.apache.hertzbeat.common.runtime.RuntimeMode;
 import org.apache.hertzbeat.manager.inspection.domain.BrowserFlowAuthorization;
 import org.apache.hertzbeat.manager.inspection.domain.BrowserRunAuthorization;
 import org.springframework.beans.factory.ObjectProvider;
@@ -38,6 +40,7 @@ import org.apache.hertzbeat.manager.test.PublicB200Schema;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class InspectionScheduleStoreTest {
@@ -222,19 +225,58 @@ class InspectionScheduleStoreTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void disabledSchedulerNeverReadsOrDispatchesAndActiveManualRunIsSkipped() {
+    void setupAndUnprovisionedContextsDoNotRunInspectionMaintenance() throws Exception {
+        var store = mock(InspectionScheduleStore.class);
+        var actions = mock(InspectionActionStore.class);
+        var workflows = mock(InspectionWorkflowStore.class);
+        ObjectProvider<InspectionGraphExecutionService> provider = mock(ObjectProvider.class);
+        var setup = new InspectionWorkflowScheduler(store, provider, true, workflows, actions,
+                BusinessRuntimeGate.fixed(RuntimeMode.FULL_SETUP_GATED), true);
+        setup.tick();
+        setup.cleanupExpired();
+        assertFalse(setup.enabled());
+        verifyNoInteractions(workflows, store, actions, provider);
+
+        var source = new DriverManagerDataSource("jdbc:h2:mem:inspection_empty", "sa", "");
+        var empty = new InspectionWorkflowStore(new JdbcTemplate(source),
+                new TransactionTemplate(new DataSourceTransactionManager(source)), mock(ModelProfileService.class));
+        var unprovisioned = new InspectionWorkflowScheduler(store, provider, true, empty, actions,
+                BusinessRuntimeGate.fixed(RuntimeMode.NORMAL), false);
+        unprovisioned.tick();
+        unprovisioned.cleanupExpired();
+        assertFalse(unprovisioned.enabled());
+        verifyNoInteractions(store, actions, provider);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void preprovisionedSchemaStillRecoversWhenAutomaticMigrationIsOff() throws Exception {
+        var fixture = fixture();
+        var actions = mock(InspectionActionStore.class);
+        ObjectProvider<InspectionGraphExecutionService> provider = mock(ObjectProvider.class);
+        var scheduler = new InspectionWorkflowScheduler(fixture.schedules, provider, false, fixture.workflows,
+                actions, BusinessRuntimeGate.fixed(RuntimeMode.NORMAL), false);
+        scheduler.cleanupExpired();
+        verify(actions).recoverInterrupted();
+        verify(actions).cleanupExpired();
+        verifyNoInteractions(provider);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void disabledSchedulerRecoversWithoutDispatchingAndActiveManualRunIsSkipped() {
         var store = mock(InspectionScheduleStore.class);
         var executor = mock(InspectionGraphExecutionService.class);
         ObjectProvider<InspectionGraphExecutionService> provider = mock(ObjectProvider.class);
         when(provider.getIfAvailable()).thenReturn(executor);
         when(provider.getObject()).thenReturn(executor);
-        var disabled = new InspectionWorkflowScheduler(store, provider, false);
-        disabled.tick();
-        verifyNoInteractions(store, executor);
-
         var workflows = mock(InspectionWorkflowStore.class);
-        var actions = mock(InspectionHostActions.class);
-        disabled.recoverOnStartup(workflows, actions);
+        var actions = mock(InspectionActionStore.class);
+        var normal = BusinessRuntimeGate.fixed(RuntimeMode.NORMAL);
+        var disabled = new InspectionWorkflowScheduler(store, provider, false, workflows, actions, normal, true);
+        disabled.tick();
+        verifyNoInteractions(executor);
+        verify(store, org.mockito.Mockito.never()).claimDue(anyLong());
         verify(workflows).recoverInterrupted();
         verify(actions).recoverInterrupted();
         verify(store).recoverDispatches();
@@ -242,7 +284,7 @@ class InspectionScheduleStoreTest {
         var occurrence = new InspectionScheduleStore.Dispatch("occurrence", "workflow@1", "{}", 1000, 1, null);
         when(store.claimDue(anyLong())).thenReturn(List.of(occurrence), List.of());
         when(executor.submitScheduled(any())).thenThrow(InspectionWorkflowStore.error("WORKFLOW_RUN_ACTIVE"));
-        var scheduler = new InspectionWorkflowScheduler(store, provider, true);
+        var scheduler = new InspectionWorkflowScheduler(store, provider, true, workflows, actions, normal, true);
         scheduler.tick();
         scheduler.tick();
         verify(executor).submitScheduled(occurrence);

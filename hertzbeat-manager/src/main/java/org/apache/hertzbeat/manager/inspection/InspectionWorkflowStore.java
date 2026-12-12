@@ -30,6 +30,7 @@ import java.util.UUID;
 import org.apache.hertzbeat.manager.model.ModelProfileService;
 import org.apache.hertzbeat.manager.inspection.runtime.GraphonProcessDriver;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -386,6 +387,21 @@ public class InspectionWorkflowStore {
                 throw error("WORKFLOW_RUN_TRANSITION_CONFLICT");
             }
             return run(id);
+        });
+    }
+
+    boolean hasRunTable() {
+        return sql.execute((ConnectionCallback<Boolean>) connection -> {
+            var metadata = connection.getMetaData();
+            String table = metadata.storesUpperCaseIdentifiers() ? "HZB_INSPECTION_WORKFLOW_RUN" : "hzb_inspection_workflow_run";
+            try (var tables = metadata.getTables(connection.getCatalog(), connection.getSchema(), table, null)) {
+                while (tables.next()) {
+                    if (table.equalsIgnoreCase(tables.getString("TABLE_NAME"))) {
+                        return true;
+                    }
+                }
+                return false;
+            }
         });
     }
 

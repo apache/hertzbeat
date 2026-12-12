@@ -17,6 +17,8 @@
 
 package org.apache.hertzbeat.manager.inspection;
 
+import java.io.IOException;
+import org.apache.hertzbeat.common.runtime.BusinessRuntimeGate;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -27,24 +29,31 @@ import org.springframework.stereotype.Component;
 public class InspectionWorkflowScheduler {
     private final InspectionScheduleStore schedules;
     private final ObjectProvider<InspectionGraphExecutionService> executor;
+    private final InspectionActionStore actions;
+    private final boolean maintenanceActive;
     private final boolean enabled;
 
     public InspectionWorkflowScheduler(InspectionScheduleStore schedules, ObjectProvider<InspectionGraphExecutionService> executor,
-                                       @Value("${hertzbeat.inspection.schedule.enabled:false}") boolean enabled) {
+                                       @Value("${hertzbeat.inspection.schedule.enabled:false}") boolean enabled,
+                                       InspectionWorkflowStore workflows, InspectionActionStore actions, BusinessRuntimeGate runtime,
+                                       @Value("${spring.flyway.enabled:true}") boolean migrationsEnabled) {
         this.schedules = schedules;
         this.executor = executor;
-        this.enabled = enabled;
+        this.actions = actions;
+        this.maintenanceActive = runtime.isOpen() && (migrationsEnabled || workflows.hasRunTable());
+        this.enabled = maintenanceActive && enabled;
+        if (maintenanceActive) {
+            workflows.recoverInterrupted();
+            actions.recoverInterrupted();
+            schedules.recoverDispatches();
+        }
     }
 
-    /**
-     * Durable recovery belongs to Manager lifecycle initialization, even when graph or timer dispatch is disabled.
-     * Handling it here keeps the sole scheduling component responsible without creating a second execution path.
-     */
-    @org.springframework.beans.factory.annotation.Autowired
-    void recoverOnStartup(InspectionWorkflowStore workflows, InspectionHostActions actions) {
-        workflows.recoverInterrupted();
-        actions.recoverInterrupted();
-        schedules.recoverDispatches();
+    @Scheduled(fixedDelayString = "${hertzbeat.inspection.artifact.cleanup-ms:3600000}")
+    public void cleanupExpired() throws IOException {
+        if (maintenanceActive) {
+            actions.cleanupExpired();
+        }
     }
 
     public boolean enabled() { return enabled && executor.getIfAvailable() != null; }

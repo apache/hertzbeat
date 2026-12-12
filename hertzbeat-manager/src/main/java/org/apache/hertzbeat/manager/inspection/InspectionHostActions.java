@@ -254,8 +254,6 @@ public class InspectionHostActions implements GraphonProcessDriver.ActionHandler
         if (targetNotification != null) targetNotification.terminal(runId, status, errorCode);
     }
 
-    public void recoverInterrupted() { receipts.recoverInterrupted(); }
-
     private boolean modelAvailable(String revision) {
         try {
             return !models.view(revision).credentialRevoked();

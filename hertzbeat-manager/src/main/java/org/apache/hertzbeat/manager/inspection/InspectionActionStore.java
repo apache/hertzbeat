@@ -34,7 +34,6 @@ import org.springframework.core.env.Environment;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
-import org.springframework.scheduling.annotation.Scheduled;
 
 /** Durable node receipts and private run-owned files. Unknown side effects are never automatically replayed. */
 @Service
@@ -166,7 +165,6 @@ public class InspectionActionStore {
         return file;
     }
 
-    @Scheduled(fixedDelayString = "${hertzbeat.inspection.artifact.cleanup-ms:3600000}")
     public synchronized void cleanupExpired() throws IOException {
         var active = new java.util.HashSet<>(sql.queryForList(
                 "select id from hzb_inspection_workflow_run where status in ('QUEUED','RUNNING')", String.class));
