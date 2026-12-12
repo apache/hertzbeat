@@ -17,7 +17,7 @@
 GO_VERSION := $(shell sed -n 's/^go //p' go.mod)
 export GOTOOLCHAIN := go$(GO_VERSION)
 
-OCB_VERSION ?= v0.156.0
+OCB_VERSION ?= v0.165.0
 RUNTIME_BINARY := _build/otelcol-hertzbeat/hertzbeat-otel-runtime
 RUNTIME_SOURCE := _build/otelcol-hertzbeat
 TEST_CONFIG := config/collector-config.test.yaml
@@ -61,6 +61,7 @@ release-assets: build-platforms
 	../script/ci/generate-hybrid-collector-release-assets.sh
 
 validate: build
+	go test ./config/log-sources
 	mkdir -p _build/validation-storage
 	touch _build/validation.log
 	HERTZBEAT_COLLECTOR_ID=phase0-test \

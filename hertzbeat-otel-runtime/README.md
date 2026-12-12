@@ -41,13 +41,16 @@ data resumes from the owner-only file-storage directory after a runtime restart.
 When the queue or storage is full, new input is rejected instead of growing
 memory or disk usage without a bound.
 
+For standalone collection from application JSON files or retained Docker
+logs, see the [JSON log profiles](config/log-sources/README.md).
+
 ## Build and validate
 
-Go 1.26.11 is pinned in `go.mod`. The Makefile selects that toolchain for
-OCB, cross-platform binaries and release checks; Go can download its verified
+Go 1.26.12 is pinned in `go.mod`. The Makefile selects that toolchain for
+OCB, cross-platform binaries and release checks. Go can download its verified
 toolchain if it is not cached. GitHub Actions uses the same `go-version-file`.
-The OCB/component release stays at 0.156.0; reviewed dependency overrides in
-`builder-config.yaml` carry the SDK and transport security fixes.
+The builder and collector components use release 0.165.0. The corresponding
+stable providers use 1.71.0. `builder-config.yaml` pins the transport dependencies.
 
 ```shell
 make validate
