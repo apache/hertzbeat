@@ -17,15 +17,15 @@
 
 package org.apache.hertzbeat.manager.config;
 
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
-import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+import org.springframework.web.servlet.handler.MappedInterceptor;
 
 /**
- * Registers the managed API token validation interceptor after servlet filters.
+ * Registers the API validation boundary after servlet filters.
  */
 @Configuration
-public class ApiTokenValidationConfiguration implements WebMvcConfigurer {
+public class ApiTokenValidationConfiguration {
 
     private final ApiTokenValidationFilter apiTokenValidationFilter;
 
@@ -33,8 +33,9 @@ public class ApiTokenValidationConfiguration implements WebMvcConfigurer {
         this.apiTokenValidationFilter = apiTokenValidationFilter;
     }
 
-    @Override
-    public void addInterceptors(InterceptorRegistry registry) {
-        registry.addInterceptor(apiTokenValidationFilter).addPathPatterns("/api/**");
+    @Bean
+    public MappedInterceptor apiTokenValidationInterceptor() {
+        return new MappedInterceptor(new String[] {"/api/**", "/actuator/**", "/v2/api-docs/**",
+                "/v3/api-docs/**", "/v3/api-docs.yaml/**", "/swagger-resources/**"}, apiTokenValidationFilter);
     }
 }

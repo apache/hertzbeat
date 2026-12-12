@@ -45,7 +45,6 @@ import org.springframework.web.bind.annotation.PutMapping;
  */
 class GeneralConfigRouteAuthorizationConfigTest {
 
-    private static final String ALL_ROLES = "[admin,user,guest]";
     private static final String ADMIN_ROLE = "[admin]";
     private static final Map<GeneralConfigTypeEnum, RolePolicy> ROLE_POLICIES = rolePolicies();
     private static final List<String> SURENESS_CONFIGS = List.of(
@@ -98,7 +97,7 @@ class GeneralConfigRouteAuthorizationConfigTest {
             List<String> fallbacks = lines.stream().filter(line -> line.startsWith("  - /api/config/**==="))
                     .sorted().toList();
             List<String> expectedFallbacks = SurenessPolicyTestSupport.releaseProfile(config) ? List.of(
-                    "  - /api/config/**===delete===[admin]", "  - /api/config/**===get===[admin,user,guest]",
+                    "  - /api/config/**===delete===[admin]", "  - /api/config/**===get===[admin]",
                     "  - /api/config/**===post===[admin]", "  - /api/config/**===put===[admin]") : List.of();
             assertEquals(expectedFallbacks, fallbacks, () -> config + " must preserve its fallback profile");
         }
@@ -130,11 +129,11 @@ class GeneralConfigRouteAuthorizationConfigTest {
             SurenessPolicyTestSupport.assertPolicy(matcher, config, path, "post", policy.getValue().postRoles());
         }
         SurenessPolicyTestSupport.assertPolicy(matcher, config, "/api/config/template/linux", "put", ADMIN_ROLE);
-        SurenessPolicyTestSupport.assertPolicy(matcher, config, "/api/config/timezones", "get", ALL_ROLES);
+        SurenessPolicyTestSupport.assertPolicy(matcher, config, "/api/config/timezones", "get", ADMIN_ROLE);
         boolean release = SurenessPolicyTestSupport.releaseProfile(config);
-        SurenessPolicyTestSupport.assertPolicy(matcher, config, "/api/config/unlisted", "get", release ? ALL_ROLES : null);
-        for (String method : List.of("post", "put", "delete")) {
-            SurenessPolicyTestSupport.assertPolicy(matcher, config, "/api/config/unlisted", method, release ? ADMIN_ROLE : null);
+        for (String method : List.of("get", "post", "put", "delete")) {
+            SurenessPolicyTestSupport.assertPolicy(matcher, config, "/api/config/unlisted", method,
+                    release ? ADMIN_ROLE : null);
         }
         // Null means no role requirement, not deny-all; retain this warning for genuinely unmatched paths.
         SurenessPolicyTestSupport.assertPolicy(matcher, config, "/audit/unmatched", "post", null);
@@ -146,14 +145,14 @@ class GeneralConfigRouteAuthorizationConfigTest {
 
     private static Map<GeneralConfigTypeEnum, RolePolicy> rolePolicies() {
         Map<GeneralConfigTypeEnum, RolePolicy> policies = new EnumMap<>(GeneralConfigTypeEnum.class);
-        policies.put(GeneralConfigTypeEnum.mute, new RolePolicy(ALL_ROLES, ADMIN_ROLE));
-        policies.put(GeneralConfigTypeEnum.template, new RolePolicy(ALL_ROLES, ADMIN_ROLE));
+        policies.put(GeneralConfigTypeEnum.mute, new RolePolicy(ADMIN_ROLE, ADMIN_ROLE));
+        policies.put(GeneralConfigTypeEnum.template, new RolePolicy(ADMIN_ROLE, ADMIN_ROLE));
         policies.put(GeneralConfigTypeEnum.secret, new RolePolicy(ADMIN_ROLE, ADMIN_ROLE));
-        policies.put(GeneralConfigTypeEnum.sms, new RolePolicy(ALL_ROLES, ADMIN_ROLE));
-        policies.put(GeneralConfigTypeEnum.system, new RolePolicy(ALL_ROLES, ADMIN_ROLE));
-        policies.put(GeneralConfigTypeEnum.public_access, new RolePolicy(ALL_ROLES, ADMIN_ROLE));
-        policies.put(GeneralConfigTypeEnum.email, new RolePolicy(ALL_ROLES, ADMIN_ROLE));
-        policies.put(GeneralConfigTypeEnum.oss, new RolePolicy(ALL_ROLES, ADMIN_ROLE));
+        policies.put(GeneralConfigTypeEnum.sms, new RolePolicy(ADMIN_ROLE, ADMIN_ROLE));
+        policies.put(GeneralConfigTypeEnum.system, new RolePolicy(ADMIN_ROLE, ADMIN_ROLE));
+        policies.put(GeneralConfigTypeEnum.public_access, new RolePolicy(ADMIN_ROLE, ADMIN_ROLE));
+        policies.put(GeneralConfigTypeEnum.email, new RolePolicy(ADMIN_ROLE, ADMIN_ROLE));
+        policies.put(GeneralConfigTypeEnum.oss, new RolePolicy(ADMIN_ROLE, ADMIN_ROLE));
         policies.put(GeneralConfigTypeEnum.provider, new RolePolicy(ADMIN_ROLE, ADMIN_ROLE));
         return policies;
     }

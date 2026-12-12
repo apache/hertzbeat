@@ -53,12 +53,12 @@ class AgentGatewayAuthorizationConfigTest {
             "  - /api/agent/schedules/**===patch===[admin]",
             "  - /api/agent/schedules/**===delete===[admin]",
             "  - /api/agent/alert-analysis/**===get===[admin]",
-            "  - /api/agent/sessions===get===[admin,user]",
-            "  - /api/agent/sessions/**===get===[admin,user]",
-            "  - /api/agent/webui/**===post===[admin,user]",
-            "  - /api/agent/runs/**===post===[admin,user]",
-            "  - /api/agent/approvals/**===post===[admin,user]",
-            "  - /api/agent/interactions/**===post===[admin,user]");
+            "  - /api/agent/sessions===get===[admin]",
+            "  - /api/agent/sessions/**===get===[admin]",
+            "  - /api/agent/webui/**===post===[admin]",
+            "  - /api/agent/runs/**===post===[admin]",
+            "  - /api/agent/approvals/**===post===[admin]",
+            "  - /api/agent/interactions/**===post===[admin]");
 
     @Test
     void shippedConfigsUseTheExactAgentGatewayRoleMatrix() throws IOException {

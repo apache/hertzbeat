@@ -37,27 +37,27 @@ class MonitorRouteAuthorizationConfigTest {
 
     private static final String MONITOR_DELETE_RULE = "  - /api/monitor/**===delete===[admin]";
     private static final String MALFORMED_MONITOR_DELETE_RULE = "  - /api/monitor/**===delete==[admin]";
-    private static final String MONITORS_WILDCARD_GET_RULE = "  - /api/monitors/**===get===[admin,user,guest]";
-    private static final String MONITORS_WILDCARD_POST_RULE = "  - /api/monitors/**===post===[admin,user]";
-    private static final String MONITORS_WILDCARD_PUT_RULE = "  - /api/monitors/**===put===[admin,user]";
+    private static final String MONITORS_WILDCARD_GET_RULE = "  - /api/monitors/**===get===[admin]";
+    private static final String MONITORS_WILDCARD_POST_RULE = "  - /api/monitors/**===post===[admin]";
+    private static final String MONITORS_WILDCARD_PUT_RULE = "  - /api/monitors/**===put===[admin]";
     private static final String MONITORS_WILDCARD_DELETE_RULE = "  - /api/monitors/**===delete===[admin]";
     private static final List<String> REQUIRED_ADMIN_MONITOR_EXPORT_RULES = List.of(
             "  - /api/monitors/export===get===[admin]",
             "  - /api/monitors/export/all===get===[admin]"
     );
     private static final List<String> REQUIRED_EXACT_MONITOR_MANAGE_RULES = List.of(
-            "  - /api/monitors/manage===post===[admin,user]",
-            "  - /api/monitors/manage===put===[admin,user]",
+            "  - /api/monitors/manage===post===[admin]",
+            "  - /api/monitors/manage===put===[admin]",
             "  - /api/monitors/manage===delete===[admin]"
     );
     private static final String LEGACY_MONITOR_MANAGE_GET_RULE =
-            "  - /api/monitors/manage===get===[admin,user,guest]";
+            "  - /api/monitors/manage===get===[admin]";
     private static final List<String> REQUIRED_EXACT_MONITOR_ROOT_RULES = List.of(
-            "  - /api/monitor===get===[admin,user,guest]",
-            "  - /api/monitor===post===[admin,user]",
-            "  - /api/monitor===put===[admin,user]",
+            "  - /api/monitor===get===[admin]",
+            "  - /api/monitor===post===[admin]",
+            "  - /api/monitor===put===[admin]",
             "  - /api/monitor===delete===[admin]",
-            "  - /api/monitors===get===[admin,user,guest]",
+            "  - /api/monitors===get===[admin]",
             "  - /api/monitors===delete===[admin]"
     );
 

@@ -28,6 +28,7 @@ import com.usthe.sureness.mgt.SecurityManager;
 import com.usthe.sureness.processor.exception.ExpiredCredentialsException;
 import com.usthe.sureness.processor.exception.UnauthorizedException;
 import com.usthe.sureness.processor.exception.UnknownAccountException;
+import com.usthe.sureness.provider.DefaultAccount;
 import com.usthe.sureness.subject.SubjectSum;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
@@ -57,7 +58,11 @@ class UiSessionProtectedPluginMockMvcTest {
         PluginController controller = new PluginController(pluginService, mock(PluginParameterService.class));
         SecurityManager securityManager = mock(SecurityManager.class);
         SubjectSum admin = mock(SubjectSum.class);
+        when(admin.getPrincipal()).thenReturn("admin");
+        when(admin.getRoles()).thenReturn(java.util.List.of("admin"));
         when(admin.hasRole("admin")).thenReturn(true);
+        DefaultAccount account = DefaultAccount.builder("admin")
+                .setOwnRoles(java.util.List.of("admin")).build();
         UiSessionService sessionService = mock(UiSessionService.class);
         when(sessionService.inspect("valid-access")).thenReturn(new UiSessionView(
                 true, "admin", java.util.List.of("admin"), "default", java.time.Instant.now().plusSeconds(3600)));
@@ -79,7 +84,7 @@ class UiSessionProtectedPluginMockMvcTest {
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 .addFilters(
                         new UiSessionCookieAuthenticationFilter(new UiSessionCookieManager(), sessionService),
-                        new SurenessSpring7ServletFilter(securityManager))
+                        new SurenessSpring7ServletFilter(securityManager, username -> account))
                 .build();
     }
 

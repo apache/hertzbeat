@@ -55,6 +55,7 @@ const userB = authenticatedSession('operator-b', 'workspace-b');
 describe('SessionQueryRuntime', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    sessionApi.refreshSession.mockReset();
     convergence.notify = undefined;
   });
 
@@ -378,28 +379,30 @@ describe('SessionQueryRuntime', () => {
   });
 
   it.each([
-    ['capabilities', { ...userA, roles: ['USER'] }],
+    ['administrator access', { ...userA, roles: ['USER'] }],
     ['account', { ...userA, username: 'operator-b' }],
     ['workspace', { ...userA, workspaceId: 'workspace-b' }]
-  ])(
-    'rotates the QueryClient generation when foreground revalidation changes %s',
-    async (_boundary, changedSession) => {
-      const clients: QueryClient[] = [];
-      vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(sessionResponse(changedSession)));
-      renderRuntime(clients);
-      fireEvent.click(screen.getByRole('button', { name: 'Publish user A' }));
-      const previousClient = clients.at(-1);
-      previousClient?.setQueryData(['protected', 'admin'], 'sensitive');
-      convergence.broadcast.mockClear();
-
-      fireEvent.focus(window);
-
-      await waitFor(() => expect(clients.at(-1)?.getQueryData(sessionQueryKey)).toEqual(changedSession));
-      expect(clients.at(-1)).not.toBe(previousClient);
-      expect(clients.at(-1)?.getQueryData(['protected', 'admin'])).toBeUndefined();
-      expect(convergence.broadcast).toHaveBeenCalledOnce();
+  ])('rotates the QueryClient generation when foreground revalidation changes %s', async (boundary, changedSession) => {
+    if (boundary === 'administrator access') {
+      sessionApi.refreshSession.mockRejectedValueOnce(new SessionRequestError('error', { status: 200 }));
     }
-  );
+    const clients: QueryClient[] = [];
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(sessionResponse(changedSession)));
+    renderRuntime(clients);
+    fireEvent.click(screen.getByRole('button', { name: 'Publish user A' }));
+    const previousClient = clients.at(-1);
+    previousClient?.setQueryData(['protected', 'admin'], 'sensitive');
+    convergence.broadcast.mockClear();
+
+    fireEvent.focus(window);
+
+    const expected = boundary === 'administrator access' ? anonymousSession : changedSession;
+    await waitFor(() => expect(clients.at(-1)?.getQueryData(sessionQueryKey)).toEqual(expected));
+    expect(clients.at(-1)).not.toBe(previousClient);
+    expect(clients.at(-1)?.getQueryData(['protected', 'admin'])).toBeUndefined();
+    // Recovery on a rejected session retires its client locally.
+    expect(convergence.broadcast).toHaveBeenCalledTimes(expected.authenticated ? 1 : 0);
+  });
 
   it('updates only the expiry and keeps protected data in the current generation', async () => {
     const clients: QueryClient[] = [];
@@ -578,6 +581,7 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-function sessionResponse(data: UiSession) {
+function sessionResponse(session: UiSession) {
+  const data = { ...session, roles: session.roles.map(role => role.toLowerCase()) };
   return new Response(JSON.stringify({ code: 0, msg: null, data }), { status: 200 });
 }

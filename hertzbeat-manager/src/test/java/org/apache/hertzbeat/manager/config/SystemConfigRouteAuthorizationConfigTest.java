@@ -32,11 +32,11 @@ import org.junit.jupiter.api.function.Executable;
 class SystemConfigRouteAuthorizationConfigTest {
 
     private static final List<String> SYSTEM_CONFIG_RULES = List.of(
-            "  - /api/config/system===get===[admin,user,guest]",
+            "  - /api/config/system===get===[admin]",
             "  - /api/config/system===post===[admin]",
-            "  - /api/config/public-access===get===[admin,user,guest]",
+            "  - /api/config/public-access===get===[admin]",
             "  - /api/config/public-access===post===[admin]",
-            "  - /api/config/timezones===get===[admin,user,guest]");
+            "  - /api/config/timezones===get===[admin]");
     private static final List<String> SURENESS_CONFIGS = List.of(
             "hertzbeat-startup/src/main/resources/sureness.yml",
             "hertzbeat-manager/src/test/resources/sureness.yml",
@@ -49,7 +49,7 @@ class SystemConfigRouteAuthorizationConfigTest {
             "script/docker-compose/hertzbeat-postgresql-victoria-metrics/conf/sureness.yml");
 
     @Test
-    void shippedConfigsExposeSystemReadsAndRestrictSystemWideWrites() {
+    void shippedConfigsRequireAdminForSystemConfigReadsAndWrites() {
         List<Executable> checks = new ArrayList<>();
         for (String config : SURENESS_CONFIGS) {
             checks.add(() -> assertSystemConfigRules(config));
@@ -64,7 +64,7 @@ class SystemConfigRouteAuthorizationConfigTest {
                         || line.contains("/api/config/timezones"))
                 .toList();
         assertEquals(SYSTEM_CONFIG_RULES, matchingRules,
-                () -> config + " must restrict system-wide config writes to admin");
+                () -> config + " must restrict system-wide config reads and writes to admin");
     }
 
     private static Path repoRoot() {

@@ -43,6 +43,7 @@ const user: UiSession = {
   roles: ['ADMIN'],
   expiresAt: null
 };
+const wireUser = { ...user, roles: ['admin'] };
 
 function response(data: UiSession | null, code = 0) {
   return new Response(JSON.stringify({ code, msg: null, data }), { status: 200 });
@@ -121,7 +122,7 @@ describe('browser session recovery', () => {
     const fetchMock = vi
       .fn<typeof fetch>()
       .mockImplementation(input =>
-        Promise.resolve(response(input === '/api/ui/session/refresh' ? user : anonymousSession))
+        Promise.resolve(response(input === '/api/ui/session/refresh' ? wireUser : anonymousSession))
       );
     vi.stubGlobal('fetch', fetchMock);
     const clients = mount();
@@ -135,7 +136,7 @@ describe('browser session recovery', () => {
     const fetchMock = vi
       .fn<typeof fetch>()
       .mockImplementation(input =>
-        Promise.resolve(response(input === '/api/ui/session/refresh' ? user : anonymousSession))
+        Promise.resolve(response(input === '/api/ui/session/refresh' ? wireUser : anonymousSession))
       );
     vi.stubGlobal('fetch', fetchMock);
     mount(undefined, true, 2);
@@ -172,6 +173,20 @@ describe('browser session recovery', () => {
     }
   );
 
+  it('retires an expired administrator and protected data when renewal returns a non-admin role', async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(response({ ...wireUser, roles: ['user'] }));
+    vi.stubGlobal('fetch', fetchMock);
+    const clients = mount({ ...user, expiresAt: '2000-01-01T00:00:00Z' });
+    const previous = clients[0];
+    previous?.setQueryData(['protected'], 'private');
+
+    await waitFor(() => expect(clients.at(-1)?.getQueryData(sessionQueryKey)).toEqual(anonymousSession));
+    expect(refreshCount(fetchMock)).toBe(1);
+    expect(clients.at(-1)).not.toBe(previous);
+    expect(previous?.getQueryData(['protected'])).toBeUndefined();
+    expect(screen.getByTestId('identity')).toHaveTextContent('anonymous');
+  });
+
   it('reports an uncertain refresh outage without infinite retry or authenticated content', async () => {
     const fetchMock = vi
       .fn<typeof fetch>()
@@ -191,7 +206,7 @@ describe('browser session recovery', () => {
     const fetchMock = vi
       .fn<typeof fetch>()
       .mockImplementation(input =>
-        Promise.resolve(response(input === '/api/ui/session/refresh' ? user : anonymousSession))
+        Promise.resolve(response(input === '/api/ui/session/refresh' ? wireUser : anonymousSession))
       );
     vi.stubGlobal('fetch', fetchMock);
     const clients = mount({ ...user, expiresAt: '2000-01-01T00:00:00Z' }, false);
@@ -217,7 +232,7 @@ describe('browser session recovery', () => {
     fireEvent(document, new Event('visibilitychange'));
     await waitFor(() => expect(refreshCount(fetchMock)).toBe(1));
     fireEvent.focus(window);
-    refresh.resolve(response(user));
+    refresh.resolve(response(wireUser));
     await act(async () => {
       await refresh.promise;
     });
@@ -237,7 +252,7 @@ describe('browser session recovery', () => {
     fireEvent.click(screen.getByText('switch identity'));
     const current = clients.at(-1);
     await act(async () => {
-      refresh.resolve(response(user));
+      refresh.resolve(response(wireUser));
       await refresh.promise;
     });
     expect(clients.at(-1)).toBe(current);
@@ -250,7 +265,7 @@ describe('browser session recovery', () => {
     const fetchMock = vi.fn<typeof fetch>().mockImplementation((_input, init) => {
       if (init?.method === 'POST') {
         events.push('login-cookie-write');
-        return Promise.resolve(response(user));
+        return Promise.resolve(response(wireUser));
       }
       events.push('read-start');
       return read.promise.then(result => {
@@ -294,7 +309,7 @@ describe('browser session recovery', () => {
     fireEvent.click(screen.getByText('logout'));
     expect(events).toEqual(['refresh-start']);
     await act(async () => {
-      refresh.resolve(response(user));
+      refresh.resolve(response(wireUser));
       await refresh.promise;
     });
     await screen.findByText('anonymous');

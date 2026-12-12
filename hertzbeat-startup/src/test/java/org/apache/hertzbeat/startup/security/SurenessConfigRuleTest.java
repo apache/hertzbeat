@@ -79,16 +79,15 @@ class SurenessConfigRuleTest {
         assertEquals("[admin]", rolesFor("/api/config/template/linux", "put"));
     }
 
-    /** Mute writes require an administrator; authenticated readers retain their existing access. */
     @Test
-    void writingMuteRequiresAdminWhileReadingStaysOpenToEveryRole() {
+    void readingAndWritingMuteRequiresAdmin() {
         assertEquals("[admin]", rolesFor("/api/config/mute", "post"));
-        assertEquals("[admin,user,guest]", rolesFor("/api/config/mute", "get"));
+        assertEquals("[admin]", rolesFor("/api/config/mute", "get"));
     }
 
     @Test
-    void readingNonSecretConfigStaysOpenToEveryRole() {
-        assertEquals("[admin,user,guest]", rolesFor("/api/config/system", "get"));
-        assertEquals("[admin,user,guest]", rolesFor("/api/config/timezones", "get"));
+    void readingNonSecretConfigRequiresAdmin() {
+        assertEquals("[admin]", rolesFor("/api/config/system", "get"));
+        assertEquals("[admin]", rolesFor("/api/config/timezones", "get"));
     }
 }

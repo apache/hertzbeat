@@ -51,12 +51,12 @@ class EntityRouteAuthorizationConfigTest {
     private static final String PUT_DEFINITION = "/api/entities/42/definition===put";
     private static final String DELETE_ENTITY = "/api/entities/42===delete";
     private static final List<String> ENTITY_RULES = List.of(
-            "  - /api/entities===get===[admin,user,guest]",
-            "  - /api/entities/**===get===[admin,user,guest]",
-            "  - /api/entities===post===[admin,user]",
-            "  - /api/entities/**===post===[admin,user]",
-            "  - /api/entities===put===[admin,user]",
-            "  - /api/entities/**===put===[admin,user]",
+            "  - /api/entities===get===[admin]",
+            "  - /api/entities/**===get===[admin]",
+            "  - /api/entities===post===[admin]",
+            "  - /api/entities/**===post===[admin]",
+            "  - /api/entities===put===[admin]",
+            "  - /api/entities/**===put===[admin]",
             "  - /api/entities===delete===[admin]",
             "  - /api/entities/**===delete===[admin]");
     private static final List<String> SURENESS_CONFIGS = List.of(
@@ -86,8 +86,8 @@ class EntityRouteAuthorizationConfigTest {
         String resource = "/api/entities/services/red===get";
         assertAll(
                 () -> assertAnonymousDenied(resource),
-                () -> assertRoleAllowed("guest", resource),
-                () -> assertRoleAllowed("user", resource),
+                () -> assertRoleForbidden("guest", resource),
+                () -> assertRoleForbidden("user", resource),
                 () -> assertRoleAllowed("admin", resource));
     }
 
@@ -98,13 +98,13 @@ class EntityRouteAuthorizationConfigTest {
                 () -> assertAnonymousDenied(POST_ENTITY),
                 () -> assertAnonymousDenied(PUT_DEFINITION),
                 () -> assertAnonymousDenied(DELETE_ENTITY),
-                () -> assertRoleAllowed("guest", GET_DISCOVERY),
+                () -> assertRoleForbidden("guest", GET_DISCOVERY),
                 () -> assertRoleForbidden("guest", POST_ENTITY),
                 () -> assertRoleForbidden("guest", PUT_DEFINITION),
                 () -> assertRoleForbidden("guest", DELETE_ENTITY),
-                () -> assertRoleAllowed("user", GET_DISCOVERY),
-                () -> assertRoleAllowed("user", POST_ENTITY),
-                () -> assertRoleAllowed("user", PUT_DEFINITION),
+                () -> assertRoleForbidden("user", GET_DISCOVERY),
+                () -> assertRoleForbidden("user", POST_ENTITY),
+                () -> assertRoleForbidden("user", PUT_DEFINITION),
                 () -> assertRoleForbidden("user", DELETE_ENTITY),
                 () -> assertRoleAllowed("admin", GET_DISCOVERY),
                 () -> assertRoleAllowed("admin", POST_ENTITY),

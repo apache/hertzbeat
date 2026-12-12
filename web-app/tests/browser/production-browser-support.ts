@@ -328,7 +328,7 @@ function session(authenticated: boolean) {
     ? {
         authenticated: true,
         username: 'operator',
-        roles: ['ADMIN'],
+        roles: ['admin'],
         workspaceId: 'default',
         expiresAt: null
       }

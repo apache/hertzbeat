@@ -4,77 +4,79 @@ title: 配置修改账户密码和加密密钥
 sidebar_label: 更新账户和密钥
 ---
 
-## 更新账户
+## 管理员账号
 
-Apache HertzBeat™ 默认内置三个用户账户,分别为 admin/hertzbeat tom/hertzbeat guest/hertzbeat
-若需要新增删除修改账户或密码，可以通过配置 `sureness.yml` 实现，若无此需求可忽略此步骤
-修改位于安装目录下的 `/hertzbeat/config/sureness.yml` 的配置文件，docker环境目录为`opt/hertzbeat/config/sureness.yml`，建议提前挂载映射
-配置文件内容参考如下
+首次安装时，在设置向导中创建管理员。2.0 管理端只接受角色列表中含有小写 `admin` 的启用账号。用户名可以自定。
+
+升级前，逐个核实需要管理权限的账号。持久化账号以管理数据库中的记录为准。尚未迁入数据库的自定义账号由部署管理员在 `config/sureness.yml` 中显式配置 `role: [admin]`。随后重启服务，重新登录。旧只读和编辑账号须经人工批准才能获得管理员权限。轮换密码及重新签发令牌后，检查所属工作区和作用域。将账号迁入管理数据库后，如果旧会话令牌缺少凭据版本，请重新登录。修改密码后，旧版本凭据签发的管理会话会失效。
+
+下列管理接口规则摘自发布配置。机器接入沿用各自的鉴权规则。
 
 ```yaml
-
 resourceRole:
-  - /api/account/auth/refresh===post===[admin,user,guest]
-  - /api/apps/**===get===[admin,user,guest]
-  - /api/monitor/**===get===[admin,user,guest]
-  - /api/monitor/**===post===[admin,user]
-  - /api/monitor/**===put===[admin,user]
-  - /api/monitor/**===delete==[admin]
-  - /api/monitors/**===get===[admin,user,guest]
-  - /api/monitors/**===post===[admin,user]
-  - /api/monitors/**===put===[admin,user]
+  - /api/account/auth/refresh===post===[admin]
+  - /api/apps/**===get===[admin]
+  - /api/monitor/**===get===[admin]
+  - /api/monitor/**===post===[admin]
+  - /api/monitor/**===put===[admin]
+  - /api/monitor/**===delete===[admin]
+  - /api/monitors/**===get===[admin]
+  - /api/monitors/**===post===[admin]
+  - /api/monitors/**===put===[admin]
   - /api/monitors/**===delete===[admin]
-  - /api/alert/**===get===[admin,user,guest]
-  - /api/alert/**===post===[admin,user]
-  - /api/alert/**===put===[admin,user]
+  - /api/alert/**===get===[admin]
+  - /api/alert/**===post===[admin]
+  - /api/alert/**===put===[admin]
   - /api/alert/**===delete===[admin]
-  - /api/alerts/**===get===[admin,user,guest]
-  - /api/alerts/**===post===[admin,user]
-  - /api/alerts/**===put===[admin,user]
+  - /api/alerts/**===get===[admin]
+  - /api/alerts/report===post===[admin,user]
+  - /api/alerts/report/*===post===[admin,user]
+  - /api/alerts/**===post===[admin]
+  - /api/alerts/**===put===[admin]
   - /api/alerts/**===delete===[admin]
-  - /api/notice/**===get===[admin,user,guest]
-  - /api/notice/**===post===[admin,user]
-  - /api/notice/**===put===[admin,user]
+  - /api/notice/**===get===[admin]
+  - /api/notice/**===post===[admin]
+  - /api/notice/**===put===[admin]
   - /api/notice/**===delete===[admin]
-  - /api/config/email===get===[admin,user,guest]
+  - /api/config/email===get===[admin]
   - /api/config/email===post===[admin]
-  - /api/config/sms===get===[admin,user,guest]
+  - /api/config/sms===get===[admin]
   - /api/config/sms===post===[admin]
-  - /api/config/system===get===[admin,user,guest]
+  - /api/config/system===get===[admin]
   - /api/config/system===post===[admin]
-  - /api/config/timezones===get===[admin,user,guest]
-  - /api/config/oss===get===[admin,user,guest]
+  - /api/config/timezones===get===[admin]
+  - /api/config/oss===get===[admin]
   - /api/config/oss===post===[admin]
-  - /api/config/mute===get===[admin,user,guest]
+  - /api/config/mute===get===[admin]
   - /api/config/mute===post===[admin]
-  - /api/config/template===get===[admin,user,guest]
+  - /api/config/template===get===[admin]
   - /api/config/template===post===[admin]
   - /api/config/template/*===put===[admin]
   - /api/config/secret===get===[admin]
   - /api/config/secret===post===[admin]
   - /api/config/provider===get===[admin]
   - /api/config/provider===post===[admin]
-  - /api/label===get===[admin,user,guest]
-  - /api/label===post===[admin,user]
-  - /api/label===put===[admin,user]
+  - /api/label===get===[admin]
+  - /api/label===post===[admin]
+  - /api/label===put===[admin]
   - /api/label===delete===[admin]
-  - /api/summary/**===get===[admin,user,guest]
-  - /api/summary/**===post===[admin,user]
-  - /api/summary/**===put===[admin,user]
+  - /api/summary/**===get===[admin]
+  - /api/summary/**===post===[admin]
+  - /api/summary/**===put===[admin]
   - /api/summary/**===delete===[admin]
-  - /api/collector===get===[admin,user,guest]
-  - /api/collector/*/runtime-config===get===[admin,user,guest]
-  - /api/collector/**===get===[admin,user,guest]
-  - /api/collector/**===post===[admin,user]
-  - /api/collector/online===put===[admin,user]
-  - /api/collector/offline===put===[admin,user]
-  - /api/collector/*/runtime-config===put===[admin,user]
-  - /api/collector/**===put===[admin,user]
+  - /api/collector===get===[admin]
+  - /api/collector/*/runtime-config===get===[admin]
+  - /api/collector/**===get===[admin]
+  - /api/collector/**===post===[admin]
+  - /api/collector/online===put===[admin]
+  - /api/collector/offline===put===[admin]
+  - /api/collector/*/runtime-config===put===[admin]
+  - /api/collector/**===put===[admin]
   - /api/collector===delete===[admin]
   - /api/collector/**===delete===[admin]
-  - /api/status/page/**===get===[admin,user,guest]
-  - /api/status/page/**===post===[admin,user]
-  - /api/status/page/**===put===[admin,user]
+  - /api/status/page/**===get===[admin]
+  - /api/status/page/**===post===[admin]
+  - /api/status/page/**===put===[admin]
   - /api/status/page/**===delete===[admin]
   # OpenAPI 文档包含全部路由、参数与数据模型,等同于一份接口地图,
   # 因此按普通管理类资源收敛到 admin,不再匿名开放
@@ -83,89 +85,6 @@ resourceRole:
   - /v3/api-docs.yaml/**===get===[admin]
   - /v2/api-docs/**===get===[admin]
   - /swagger-resources/**===get===[admin]
-
-# 需要被过滤保护的资源,不认证鉴权直接访问
-# /api/v1/source3===get 表示 /api/v1/source3===get 可以被任何人访问 无需登录认证鉴权
-excludedResource:
-  - /api/account/auth/**===*
-  - /api/i18n/**===get
-  - /api/apps/hierarchy===get
-  - /api/push/**===*
-  - /api/status/page/public/**===*
-  # web ui resource
-  - /===get
-  - /dashboard/**===get
-  - /monitors/**===get
-  - /alert/**===get
-  - /account/**===get
-  - /setting/**===get
-  - /passport/**===get
-  - /status/**===get
-  - /**/*.html===get
-  - /**/*.js===get
-  - /**/*.css===get
-  - /**/*.ico===get
-  - /**/*.ttf===get
-  - /**/*.png===get
-  - /**/*.gif===get
-  - /**/*.jpg===get
-  - /**/*.svg===get
-  - /**/*.json===get
-  - /**/*.woff===get
-  - /**/*.eot===get
-  # h2 database
-  - /h2-console/**===*
-
-# 用户账户信息
-# 下面有 admin tom lili 三个账户
-# eg: admin 拥有[admin]角色,密码为 hertzbeat 
-# eg: tom 拥有[user],密码为 hertzbeat
-# eg: lili 拥有[guest],明文密码为 hertzbeat, 加盐 123 后密码为 94C6B34E7A199A9F9D4E1F208093B489
-account:
-  - appId: admin
-    credential: hertzbeat
-    role: [admin]
-  - appId: tom
-    credential: hertzbeat
-    role: [user]
-  - appId: guest
-    credential: hertzbeat
-    role: [guest]
-  - appId: lili
-    # credential = MD5(password + salt)
-    # plain password: hertzbeat
-    # attention: digest authentication does not support salted encrypted password accounts
-    credential: 94C6B34E7A199A9F9D4E1F208093B489
-    salt: 123
-    role: [user]
-```
-
-修改`sureness.yml`的如下**部分参数**：**[注意⚠️sureness配置的其它默认参数需保留]**
-
-```yaml
-
-# 用户账户信息
-# 下面有 admin tom lili 三个账户
-# eg: admin 拥有[admin,user]角色,密码为hertzbeat 
-# eg: tom 拥有[user],密码为hertzbeat
-# eg: lili 拥有[guest],明文密码为 hertzbeat, 加盐 123 后密码为 94C6B34E7A199A9F9D4E1F208093B489
-account:
-  - appId: admin
-    credential: hertzbeat
-    role: [admin]
-  - appId: tom
-    credential: hertzbeat
-    role: [user]
-  - appId: guest
-    credential: hertzbeat
-    role: [guest]
-  - appId: lili
-    # credential = MD5(password + salt)
-    # plain password: hertzbeat
-    # attention: digest authentication does not support salted encrypted password accounts
-    credential: 94C6B34E7A199A9F9D4E1F208093B489
-    salt: 123
-    role: [user]
 ```
 
 ## OpenAPI 文档与 Swagger UI

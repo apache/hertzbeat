@@ -32,9 +32,9 @@ import org.junit.jupiter.api.function.Executable;
 class ManagerSseRouteAuthorizationConfigTest {
 
     private static final String MANAGER_SSE_GET_RULE =
-            "  - /api/manager/sse/**===get===[admin,user,guest]";
+            "  - /api/manager/sse/**===get===[admin]";
     private static final String IMPORT_TASK_GET_RULE =
-            "  - /api/manager/import-tasks/**===get===[admin,user]";
+            "  - /api/manager/import-tasks/**===get===[admin]";
     private static final List<String> SURENESS_CONFIGS = List.of(
             "hertzbeat-startup/src/main/resources/sureness.yml",
             "hertzbeat-manager/src/test/resources/sureness.yml",
@@ -47,7 +47,7 @@ class ManagerSseRouteAuthorizationConfigTest {
             "script/docker-compose/hertzbeat-postgresql-victoria-metrics/conf/sureness.yml");
 
     @Test
-    void shippedConfigsAuthorizeOnlyAuthenticatedManagerStreamReads() {
+    void shippedConfigsRequireAdminForManagerStreamReads() {
         List<Executable> checks = new ArrayList<>();
         for (String config : SURENESS_CONFIGS) {
             checks.add(() -> assertManagerStreamRule(config));
@@ -60,7 +60,7 @@ class ManagerSseRouteAuthorizationConfigTest {
                 .filter(line -> line.contains("/api/manager/sse/") || line.contains("/api/manager/import-tasks/"))
                 .toList();
         assertEquals(List.of(IMPORT_TASK_GET_RULE, MANAGER_SSE_GET_RULE), matchingRules,
-                () -> config + " must keep import state workspace-capable and manager stream reads authenticated");
+                () -> config + " must require admin for import state and manager stream reads");
     }
 
     private static Path repoRoot() {

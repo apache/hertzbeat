@@ -17,11 +17,6 @@
 
 import { z } from 'zod';
 
-const normalizedRoleSchema = z
-  .string()
-  .transform(role => role.trim().toUpperCase())
-  .pipe(z.string().min(1));
-const uniqueRolesSchema = z.array(normalizedRoleSchema).transform(roles => [...new Set(roles)]);
 const requiredIdentitySchema = z.string().refine(value => value.trim().length > 0);
 const nullableExpirationSchema = z.union([z.string().refine(value => Number.isFinite(Date.parse(value))), z.null()]);
 
@@ -31,7 +26,7 @@ const authenticatedSessionSchema = z
   .object({
     authenticated: z.literal(true),
     username: requiredIdentitySchema,
-    roles: uniqueRolesSchema,
+    roles: z.array(requiredIdentitySchema),
     workspaceId: requiredIdentitySchema,
     expiresAt: nullableExpirationSchema
   })
@@ -55,11 +50,6 @@ export type UiSession = {
   expiresAt: string | null;
 };
 
-export const uiSessionSchema: z.ZodType<UiSession> = z.discriminatedUnion('authenticated', [
-  authenticatedSessionSchema,
-  anonymousSessionSchema
-]);
-
 export const sessionEnvelopeSchema = z
   .object({
     code: z.number().int(),
@@ -77,3 +67,9 @@ export const anonymousSession: UiSession = {
   workspaceId: null,
   expiresAt: null
 };
+
+export const uiSessionSchema: z.ZodType<UiSession> = z
+  .discriminatedUnion('authenticated', [authenticatedSessionSchema, anonymousSessionSchema])
+  .transform(session =>
+    session.authenticated && session.roles.includes('admin') ? { ...session, roles: ['ADMIN'] } : anonymousSession
+  );

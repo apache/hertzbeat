@@ -159,7 +159,11 @@ type SessionOperation = 'read' | 'login' | 'refresh' | 'logout';
 
 async function sessionRequest(path: string, init: RequestInit | undefined, operation: SessionOperation) {
   const message = await readEnvelope(path, init, operation);
-  return parseSession(message.data);
+  const session = parseSession(message.data);
+  if (!session.authenticated && operation !== 'read') {
+    throw new SessionRequestError(operation === 'login' ? 'invalid-credentials' : 'error');
+  }
+  return session;
 }
 
 async function readEnvelope(path: string, init: RequestInit | undefined, operation: SessionOperation) {

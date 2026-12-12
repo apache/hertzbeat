@@ -4,76 +4,79 @@ title: Modify Account Username Password And Secret
 sidebar_label: Update Account Secret
 ---
 
-## Update Account
+## Administrator accounts
 
-Apache HertzBeat™ default built-in three user accounts, respectively admin/hertzbeat tom/hertzbeat guest/hertzbeat
-If you need add, delete or modify account or password, configure `sureness.yml`. Ignore this step without this demand.
-Modify the following **part parameters** in sureness.yml：**[Note⚠️Other default sureness configuration parameters should be retained]**
+Create the first administrator in the setup wizard. Management requires an enabled account with the exact lowercase role `admin`. Choose a username appropriate to your deployment.
+
+Before upgrading, review each account that needs management access. The management database takes precedence for persisted identities. For a custom identity still provided by `config/sureness.yml`, the deployment administrator explicitly assigns `role: [admin]`, restarts the server and verifies a fresh sign-in. Grant administrator access individually. Check the workspace and scope when replacing credentials or reissuing tokens. After migrating an account to the management database, sign in again if a legacy session token predates credential versioning. Changing the password invalidates management sessions from earlier credential versions.
+
+These management rules are an excerpt from the release policy. Machine ingestion retains its endpoint-specific authentication.
 
 ```yaml
-
 resourceRole:
-  - /api/account/auth/refresh===post===[admin,user,guest]
-  - /api/apps/**===get===[admin,user,guest]
-  - /api/monitor/**===get===[admin,user,guest]
-  - /api/monitor/**===post===[admin,user]
-  - /api/monitor/**===put===[admin,user]
-  - /api/monitor/**===delete==[admin]
-  - /api/monitors/**===get===[admin,user,guest]
-  - /api/monitors/**===post===[admin,user]
-  - /api/monitors/**===put===[admin,user]
+  - /api/account/auth/refresh===post===[admin]
+  - /api/apps/**===get===[admin]
+  - /api/monitor/**===get===[admin]
+  - /api/monitor/**===post===[admin]
+  - /api/monitor/**===put===[admin]
+  - /api/monitor/**===delete===[admin]
+  - /api/monitors/**===get===[admin]
+  - /api/monitors/**===post===[admin]
+  - /api/monitors/**===put===[admin]
   - /api/monitors/**===delete===[admin]
-  - /api/alert/**===get===[admin,user,guest]
-  - /api/alert/**===post===[admin,user]
-  - /api/alert/**===put===[admin,user]
+  - /api/alert/**===get===[admin]
+  - /api/alert/**===post===[admin]
+  - /api/alert/**===put===[admin]
   - /api/alert/**===delete===[admin]
-  - /api/alerts/**===get===[admin,user,guest]
-  - /api/alerts/**===post===[admin,user]
-  - /api/alerts/**===put===[admin,user]
+  - /api/alerts/**===get===[admin]
+  - /api/alerts/report===post===[admin,user]
+  - /api/alerts/report/*===post===[admin,user]
+  - /api/alerts/**===post===[admin]
+  - /api/alerts/**===put===[admin]
   - /api/alerts/**===delete===[admin]
-  - /api/notice/**===get===[admin,user,guest]
-  - /api/notice/**===post===[admin,user]
-  - /api/notice/**===put===[admin,user]
+  - /api/notice/**===get===[admin]
+  - /api/notice/**===post===[admin]
+  - /api/notice/**===put===[admin]
   - /api/notice/**===delete===[admin]
-  - /api/config/email===get===[admin,user,guest]
+  - /api/config/email===get===[admin]
   - /api/config/email===post===[admin]
-  - /api/config/sms===get===[admin,user,guest]
+  - /api/config/sms===get===[admin]
   - /api/config/sms===post===[admin]
-  - /api/config/system===get===[admin,user,guest]
+  - /api/config/system===get===[admin]
   - /api/config/system===post===[admin]
-  - /api/config/timezones===get===[admin,user,guest]
-  - /api/config/oss===get===[admin,user,guest]
+  - /api/config/timezones===get===[admin]
+  - /api/config/oss===get===[admin]
   - /api/config/oss===post===[admin]
-  - /api/config/mute===get===[admin,user,guest]
+  - /api/config/mute===get===[admin]
   - /api/config/mute===post===[admin]
-  - /api/config/template===get===[admin,user,guest]
+  - /api/config/template===get===[admin]
   - /api/config/template===post===[admin]
   - /api/config/template/*===put===[admin]
   - /api/config/secret===get===[admin]
   - /api/config/secret===post===[admin]
   - /api/config/provider===get===[admin]
   - /api/config/provider===post===[admin]
-  - /api/label===get===[admin,user,guest]
-  - /api/label===post===[admin,user]
-  - /api/label===put===[admin,user]
+  - /api/label===get===[admin]
+  - /api/label===post===[admin]
+  - /api/label===put===[admin]
   - /api/label===delete===[admin]
-  - /api/summary/**===get===[admin,user,guest]
-  - /api/summary/**===post===[admin,user]
-  - /api/summary/**===put===[admin,user]
+  - /api/summary/**===get===[admin]
+  - /api/summary/**===post===[admin]
+  - /api/summary/**===put===[admin]
   - /api/summary/**===delete===[admin]
-  - /api/collector===get===[admin,user,guest]
-  - /api/collector/*/runtime-config===get===[admin,user,guest]
-  - /api/collector/**===get===[admin,user,guest]
-  - /api/collector/**===post===[admin,user]
-  - /api/collector/online===put===[admin,user]
-  - /api/collector/offline===put===[admin,user]
-  - /api/collector/*/runtime-config===put===[admin,user]
-  - /api/collector/**===put===[admin,user]
+  - /api/collector===get===[admin]
+  - /api/collector/*/runtime-config===get===[admin]
+  - /api/collector/**===get===[admin]
+  - /api/collector/**===post===[admin]
+  - /api/collector/online===put===[admin]
+  - /api/collector/offline===put===[admin]
+  - /api/collector/*/runtime-config===put===[admin]
+  - /api/collector/**===put===[admin]
   - /api/collector===delete===[admin]
   - /api/collector/**===delete===[admin]
-  - /api/status/page/**===get===[admin,user,guest]
-  - /api/status/page/**===post===[admin,user]
-  - /api/status/page/**===put===[admin,user]
+  - /api/status/page/**===get===[admin]
+  - /api/status/page/**===post===[admin]
+  - /api/status/page/**===put===[admin]
   - /api/status/page/**===delete===[admin]
   # The OpenAPI document is a map of every route, parameter and model, so it is
   # scoped like any other administrative resource instead of being anonymous
@@ -82,89 +85,6 @@ resourceRole:
   - /v3/api-docs.yaml/**===get===[admin]
   - /v2/api-docs/**===get===[admin]
   - /swagger-resources/**===get===[admin]
-
-# config the resource restful api that need bypass auth protection
-# rule: api===method 
-# eg: /api/v1/source3===get means /api/v1/source3===get can be access by anyone, no need auth.
-excludedResource:
-  - /api/account/auth/**===*
-  - /api/i18n/**===get
-  - /api/apps/hierarchy===get
-  - /api/push/**===*
-  - /api/status/page/public/**===*
-  # web ui resource
-  - /===get
-  - /dashboard/**===get
-  - /monitors/**===get
-  - /alert/**===get
-  - /account/**===get
-  - /setting/**===get
-  - /passport/**===get
-  - /status/**===get
-  - /**/*.html===get
-  - /**/*.js===get
-  - /**/*.css===get
-  - /**/*.ico===get
-  - /**/*.ttf===get
-  - /**/*.png===get
-  - /**/*.gif===get
-  - /**/*.jpg===get
-  - /**/*.svg===get
-  - /**/*.json===get
-  - /**/*.woff===get
-  - /**/*.eot===get
-  # h2 database
-  - /h2-console/**===*
-
-# account info config
-# eg: admin has role [admin,user], password is hertzbeat
-# eg: tom has role [user], password is hertzbeat
-# eg: lili has role [guest], plain password is lili, salt is 123, salted password is 1A676730B0C7F54654B0E09184448289
-account:
-  - appId: admin
-    credential: hertzbeat
-    role: [admin]
-  - appId: tom
-    credential: hertzbeat
-    role: [user]
-  - appId: guest
-    credential: hertzbeat
-    role: [guest]
-  - appId: lili
-    # credential = MD5(password + salt)
-    # plain password: hertzbeat
-    # attention: digest authentication does not support salted encrypted password accounts
-    credential: 94C6B34E7A199A9F9D4E1F208093B489
-    salt: 123
-    role: [user]
-```
-
-Modify the following **part parameters** in sureness.yml **[Note⚠️Other default sureness configuration parameters should be retained]**：
-
-```yaml
-
-# user account information
-# Here is admin tom lili three accounts
-# eg: admin has role [admin,user], password is hertzbeat
-# eg: tom has role [user], password is hertzbeat
-# eg: lili has role [guest], plain password is lili, salt is 123, salted password is 1A676730B0C7F54654B0E09184448289
-account:
-  - appId: admin
-    credential: hertzbeat
-    role: [admin]
-  - appId: tom
-    credential: hertzbeat
-    role: [user]
-  - appId: guest
-    credential: hertzbeat
-    role: [guest]
-  - appId: lili
-    # credential = MD5(password + salt)
-    # plain password: hertzbeat
-    # attention: digest authentication does not support salted encrypted password accounts
-    credential: 94C6B34E7A199A9F9D4E1F208093B489
-    salt: 123
-    role: [user]
 ```
 
 ## OpenAPI Document And Swagger UI
