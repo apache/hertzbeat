@@ -41,6 +41,9 @@ data resumes from the owner-only file-storage directory after a runtime restart.
 When the queue or storage is full, new input is rejected instead of growing
 memory or disk usage without a bound.
 
+For standalone collection from application JSON files or retained Docker
+logs, see the [JSON log profiles](config/log-sources/README.md).
+
 ## Build and validate
 
 Go 1.26.11 is pinned in `go.mod`. The Makefile selects that toolchain for

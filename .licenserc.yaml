@@ -34,6 +34,7 @@ header:
     - '**/*.dict'
     - '**/*.awk'
     - "**/*.lock"
+    - 'hertzbeat-otel-runtime/go.sum'
     - '**/*.crt'
     - '**/*.pem'
     - '**/*.js'

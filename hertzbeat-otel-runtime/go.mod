@@ -16,3 +16,5 @@
 module github.com/apache/hertzbeat/hertzbeat-otel-runtime
 
 go 1.26.11
+
+require go.yaml.in/yaml/v3 v3.0.5
