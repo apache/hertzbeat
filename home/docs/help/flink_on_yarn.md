@@ -13,7 +13,7 @@
 | Enable SSL          | Whether to enable SSL                                                                                               |
 | Username            | Connection username                                                                                                 |
 | Password            | Connection password                                                                                                 |
-| Monitoring Interval | Interval for periodic data collection, in seconds, minimum interval is 30 seconds.                                  |
+| Monitoring Interval | Interval for periodic data collection, in seconds, minimum interval is 10 seconds.                                  |
 | Tags                | Used for categorizing and managing monitoring resources.                                                            |
 | Description         | Additional notes and descriptions for this monitoring task. Users can add notes here.                               |
 

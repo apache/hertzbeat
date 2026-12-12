@@ -32,7 +32,7 @@ Ensure your DNS server has properly configured service discovery records. Differ
 | DNS Port            | DNS server port. The default is 53                                                                                       |
 | Record Type         | Type of DNS record to query. Options: `SRV`, `A`, `AAAA`, `MX`, `NS`                                                     |
 | Record Name         | Name of the DNS record to query. Example: `_http._tcp.example.com` for SRV records                                       |
-| Collection interval | Interval time of monitor periodic data collection, unit: second, and the minimum interval that can be set is 30 seconds. |
+| Collection interval | Interval time of monitor periodic data collection, unit: second, and the minimum interval that can be set is 10 seconds. |
 | Description remarks | For more information about identifying and describing this monitoring, users can note information here.                  |
 
 ### Usage Steps

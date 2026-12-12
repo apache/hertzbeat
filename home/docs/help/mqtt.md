@@ -29,7 +29,7 @@ Please ensure that these operations will not affect your system.
 | Test Message           | Message content used to test whether a topic can be published to normally (optional; if empty, `canPublish` will always be false). |
 | Username               | MQTT authentication username (optional).                                                                                           |
 | Password               | MQTT authentication password (optional).                                                                                           |
-| Intervals              | Interval for periodic data collection, in seconds; the minimum interval that can be set is 30 seconds.                             |
+| Intervals              | Interval for periodic data collection, in seconds; the minimum interval that can be set is 10 seconds.                             |
 | Binding Tag            | Used for classification and management of monitoring resources.                                                                    |
 | Description            | Additional notes to identify and describe this monitoring task, users can leave notes here.                                        |
 

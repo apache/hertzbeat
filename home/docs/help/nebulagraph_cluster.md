@@ -19,7 +19,7 @@ keywords: [ Open Source Monitoring System, Open Source Database Monitoring, Open
 | Connection Timeout  | Timeout for connecting to the graph service, in milliseconds, default is 6000 milliseconds.                        |
 | Username            | Database connection username.                                                                                      |
 | Password            | Database connection password.                                                                                      |
-| Collection Interval | Interval for periodically collecting data, in seconds. The minimum interval that can be set is 30 seconds.         |
+| Collection Interval | Interval for periodically collecting data, in seconds. The minimum interval that can be set is 10 seconds.         |
 | Bind Labels         | Used to categorize and manage monitored resources.                                                                 |
 | Description         | Additional information for identifying and describing this monitor. Users can add remarks here.                    |
 

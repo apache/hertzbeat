@@ -18,7 +18,7 @@ keywords: [ monitor, uniview ]
 | Username | Auth username |
 | Password | Auth password |
 | SSL | HTTPS Enable |
-| Interval | ≥30 seconds |
+| Interval | ≥10 seconds |
 
 ## Metrics
 

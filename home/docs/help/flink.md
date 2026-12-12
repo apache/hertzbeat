@@ -18,7 +18,7 @@ keywords: [open source monitoring tool, open source flink monitoring tool]
 | SSL                 | Whether to enable SSL (default is off).                                                                                     |
 | Username            | Connection username.                                                                                                        |
 | Password            | Connection password.                                                                                                        |
-| Collection Interval | Interval for periodic data collection during monitoring, in seconds. The minimum settable interval is 30 seconds.           |
+| Collection Interval | Interval for periodic data collection during monitoring, in seconds. The minimum settable interval is 10 seconds.           |
 | Whether to detect   | Whether to perform a probe check for monitoring availability before adding a new monitor; operations proceed if successful. |
 | Description Remarks | Additional identifiers and descriptions for this monitoring, where users can note information.                              |
 
