@@ -47,11 +47,35 @@ export function useEvidenceCopy(text: string) {
   const copy = async () => {
     const currentRequest = ++request.current;
     try {
-      await navigator.clipboard.writeText(text);
+      if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(text);
+      else if (!copyDuringUserGesture(text)) throw new Error('Clipboard write unavailable');
       if (mounted.current && request.current === currentRequest) announce('copied');
     } catch {
       if (mounted.current && request.current === currentRequest) announce('failed');
     }
   };
   return { copy, sequence: announcement.sequence, status: announcement.owner === text ? announcement.status : 'idle' };
+}
+
+function copyDuringUserGesture(text: string) {
+  if (!navigator.userActivation?.isActive) return false;
+  let written = false;
+  const onCopy = (event: ClipboardEvent) => {
+    if (!event.isTrusted) return;
+    event.preventDefault();
+    const data = event.clipboardData;
+    if (!data) return;
+    try {
+      data.setData('text/plain', text);
+      written = data.types.includes('text/plain') && data.getData('text/plain') === text;
+    } catch {
+      written = false;
+    }
+  };
+  document.addEventListener('copy', onCopy, { once: true });
+  try {
+    return document.execCommand('copy') && written;
+  } finally {
+    document.removeEventListener('copy', onCopy);
+  }
 }
