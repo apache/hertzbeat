@@ -31,6 +31,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.net.URI;
+import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -43,6 +44,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -53,7 +56,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.util.UriComponentsBuilder;
-import org.springframework.web.util.UriUtils;
 
 /**
  * Test case for {@link GreptimePromqlQueryExecutor}.
@@ -104,7 +106,7 @@ class GreptimePromqlQueryExecutorTest {
     }
 
     @Test
-    void queryRangeNormalizesMillisecondTimestampsToSeconds() {
+    void queryRangePreservesFractionalSecondsAtBothBoundaries() {
         PromQlQueryContent response = new PromQlQueryContent();
         PromQlQueryContent.ContentData data = new PromQlQueryContent.ContentData();
         PromQlQueryContent.ContentData.Content content = new PromQlQueryContent.ContentData.Content();
@@ -144,11 +146,14 @@ class GreptimePromqlQueryExecutorTest {
         ArgumentCaptor<URI> uriCaptor = ArgumentCaptor.forClass(URI.class);
         verify(restTemplate).exchange(
                 uriCaptor.capture(), eq(HttpMethod.GET), any(HttpEntity.class), eq(PromQlQueryContent.class));
+        assertTrue(uriCaptor.getValue().getQuery().contains("start=1775034288.092&"));
+        assertTrue(uriCaptor.getValue().getQuery().contains("end=1775037888.092&"));
         assertTrue(uriCaptor.getValue().getQuery().contains("limit=32"));
     }
 
-    @Test
-    void queryRangeWithLimitDoesNotDoubleEncodePromql() {
+    @ParameterizedTest
+    @ValueSource(strings = {"range", "instant"})
+    void preservesPromqlAsOneFormDecodedQueryParameter(String timeType) {
         PromQlQueryContent response = new PromQlQueryContent();
         PromQlQueryContent.ContentData data = new PromQlQueryContent.ContentData();
         data.setResult(List.of());
@@ -159,13 +164,13 @@ class GreptimePromqlQueryExecutorTest {
                 any(HttpEntity.class),
                 eq(PromQlQueryContent.class)
         )).thenReturn(new ResponseEntity<>(response, HttpStatus.OK));
-        String promql = "sum by (service_name) (rate(http_server_requests_seconds_count{uri=\"/api/monitor\"}[5m]))";
+        String promql = "sum by (service_name) (rate(http_server_requests_seconds_count{uri=~\"/api/.+&50%\"}[5m]))";
         DatasourceQuery query = DatasourceQuery.builder()
                 .refId("metrics-console")
                 .datasource("Greptime-promql")
                 .expr(promql)
                 .exprType("promql")
-                .timeType("range")
+                .timeType(timeType)
                 .start(1_775_034_288_092L)
                 .end(1_775_037_888_092L)
                 .step("30s")
@@ -178,10 +183,8 @@ class GreptimePromqlQueryExecutorTest {
         verify(restTemplate).exchange(
                 uriCaptor.capture(), eq(HttpMethod.GET), any(HttpEntity.class), eq(PromQlQueryContent.class));
         URI queryUri = uriCaptor.getValue();
-        assertFalse(queryUri.getRawQuery().contains("%25"));
-        String decodedQuery = UriUtils.decode(queryUri.getRawQuery(), StandardCharsets.UTF_8);
-        assertEquals(promql, UriComponentsBuilder.fromUriString("?" + decodedQuery).build()
-                .getQueryParams().getFirst("query"));
+        String encoded = UriComponentsBuilder.fromUri(queryUri).build().getQueryParams().getFirst("query");
+        assertEquals(promql, URLDecoder.decode(encoded, StandardCharsets.UTF_8));
     }
 
     @Test
@@ -198,8 +201,27 @@ class GreptimePromqlQueryExecutorTest {
     }
 
     @Test
+    void queriesCountersAtTheExactRequestedMillisecond() {
+        var point = new PromQlQueryContent.ContentData.Content();
+        point.setValue(new Object[]{1_775_034_288.092d, "4.25"});
+        var response = new PromQlQueryContent("success", new PromQlQueryContent.ContentData("vector", List.of(point)));
+        when(restTemplate.exchange(any(URI.class), eq(HttpMethod.GET), any(HttpEntity.class), eq(PromQlQueryContent.class)))
+                .thenReturn(ResponseEntity.ok(response));
+
+        String expression = "sum(increase(http_requests_total[7d]))";
+        var samples = greptimePromqlQueryExecutor.executeAt(expression, 1_775_034_288_092L);
+
+        var uri = ArgumentCaptor.forClass(URI.class);
+        verify(restTemplate).exchange(uri.capture(), eq(HttpMethod.GET), any(HttpEntity.class), eq(PromQlQueryContent.class));
+        assertEquals("/v1/prometheus/api/v1/query", uri.getValue().getPath());
+        assertTrue(uri.getValue().getQuery().contains("time=1775034288.092"));
+        assertEquals("4.25", samples.getFirst().get("__value__"));
+    }
+
+    @Test
     void strictAlertPreviewLimitsSeriesWithoutChangingRegularQueries() {
         PromQlQueryContent response = new PromQlQueryContent();
+        response.setStatus("success");
         PromQlQueryContent.ContentData data = new PromQlQueryContent.ContentData();
         data.setResult(List.of());
         response.setData(data);
@@ -224,4 +246,25 @@ class GreptimePromqlQueryExecutorTest {
         assertFalse(uriCaptor.getAllValues().get(1).getQuery().contains("limit="));
         assertTrue(uriCaptor.getAllValues().get(2).getQuery().contains("limit=100"));
     }
+
+    @Test
+    void previewAndStrictReadsUseTheConfiguredGuard() {
+        when(restTemplate.exchange(any(URI.class), eq(HttpMethod.GET), any(HttpEntity.class), eq(PromQlQueryContent.class)))
+                .thenReturn(ResponseEntity.ok(new PromQlQueryContent("success", new PromQlQueryContent.ContentData("vector", List.of()))));
+        assertTrue(greptimePromqlQueryExecutor.execute("up").isEmpty());
+        queryGuard.close();
+        assertThrows(GreptimeQueryGuard.QueryRejectedException.class, () -> greptimePromqlQueryExecutor.executePreview("up"));
+        assertThrows(GreptimeQueryGuard.QueryRejectedException.class, () -> greptimePromqlQueryExecutor.executeStrict("up"));
+        verify(restTemplate).exchange(any(URI.class), eq(HttpMethod.GET), any(HttpEntity.class), eq(PromQlQueryContent.class));
+    }
+
+
+    @Test
+    void rejectsAnErrorEnvelopeEvenIfItCarriesAnEmptyVector() {
+        when(restTemplate.exchange(any(URI.class), eq(HttpMethod.GET), any(HttpEntity.class), eq(PromQlQueryContent.class)))
+                .thenReturn(ResponseEntity.ok(new PromQlQueryContent("error", new PromQlQueryContent.ContentData("vector", List.of()))));
+        assertThrows(IllegalStateException.class, () -> greptimePromqlQueryExecutor.executePreview("up"));
+        assertThrows(IllegalStateException.class, () -> greptimePromqlQueryExecutor.executeStrict("up"));
+    }
+
 }

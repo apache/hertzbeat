@@ -38,6 +38,23 @@ public class PromQlQueryContent {
 
     private ContentData data;
 
+    private List<String> warnings;
+
+    private List<String> infos;
+
+    /** Preserves the original response constructor. */
+    public PromQlQueryContent(String status, ContentData data) {
+        this(status, data, null, null);
+    }
+
+    /** Rank reads require a successful scalar matrix with no partial-result annotations. */
+    public boolean completeScalarMatrix() {
+        return "success".equals(status) && data != null && "matrix".equals(data.resultType) && data.result != null
+                && (warnings == null || warnings.isEmpty()) && (infos == null || infos.isEmpty())
+                && data.result.stream().allMatch(item -> item != null && item.metric != null
+                        && item.values != null && (item.histograms == null || item.histograms.isEmpty()));
+    }
+
     /**
      * content data
      */
@@ -76,6 +93,14 @@ public class PromQlQueryContent {
              * [[1700993195,"436960986"],[1700993195,"436960986"]...]
              */
             private List<Object[]> values;
+
+            /** Prometheus native histogram samples use a separate wire field from scalar samples. */
+            private Object[] histogram;
+            private List<Object[]> histograms;
+
+            public Content(Map<String, String> metric, Object[] value, List<Object[]> values) {
+                this(metric, value, values, null, null);
+            }
         }
     }
 }
