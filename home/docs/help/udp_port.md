@@ -18,7 +18,7 @@ keywords: [open source monitoring tool, open source port monitoring tool, monito
 | Connection timeout  | The waiting timeout for port connections, in milliseconds. Default is 6000 milliseconds.                                 |
 | Sent Packet Content | The hexadecimal content of the application layer packet that prompts a response from the peer.                           |
 | Collector           | Specifies which collector to use for scheduling collection for this monitoring.                                          |
-| Collection interval | Interval time of monitor periodic data collection, unit: second, and the minimum interval that can be set is 30 seconds. |
+| Collection interval | Interval time of monitor periodic data collection, unit: second, and the minimum interval that can be set is 10 seconds. |
 | Bind Tags           | Classification management tags for monitoring resources.                                                                 |
 | Description         | For more information about identifying and describing this monitoring, users can note information here.                  |
 

@@ -24,7 +24,7 @@ keywords: [ open source monitoring tool,  Prometheus protocol monitoring ]
 | Auth Type           | Authentication methods, optional values include: `Basic Auth`, `Digest Auth`,optional.                                   |
 | Username            | Username,optional.                                                                                                       |
 | Password            | Password,optional.                                                                                                       |
-| Collection interval | Interval time of monitor periodic data collection, unit: second, and the minimum interval that can be set is 30 seconds. |
+| Collection interval | Interval time of monitor periodic data collection, unit: second, and the minimum interval that can be set is 10 seconds. |
 | Bind Tags           | Used to classify and manage monitoring resources.                                                                        |
 | Description remarks | For more information about identifying and describing this monitoring, users can note information here.                  |
 

@@ -20,7 +20,7 @@ Retrieve the HTTP monitoring port for the Apache HDFS DataNode. Value: `dfs.data
 | Target Host                 | IP(v4 or v6) or domain name of the target to be monitored. Exclude protocol.              |
 | Port                        | Monitoring port number for Apache HDFS DataNode, default is 50075.                        |
 | Query Timeout               | Timeout for querying Apache HDFS DataNode, in milliseconds, default is 6000 milliseconds. |
-| Metrics Collection Interval | Time interval for monitoring data collection, in seconds, minimum interval is 30 seconds. |
+| Metrics Collection Interval | Time interval for monitoring data collection, in seconds, minimum interval is 10 seconds. |
 | Probe Before Monitoring     | Whether to probe and check monitoring availability before adding.                         |
 | Description/Remarks         | Additional description and remarks for this monitoring.                                   |
 

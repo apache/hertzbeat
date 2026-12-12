@@ -22,7 +22,7 @@ Check the `rest-server.properties` file to obtain the value of the `restserver_p
 | Enable SSL          | Enable SSL usage                                                                                                           |
 | Base Path           | Base path, default is: /metrics, usually does not need to be modified                                                      |
 | Task Name           | Identifies the name of this monitoring, ensuring uniqueness.                                                               |
-| Collection Interval | Interval for periodically collecting data for monitoring, in seconds, with a minimum interval of 30 seconds                |
+| Collection Interval | Interval for periodically collecting data for monitoring, in seconds, with a minimum interval of 10 seconds                |
 | Probe Enabled       | Whether to probe before adding new monitoring, only continue with add/modify operations if the probe is successful         |
 | Description         | Additional identification and description of this monitoring, users can add information here                               |
 

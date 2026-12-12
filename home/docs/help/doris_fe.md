@@ -22,7 +22,7 @@ Check the `fe/conf/fe.conf` file to obtain the value of the `http_port` configur
 | Port                | The port provided by the database to the outside, default is 8030 ,get the value of the`http_port` configuration item                                                        |
 | Query Timeout       | The timeout for the connection to not respond, in milliseconds, default is 3000 milliseconds                                                                                 |
 | Database Name       | Optional database instance name                                                                                                                                              |
-| Collection Interval | The interval between periodic data collections for monitoring, in seconds, with a minimum interval of 30 seconds                                                             |
+| Collection Interval | The interval between periodic data collections for monitoring, in seconds, with a minimum interval of 10 seconds                                                             |
 | Probe Required      | Whether to probe and check the availability of monitoring before adding new monitoring, continue with the addition or modification operation only if the probe is successful |
 | Description         | Additional notes and descriptions for this monitoring task                                                                                                                   |
 

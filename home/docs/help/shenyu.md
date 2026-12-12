@@ -49,7 +49,7 @@ Finally, restart the access gateway metrics endpoint `http://ip:8090` to respond
 | Monitoring name | The name that identifies this monitoring, and the name needs to be unique. |
 | Port | The port provided by the gateway Metric interface, the default is 8090. |
 | Timeout | HTTP request response timeout |
-| Acquisition Interval | Interval time for monitoring periodic data collection, in seconds, the minimum interval that can be set is 30 seconds |
+| Acquisition Interval | Interval time for monitoring periodic data collection, in seconds, the minimum interval that can be set is 10 seconds |
 | Whether to detect | Whether to detect and check the availability of monitoring before adding monitoring, and the operation of adding and modifying will continue after the detection is successful |
 | Description Remarks | More remark information to identify and describe this monitoring, users can remark information here |
 

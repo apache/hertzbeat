@@ -20,7 +20,7 @@ keywords: [open source monitoring tool, open source linux ubuntu monitoring tool
 | Username              | SSH connection username, optional.                                                                                                                                                    |
 | Password              | SSH connection password, optional.                                                                                                                                                    |
 | Collector             | Configures which collector is used to schedule data collection for this monitoring.                                                                                                   |
-| Monitoring Period     | The interval time for periodic data collection in seconds, with a minimum interval of 30 seconds.                                                                                     |
+| Monitoring Period     | The interval time for periodic data collection in seconds, with a minimum interval of 10 seconds.                                                                                     |
 | Binding Tags          | Used for categorized management of monitoring resources.                                                                                                                              |
 | Description           | Additional notes and descriptions for this monitoring, where users can make notes.                                                                                                    |
 | PrivateKey            | The private key required to connect to the server.                                                                                                                                    |

@@ -32,7 +32,7 @@ keywords: [open source monitoring tool, open source rabbitmq monitoring tool, mo
 | Username             | Username used for interface Basic authentication                                                                                                                               |
 | Password             | The password used for interface Basic authentication                                                                                                                           |
 | Timeout              | HTTP request query timeout                                                                                                                                                     |
-| Acquisition Interval | Interval time for monitoring periodic data collection, in seconds, the minimum interval that can be set is 30 seconds                                                          |
+| Acquisition Interval | Interval time for monitoring periodic data collection, in seconds, the minimum interval that can be set is 10 seconds                                                          |
 | Whether to detect    | Whether to detect and check the availability of monitoring before adding monitoring, and the operation of adding and modifying will continue after the detection is successful |
 | Description Remarks  | More remark information to identify and describe this monitoring, users can remark information here                                                                            |
 

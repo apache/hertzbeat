@@ -13,7 +13,7 @@ keywords: [open source monitoring system, open source database monitoring, Influ
 | Task Name           | A unique identifier for this monitoring task.                                                                                       |
 | Port                | The port on which the database is exposed. Default is 8086.                                                                         |
 | URL                 | The database connection URL, usually constructed from the host. No need to add it separately.                                       |
-| Collection Interval | The interval at which data is collected during monitoring, in seconds. The minimum interval that can be set is 30 seconds.          |
+| Collection Interval | The interval at which data is collected during monitoring, in seconds. The minimum interval that can be set is 10 seconds.          |
 | Probe Enabled       | Whether to perform a probe check for monitoring availability before adding or modifying the monitoring task.                        |
 | Description         | Additional notes and remarks about this monitoring task. Users can provide information and descriptions here.                       |
 

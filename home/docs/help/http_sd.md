@@ -47,7 +47,7 @@ You need to provide or develop an HTTP API that meets the following requirements
 | Access Token        | Token for authentication when Auth Type is Bearer Token.                                                                 |
 | Username            | Username for authentication when Auth Type is Basic Auth or Digest Auth.                                                  |
 | Password            | Password for authentication when Auth Type is Basic Auth or Digest Auth.                                                  |
-| Collection interval | Interval time of monitor periodic data collection, unit: second, and the minimum interval that can be set is 30 seconds. |
+| Collection interval | Interval time of monitor periodic data collection, unit: second, and the minimum interval that can be set is 10 seconds. |
 | Description remarks | For more information about identifying and describing this monitoring, users can note information here.                  |
 
 ### Credential upgrade behavior
