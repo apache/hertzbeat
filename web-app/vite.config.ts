@@ -40,13 +40,17 @@ const backendProxy = {
 };
 
 const startupCatalog = z.object({
-  common: z.object({ routeError: z.object({ title: z.string().min(1) }), retry: z.string().min(1) })
+  common: z.object({
+    routeError: z.object({ title: z.string().min(1) }),
+    retry: z.string().min(1),
+    loading: z.string().min(1)
+  })
 });
 const startupMessages = Object.fromEntries(
   supportedLocales.map(locale => {
     const file = new URL(`./src/assets/i18n/${locale.toLowerCase()}.json`, import.meta.url);
     const { common } = startupCatalog.parse(JSON.parse(readFileSync(file, 'utf8')));
-    return [locale, { title: common.routeError.title, retry: common.retry }];
+    return [locale, { title: common.routeError.title, retry: common.retry, loading: common.loading }];
   })
 );
 

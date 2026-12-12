@@ -41,6 +41,7 @@ export default async function loadCatalog() {
   try {
     const response = await fetch(import.meta.ROLLUP_FILE_URL_${reference}, {
       integrity: '${integrity}',
+      signal: AbortSignal.timeout(10_000),
       cache: retry ? 'reload' : 'default'
     });
     if (!response.ok) throw new Error('LOCALE_ASSET_UNAVAILABLE:' + response.status);

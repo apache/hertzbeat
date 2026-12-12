@@ -31,7 +31,7 @@ import { createHertzBeatTheme } from '@/shared/theme/hertzbeat-theme';
 import { AppProviders } from './providers';
 import { AppRouter } from './router';
 
-declare const __HB_STARTUP_MESSAGES__: Record<SupportedLocale, { title: string; retry: string }>;
+declare const __HB_STARTUP_MESSAGES__: Record<SupportedLocale, { title: string; retry: string; loading: string }>;
 
 const container = document.getElementById('root');
 if (!container) throw new Error('The HertzBeat application root was not found.');
@@ -40,22 +40,28 @@ const root = createRoot(container);
 async function bootstrap() {
   const theme = readRuntimeTheme();
   document.documentElement.dataset.theme = theme;
-  try {
-    await initializeI18n().catch(() => initializeI18n());
-  } catch {
-    const messages = __HB_STARTUP_MESSAGES__[initialLocale()];
+  const messages = __HB_STARTUP_MESSAGES__[initialLocale()];
+  function renderState(kind: 'loading' | 'error') {
     root.render(
       <ConfigProvider theme={createHertzBeatTheme(theme)}>
         <RouteStateFrame
           placement="viewport"
-          kind="error"
+          kind={kind}
           headingLevel={1}
-          title={messages.title}
-          action={<Button onClick={() => window.location.reload()}>{messages.retry}</Button>}
+          title={kind === 'loading' ? messages.loading : messages.title}
+          action={kind === 'error' ? <Button onClick={() => window.location.reload()}>{messages.retry}</Button> : null}
         />
       </ConfigProvider>
     );
+  }
+  const loading = window.setTimeout(() => renderState('loading'), 300);
+  try {
+    await initializeI18n().catch(() => initializeI18n());
+  } catch {
+    renderState('error');
     return;
+  } finally {
+    window.clearTimeout(loading);
   }
 
   root.render(
