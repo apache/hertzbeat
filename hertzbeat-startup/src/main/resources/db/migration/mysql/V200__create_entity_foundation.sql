@@ -622,7 +622,7 @@ CREATE TABLE IF NOT EXISTS hzb_service_assignment (
     service_name VARCHAR(128) NOT NULL,
     service_namespace VARCHAR(128),
     entity_id BIGINT,
-    automatic_matching BOOLEAN NOT NULL DEFAULT FALSE,
+    assignment_mode VARCHAR(16) NOT NULL,
     revision BIGINT NOT NULL,
     FOREIGN KEY (entity_id) REFERENCES hzb_entity(id) ON DELETE SET NULL
 );

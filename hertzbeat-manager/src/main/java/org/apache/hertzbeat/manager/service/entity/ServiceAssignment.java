@@ -29,7 +29,6 @@ import java.util.HexFormat;
 import java.util.Objects;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import lombok.Setter;
 
 /** Operator correction for a logical service in a workspace. Keep the revision even after restoring automatic matching. */
 @Entity
@@ -46,20 +45,27 @@ public class ServiceAssignment {
     private String serviceName;
     @Column(length = 128)
     private String serviceNamespace;
-    @Setter
     private Long entityId;
-    @Setter
-    @Column(nullable = false)
-    private boolean automaticMatching;
+    // Keep the operator's intent distinct from the nullable foreign key.
+    @Column(nullable = false, length = 16)
+    private String assignmentMode;
     @Version
     private Long revision;
 
-    ServiceAssignment(Key service, Long entityId) {
+    ServiceAssignment(Key service) {
         this.serviceKey = service.id();
         this.workspaceId = service.workspace();
         this.serviceName = service.name();
         this.serviceNamespace = service.namespace();
+    }
+
+    void apply(String mode, Long entityId) {
+        this.assignmentMode = mode;
         this.entityId = entityId;
+    }
+
+    boolean isAutomaticMatching() {
+        return "automatic".equals(assignmentMode);
     }
 
     Key service() {

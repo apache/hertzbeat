@@ -37,7 +37,7 @@ public class ServiceAssignmentService {
     private final ServiceAssignmentDao assignments;
     private final ObserveEntityDao entities;
 
-    /** Current manual decision. Automatic matching resumes when the operator restores it. */
+    /** A missing target blocks automatic matching until the operator chooses a new mode. */
     public record State(String mode, Long entityId, Long revision) {
     }
 
@@ -59,6 +59,9 @@ public class ServiceAssignmentService {
         var key = service.id();
         var current = assignments.findById(key).orElse(null);
         var previous = state(current);
+        if (!Objects.equals(previous.revision(), request.revision())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Service assignment changed");
+        }
         if ("assigned".equals(request.mode())) {
             if (request.entityId() == null || entities.findFirstByWorkspaceIdAndId(service.workspace(), request.entityId())
                     .filter(target -> service.workspace().equals(target.getWorkspaceId()) && "service".equals(target.getType())).isEmpty()) {
@@ -67,16 +70,18 @@ public class ServiceAssignmentService {
         } else if (request.entityId() != null || !("automatic".equals(request.mode()) || "detached".equals(request.mode()))) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid service assignment");
         }
-        if (!Objects.equals(previous.revision(), request.revision())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Service assignment changed");
-        }
         if (previous.mode().equals(request.mode()) && Objects.equals(previous.entityId(), request.entityId())) {
             return previous;
         }
-        var next = current == null ? new ServiceAssignment(service, request.entityId()) : current;
-        next.setAutomaticMatching("automatic".equals(request.mode()));
-        next.setEntityId(request.entityId());
+        var next = current == null ? new ServiceAssignment(service) : current;
+        next.apply(request.mode(), request.entityId());
         return state(assignments.saveAndFlush(next));
+    }
+
+    // Serialize with change() and invalidate all displayed revisions in the deletion transaction.
+    void removeTarget(String workspace, long entityId) {
+        catalog.lockRegistration();
+        assignments.removeTarget(workspace, entityId);
     }
 
     private ServiceAssignment.Key observed(long start, long end, String name, String namespace, String environment) {
@@ -91,9 +96,10 @@ public class ServiceAssignmentService {
         if (value == null) {
             return new State("automatic", null, null);
         }
-        if (value.isAutomaticMatching()) {
-            return new State("automatic", null, value.getRevision());
+        String mode = value.getAssignmentMode();
+        if ("assigned".equals(mode) && value.getEntityId() == null) {
+            mode = "missing";
         }
-        return new State(value.getEntityId() == null ? "detached" : "assigned", value.getEntityId(), value.getRevision());
+        return new State(mode, value.getEntityId(), value.getRevision());
     }
 }

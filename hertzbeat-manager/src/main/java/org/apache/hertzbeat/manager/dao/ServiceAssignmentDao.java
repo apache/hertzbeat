@@ -22,11 +22,19 @@ import java.util.List;
 import org.apache.hertzbeat.common.entity.manager.ObserveEntity;
 import org.apache.hertzbeat.manager.service.entity.ServiceAssignment;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 /** Workspace-bound manual assignments, including intentionally detached identities. */
 public interface ServiceAssignmentDao extends JpaRepository<ServiceAssignment, String> {
     List<ServiceAssignment> findByWorkspaceIdAndServiceNameIn(String workspaceId, Collection<String> serviceNames);
+
+    @Modifying
+    @Query("""
+            update ServiceAssignment a set a.entityId = null, a.revision = a.revision + 1
+            where a.workspaceId = :workspace and a.entityId = :entityId
+            """)
+    void removeTarget(String workspace, long entityId);
 
     @Query("""
             select e from ObserveEntity e
