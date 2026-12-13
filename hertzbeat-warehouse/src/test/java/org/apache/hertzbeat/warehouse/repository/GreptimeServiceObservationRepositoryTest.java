@@ -42,7 +42,8 @@ class GreptimeServiceObservationRepositoryTest {
         when(executor.executeStrict(anyString())).thenAnswer(invocation -> {
             String sql = invocation.getArgument(0);
             if (sql.contains("information_schema.columns")) {
-                return List.of(column("hertzbeat_traces", "resource_attributes.hertzbeat.workspace_id"),
+                assertTrue(sql.contains("'hzb_traces'"));
+                return List.of(column("hzb_traces", "resource_attributes.hertzbeat.workspace_id"),
                         column("hertzbeat_logs", "hertzbeat_workspace_id"), column("greptime_physical_table", "service_name"));
             }
             assertTrue(sql.contains("\"resource_attributes.hertzbeat.workspace_id\" = 'demo'"));

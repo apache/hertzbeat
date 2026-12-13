@@ -20,7 +20,6 @@
 package org.apache.hertzbeat.warehouse.repository;
 
 import static org.apache.hertzbeat.warehouse.constants.WarehouseConstants.LOG_TABLE_NAME;
-import static org.apache.hertzbeat.warehouse.constants.WarehouseConstants.TRACE_TABLE_NAME;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -39,6 +38,7 @@ import org.springframework.stereotype.Repository;
 @RequiredArgsConstructor
 @ConditionalOnProperty(prefix = "warehouse.store.greptime", name = "enabled", havingValue = "true")
 public class GreptimeServiceObservationRepository {
+    private static final String TRACE_TABLE_NAME = "hzb_traces";
     private static final String METRICS = "greptime_physical_table";
     private static final List<String> SIGNALS = List.of("metrics", "logs", "traces");
     private final GreptimeSqlQueryExecutor executor;
