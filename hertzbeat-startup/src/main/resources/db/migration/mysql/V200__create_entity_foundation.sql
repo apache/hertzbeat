@@ -263,6 +263,13 @@ BEGIN
     END IF;
     IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.STATISTICS
                    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'hzb_auth_token'
+                         AND INDEX_TYPE = 'BTREE'
+                   GROUP BY INDEX_NAME
+                   HAVING COUNT(*) = 1 AND MAX(COLUMN_NAME) = 'creator' AND MAX(SUB_PART) IS NULL) THEN
+        ALTER TABLE hzb_auth_token ADD INDEX idx_hzb_auth_token_creator (creator);
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.STATISTICS
+                   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'hzb_auth_token'
                          AND INDEX_NAME = 'idx_hzb_auth_token_scope') THEN
         ALTER TABLE hzb_auth_token ADD INDEX idx_hzb_auth_token_scope (token_scope);
     END IF;
@@ -275,6 +282,13 @@ BEGIN
                    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'hzb_auth_token'
                          AND INDEX_NAME = 'idx_hzb_auth_token_scope_workspace') THEN
         ALTER TABLE hzb_auth_token ADD INDEX idx_hzb_auth_token_scope_workspace (token_scope, workspace_id);
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.STATISTICS
+                   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'hzb_auth_token'
+                         AND INDEX_TYPE = 'BTREE'
+                   GROUP BY INDEX_NAME
+                   HAVING COUNT(*) = 1 AND MAX(COLUMN_NAME) = 'status' AND MAX(SUB_PART) IS NULL) THEN
+        ALTER TABLE hzb_auth_token ADD INDEX idx_hzb_auth_token_status (status);
     END IF;
     IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.STATISTICS
                    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'hzb_auth_token'

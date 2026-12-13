@@ -20,6 +20,7 @@ package org.apache.hertzbeat.startup.migration;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.io.InputStream;
@@ -156,6 +157,13 @@ abstract class AbstractMigrationUpgradeTest {
                 AND ((id = 1 AND status = 0) OR (id = 2 AND status = 1))
                 """));
         var indexes = indexColumns("hzb_auth_token");
+        for (String column : List.of("creator", "status", "token_hash")) {
+            assertEquals(1, indexes.values().stream().filter(List.of(column)::equals).count(),
+                    () -> "expected one index on " + column + ", found " + indexes);
+        }
+        SQLException duplicate = assertThrows(SQLException.class, () -> execute(
+                "INSERT INTO hzb_auth_token (id, token_hash, status) VALUES (3, 'fixture-one', 1)"));
+        assertTrue(duplicate.getSQLState().startsWith("23"));
         assertEquals(List.of("token_scope"), indexes.get("idx_hzb_auth_token_scope"));
         assertEquals(List.of("workspace_id"), indexes.get("idx_hzb_auth_token_workspace"));
         assertEquals(List.of("token_scope", "workspace_id"), indexes.get("idx_hzb_auth_token_scope_workspace"));
