@@ -17,6 +17,8 @@
 
 package org.apache.hertzbeat.manager.controller;
 
+import static org.apache.hertzbeat.common.constants.CommonConstants.FAIL_CODE;
+
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.apache.hertzbeat.common.entity.dto.Message;
@@ -24,12 +26,15 @@ import org.apache.hertzbeat.manager.service.entity.ObservedServiceCatalog;
 import org.apache.hertzbeat.manager.service.entity.ServiceAssignmentService;
 import org.apache.hertzbeat.manager.service.entity.ServiceAssignmentService.Change;
 import org.apache.hertzbeat.manager.service.entity.ServiceAssignmentService.State;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 /** Catalog assignment of one observed OpenTelemetry service. */
 @RestController
@@ -55,5 +60,11 @@ public class ServiceAssignmentController {
     @PutMapping("/assignment")
     public Message<State> change(@Valid @RequestBody Change request) {
         return Message.success(assignments.change(request));
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    ResponseEntity<Message<Void>> assignmentFailure(ResponseStatusException failure) {
+        String reason = failure.getReason() == null ? "Service observations unavailable" : failure.getReason();
+        return ResponseEntity.status(failure.getStatusCode()).body(Message.fail(FAIL_CODE, reason));
     }
 }
