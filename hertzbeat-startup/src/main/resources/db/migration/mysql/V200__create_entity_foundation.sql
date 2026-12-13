@@ -240,6 +240,48 @@ DELIMITER //
 CREATE PROCEDURE ApplyV200Alterations()
 BEGIN
 
+    -- 1.9.1 already has this table. Leave legacy tokens without a scope or workspace grant.
+    IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS
+                   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'hzb_auth_token'
+                         AND COLUMN_NAME = 'token_scope') THEN
+        ALTER TABLE hzb_auth_token ADD COLUMN token_scope VARCHAR(32) NULL;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS
+                   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'hzb_auth_token'
+                         AND COLUMN_NAME = 'workspace_id') THEN
+        ALTER TABLE hzb_auth_token ADD COLUMN workspace_id VARCHAR(64) NULL;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS
+                   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'hzb_auth_token'
+                         AND COLUMN_NAME = 'revoked_time') THEN
+        ALTER TABLE hzb_auth_token ADD COLUMN revoked_time DATETIME NULL;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS
+                   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'hzb_auth_token'
+                         AND COLUMN_NAME = 'revoked_by') THEN
+        ALTER TABLE hzb_auth_token ADD COLUMN revoked_by VARCHAR(64) NULL;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.STATISTICS
+                   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'hzb_auth_token'
+                         AND INDEX_NAME = 'idx_hzb_auth_token_scope') THEN
+        ALTER TABLE hzb_auth_token ADD INDEX idx_hzb_auth_token_scope (token_scope);
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.STATISTICS
+                   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'hzb_auth_token'
+                         AND INDEX_NAME = 'idx_hzb_auth_token_workspace') THEN
+        ALTER TABLE hzb_auth_token ADD INDEX idx_hzb_auth_token_workspace (workspace_id);
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.STATISTICS
+                   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'hzb_auth_token'
+                         AND INDEX_NAME = 'idx_hzb_auth_token_scope_workspace') THEN
+        ALTER TABLE hzb_auth_token ADD INDEX idx_hzb_auth_token_scope_workspace (token_scope, workspace_id);
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.STATISTICS
+                   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'hzb_auth_token'
+                         AND INDEX_NAME = 'idx_hzb_auth_token_revoked_by') THEN
+        ALTER TABLE hzb_auth_token ADD INDEX idx_hzb_auth_token_revoked_by (revoked_by);
+    END IF;
+
     -- Add the collector intake token boundary.
     IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS
                    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'hzb_auth_token'

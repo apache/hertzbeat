@@ -134,6 +134,51 @@ abstract class AbstractMigrationUpgradeTest {
     protected abstract List<String> storedRoutines() throws SQLException;
 
     @Test
+    @DisplayName("V200 adds missing 1.9.1 token metadata before indexing without granting a scope")
+    void upgradesUnscopedTokenRows() throws SQLException {
+        startFromLastReleasedState();
+        // The current entity scan would otherwise pre-create all the columns under test.
+        execute("DROP TABLE hzb_auth_token");
+        execute("""
+                CREATE TABLE hzb_auth_token (
+                    id BIGINT PRIMARY KEY, name VARCHAR(255), token_hash VARCHAR(128) NOT NULL UNIQUE,
+                    token_mask VARCHAR(64), status SMALLINT NOT NULL, creator VARCHAR(255),
+                    gmt_create TIMESTAMP NULL, expire_time TIMESTAMP NULL, last_used_time TIMESTAMP NULL
+                )
+                """);
+        execute("INSERT INTO hzb_auth_token (id, token_hash, status) VALUES (1, 'fixture-one', 0), (2, 'fixture-two', 1)");
+
+        assertEquals(1, flyway().migrate().migrationsExecuted);
+        assertSecondStartupChangesNothing();
+        assertEquals("2", queryString("""
+                SELECT COUNT(*) FROM hzb_auth_token
+                WHERE token_scope IS NULL AND workspace_id IS NULL AND revoked_time IS NULL AND revoked_by IS NULL
+                AND ((id = 1 AND status = 0) OR (id = 2 AND status = 1))
+                """));
+        var indexes = indexColumns("hzb_auth_token");
+        assertEquals(List.of("token_scope"), indexes.get("idx_hzb_auth_token_scope"));
+        assertEquals(List.of("workspace_id"), indexes.get("idx_hzb_auth_token_workspace"));
+        assertEquals(List.of("token_scope", "workspace_id"), indexes.get("idx_hzb_auth_token_scope_workspace"));
+        assertEquals(List.of("revoked_by"), indexes.get("idx_hzb_auth_token_revoked_by"));
+    }
+
+    @Test
+    @DisplayName("V200 preserves existing grants and revocation metadata")
+    void keepsPreviouslyScopedRows() throws SQLException {
+        startFromLastReleasedState();
+        execute("""
+                INSERT INTO hzb_auth_token (id, token_hash, status, token_scope, workspace_id, revoked_by)
+                VALUES (3, 'fixture-three', 1, 'readonly-query', 'sample', 'operator')
+                """);
+        assertEquals(1, flyway().migrate().migrationsExecuted);
+        assertEquals("1", queryString("""
+                SELECT COUNT(*) FROM hzb_auth_token WHERE id = 3 AND status = 1 AND token_scope = 'readonly-query'
+                AND workspace_id = 'sample' AND revoked_by = 'operator'
+                """));
+        assertSecondStartupChangesNothing();
+    }
+
+    @Test
     @DisplayName("V200 upgrade a V190 database whose schedule table Hibernate owns")
     void upgradesDatabaseWhoseScheduleTableHibernateOwns() throws SQLException {
         startFromLastReleasedState();
