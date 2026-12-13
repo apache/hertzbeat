@@ -17,7 +17,7 @@
 GO_VERSION := $(shell sed -n 's/^go //p' go.mod)
 export GOTOOLCHAIN := go$(GO_VERSION)
 
-OCB_VERSION ?= v0.156.0
+OCB_VERSION ?= v0.165.0
 RUNTIME_BINARY := _build/otelcol-hertzbeat/hertzbeat-otel-runtime
 RUNTIME_SOURCE := _build/otelcol-hertzbeat
 TEST_CONFIG := config/collector-config.test.yaml
