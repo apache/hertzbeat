@@ -206,6 +206,55 @@ class GreptimeServiceRelationsPublicApiE2eTest extends GreptimeThreeSignalE2eSup
                 });
     }
 
+    @Test
+    void followsTheRelationCursorWithoutLosingSamplesAcrossPages() throws Exception {
+        initializeAdministrator();
+        String token = login();
+        long start = System.currentTimeMillis() - 60_000L;
+        String environment = "paged-relations";
+        Map<String, Long> expected = new LinkedHashMap<>();
+        ExportTraceServiceRequest.Builder batch = ExportTraceServiceRequest.newBuilder();
+        for (int i = 0; i < 1_501; i++) {
+            String trace = "%032x".formatted(0x123400 + i);
+            long time = start + 1_000L + i;
+            Span client = baseSpan(trace, REPORTED_CLIENT_SPAN_ID, null, "GET /segment",
+                    Span.SpanKind.SPAN_KIND_CLIENT, time, 8L).build();
+            Span server = baseSpan(trace, REPORTED_SERVER_SPAN_ID, REPORTED_CLIENT_SPAN_ID, "GET /segment",
+                    Span.SpanKind.SPAN_KIND_SERVER, time + 1L, 5L).build();
+            batch.addResourceSpans(resourceSpans("paged-hub", SHOP_NAMESPACE, environment, client))
+                    .addResourceSpans(resourceSpans("segment-" + i, SHOP_NAMESPACE, environment, server));
+            expected.put(trace, time + 1L);
+            if (batch.getResourceSpansCount() == 300 || i == 1_500) {
+                postSignal("traces", batch.build().toByteArray(), token);
+                batch.clear();
+            }
+        }
+
+        Map<String, String> query = new LinkedHashMap<>();
+        query.put("start", Long.toString(start));
+        query.put("end", Long.toString(start + 60_000L));
+        query.put("environment", environment);
+        query.put("relationType", "trace-call");
+        awaitRelations(query, token, first -> {
+            assertThat(first.path("graph").path("edges")).hasSize(1_500);
+            String cursor = first.path("nextCursor").asText("");
+            assertThat(cursor).isNotBlank();
+        });
+        JsonNode first = authenticatedGet(RELATION_ROUTE, query, token);
+        query.put("after", first.path("nextCursor").asText());
+        JsonNode second = authenticatedGet(RELATION_ROUTE, query, token);
+        assertThat(second.path("graph").path("edges")).hasSize(1);
+        assertThat(second.path("nextCursor").isNull()).isTrue();
+        for (JsonNode page : java.util.List.of(first, second)) {
+            for (JsonNode edge : page.path("graph").path("edges")) {
+                Long timestamp = expected.remove(edge.path("sampleTraceId").asText());
+                assertThat(timestamp).as("each reported call appears only once").isNotNull();
+                assertSampleTime(page, edge, timestamp);
+            }
+        }
+        assertThat(expected).isEmpty();
+    }
+
     private void assertRelationPage(JsonNode page, long startedAt, long windowEnd) {
         assertThat(page.has("graph")).isTrue();
         assertThat(page.has("nextCursor")).isTrue();
