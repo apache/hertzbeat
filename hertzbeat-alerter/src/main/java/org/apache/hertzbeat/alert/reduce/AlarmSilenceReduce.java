@@ -17,6 +17,7 @@
 
 package org.apache.hertzbeat.alert.reduce;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
@@ -24,12 +25,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-import lombok.RequiredArgsConstructor;
 import org.apache.hertzbeat.alert.dao.AlertSilenceDao;
 import org.apache.hertzbeat.alert.notice.AlertNoticeDispatch;
 import org.apache.hertzbeat.common.cache.CacheFactory;
 import org.apache.hertzbeat.common.entity.alerter.AlertSilence;
 import org.apache.hertzbeat.common.entity.alerter.GroupAlert;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
@@ -37,11 +38,22 @@ import org.springframework.stereotype.Component;
  * Refer from prometheus alert silencing mechanism
  */
 @Component
-@RequiredArgsConstructor
 public class AlarmSilenceReduce {
 
     private final AlertSilenceDao alertSilenceDao;
     private final AlertNoticeDispatch dispatcherAlarm;
+    private final Clock clock;
+
+    @Autowired
+    public AlarmSilenceReduce(AlertSilenceDao alertSilenceDao, AlertNoticeDispatch dispatcherAlarm) {
+        this(alertSilenceDao, dispatcherAlarm, Clock.systemDefaultZone());
+    }
+
+    AlarmSilenceReduce(AlertSilenceDao alertSilenceDao, AlertNoticeDispatch dispatcherAlarm, Clock clock) {
+        this.alertSilenceDao = alertSilenceDao;
+        this.dispatcherAlarm = dispatcherAlarm;
+        this.clock = clock;
+    }
 
     /**
      * Process alert with silence rules
@@ -68,22 +80,13 @@ public class AlarmSilenceReduce {
             }
 
             if (match) {
-                LocalDateTime now = LocalDateTime.now();
-                if (alertSilence.getType() == 0) {
-                    // One-time silence rule
+                LocalDateTime now = LocalDateTime.now(clock);
+                if (alertSilence.getType() == 0 || alertSilence.getType() == 1) {
                     if (checkAndSave(now, alertSilence)) {
                         continue;
                     }
                     // Alert is silenced
                     return true;
-                } else if (alertSilence.getType() == 1) {
-                    // Cyclic silence rule
-                    int currentDayOfWeek = now.getDayOfWeek().getValue();
-                    if (alertSilence.getDays() != null && alertSilence.getDays().contains((byte) currentDayOfWeek)
-                        && !checkAndSave(now, alertSilence)) {
-                        // Alert is silenced
-                        return true;
-                    }
                 }
             }
         }
@@ -100,45 +103,65 @@ public class AlarmSilenceReduce {
      * @return true if alert should not be silenced, false if alert should be silenced
      */
     private boolean checkAndSave(LocalDateTime now, AlertSilence alertSilence) {
-        boolean startMatch;
-        boolean endMatch;
+        boolean matched;
         if (alertSilence.getType() == 1) {
-            LocalTime nowTime = now.toLocalTime();
-            // compare wall-clock times in the server time zone, the stored offset may differ from it
-            LocalTime startTime = alertSilence.getPeriodStart() == null
-                ? null : alertSilence.getPeriodStart().withZoneSameInstant(ZoneId.systemDefault()).toLocalTime();
-            LocalTime endTime = alertSilence.getPeriodEnd() == null
-                ? null : alertSilence.getPeriodEnd().withZoneSameInstant(ZoneId.systemDefault()).toLocalTime();
-            if (startTime == null && endTime == null) {
-                startMatch = true;
-                endMatch = true;
-            } else if (startTime == null) {
-                startMatch = true;
-                endMatch = !nowTime.isAfter(endTime);
-            } else if (endTime == null) {
-                startMatch = !nowTime.isBefore(startTime);
-                endMatch = true;
-            } else if (!startTime.isAfter(endTime)) {
-                startMatch = !nowTime.isBefore(startTime);
-                endMatch = !nowTime.isAfter(endTime);
-            } else {
-                // Cross-midnight window, e.g. 23:00-02:00.
-                startMatch = !nowTime.isBefore(startTime) || !nowTime.isAfter(endTime);
-                endMatch = true;
-            }
+            matched = matchesCyclicWindow(now, alertSilence);
         } else {
-            startMatch = alertSilence.getPeriodStart() == null
-                || now.isAfter(alertSilence.getPeriodStart().withZoneSameInstant(ZoneId.systemDefault()).toLocalDateTime());
-            endMatch = alertSilence.getPeriodEnd() == null
-                || now.isBefore(alertSilence.getPeriodEnd().withZoneSameInstant(ZoneId.systemDefault()).toLocalDateTime());
+            ZoneId zoneId = clock.getZone();
+            boolean startMatch = alertSilence.getPeriodStart() == null
+                || now.isAfter(alertSilence.getPeriodStart().withZoneSameInstant(zoneId).toLocalDateTime());
+            boolean endMatch = alertSilence.getPeriodEnd() == null
+                || now.isBefore(alertSilence.getPeriodEnd().withZoneSameInstant(zoneId).toLocalDateTime());
+            matched = startMatch && endMatch;
         }
 
-        if (startMatch && endMatch) {
+        if (matched) {
             int time = Optional.ofNullable(alertSilence.getTimes()).orElse(0);
             alertSilence.setTimes(time + 1);
             alertSilenceDao.save(alertSilence);
             return false;
         }
         return true;
+    }
+
+    private boolean matchesCyclicWindow(LocalDateTime now, AlertSilence alertSilence) {
+        List<Byte> days = alertSilence.getDays();
+        if (days == null || days.isEmpty()) {
+            return false;
+        }
+        ZoneId zoneId = clock.getZone();
+        LocalTime nowTime = now.toLocalTime();
+        // compare wall-clock times in the server time zone, the stored offset may differ from it
+        LocalTime startTime = alertSilence.getPeriodStart() == null
+            ? null : alertSilence.getPeriodStart().withZoneSameInstant(zoneId).toLocalTime();
+        LocalTime endTime = alertSilence.getPeriodEnd() == null
+            ? null : alertSilence.getPeriodEnd().withZoneSameInstant(zoneId).toLocalTime();
+        byte currentDayOfWeek = (byte) now.getDayOfWeek().getValue();
+        if (startTime != null && endTime != null && startTime.isAfter(endTime)) {
+            // Cross-midnight window, e.g. 23:00-02:00:
+            // pre-midnight [startTime, 24:00) belongs to currentDayOfWeek,
+            // post-midnight [00:00, endTime] belongs to the previous day.
+            if (!nowTime.isBefore(startTime)) {
+                return days.contains(currentDayOfWeek);
+            }
+            if (!nowTime.isAfter(endTime)) {
+                byte previousDayOfWeek = (byte) now.minusDays(1).getDayOfWeek().getValue();
+                return days.contains(previousDayOfWeek);
+            }
+            return false;
+        }
+        if (!days.contains(currentDayOfWeek)) {
+            return false;
+        }
+        if (startTime == null && endTime == null) {
+            return true;
+        }
+        if (startTime == null) {
+            return !nowTime.isAfter(endTime);
+        }
+        if (endTime == null) {
+            return !nowTime.isBefore(startTime);
+        }
+        return !nowTime.isBefore(startTime) && !nowTime.isAfter(endTime);
     }
 }
