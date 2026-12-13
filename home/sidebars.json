@@ -200,7 +200,8 @@
             "help/mongodb",
             "help/mongodb_atlas",
             "help/oceanbase",
-            "help/db2"
+            "help/db2",
+            "help/milvus"
           ]
         },
         {
@@ -246,7 +247,8 @@
             "help/dahua",
             "help/uniview",
             "help/synology_nas",
-            "help/idrac"
+            "help/idrac",
+            "help/redfish"
           ]
         },
         {
@@ -264,7 +266,8 @@
             "help/shenyu",
             "help/spring_gateway",
             "help/zookeeper",
-            "help/apollo"
+            "help/apollo",
+            "help/emqx"
           ]
         },
         {
@@ -294,7 +297,8 @@
             "help/seatunnel",
             "help/spark",
             "help/yarn",
-            "help/dolphinscheduler"
+            "help/dolphinscheduler",
+            "help/storm"
           ]
         },
         {
