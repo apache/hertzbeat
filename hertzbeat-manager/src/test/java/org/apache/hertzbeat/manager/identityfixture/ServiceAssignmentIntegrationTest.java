@@ -108,14 +108,34 @@ class ServiceAssignmentIntegrationTest {
         assertEquals(new State("assigned", 3L, 0L), assigned);
         assertEquals(assigned, api.read(10, 20, "cart", "store", "prod").getData());
         assertEquals(List.of(2L, 3L, 3L), targets());
-        assertEquals(assigned, api.change(change("assigned", 3L, null)).getData());
+        assertEquals(assigned, api.change(change("assigned", 3L, assigned.revision())).getData());
+        assertEquals(HttpStatus.CONFLICT, assertThrows(ResponseStatusException.class,
+                () -> api.change(change("assigned", 3L, null))).getStatusCode());
         var detached = api.change(change("detached", null, assigned.revision())).getData();
         assertEquals(1L, detached.revision());
         assertNull(targets().getLast());
         assertEquals(HttpStatus.CONFLICT, assertThrows(ResponseStatusException.class,
                 () -> api.change(change("automatic", null, 0L))).getStatusCode());
-        api.change(change("automatic", null, detached.revision()));
+        var automatic = api.change(change("automatic", null, detached.revision())).getData();
+        assertEquals(new State("automatic", null, 2L), automatic);
         assertEquals(List.of(2L, 1L, 1L), targets());
+    }
+
+    @Test
+    void rejectsDecisionsFromBeforeAutomaticMatchingWasRestored() {
+        var first = api.change(change("assigned", 3L, null)).getData();
+        var automatic = api.change(change("automatic", null, first.revision())).getData();
+        em.clear();
+        assertEquals(automatic, api.read(10, 20, "cart", "store", "prod").getData());
+        assertEquals(HttpStatus.CONFLICT, assertThrows(ResponseStatusException.class,
+                () -> api.change(change("assigned", 3L, null))).getStatusCode());
+        var rebound = api.change(change("assigned", 1L, automatic.revision())).getData();
+        assertEquals(new State("assigned", 1L, 2L), rebound);
+        assertEquals(HttpStatus.CONFLICT, assertThrows(ResponseStatusException.class,
+                () -> api.change(change("assigned", 1L, first.revision()))).getStatusCode());
+        assertEquals(HttpStatus.CONFLICT, assertThrows(ResponseStatusException.class,
+                () -> api.change(change("detached", null, first.revision()))).getStatusCode());
+        assertEquals(rebound, api.read(10, 20, "cart", "store", "prod").getData());
     }
 
     @Test

@@ -67,17 +67,14 @@ public class ServiceAssignmentService {
         } else if (request.entityId() != null || !("automatic".equals(request.mode()) || "detached".equals(request.mode()))) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid service assignment");
         }
-        if (previous.mode().equals(request.mode()) && Objects.equals(previous.entityId(), request.entityId())) {
-            return previous;
-        }
         if (!Objects.equals(previous.revision(), request.revision())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Service assignment changed");
         }
-        if ("automatic".equals(request.mode())) {
-            assignments.deleteById(key);
-            return state(null);
+        if (previous.mode().equals(request.mode()) && Objects.equals(previous.entityId(), request.entityId())) {
+            return previous;
         }
         var next = current == null ? new ServiceAssignment(service, request.entityId()) : current;
+        next.setAutomaticMatching("automatic".equals(request.mode()));
         next.setEntityId(request.entityId());
         return state(assignments.saveAndFlush(next));
     }
@@ -93,6 +90,9 @@ public class ServiceAssignmentService {
     private State state(ServiceAssignment value) {
         if (value == null) {
             return new State("automatic", null, null);
+        }
+        if (value.isAutomaticMatching()) {
+            return new State("automatic", null, value.getRevision());
         }
         return new State(value.getEntityId() == null ? "detached" : "assigned", value.getEntityId(), value.getRevision());
     }

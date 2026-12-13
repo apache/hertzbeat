@@ -59,7 +59,7 @@ public class ObservedServiceRegistry {
                 .stream().filter(target -> workspace.equals(target.getWorkspaceId()) && "service".equals(target.getType()))
                 .collect(Collectors.toMap(ObserveEntity::getId, target -> target));
         for (var decision : decisions) {
-            if (!workspace.equals(decision.getWorkspaceId())) {
+            if (decision.isAutomaticMatching() || !workspace.equals(decision.getWorkspaceId())) {
                 continue;
             }
             var target = decision.getEntityId() == null ? null : targets.get(decision.getEntityId());

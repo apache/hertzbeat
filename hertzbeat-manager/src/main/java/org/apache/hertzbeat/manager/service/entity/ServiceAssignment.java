@@ -31,7 +31,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/** Operator correction for a logical service in a workspace. A null target explicitly detaches it. */
+/** Operator correction for a logical service in a workspace. Keep the revision even after restoring automatic matching. */
 @Entity
 @Table(name = "hzb_service_assignment")
 @Getter
@@ -48,6 +48,9 @@ public class ServiceAssignment {
     private String serviceNamespace;
     @Setter
     private Long entityId;
+    @Setter
+    @Column(nullable = false)
+    private boolean automaticMatching;
     @Version
     private Long revision;
 
