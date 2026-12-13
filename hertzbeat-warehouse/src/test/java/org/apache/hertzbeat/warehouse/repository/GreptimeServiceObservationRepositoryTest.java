@@ -1,0 +1,75 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one
+ * or more contributor license agreements.  See the NOTICE file
+ * distributed with this work for additional information
+ * regarding copyright ownership.  The ASF licenses this file
+ * to you under the Apache License, Version 2.0 (the
+ * "License"); you may not use this file except in compliance
+ * with the License.  You may obtain a copy of the License at
+ *
+ *   http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing,
+ * software distributed under the License is distributed on an
+ * "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+ * KIND, either express or implied.  See the License for the
+ * specific language governing permissions and limitations
+ * under the License.
+ */
+
+package org.apache.hertzbeat.warehouse.repository;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import java.util.List;
+import java.util.Map;
+import org.apache.hertzbeat.warehouse.db.GreptimeSqlQueryExecutor;
+import org.apache.hertzbeat.warehouse.repository.GreptimeServiceObservationRepository.Scope;
+import org.junit.jupiter.api.Test;
+
+class GreptimeServiceObservationRepositoryTest {
+    private final GreptimeSqlQueryExecutor executor = mock(GreptimeSqlQueryExecutor.class);
+    private final GreptimeServiceObservationRepository repository = new GreptimeServiceObservationRepository(executor);
+
+    @Test
+    void groupsSignalsOnlyFromWorkspaceAwareSourcesBeforePaging() {
+        when(executor.executeStrict(anyString())).thenAnswer(invocation -> {
+            String sql = invocation.getArgument(0);
+            if (sql.contains("information_schema.columns")) {
+                return List.of(column("hertzbeat_traces", "resource_attributes.hertzbeat.workspace_id"),
+                        column("hertzbeat_logs", "hertzbeat_workspace_id"), column("greptime_physical_table", "service_name"));
+            }
+            assertTrue(sql.contains("\"resource_attributes.hertzbeat.workspace_id\" = 'demo'"));
+            assertTrue(sql.contains("hertzbeat_workspace_id = 'demo'"));
+            assertTrue(sql.contains("service_name = 'shop''s api'"));
+            assertTrue(sql.contains("COALESCE(\"resource_attributes.service.namespace\", '') = ''"));
+            assertTrue(sql.contains("COALESCE(\"resource_attributes.deployment.environment.name\", '') = 'dev'"));
+            assertTrue(sql.contains("GROUP BY name, ns, env ORDER BY name"));
+            assertTrue(sql.endsWith("LIMIT 2 OFFSET 1"));
+            assertFalse(sql.contains("greptime_physical_table"));
+            return List.of(Map.of("name", "shop's api", "env", "dev", "logs", 1, "metrics", 0, "traces", 1));
+        });
+        var rows = repository.find(new Scope("demo", 1, 2, "dev", "shop's api", null), 2, 1);
+        assertEquals(List.of("logs", "traces"), rows.getFirst().signals());
+    }
+
+    @Test
+    void boundsEveryQueryAndHandlesAnEmptyWarehouse() {
+        var scope = new Scope("demo", 1, 2, null, null, null);
+        assertThrows(IllegalArgumentException.class, () -> new Scope(" ", 1, 2, null, null, null));
+        assertThrows(IllegalArgumentException.class, () -> new Scope("demo", 1, Long.MAX_VALUE, null, null, null));
+        assertThrows(IllegalArgumentException.class, () -> repository.find(scope, 102, 0));
+        assertThrows(IllegalArgumentException.class, () -> repository.find(scope, 1, -1));
+        assertTrue(repository.find(scope, 1, 0).isEmpty());
+    }
+
+    private Map<String, Object> column(String table, String name) {
+        return Map.of("table_name", table, "column_name", name);
+    }
+}
