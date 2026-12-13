@@ -36,9 +36,9 @@ for required_file in $required_files; do
   fi
 done
 
-if ! grep -Fqx 'go 1.26.11' "$runtime_dir/go.mod" \
+if ! grep -Fqx 'go 1.26.12' "$runtime_dir/go.mod" \
     || ! grep -Fq 'export GOTOOLCHAIN := go$(GO_VERSION)' "$runtime_dir/Makefile"; then
-  echo "runtime builds must select the reviewed Go 1.26.11 toolchain" >&2
+  echo "runtime builds must select the reviewed Go 1.26.12 toolchain" >&2
   exit 1
 fi
 
@@ -57,14 +57,19 @@ for component in hostmetricsreceiver prometheusreceiver filelogreceiver otlprece
   fi
 done
 
-if ! grep -Fq -- '- golang.org/x/text => golang.org/x/text v0.42.0' \
+if ! grep -Fq -- '- golang.org/x/text => golang.org/x/text v0.44.0' \
     "$runtime_dir/builder-config.yaml"; then
   echo "the Runtime must pin golang.org/x/text to the reviewed security baseline" >&2
   exit 1
 fi
-if ! grep -Fqx '  - google.golang.org/grpc => google.golang.org/grpc v1.83.2' \
+if ! grep -Fqx '  - google.golang.org/grpc => google.golang.org/grpc v1.85.0' \
     "$runtime_dir/builder-config.yaml"; then
-  echo "generated runtime must constrain google.golang.org/grpc to v1.83.2" >&2
+  echo "generated runtime must constrain google.golang.org/grpc to v1.85.0" >&2
+  exit 1
+fi
+if ! grep -Fqx '  - golang.org/x/net => golang.org/x/net v0.64.0' \
+    "$runtime_dir/builder-config.yaml"; then
+  echo "generated runtime must constrain golang.org/x/net to v0.64.0" >&2
   exit 1
 fi
 
