@@ -208,6 +208,10 @@
       "operationStatistics": {
         "title": "操作统计",
         "sample": "已加载 {{loaded}} 个 span，可用 {{count}} 个",
+        "serviceTime": "各服务占用的链路时间",
+        "serviceTimeExplanation": "并行执行的末端 Span 平分其重叠的时间。",
+        "serviceTimeIncomplete": "已观测的 Span 无法组成一条完整且时间对齐的链路。",
+        "serviceTimeLimit": "服务耗时分布支持最多 {{count}} 个 Span 的链路。",
         "selfExplanation": "已观测自身耗时减去已加载直接子 Span 与父区间交集的并集；它不是 CPU 自耗时或完整链路排他耗时。缺失子 Span 可能使其偏高；包含耗时总和可能超过链路墙钟时间。",
         "partial": "样本不完整",
         "capped": "已达 5000 个 span 样本上限",

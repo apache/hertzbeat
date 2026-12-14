@@ -208,6 +208,10 @@
       "operationStatistics": {
         "title": "Operation statistics",
         "sample": "{{count}} usable / {{loaded}} loaded spans",
+        "serviceTime": "Trace time by service",
+        "serviceTimeExplanation": "Parallel leaf spans share each interval of the request equally.",
+        "serviceTimeIncomplete": "The observed spans do not form a complete, time-aligned request.",
+        "serviceTimeLimit": "Service timing is available for traces with up to {{count}} spans.",
         "selfExplanation": "Observed self subtracts the union of clipped, loaded direct-child intervals. It is not CPU self time or complete-trace exclusive time; missing children may overestimate it. Inclusive sums can exceed trace wall time.",
         "partial": "Incomplete sample",
         "capped": "5000-span sample limit",
