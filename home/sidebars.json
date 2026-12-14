@@ -293,6 +293,7 @@
             "help/presto",
             "help/seatunnel",
             "help/spark",
+            "help/storm",
             "help/yarn",
             "help/dolphinscheduler"
           ]
