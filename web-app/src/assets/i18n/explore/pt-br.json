@@ -1,5 +1,6 @@
 {
   "exploreTrace": {
+    "httpStatus": "Status HTTP",
     "structure": {
       "modeLabel": "Modo de consulta de traces",
       "spans": "Busca de spans",
@@ -145,6 +146,11 @@
       "truncated": "Os valores dos atributos de {{count}} registro(s) mostram até os primeiros 4.096 caracteres. Abra o log para ver os valores completos: {{fields}}."
     },
     "trace": {
+      "invalidTraceId": "Informe um Trace ID de 32 dígitos hexadecimais minúsculos com pelo menos um dígito diferente de zero.",
+      "invalidSpanId": "Informe um Span ID de 16 dígitos hexadecimais minúsculos com pelo menos um dígito diferente de zero.",
+      "missingTrace": "Nenhum span deste trace foi encontrado no intervalo selecionado.",
+      "missingSpan": "O span {{spanId}} não foi encontrado neste intervalo.",
+      "outsideRetention": "Todo o intervalo selecionado está fora do período de retenção de traces.",
       "copySuccess": "JSON do span copiado",
       "copyFailed": "Não foi possível copiar o JSON do span",
       "parentSpanId": "ID do span pai",
