@@ -71,6 +71,7 @@ public class ScriptCollectImpl extends AbstractCollect {
     public void collect(CollectRep.MetricsData.Builder builder, Metrics metrics) {
         ScriptProtocol scriptProtocol = metrics.getScript();
         long startTime = System.currentTimeMillis();
+        var inlinePermit = org.apache.hertzbeat.common.entity.job.InlineCollectionPermit.find(metrics);
         ProcessBuilder processBuilder;
         // use command
         if (StringUtils.hasText(scriptProtocol.getScriptCommand())) {
@@ -108,7 +109,12 @@ public class ScriptCollectImpl extends AbstractCollect {
         }
         // execute command
         try {
+            if (inlinePermit != null) {
+                inlinePermit.consume(processBuilder.command(),
+                        processBuilder.directory() == null ? System.getProperty("user.dir") : processBuilder.directory().getAbsolutePath());
+            }
             Process process = processBuilder.start();
+            if (inlinePermit != null) inlinePermit.markStarted();
             BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream(), Charset.forName(scriptProtocol.getCharset())));
             BufferedReader errorReader = new BufferedReader(
                     new InputStreamReader(process.getErrorStream(), Charset.forName(scriptProtocol.getCharset())));
@@ -207,13 +213,14 @@ public class ScriptCollectImpl extends AbstractCollect {
             log.error("ssh response data only has header: {}", result);
             return;
         }
-        String[] fields = lines[0].split("\\s+");
+        // Ignore alignment padding so headers and data rows use the same column indexes.
+        String[] fields = lines[0].trim().split("\\s+");
         Map<String, Integer> fieldMapping = new HashMap<>(fields.length);
         for (int i = 0; i < fields.length; i++) {
             fieldMapping.put(fields[i].trim().toLowerCase(), i);
         }
         for (int i = 1; i < lines.length; i++) {
-            String[] values = lines[i].split("\\s+");
+            String[] values = lines[i].trim().split("\\s+");
             CollectRep.ValueRow.Builder valueRowBuilder = CollectRep.ValueRow.newBuilder();
             for (String alias : aliasFields) {
                 if (CollectorConstants.RESPONSE_TIME.equalsIgnoreCase(alias)) {

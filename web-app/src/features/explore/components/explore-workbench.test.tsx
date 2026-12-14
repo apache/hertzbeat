@@ -61,6 +61,7 @@ describe('Explore workbench', () => {
 
     const command = screen.getByRole('form', { name: 'Explore query controls' });
     expect(within(command).getByRole('textbox', { name: i18n.t('explore.queryLabels.metrics') })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('explore.timeRange') }));
     expect(screen.getAllByRole('textbox', { name: 'Time range' })).toHaveLength(2);
     expect(screen.getByRole('combobox', { name: /Auto refresh/u })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Refresh' })).toBeInTheDocument();
@@ -148,6 +149,7 @@ describe('Explore workbench', () => {
       </I18nextProvider>
     );
 
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('explore.timeRange') }));
     fireEvent.mouseDown(
       screen.getByRole('combobox', {
         name: /Auto refresh/u
@@ -469,6 +471,7 @@ describe('Explore workbench', () => {
       </I18nextProvider>
     );
 
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('explore.timeRange') }));
     expect(screen.getAllByRole<HTMLInputElement>('textbox', { name: 'Time range' })[0]?.value).toMatch(/^2024-/u);
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
     expect(refresh).toHaveBeenCalledOnce();

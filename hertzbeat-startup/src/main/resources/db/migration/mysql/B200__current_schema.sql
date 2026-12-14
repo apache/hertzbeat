@@ -24,6 +24,7 @@
         creator varchar(255),
         modifier varchar(255),
         title varchar(255),
+        security_data varchar(255),
         primary key (id)
     ) engine=InnoDB;
 
@@ -48,7 +49,7 @@
         id bigint not null auto_increment,
         datasource varchar(100),
         name varchar(100) not null,
-        expr varchar(2048),
+        expr longtext,
         labels varchar(2048),
         template varchar(2048),
         annotations varchar(4096),
@@ -318,6 +319,13 @@
         tg_message_thread_id varchar(255),
         tg_user_id varchar(255),
         user_id varchar(255),
+        ntfy_server_url varchar(300),
+        ntfy_token varchar(300),
+        ntfy_topic varchar(300),
+        wpush_channel varchar(64),
+        wpush_token varchar(300),
+        wpush_topic_code varchar(300),
+        teams_web_hook_url varchar(1000),
         primary key (id),
         check ((type>=0))
     ) engine=InnoDB;
@@ -436,7 +444,7 @@
         sop_name varchar(64) not null comment 'Name of the SOP skill to execute',
         sop_params varchar(1024) comment 'SOP execution parameters in JSON format',
         cron_expression varchar(64) not null comment 'Cron expression for scheduling',
-        enabled tinyint default 1 comment 'Whether the schedule is enabled',
+        enabled bit(1) default 1 comment 'Whether the schedule is enabled',
         last_run_time datetime comment 'Last execution time',
         next_run_time datetime comment 'Next scheduled execution time',
         creator varchar(64) comment 'Creator of this record',
@@ -708,7 +716,7 @@ CREATE TABLE hzb_entity_identity (
     identity_value VARCHAR(512) NOT NULL COMMENT 'Identity value',
     normalized_value VARCHAR(512) NOT NULL COMMENT 'Normalized identity value',
     priority INT NOT NULL DEFAULT 40 COMMENT 'Identity priority',
-    primary_identity TINYINT NOT NULL DEFAULT 0 COMMENT 'Whether primary identity',
+    primary_identity BIT(1) NOT NULL DEFAULT 0 COMMENT 'Whether primary identity',
     creator VARCHAR(64) COMMENT 'Creator',
     modifier VARCHAR(64) COMMENT 'Modifier',
     gmt_create DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT 'Create time',
@@ -927,6 +935,10 @@ CREATE TABLE hzb_agent_run (
     started_at DATETIME, completed_at DATETIME,
     gmt_create DATETIME DEFAULT CURRENT_TIMESTAMP,
     gmt_update DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    batch_root_run_uid VARCHAR(64),
+    batch_parent_run_uid VARCHAR(64),
+    batch_segment INT,
+    batch_read_only BOOLEAN,
     UNIQUE KEY uk_agent_run_uid (run_uid),
     UNIQUE KEY uk_agent_run_session_message (session_id, message_id),
     KEY idx_agent_run_session (session_id),
@@ -1015,3 +1027,44 @@ CREATE TABLE hzb_alert_integration_verification (
     verified_at BIGINT,
     PRIMARY KEY (workspace_id, source)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE IF NOT EXISTS hzb_agent_permission_state (
+    id VARCHAR(64) PRIMARY KEY,
+    session_uid VARCHAR(64) NOT NULL,
+    mode VARCHAR(16) NOT NULL DEFAULT 'MANUAL',
+    generation BIGINT NOT NULL DEFAULT 0,
+    expires_at BIGINT NOT NULL DEFAULT 0,
+    roles_hash VARCHAR(64),
+    challenge_hash VARCHAR(64),
+    challenge_generation BIGINT NOT NULL DEFAULT 0,
+    not_before BIGINT NOT NULL DEFAULT 0,
+    challenge_expires_at BIGINT NOT NULL DEFAULT 0,
+    consumed_challenge_hash VARCHAR(64),
+    consumed_generation BIGINT NOT NULL DEFAULT 0,
+    consumed_grant_generation BIGINT NOT NULL DEFAULT 0,
+    row_version BIGINT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE IF NOT EXISTS hzb_agent_permission_audit (
+    id VARCHAR(64) PRIMARY KEY,
+    scope_id VARCHAR(64) NOT NULL,
+    session_uid VARCHAR(64) NOT NULL,
+    actor_id VARCHAR(128) NOT NULL,
+    workspace_id VARCHAR(128) NOT NULL,
+    action VARCHAR(32) NOT NULL,
+    generation BIGINT NOT NULL DEFAULT 0,
+    occurred_at BIGINT NOT NULL DEFAULT 0,
+    expires_at BIGINT NOT NULL DEFAULT 0
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE IF NOT EXISTS hzb_website_batch_item (
+    id VARCHAR(64) PRIMARY KEY,
+    input_hash VARCHAR(64) NOT NULL,
+    state VARCHAR(32) NOT NULL,
+    monitor_id BIGINT,
+    reason VARCHAR(64),
+    version BIGINT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+CREATE INDEX idx_agent_run_batch_root ON hzb_agent_run(batch_root_run_uid);
+CREATE UNIQUE INDEX uk_agent_run_batch_parent ON hzb_agent_run(batch_parent_run_uid);
+CREATE UNIQUE INDEX uk_agent_run_batch_segment ON hzb_agent_run(batch_root_run_uid, batch_segment);
