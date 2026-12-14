@@ -24,6 +24,7 @@ import type {
   TraceInvestigationSnapshot
 } from './explore-investigation-contract';
 import { buildExplorePath } from './explore-url-model';
+import { buildTraceLogsPath } from './explore-trace-log-return';
 import { mergeExploreQuery, signalSelectionPatch } from './explore-model';
 import { exploreQueryContext, mergeExploreContextChanges } from './explore-context-model';
 import type { LogExploreQuery, TraceExploreQuery } from './explore-query';
@@ -32,6 +33,21 @@ type HandoffIdentity = Pick<
   InvestigationServiceIdentity,
   'entityId' | 'serviceName' | 'serviceNamespace' | 'deploymentEnvironment'
 >;
+
+export function buildTraceInvestigationSpanLogsPath(query: TraceExploreQuery, snapshot: TraceInvestigationSnapshot) {
+  const selected = selectedSpanIdentity(snapshot);
+  const scoped = Object.values(exploreQueryContext(query)).some(Boolean);
+  const context =
+    selected && scoped
+      ? {
+          entityId: selected.entityId || (sameServiceIdentity(query, selected) ? query.entityId : undefined),
+          serviceName: selected.serviceName,
+          serviceNamespace: selected.serviceNamespace ?? undefined,
+          environment: selected.deploymentEnvironment ?? undefined
+        }
+      : undefined;
+  return buildTraceLogsPath(query, snapshot.traceId, snapshot.selectedSpanId ?? undefined, context);
+}
 
 export function buildTraceInvestigationMetricsPath(query: TraceExploreQuery, snapshot: TraceInvestigationSnapshot) {
   const identity = traceIdentity(snapshot);
@@ -111,6 +127,10 @@ function sameServiceIdentity(source: TraceExploreQuery | LogExploreQuery, identi
 
 function traceIdentity(snapshot: TraceInvestigationSnapshot): HandoffIdentity | undefined {
   if (snapshot.red.state === 'ready' && snapshot.red.identity) return snapshot.red.identity;
+  return selectedSpanIdentity(snapshot);
+}
+
+function selectedSpanIdentity(snapshot: TraceInvestigationSnapshot): HandoffIdentity | undefined {
   if (snapshot.gantt.state === 'ready' && snapshot.gantt.detail) {
     const selected = snapshot.gantt.detail.spans.find(span => span.spanId === snapshot.selectedSpanId);
     return selected ? detailIdentity(selected) : undefined;

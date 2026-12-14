@@ -25,6 +25,7 @@ import com.fasterxml.jackson.annotation.JsonValue;
 public enum InvestigationReason {
     OBSERVED("observed"),
     NO_DATA("no_data"),
+    OUTSIDE_RETENTION("outside_retention"),
     NOT_FOUND("not_found"),
     NOT_CORRELATED("not_correlated"),
     STORAGE_UNAVAILABLE("storage_unavailable"),
