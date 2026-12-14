@@ -144,7 +144,7 @@ describe('explore API paths', () => {
         signal: 'traces',
         timeRange: 'last-1h',
         traceId: '0123456789abcdef0123456789abcdef',
-        spanId: 'span-selection-only',
+        spanId: '1234567890abcdef',
         resourceFilter: 'cloud.region=ap-southeast-1',
         attributeFilter: 'http.route=/checkout',
         minDurationMs: 100,
@@ -156,11 +156,26 @@ describe('explore API paths', () => {
       4_000_000
     );
     expect(tracePath).toContain(
-      'traceId=0123456789abcdef0123456789abcdef&resourceFilter=cloud.region%3Dap-southeast-1' +
+      'traceId=0123456789abcdef0123456789abcdef&spanId=1234567890abcdef&resourceFilter=cloud.region%3Dap-southeast-1' +
         '&attributeFilter=http.route%3D%2Fcheckout&minDurationMs=100&maxDurationMs=5000' +
         '&errorOnly=true&spanScope=root&hideInternal=true'
     );
-    expect(tracePath).not.toContain('spanId');
+    expect(tracePath).toContain('spanId=1234567890abcdef');
+  });
+
+  it('sends an exact span lookup to the trace list within the selected scope', () => {
+    const params = new URLSearchParams({
+      signal: 'traces',
+      spanId: '9876543210abcdef',
+      serviceName: 'checkout',
+      serviceNamespace: 'commerce',
+      environment: 'staging'
+    });
+    const wire = new URL(buildSignalApiPath(parseExploreQuery(params), 4_000_000), 'https://hertzbeat.local');
+    expect(wire.pathname).toBe('/api/traces/list');
+    expect(wire.searchParams.get('spanId')).toBe(params.get('spanId'));
+    expect(wire.searchParams.get('serviceNamespace')).toBe('commerce');
+    expect(wire.searchParams.get('environment')).toBe('staging');
   });
 
   it('does not forward invalid URL-owned field values to signal APIs', () => {

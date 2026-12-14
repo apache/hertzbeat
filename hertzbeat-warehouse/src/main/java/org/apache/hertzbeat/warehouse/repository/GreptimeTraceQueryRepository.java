@@ -40,6 +40,7 @@ import org.apache.hertzbeat.common.support.exception.TelemetryStorageUnavailable
 import org.apache.hertzbeat.warehouse.constants.WarehouseConstants;
 import org.apache.hertzbeat.warehouse.db.GreptimeSqlQueryExecutor;
 import org.apache.hertzbeat.warehouse.store.history.tsdb.greptime.GreptimeProperties;
+import org.apache.hertzbeat.common.observability.dto.trace.TraceAnalytics;
 import org.apache.hertzbeat.common.observability.gateway.TelemetrySourceContext;
 import org.apache.hertzbeat.warehouse.store.history.tsdb.greptime.GreptimeSqlQueryContent;
 import org.springframework.beans.factory.ObjectProvider;
@@ -360,6 +361,11 @@ public class GreptimeTraceQueryRepository implements TraceQueryRepository {
             }
         }
         throw new TelemetryStorageUnavailableException();
+    }
+
+    @Override
+    public boolean isTraceWindowExpired(long endMillis) {
+        return GreptimeTraceRetention.isWindowExpired(greptimeSqlQueryExecutorProvider, endMillis);
     }
 
     private Map<String, Map<String, Object>> traceListEvidenceRows(TraceListCandidatePage candidates,
@@ -1060,8 +1066,28 @@ public class GreptimeTraceQueryRepository implements TraceQueryRepository {
     }
 
     private String spanAttributeExpression(String key) {
-        String normalizedKey = key.trim();
-        String column = "span_attributes." + normalizedKey;
+        return switch (key.trim()) {
+            case TraceAnalytics.HTTP_CODE -> httpStatusExpression();
+            case TraceAnalytics.HTTP_CLASS -> "substr((" + httpStatusExpression() + "), 1, 1) || 'xx'";
+            default -> spanAttributeColumn(key.trim());
+        };
+    }
+
+    private String httpStatusExpression() {
+        return "COALESCE(" + validHttpCode("http.response.status_code") + ", " + validHttpCode("http.status_code") + ")";
+    }
+
+    private String validHttpCode(String key) {
+        String column = spanAttributeColumn(key);
+        if (column == null) {
+            return "CAST(NULL AS STRING)";
+        }
+        String text = "CAST(" + column + " AS STRING)";
+        return "CASE WHEN regexp_like(" + text + ",'^[1-5][0-9]{2}$') THEN " + text + " END";
+    }
+
+    private String spanAttributeColumn(String key) {
+        String column = "span_attributes." + key;
         return dynamicAttributeColumnExists(column) ? qualifiedColumn(null, column) : null;
     }
 

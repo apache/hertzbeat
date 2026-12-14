@@ -47,6 +47,23 @@ describe('Explore investigation API', () => {
     expect(request).toHaveBeenCalledWith(`/api/traces/${traceId}?start=1000&end=2000&spanId=${spanId}`, { signal });
   });
 
+  it('scopes one Trace composite by the available service query context', async () => {
+    request.mockResolvedValue(traceSnapshot());
+
+    await expect(
+      loadTraceInvestigation(traceId, spanId, window, undefined, undefined, {
+        serviceName: 'checkout',
+        serviceNamespace: 'commerce',
+        environment: 'production'
+      })
+    ).resolves.toMatchObject({ traceId });
+    expect(request).toHaveBeenCalledWith(
+      `/api/traces/${traceId}?start=1000&end=2000&spanId=${spanId}` +
+        '&serviceName=checkout&serviceNamespace=commerce&environment=production',
+      { signal: null }
+    );
+  });
+
   it('loads one selected Log composite without forwarding nanosecond time as a number', async () => {
     request.mockResolvedValue(logSnapshot());
 
