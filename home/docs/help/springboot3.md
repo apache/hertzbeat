@@ -58,7 +58,7 @@ public class SecurityConfig extends WebSecurityConfigurerAdapter{
 | Port              | The port provided by the application service, default is 8080.                                                       |
 | Enable SSL        | Whether to access the website via HTTPS. Note⚠️: Enabling HTTPS generally requires changing the default port to 443. |
 | Collector         | Specifies which collector to use for scheduling data collection for this monitor.                                    |
-| Monitoring Period | Interval for periodically collecting data, in seconds, with a minimum interval of 30 seconds.                        |
+| Monitoring Period | Interval for periodically collecting data, in seconds, with a minimum interval of 10 seconds.                        |
 | Bind Tags         | Tags for categorizing and managing monitored resources.                                                              |
 | Description       | Additional identification and description for this monitor, where users can add remarks.                             |
 
