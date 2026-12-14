@@ -39,6 +39,10 @@ public final class TraceListPageDto extends PageImpl<TraceListItemDto> {
 
     /** Describes the evaluated query scope; a bounded total is not a whole-window trace count. */
     @JsonInclude(JsonInclude.Include.ALWAYS)
-    public record Query(String sort, String coverage, Integer rowLimit, Boolean truncated) {
+    public record Query(String sort, String coverage, Integer rowLimit, Boolean truncated,
+                        @JsonInclude(JsonInclude.Include.NON_NULL) Boolean outsideRetention) {
+        public Query(String sort, String coverage, Integer rowLimit, Boolean truncated) {
+            this(sort, coverage, rowLimit, truncated, null);
+        }
     }
 }
