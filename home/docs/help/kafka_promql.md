@@ -28,7 +28,7 @@ keywords: [ Open Source Monitoring System, Open Source Middleware Monitoring, Ka
 | Password            | Password for Basic or Digest authentication when accessing the API.                                                        |
 | Content-Type        | Resource type when carrying BODY request data.                                                                             |
 | Request BODY        | Set the BODY request data, effective for PUT and POST request methods.                                                     |
-| Collection interval | Interval for periodic data collection in seconds, the minimum interval that can be set is 30 seconds                       |
+| Collection interval | Interval for periodic data collection in seconds, the minimum interval that can be set is 10 seconds                       |
 | Description remarks | Additional remarks and descriptions for this monitoring. Users can add notes here.                                         |
 
 ### Metrics Collection

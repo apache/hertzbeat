@@ -20,7 +20,7 @@ Ensure that you have obtained the JMX monitoring port for the HDFS NameNode.
 | Target Host                 | The IPv4, IPv6, or domain name of the target being monitored. Exclude protocol headers.   |
 | Port                        | The monitoring port number of the HDFS NameNode, default is 50070.                        |
 | Query Timeout               | Timeout for querying the HDFS NameNode, in milliseconds, default is 6000 milliseconds.    |
-| Metrics Collection Interval | Time interval for collecting monitoring data, in seconds, minimum interval is 30 seconds. |
+| Metrics Collection Interval | Time interval for collecting monitoring data, in seconds, minimum interval is 10 seconds. |
 | Probe Before Monitoring     | Whether to probe and check the availability of monitoring before adding it.               |
 | Description/Remarks         | Additional description and remarks for this monitoring.                                   |
 
