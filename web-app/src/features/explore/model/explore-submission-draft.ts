@@ -78,6 +78,7 @@ function traceDraftFromQuery(query: Extract<ExploreQuery, { signal: 'traces' }>)
     traceStructure: query.traceStructure,
     sort: traceSortValue(query.sort),
     traceId: query.traceId ?? '',
+    spanId: query.spanId ?? '',
     resourceFilter: query.resourceFilter ?? '',
     attributeFilter: query.attributeFilter ?? '',
     minDurationMs: query.minDurationMs == null ? '' : String(query.minDurationMs),

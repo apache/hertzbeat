@@ -18,7 +18,7 @@ keywords: [ monitor, dahua ]
 | Username | Device username |
 | Password | Device password |
 | SSL | Enable HTTPS |
-| Interval | Collection interval (≥30s) |
+| Interval | Collection interval (≥10s) |
 
 ## Metrics
 

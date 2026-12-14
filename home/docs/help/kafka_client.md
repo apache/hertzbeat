@@ -14,7 +14,7 @@ keywords: [open-source monitoring system, open-source message middleware monitor
 | Monitoring Host  | The monitored peer's IPv4, IPv6, or domain name. Note: ⚠️ Do not include protocol headers (e.g., https://, http://). |
 | Monitoring Port  | The monitored service port.                                    |
 | Task Name        | The identifier for this monitoring task, which must be unique. |
-| Collection Interval | The interval for periodic data collection, in seconds. The minimum allowable interval is 30 seconds. |
+| Collection Interval | The interval for periodic data collection, in seconds. The minimum allowable interval is 10 seconds. |
 | Description/Remarks | Additional information to describe and identify this monitoring task. Users can add remarks here. |
 
 ### Collected Metrics
