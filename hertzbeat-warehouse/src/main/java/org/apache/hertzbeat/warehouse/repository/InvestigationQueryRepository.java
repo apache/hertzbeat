@@ -21,6 +21,7 @@ package org.apache.hertzbeat.warehouse.repository;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.apache.hertzbeat.common.observability.dto.investigation.InvestigationLogRecord;
 import org.apache.hertzbeat.common.observability.dto.investigation.InvestigationWindow;
 import org.apache.hertzbeat.common.observability.dto.investigation.TraceInvestigationView.SpanEvent;
@@ -29,6 +30,10 @@ import org.apache.hertzbeat.common.observability.model.CodeNavigationHint;
 
 /** Strict storage boundary for bounded Trace and Log investigation evidence. */
 public interface InvestigationQueryRepository {
+
+    default boolean isTraceWindowExpired(long endMillis) {
+        return false;
+    }
 
     int MAX_TRACE_SPANS = 5_000;
     int MAX_TRACE_LOGS = 200;
@@ -48,9 +53,25 @@ public interface InvestigationQueryRepository {
 
     RowsResult<TraceSummaryRow> identityTraces(IdentityQuery query);
 
+    /** Optional deployment selectors. All supplied dimensions must match the same observed resource. */
+    record DeploymentFilter(String serviceName, String serviceNamespace, String environment) {
+        public static final DeploymentFilter ALL = new DeploymentFilter(null, null, null);
+
+        public DeploymentFilter {
+            serviceName = optionalText(serviceName, "serviceName");
+            serviceNamespace = optionalText(serviceNamespace, "serviceNamespace");
+            environment = optionalText(environment, "environment");
+            if ("all".equalsIgnoreCase(environment)) {
+                environment = null;
+            }
+        }
+    }
+
     /** Exact trusted trace scope. */
-    record TraceQuery(String workspaceId, String traceId, long start, long end, String selectedSpanId) {
+    record TraceQuery(String workspaceId, String traceId, long start, long end, String selectedSpanId,
+                      DeploymentFilter deployment) {
         public TraceQuery {
+            Objects.requireNonNull(deployment, "deployment");
             requireWindow(start, end);
             workspaceId = requireText(workspaceId, "workspaceId");
             traceId = requireIdentifier(traceId, "[0-9a-f]{32}", "traceId");
@@ -61,6 +82,10 @@ public interface InvestigationQueryRepository {
 
         public TraceQuery(String workspaceId, String traceId, long start, long end) {
             this(workspaceId, traceId, start, end, null);
+        }
+
+        public TraceQuery(String workspaceId, String traceId, long start, long end, String selectedSpanId) {
+            this(workspaceId, traceId, start, end, selectedSpanId, DeploymentFilter.ALL);
         }
     }
 
@@ -74,11 +99,16 @@ public interface InvestigationQueryRepository {
     }
 
     /** Exact trusted same-trace log scope. */
-    record TraceLogsQuery(String workspaceId, String traceId, long start, long end) {
+    record TraceLogsQuery(String workspaceId, String traceId, long start, long end, DeploymentFilter deployment) {
         public TraceLogsQuery {
+            Objects.requireNonNull(deployment, "deployment");
             requireWindow(start, end);
             workspaceId = requireText(workspaceId, "workspaceId");
             traceId = requireIdentifier(traceId, "[0-9a-f]{32}", "traceId");
+        }
+
+        public TraceLogsQuery(String workspaceId, String traceId, long start, long end) {
+            this(workspaceId, traceId, start, end, DeploymentFilter.ALL);
         }
     }
 

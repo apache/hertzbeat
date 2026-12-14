@@ -1,5 +1,6 @@
 {
   "exploreTrace": {
+    "httpStatus": "HTTP ステータス",
     "structure": {
       "modeLabel": "トレースクエリモード",
       "spans": "Span 検索",
@@ -145,6 +146,11 @@
       "truncated": "{{count}} 件のログでは属性値を最大 4,096 文字まで表示しています。ログを開くと完全な値を確認できます：{{fields}}。"
     },
     "trace": {
+      "invalidTraceId": "0 以外の桁を含む 32 桁の小文字の 16 進数で Trace ID を入力してください。",
+      "invalidSpanId": "0 以外の桁を含む 16 桁の小文字の 16 進数で Span ID を入力してください。",
+      "missingTrace": "この時間範囲にこのトレースのスパンは見つかりませんでした。",
+      "missingSpan": "この時間範囲にスパン {{spanId}} は見つかりませんでした。",
+      "outsideRetention": "選択した時間範囲全体がトレースの保持期間を過ぎています。",
       "copySuccess": "スパンJSONをコピーしました",
       "copyFailed": "スパンJSONをコピーできませんでした",
       "parentSpanId": "親スパンID",

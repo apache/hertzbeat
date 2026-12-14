@@ -34,6 +34,21 @@ describe('Explore active filters', () => {
 
   afterEach(cleanup);
 
+  it('lets an operator clear a standalone Span ID filter', () => {
+    const spanId = '0123456789abcdef';
+    const updateQuery = vi.fn();
+    render(
+      <ExploreActiveFilters
+        query={{ signal: 'traces', timeRange: 'last-30m', spanId }}
+        t={i18n.t}
+        updateQuery={updateQuery}
+        removeFilter={() => false}
+      />
+    );
+    closeFilter(i18n.t('explore.spanIdContext', { value: spanId }));
+    expect(updateQuery).toHaveBeenCalledWith({ spanId: undefined });
+  });
+
   it('discloses applied numeric bounds and stages removal without navigation', () => {
     const removeFilter = vi.fn(() => true);
     const updateQuery = vi.fn();

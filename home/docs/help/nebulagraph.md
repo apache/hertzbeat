@@ -42,7 +42,7 @@ The default port is 19779 and the access address is:[http://ip:19779/rocksdb_sta
 | timePeriod          | The value can be 5 seconds, 60 seconds, 600 seconds, or 3600 seconds, indicating the last 5 seconds, last 1 minute, last 10 minutes, and last 1 hour, respectively.       |
 | storagePort         | Port of the storage service provided by Nebula Graph                                                                                                                      |
 | Timeout             | Allow collection response time                                                                                                                                            |
-| Collection interval | Interval time of monitor periodic data collection, unit: second, and the minimum interval that can be set is 30 seconds                                                   |
+| Collection interval | Interval time of monitor periodic data collection, unit: second, and the minimum interval that can be set is 10 seconds                                                   |
 | Whether to detect   | Whether to detect and check the availability of monitoring before adding monitoring. Adding and modifying operations will continue only after the detection is successful |
 | Description remarks | For more information about identifying and describing this monitoring, users can note information here                                                                    |
 
