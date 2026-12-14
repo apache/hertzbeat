@@ -98,23 +98,31 @@ test('manual vendor splitting preserves dependency execution order', async () =>
   assert.equal(loadedConfig?.config.build?.rolldownOptions?.output?.strictExecutionOrder, true);
 });
 
-test('locale output preserves complete catalogs without retaining named namespaces', async () => {
+test('locale assets preserve all catalogs without compiling translation objects into JavaScript', async () => {
   const configFile = fileURLToPath(new URL('../vite.config.ts', import.meta.url));
   const loaded = await loadConfigFromFile({ command: 'build', mode: 'production' }, configFile);
   const plugins = loaded.config.plugins.flat(Infinity);
   const plugin = plugins.find(value => value?.name === 'locale-default-export');
   assert.ok(plugin);
-  const sharedId = plugin.resolveId('virtual:hertzbeat-locale-values');
-  const sharedCode = plugin.load(sharedId);
-  const sharedUrl = `data:text/javascript;base64,${Buffer.from(sharedCode).toString('base64')}`;
   for (const family of ['', 'shell/', 'explore/']) {
     for (const locale of ['en-us', 'zh-cn', 'zh-tw', 'ja-jp', 'pt-br']) {
       const id = fileURLToPath(new URL(`../src/assets/i18n/${family}${locale}.json`, import.meta.url));
-      const result = plugin.transform('', id);
-      const code = result.code.replace(JSON.stringify('virtual:hertzbeat-locale-values'), JSON.stringify(sharedUrl));
+      let asset;
+      const context = {
+        emitFile(value) {
+          asset = value;
+          return 'catalog';
+        }
+      };
+      const result = plugin.transform.call(context, '', id);
+      assert.equal(asset.type, 'asset');
+      assert.deepEqual(JSON.parse(asset.source), JSON.parse(readFileSync(id, 'utf8')));
+      const dataUrl = `data:application/json;base64,${Buffer.from(asset.source).toString('base64')}`;
+      const code = result.code.replace('import.meta.ROLLUP_FILE_URL_catalog', JSON.stringify(dataUrl));
       const emitted = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
-      assert.deepEqual(emitted.default, JSON.parse(readFileSync(id, 'utf8')));
-      assert.equal(plugin.transform('', `${id}?raw`), undefined);
+      assert.deepEqual(await emitted.default(), JSON.parse(readFileSync(id, 'utf8')));
+      assert.ok(result.code.length < 1000);
+      assert.equal(plugin.transform.call(context, '', `${id}?raw`), undefined);
     }
   }
   assert.equal(plugin.transform('', fileURLToPath(new URL('../package.json', import.meta.url))), undefined);
