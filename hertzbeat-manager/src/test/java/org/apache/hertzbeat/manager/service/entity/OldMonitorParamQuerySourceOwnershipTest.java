@@ -43,9 +43,10 @@ class OldMonitorParamQuerySourceOwnershipTest {
         assertFalse(source.contains("paramDao.findParamsByMonitorId"),
                 "MonitorServiceImpl should delegate submitted parameter reads to the old monitor query boundary");
         assertTrue(source.contains("private OldMonitorParamQueryService oldMonitorParamQueryService"));
-        assertEquals(5, countOccurrences(normalizedSource,
+        assertEquals(6, countOccurrences(normalizedSource,
                 "oldMonitorParamQueryService.findParamsByMonitorId("),
-                "old monitor detail, resume, template refresh, copy, and masked credential restore should use the query boundary");
+                "old monitor detail, resume, template refresh, copy, masked credential restore, and bulk interval "
+                        + "rescheduling should use the query boundary");
         assertTrue(normalizedSource.contains(
                 "storedParams = restoresMaskedCredential ? oldMonitorParamQueryService.findParamsByMonitorId(monitor.getId())"),
                 "masked credential restore must read through the boundary only when a stored secret is needed");

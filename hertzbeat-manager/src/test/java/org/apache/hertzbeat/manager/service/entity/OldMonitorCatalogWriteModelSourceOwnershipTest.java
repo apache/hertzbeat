@@ -49,9 +49,15 @@ class OldMonitorCatalogWriteModelSourceOwnershipTest {
         assertFalse(modifyMethod.contains("monitorDao.save(monitor)"),
                 "old monitor edit should not save monitor rows through the raw DAO");
         assertTrue(source.contains("private OldMonitorCatalogWriteModelService oldMonitorCatalogWriteModelService"));
-        assertEquals(2, countOccurrences(normalizedSource,
+        assertEquals(3, countOccurrences(normalizedSource,
                 "oldMonitorCatalogWriteModelService.saveMonitor(monitor)"),
-                "old monitor create and edit should both delegate monitor-row persistence");
+                "old monitor create, edit and bulk interval update should all delegate monitor-row persistence");
+        String intervalMethod = source.substring(source.indexOf("public boolean updateCollectionInterval("),
+                source.indexOf("private void rescheduleMonitor("));
+        assertFalse(intervalMethod.contains("monitorDao."),
+                "bulk interval update should not read or save monitor rows through the raw DAO");
+        assertTrue(intervalMethod.contains("oldMonitorCatalogWriteModelService.findForIntervalUpdate(monitorId)"),
+                "bulk interval update should lock the monitor row through the write boundary");
 
         assertTrue(Files.exists(OLD_MONITOR_CATALOG_WRITE_MODEL_SERVICE));
         String writeModelSource = Files.readString(OLD_MONITOR_CATALOG_WRITE_MODEL_SERVICE);
