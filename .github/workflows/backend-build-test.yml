@@ -27,15 +27,33 @@ on:
   push:
     branches: [ master, dev, action*, '2.*' ]
     paths-ignore:
-      - '**.md'
+      - 'AGENTS.md'
+      - 'CODE_OF_CONDUCT.md'
+      - 'CONTRIBUTING.md'
+      - 'README_CN.md'
+      - 'README_JP.md'
+      - 'SECURITY.md'
+      - '.github/**/*.md'
+      - 'e2e/README.md'
+      - 'hip/**/*.md'
+      - 'mcp-servers/**/*.md'
+      - 'web-app/**/*.md'
       - 'home/**'
-      - 'material/**'
   pull_request:
     branches: [ master, dev, '2.*' ]
     paths-ignore:
-      - '**.md'
+      - 'AGENTS.md'
+      - 'CODE_OF_CONDUCT.md'
+      - 'CONTRIBUTING.md'
+      - 'README_CN.md'
+      - 'README_JP.md'
+      - 'SECURITY.md'
+      - '.github/**/*.md'
+      - 'e2e/README.md'
+      - 'hip/**/*.md'
+      - 'mcp-servers/**/*.md'
+      - 'web-app/**/*.md'
       - 'home/**'
-      - 'material/**'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -72,6 +90,9 @@ jobs:
         run: |
           ./script/ci/verify-server-release-layout.sh
           python3 -m unittest script.ci.test_verify_server_release_package
+
+      - name: Verify documented Collector access rules
+        run: ./script/ci/verify-collector-doc-rules.sh
 
       - name: Build frontend release assets
         working-directory: web-app

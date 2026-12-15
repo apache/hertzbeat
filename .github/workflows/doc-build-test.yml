@@ -23,11 +23,21 @@ on:
     paths:
       - 'home/**'
       - '.github/workflows/doc-build-test.yml'
+      - '.markdownlint-cli2.jsonc'
+      - 'script/ci/docs/**'
+      - 'script/ci/exclude_files.txt'
+      - 'script/ci/link_check.json'
+      - 'script/ci/verify-collector-doc-rules.sh'
   pull_request:
     branches: [ master, dev, "2.*" ]
     paths:
       - 'home/**'
       - '.github/workflows/doc-build-test.yml'
+      - '.markdownlint-cli2.jsonc'
+      - 'script/ci/docs/**'
+      - 'script/ci/exclude_files.txt'
+      - 'script/ci/link_check.json'
+      - 'script/ci/verify-collector-doc-rules.sh'
 
 jobs:
   docs-check:
@@ -50,6 +60,9 @@ jobs:
 
       - name: Check filenames
         run: python ./script/ci/docs/check_file_name.py ./script/ci/docs/check_file_name.json
+
+      - name: Verify documented Collector access rules
+        run: ./script/ci/verify-collector-doc-rules.sh
 
       - name: Dead Link Check
         run: |
