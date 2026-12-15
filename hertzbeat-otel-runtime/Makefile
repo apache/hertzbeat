@@ -61,6 +61,7 @@ release-assets: build-platforms
 	../script/ci/generate-hybrid-collector-release-assets.sh
 
 validate: build
+	go test ./ddsubmissionextension
 	go test ./config/log-sources
 	mkdir -p _build/validation-storage
 	touch _build/validation.log
