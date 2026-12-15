@@ -37,6 +37,7 @@ final class GreptimeStructuredLogPredicate {
             case LogSearchExpression.Or or -> combine(or.children(), " OR ", "false");
             case LogSearchExpression.Not not -> "(NOT " + compile(not.child()) + ")";
             case Term term -> term(term);
+            case LogSearchExpression.Nested nested -> GreptimeNestedLogPredicate.compile(nested);
             case LogSearchExpression.NumericCollection collection -> collection(collection);
             case LogSearchExpression.TextCollection collection -> textCollection(collection);
         };

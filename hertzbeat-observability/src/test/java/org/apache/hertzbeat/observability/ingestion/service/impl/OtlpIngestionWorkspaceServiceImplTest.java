@@ -993,6 +993,109 @@ class OtlpIngestionWorkspaceServiceImplTest {
         assertTrue(summary.getRecentUnboundCandidates().isEmpty());
     }
 
+    @ParameterizedTest
+    @CsvSource({
+            "checkout_latency, gauge, , ms, avg, raw, ms,",
+            "checkout_latency, gauge, , ms, max, delta, ms, delta",
+            "checkout_latency, gauge, , ms, sum, rollup_avg_60, ms,",
+            "checkout_latency, gauge, , ms, min, nested_count_60_after_max_10, 1,",
+            "checkout_requests, counter, cumulative, {request}, sum, raw, {request}, cumulative",
+            "checkout_requests, counter, cumulative, {request}, sum, increase, {request}, increase",
+            "checkout_requests, counter, cumulative, {request}, sum, rate, {request}/s, rate",
+            "checkout_requests, counter, cumulative, , sum, rate, , rate",
+            "checkout_requests, counter, delta, {request}, sum, rate,,",
+            "checkout_latency, gauge, , ms, count, raw,,",
+            "checkout_latency, gauge, , ms, sum, rate,,",
+            "checkout_latency, histogram, cumulative, ms, sum, raw,,",
+            "checkout_latency_bucket, histogram, cumulative, ms, sum, raw, 1, cumulative",
+            "checkout_latency_count, counter, cumulative, ms, sum, rate, 1/s, rate",
+            "checkout_latency_sum, counter, cumulative, ms, sum, increase, ms, increase"
+    })
+    void metricsConsoleDescribesOnlyCompatibleSamples(String metric, String type, String temporality,
+                                                     String unit, String aggregation, String temporal,
+                                                     String expectedUnit, String expectedMeaning) {
+        var value = new DatasourceQueryData.MetricField("__value__", "number", null);
+        var time = new DatasourceQueryData.MetricField("__ts__", "time", null);
+        // A temporal function can drop __name__ from an otherwise valid single-metric result.
+        var labels = "raw".equals(temporal) ? Map.of("__name__", metric) : Map.of("service_name", "checkout");
+        var schema = new DatasourceQueryData.MetricSchema(List.of(time, value), labels, Map.of("existing", "kept"));
+        var samples = Collections.singletonList(new Object[] {1_500L, 47.0});
+        var frame = new DatasourceQueryData.SchemaData(schema, samples);
+        var data = new DatasourceQueryData("otlp-metrics-console", 200, null, List.of(frame));
+        when(metricQueryRepository.hasPromqlExecutor()).thenReturn(true);
+        when(metricQueryRepository.queryPromqlRange(eq("otlp-metrics-console"), anyString(),
+                eq(1_000L), eq(2_000L), anyString(), eq(32))).thenReturn(promqlSuccess(data));
+        String instrument = metric.startsWith("checkout_latency") ? "checkout.latency" : "checkout.requests";
+        lenient().when(metricInventoryRepository.findMetadata(List.of(metric))).thenReturn(Map.of(metric,
+                new OtlpMetricsInventoryDto.Metadata("available", "opentelemetry", "declared", instrument, type,
+                        unit, temporality, null, "unknown", null)));
+
+        var console = otlpIngestionWorkspaceService.getBoundedMetricsConsole(
+                "team-a", null, null, 1_000L, 2_000L, "checkout", null, null, null, null, null,
+                metric, null, null, aggregation, temporal, null, "32", null);
+        var output = console.getResults().getFrames().getFirst();
+        assertEquals(expectedUnit, output.getSchema().getFields().getLast().getUnit());
+        assertEquals(expectedMeaning, output.getSchema().getMeta().get("sampleSemantics"));
+        assertEquals(expectedMeaning == null ? null : metric, output.getSchema().getMeta().get("sampleMetric"));
+        assertEquals("kept", output.getSchema().getMeta().get("existing"));
+        assertEquals(labels, output.getSchema().getLabels());
+        assertEquals(samples, output.getData());
+        assertNull(output.getSchema().getFields().getFirst().getUnit());
+        assertNull(value.getUnit());
+        assertEquals(1_500L, console.getStats().getLatestObservedAt());
+    }
+
+    @Test
+    void metricsConsoleKeepsExistingUnitsAndUsesOnlyTheSelectedMetric() {
+        var metric = "shipment_count";
+        var data = businessMetricData(metric);
+        var measured = businessMetricData(metric).getFrames().getFirst();
+        measured.getSchema().getFields().getLast().setUnit("kg");
+        var empty = businessMetricData(metric).getFrames().getFirst();
+        empty.setData(List.of());
+        var unrelated = businessMetricData("another_series").getFrames().getFirst();
+        data.setFrames(List.of(data.getFrames().getFirst(), measured, empty, unrelated));
+        when(metricQueryRepository.hasPromqlExecutor()).thenReturn(true);
+        when(metricQueryRepository.queryPromqlRange(eq("otlp-metrics-console"), anyString(),
+                eq(1_000L), eq(2_000L), anyString())).thenReturn(promqlSuccess(data));
+        when(metricInventoryRepository.findMetadata(List.of(metric))).thenReturn(Map.of(metric,
+                new OtlpMetricsInventoryDto.Metadata("available", "opentelemetry", "declared", "shipment.count",
+                        "counter", "g", "cumulative", null, "unknown", null)));
+
+        var console = otlpIngestionWorkspaceService.getMetricsConsole("team-a", null, null, 1_000L, 2_000L,
+                "checkout", null, null, metric, null, null, "sum", "raw", null, null, null);
+        var frames = console.getResults().getFrames();
+        assertEquals("g", frames.get(0).getSchema().getFields().getLast().getUnit());
+        assertEquals("kg", frames.get(1).getSchema().getFields().getLast().getUnit());
+        assertEquals(empty, frames.get(2));
+        assertEquals(unrelated, frames.get(3));
+        verify(metricInventoryRepository).findMetadata(List.of(metric));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"Prometheus, declared", "Greptime-promql, inferred", "Greptime-promql, unavailable"})
+    void metricsConsoleLeavesUnconfirmedSamplesUnchanged(String datasource, String quality) {
+        String name = "shop_temperature";
+        var data = businessMetricData(name);
+        when(metricQueryRepository.hasPromqlExecutor()).thenReturn(true);
+        when(metricQueryRepository.queryPromqlRange(eq("otlp-metrics-console"), anyString(),
+                eq(1_000L), eq(2_000L), anyString()))
+                .thenReturn(new MetricQueryRepository.PromqlRangeQueryResult(datasource, data, null));
+        if ("Greptime-promql".equals(datasource)) {
+            var metadata = "unavailable".equals(quality) ? OtlpMetricsInventoryDto.Metadata.unavailable()
+                    : new OtlpMetricsInventoryDto.Metadata("available", "opentelemetry", quality, "shop.temperature",
+                            "gauge", "Cel", null, null, "unknown", null);
+            when(metricInventoryRepository.findMetadata(List.of(name))).thenReturn(Map.of(name, metadata));
+        }
+
+        var console = otlpIngestionWorkspaceService.getMetricsConsole("team-a", null, null, 1_000L, 2_000L,
+                "checkout", null, null, name, null, null, "sum", "raw", null, null, null);
+        assertEquals(data, console.getResults());
+        if ("Prometheus".equals(datasource)) {
+            verify(metricInventoryRepository, never()).findMetadata(org.mockito.ArgumentMatchers.anyList());
+        }
+    }
+
     @Test
     void metricsConsoleBuildsDefaultPromqlFromResolvedServiceContext() {
         observabilitySignalIntakeGateway.recordOtlpMetricIntake(
@@ -3348,6 +3451,10 @@ class OtlpIngestionWorkspaceServiceImplTest {
                 businessMetricData(businessMetric)
         );
 
+        when(metricInventoryRepository.findMetadata(List.of(businessMetric))).thenReturn(Map.of(businessMetric,
+                new OtlpMetricsInventoryDto.Metadata("available", "opentelemetry", "declared", businessMetric,
+                        "counter", "{order}", "cumulative", null, "unknown", null)));
+
         OtlpMetricsConsoleDto console = otlpIngestionWorkspaceService.getMetricsConsole(
                 null,
                 null,
@@ -3374,6 +3481,10 @@ class OtlpIngestionWorkspaceServiceImplTest {
         assertEquals("prod", console.getContext().getEnvironment());
         assertEquals(1_000L, console.getContext().getStart());
         assertEquals(2_000L, console.getContext().getEnd());
+        var schema = console.getResults().getFrames().getFirst().getSchema();
+        assertEquals("{order}", schema.getFields().getLast().getUnit());
+        assertEquals("cumulative", schema.getMeta().get("sampleSemantics"));
+        verify(metricInventoryRepository, never()).findMetadata(List.of(neighborMetric));
         assertEquals(businessQuery, console.getQuery());
         assertTrue(console.getStats().getNonEmptySeries() > 0);
         verify(metricInventoryRepository).findMetricNames(argThat(query ->
