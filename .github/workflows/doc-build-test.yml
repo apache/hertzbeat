@@ -30,7 +30,7 @@ on:
       - '.github/workflows/doc-build-test.yml'
 
 jobs:
-  docs-build:
+  docs-check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -39,10 +39,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Enable pnpm
-        run: |
-          corepack enable
-          corepack prepare pnpm@10.9.0 --activate
 
       - uses: actions/setup-python@v4
         with:
@@ -61,6 +57,20 @@ jobs:
           find ./home -name "*.md" > all_md_files.txt
           grep -vFf ./script/ci/exclude_files.txt all_md_files.txt > to_check.txt
           xargs -P 8 -a to_check.txt -I{} markdown-link-check -c ./script/ci/link_check.json -q "{}"
+
+  docs-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Enable pnpm
+        run: |
+          corepack enable
+          corepack prepare pnpm@10.9.0 --activate
 
       - name: Install docs dependencies
         working-directory: home
