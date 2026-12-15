@@ -603,7 +603,8 @@ public class JdbcCommonCollect extends AbstractCollect {
                     }
                 }
             }
-            return url;
+            // 安全检查使用解码值，保留原编码交由驱动解析参数。
+            return cleanedUrl;
         }
         assert jdbcProtocol.getPlatform() != null;
         // the database name is concatenated into the url below, so it must not carry url syntax
