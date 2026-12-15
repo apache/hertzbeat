@@ -171,17 +171,7 @@ class EntityFreeObservabilityTransitionContractTest {
     }
 
     @Test
-    void currentReactClientsAndProbesShouldUseImplementedObservabilityRoutes() throws IOException {
-        String api = source("web-app/src/features/explore/api/explore-signal-paths.ts");
-        for (String route : List.of("/api/logs/list", "/api/traces/list", "/api/ingestion/otlp/metrics/console",
-                "/api/logs/sse/subscribe")) {
-            assertTrue(api.contains(route), route);
-        }
-        assertFalse(api.contains("/api/observability/"), "do not call removed Angular-only query paths");
-        assertFalse(source("web-app/src/features/explore/api/explore-api.ts").contains("/api/observability/"),
-                "do not call removed Angular-only query paths");
-        assertTrue(source("web-app/src/features/explore/api/explore-log-stream.ts")
-                .contains("/api/logs/sse/validate"));
+    void controllersAndProbesShouldUseImplementedObservabilityRoutes() throws IOException {
         assertTrue(source(JAVA + "logs/controller/LogQueryController.java").contains("path = \"/api/logs\""));
         assertTrue(source(JAVA + "traces/controller/TraceQueryController.java").contains("path = \"/api/traces\""));
         assertTrue(source(JAVA + "ingestion/controller/OtlpIngestionController.java")

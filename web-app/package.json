@@ -33,6 +33,9 @@
     "test:browser:ai": "playwright test --config playwright.ai.config.ts"
   },
   "knip": {
+    "entry": [
+      "scripts/browser/live-log-sse-fixture.mjs"
+    ],
     "ignoreDependencies": [
       "@perses-dev/explore"
     ]
