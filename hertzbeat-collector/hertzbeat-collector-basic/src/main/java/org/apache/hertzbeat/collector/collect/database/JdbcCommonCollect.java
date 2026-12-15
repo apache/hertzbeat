@@ -24,6 +24,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -456,7 +457,7 @@ public class JdbcCommonCollect extends AbstractCollect {
         HashMap<String, String> values = new HashMap<>(columns.size());
         while (rowSet.next()) {
             if (rowSet.getString(1) != null) {
-                values.put(rowSet.getString(1).toLowerCase().trim(), rowSet.getString(2));
+                values.put(rowSet.getString(1).toLowerCase(Locale.ROOT).trim(), rowSet.getString(2));
             }
         }
         CollectRep.ValueRow.Builder valueRowBuilder = CollectRep.ValueRow.newBuilder();
@@ -465,7 +466,7 @@ public class JdbcCommonCollect extends AbstractCollect {
                 long time = System.currentTimeMillis() - startTime;
                 valueRowBuilder.addColumn(String.valueOf(time));
             } else {
-                String value = values.get(column.toLowerCase());
+                String value = values.get(column.toLowerCase(Locale.ROOT));
                 value = value == null ? CommonConstants.NULL_VALUE : value;
                 valueRowBuilder.addColumn(value);
             }
@@ -509,6 +510,10 @@ public class JdbcCommonCollect extends AbstractCollect {
         Connection connection = null;
         try {
             connection = statement.getConnection();
+        } catch (Exception exception) {
+            log.error("Jdbc get statement connection error: {}", exception.getMessage());
+        }
+        try {
             statement.close();
         } catch (Exception exception) {
             log.error("Jdbc close statement error: {}", exception.getMessage());
