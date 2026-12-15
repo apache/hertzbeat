@@ -19,6 +19,7 @@
 package org.apache.hertzbeat.ai.config;
 
 import com.openai.client.OpenAIClient;
+import com.openai.client.OpenAIClientAsync;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Metrics;
 import io.micrometer.observation.ObservationRegistry;
@@ -141,6 +142,9 @@ public class LlmConfig {
             }
         }
 
+        List<org.springframework.ai.openai.http.okhttp.OpenAiHttpClientBuilderCustomizer> clientCustomizers =
+                List.of(builder -> builder.interceptor(new EmptyToolCallsSanitizingInterceptor()));
+
         OpenAIClient openAiClient = OpenAiSetup.setupSyncClient(
                 modelProviderConfig.getBaseUrl(),
                 modelProviderConfig.getApiKey(),
@@ -157,7 +161,25 @@ public class LlmConfig {
                 Map.of(),
                 observationRegistry,
                 meterRegistry,
-                List.of());
+                clientCustomizers);
+
+        OpenAIClientAsync openAiClientAsync = OpenAiSetup.setupAsyncClient(
+                modelProviderConfig.getBaseUrl(),
+                modelProviderConfig.getApiKey(),
+                null,
+                null,
+                null,
+                null,
+                false,
+                false,
+                null,
+                Duration.ofSeconds(60),
+                10,
+                null,
+                Map.of(),
+                observationRegistry,
+                meterRegistry,
+                clientCustomizers);
 
         // Create Chat Options
         OpenAiChatOptions openAiChatOptions = OpenAiChatOptions.builder()
@@ -169,6 +191,7 @@ public class LlmConfig {
         // Create Chat Model
         OpenAiChatModel openAiChatModel = OpenAiChatModel.builder()
                 .openAiClient(openAiClient)
+                .openAiClientAsync(openAiClientAsync)
                 .options(openAiChatOptions)
                 .build();
 
