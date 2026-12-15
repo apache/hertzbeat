@@ -73,6 +73,12 @@ The backend CI builds the frontend first, then runs the Maven release package
 with `hertzbeat-e2e` excluded. It also runs separate schema and E2E checks. CI
 uses `mvnd`; these steps are not equivalent to one local Maven command.
 
+The Maven E2E job runs only the `*E2eTest` classes under `hertzbeat-e2e/`; the
+unit tests of the modules it depends on run in the backend build job. Name new
+Maven E2E classes `*E2eTest`: the job fails when a class with a default
+Surefire test name lacks that suffix. On a pull request whose changed files
+are all under `web-app/`, the job skips its Maven steps.
+
 For Java collector changes, use the root Maven wrapper so the build can
 include the collector's required modules with `-am`. See the
 [collector CI script](script/ci/verify-hybrid-collector-java.sh) for the
