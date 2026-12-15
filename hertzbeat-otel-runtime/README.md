@@ -84,6 +84,25 @@ configuration without credentials, validates it, waits for loopback health,
 and then reports its own runtime state. A runtime failure degrades only this
 optional data plane; Java agentless collection continues.
 
+### Optional local Datadog Agent metrics
+
+With the managed runtime enabled, set `HERTZBEAT_DATADOG_METRICS_PORT` to an
+available TCP port on the Collector host, for example `18126`. The equivalent
+Collector property is `collector.otel-runtime.datadog-metrics-port`. Restart
+the Collector after changing it. The default value `0` disables the receiver.
+
+Set `dd_url` to `http://127.0.0.1:18126` for a dedicated Agent on the same
+host and restart that Agent. Use the port selected above. The receiver binds
+only to loopback, disables Agent metadata forwarding and joins the existing
+metrics pipeline. Logs and traces continue to use their existing receivers.
+
+The managed receiver adds `hertzbeat_metric_submission` to describe the source
+type and reporting interval. A count reported every 20 seconds carries
+`count/20`. A rate of 0.6 per second over 10 seconds becomes a delta sum
+of 6 with `rate/10`. Gauges with a declared cadence from 1 through 86,400
+seconds carry `gauge/<seconds>`. A sketch carries `distribution`. Storage
+and query support for sketches depends on the configured backend.
+
 ### OTLP Agent and Gateway modes
 
 Agent mode is the default. It listens only on `127.0.0.1:4317` and

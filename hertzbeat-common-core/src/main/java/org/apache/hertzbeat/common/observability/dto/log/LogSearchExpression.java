@@ -25,6 +25,8 @@ import java.util.Set;
 
 /** Immutable log-only structured query; never contains SQL or executable code. */
 public sealed interface LogSearchExpression {
+    long MAX_COLLECTION_INTEGER = 9007199254740992L;
+
     /** Storage-independent field domain. */
     enum Domain {
         BUILTIN,
@@ -95,6 +97,45 @@ public sealed interface LogSearchExpression {
         }
     }
 
+    /** Every child must match the same immediate object in the selected raw array. */
+    record Nested(Field field, List<NestedChild> children) implements LogSearchExpression {
+        public Nested {
+            Objects.requireNonNull(field);
+            children = List.copyOf(children);
+            if ((field.domain() != Domain.ATTRIBUTE && field.domain() != Domain.RESOURCE) || children.isEmpty() || children.size() > 100) {
+                throw new IllegalArgumentException("Invalid nested predicate");
+            }
+            for (NestedChild child : children) {
+                new Field(Domain.ATTRIBUTE, child.key());
+            }
+        }
+    }
+
+    /** A typed condition on one literal key of the current object. */
+    sealed interface NestedChild {
+        String key();
+    }
+
+    /** Exact, case-sensitive string equality. */
+    record NestedText(String key, String value) implements NestedChild {
+        public NestedText {
+            requireCollectionText(value);
+        }
+    }
+
+    /** A finite numeric scalar must fall between both inclusive bounds. */
+    record NestedNumber(String key, long lower, long upper) implements NestedChild {
+        public NestedNumber {
+            requireCollectionBounds(lower, upper);
+        }
+    }
+
+    /** Exact Boolean equality. */
+    record NestedBoolean(String key, boolean value) implements NestedChild { }
+
+    /** The named key must exist with a null value. */
+    record NestedNull(String key) implements NestedChild { }
+
     /** One numeric scalar or immediate array element must satisfy both inclusive integer bounds. */
     record NumericCollection(Field field, long lower, long upper, List<String> children) implements LogSearchExpression {
         public NumericCollection(Field field, long lower, long upper) {
@@ -103,10 +144,7 @@ public sealed interface LogSearchExpression {
 
         public NumericCollection {
             children = collectionChildren(field, children);
-            if (lower > upper
-                    || lower < -9007199254740992L || upper > 9007199254740992L) {
-                throw new IllegalArgumentException("Invalid numeric collection predicate");
-            }
+            requireCollectionBounds(lower, upper);
         }
     }
 
@@ -118,11 +156,20 @@ public sealed interface LogSearchExpression {
 
         public TextCollection {
             children = collectionChildren(field, children);
-            Objects.requireNonNull(value);
-            if (value.length() > 8192
-                    || !StandardCharsets.UTF_8.newEncoder().canEncode(value)) {
-                throw new IllegalArgumentException("Invalid text collection predicate");
-            }
+            requireCollectionText(value);
+        }
+    }
+
+    private static void requireCollectionText(String value) {
+        Objects.requireNonNull(value);
+        if (value.length() > 8192 || !StandardCharsets.UTF_8.newEncoder().canEncode(value)) {
+            throw new IllegalArgumentException("Invalid text collection predicate");
+        }
+    }
+
+    private static void requireCollectionBounds(long lower, long upper) {
+        if (lower > upper || lower < -MAX_COLLECTION_INTEGER || upper > MAX_COLLECTION_INTEGER) {
+            throw new IllegalArgumentException("Invalid numeric collection predicate");
         }
     }
 
