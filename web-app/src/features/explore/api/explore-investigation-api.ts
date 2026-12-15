@@ -15,10 +15,11 @@
  * limitations under the License.
  */
 
+import { traceIdSchema, traceSpanIdSchema } from '@/shared/trace-evidence';
 import { isLogRecordUid } from '../model/explore-field-contract';
 
 import { apiMessageGet } from '@/core/http/api-message';
-import type { ExactTimeWindow } from '@/shared/query-context';
+import type { ExactTimeWindow, QueryContext } from '@/shared/query-context';
 
 import { parseLogInvestigation, parseTraceInvestigation } from './explore-investigation-schema';
 
@@ -27,9 +28,10 @@ export async function loadTraceInvestigation(
   spanId: string | undefined,
   window: ExactTimeWindow,
   signal?: AbortSignal,
-  source?: string
+  source?: string,
+  scope?: QueryContext
 ) {
-  const value = await apiMessageGet(buildTraceInvestigationApiPath(traceId, spanId, window, source), {
+  const value = await apiMessageGet(buildTraceInvestigationApiPath(traceId, spanId, window, source, scope), {
     signal: signal ?? null
   });
   return parseTraceInvestigation(value, traceId, spanId, window);
@@ -51,13 +53,18 @@ export function buildTraceInvestigationApiPath(
   traceId: string,
   spanId: string | undefined,
   window: ExactTimeWindow,
-  source?: string
+  source?: string,
+  scope?: QueryContext
 ) {
   const identity = requireTraceId(traceId);
   const params = windowParams(window);
   if (source !== undefined && !['external', 'self'].includes(source)) throw new Error('Invalid telemetry source');
   if (source) params.set('source', source);
   if (spanId != null) params.set('spanId', requireSpanId(spanId));
+  for (const field of ['serviceName', 'serviceNamespace', 'environment'] as const) {
+    const value = scope?.[field];
+    if (value) params.set(field, value);
+  }
   return `/api/traces/${encodeURIComponent(identity)}?${params.toString()}`;
 }
 
@@ -85,11 +92,11 @@ function windowParams(window: ExactTimeWindow) {
 }
 
 function requireTraceId(value: string) {
-  if (!/^[0-9a-f]{32}$/u.test(value)) throw new Error('Trace identity is invalid');
+  if (!traceIdSchema.safeParse(value).success) throw new Error('Trace identity is invalid');
   return value;
 }
 
 function requireSpanId(value: string) {
-  if (!/^[0-9a-f]{16}$/u.test(value)) throw new Error('Span identity is invalid');
+  if (!traceSpanIdSchema.safeParse(value).success) throw new Error('Span identity is invalid');
   return value;
 }

@@ -327,6 +327,7 @@
         wpush_channel varchar(64),
         wpush_token varchar(300),
         wpush_topic_code varchar(300),
+        teams_web_hook_url varchar(1000),
         primary key (id)
     );
 

@@ -22,6 +22,14 @@ receivers:
       http:
         endpoint: 127.0.0.1:14318
         max_request_body_size: 4194304
+  datadog:
+    endpoint: 127.0.0.1:18126
+    max_request_body_size: 4194304
+    middlewares:
+      - id: ddsubmission
+    idle_series_timeout: 1h
+    intake:
+      behavior: disable
   hostmetrics:
     collection_interval: 10s
     scrapers:
@@ -111,6 +119,7 @@ exporters:
       storage: file_storage
 
 extensions:
+  ddsubmission: {}
   health_check:
     endpoint: 127.0.0.1:${env:HERTZBEAT_OTEL_HEALTH_PORT}
   file_storage:
@@ -122,10 +131,10 @@ extensions:
     recreate: false
 
 service:
-  extensions: [health_check, file_storage]
+  extensions: [health_check, file_storage, ddsubmission]
   pipelines:
     metrics:
-      receivers: [hostmetrics, prometheus/validation, otlp]
+      receivers: [hostmetrics, prometheus/validation, otlp, datadog]
       processors: [memory_limiter, resource_detection, resource, attributes/sanitize, batch]
       exporters: [otlphttp]
     logs:

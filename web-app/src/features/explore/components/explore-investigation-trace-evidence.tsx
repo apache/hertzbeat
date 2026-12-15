@@ -87,7 +87,11 @@ export function InvestigationTraceEvidence(props: Props) {
           onOpenLogs={props.onOpenSpanLogs}
         />
       ) : (
-        <InvestigationBlockState state={nonReady(props.ganttState)} reason={props.ganttReason} />
+        <InvestigationBlockState
+          state={nonReady(props.ganttState)}
+          reason={props.ganttReason}
+          message={ganttMessage(props, t)}
+        />
       )}
     </InvestigationSection>
   );
@@ -108,7 +112,11 @@ export function InvestigationTraceEvidence(props: Props) {
             children: gantt ? (
               <TraceSpanAttributes detail={gantt.outcome.data} selectedSpanId={props.selectedSpanId} />
             ) : (
-              <InvestigationBlockState state={nonReady(props.ganttState)} reason={props.ganttReason} />
+              <InvestigationBlockState
+                state={nonReady(props.ganttState)}
+                reason={props.ganttReason}
+                message={ganttMessage(props, t)}
+              />
             )
           },
           { key: 'logs', label: t('explore.relatedLogs'), children: <TraceRelatedLogs {...props} logs={logs} /> }
@@ -116,6 +124,14 @@ export function InvestigationTraceEvidence(props: Props) {
       />
     </div>
   );
+}
+
+function ganttMessage(props: Props, t: TFunction) {
+  if (props.ganttState !== 'empty') return undefined;
+  if (props.ganttReason === 'outside_retention') return t('exploreInvestigation.trace.outsideRetention');
+  if (props.ganttReason === 'not_found' && props.selectedSpanId)
+    return t('exploreInvestigation.trace.missingSpan', { spanId: props.selectedSpanId });
+  return props.ganttReason === 'no_data' ? t('exploreInvestigation.trace.missingTrace') : undefined;
 }
 
 function TraceRelatedLogs(props: Props & { logs: ReadyLogs | undefined }) {
@@ -170,7 +186,11 @@ function operationStatisticsItem(props: Props, gantt: ReadyGantt | undefined, t:
         evidenceCurrent={props.evidenceCurrent}
       />
     ) : (
-      <InvestigationBlockState state={nonReady(props.ganttState)} reason={props.ganttReason} />
+      <InvestigationBlockState
+        state={nonReady(props.ganttState)}
+        reason={props.ganttReason}
+        message={ganttMessage(props, t)}
+      />
     )
   };
 }

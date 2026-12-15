@@ -240,6 +240,62 @@ DELIMITER //
 CREATE PROCEDURE ApplyV200Alterations()
 BEGIN
 
+    -- 1.9.1 already has this table. Leave legacy tokens without a scope or workspace grant.
+    IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS
+                   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'hzb_auth_token'
+                         AND COLUMN_NAME = 'token_scope') THEN
+        ALTER TABLE hzb_auth_token ADD COLUMN token_scope VARCHAR(32) NULL;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS
+                   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'hzb_auth_token'
+                         AND COLUMN_NAME = 'workspace_id') THEN
+        ALTER TABLE hzb_auth_token ADD COLUMN workspace_id VARCHAR(64) NULL;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS
+                   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'hzb_auth_token'
+                         AND COLUMN_NAME = 'revoked_time') THEN
+        ALTER TABLE hzb_auth_token ADD COLUMN revoked_time DATETIME NULL;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS
+                   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'hzb_auth_token'
+                         AND COLUMN_NAME = 'revoked_by') THEN
+        ALTER TABLE hzb_auth_token ADD COLUMN revoked_by VARCHAR(64) NULL;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.STATISTICS
+                   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'hzb_auth_token'
+                         AND INDEX_TYPE = 'BTREE'
+                   GROUP BY INDEX_NAME
+                   HAVING COUNT(*) = 1 AND MAX(COLUMN_NAME) = 'creator' AND MAX(SUB_PART) IS NULL) THEN
+        ALTER TABLE hzb_auth_token ADD INDEX idx_hzb_auth_token_creator (creator);
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.STATISTICS
+                   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'hzb_auth_token'
+                         AND INDEX_NAME = 'idx_hzb_auth_token_scope') THEN
+        ALTER TABLE hzb_auth_token ADD INDEX idx_hzb_auth_token_scope (token_scope);
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.STATISTICS
+                   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'hzb_auth_token'
+                         AND INDEX_NAME = 'idx_hzb_auth_token_workspace') THEN
+        ALTER TABLE hzb_auth_token ADD INDEX idx_hzb_auth_token_workspace (workspace_id);
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.STATISTICS
+                   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'hzb_auth_token'
+                         AND INDEX_NAME = 'idx_hzb_auth_token_scope_workspace') THEN
+        ALTER TABLE hzb_auth_token ADD INDEX idx_hzb_auth_token_scope_workspace (token_scope, workspace_id);
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.STATISTICS
+                   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'hzb_auth_token'
+                         AND INDEX_TYPE = 'BTREE'
+                   GROUP BY INDEX_NAME
+                   HAVING COUNT(*) = 1 AND MAX(COLUMN_NAME) = 'status' AND MAX(SUB_PART) IS NULL) THEN
+        ALTER TABLE hzb_auth_token ADD INDEX idx_hzb_auth_token_status (status);
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.STATISTICS
+                   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'hzb_auth_token'
+                         AND INDEX_NAME = 'idx_hzb_auth_token_revoked_by') THEN
+        ALTER TABLE hzb_auth_token ADD INDEX idx_hzb_auth_token_revoked_by (revoked_by);
+    END IF;
+
     -- Add the collector intake token boundary.
     IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS
                    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'hzb_auth_token'
@@ -591,6 +647,10 @@ PREPARE hzb_ai_statement FROM @hzb_ai_ddl;
 EXECUTE hzb_ai_statement;
 DEALLOCATE PREPARE hzb_ai_statement;
 SET @hzb_ai_ddl = IF((SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='hzb_notice_receiver')=1 AND (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='hzb_notice_receiver' AND column_name='wpush_topic_code')=0, 'ALTER TABLE hzb_notice_receiver ADD COLUMN wpush_topic_code VARCHAR(300)', 'SELECT 1');
+PREPARE hzb_ai_statement FROM @hzb_ai_ddl;
+EXECUTE hzb_ai_statement;
+DEALLOCATE PREPARE hzb_ai_statement;
+SET @hzb_ai_ddl = IF((SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='hzb_notice_receiver')=1 AND (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='hzb_notice_receiver' AND column_name='teams_web_hook_url')=0, 'ALTER TABLE hzb_notice_receiver ADD COLUMN teams_web_hook_url VARCHAR(1000)', 'SELECT 1');
 PREPARE hzb_ai_statement FROM @hzb_ai_ddl;
 EXECUTE hzb_ai_statement;
 DEALLOCATE PREPARE hzb_ai_statement;
