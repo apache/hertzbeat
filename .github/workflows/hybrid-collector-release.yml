@@ -18,6 +18,12 @@
 name: Hybrid Collector Release Gate
 
 on:
+  # A pull request cannot restore a cache saved by another pull request, so master has to build the Go runtime once.
+  push:
+    branches: [ master ]
+    paths:
+      - '.github/workflows/hybrid-collector-release.yml'
+      - 'hertzbeat-otel-runtime/**'
   pull_request:
     paths:
       - '.github/workflows/hybrid-collector-release.yml'
@@ -43,19 +49,23 @@ permissions:
   contents: read
 
 concurrency:
-  group: hybrid-collector-${{ github.ref }}
+  group: hybrid-collector-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   contract:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v6
         with:
           go-version-file: hertzbeat-otel-runtime/go.mod
-          cache-dependency-path: hertzbeat-otel-runtime/go.mod
+          # builder-config.yaml and the Makefile pin what gets compiled; go.mod alone would keep a stale cache.
+          cache-dependency-path: |
+            hertzbeat-otel-runtime/go.mod
+            hertzbeat-otel-runtime/builder-config.yaml
+            hertzbeat-otel-runtime/Makefile
       - uses: actions/setup-java@v4
         with:
           java-version: 25
@@ -94,6 +104,7 @@ jobs:
           sh ./script/ci/verify-hybrid-collector-jvm-package.sh "$1" linux-amd64
 
   source-policy:
+    if: github.event_name != 'push'
     strategy:
       fail-fast: false
       matrix:
