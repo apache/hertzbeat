@@ -25,7 +25,7 @@ Eureka Service Discovery allows HertzBeat to connect to your Eureka server and a
 |---------------------|-------------------------------------------------------------------------------------------------------------------------|
 | Target Name         | Identify the name of this monitoring. The name needs to be unique                                                       |
 | Eureka Service Discovery Url | Eureka server address. Example: `http://eureka-server:8761/eureka`                                                    |
-| Collection interval | Interval time of monitor periodic data collection, unit: second, and the minimum interval that can be set is 30 seconds |
+| Collection interval | Interval time of monitor periodic data collection, unit: second, and the minimum interval that can be set is 10 seconds |
 | Description remarks | For more information about identifying and describing this monitoring, users can note information here                  |
 
 ### Usage Steps

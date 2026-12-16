@@ -23,7 +23,7 @@ keywords: [ open source monitoring tool, monitoring http api ]
 | Params              | HTTP query params, support [time expression](time_expression)                                                                                                             |
 | Content-Type        | Set the resource type when carrying the BODY request body data request                                                                                                    |
 | Request BODY        | Set the carry BODY request body data, which is valid when PUT or POST request method is used, support [time expression](time_expression)                                  |
-| Collection interval | Interval time of monitor periodic data collection, unit: second, and the minimum interval that can be set is 30 seconds                                                   |
+| Collection interval | Interval time of monitor periodic data collection, unit: second, and the minimum interval that can be set is 10 seconds                                                   |
 | Whether to detect   | Whether to detect and check the availability of monitoring before adding monitoring. Adding and modifying operations will continue only after the detection is successful |
 | Description remarks | For more information about identifying and describing this monitoring, users can note information here                                                                    |
 
