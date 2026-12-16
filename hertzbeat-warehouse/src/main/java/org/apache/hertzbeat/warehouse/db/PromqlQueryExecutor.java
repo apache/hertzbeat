@@ -42,6 +42,7 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
 
+import java.math.BigDecimal;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
@@ -93,7 +94,7 @@ public abstract class PromqlQueryExecutor implements QueryExecutor {
     @Override
     public List<Map<String, Object>> execute(String queryString) {
         try {
-            return execute(queryString, false);
+            return execute(queryString, false, null, false);
         } catch (Exception e) {
             log.error(e.toString(), e);
             return new LinkedList<>();
@@ -102,15 +103,19 @@ public abstract class PromqlQueryExecutor implements QueryExecutor {
 
     @Override
     public List<Map<String, Object>> executeStrict(String queryString) {
-        return execute(queryString, false);
+        return execute(queryString, false, null, true);
     }
 
     @Override
     public List<Map<String, Object>> executePreview(String queryString) {
-        return execute(queryString, true);
+        return execute(queryString, true, null, true);
     }
 
-    private List<Map<String, Object>> execute(String queryString, boolean limitResult) {
+    protected List<Map<String, Object>> executeAt(String queryString, long endMillis) {
+        return execute(queryString, false, endMillis, true);
+    }
+
+    private List<Map<String, Object>> execute(String queryString, boolean limitResult, Long endMillis, boolean requireSuccess) {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
         headers.setAccept(List.of(MediaType.APPLICATION_JSON));
@@ -123,18 +128,20 @@ public abstract class PromqlQueryExecutor implements QueryExecutor {
         HttpEntity<Void> httpEntity = new HttpEntity<>(headers);
 
         UriComponentsBuilder uriComponentsBuilder = queryUri(QUERY_PATH);
-        uriComponentsBuilder.queryParam(HTTP_QUERY_PARAM, queryString);
+        uriComponentsBuilder.queryParam(HTTP_QUERY_PARAM, "{promql}");
+        if (endMillis != null) {
+            uriComponentsBuilder.queryParam(HTTP_TIME_PARAM, BigDecimal.valueOf(endMillis, 3).toPlainString());
+        }
         if (limitResult) {
             uriComponentsBuilder.queryParam(HTTP_LIMIT_PARAM, CommonConstants.ALERT_PREVIEW_RESULT_LIMIT);
         }
-        URI uri = uriComponentsBuilder.build().toUri();
-        ResponseEntity<PromQlQueryContent> responseEntity = restTemplate.exchange(uri,
-                HttpMethod.GET, httpEntity, PromQlQueryContent.class);
+        var responseEntity = readPromql(uriComponentsBuilder, queryString, httpEntity);
         if (!responseEntity.getStatusCode().is2xxSuccessful()) {
             throw new IllegalStateException("PromQL query failed with status " + responseEntity.getStatusCode().value());
         }
         PromQlQueryContent body = responseEntity.getBody();
-        if (body == null || body.getData() == null || body.getData().getResult() == null) {
+        if (body == null || body.getData() == null || body.getData().getResult() == null
+                || requireSuccess && !"success".equals(body.getStatus())) {
             throw new IllegalStateException("PromQL query returned an invalid response");
         }
         List<Map<String, Object>> results = new LinkedList<>();
@@ -177,24 +184,22 @@ public abstract class PromqlQueryExecutor implements QueryExecutor {
             UriComponentsBuilder uriComponentsBuilder;
             if (datasourceQuery.getTimeType().equals(RANGE)) {
                 uriComponentsBuilder = queryUri(QUERY_RANGE_PATH)
-                        .queryParam(HTTP_QUERY_PARAM, datasourceQuery.getExpr())
-                        .queryParam(HTTP_START_PARAM, TimePeriodUtil.normalizeToSeconds(datasourceQuery.getStart()))
-                        .queryParam(HTTP_END_PARAM, TimePeriodUtil.normalizeToSeconds(datasourceQuery.getEnd()))
+                        .queryParam(HTTP_QUERY_PARAM, "{promql}")
+                        .queryParam(HTTP_START_PARAM, rangeSeconds(datasourceQuery.getStart()))
+                        .queryParam(HTTP_END_PARAM, rangeSeconds(datasourceQuery.getEnd()))
                         .queryParam(HTTP_STEP_PARAM, datasourceQuery.getStep());
             } else if (datasourceQuery.getTimeType().equals(INSTANT)) {
                 uriComponentsBuilder = queryUri(QUERY_PATH)
-                        .queryParam(HTTP_QUERY_PARAM, datasourceQuery.getExpr());
+                        .queryParam(HTTP_QUERY_PARAM, "{promql}");
             } else {
                 throw new IllegalArgumentException(String.format("no such time type for query id %s.", datasourceQuery.getRefId()));
             }
             if (datasourceQuery.getLimit() != null && datasourceQuery.getLimit() > 0) {
                 uriComponentsBuilder.queryParam(HTTP_LIMIT_PARAM, datasourceQuery.getLimit());
             }
-            URI uri = uriComponentsBuilder.build().toUri();
-            ResponseEntity<PromQlQueryContent> responseEntity = restTemplate.exchange(uri, HttpMethod.GET, httpEntity,
-                    PromQlQueryContent.class);
+            var responseEntity = readPromql(uriComponentsBuilder, datasourceQuery.getExpr(), httpEntity);
             if (responseEntity.getStatusCode().is2xxSuccessful()) {
-                log.debug("query metrics data from promql http api success. {}", uri);
+                log.debug("PromQL metric query succeeded for refId {}", datasourceQuery.getRefId());
                 if (responseEntity.getBody() != null && responseEntity.getBody().getData() != null
                         && responseEntity.getBody().getData().getResult() != null) {
                     List<PromQlQueryContent.ContentData.Content> contents = responseEntity.getBody().getData().getResult();
@@ -239,6 +244,15 @@ public abstract class PromqlQueryExecutor implements QueryExecutor {
             queryDataBuilder.status(400);
         }
         return queryDataBuilder.build();
+    }
+
+    protected ResponseEntity<PromQlQueryContent> readPromql(UriComponentsBuilder request, String expression, HttpEntity<Void> entity) {
+        URI uri = request.encode().buildAndExpand(expression).toUri();
+        return restTemplate.exchange(uri, HttpMethod.GET, entity, PromQlQueryContent.class);
+    }
+
+    protected String rangeSeconds(long timestamp) {
+        return Long.toString(TimePeriodUtil.normalizeToSeconds(timestamp));
     }
 
     private boolean isInvalidQueryResponse(Exception error) {
