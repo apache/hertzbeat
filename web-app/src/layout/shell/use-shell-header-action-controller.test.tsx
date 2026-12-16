@@ -87,17 +87,19 @@ describe('useShellHeaderActionController', () => {
     runtime.logout.mockResolvedValue(undefined);
   });
 
-  it('hides historical time controls only for live logs without changing the shared window', () => {
-    const { result, rerender } = renderHook(
-      ({ search }) => useShellHeaderActionController({ pathname: '/explore', search }),
-      { initialProps: { search: '?signal=logs&mode=live' } }
-    );
-    const sharedTime = result.current.sharedTime;
-    expect(result.current.showTimeControl).toBe(false);
-    rerender({ search: '?signal=logs' });
-    expect(result.current.showTimeControl).toBe(true);
-    expect(result.current.sharedTime).toEqual(sharedTime);
-  });
+  it.each(['', '?signal=metrics', '?signal=logs', '?signal=traces', '?signal=logs&mode=live'])(
+    'leaves Explore time controls to the page toolbar for %s',
+    search => {
+      const { result, rerender } = renderHook(location => useShellHeaderActionController(location), {
+        initialProps: { pathname: '/explore', search }
+      });
+      const sharedTime = result.current.sharedTime;
+      expect(result.current.showTimeControl).toBe(false);
+      rerender({ pathname: '/monitors', search: '' });
+      expect(result.current.showTimeControl).toBe(true);
+      expect(result.current.sharedTime).toEqual(sharedTime);
+    }
+  );
 
   it('coordinates theme, explicit language selection, and route actions', async () => {
     const { result } = renderHook(() => useShellHeaderActionController());
