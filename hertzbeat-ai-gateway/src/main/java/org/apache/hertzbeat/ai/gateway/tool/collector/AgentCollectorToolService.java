@@ -22,7 +22,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.stream.Collectors;
 import org.apache.hertzbeat.ai.gateway.tool.core.AgentToolAccess;
 import org.apache.hertzbeat.ai.gateway.tool.core.AgentToolArguments;
 import org.apache.hertzbeat.ai.gateway.tool.core.AgentToolContextSupport;
@@ -32,7 +31,6 @@ import org.apache.hertzbeat.ai.gateway.tool.core.AgentToolPolicy;
 import org.apache.hertzbeat.ai.gateway.tool.core.AgentToolRisk;
 import org.apache.hertzbeat.ai.gateway.tool.core.AgentToolStatus;
 import org.apache.hertzbeat.common.constants.CommonConstants;
-import org.apache.hertzbeat.common.entity.job.Configmap;
 import org.apache.hertzbeat.common.entity.job.Job;
 import org.apache.hertzbeat.common.entity.manager.Monitor;
 import org.apache.hertzbeat.common.entity.manager.Param;
@@ -45,6 +43,7 @@ import org.apache.hertzbeat.manager.scheduler.CollectJobScheduling;
 import org.apache.hertzbeat.manager.service.AppService;
 import org.apache.hertzbeat.manager.service.CollectorService;
 import org.apache.hertzbeat.manager.service.MonitorService;
+import org.apache.hertzbeat.manager.service.helper.MonitorJobConfigmapMapper;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.data.domain.Page;
@@ -212,9 +211,7 @@ public class AgentCollectorToolService {
             CommonConstants.LABEL_INSTANCE, monitor.getInstance()));
         job.setLabels(monitor.getLabels());
         job.setAnnotations(monitor.getAnnotations());
-        job.setConfigmap(params == null ? List.of() : params.stream()
-            .map(param -> new Configmap(param.getField(), param.getParamValue(), param.getType()))
-            .collect(Collectors.toList()));
+        MonitorJobConfigmapMapper.apply(params == null ? List.of() : params, job);
         return job;
     }
 
