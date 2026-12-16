@@ -20,8 +20,10 @@ package org.apache.hertzbeat.ai.gateway.conversation;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -30,7 +32,9 @@ import jakarta.persistence.Column;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Table;
 import java.lang.reflect.Field;
+import java.time.LocalDateTime;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import org.apache.hertzbeat.ai.gateway.conversation.persistence.AgentRunDao;
@@ -204,6 +208,53 @@ class AgentRunServiceTest {
         assertNoRawSecret(failed.getErrorMessage());
         verify(sessionDao, org.mockito.Mockito.times(2))
                 .advanceGmtUpdate(org.mockito.ArgumentMatchers.eq(1L), any(java.time.LocalDateTime.class));
+    }
+
+    @Test
+    void findInterruptedNonScheduledRunsShouldExcludeScheduledEntryType() {
+        AgentRunService service = new AgentRunService(runDao, sessionDao, entityManager);
+        AgentRun interrupted = AgentRun.builder().id(10L).runUid("run_10").build();
+        List<String> expectedEntryTypes = List.of(
+                AgentRuntimeEntryType.USER_INPUT.name(),
+                AgentRuntimeEntryType.ALERT_TRIGGER.name());
+        List<String> expectedStatuses = List.of(
+                AgentRunStatus.CREATED.name(),
+                AgentRunStatus.RUNNING.name());
+        when(runDao.findByEntryTypeInAndStatusInOrderByIdAsc(expectedEntryTypes, expectedStatuses))
+                .thenReturn(List.of(interrupted));
+
+        List<AgentRun> runs = service.findInterruptedNonScheduledRuns();
+
+        assertEquals(List.of(interrupted), runs);
+    }
+
+    @Test
+    void reconcileInterruptedRunShouldValidateTargetStatusAndAdvanceSessionWhenTransitioned() {
+        AgentRunService service = new AgentRunService(runDao, sessionDao, entityManager);
+        AgentRun run = AgentRun.builder().id(11L).runUid("run_11").sessionId(22L).build();
+        List<String> activeStatuses = List.of(
+                AgentRunStatus.CREATED.name(),
+                AgentRunStatus.RUNNING.name());
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> service.reconcileInterruptedRun(run, AgentRunStatus.SUCCEEDED, "invalid"));
+
+        when(runDao.transitionIfActive(
+                eq(11L), eq(activeStatuses), eq(AgentRunStatus.FAILED.name()),
+                eq("interrupted"), any(LocalDateTime.class)))
+                .thenReturn(1);
+        when(sessionDao.advanceGmtUpdate(eq(22L), any(LocalDateTime.class))).thenReturn(1);
+
+        assertTrue(service.reconcileInterruptedRun(run, AgentRunStatus.FAILED, "interrupted"));
+        verify(sessionDao).advanceGmtUpdate(eq(22L), any(LocalDateTime.class));
+
+        when(runDao.transitionIfActive(
+                eq(11L), eq(activeStatuses), eq(AgentRunStatus.RECOVERY_REQUIRED.name()),
+                eq("already terminal"), any(LocalDateTime.class)))
+                .thenReturn(0);
+
+        assertFalse(service.reconcileInterruptedRun(
+                run, AgentRunStatus.RECOVERY_REQUIRED, "already terminal"));
     }
 
     private void assertNoRawSecret(String text) {

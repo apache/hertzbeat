@@ -32,6 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
@@ -326,6 +327,61 @@ public class AgentToolCallLedgerService {
 
     public Optional<AgentToolCall> findApproval(String approvalId) {
         return toolCallDao.findByApprovalId(approvalId);
+    }
+
+    /**
+     * Checks whether a run has an in-flight non-READ tool call whose external side effect cannot be
+     * determined after a process restart.
+     */
+    @Transactional(readOnly = true)
+    public boolean hasIndeterminateMutation(Long runId) {
+        if (runId == null) {
+            return false;
+        }
+        return toolCallDao.findByRunIdOrderByGmtCreateAsc(runId).stream()
+                .anyMatch(
+                        call ->
+                                AgentToolStatus.RUNNING.name().equals(call.getStatus())
+                                        && !AgentToolRisk.READ.name().equals(call.getRisk()));
+    }
+
+    /**
+     * Terminalizes tool calls that definitely did not execute or have no side effects when their
+     * owning run was interrupted by a process restart. In-flight mutating tool calls stay RUNNING
+     * so reconciliation can inspect their indeterminate outcome.
+     */
+    @Transactional
+    public void terminalizeInterruptedToolCalls(Long runId) {
+        if (runId == null) {
+            return;
+        }
+        LocalDateTime now = LocalDateTime.now();
+        List<AgentToolCall> calls = toolCallDao.findByRunIdOrderByGmtCreateAsc(runId);
+        for (AgentToolCall call : calls) {
+            if (AgentToolStatus.WAITING_APPROVAL.name().equals(call.getStatus())) {
+                boolean wasApproved =
+                        AgentApprovalStatus.APPROVED.name().equals(call.getApprovalStatus());
+                call.setApprovalStatus(AgentApprovalStatus.EXPIRED.name());
+                if (call.getApprovalDecidedAt() == null) {
+                    call.setApprovalDecidedAt(now);
+                }
+                call.setApprovalReason(
+                        wasApproved
+                                ? "Approval runtime was interrupted by process restart before"
+                                        + " execution resumed."
+                                : "Run interrupted by process restart before approval; tool was"
+                                        + " not executed.");
+                call.setStatus(AgentToolStatus.DENIED.name());
+                call.setErrorMessage(
+                        "Agent tool approval runtime was interrupted by process restart.");
+                toolCallDao.save(call);
+            } else if (AgentToolStatus.RUNNING.name().equals(call.getStatus())
+                    && AgentToolRisk.READ.name().equals(call.getRisk())) {
+                call.setStatus(AgentToolStatus.FAILED.name());
+                call.setErrorMessage("Tool execution was interrupted by process restart.");
+                toolCallDao.save(call);
+            }
+        }
     }
 
     private AgentToolCall baseToolCall(
