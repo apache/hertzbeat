@@ -30,7 +30,7 @@ STAT version 1.4.15
 ...
 ```
 
-**There is help_doc: [https://www.runoob.com/memcached/memcached-stats.html](https://www.runoob.com/memcached/memcached-stats.html)**
+[Memcached statistics reference](https://github.com/memcached/memcached/blob/1.4.15/doc/protocol.txt)
 
 ## Configuration parameter
 
@@ -65,3 +65,23 @@ STAT version 1.4.15
 | cmd_flush        |             | Flush command request count                       |
 | get_misses       |             | Get command misses                                |
 | delete_misses    |             | Delete command misses                             |
+| get_hits | — | Keys found by retrieval requests |
+| delete_hits | — | Delete requests that removed an item |
+| incr_hits | — | Successful increments |
+| incr_misses | — | Increment requests for missing keys |
+| decr_hits | — | Successful decrements |
+| decr_misses | — | Decrement requests for missing keys |
+| cas_hits | — | Successful compare-and-swap updates |
+| cas_misses | — | CAS requests for missing keys |
+| cas_badval | — | CAS failures because the item changed after it was read |
+| cmd_touch | — | Requests to update an item's expiration time |
+| touch_hits | — | Items whose expiration time was updated |
+| touch_misses | — | Touch requests for missing items |
+| auth_cmds | — | Authentication commands handled, including failures |
+| total_connections | — | Connections opened, including those already closed |
+| conn_yields | — | Times a connection yielded after reaching the per-event request limit |
+| bytes_read | byte | Bytes received from clients |
+| bytes_written | byte | Bytes sent to clients |
+| connection_structures | — | Connection structures currently allocated by the server |
+
+For an interval hit ratio, divide the increase in `get_hits` by the combined increases in `get_hits` and `get_misses`. Do not divide by `cmd_get`: one request can retrieve multiple keys. Skip intervals with a counter reset or no lookups.
