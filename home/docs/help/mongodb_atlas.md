@@ -19,7 +19,7 @@ keywords: [open-source monitoring system, open-source database monitoring, Mongo
 | Authentication Database | The name of the database storing user credentials.                                                                                            |
 | Connection Timeout      | Timeout for MongoDB connection when no response is received, in milliseconds (ms). Default is 6000 ms.                                        |
 | Cluster Mode            | Value for MongoDB Atlas cluster: mongodb-atlas                                                                                                |
-| Collection Interval     | Interval for periodic data collection, in seconds. The minimum interval is 30 seconds.                                                        |
+| Collection Interval     | Interval for periodic data collection, in seconds. The minimum interval is 10 seconds.                                                        |
 | Binding Tags            | Used for categorizing and managing monitoring resources.                                                                                      |
 | Description/Remarks     | Additional labels and description for this monitor; users can add notes here.                                                                 |
 

@@ -68,7 +68,7 @@ public final class CollectUtil {
     /**
      * Regularly verifying whether a string is a combination of numbers and units
      */
-    private static final String DOUBLE_AND_UNIT_CHECK_REGEX = "^[.\\d+" + String.join("", UNIT_SYMBOLS) + "]+$";
+    private static final String DOUBLE_AND_UNIT_CHECK_REGEX = "^[-.\\d+" + String.join("", UNIT_SYMBOLS) + "]+$";
 
     /**
      * private constructor, not allow to create instance.

@@ -27,15 +27,33 @@ on:
   push:
     branches: [ master, dev, action*, '2.*' ]
     paths-ignore:
-      - '**.md'
+      - 'AGENTS.md'
+      - 'CODE_OF_CONDUCT.md'
+      - 'CONTRIBUTING.md'
+      - 'README_CN.md'
+      - 'README_JP.md'
+      - 'SECURITY.md'
+      - '.github/**/*.md'
+      - 'e2e/README.md'
+      - 'hip/**/*.md'
+      - 'mcp-servers/**/*.md'
+      - 'web-app/**/*.md'
       - 'home/**'
-      - 'material/**'
   pull_request:
     branches: [ master, dev, '2.*' ]
     paths-ignore:
-      - '**.md'
+      - 'AGENTS.md'
+      - 'CODE_OF_CONDUCT.md'
+      - 'CONTRIBUTING.md'
+      - 'README_CN.md'
+      - 'README_JP.md'
+      - 'SECURITY.md'
+      - '.github/**/*.md'
+      - 'e2e/README.md'
+      - 'hip/**/*.md'
+      - 'mcp-servers/**/*.md'
+      - 'web-app/**/*.md'
       - 'home/**'
-      - 'material/**'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -72,6 +90,9 @@ jobs:
         run: |
           ./script/ci/verify-server-release-layout.sh
           python3 -m unittest script.ci.test_verify_server_release_package
+
+      - name: Verify documented Collector access rules
+        run: ./script/ci/verify-collector-doc-rules.sh
 
       - name: Build frontend release assets
         working-directory: web-app
@@ -119,17 +140,62 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: ./script/ci/github-actions/setup-deps
+        with:
+          # A pull request is checked out as its merge into the base, so the base is HEAD^1.
+          fetch-depth: 2
 
-      - name: Build backend Maven E2E modules
+      # The E2E modules never read web-app/, so a pull request confined to it skips the Maven steps.
+      - name: Detect changes outside web-app
+        id: changes
+        if: github.event_name == 'pull_request'
         run: |
+          skip=false
+          if git rev-parse --verify --quiet HEAD^2 >/dev/null; then
+            changed=$(git diff --no-renames --ignore-submodules=none --name-only HEAD^1 HEAD)
+            outside=$(git diff --no-renames --ignore-submodules=none --name-only HEAD^1 HEAD -- . ':(exclude)web-app/')
+            if [ -n "$changed" ] && [ -z "$outside" ]; then
+              skip=true
+            fi
+            echo "changed outside web-app: ${outside:-none}"
+          fi
+          echo "skip=$skip"
+          echo "skip=$skip" >> "$GITHUB_OUTPUT"
+
+      - uses: ./script/ci/github-actions/setup-deps
+        if: steps.changes.outputs.skip != 'true'
+
+      # backend-build already runs the unit tests of the -am modules; only compile them here.
+      - name: Build backend Maven E2E modules
+        if: steps.changes.outputs.skip != 'true'
+        run: |
+          misnamed=$(find hertzbeat-e2e -path '*/src/test/java/*' \
+            \( -name '*Test.java' -o -name 'Test*.java' -o -name '*Tests.java' -o -name '*TestCase.java' \) \
+            ! -name '*E2eTest.java')
+          if [ -n "$misnamed" ]; then
+            echo "E2E test classes must end with E2eTest: $misnamed" >&2
+            exit 1
+          fi
           mvnd clean -B package \
             -pl hertzbeat-e2e/hertzbeat-collector-common-e2e,hertzbeat-e2e/hertzbeat-collector-kafka-e2e,hertzbeat-e2e/hertzbeat-collector-basic-e2e,hertzbeat-e2e/hertzbeat-collector-mysql-r2dbc-e2e,hertzbeat-e2e/hertzbeat-observability-e2e \
             -am \
             -Dmaven.test.skip=false \
+            -Dtest='*E2eTest' \
+            -Dsurefire.failIfNoSpecifiedTests=false \
             --file pom.xml
 
+      - name: Verify E2E tests ran
+        if: steps.changes.outputs.skip != 'true'
+        run: |
+          for module in hertzbeat-e2e/*/; do
+            if [ -n "$(find "${module}src/test/java" -name '*E2eTest.java' ! -name 'Abstract*' 2>/dev/null)" ] \
+              && ! ls "${module}"target/surefire-reports/TEST-*E2eTest.xml >/dev/null 2>&1; then
+              echo "no E2E test ran in ${module}" >&2
+              exit 1
+            fi
+          done
+
       - name: Upload Maven E2E coverage reports to Codecov
+        if: steps.changes.outputs.skip != 'true'
         uses: codecov/codecov-action@v4.0.1
         # Keep Codecov setup and network errors from failing successful E2E tests.
         continue-on-error: true

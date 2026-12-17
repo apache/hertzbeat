@@ -77,6 +77,7 @@ describe('explore submission model', () => {
       endpoint: '',
       query: '',
       traceId: 'trace-1',
+      spanId: '',
       resourceFilter: '',
       attributeFilter: 'http.route=/checkout',
       minDurationMs: '10',

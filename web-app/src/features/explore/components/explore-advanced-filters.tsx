@@ -55,7 +55,7 @@ export function ExploreGuidedFilters(props: Props) {
 export function ExploreAdvancedFilters(props: Props) {
   const { draft, errors, t } = props;
   const count = advancedFilterCount(draft);
-  const hiddenError = Boolean(errors.stepSeconds);
+  const hiddenError = Boolean(errors.stepSeconds || errors.traceId || errors.spanId);
   const [disclosure, setDisclosure] = useState({ open: hiddenError, errors });
   if (disclosure.errors !== errors) {
     // Latch automatic opening so correcting an invalid field does not close it under focus.
@@ -118,7 +118,14 @@ function advancedFilterCount(draft: Props['draft']) {
     draft.signal === 'metrics'
       ? [draft.metricFilter, draft.stepSeconds]
       : draft.signal === 'traces'
-        ? [draft.traceId, draft.resourceFilter, draft.attributeFilter, draft.spanScope, draft.hideInternal]
+        ? [
+            draft.traceId,
+            draft.spanId,
+            draft.resourceFilter,
+            draft.attributeFilter,
+            draft.spanScope,
+            draft.hideInternal
+          ]
         : [];
   return [...shared, ...signal].filter(value => value != null && value !== false && value !== '').length;
 }
