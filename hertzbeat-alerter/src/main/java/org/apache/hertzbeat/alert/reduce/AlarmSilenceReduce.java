@@ -17,19 +17,24 @@
 
 package org.apache.hertzbeat.alert.reduce;
 
+import jakarta.annotation.PreDestroy;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.hertzbeat.alert.dao.AlertSilenceDao;
 import org.apache.hertzbeat.alert.notice.AlertNoticeDispatch;
 import org.apache.hertzbeat.common.cache.CacheFactory;
 import org.apache.hertzbeat.common.entity.alerter.AlertSilence;
 import org.apache.hertzbeat.common.entity.alerter.GroupAlert;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
@@ -38,10 +43,12 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @RequiredArgsConstructor
+@Slf4j
 public class AlarmSilenceReduce {
 
     private final AlertSilenceDao alertSilenceDao;
     private final AlertNoticeDispatch dispatcherAlarm;
+    private final Set<AlertSilence> dirtySilences = ConcurrentHashMap.newKeySet();
 
     /**
      * Process alert with silence rules
@@ -136,9 +143,33 @@ public class AlarmSilenceReduce {
         if (startMatch && endMatch) {
             int time = Optional.ofNullable(alertSilence.getTimes()).orElse(0);
             alertSilence.setTimes(time + 1);
-            alertSilenceDao.save(alertSilence);
+            dirtySilences.add(alertSilence);
             return false;
         }
         return true;
+    }
+
+    /**
+     * Flush accumulated silence hit counts to the database.
+     */
+    @Scheduled(fixedDelayString = "${hertzbeat.alert.silence-counter-flush-ms:60000}")
+    public void flushSilenceCounters() {
+        for (AlertSilence alertSilence : dirtySilences) {
+            if (!dirtySilences.remove(alertSilence)) {
+                continue;
+            }
+            try {
+                alertSilenceDao.save(alertSilence);
+            } catch (RuntimeException exception) {
+                dirtySilences.add(alertSilence);
+                log.warn("Failed to persist silence hit count for silence id={}",
+                        alertSilence.getId(), exception);
+            }
+        }
+    }
+
+    @PreDestroy
+    public void flushSilenceCountersOnShutdown() {
+        flushSilenceCounters();
     }
 }

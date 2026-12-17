@@ -17,8 +17,10 @@
 
 package org.apache.hertzbeat.alert.reduce;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -89,6 +91,8 @@ class AlarmSilenceReduceTest {
 
         alarmSilenceReduce.silenceAlarm(alert);
 
+        alarmSilenceReduce.flushSilenceCounters();
+
         verify(alertNoticeDispatch, never()).dispatchAlarm(alert);
         verify(alertSilenceDao).save(silenceRule);
     }
@@ -114,6 +118,8 @@ class AlarmSilenceReduceTest {
         GroupAlert alert = createGroupAlert("firing", createLabels("service", "web"));
 
         alarmSilenceReduce.silenceAlarm(alert);
+
+        alarmSilenceReduce.flushSilenceCounters();
 
         verify(alertNoticeDispatch, never()).dispatchAlarm(alert);
         verify(alertSilenceDao).save(silenceRule);
@@ -149,6 +155,8 @@ class AlarmSilenceReduceTest {
         GroupAlert alert = createGroupAlert("firing", createLabels("service", "web"));
         alarmSilenceReduce.silenceAlarm(alert);
 
+        alarmSilenceReduce.flushSilenceCounters();
+
         verify(alertNoticeDispatch, never()).dispatchAlarm(alert);
         verify(alertSilenceDao).save(silenceRule);
     }
@@ -172,6 +180,8 @@ class AlarmSilenceReduceTest {
 
         GroupAlert alert = createGroupAlert("firing", createLabels("service", "web"));
         alarmSilenceReduce.silenceAlarm(alert);
+
+        alarmSilenceReduce.flushSilenceCounters();
 
         verify(alertNoticeDispatch, never()).dispatchAlarm(alert);
         verify(alertSilenceDao).save(silenceRule);
@@ -221,6 +231,33 @@ class AlarmSilenceReduceTest {
 
         verify(alertNoticeDispatch).dispatchAlarm(alert);
         verify(alertSilenceDao, never()).save(any());
+    }
+
+    @Test
+    void matchingHitsAccumulateAndFlushInSingleSave() {
+        AlertSilence silenceRule = AlertSilence.builder()
+                .enable(true)
+                .matchAll(false)
+                .type((byte) 0)
+                .labels(createLabels("service", "web"))
+                .periodStart(LocalDateTime.now().minusHours(1).atZone(ZoneId.systemDefault()))
+                .periodEnd(LocalDateTime.now().plusHours(1).atZone(ZoneId.systemDefault()))
+                .times(0)
+                .build();
+        when(alertSilenceDao.findAlertSilencesByEnableTrue()).thenReturn(Collections.singletonList(silenceRule));
+        when(alertSilenceDao.save(any(AlertSilence.class))).thenReturn(silenceRule);
+        GroupAlert alert = createGroupAlert("firing", createLabels("service", "web"));
+
+        alarmSilenceReduce.silenceAlarm(alert);
+        alarmSilenceReduce.silenceAlarm(alert);
+
+        verify(alertSilenceDao, never()).save(any(AlertSilence.class));
+        assertEquals(2, silenceRule.getTimes());
+
+        alarmSilenceReduce.flushSilenceCounters();
+
+        verify(alertSilenceDao, times(1)).save(silenceRule);
+        verify(alertNoticeDispatch, never()).dispatchAlarm(alert);
     }
 
     private GroupAlert createGroupAlert(String status, Map<String, String> labels) {
