@@ -30,7 +30,7 @@ STAT version 1.4.15
 ...
 ```
 
-**帮助文档: [https://www.runoob.com/memcached/memcached-stats.html](https://www.runoob.com/memcached/memcached-stats.html)**
+[Memcached 统计指标参考](https://github.com/memcached/memcached/blob/1.4.15/doc/protocol.txt)
 
 ## 配置参数
 
@@ -65,3 +65,23 @@ STAT version 1.4.15
 | cmd_flush        | 无    | Flush 命令请求数       |
 | get_misses       | 无    | Get 命令未命中次数       |
 | delete_misses    | 无    | Delete 命令未命中次数    |
+| get_hits | 无 | 读取请求找到的键数 |
+| delete_hits | 无 | 成功删除条目的请求数 |
+| incr_hits | 无 | 成功递增的次数 |
+| incr_misses | 无 | 因键不存在而失败的递增次数 |
+| decr_hits | 无 | 成功递减的次数 |
+| decr_misses | 无 | 因键不存在而失败的递减次数 |
+| cas_hits | 无 | 比较并交换（CAS）更新成功的次数 |
+| cas_misses | 无 | 因键不存在而失败的 CAS 次数 |
+| cas_badval | 无 | 因读取后条目已变化、令牌不匹配而失败的 CAS 次数 |
+| cmd_touch | 无 | 更新条目过期时间的请求数 |
+| touch_hits | 无 | 成功更新过期时间的条目数 |
+| touch_misses | 无 | 因条目不存在而失败的过期时间更新次数 |
+| auth_cmds | 无 | 已处理的认证命令数，包括失败的命令 |
+| total_connections | 无 | 建立过的连接数，包括已关闭的连接 |
+| conn_yields | 无 | 连接达到单次事件的请求上限后让出处理机会的次数 |
+| bytes_read | byte | 从客户端接收的字节数 |
+| bytes_written | byte | 发送给客户端的字节数 |
+| connection_structures | 无 | 服务端当前分配的连接结构数 |
+
+计算一段时间内的读取命中率时，使用 `get_hits` 的增量除以 `get_hits` 和 `get_misses` 的增量之和。不要使用 `cmd_get` 作为分母：一次读取请求可以查询多个键。计数器重置或区间内没有读取时，不计算该区间的命中率。
