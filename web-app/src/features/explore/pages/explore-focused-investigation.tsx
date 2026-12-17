@@ -41,6 +41,7 @@ import {
   buildLogInvestigationMetricsPath,
   buildLogInvestigationTopologyPath,
   buildTraceInvestigationMetricsPath,
+  buildTraceInvestigationSpanLogsPath,
   buildTraceInvestigationTopologyPath
 } from '../model/explore-investigation-handoff-model';
 import {
@@ -90,11 +91,7 @@ export function ExploreFocusedTracePage({
             onRefresh={() => void investigation.refetch()}
             onSelectSpan={spanId => common.openPath(buildExplorePath(mergeExploreQuery(query, { spanId })))}
             onOpenLogs={() => common.openPath(buildTraceLogsPath(query, state.snapshot.traceId, undefined))}
-            onOpenSpanLogs={() =>
-              common.openPath(
-                buildTraceLogsPath(query, state.snapshot.traceId, state.snapshot.selectedSpanId ?? undefined)
-              )
-            }
+            onOpenSpanLogs={() => common.openPath(buildTraceInvestigationSpanLogsPath(query, state.snapshot))}
             {...(metricsPath ? { onOpenMetrics: () => common.openPath(metricsPath) } : {})}
             {...(topologyPath ? { onOpenTopology: () => common.openPath(topologyPath) } : {})}
           />

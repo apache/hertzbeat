@@ -104,6 +104,8 @@ public class OtelRuntimeProperties {
 
     private String otlpHttpEndpoint = "127.0.0.1:4318";
 
+    private int datadogMetricsPort;
+
     private int otlpMaxRequestMiB = 4;
 
     private Duration otlpReadTimeout = Duration.ofSeconds(15);
@@ -157,6 +159,14 @@ public class OtelRuntimeProperties {
     private int maxRestarts = 5;
 
     private volatile ManagedOtelRuntimeConfig managedDesiredConfig;
+
+    /** A nonzero port enables the local Agent metric intake. */
+    public void setDatadogMetricsPort(int port) {
+        if (port < 0 || port > 65535) {
+            throw new IllegalArgumentException("Local Agent metric port must be between 0 and 65535");
+        }
+        this.datadogMetricsPort = port;
+    }
 
     public ManagedOtelRuntimeConfig desiredConfig() {
         if (managedDesiredConfig != null) {

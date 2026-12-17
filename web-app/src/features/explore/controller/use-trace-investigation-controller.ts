@@ -35,12 +35,13 @@ export function useTraceInvestigationController(query: TraceExploreQuery) {
   );
   const route = exploreInvestigationRoute(query);
   const traceRoute = route.kind === 'trace' ? route : undefined;
+  const scope = exploreQueryContext(query);
   const refreshRevision = useSharedTimeOptional()?.refreshRevision ?? 0;
   const ownerKey = traceRoute
     ? [
         identity,
         ...exploreQueryKeys.traceInvestigation(
-          exploreQueryContext(query),
+          scope,
           traceRoute.window,
           traceRoute.traceId,
           undefined,
@@ -54,7 +55,7 @@ export function useTraceInvestigationController(query: TraceExploreQuery) {
       ? [
           identity,
           ...exploreQueryKeys.traceInvestigation(
-            exploreQueryContext(query),
+            scope,
             traceRoute.window,
             traceRoute.traceId,
             traceRoute.spanId,
@@ -65,7 +66,7 @@ export function useTraceInvestigationController(query: TraceExploreQuery) {
       : ['explore-investigation', 'trace', 'inactive'],
     queryFn: traceRoute
       ? ({ signal }) =>
-          loadTraceInvestigation(traceRoute.traceId, traceRoute.spanId, traceRoute.window, signal, query.source)
+          loadTraceInvestigation(traceRoute.traceId, traceRoute.spanId, traceRoute.window, signal, query.source, scope)
       : skipToken,
     retry: false,
     enabled: Boolean(session?.authenticated),
