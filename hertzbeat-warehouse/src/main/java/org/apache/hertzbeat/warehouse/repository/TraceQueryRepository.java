@@ -30,6 +30,10 @@ import org.apache.hertzbeat.common.support.exception.TelemetryStorageUnavailable
  */
 public interface TraceQueryRepository {
 
+    default boolean isTraceWindowExpired(long endMillis) {
+        return false;
+    }
+
     default org.apache.hertzbeat.common.observability.dto.trace.TraceAnalytics.Evidence<?> queryAnalytics(
             org.apache.hertzbeat.common.observability.dto.trace.TraceAnalytics.Scope scope,
             org.apache.hertzbeat.common.observability.dto.trace.TraceAnalytics.Options options) {

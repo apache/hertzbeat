@@ -23,13 +23,54 @@ on:
     paths:
       - 'home/**'
       - '.github/workflows/doc-build-test.yml'
+      - '.markdownlint-cli2.jsonc'
+      - 'script/ci/docs/**'
+      - 'script/ci/exclude_files.txt'
+      - 'script/ci/link_check.json'
+      - 'script/ci/verify-collector-doc-rules.sh'
   pull_request:
     branches: [ master, dev, "2.*" ]
     paths:
       - 'home/**'
       - '.github/workflows/doc-build-test.yml'
+      - '.markdownlint-cli2.jsonc'
+      - 'script/ci/docs/**'
+      - 'script/ci/exclude_files.txt'
+      - 'script/ci/link_check.json'
+      - 'script/ci/verify-collector-doc-rules.sh'
 
 jobs:
+  docs-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-python@v4
+        with:
+          python-version: '3.13'
+
+      - name: Check Markdown
+        # Preserve the pinned CLI version, repository config and lint scope.
+        run: npm exec --yes --package=markdownlint-cli2@0.18.1 -- markdownlint-cli2 './home/**/*.md'
+
+      - name: Check filenames
+        run: python ./script/ci/docs/check_file_name.py ./script/ci/docs/check_file_name.json
+
+      - name: Verify documented Collector access rules
+        run: ./script/ci/verify-collector-doc-rules.sh
+
+      - name: Dead Link Check
+        run: |
+          sudo npm install -g markdown-link-check@3.8.7
+          find ./home -name "*.md" > all_md_files.txt
+          grep -vFf ./script/ci/exclude_files.txt all_md_files.txt > to_check.txt
+          xargs -P 8 -a to_check.txt -I{} markdown-link-check -c ./script/ci/link_check.json -q "{}"
+
   docs-build:
     runs-on: ubuntu-latest
     steps:
@@ -43,24 +84,6 @@ jobs:
         run: |
           corepack enable
           corepack prepare pnpm@10.9.0 --activate
-
-      - uses: actions/setup-python@v4
-        with:
-          python-version: '3.13'
-
-      - name: Check Markdown
-        # Preserve the pinned CLI version, repository config and lint scope.
-        run: npm exec --yes --package=markdownlint-cli2@0.18.1 -- markdownlint-cli2 './home/**/*.md'
-
-      - name: Check filenames
-        run: python ./script/ci/docs/check_file_name.py ./script/ci/docs/check_file_name.json
-
-      - name: Dead Link Check
-        run: |
-          sudo npm install -g markdown-link-check@3.8.7
-          find ./home -name "*.md" > all_md_files.txt
-          grep -vFf ./script/ci/exclude_files.txt all_md_files.txt > to_check.txt
-          xargs -P 8 -a to_check.txt -I{} markdown-link-check -c ./script/ci/link_check.json -q "{}"
 
       - name: Install docs dependencies
         working-directory: home

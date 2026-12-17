@@ -161,11 +161,21 @@ public interface EntityTraceQueryService {
             String operationName, Long minDurationMs, Long maxDurationMs, int pageIndex, int pageSize,
             Boolean hideInternal, String spanScope, String attributeFilter, TraceSort sort);
 
+    default Page<TraceListItemDto> queryTraceList(
+            String workspaceId, Long entityId, Long start, Long end, String traceId, Boolean errorOnly,
+            String serviceName, String serviceNamespace, String environment, String resourceFilter,
+            String operationName, Long minDurationMs, Long maxDurationMs, int pageIndex, int pageSize,
+            Boolean hideInternal, String spanScope, String attributeFilter, TraceSort sort, boolean endExclusive) {
+        return queryTraceList(workspaceId, entityId, start, end, traceId, errorOnly, serviceName, serviceNamespace,
+                environment, resourceFilter, operationName, minDurationMs, maxDurationMs, pageIndex, pageSize,
+                hideInternal, spanScope, attributeFilter, sort, endExclusive, null);
+    }
+
     Page<TraceListItemDto> queryTraceList(
             String workspaceId, Long entityId, Long start, Long end, String traceId, Boolean errorOnly,
             String serviceName, String serviceNamespace, String environment, String resourceFilter,
             String operationName, Long minDurationMs, Long maxDurationMs, int pageIndex, int pageSize,
-            Boolean hideInternal, String spanScope, String attributeFilter, TraceSort sort, boolean endExclusive);
+            Boolean hideInternal, String spanScope, String attributeFilter, TraceSort sort, boolean endExclusive, String spanId);
 
     default TraceDetailDto getTraceDetail(Long entityId, String traceId) {
         return getTraceDetail(new TraceDetailQuery(
@@ -283,7 +293,16 @@ public interface EntityTraceQueryService {
                           org.apache.hertzbeat.common.observability.dto.trace.TraceAnalytics.Window window,
                           String population, String traceId, Boolean errorOnly, String serviceName,
                           String serviceNamespace, String environment, String resourceFilter, String attributeFilter,
-                          String operationName, Long minDurationMs, Long maxDurationMs, String spanScope, Boolean hideInternal) { }
+                          String operationName, Long minDurationMs, Long maxDurationMs, String spanScope, Boolean hideInternal,
+                          String spanId) {
+        public AnalyticsQuery(String workspaceId, Long entityId, org.apache.hertzbeat.common.observability.dto.trace.TraceAnalytics.Window window,
+                              String population, String traceId, Boolean errorOnly, String serviceName, String serviceNamespace,
+                              String environment, String resourceFilter, String attributeFilter, String operationName,
+                              Long minDurationMs, Long maxDurationMs, String spanScope, Boolean hideInternal) {
+            this(workspaceId, entityId, window, population, traceId, errorOnly, serviceName, serviceNamespace, environment,
+                    resourceFilter, attributeFilter, operationName, minDurationMs, maxDurationMs, spanScope, hideInternal, null);
+        }
+    }
 
     org.apache.hertzbeat.common.observability.dto.trace.TraceAnalytics.Evidence<?> queryAnalytics(
             AnalyticsQuery query, org.apache.hertzbeat.common.observability.dto.trace.TraceAnalytics.Options options);
