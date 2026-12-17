@@ -99,6 +99,38 @@ class CollectUtilTest {
         assertEquals("Gi", res7.getUnit());
     }
 
+    @Test
+    void extractSignedDoubleAndUnitFromStr() {
+        CollectUtil.DoubleAndUnit negativePercent = CollectUtil.extractDoubleAndUnitFromStr("-12.5%");
+        assertEquals(-12.5, negativePercent.getValue());
+        assertEquals("%", negativePercent.getUnit());
+
+        CollectUtil.DoubleAndUnit positivePercent = CollectUtil.extractDoubleAndUnitFromStr("+12.5%");
+        assertEquals(12.5, positivePercent.getValue());
+        assertEquals("%", positivePercent.getUnit());
+
+        CollectUtil.DoubleAndUnit negativeGb = CollectUtil.extractDoubleAndUnitFromStr("-3.2GB");
+        assertEquals(-3.2, negativeGb.getValue());
+        assertEquals("GB", negativeGb.getUnit());
+
+        CollectUtil.DoubleAndUnit negativeMi = CollectUtil.extractDoubleAndUnitFromStr("-10Mi");
+        assertEquals(-10, negativeMi.getValue());
+        assertEquals("Mi", negativeMi.getUnit());
+
+        CollectUtil.DoubleAndUnit negativePlain = CollectUtil.extractDoubleAndUnitFromStr("-12.5");
+        assertEquals(-12.5, negativePlain.getValue());
+        assertNull(negativePlain.getUnit());
+
+        for (String invalid : List.of("-", "-%", "--5%", "5-3%", "-5-%")) {
+            assertNull(CollectUtil.extractDoubleAndUnitFromStr(invalid), invalid);
+        }
+        for (String text : List.of("abc%", "-abc%")) {
+            CollectUtil.DoubleAndUnit res = CollectUtil.extractDoubleAndUnitFromStr(text);
+            assertNull(res.getValue(), text);
+            assertNull(res.getUnit(), text);
+        }
+    }
+
 
     @Test
     void assertPromRequireField() {

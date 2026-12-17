@@ -47,6 +47,19 @@ public interface ObservabilityWorkspaceQueryGateway {
     List<EntityIdentity> findIdentitiesByKeysAndNormalizedValues(
             String workspaceId, Set<String> identityKeys, Set<String> normalizedValues);
 
+    /** Case-preserving OTLP service identity within a workspace. */
+    record ServiceKey(String namespace, String name) {
+    }
+
+    /** The environment can be supplied by an identity alias instead of the entity row. */
+    record RegisteredService(ObserveEntity entity, String environment) {
+    }
+
+    /** Return all exact matches so that ingestion can distinguish ambiguity from a missing registration. */
+    default Map<ServiceKey, List<RegisteredService>> findRegisteredServices(String workspaceId, Set<ServiceKey> services) {
+        return Map.of();
+    }
+
     Map<Long, ObserveEntity> findEntitiesByIds(Set<Long> entityIds);
 
     Map<Long, ObserveEntity> findEntitiesByIds(String workspaceId, Set<Long> entityIds);
