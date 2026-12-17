@@ -30,7 +30,7 @@ For example, in QQ Mail (other emails are similar):
 | Connection Timeout  | The wait timeout for the port connection, in milliseconds, default is 6000 ms.                             |
 | IMAP Email Address  | The email address to be monitored.                                                                         |
 | Authorization Code  | The authorization code provided by the email server.                                                       |
-| Monitoring Interval | The interval time for periodic data collection, in seconds, the minimum interval can be set to 30 seconds. |
+| Monitoring Interval | The interval time for periodic data collection, in seconds, the minimum interval can be set to 10 seconds. |
 | Binding Tags        | Classification management tags for monitoring resources.                                                   |
 | Description Notes   | Additional identification and description notes for this monitoring task, users can leave notes here.      |
 

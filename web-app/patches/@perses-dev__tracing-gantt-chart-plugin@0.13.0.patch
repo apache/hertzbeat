@@ -82,7 +82,7 @@ diff --git a/lib/TracingGanttChart/GanttTable/GanttTableHeader.js b/lib/TracingG
                      viewport: viewport
                  })
 diff --git a/lib/TracingGanttChart/GanttTable/GanttTableRow.js b/lib/TracingGanttChart/GanttTable/GanttTableRow.js
-index e3e5fb4cd8ef36d2ef3193f0a09afc15a57295fa..5597f7c5480d8efed6f4eeafa7c9c1b8718f521f 100644
+index e3e5fb4cd8ef36d2ef3193f0a09afc15a57295fa..b1320e9da13eba05673fb51583c3945d41b9209d 100644
 --- a/lib/TracingGanttChart/GanttTable/GanttTableRow.js
 +++ b/lib/TracingGanttChart/GanttTable/GanttTableRow.js
 @@ -19,9 +19,9 @@ import { SpanDuration } from './SpanDuration';
@@ -97,7 +97,15 @@ index e3e5fb4cd8ef36d2ef3193f0a09afc15a57295fa..5597f7c5480d8efed6f4eeafa7c9c1b8
          onClick(span);
      };
      let backgroundColor;
-@@ -61,8 +61,7 @@ const RowContainer = styled(Stack)(({ theme })=>({
+@@ -45,6 +45,7 @@ export const GanttTableRow = /*#__PURE__*/ memo(function GanttTableRow(props) {
+         children: [
+             /*#__PURE__*/ _jsx(SpanName, {
+                 customLinks: customLinks,
++                selected: selected,
+                 span: span,
+                 nameColumnWidth: nameColumnWidth
+             }),
+@@ -61,8 +62,7 @@ const RowContainer = styled(Stack)(({ theme })=>({
          height: rowHeight,
          '&:hover': {
              backgroundColor: theme.palette.action.hover,
@@ -151,17 +159,29 @@ index 5a709acb983202d1f3c88a88f1356abde69ca52d..4a5d6fe41dbae14d2f67a91d3c17694c
  
  //# sourceMappingURL=SpanIndents.js.map
 \ No newline at end of file
+diff --git a/lib/TracingGanttChart/GanttTable/SpanName.d.ts b/lib/TracingGanttChart/GanttTable/SpanName.d.ts
+--- a/lib/TracingGanttChart/GanttTable/SpanName.d.ts
++++ b/lib/TracingGanttChart/GanttTable/SpanName.d.ts
+@@ -3,6 +3,7 @@ import { Span } from '../trace';
+ import { CustomLinks } from '../../gantt-chart-model';
+ export interface SpanNameProps {
+     customLinks?: CustomLinks;
++    selected?: boolean;
+     span: Span;
+     nameColumnWidth: number;
+ }
 diff --git a/lib/TracingGanttChart/GanttTable/SpanName.js b/lib/TracingGanttChart/GanttTable/SpanName.js
-index 9e7a77cb3bc86661b1e37c409ea71daa591391d2..001c61ece502e50efe2b4c28f681010f73426854 100644
+index 9e7a77cb3bc86661b1e37c409ea71daa591391d2..e71560a1dc9562ce961a6c18040b32de0a9bee58 100644
 --- a/lib/TracingGanttChart/GanttTable/SpanName.js
 +++ b/lib/TracingGanttChart/GanttTable/SpanName.js
-@@ -40,19 +40,25 @@ import { SpanLinksButton } from './SpanLinksButton';
+@@ -40,19 +40,26 @@ import { SpanLinksButton } from './SpanLinksButton';
                  }
              }),
              /*#__PURE__*/ _jsxs(Box, {
 +                component: "button",
 +                type: "button",
 +                "data-span-trigger": span.spanId,
++                "aria-pressed": props.selected,
 +                "aria-label": [span.resource.serviceName, span.name, span.spanId].filter(Boolean).join(" · "),
 +                title: [span.resource.serviceName, span.name].filter(Boolean).join(": "),
                  sx: {
@@ -609,7 +629,7 @@ diff --git a/lib/cjs/TracingGanttChart/GanttTable/GanttTableHeader.js b/lib/cjs/
                      viewport: viewport
                  })
 diff --git a/lib/cjs/TracingGanttChart/GanttTable/GanttTableRow.js b/lib/cjs/TracingGanttChart/GanttTable/GanttTableRow.js
-index f95e72f0b6a8747ae3ba00eee00a320ab8909e12..02cf25424a3cb8a44039a2a629e9796631b55f53 100644
+index f95e72f0b6a8747ae3ba00eee00a320ab8909e12..b236799d133e6f1ee4eca0f7ad125c0397fd26ec 100644
 --- a/lib/cjs/TracingGanttChart/GanttTable/GanttTableRow.js
 +++ b/lib/cjs/TracingGanttChart/GanttTable/GanttTableRow.js
 @@ -29,9 +29,9 @@ const _SpanDuration = require("./SpanDuration");
@@ -624,7 +644,15 @@ index f95e72f0b6a8747ae3ba00eee00a320ab8909e12..02cf25424a3cb8a44039a2a629e97966
          onClick(span);
      };
      let backgroundColor;
-@@ -71,7 +71,6 @@ const RowContainer = (0, _material.styled)(_material.Stack)(({ theme })=>({
+@@ -55,6 +55,7 @@ const GanttTableRow = /*#__PURE__*/ (0, _react.memo)(function GanttTableRow(props) {
+         children: [
+             /*#__PURE__*/ (0, _jsxruntime.jsx)(_SpanName.SpanName, {
+                 customLinks: customLinks,
++                selected: selected,
+                 span: span,
+                 nameColumnWidth: nameColumnWidth
+             }),
+@@ -71,7 +72,6 @@ const RowContainer = (0, _material.styled)(_material.Stack)(({ theme })=>({
          height: _utils.rowHeight,
          '&:hover': {
              backgroundColor: theme.palette.action.hover,
@@ -675,16 +703,17 @@ index 3b7cc81c4101902f76008649a70dae96c8c316a3..8134ca81abc3f1f03c193ac930a038f1
 +    '@media (prefers-reduced-motion: reduce)': { transition: 'none' }
  });
 diff --git a/lib/cjs/TracingGanttChart/GanttTable/SpanName.js b/lib/cjs/TracingGanttChart/GanttTable/SpanName.js
-index dca6205ff4406cb7d80ec82a770de1b56aa9125d..fefe5d8db7fb0a380cb839964116f36b14c8e16c 100644
+index dca6205ff4406cb7d80ec82a770de1b56aa9125d..6496d1cf419ff54b51622a1fb045b4df8f5eb513 100644
 --- a/lib/cjs/TracingGanttChart/GanttTable/SpanName.js
 +++ b/lib/cjs/TracingGanttChart/GanttTable/SpanName.js
-@@ -53,19 +53,25 @@ function SpanName(props) {
+@@ -53,19 +53,26 @@ function SpanName(props) {
                  }
              }),
              /*#__PURE__*/ (0, _jsxruntime.jsxs)(_material.Box, {
 +                component: "button",
 +                type: "button",
 +                "data-span-trigger": span.spanId,
++                "aria-pressed": props.selected,
 +                "aria-label": [span.resource.serviceName, span.name, span.spanId].filter(Boolean).join(" · "),
 +                title: [span.resource.serviceName, span.name].filter(Boolean).join(": "),
                  sx: {
