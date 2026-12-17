@@ -42,6 +42,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 /**
@@ -187,6 +188,38 @@ class WindowAggregatorTest {
 
         // Then - both windows should be closed
         verify(alarmEvaluator, timeout(1000).times(2)).sendAndProcessWindowData(any(WindowAggregator.WindowData.class));
+    }
+
+    @Test
+    void testIdleFlushClosesTrailingWindowWithoutNewEvents() throws InterruptedException {
+        long eventTime = System.currentTimeMillis();
+        long windowSize = 60 * 1000;
+        long windowStart = (eventTime / windowSize) * windowSize;
+        long windowEnd = windowStart + windowSize;
+        MatchingLogEvent testEvent = MatchingLogEvent.builder()
+                .logEntry(logEntry)
+                .alertDefine(alertDefine)
+                .eventTimestamp(eventTime)
+                .workerTimestamp(eventTime)
+                .build();
+        windowAggregator.start();
+        windowAggregator.addMatchingLog(testEvent);
+        Thread.sleep(100);
+
+        windowAggregator.flushExpiredWindows(
+                windowEnd + WindowAggregator.IDLE_WINDOW_ALLOWED_LATENESS_MS - 1000);
+        Thread.sleep(100);
+        verify(alarmEvaluator, never()).sendAndProcessWindowData(any(WindowAggregator.WindowData.class));
+
+        windowAggregator.flushExpiredWindows(
+                windowEnd + WindowAggregator.IDLE_WINDOW_ALLOWED_LATENESS_MS + 1000);
+        verify(alarmEvaluator, timeout(1000).times(1))
+                .sendAndProcessWindowData(any(WindowAggregator.WindowData.class));
+
+        windowAggregator.flushExpiredWindows(
+                windowEnd + WindowAggregator.IDLE_WINDOW_ALLOWED_LATENESS_MS + 2000);
+        Thread.sleep(100);
+        verify(alarmEvaluator, times(1)).sendAndProcessWindowData(any(WindowAggregator.WindowData.class));
     }
 
     @Test

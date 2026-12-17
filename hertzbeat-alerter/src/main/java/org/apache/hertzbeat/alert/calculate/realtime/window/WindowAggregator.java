@@ -38,8 +38,10 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Predicate;
 
 
 /**
@@ -55,6 +57,8 @@ import java.util.concurrent.TimeUnit;
 public class WindowAggregator implements TimeService.WatermarkListener, Runnable {
 
     private static final long DEFAULT_WINDOW_SIZE_MS = 1 * 60 * 1000; // 1 minutes
+    static final long IDLE_WINDOW_FLUSH_INTERVAL_MS = 5_000;
+    static final long IDLE_WINDOW_ALLOWED_LATENESS_MS = 30_000;
 
     private final AlarmEvaluator alarmEvaluator;
     private final BlockingQueue<MatchingLogEvent> eventQueue = new LinkedBlockingQueue<>();
@@ -62,6 +66,7 @@ public class WindowAggregator implements TimeService.WatermarkListener, Runnable
     private final Object windowLock = new Object();
 
     private ExecutorService aggregatorExecutor;
+    private ScheduledExecutorService flushScheduler;
 
     public WindowAggregator(AlarmEvaluator alarmEvaluator) {
         this.alarmEvaluator = alarmEvaluator;
@@ -78,19 +83,26 @@ public class WindowAggregator implements TimeService.WatermarkListener, Runnable
 
     @Override
     public void onWatermark(TimeService.Watermark watermark) {
+        closeWindows(windowData -> windowData.getEndTime() <= watermark.getTimestamp());
+    }
+
+    void flushExpiredWindows(long nowMillis) {
+        long closeThreshold = nowMillis - IDLE_WINDOW_ALLOWED_LATENESS_MS;
+        closeWindows(windowData -> windowData.getEndTime() <= closeThreshold);
+    }
+
+    private void closeWindows(Predicate<WindowData> shouldClose) {
         List<WindowData> closedWindows;
 
         synchronized (windowLock) {
             closedWindows = new ArrayList<>();
 
-            // Find windows that should be closed based on watermark
             Iterator<Map.Entry<WindowKey, WindowData>> iterator = activeWindows.entrySet().iterator();
             while (iterator.hasNext()) {
                 Map.Entry<WindowKey, WindowData> entry = iterator.next();
                 WindowData windowData = entry.getValue();
 
-                // Close window if its end time <= watermark timestamp
-                if (windowData.getEndTime() <= watermark.getTimestamp()) {
+                if (shouldClose.test(windowData)) {
                     closedWindows.add(windowData);
                     iterator.remove();
 
@@ -159,6 +171,9 @@ public class WindowAggregator implements TimeService.WatermarkListener, Runnable
 
     @PostConstruct
     public void start() {
+        if (aggregatorExecutor != null && !aggregatorExecutor.isShutdown()) {
+            return;
+        }
         // Create internal executor
         ThreadFactory threadFactory = new ThreadFactoryBuilder()
                 .setUncaughtExceptionHandler((thread, throwable) -> {
@@ -174,11 +189,31 @@ public class WindowAggregator implements TimeService.WatermarkListener, Runnable
         // Submit aggregation task
         aggregatorExecutor.submit(this);
 
+        ThreadFactory flushThreadFactory = new ThreadFactoryBuilder()
+                .setUncaughtExceptionHandler((thread, throwable) -> {
+                    log.error("WindowAggregator flush scheduler has uncaughtException.");
+                    log.error(throwable.getMessage(), throwable);
+                })
+                .setDaemon(true)
+                .setNameFormat("window-idle-flusher-%d")
+                .build();
+        flushScheduler = Executors.newSingleThreadScheduledExecutor(flushThreadFactory);
+        flushScheduler.scheduleAtFixedRate(() -> {
+            try {
+                flushExpiredWindows(System.currentTimeMillis());
+            } catch (Exception e) {
+                log.error("Error flushing expired windows: {}", e.getMessage(), e);
+            }
+        }, IDLE_WINDOW_FLUSH_INTERVAL_MS, IDLE_WINDOW_FLUSH_INTERVAL_MS, TimeUnit.MILLISECONDS);
+
         log.info("WindowAggregator started");
     }
 
     @PreDestroy
     public void stop() {
+        if (flushScheduler != null && !flushScheduler.isShutdown()) {
+            flushScheduler.shutdownNow();
+        }
         if (aggregatorExecutor != null && !aggregatorExecutor.isShutdown()) {
             log.info("Shutting down WindowAggregator executor...");
             aggregatorExecutor.shutdownNow();
