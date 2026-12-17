@@ -119,6 +119,23 @@ class AlertDefineServiceTest {
     }
 
     @Test
+    void validateRejectsMissingOrNonPositivePeriodForRealtimeLog() {
+        AlertDefine missingPeriod = AlertDefine.builder()
+                .id(1L).type(LOG_ALERT_THRESHOLD_TYPE_REALTIME).expr("1 > 0").build();
+        AlertDefine zeroPeriod = AlertDefine.builder()
+                .id(1L).type(LOG_ALERT_THRESHOLD_TYPE_REALTIME).expr("1 > 0").period(0).build();
+        AlertDefine negativePeriod = AlertDefine.builder()
+                .id(1L).type(LOG_ALERT_THRESHOLD_TYPE_REALTIME).expr("1 > 0").period(-5).build();
+        AlertDefine validPeriod = AlertDefine.builder()
+                .id(1L).type(LOG_ALERT_THRESHOLD_TYPE_REALTIME).expr("1 > 0").period(60).build();
+
+        assertThrows(IllegalArgumentException.class, () -> alertDefineService.validate(missingPeriod, false));
+        assertThrows(IllegalArgumentException.class, () -> alertDefineService.validate(zeroPeriod, false));
+        assertThrows(IllegalArgumentException.class, () -> alertDefineService.validate(negativePeriod, true));
+        assertDoesNotThrow(() -> alertDefineService.validate(validPeriod, false));
+    }
+
+    @Test
     void addAlertDefine() {
         assertDoesNotThrow(() -> this.alertDefineService.addAlertDefine(alertDefine));
         when(alertDefineDao.saveAndFlush(alertDefine)).thenThrow(new RuntimeException());
