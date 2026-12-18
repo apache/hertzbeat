@@ -38,11 +38,11 @@ Check the `hbase-site.xml` file to obtain the value of the `hbase.master.info.po
 
 #### Metric Set: Rit
 
-|     Metric Name      | Unit |        Metric Description        |
-|----------------------|------|----------------------------------|
-| ritnone              | none | Current number of RIT            |
-| ritnoneOverThreshold | none | Number of RIT over the threshold |
-| ritOldestAge         | ms   | Duration of the oldest RIT       |
+|      Metric Name      | Unit |        Metric Description        |
+|-----------------------|------|----------------------------------|
+| ritCount              | none | Current number of RIT            |
+| ritCountOverThreshold | none | Number of RIT over the threshold |
+| ritOldestAge          | ms   | Duration of the oldest RIT       |
 
 #### Metric Set: basic
 
