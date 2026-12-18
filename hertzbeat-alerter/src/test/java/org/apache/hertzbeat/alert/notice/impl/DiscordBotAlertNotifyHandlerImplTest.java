@@ -17,6 +17,7 @@
 
 package org.apache.hertzbeat.alert.notice.impl;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -34,6 +35,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.apache.hertzbeat.common.util.JsonUtil;
+import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.client.RestTemplate;
@@ -127,5 +130,26 @@ class DiscordBotAlertNotifyHandlerImplTest {
         
         assertThrows(AlertNoticeException.class, 
                 () -> discordBotAlertNotifyHandler.send(receiver, template, groupAlert));
+    }
+
+    @Test
+    void sendsOversizedContentInOrder() {
+        String firstPart = "😀".repeat(2048);
+        template.setContent(firstPart + "尾");
+        List<String> sent = new ArrayList<>();
+        var success = new DiscordBotAlertNotifyHandlerImpl.DiscordResponseDTO();
+        success.setId("message-id");
+        when(restTemplate.postForEntity(any(String.class), any(), eq(DiscordBotAlertNotifyHandlerImpl.DiscordResponseDTO.class)))
+                .thenAnswer(call -> {
+                    HttpEntity<?> request = call.getArgument(1);
+                    var payload = JsonUtil.fromJson(JsonUtil.toJson(request.getBody()));
+                    assertEquals("[Alert Notification]", payload.at("/embeds/0/title").asString());
+                    sent.add(payload.at("/embeds/0/description").asString());
+                    return ResponseEntity.ok(success);
+                });
+
+        discordBotAlertNotifyHandler.send(receiver, template, groupAlert);
+
+        assertEquals(List.of(firstPart, "尾"), sent);
     }
 }
