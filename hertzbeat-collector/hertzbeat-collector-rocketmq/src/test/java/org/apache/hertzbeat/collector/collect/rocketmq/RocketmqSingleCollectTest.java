@@ -21,8 +21,17 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
+import java.time.Duration;
+import java.util.HashMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -32,6 +41,13 @@ import org.apache.hertzbeat.common.concurrent.ManagedExecutors;
 import org.apache.hertzbeat.common.entity.job.Metrics;
 import org.apache.hertzbeat.common.entity.job.protocol.RocketmqProtocol;
 import org.apache.hertzbeat.common.entity.message.CollectRep;
+import org.apache.rocketmq.common.MixAll;
+import org.apache.rocketmq.common.admin.ConsumeStats;
+import org.apache.rocketmq.common.protocol.body.ClusterInfo;
+import org.apache.rocketmq.common.protocol.body.SubscriptionGroupWrapper;
+import org.apache.rocketmq.common.protocol.route.BrokerData;
+import org.apache.rocketmq.common.subscription.SubscriptionGroupConfig;
+import org.apache.rocketmq.tools.admin.DefaultMQAdminExt;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -158,5 +174,68 @@ public class RocketmqSingleCollectTest {
             releaseFirst.countDown();
             testCollect.destroy();
         }
+    }
+
+    @Test
+    void collectConsumerDataDoesNotWaitForSystemConsumerGroups() throws Exception {
+        DefaultMQAdminExt mqAdminExt = mock(DefaultMQAdminExt.class);
+        ClusterInfo clusterInfo = new ClusterInfo();
+        HashMap<String, BrokerData> brokerAddrTable = new HashMap<>();
+        HashMap<Long, String> brokerAddrs = new HashMap<>();
+        brokerAddrs.put(0L, "127.0.0.1:10911");
+        BrokerData brokerData = new BrokerData("DefaultCluster", "broker-a", brokerAddrs);
+        brokerAddrTable.put("broker-a", brokerData);
+        clusterInfo.setBrokerAddrTable(brokerAddrTable);
+
+        SubscriptionGroupWrapper wrapper = new SubscriptionGroupWrapper();
+        ConcurrentHashMap<String, SubscriptionGroupConfig> groupTable = new ConcurrentHashMap<>();
+        groupTable.put(MixAll.TOOLS_CONSUMER_GROUP, new SubscriptionGroupConfig());
+        groupTable.put("app-consumer-group", new SubscriptionGroupConfig());
+        wrapper.setSubscriptionGroupTable(groupTable);
+
+        ConsumeStats consumeStats = new ConsumeStats();
+        consumeStats.setConsumeTps(12.5);
+
+        when(mqAdminExt.examineBrokerClusterInfo()).thenReturn(clusterInfo);
+        when(mqAdminExt.getAllSubscriptionGroup("127.0.0.1:10911", 3000L)).thenReturn(wrapper);
+        when(mqAdminExt.examineConsumeStats("app-consumer-group")).thenReturn(consumeStats);
+        when(mqAdminExt.examineConsumerConnectionInfo("app-consumer-group")).thenReturn(null);
+
+        RocketmqCollectData data = new RocketmqCollectData();
+        assertTimeoutPreemptively(Duration.ofSeconds(2), () -> collect.collectConsumerData(mqAdminExt, data));
+
+        assertEquals(1, data.getConsumerInfoList().size());
+        assertEquals("app-consumer-group", data.getConsumerInfoList().get(0).getConsumerGroup());
+        assertEquals(12.5, data.getConsumerInfoList().get(0).getConsumeTps());
+        verify(mqAdminExt, never()).examineConsumeStats(MixAll.TOOLS_CONSUMER_GROUP);
+        verify(mqAdminExt, never()).examineConsumerConnectionInfo(MixAll.TOOLS_CONSUMER_GROUP);
+    }
+
+    @Test
+    void collectConsumerDataCompletesImmediatelyWhenOnlySystemGroupsExist() throws Exception {
+        DefaultMQAdminExt mqAdminExt = mock(DefaultMQAdminExt.class);
+        ClusterInfo clusterInfo = new ClusterInfo();
+        HashMap<String, BrokerData> brokerAddrTable = new HashMap<>();
+        HashMap<Long, String> brokerAddrs = new HashMap<>();
+        brokerAddrs.put(0L, "127.0.0.1:10911");
+        BrokerData brokerData = new BrokerData("DefaultCluster", "broker-a", brokerAddrs);
+        brokerAddrTable.put("broker-a", brokerData);
+        clusterInfo.setBrokerAddrTable(brokerAddrTable);
+
+        SubscriptionGroupWrapper wrapper = new SubscriptionGroupWrapper();
+        ConcurrentHashMap<String, SubscriptionGroupConfig> groupTable = new ConcurrentHashMap<>();
+        groupTable.put(MixAll.TOOLS_CONSUMER_GROUP, new SubscriptionGroupConfig());
+        groupTable.put(MixAll.SELF_TEST_CONSUMER_GROUP, new SubscriptionGroupConfig());
+        wrapper.setSubscriptionGroupTable(groupTable);
+
+        when(mqAdminExt.examineBrokerClusterInfo()).thenReturn(clusterInfo);
+        when(mqAdminExt.getAllSubscriptionGroup("127.0.0.1:10911", 3000L)).thenReturn(wrapper);
+
+        RocketmqCollectData data = new RocketmqCollectData();
+        assertTimeoutPreemptively(Duration.ofSeconds(2), () -> collect.collectConsumerData(mqAdminExt, data));
+
+        assertTrue(data.getConsumerInfoList().isEmpty());
+        verify(mqAdminExt, never()).examineConsumeStats(anyString());
+        verify(mqAdminExt, never()).examineConsumerConnectionInfo(anyString());
     }
 }
