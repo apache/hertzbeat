@@ -101,18 +101,18 @@ excludedResource:
   - /setting/**===get
   - /passport/**===get
   - /status/**===get
-  - /**/*.html===get
-  - /**/*.js===get
-  - /**/*.css===get
-  - /**/*.ico===get
-  - /**/*.ttf===get
-  - /**/*.png===get
-  - /**/*.gif===get
-  - /**/*.jpg===get
-  - /**/*.svg===get
-  - /**/*.json===get
-  - /**/*.woff===get
-  - /**/*.eot===get
+  - /*.html===get
+  - /*.js===get
+  - /*.css===get
+  - /*.ico===get
+  - /*.ttf===get
+  - /*.png===get
+  - /*.gif===get
+  - /*.jpg===get
+  - /*.svg===get
+  - /*.json===get
+  - /*.woff===get
+  - /*.eot===get
   # h2 database
   - /h2-console/**===*
 
