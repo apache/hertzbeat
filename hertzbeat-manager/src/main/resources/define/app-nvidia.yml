@@ -285,7 +285,7 @@ metrics:
       - memory.total [MiB]
       - memory.used [MiB]
       - memory.free [MiB]
-      - temperature_gpu
+      - temperature.gpu
     calculates:
       - index
       - name
