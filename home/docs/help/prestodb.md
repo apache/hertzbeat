@@ -19,7 +19,7 @@ keywords: [ open source monitoring system, open source database monitoring, pres
 | Password            | Password used when `Basic Auth` or `Digest Auth` is enabled.                                                                                  |
 | Task Name           | The name identifying this monitor, which must be unique.                                                                                      |
 | Connection Timeout  | Timeout for PrestoDB connection when no response is received, in milliseconds (ms). Default is 6000 ms.                                       |
-| Collection Interval | Interval for periodic data collection, in seconds. The minimum interval is 30 seconds.                                                        |
+| Collection Interval | Interval for periodic data collection, in seconds. The minimum interval is 10 seconds.                                                        |
 | Binding Tags        | Used for categorizing and managing monitoring resources.                                                                                      |
 | Description/Remarks | Additional labels and description for this monitor; users can add notes here.                                                                 |
 

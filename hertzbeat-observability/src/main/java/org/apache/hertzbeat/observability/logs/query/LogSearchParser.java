@@ -130,6 +130,9 @@ public final class LogSearchParser {
             throw atToken("unexpected_token", token);
         }
         if (!token.quoted && token.pattern.equals(token.text)) {
+            if (inherited == null && token.text.equals("NESTED") && at("(") && tokens.get(position).special) {
+                return nested();
+            }
             if (token.text.equals("CIDR") && at("(")) {
                 throw new LogFilterQueryException(LogFilterQueryException.Reason.CIDR_UNSUPPORTED);
             }
@@ -242,6 +245,106 @@ public final class LogSearchParser {
 
     private record QueryField(Field field, boolean collection, List<String> children) {
         private QueryField(Field field, boolean collection) { this(field, collection, List.of()); }
+    }
+
+    private LogSearchExpression.Nested nested() {
+        if (++depth > MAX_DEPTH) { throw invalid(); }
+        expect("(");
+        Field parent = nestedField(nextNestedHeaderToken(), true);
+        Token separator = nextNestedHeaderToken();
+        if (!separator.literal(",")) { throw atToken("unexpected_token", separator); }
+        var children = new ArrayList<LogSearchExpression.NestedChild>();
+        do {
+            if (position == tokens.size() || at(")")) { throw failure("missing_value"); }
+            String key = nestedField(next(), false).key();
+            nestedExpect(":", "unexpected_token");
+            if (++leaves > MAX_LEAVES) { throw invalid(); }
+            children.add(nestedChild(key));
+        } while (takeLiteral("AND"));
+        nestedExpect(")", position == tokens.size() ? "unclosed_group" : "unexpected_token");
+        depth--;
+        return new LogSearchExpression.Nested(parent, children);
+    }
+
+    private Token nextNestedHeaderToken() {
+        Token token = next();
+        int comma = token.pattern.indexOf(',');
+        if (token.quoted || comma < 0 || comma > 0 && token.pattern.charAt(comma - 1) == '\\') {
+            return token;
+        }
+        // Only this argument separator splits a saved word. Keep escaped spelling for diagnostic offsets.
+        int rawEnd = comma == 0 ? 1 : comma;
+        int textEnd = comma == 0 ? 1 : token.text.indexOf(',');
+        int end = token.start + rawEnd;
+        if (end < token.end) {
+            tokens.set(--position, new Token(token.text.substring(textEnd), token.pattern.substring(rawEnd),
+                    false, token.wildcard, false, end, token.end));
+        }
+        return new Token(token.text.substring(0, textEnd), token.pattern.substring(0, rawEnd),
+                false, token.wildcard, false, token.start, end);
+    }
+
+    private Field nestedField(Token token, boolean parent) {
+        if (!token.quoted && !token.special && (token.text.startsWith("@") || parent && token.text.startsWith("resource."))) {
+            try {
+                return field(token.text);
+            } catch (IllegalArgumentException invalid) {
+                throw atToken("unexpected_token", token);
+            }
+        }
+        throw atToken("unexpected_token", token);
+    }
+
+    private LogSearchExpression.NestedChild nestedChild(String key) {
+        if (takeLiteral("[")) {
+            long lower = nestedInteger("incomplete_range");
+            nestedExpect("TO", "incomplete_range");
+            long upper = nestedInteger("incomplete_range");
+            if (upper < lower) { throw atToken("incomplete_range", tokens.get(position - 1)); }
+            nestedExpect("]", "incomplete_range");
+            return new LogSearchExpression.NestedNumber(key, lower, upper);
+        }
+        if (position == tokens.size() || at(")")) { throw failure("missing_value"); }
+        Token token = tokens.get(position);
+        if (token.quoted) {
+            next();
+            try {
+                return new LogSearchExpression.NestedText(key, token.text);
+            } catch (IllegalArgumentException invalid) {
+                throw atToken("unexpected_token", token);
+            }
+        }
+        if (takeLiteral("null")) { return new LogSearchExpression.NestedNull(key); }
+        if (takeLiteral("true") || takeLiteral("false")) {
+            return new LogSearchExpression.NestedBoolean(key, token.text.equals("true"));
+        }
+        long number = nestedInteger("unexpected_token");
+        return new LogSearchExpression.NestedNumber(key, number, number);
+    }
+
+    private long nestedInteger(String issue) {
+        if (position == tokens.size()) { throw failure(issue); }
+        Token token = next();
+        try {
+            long value = collectionInteger(token);
+            if (!token.pattern.equals(token.text) || value < -LogSearchExpression.MAX_COLLECTION_INTEGER
+                    || value > LogSearchExpression.MAX_COLLECTION_INTEGER) {
+                throw invalid();
+            }
+            return value;
+        } catch (IllegalArgumentException invalid) {
+            throw atToken(issue, token);
+        }
+    }
+
+    private boolean takeLiteral(String value) {
+        if (position == tokens.size() || !tokens.get(position).literal(value)) { return false; }
+        position++;
+        return true;
+    }
+
+    private void nestedExpect(String value, String issue) {
+        if (!takeLiteral(value)) { throw failure(issue); }
     }
 
     private LogSearchExpression collection(QueryField context) {
@@ -371,7 +474,11 @@ public final class LogSearchParser {
     }
 
     private record Token(
-            String text, String pattern, boolean quoted, boolean wildcard, boolean special, int start, int end) {}
+            String text, String pattern, boolean quoted, boolean wildcard, boolean special, int start, int end) {
+        private boolean literal(String value) {
+            return !quoted && text.equals(value) && pattern.equals(text);
+        }
+    }
 
     private static List<Token> tokenize(String source) {
         List<Token> result = new ArrayList<>();

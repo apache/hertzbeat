@@ -452,9 +452,7 @@ public class NoticeConfigServiceImpl implements NoticeConfigService {
                     continue;
                 }
                 try (InputStream inputStream = resource.getInputStream()) {
-                    byte[] bytes = new byte[inputStream.available()];
-                    inputStream.read(bytes);
-                    String content = new String(bytes, StandardCharsets.UTF_8);
+                    String content = new String(inputStream.readAllBytes(), StandardCharsets.UTF_8);
                     NoticeTemplate template = new NoticeTemplate();
                     String name = resource.getFilename().replace(".txt", "").replace(".html", "");
                     String[] names = name.split("-");

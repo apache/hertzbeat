@@ -154,7 +154,7 @@
         <commons-compress.version>1.27.1</commons-compress.version>
         <commons-secure-xml.version>1.0.0</commons-secure-xml.version>
         <forbiddenapis.version>3.11</forbiddenapis.version>
-        <jacoco-maven-plugin.version>0.8.11</jacoco-maven-plugin.version>
+        <jacoco-maven-plugin.version>0.8.16</jacoco-maven-plugin.version>
         <spotless.version>2.40.0</spotless.version>
 
         <easy-poi.version>4.3.0</easy-poi.version>
@@ -646,7 +646,7 @@
                 <version>${maven-surefire-plugin.version}</version>
                 <configuration>
                     <argLine>
-                        ${argLine} --add-opens=java.base/java.nio=org.apache.arrow.memory.core,ALL-UNNAMED
+                        @{argLine} --add-opens=java.base/java.nio=org.apache.arrow.memory.core,ALL-UNNAMED
                     </argLine>
                 </configuration>
             </plugin>
