@@ -19,7 +19,7 @@ Log in to the Deepseek backend and visit the `https://platform.deepseek.com/api_
 | Task Name | The name that identifies this monitoring task, which must be unique. |
 | Session Key | The session key obtained in the preparation step. |
 | Collector | Configure which collector is used to schedule data collection for this monitoring. |
-| Monitoring Interval | The interval for periodically collecting data, in seconds. The minimum interval that can be set is 30 seconds. |
+| Monitoring Interval | The interval for periodically collecting data, in seconds. The minimum interval that can be set is 10 seconds. |
 | Bound Tags | Tags for categorizing and managing monitoring resources. |
 | Description/Remarks | Additional remarks to identify and describe this monitoring. Users can add notes here. |
 

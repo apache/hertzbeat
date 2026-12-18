@@ -20,10 +20,11 @@ package org.apache.hertzbeat.observability.traces.controller;
 import org.apache.hertzbeat.common.observability.dto.trace.TraceAnalytics;
 import org.apache.hertzbeat.observability.shared.query.ObservabilityQueryRequestException;
 
+import io.opentelemetry.api.trace.SpanId;
+import io.opentelemetry.api.trace.TraceId;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.Map;
-import java.util.regex.Pattern;
 import org.apache.hertzbeat.common.entity.dto.Message;
 import org.apache.hertzbeat.common.observability.dto.investigation.InvestigationWindow;
 import org.apache.hertzbeat.common.observability.dto.investigation.TraceInvestigationView;
@@ -41,6 +42,7 @@ import org.apache.hertzbeat.observability.traces.service.EntityTraceQueryService
 import org.apache.hertzbeat.observability.traces.dto.TraceStructureQuery;
 import org.apache.hertzbeat.observability.traces.dto.TraceStructureAnalysis;
 import org.apache.hertzbeat.warehouse.query.admission.ObservabilityQueryAdmissionService;
+import org.apache.hertzbeat.warehouse.repository.InvestigationQueryRepository.DeploymentFilter;
 import org.springframework.data.domain.Page;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
@@ -59,8 +61,6 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "Trace Query Controller")
 public class TraceQueryController {
 
-    private static final Pattern TRACE_ID = Pattern.compile("[0-9a-f]{32}");
-    private static final Pattern SPAN_ID = Pattern.compile("[0-9a-f]{16}");
     private static final long MAX_SAFE_WIRE_INTEGER = 9_007_199_254_740_991L;
 
     private final EntityTraceQueryService entityTraceQueryService;
@@ -84,6 +84,7 @@ public class TraceQueryController {
             @RequestParam(value = "start", required = false) Long start,
             @RequestParam(value = "end", required = false) Long end,
             @RequestParam(value = "traceId", required = false) String traceId,
+            @RequestParam(value = "spanId", required = false) String spanId,
             @RequestParam(value = "errorOnly", required = false) Boolean errorOnly,
             @RequestParam(value = "serviceName", required = false) String serviceName,
             @RequestParam(value = "serviceNamespace", required = false) String serviceNamespace,
@@ -104,6 +105,8 @@ public class TraceQueryController {
             @RequestParam(value = "endExclusive", required = false) String endExclusive,
             @RequestParam(value = "population", required = false) String population) {
         String workspaceId = trustedWorkspaceId();
+        validateLookupIds(traceId, spanId);
+        validateDurationRange(minDurationMs, maxDurationMs);
         var traceSort = EntityTraceQueryService.parseTraceSort(sort);
         boolean exclusive;
         try {
@@ -120,7 +123,7 @@ public class TraceQueryController {
                 () -> requireTraceEvidenceRows(entityTraceQueryService.queryTraceList(
                         workspaceId, entityId, start, end, traceId, errorOnly, serviceName, serviceNamespace, environment,
                         scopedFilters.resourceFilter(), operationName, minDurationMs, maxDurationMs, pageIndex, pageSize,
-                        hideInternal, spanScope, scopedFilters.attributeFilter(), traceSort, exclusive)));
+                        hideInternal, spanScope, scopedFilters.attributeFilter(), traceSort, exclusive, spanId)));
         return ResponseEntity.ok(Message.success(page));
     }
 
@@ -192,8 +195,8 @@ public class TraceQueryController {
         try {
             Long entityId = optionalNumber(params, "entityId");
             String traceId = params.get("traceId");
-            if (entityId != null && entityId <= 0 || traceId != null
-                    && (!TRACE_ID.matcher(traceId).matches() || traceId.equals("0".repeat(32)))) {
+            validateLookupIds(traceId, params.get("spanId"));
+            if (entityId != null && entityId <= 0) {
                 throw new IllegalArgumentException("Invalid trace identity");
             }
             var filters = scopeFilters(entityId, params.get("entityType"), params.get("collectorId"),
@@ -207,9 +210,7 @@ public class TraceQueryController {
                     booleanParameter(params, "endExclusive"));
             Long minimum = optionalNumber(params, "minDurationMs");
             Long maximum = optionalNumber(params, "maxDurationMs");
-            if (minimum != null && minimum < 0 || maximum != null && (maximum < 0 || minimum != null && maximum < minimum)) {
-                throw new IllegalArgumentException("Invalid duration range");
-            }
+            validateDurationRange(minimum, maximum);
             String spanScope = params.get("spanScope");
             if (spanScope != null && !java.util.List.of("", "all", "root", "entrypoint", "entrypoint-spans", "entry").contains(spanScope)) {
                 throw new IllegalArgumentException("Invalid span scope");
@@ -217,7 +218,7 @@ public class TraceQueryController {
             query = new EntityTraceQueryService.AnalyticsQuery(workspace, entityId, window, population, params.get("traceId"),
                     booleanParameter(params, "errorOnly"), params.get("serviceName"), params.get("serviceNamespace"),
                     params.get("environment"), filters.resourceFilter(), filters.attributeFilter(), params.get("operationName"),
-                    minimum, maximum, spanScope, booleanParameter(params, "hideInternal"));
+                    minimum, maximum, spanScope, booleanParameter(params, "hideInternal"), params.get("spanId"));
             options = new TraceAnalytics.Options(shape, params.get("groups".equals(shape) ? "groupBy" : "field"),
                     integerParameter(params, "limit", 20), integerParameter(params, "bucketCount", 30),
                     integerParameter(params, "pageIndex", 0), integerParameter(params, "pageSize", 20),
@@ -254,8 +255,7 @@ public class TraceQueryController {
     }
 
     private static void requireTraceEvidenceRow(TraceListItemDto item) {
-        if (item == null || !StringUtils.hasText(item.getTraceId()) || !TRACE_ID.matcher(item.getTraceId()).matches()
-                || item.getTraceId().equals("0".repeat(32))
+        if (item == null || !TraceId.isValid(item.getTraceId())
                 || item.getSpanCount() == null || item.getSpanCount() <= 0
                 || item.getSpanCount() > MAX_SAFE_WIRE_INTEGER
                 || item.getErrorSpanCount() < 0 || item.getErrorSpanCount() > item.getSpanCount()
@@ -314,7 +314,7 @@ public class TraceQueryController {
     }
 
     private static boolean validSpanId(String value) {
-        return value != null && value.matches("[0-9a-f]{16}") && !value.equals("0".repeat(16));
+        return SpanId.isValid(value);
     }
 
     private static boolean nullableName(String value) {
@@ -412,18 +412,34 @@ public class TraceQueryController {
             @PathVariable("traceId") String traceId,
             @RequestParam("start") long start,
             @RequestParam("end") long end,
-            @RequestParam(value = "spanId", required = false) String spanId) {
+            @RequestParam(value = "spanId", required = false) String spanId,
+            @RequestParam(value = "serviceName", required = false) String serviceName,
+            @RequestParam(value = "serviceNamespace", required = false) String serviceNamespace,
+            @RequestParam(value = "environment", required = false) String environment) {
         validateInvestigationSelection(traceId, spanId, start, end);
         String workspaceId = trustedWorkspaceId();
+        DeploymentFilter deployment = new DeploymentFilter(serviceName, serviceNamespace, environment);
         return ResponseEntity.ok(Message.success(queryAdmissionService.execute("traces",
-                () -> traceInvestigationReadModelService.query(workspaceId, traceId, spanId, start, end))));
+                () -> traceInvestigationReadModelService.query(workspaceId, traceId, spanId, start, end, deployment))));
+    }
+
+    private static void validateLookupIds(String traceId, String spanId) {
+        if (traceId != null && !TraceId.isValid(traceId) || spanId != null && !SpanId.isValid(spanId)) {
+            throw new ObservabilityQueryRequestException();
+        }
+    }
+
+    private static void validateDurationRange(Long minimum, Long maximum) {
+        if (minimum != null && minimum < 0 || maximum != null && (maximum < 0 || minimum != null && maximum < minimum)) {
+            throw new ObservabilityQueryRequestException();
+        }
     }
 
     private static void validateInvestigationSelection(String traceId, String spanId, long start, long end) {
-        if (traceId == null || !TRACE_ID.matcher(traceId).matches()) {
+        if (traceId == null || !TraceId.isValid(traceId)) {
             throw new IllegalArgumentException("traceId must be 32 lowercase hexadecimal characters");
         }
-        if (spanId != null && !SPAN_ID.matcher(spanId).matches()) {
+        if (spanId != null && !SpanId.isValid(spanId)) {
             throw new IllegalArgumentException("spanId must be 16 lowercase hexadecimal characters");
         }
         new InvestigationWindow(start, end);

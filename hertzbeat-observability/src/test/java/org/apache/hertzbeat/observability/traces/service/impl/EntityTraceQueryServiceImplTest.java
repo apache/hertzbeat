@@ -94,6 +94,18 @@ class EntityTraceQueryServiceImplTest {
     }
 
     @Test
+    void emptyTraceIdLookupReportsStorageConfirmedExpiry() {
+        when(traceQueryRepository.isTraceWindowExpired(2000L)).thenReturn(true);
+
+        var page = (TraceListPageDto) entityTraceQueryService.queryTraceList(
+                "default", null, 1000L, 2000L, "0123456789abcdef0123456789abcdef", false,
+                null, null, null, null, null, null, null, 0, 20, false, null, null, TraceSort.NEWEST);
+
+        assertEquals(0, page.getTotalElements());
+        assertEquals(Boolean.TRUE, page.getQuery().outsideRetention());
+    }
+
+    @Test
     void structuralQueryKeepsDistinctSpanRelationshipsAndBoundedCoverage() {
         List<Map<String, Object>> rows = List.of(
                 traceRow("trace-direct", "root-a", null, "POST /checkout", "checkout", "OK", 1500L, 100L, Map.of()),
