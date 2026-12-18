@@ -73,6 +73,10 @@ jobs:
 
   docs-build:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -91,4 +95,6 @@ jobs:
 
       - name: Build documentation
         working-directory: home
+        env:
+          DOCS_BUILD_SHARD: ${{ strategy.job-index }}/${{ strategy.job-total }}
         run: pnpm build
