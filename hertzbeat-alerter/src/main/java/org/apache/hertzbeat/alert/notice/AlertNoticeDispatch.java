@@ -37,6 +37,7 @@ import org.apache.hertzbeat.common.entity.alerter.NoticeRule;
 import org.apache.hertzbeat.common.entity.alerter.NoticeTemplate;
 import org.apache.hertzbeat.common.entity.alerter.SingleAlert;
 import org.apache.hertzbeat.alert.service.NoticeConfigService;
+import org.apache.hertzbeat.alert.util.NoticeReceiverMaskUtil;
 import org.apache.hertzbeat.common.constants.CommonConstants;
 import org.apache.hertzbeat.common.util.JsonUtil;
 import org.apache.hertzbeat.plugin.PostAlertPlugin;
@@ -99,7 +100,12 @@ public class AlertNoticeDispatch {
                 log.error("alert does not have mapping default notice template. type: {}.", alertNotifyHandler.type());
                 throw new NullPointerException(alertNotifyHandler.type() + " does not have mapping default notice template");
             }
-            alertNotifyHandler.send(receiver, noticeTemplate, alert);
+            try {
+                alertNotifyHandler.send(receiver, noticeTemplate, alert);
+            } catch (AlertNoticeException e) {
+                // the message is logged and returned by the test-send api, where receiver secrets must not appear
+                throw new AlertNoticeException(NoticeReceiverMaskUtil.redactSecrets(e.getMessage(), receiver));
+            }
             return true;
         }
         return false;
