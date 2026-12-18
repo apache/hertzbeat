@@ -28,6 +28,7 @@ type TraceQueryCoverage = {
   coverage: 'window' | 'bounded';
   rowLimit: number | null;
   truncated: boolean | null;
+  outsideRetention?: boolean | undefined;
 };
 
 export type TracePageResult = ExplorePageResult<TraceRow> & { query?: TraceQueryCoverage | undefined };

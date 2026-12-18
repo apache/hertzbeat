@@ -1768,6 +1768,7 @@
     "storageDegraded": "Historical storage is degraded. Available charts may be incomplete.",
     "storageUnknown": "Historical storage availability is unknown.",
     "saveImage": "Save chart image",
+    "saveImageError": "Unable to save the chart image. Please try again.",
     "favorites": "Favorites",
     "favoriteEmpty": "No favorite metrics have been saved.",
     "favoriteSelect": "Select a favorite metric to inspect its data.",
@@ -2891,7 +2892,8 @@
       "larkApp": "Lark app",
       "ntfy": "Ntfy",
       "unknown": "Unknown",
-      "wpush": "WPUSH"
+      "wpush": "WPUSH",
+      "teams": "Microsoft Teams"
     },
     "larkReceiveTypes": {
       "0": "User",
@@ -2934,7 +2936,8 @@
       "ntfyToken": "Ntfy token",
       "wpushToken": "WPUSH API key",
       "wpushChannel": "WPUSH channel",
-      "wpushTopicCode": "WPUSH topic code"
+      "wpushTopicCode": "WPUSH topic code",
+      "teamsWebHookUrl": "Microsoft Teams Workflows webhook URL"
     }
   },
   "noticeTemplates": {

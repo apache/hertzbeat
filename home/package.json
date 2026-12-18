@@ -7,7 +7,7 @@
     "start": "docusaurus start",
     "start-en": "docusaurus start --locale en",
     "start-zh-cn": "docusaurus start --locale zh-cn",
-    "build": "pnpm docs:check && node --test scripts/render-to-html.test.mjs scripts/security-docs.test.mjs scripts/release-blog.test.mjs && docusaurus build && node scripts/check-built-html.mjs",
+    "build": "pnpm docs:check && node --test scripts/render-to-html.test.mjs scripts/security-docs.test.mjs scripts/release-blog.test.mjs && node scripts/build-site.mjs && node scripts/check-built-html.mjs",
     "swizzle": "docusaurus swizzle",
     "deploy": "docusaurus deploy",
     "serve": "docusaurus serve",

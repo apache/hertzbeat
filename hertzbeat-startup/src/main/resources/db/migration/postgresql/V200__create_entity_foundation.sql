@@ -186,7 +186,24 @@ CREATE TABLE IF NOT EXISTS hzb_auth_token (
     revoked_by VARCHAR(64)
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS uk_hzb_auth_token_hash ON hzb_auth_token(token_hash);
+-- 1.9.1 already has this table. Leave legacy tokens without a scope or workspace grant.
+ALTER TABLE hzb_auth_token ADD COLUMN IF NOT EXISTS token_scope VARCHAR(32);
+ALTER TABLE hzb_auth_token ADD COLUMN IF NOT EXISTS workspace_id VARCHAR(64);
+ALTER TABLE hzb_auth_token ADD COLUMN IF NOT EXISTS revoked_time TIMESTAMP;
+ALTER TABLE hzb_auth_token ADD COLUMN IF NOT EXISTS revoked_by VARCHAR(64);
+
+-- A 1.9.1 unique constraint can already enforce this key under a generated name.
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_index i
+        JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[0]
+        WHERE i.indrelid = 'hzb_auth_token'::regclass AND a.attname = 'token_hash'
+              AND i.indisunique AND i.indisvalid AND i.indpred IS NULL AND i.indnkeyatts = 1
+    ) THEN
+        CREATE UNIQUE INDEX uk_hzb_auth_token_hash ON hzb_auth_token(token_hash);
+    END IF;
+END $$;
 CREATE INDEX IF NOT EXISTS idx_hzb_auth_token_creator ON hzb_auth_token(creator);
 CREATE INDEX IF NOT EXISTS idx_hzb_auth_token_scope ON hzb_auth_token(token_scope);
 CREATE INDEX IF NOT EXISTS idx_hzb_auth_token_workspace ON hzb_auth_token(workspace_id);
@@ -444,3 +461,64 @@ CREATE TABLE IF NOT EXISTS hzb_alert_integration_verification (
     verified_at BIGINT,
     PRIMARY KEY (workspace_id, source)
 );
+
+-- AI Workbench permissions, batch workflows and metadata compatibility.
+CREATE TABLE IF NOT EXISTS hzb_agent_permission_state (
+    id VARCHAR(64) PRIMARY KEY,
+    session_uid VARCHAR(64) NOT NULL,
+    mode VARCHAR(16) NOT NULL DEFAULT 'MANUAL',
+    generation BIGINT NOT NULL DEFAULT 0,
+    expires_at BIGINT NOT NULL DEFAULT 0,
+    roles_hash VARCHAR(64),
+    challenge_hash VARCHAR(64),
+    challenge_generation BIGINT NOT NULL DEFAULT 0,
+    not_before BIGINT NOT NULL DEFAULT 0,
+    challenge_expires_at BIGINT NOT NULL DEFAULT 0,
+    consumed_challenge_hash VARCHAR(64),
+    consumed_generation BIGINT NOT NULL DEFAULT 0,
+    consumed_grant_generation BIGINT NOT NULL DEFAULT 0,
+    row_version BIGINT
+);
+
+CREATE TABLE IF NOT EXISTS hzb_agent_permission_audit (
+    id VARCHAR(64) PRIMARY KEY,
+    scope_id VARCHAR(64) NOT NULL,
+    session_uid VARCHAR(64) NOT NULL,
+    actor_id VARCHAR(128) NOT NULL,
+    workspace_id VARCHAR(128) NOT NULL,
+    action VARCHAR(32) NOT NULL,
+    generation BIGINT NOT NULL DEFAULT 0,
+    occurred_at BIGINT NOT NULL DEFAULT 0,
+    expires_at BIGINT NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS hzb_website_batch_item (
+    id VARCHAR(64) PRIMARY KEY,
+    input_hash VARCHAR(64) NOT NULL,
+    state VARCHAR(32) NOT NULL,
+    monitor_id BIGINT,
+    reason VARCHAR(64),
+    version BIGINT
+);
+ALTER TABLE hzb_agent_run ADD COLUMN IF NOT EXISTS batch_root_run_uid VARCHAR(64);
+ALTER TABLE hzb_agent_run ADD COLUMN IF NOT EXISTS batch_parent_run_uid VARCHAR(64);
+ALTER TABLE hzb_agent_run ADD COLUMN IF NOT EXISTS batch_segment INT;
+ALTER TABLE hzb_agent_run ADD COLUMN IF NOT EXISTS batch_read_only BOOLEAN;
+CREATE INDEX IF NOT EXISTS idx_agent_run_batch_root ON hzb_agent_run(batch_root_run_uid);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_agent_run_batch_parent ON hzb_agent_run(batch_parent_run_uid);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_agent_run_batch_segment ON hzb_agent_run(batch_root_run_uid, batch_segment);
+
+-- Legacy AI conversation credentials remain encrypted; existing rows stay unchanged.
+ALTER TABLE IF EXISTS hzb_ai_conversation ADD COLUMN IF NOT EXISTS security_data VARCHAR(255);
+
+-- Preserve newly mapped optional notification fields without changing existing receiver data.
+ALTER TABLE IF EXISTS hzb_notice_receiver ADD COLUMN IF NOT EXISTS ntfy_server_url VARCHAR(300);
+ALTER TABLE IF EXISTS hzb_notice_receiver ADD COLUMN IF NOT EXISTS ntfy_token VARCHAR(300);
+ALTER TABLE IF EXISTS hzb_notice_receiver ADD COLUMN IF NOT EXISTS ntfy_topic VARCHAR(300);
+ALTER TABLE IF EXISTS hzb_notice_receiver ADD COLUMN IF NOT EXISTS wpush_channel VARCHAR(64);
+ALTER TABLE IF EXISTS hzb_notice_receiver ADD COLUMN IF NOT EXISTS wpush_token VARCHAR(300);
+ALTER TABLE IF EXISTS hzb_notice_receiver ADD COLUMN IF NOT EXISTS wpush_topic_code VARCHAR(300);
+ALTER TABLE IF EXISTS hzb_notice_receiver ADD COLUMN IF NOT EXISTS teams_web_hook_url VARCHAR(1000);
+
+-- Preserve the non-shrinking V190 expression type.
+ALTER TABLE IF EXISTS hzb_alert_define ALTER COLUMN expr TYPE TEXT;

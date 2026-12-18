@@ -98,13 +98,18 @@ class IdentityMigrationResourceTest {
             if (stream == null) {
                 throw new IOException("Migration resource is missing: " + resource);
             }
-            String baseline = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
-            int start = baseline.indexOf("CREATE TABLE IF NOT EXISTS hzb_account");
-            int end = baseline.indexOf("ALTER TABLE hzb_sop_schedule", start);
-            if (start < 0) {
-                throw new IOException("Identity schema is missing from migration: " + resource);
-            }
-            return baseline.substring(start, end < 0 ? baseline.length() : end);
+            String migration = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+            return createTable(migration, "hzb_account", resource)
+                    + createTable(migration, "hzb_installation", resource);
         }
+    }
+
+    private static String createTable(String migration, String table, String resource) throws IOException {
+        int start = migration.indexOf("CREATE TABLE IF NOT EXISTS " + table + " (");
+        int end = start < 0 ? -1 : migration.indexOf(';', start);
+        if (end < 0) {
+            throw new IOException("Missing CREATE TABLE for " + table + " in " + resource);
+        }
+        return migration.substring(start, end + 1);
     }
 }
