@@ -73,12 +73,27 @@ public class SqlGuard {
                 builder.append(' ');
                 continue;
             }
-            if (quote != 0 && current == quote) {
-                quote = 0;
+            if (quote != 0) {
+                if ((quote == '\'' || quote == '"') && current == '\\' && i + 1 < sql.length()) {
+                    builder.append("  ");
+                    i++;
+                    continue;
+                }
+                if (current == quote) {
+                    if (i + 1 < sql.length() && sql.charAt(i + 1) == quote) {
+                        builder.append("  ");
+                        i++;
+                        continue;
+                    }
+                    quote = 0;
+                }
                 builder.append(' ');
                 continue;
             }
-            builder.append(quote == 0 ? current : ' ');
+            builder.append(current);
+        }
+        if (quote != 0) {
+            throw new IllegalArgumentException("R2DBC MySQL collector route does not allow unterminated quoted literals");
         }
         return builder.toString();
     }
