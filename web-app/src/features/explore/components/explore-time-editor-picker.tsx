@@ -30,6 +30,9 @@ export function TimeEditorPicker({
   zone: string;
   editor: ReturnType<typeof useTimeEditor>;
 }) {
+  const fractional = query.start != null && query.end != null && (query.start % 1000 !== 0 || query.end % 1000 !== 0);
+  const seconds = 'YYYY-MM-DD HH:mm:ss';
+  const milliseconds = `${seconds}.SSS`;
   return (
     <DatePicker.RangePicker
       key={`${editor.visible.from}/${editor.visible.to}/${editor.reset}`}
@@ -38,7 +41,7 @@ export function TimeEditorPicker({
       aria-invalid={editor.error}
       className={styles.picker ?? ''}
       classNames={{ popup: { root: styles.popup ?? '' } }}
-      format="YYYY-MM-DD HH:mm:ss"
+      format={fractional ? [milliseconds, seconds] : [seconds, milliseconds]}
       showTime={{ format: 'HH:mm:ss' }}
       disabledDate={(current, info) => {
         return Boolean(info.from && Math.abs(current.startOf('day').diff(info.from.startOf('day'), 'day')) > 1);

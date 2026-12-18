@@ -108,6 +108,7 @@ function signalActiveFilters(query: ExploreQuery, t: TFunction): ActiveFilter[] 
   const errorLabel = t(spans ? 'exploreTrace.errorSpansOnly' : 'exploreTrace.errorTracesOnly');
   return [
     ...trace,
+    ...activeFilter(query.spanId, 'spanId', t('explore.spanIdContext', { value: query.spanId }), query.traceId != null),
     ...contextFilter(query.resourceFilter, 'resourceFilter', t('exploreLog.resourceFilter'), t),
     ...contextFilter(query.attributeFilter, 'attributeFilter', t('exploreTrace.attributeFilter'), t),
     ...contextFilter(query.minDurationMs, 'minDurationMs', t('exploreTrace.minDuration'), t),

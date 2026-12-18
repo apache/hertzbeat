@@ -73,6 +73,7 @@ collector:
     token: ${HERTZBEAT_OTLP_TOKEN:}
     otlp-grpc-endpoint: ${HERTZBEAT_OTLP_GRPC_LISTEN_ENDPOINT:127.0.0.1:4317}
     otlp-http-endpoint: ${HERTZBEAT_OTLP_HTTP_LISTEN_ENDPOINT:127.0.0.1:4318}
+    datadog-metrics-port: ${HERTZBEAT_DATADOG_METRICS_PORT:0}
     otlp-max-request-mi-b: ${HERTZBEAT_OTLP_MAX_REQUEST_MIB:4}
     otlp-read-timeout: ${HERTZBEAT_OTLP_READ_TIMEOUT:15s}
     otlp-write-timeout: ${HERTZBEAT_OTLP_WRITE_TIMEOUT:15s}
