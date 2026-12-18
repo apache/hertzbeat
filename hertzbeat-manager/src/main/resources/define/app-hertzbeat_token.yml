@@ -212,30 +212,30 @@ metrics:
           zh-CN: 响应时间
           en-US: Response Time
           ja-JP: 応答時間
-      - field: alertDataQueue
-        type: 0
-        i18n:
-          zh-CN: 变更数据队列
-          en-US: Alert Data Queue
-          ja-JP: アラートデータキュー
       - field: metricsDataToAlertQueue
         type: 0
         i18n:
-          zh-CN: 指标数据到变更队列
+          zh-CN: 指标数据到告警队列
           en-US: Metrics Data to Alert Queue
           ja-JP: アラートキュー
-      - field: metricsDataToPersistentStorageQueue
+      - field: metricsDataToStorageQueue
         type: 0
         i18n:
-          zh-CN: 指标数据到持久化队列
-          en-US: Metrics Data to Persistent Storage Queue
-          ja-JP: 永続ストレージキュー
-      - field: metricsDataToMemoryStorageQueue
+          zh-CN: 指标数据到存储队列
+          en-US: Metrics Data to Storage Queue
+          ja-JP: ストレージキュー
+      - field: logEntryQueue
         type: 0
         i18n:
-          zh-CN: 指标数据到内存存储队列
-          en-US: Metrics Data to Memory Storage Queue
-          ja-JP: メモリストレージキュー
+          zh-CN: 日志条目队列
+          en-US: Log Entry Queue
+          ja-JP: ログエントリキュー
+      - field: logEntryToStorageQueue
+        type: 0
+        i18n:
+          zh-CN: 日志条目到存储队列
+          en-US: Log Entry to Storage Queue
+          ja-JP: ログストレージキュー
     protocol: http
     http:
       host: ^_^host^_^
@@ -253,9 +253,9 @@ metrics:
 
   - name: thread_state
     i18n:
-      zh-CN: 指标数据到内存存储队列
-      en-US: Metrics Data to Memory Storage Queue
-      ja-JP: メモリストレージキュー
+      zh-CN: 线程状态
+      en-US: Thread State
+      ja-JP: スレッド状態
     visible: false
     priority: 2
     fields:
