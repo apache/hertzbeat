@@ -69,9 +69,17 @@ is in `script/checkstyle/`. The build also forbids raw JAXP factory usage
 through `forbiddenapis`; use Apache Commons Secure XML instead. See `pom.xml`
 for the scope of these checks and JaCoCo coverage reporting.
 
-The backend CI builds the frontend first, then runs the Maven release package
-with `hertzbeat-e2e` excluded. It also runs separate schema and E2E checks. CI
-uses `mvnd`; these steps are not equivalent to one local Maven command.
+The backend CI packages the release in one job (frontend build first, then
+the Maven release package with tests skipped) and runs the unit tests of every
+module except `hertzbeat-e2e` in another. It also runs separate schema and E2E
+checks. CI uses `mvnd`; these steps are not equivalent to one local Maven
+command.
+
+The Maven E2E job runs only the `*E2eTest` classes under `hertzbeat-e2e/`; the
+unit tests of the modules it depends on run in the backend test job. Name new
+Maven E2E classes `*E2eTest`: the job fails when a class with a default
+Surefire test name lacks that suffix. On a pull request whose changed files
+are all under `web-app/`, the job skips its Maven steps.
 
 For Java collector changes, use the root Maven wrapper so the build can
 include the collector's required modules with `-am`. See the

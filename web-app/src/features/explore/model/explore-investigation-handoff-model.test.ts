@@ -24,10 +24,12 @@ import {
   buildLogInvestigationMetricsPath,
   buildLogInvestigationTopologyPath,
   buildTraceInvestigationMetricsPath,
+  buildTraceInvestigationSpanLogsPath,
   buildTraceInvestigationTopologyPath
 } from './explore-investigation-handoff-model';
 import { parseExploreQuery } from './explore-url-model';
 import { buildCrossSignalPath, exploreHandoffState, exploreUsesExactWindow } from './explore-model';
+import { validatedTraceReturn } from './explore-trace-log-return';
 import { buildSignalApiPath } from '../api/explore-api';
 
 describe('focused investigation handoffs', () => {
@@ -167,6 +169,105 @@ describe('focused investigation handoffs', () => {
     snapshot.gantt.detail!.spans[0]!.serviceName = null;
     expect(buildTraceInvestigationMetricsPath(query, snapshot)).toBeUndefined();
     expect(buildTraceInvestigationTopologyPath(snapshot)).toBeUndefined();
+  });
+
+  it('uses the selected child service for span logs and restores the checkout trace selection', () => {
+    const query = traceQuery(
+      'signal=traces&traceId=0123456789abcdef0123456789abcdef&spanId=0123456789abcdef&start=1000&end=2000&timeZone=UTC&entityId=7&serviceName=checkout&serviceNamespace=commerce&environment=prod'
+    );
+    const detail = traceDetail(identity('7', 'checkout', 'commerce', 'prod'));
+    const child = childSpan(detail, identity('8', 'inventory', 'shop', 'staging'), '1111111111111111');
+    const snapshot = {
+      ...traceSnapshot(null),
+      traceId: query.traceId!,
+      selectedSpanId: child.spanId,
+      gantt: { state: 'ready', reason: 'observed', source: 'greptime_traces', detail: { ...detail, spans: [child] } }
+    } as TraceInvestigationSnapshot;
+
+    const logs = parseExploreQuery(
+      new URL(buildTraceInvestigationSpanLogsPath(query, snapshot), 'https://hertzbeat.local').searchParams
+    );
+    expect(logs).toMatchObject({
+      signal: 'logs',
+      traceId: query.traceId,
+      spanId: child.spanId,
+      start: query.start,
+      end: query.end,
+      timeZone: 'UTC',
+      entityId: '8',
+      serviceName: 'inventory',
+      serviceNamespace: 'shop',
+      environment: 'staging'
+    });
+
+    const restored = parseExploreQuery(new URL(validatedTraceReturn(logs)!, 'https://hertzbeat.local').searchParams);
+    expect(restored).toMatchObject({
+      signal: 'traces',
+      traceId: query.traceId,
+      spanId: child.spanId,
+      start: query.start,
+      end: query.end,
+      timeZone: 'UTC',
+      entityId: '7',
+      serviceName: 'checkout',
+      serviceNamespace: 'commerce',
+      environment: 'prod'
+    });
+  });
+
+  it('falls back to the query scope when the selected child has no service label', () => {
+    const query = traceQuery(
+      'signal=traces&traceId=0123456789abcdef0123456789abcdef&start=1000&end=2000&timeZone=UTC&serviceName=checkout&serviceNamespace=commerce&environment=prod'
+    );
+    const detail = traceDetail(identity('7', 'checkout', 'commerce', 'prod'));
+    const child = childSpan(detail, identity('8', '', 'shop', 'staging'), '1111111111111111');
+    const snapshot = {
+      ...traceSnapshot(null),
+      traceId: query.traceId!,
+      selectedSpanId: child.spanId,
+      gantt: { state: 'ready', reason: 'observed', source: 'greptime_traces', detail: { ...detail, spans: [child] } }
+    } as TraceInvestigationSnapshot;
+
+    const logs = parseExploreQuery(
+      new URL(buildTraceInvestigationSpanLogsPath(query, snapshot), 'https://hertzbeat.local').searchParams
+    );
+    expect(logs).toMatchObject({
+      signal: 'logs',
+      traceId: query.traceId,
+      spanId: child.spanId,
+      serviceName: 'checkout',
+      serviceNamespace: 'commerce',
+      environment: 'prod'
+    });
+  });
+
+  it('queries child span logs independently of the collector and route used to find the trace', () => {
+    const query = traceQuery(
+      'signal=traces&traceId=0123456789abcdef0123456789abcdef&start=1000&end=2000&timeZone=UTC' +
+        '&serviceName=checkout&serviceNamespace=shop&environment=production&intakeProfileId=front' +
+        '&collectorId=front-collector&instance=front-1&endpoint=%2Fcheckout'
+    );
+    const detail = traceDetail(identity('', 'checkout', 'shop', 'production'));
+    const child = childSpan(detail, identity('', 'inventory', 'shop', 'production'), '1111111111111111');
+    const snapshot: TraceInvestigationSnapshot = {
+      ...traceSnapshot(null),
+      traceId: query.traceId!,
+      selectedSpanId: child.spanId,
+      gantt: { state: 'ready', reason: 'observed', source: 'greptime_traces', detail: { ...detail, spans: [child] } }
+    };
+    const path = new URL(buildTraceInvestigationSpanLogsPath(query, snapshot), 'https://hertzbeat.local');
+    const logs = parseExploreQuery(path.searchParams);
+    const api = new URL(buildSignalApiPath(logs), path.origin);
+    expect(api.searchParams.get('serviceName')).toBe('inventory');
+    expect(api.searchParams.get('spanId')).toBe(child.spanId);
+    for (const key of ['collectorId', 'intakeProfileId', 'instance', 'endpoint']) {
+      expect(path.searchParams.has(key), key).toBe(false);
+      expect(api.searchParams.has(key), key).toBe(false);
+    }
+    const restored = new URL(validatedTraceReturn(logs)!, path.origin);
+    expect(restored.searchParams.get('collectorId')).toBe('front-collector');
+    expect(restored.searchParams.get('endpoint')).toBe('/checkout');
+    expect(restored.searchParams.get('spanId')).toBe(child.spanId);
   });
 
   it('replaces stale URL scope with authoritative Trace RED identity and preserves the exact window', () => {
@@ -347,5 +448,26 @@ function traceDetail(serviceIdentity: ReturnType<typeof identity>) {
     errorSpanCount: 0,
     resourceAttributes: {},
     spans: []
+  };
+}
+
+function childSpan(detail: ReturnType<typeof traceDetail>, service: ReturnType<typeof identity>, spanId: string) {
+  return {
+    ...detail,
+    ...service,
+    spanId,
+    parentSpanId: detail.rootSpanId,
+    spanName: 'child',
+    startTimeUnixNano: '1000000000',
+    highlighted: false,
+    statusMessage: null,
+    spanKind: null,
+    traceState: null,
+    scopeName: null,
+    scopeVersion: null,
+    spanAttributes: {},
+    events: [],
+    links: [],
+    codeNavigationHint: null
   };
 }

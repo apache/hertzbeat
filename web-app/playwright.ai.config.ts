@@ -25,7 +25,8 @@ export default defineConfig({
   testMatch: [
     'production-ai-history.spec.ts',
     'production-session-recovery.spec.ts',
-    'production-locale-catalogs.spec.ts'
+    'production-locale-catalogs.spec.ts',
+    'production-shell-keyboard.spec.ts'
   ],
   fullyParallel: false,
   workers: 1,
