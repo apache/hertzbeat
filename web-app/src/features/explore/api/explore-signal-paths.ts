@@ -71,6 +71,7 @@ function buildOrdinarySignalApiPath(query: ExploreQuery, now: number) {
   setEnabled(params, 'endExclusive', query.endExclusive);
   setValue(params, 'operationName', query.query);
   setValue(params, 'traceId', query.traceId);
+  setValue(params, 'spanId', query.spanId);
   setValue(params, 'resourceFilter', query.resourceFilter);
   setValue(params, 'attributeFilter', query.attributeFilter);
   const minimumDuration = acceptedExploreField(parseTraceDuration(String(query.minDurationMs ?? '')));

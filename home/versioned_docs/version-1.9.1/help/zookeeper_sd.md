@@ -15,7 +15,7 @@ Zookeeper Service Discovery allows HertzBeat to connect to your Zookeeper server
 
 #### Deploy Zookeeper Server
 
-1. Deploy Zookeeper server according to [Zookeeper official documentation](https://zookeeper.apache.org/doc/current/zookeeperStarted.html).
+1. Deploy Zookeeper server according to [Zookeeper official documentation](https://zookeeper.apache.org/doc/r3.9.6/zookeeperStarted.html).
 2. Ensure Zookeeper server is accessible from HertzBeat.
 3. Verify Zookeeper is running properly using Zookeeper client tools
 

@@ -35,7 +35,7 @@ export function createTraceNavigation(
         query,
         {
           traceId: row.traceId,
-          selectedSpanId: row.rootSpanId ?? row.representativeSpan.spanId,
+          selectedSpanId: query.spanId ?? row.rootSpanId ?? row.representativeSpan.spanId,
           startTime: row.startTime,
           durationNanos: row.durationNanos,
           observedStartTime: row.observedStartTime,

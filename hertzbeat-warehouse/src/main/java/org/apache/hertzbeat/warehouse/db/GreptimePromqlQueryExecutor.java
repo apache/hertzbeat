@@ -18,17 +18,22 @@
 package org.apache.hertzbeat.warehouse.db;
 
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hertzbeat.common.entity.dto.query.DatasourceQuery;
 import org.apache.hertzbeat.common.entity.dto.query.DatasourceQueryData;
+import org.apache.hertzbeat.common.observability.gateway.TelemetrySourceContext;
+import org.apache.hertzbeat.common.util.TimePeriodUtil;
 import org.apache.hertzbeat.warehouse.constants.WarehouseConstants;
 import org.apache.hertzbeat.warehouse.store.history.tsdb.greptime.GreptimeProperties;
-import org.apache.hertzbeat.common.observability.gateway.TelemetrySourceContext;
+import org.apache.hertzbeat.warehouse.store.history.tsdb.vm.PromQlQueryContent;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
@@ -48,6 +53,7 @@ public class GreptimePromqlQueryExecutor extends PromqlQueryExecutor {
 
     private final GreptimeProperties greptimeProperties;
     private final GreptimeQueryGuard queryGuard;
+    private final GreptimeOrdinaryPercentile percentiles;
 
     public GreptimePromqlQueryExecutor(GreptimeProperties greptimeProperties,
                                        @Qualifier(WarehouseConstants.GREPTIME_QUERY_REST_TEMPLATE)
@@ -57,11 +63,27 @@ public class GreptimePromqlQueryExecutor extends PromqlQueryExecutor {
                 greptimeProperties.username(), greptimeProperties.password()));
         this.greptimeProperties = greptimeProperties;
         this.queryGuard = queryGuard;
+        this.percentiles = new GreptimeOrdinaryPercentile(greptimeProperties.httpEndpoint(), restTemplate);
     }
 
     @Override
     public List<Map<String, Object>> execute(String queryString) {
         return queryGuard.execute(() -> super.execute(queryString));
+    }
+
+    @Override
+    public List<Map<String, Object>> executeStrict(String queryString) {
+        return queryGuard.execute(() -> super.executeStrict(queryString));
+    }
+
+    @Override
+    public List<Map<String, Object>> executePreview(String queryString) {
+        return queryGuard.execute(() -> super.executePreview(queryString));
+    }
+
+    @Override
+    public List<Map<String, Object>> executeAt(String queryString, long endMillis) {
+        return queryGuard.execute(() -> super.executeAt(queryString, endMillis));
     }
 
     @Override
@@ -72,6 +94,20 @@ public class GreptimePromqlQueryExecutor extends PromqlQueryExecutor {
     @Override
     public String getDatasource() {
         return Datasource;
+    }
+
+    @Override
+    protected ResponseEntity<PromQlQueryContent> readPromql(UriComponentsBuilder request, String expression, HttpEntity<Void> entity) {
+        var query = GreptimePercentileFormula.parse(expression);
+        if (query != null) {
+            return ResponseEntity.ok(percentiles.read(query, request.build().getQueryParams(), entity.getHeaders()));
+        }
+        return super.readPromql(request, expression, entity);
+    }
+
+    @Override
+    protected String rangeSeconds(long timestamp) {
+        return BigDecimal.valueOf(TimePeriodUtil.normalizeToMilliseconds(timestamp), 3).stripTrailingZeros().toPlainString();
     }
 
     @Override

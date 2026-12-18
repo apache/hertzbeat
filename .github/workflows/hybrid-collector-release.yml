@@ -18,6 +18,12 @@
 name: Hybrid Collector Release Gate
 
 on:
+  # A pull request cannot restore a cache saved by another pull request, so master has to build the Go runtime once.
+  push:
+    branches: [ master ]
+    paths:
+      - '.github/workflows/hybrid-collector-release.yml'
+      - 'hertzbeat-otel-runtime/**'
   pull_request:
     paths:
       - '.github/workflows/hybrid-collector-release.yml'
@@ -43,19 +49,23 @@ permissions:
   contents: read
 
 concurrency:
-  group: hybrid-collector-${{ github.ref }}
+  group: hybrid-collector-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   contract:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v6
         with:
           go-version-file: hertzbeat-otel-runtime/go.mod
-          cache-dependency-path: hertzbeat-otel-runtime/go.mod
+          # builder-config.yaml and the Makefile pin what gets compiled; go.mod alone would keep a stale cache.
+          cache-dependency-path: |
+            hertzbeat-otel-runtime/go.mod
+            hertzbeat-otel-runtime/builder-config.yaml
+            hertzbeat-otel-runtime/Makefile
       - uses: actions/setup-java@v4
         with:
           java-version: 25
@@ -94,6 +104,7 @@ jobs:
           sh ./script/ci/verify-hybrid-collector-jvm-package.sh "$1" linux-amd64
 
   source-policy:
+    if: github.event_name != 'push'
     strategy:
       fail-fast: false
       matrix:
@@ -112,7 +123,7 @@ jobs:
         run: |
           ./mvnw -pl hertzbeat-collector/hertzbeat-collector-collector -am \
             -Dtest='ManagedOtelRuntimeConfigTest,OtelRuntimeConfigRendererTest,OtelRuntimeSourcePolicyTest' \
-            test -DskipITs -Dsurefire.failIfNoSpecifiedTests=false -DfailIfNoTests=false
+            test -DskipITs -Dsurefire.failIfNoSpecifiedTests=false -DfailIfNoTests=false -Djacoco.skip=true
 
   native-release:
     if: github.event_name == 'workflow_dispatch'
@@ -180,10 +191,10 @@ jobs:
           merge-multiple: true
       - name: Prepare verified native container inputs
         run: ./script/ci/prepare-hybrid-collector-native-container-context.sh dist target/native-container-context
-      - uses: docker/setup-qemu-action@96fe6ef7f33517b61c61be40b68a1882f3264fb8  # v4.2.0
-      - uses: docker/setup-buildx-action@37fe631027851001ddb9b187196cc803df7f5f0e  # v4.3.0
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1  # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
       - name: Build runnable amd64 native image
-        uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a  # v7.3.0
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
         with:
           context: target/native-container-context
           file: script/docker/collector/Dockerfile.native
@@ -193,7 +204,7 @@ jobs:
       - name: Verify native image runtime
         run: ./script/ci/verify-hybrid-collector-native-image.sh apache/hertzbeat-collector:native-test linux/amd64
       - name: Build multi-platform native image
-        uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a  # v7.3.0
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
         with:
           context: target/native-container-context
           file: script/docker/collector/Dockerfile.native
