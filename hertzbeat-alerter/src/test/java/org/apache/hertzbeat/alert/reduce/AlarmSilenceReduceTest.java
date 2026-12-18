@@ -17,8 +17,11 @@
 
 package org.apache.hertzbeat.alert.reduce;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -27,6 +30,11 @@ import java.time.ZoneId;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import org.apache.hertzbeat.alert.dao.AlertSilenceDao;
 import org.apache.hertzbeat.alert.notice.AlertNoticeDispatch;
@@ -221,6 +229,57 @@ class AlarmSilenceReduceTest {
 
         verify(alertNoticeDispatch).dispatchAlarm(alert);
         verify(alertSilenceDao, never()).save(any());
+    }
+
+    @Test
+    void concurrentMatchingHitsIncrementSharedSilenceCounterAtomically() throws Exception {
+        LocalDateTime now = LocalDateTime.now();
+        SlowReadAlertSilence silenceRule = new SlowReadAlertSilence();
+        silenceRule.setEnable(true);
+        silenceRule.setMatchAll(false);
+        silenceRule.setType((byte) 0);
+        silenceRule.setLabels(createLabels("service", "web"));
+        silenceRule.setPeriodStart(now.minusHours(1).atZone(ZoneId.systemDefault()));
+        silenceRule.setPeriodEnd(now.plusHours(1).atZone(ZoneId.systemDefault()));
+        silenceRule.setTimes(0);
+
+        when(alertSilenceDao.findAlertSilencesByEnableTrue()).thenReturn(Collections.singletonList(silenceRule));
+        when(alertSilenceDao.save(any(AlertSilence.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        GroupAlert alert = createGroupAlert("firing", createLabels("service", "web"));
+        CyclicBarrier startTogether = new CyclicBarrier(2);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            Future<Boolean> first = executor.submit(() -> {
+                startTogether.await(5, TimeUnit.SECONDS);
+                return alarmSilenceReduce.silenceAlarm(alert);
+            });
+            Future<Boolean> second = executor.submit(() -> {
+                startTogether.await(5, TimeUnit.SECONDS);
+                return alarmSilenceReduce.silenceAlarm(alert);
+            });
+
+            assertTrue(first.get(5, TimeUnit.SECONDS));
+            assertTrue(second.get(5, TimeUnit.SECONDS));
+        } finally {
+            executor.shutdownNow();
+        }
+
+        assertEquals(2, silenceRule.getTimes());
+        verify(alertSilenceDao, times(2)).save(silenceRule);
+        verify(alertNoticeDispatch, never()).dispatchAlarm(alert);
+    }
+
+    private static final class SlowReadAlertSilence extends AlertSilence {
+        @Override
+        public Integer getTimes() {
+            Integer current = super.getTimes();
+            try {
+                TimeUnit.MILLISECONDS.sleep(50);
+            } catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+            }
+            return current;
+        }
     }
 
     private GroupAlert createGroupAlert(String status, Map<String, String> labels) {

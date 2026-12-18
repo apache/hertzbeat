@@ -134,9 +134,11 @@ public class AlarmSilenceReduce {
         }
 
         if (startMatch && endMatch) {
-            int time = Optional.ofNullable(alertSilence.getTimes()).orElse(0);
-            alertSilence.setTimes(time + 1);
-            alertSilenceDao.save(alertSilence);
+            synchronized (alertSilence) {
+                int time = Optional.ofNullable(alertSilence.getTimes()).orElse(0);
+                alertSilence.setTimes(time + 1);
+                alertSilenceDao.save(alertSilence);
+            }
             return false;
         }
         return true;
