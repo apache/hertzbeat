@@ -20,6 +20,7 @@
 package org.apache.hertzbeat.common.util;
 
 import java.util.regex.Pattern;
+import org.apache.commons.lang3.Strings;
 
 /**
  * the common function for jexl str equals, match, contains, etc.
@@ -65,7 +66,8 @@ public class JexlCommonFunction {
         if (left == null || right == null) {
             return false;
         }
-        return left.toLowerCase().contains(right.toLowerCase());
+        // Match characters directly: lowercasing whole strings can change Unicode substrings.
+        return Strings.CI.contains(left, right);
     }
 
 

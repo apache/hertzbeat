@@ -93,12 +93,12 @@ databases or their deployment-specific concurrency behavior.
 Before opening an existing H2 database with the new driver, stop its owner and
 take a consistent, restorable backup. Validate a separate copy first. Retain the
 old driver with the old backup; do not downgrade an upgraded live file in place.
-Fresh installations use the B201 baseline. Existing V200 schemas receive the
-additive V201 migration for permission state/audit, batch receipts and batch-run
+Fresh 2.0.0 installations use the B200 baseline. Released V190 schemas receive the
+V200 migration for permission state/audit, batch receipts and batch-run
 parent/segment constraints. Permission tables start empty: upgrading grants no
 session additional authority. Historical migrations remain unchanged. H2 fresh
-installation and V200 upgrade are exercised locally; MySQL/PostgreSQL scripts
-and their integration tests still require their respective database CI jobs.
+installation and the V190-to-V200 upgrade have test coverage. MySQL and PostgreSQL
+integration tests run against their respective database engines.
 The running development service and its database were not modified while
 preparing these source changes.
 

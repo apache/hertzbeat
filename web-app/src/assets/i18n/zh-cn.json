@@ -1768,6 +1768,7 @@
     "storageDegraded": "历史存储处于降级状态，可用图表可能不完整。",
     "storageUnknown": "无法确认历史存储是否可用。",
     "saveImage": "保存图表图片",
+    "saveImageError": "无法保存图表图片，请重试。",
     "favorites": "收藏",
     "favoriteEmpty": "尚未收藏指标。",
     "favoriteSelect": "选择一个收藏指标以查看数据。",
@@ -2891,7 +2892,8 @@
       "larkApp": "飞书应用",
       "ntfy": "Ntfy",
       "unknown": "未知",
-      "wpush": "WPUSH"
+      "wpush": "WPUSH",
+      "teams": "Microsoft Teams"
     },
     "larkReceiveTypes": {
       "0": "用户",
@@ -2934,7 +2936,8 @@
       "ntfyToken": "Ntfy 令牌",
       "wpushToken": "WPUSH API Key",
       "wpushChannel": "WPUSH 渠道",
-      "wpushTopicCode": "WPUSH 主题码"
+      "wpushTopicCode": "WPUSH 主题码",
+      "teamsWebHookUrl": "Microsoft Teams Workflows Webhook 地址"
     }
   },
   "noticeTemplates": {

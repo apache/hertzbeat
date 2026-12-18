@@ -78,6 +78,29 @@ public class JexlExpressionRunnerTest {
     }
 
     @Test
+    void containsShouldMatchUnicodeSubstrings() {
+        Map<String, Object> context = Map.of("status", "ΟΣ");
+
+        // Lowercasing a whole word changes a final sigma differently from a standalone sigma.
+        assertEquals(true, JexlExpressionRunner.evaluate("contains(status, 'Σ')", context));
+        assertEquals(true, JexlExpressionRunner.evaluate("contains(status, 'σ')", context));
+        assertEquals(false, JexlExpressionRunner.evaluate("!contains(status, 'Σ')", context));
+        assertEquals(false, JexlExpressionRunner.evaluate("contains(status, 'A')", context));
+    }
+
+    @Test
+    void containsShouldPreserveEmptyAndNullSemantics() {
+        assertEquals(true, JexlExpressionRunner.evaluate("contains('AbC', 'bc')"));
+        assertEquals(false, JexlExpressionRunner.evaluate("contains('AbC', 'd')"));
+        assertEquals(true, JexlExpressionRunner.evaluate("contains('abc', '')"));
+        assertEquals(true, JexlExpressionRunner.evaluate("contains('', '')"));
+        assertEquals(false, JexlExpressionRunner.evaluate("contains('', 'abc')"));
+        assertEquals(true, JexlExpressionRunner.evaluate("contains(null, null)"));
+        assertEquals(false, JexlExpressionRunner.evaluate("contains(null, 'abc')"));
+        assertEquals(false, JexlExpressionRunner.evaluate("contains('abc', null)"));
+    }
+
+    @Test
     void testJsonFunction() {
         Map<String, Object> context = new HashMap<String, Object>();
         context.put("$.info", "{\"current\":537132,\"grantTotal\":63129,\"instanceCode\":\"CSDZMC\",\"timeMillis\":1754579874357}");

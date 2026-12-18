@@ -17,11 +17,19 @@
 
 package org.apache.hertzbeat.manager.service.entity;
 
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.apache.hertzbeat.common.entity.manager.ObserveEntity;
+import org.apache.hertzbeat.common.observability.gateway.ObservabilityWorkspaceQueryGateway.RegisteredService;
+import org.apache.hertzbeat.common.observability.gateway.ObservabilityWorkspaceQueryGateway.ServiceKey;
 import org.apache.hertzbeat.manager.dao.ObserveEntityDao;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -40,6 +48,29 @@ public class EntityWorkspaceQueryService {
 
     public EntityWorkspaceQueryService(ObserveEntityDao observeEntityDao) {
         this.observeEntityDao = observeEntityDao;
+    }
+
+    /** Resolve primary aliases using the same precedence as the entity RED read model. */
+    public Map<ServiceKey, List<RegisteredService>> findRegisteredServices(String workspaceId, Set<ServiceKey> services) {
+        if (!StringUtils.hasText(workspaceId) || services == null || services.isEmpty()) {
+            return Map.of();
+        }
+        var names = services.stream().map(ServiceKey::name).collect(Collectors.toSet());
+        var rowsById = observeEntityDao.findServiceCandidates(workspaceId, names).stream()
+                .collect(Collectors.groupingBy(row -> row.getService().getId()));
+        Map<ServiceKey, List<RegisteredService>> matches = new HashMap<>();
+        for (var rows : rowsById.values()) {
+            var entity = rows.getFirst().getService();
+            var identities = rows.stream().map(ObserveEntityDao.ServiceIdentityRow::getAttribute)
+                    .filter(Objects::nonNull).toList();
+            var identity = EntityApmRedReadModelService.resolveIdentity(entity, identities);
+            var key = new ServiceKey(identity.serviceNamespace(), identity.serviceName());
+            if (services.contains(key)) {
+                matches.computeIfAbsent(key, ignored -> new ArrayList<>())
+                        .add(new RegisteredService(entity, identity.deploymentEnvironment()));
+            }
+        }
+        return matches;
     }
 
     public List<ObserveEntity> findEntitiesByIds(Collection<Long> entityIds) {

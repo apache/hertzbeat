@@ -86,6 +86,19 @@ describe('trace row navigation boundaries', () => {
     });
   });
 
+  it('opens the span from an exact search and restores its filter on return', () => {
+    const row = traceEvidenceFixture();
+    const window = { from: row.observedStartTime, to: row.observedStartTime + 1000 };
+    const spanId = '9876543210abcdef';
+    const query = { signal: 'traces' as const, timeRange: 'last-30m' as const, spanId };
+    const navigation = createTraceNavigation([row], query, window, 'UTC', 'Unavailable');
+    const detail = new URL(navigation.links[row.traceId]!, 'https://hertzbeat.local');
+    expect(detail.searchParams.get('spanId')).toBe(spanId);
+    const back = new URL(detail.searchParams.get('returnTo')!, 'https://hertzbeat.local');
+    expect(back.searchParams.get('spanId')).toBe(spanId);
+    expect(back.searchParams.has('traceId')).toBe(false);
+  });
+
   it('keeps usable rows linked while explaining an oversized trace locally', () => {
     const normal = traceEvidenceFixture();
     const wide = traceEvidenceFixture({
