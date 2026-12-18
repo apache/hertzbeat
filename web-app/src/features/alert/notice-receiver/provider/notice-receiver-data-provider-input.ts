@@ -83,6 +83,8 @@ const draftShape = {
   wpushChannel: z.string(),
   wpushTopicCode: z.string(),
   teamsWebHookUrl: z.string(),
+  barkServerUrl: z.string(),
+  barkDeviceKey: z.string(),
   configuredSecrets: secretKeyArraySchema,
   clearSecrets: secretKeyArraySchema
 };

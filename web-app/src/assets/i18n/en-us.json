@@ -2893,7 +2893,8 @@
       "ntfy": "Ntfy",
       "unknown": "Unknown",
       "wpush": "WPUSH",
-      "teams": "Microsoft Teams"
+      "teams": "Microsoft Teams",
+      "bark": "Bark"
     },
     "larkReceiveTypes": {
       "0": "User",
@@ -2937,7 +2938,9 @@
       "wpushToken": "WPUSH API key",
       "wpushChannel": "WPUSH channel",
       "wpushTopicCode": "WPUSH topic code",
-      "teamsWebHookUrl": "Microsoft Teams Workflows webhook URL"
+      "teamsWebHookUrl": "Microsoft Teams Workflows webhook URL",
+      "barkServerUrl": "Bark server URL",
+      "barkDeviceKey": "Bark device key"
     }
   },
   "noticeTemplates": {

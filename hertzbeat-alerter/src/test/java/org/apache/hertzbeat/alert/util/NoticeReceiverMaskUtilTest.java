@@ -49,6 +49,7 @@ class NoticeReceiverMaskUtilTest {
         receiver.setNtfyToken("tk_AgQdq7mVBoFD37zQVN29RhuMzNIz2");
         receiver.setWpushToken("wpush-test-apikey-xxxx");
         receiver.setTeamsWebHookUrl("https://prod-00.westus.logic.azure.com/workflows/xxx/triggers/manual/paths/invoke?sig=t0k3");
+        receiver.setBarkDeviceKey("bark-device-key-b4rk");
         return receiver;
     }
 
@@ -70,6 +71,7 @@ class NoticeReceiverMaskUtilTest {
         assertEquals(SECRET_MASK + "NIz2", masked.getNtfyToken());
         assertEquals(SECRET_MASK + "xxxx", masked.getWpushToken());
         assertEquals(SECRET_MASK + "t0k3", masked.getTeamsWebHookUrl());
+        assertEquals(SECRET_MASK + "b4rk", masked.getBarkDeviceKey());
 
         assertEquals(receiver.getId(), masked.getId());
         assertEquals(receiver.getName(), masked.getName());
@@ -126,6 +128,7 @@ class NoticeReceiverMaskUtilTest {
         assertEquals("wpush-test-apikey-xxxx", incoming.getWpushToken());
         assertEquals("https://prod-00.westus.logic.azure.com/workflows/xxx/triggers/manual/paths/invoke?sig=t0k3",
                 incoming.getTeamsWebHookUrl());
+        assertEquals("bark-device-key-b4rk", incoming.getBarkDeviceKey());
     }
 
     @Test
@@ -186,6 +189,20 @@ class NoticeReceiverMaskUtilTest {
                 IllegalArgumentException.class,
                 () -> NoticeReceiverMaskUtil.resolveMaskForTest(incoming, existing));
         assertEquals(SECRET_MASK + "NIz2", incoming.getNtfyToken());
+    }
+
+    @Test
+    void resolveMaskForTestRejectsMaskedBarkSecretForChangedServer() {
+        NoticeReceiver existing = buildReceiverWithSecrets();
+        existing.setType((byte) 18);
+        existing.setBarkServerUrl("https://bark.example");
+        NoticeReceiver incoming = NoticeReceiverMaskUtil.mask(existing);
+        incoming.setBarkServerUrl("https://attacker.example");
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> NoticeReceiverMaskUtil.resolveMaskForTest(incoming, existing));
+        assertEquals(SECRET_MASK + "b4rk", incoming.getBarkDeviceKey());
     }
 
     @Test

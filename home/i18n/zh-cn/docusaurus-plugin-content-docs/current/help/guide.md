@@ -139,6 +139,7 @@ sidebar_label: 帮助入门
 &emsp;&#x1F449;&emsp;[配置钉钉机器人通知](alert_dingtalk) <br />
 &emsp;&#x1F449;&emsp;[配置飞书机器人通知](alert_feishu) <br />
 &emsp;&#x1F449;&emsp;[配置华为云SMN通知](alert_smn) <br />
+&emsp;&#x1F449;&emsp;[配置 Bark 通知](alert_bark) <br />
 
 ### 插件
 
