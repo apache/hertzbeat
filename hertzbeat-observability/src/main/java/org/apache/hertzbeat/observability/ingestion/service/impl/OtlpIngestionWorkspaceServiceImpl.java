@@ -55,6 +55,7 @@ import org.apache.hertzbeat.common.observability.dto.metrics.OtlpMetricsInventor
 import org.apache.hertzbeat.common.observability.dto.metrics.OtlpRelatedMetricsDto;
 import org.apache.hertzbeat.common.observability.gateway.AuthTokenScopes;
 import org.apache.hertzbeat.common.support.exception.TelemetryStorageUnavailableException;
+import org.apache.hertzbeat.common.support.exception.TelemetryStorageSchemaIncompatibleException;
 import org.apache.hertzbeat.common.observability.model.EntityCanonicalIdentityRegistry;
 import org.apache.hertzbeat.common.observability.dto.trace.TraceListItemDto;
 import org.apache.hertzbeat.common.observability.gateway.ObservabilitySignalIntakeGateway;
@@ -671,8 +672,9 @@ public class OtlpIngestionWorkspaceServiceImpl implements OtlpIngestionWorkspace
             if (autoResolvedConsole != null) {
                 return autoResolvedConsole;
             }
-            resolvedQueries = buildDefaultMetricsQueries(context, filter, groupBy, aggregation, temporalAggregation,
-                    normalizedOperationName);
+            resolvedQuery = defaultMetricName(context);
+            resolvedQueries = buildMetricsQueriesForMetric(context, resolvedQuery, filter, groupBy, aggregation,
+                    temporalAggregation, normalizedOperationName);
         } else {
             resolvedQueries = buildMetricsQueriesForExplicitMetric(context, resolvedQuery, filter, groupBy, aggregation,
                     temporalAggregation, normalizedOperationName);
@@ -689,6 +691,7 @@ public class OtlpIngestionWorkspaceServiceImpl implements OtlpIngestionWorkspace
                     message("observability.otlp.metrics-console.no-context")
             );
         }
+        String metricName = normalizePromqlMetricName(resolvedQuery);
         resolvedQuery = resolvedQueries.getFirst();
         if (!metricQueryRepository.hasPromqlExecutor()) {
             return new OtlpMetricsConsoleDto(
@@ -718,7 +721,8 @@ public class OtlpIngestionWorkspaceServiceImpl implements OtlpIngestionWorkspace
                         candidateQuery,
                         execution.datasource(),
                         WarehouseConstants.PROMQL,
-                        execution.results(),
+                        MetricConsoleSampleUnits.resolve(execution.datasource(), execution.results(), metricName,
+                                normalizeAggregation(aggregation), temporalAggregation, this::discoverMetricMetadata),
                         execution.stats(),
                         deriveMetricsEmptyStateReason(execution.results(), execution.stats()),
                         execution.results() == null ? null : trimToNull(execution.results().getMsg())
@@ -818,6 +822,9 @@ public class OtlpIngestionWorkspaceServiceImpl implements OtlpIngestionWorkspace
                     .toList();
             return new OtlpMetricsInventoryDto(context, "greptime-inventory", resolvedLimit,
                     persistent.names().size() > resolvedLimit, items);
+        }
+        if (MetricInventoryRepository.Result.INVENTORY_SCHEMA_INCOMPATIBLE.equals(persistent.errorMessage())) {
+            throw new TelemetryStorageSchemaIncompatibleException();
         }
         throw new TelemetryStorageUnavailableException();
     }
@@ -1932,6 +1939,9 @@ public class OtlpIngestionWorkspaceServiceImpl implements OtlpIngestionWorkspace
                             execution.results() == null ? null : trimToNull(execution.results().getMsg())
                     );
                     if (execution.stats().getNonEmptySeries() > 0) {
+                        console.setResults(MetricConsoleSampleUnits.resolve(execution.datasource(), execution.results(),
+                                normalizePromqlMetricName(metricName), normalizeAggregation(aggregation),
+                                temporalAggregation, this::discoverMetricMetadata));
                         return console;
                     }
                     if (firstEmptyConsole == null) {
@@ -1997,21 +2007,9 @@ public class OtlpIngestionWorkspaceServiceImpl implements OtlpIngestionWorkspace
         );
     }
 
-    private List<String> buildDefaultMetricsQueries(OtlpMetricsConsoleDto.Context context,
-                                                    String filter,
-                                                    String groupBy,
-                                                    String aggregation,
-                                                    String temporalAggregation,
-                                                    String operationName) {
-        if (context == null || !StringUtils.hasText(context.getServiceName())) {
-            return List.of();
-        }
-        String preferredMetricName = candidateMetricNames(context).stream().findFirst().orElse(null);
-        if (!StringUtils.hasText(preferredMetricName)) {
-            return List.of();
-        }
-        return buildMetricsQueriesForMetric(context, preferredMetricName, filter, groupBy, aggregation,
-                temporalAggregation, operationName);
+    private String defaultMetricName(OtlpMetricsConsoleDto.Context context) {
+        return context != null && StringUtils.hasText(context.getServiceName())
+                ? candidateMetricNames(context).stream().findFirst().orElse(null) : null;
     }
 
     private List<String> candidateMetricNames(OtlpMetricsConsoleDto.Context context) {

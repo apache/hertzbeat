@@ -143,7 +143,7 @@
         <damengc-driver.version>8.1.2.141</damengc-driver.version>
         <postgresql.version>42.5.5</postgresql.version>
         <xugu-jdbc.version>12.3.5</xugu-jdbc.version>
-        <h2.version>2.2.224</h2.version>
+        <h2.version>2.3.232</h2.version>
         <taos-jdbcdriver.version>3.0.0</taos-jdbcdriver.version>
         <iotdb-session.version>0.13.3</iotdb-session.version>
         <questdb.version>9.0.2</questdb.version>
@@ -154,7 +154,7 @@
         <commons-compress.version>1.27.1</commons-compress.version>
         <commons-secure-xml.version>1.0.0</commons-secure-xml.version>
         <forbiddenapis.version>3.11</forbiddenapis.version>
-        <jacoco-maven-plugin.version>0.8.11</jacoco-maven-plugin.version>
+        <jacoco-maven-plugin.version>0.8.16</jacoco-maven-plugin.version>
         <spotless.version>2.40.0</spotless.version>
 
         <easy-poi.version>4.3.0</easy-poi.version>
@@ -646,7 +646,7 @@
                 <version>${maven-surefire-plugin.version}</version>
                 <configuration>
                     <argLine>
-                        ${argLine} --add-opens=java.base/java.nio=org.apache.arrow.memory.core,ALL-UNNAMED
+                        @{argLine} --add-opens=java.base/java.nio=org.apache.arrow.memory.core,ALL-UNNAMED
                     </argLine>
                 </configuration>
             </plugin>
