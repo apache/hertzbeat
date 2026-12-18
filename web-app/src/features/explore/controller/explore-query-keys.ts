@@ -132,6 +132,7 @@ function historyRequestIdentity(query: ExploreQuery) {
       relativeTimeRange,
       query: query.query,
       traceId: query.traceId,
+      spanId: query.spanId,
       traceStructure: query.traceStructure,
       resourceFilter: query.resourceFilter,
       attributeFilter: query.attributeFilter,

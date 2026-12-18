@@ -29,7 +29,7 @@ keywords: [open source monitoring system, open source network monitoring, OpenAI
 | Task Name         | Identify the name of this monitoring, ensuring uniqueness.                                     |
 | Session Key       | The session key obtained in the preparation step.                                              |
 | Collector         | Configure which collector to use for scheduling collection for this monitoring.                |
-| Monitoring Period | Interval time for periodic data collection, in seconds, with a minimum interval of 30 seconds. |
+| Monitoring Period | Interval time for periodic data collection, in seconds, with a minimum interval of 10 seconds. |
 | Bound Tags        | Tags for managing classification of monitoring resources.                                      |
 | Description       | Additional identification and description for this monitoring, users can leave remarks here.   |
 

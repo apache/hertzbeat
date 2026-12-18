@@ -15,7 +15,7 @@ Eureka 服务发现允许 HertzBeat 连接到您的 Eureka 服务器并自动发
 
 #### 部署 Eureka 服务器
 
-1. 根据 [Eureka 官方文档](https://spring.io/guides/gs/service-registration-and-discovery/)部署 Eureka 服务器。
+1. 根据 [Eureka 官方文档](https://docs.spring.io/spring-cloud-netflix/reference/spring-cloud-netflix.html#spring-cloud-eureka-server)部署 Eureka 服务器。
 2. 确保 Eureka 服务器可从 HertzBeat 访问。
 3. 验证您可以访问 Eureka 控制台：`http://your-eureka-server:port/`
 
@@ -25,7 +25,7 @@ Eureka 服务发现允许 HertzBeat 连接到您的 Eureka 服务器并自动发
 |---------------|-----------------------------------------------------|
 | 任务名称         | 标识此监控的名称，名称需要保证唯一性                              |
 | Eureka服务发现地址 | Eureka 服务器地址。示例：`http://eureka-server:8761/eureka`     |
-| 采集间隔         | 监控周期性采集数据间隔时间，单位秒，可设置的最小间隔为30秒                |
+| 采集间隔         | 监控周期性采集数据间隔时间，单位秒，可设置的最小间隔为10秒                |
 | 描述备注         | 更多标识和描述此监控的备注信息，用户可以在这里备注信息                     |
 
 ### 使用步骤
