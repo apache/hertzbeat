@@ -37,9 +37,7 @@ import org.apache.hertzbeat.collector.dispatch.entrance.internal.CollectResponse
 import org.apache.hertzbeat.common.constants.CommonConstants;
 import org.apache.hertzbeat.common.entity.dto.CollectorInfo;
 import org.apache.hertzbeat.common.entity.dto.ServerInfo;
-import org.apache.hertzbeat.common.entity.job.Configmap;
 import org.apache.hertzbeat.common.entity.job.Job;
-import org.apache.hertzbeat.common.entity.job.RuntimeParamDefine;
 import org.apache.hertzbeat.common.entity.manager.Collector;
 import org.apache.hertzbeat.common.entity.manager.CollectorMonitorBind;
 import org.apache.hertzbeat.common.entity.manager.Monitor;
@@ -56,6 +54,7 @@ import org.apache.hertzbeat.manager.dao.MonitorDao;
 import org.apache.hertzbeat.manager.dao.ParamDao;
 import org.apache.hertzbeat.manager.scheduler.netty.ManageServer;
 import org.apache.hertzbeat.manager.service.AppService;
+import org.apache.hertzbeat.manager.service.helper.MonitorJobConfigmapMapper;
 import org.apache.hertzbeat.manager.service.helper.MonitorJobScheduleMapper;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.AutoConfigureAfter;
@@ -180,24 +179,7 @@ public class CollectorJobScheduler implements CollectorScheduling, CollectJobSch
                 appDefine.setLabels(monitor.getLabels());
                 appDefine.setAnnotations(monitor.getAnnotations());
                 List<Param> params = paramDao.findParamsByMonitorId(monitor.getId());
-                List<Configmap> configmaps = params.stream()
-                        .map(param -> Configmap.builder()
-                                        .key(param.getField())
-                                        .value(param.getParamValue())
-                                        .type(param.getType()).build()).collect(Collectors.toList());
-                List<RuntimeParamDefine> paramDefaultValue = appDefine.getParams().stream()
-                        .filter(item -> StringUtils.isNotBlank(item.getDefaultValue()))
-                        .toList();
-                paramDefaultValue.forEach(defaultVar -> {
-                    if (configmaps.stream().noneMatch(item -> item.getKey().equals(defaultVar.getField()))) {
-                        configmaps.add(Configmap.builder()
-                                .key(defaultVar.getField())
-                                .value(defaultVar.getDefaultValue())
-                                .type((byte) 1)
-                                .build());
-                    }
-                });
-                appDefine.setConfigmap(configmaps);
+                MonitorJobConfigmapMapper.apply(params, appDefine);
                 long jobId = addAsyncCollectJob(appDefine, identity);
                 monitor.setJobId(jobId);
                 monitorDao.save(monitor);
