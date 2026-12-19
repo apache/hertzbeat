@@ -59,10 +59,10 @@ it('adds a draft dimension without shrinking existing limits and disables over-b
   fireEvent.click(screen.getByRole('button', { name: 'explore.logAnalysis.removeGrouping 2' }));
   expect(onChange).toHaveBeenLastCalledWith({ ...DEFAULT_LOG_ANALYSIS, representation: 'table', field: 'attribute:a' });
 });
-it('offers only Logs and Timeseries result representations', () => {
+it('offers the supported log list, time series, table and ranked groups', () => {
   render(<ExploreLogAnalysisRepresentations value="logs" onChange={vi.fn()} t={t} />);
   expect(screen.getByRole('button', { name: 'explore.logAnalysis.logs' })).toBeVisible();
   expect(screen.getByRole('button', { name: 'explore.logAnalysis.timeseries' })).toBeVisible();
-  expect(screen.queryByRole('button', { name: 'explore.logAnalysis.table' })).not.toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'explore.logAnalysis.toplist' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'explore.logAnalysis.table' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'explore.logAnalysis.toplist' })).toBeVisible();
 });

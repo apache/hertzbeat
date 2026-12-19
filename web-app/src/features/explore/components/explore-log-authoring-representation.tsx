@@ -19,7 +19,7 @@ import type { TFunction } from 'i18next';
 import type { ReactNode } from 'react';
 
 import { validLogAnalysis, type LogAnalysisState } from '@/platform/perses';
-import { hasUnsupportedLegacyLogAnalysis } from '../model/explore-log-analysis';
+import { hasUnsupportedLegacyLogAnalysis, readLogAnalysisDraft } from '../model/explore-log-analysis';
 import type { LogFacetField } from '../model/explore-log-facets';
 import type { LogInspectorAnalysisIntent } from '../model/explore-log-inspector-analysis';
 import { ExploreLogAnalysisRepresentations } from './explore-log-analysis-controls';
@@ -31,6 +31,7 @@ type RepresentationProps = {
   draftRaw: string | undefined;
   fields: LogFacetField[];
   extraFields?: string[];
+  groupedViews?: boolean;
   onRepresentationChange: (value: LogAnalysisState['representation']) => void;
   onSettingsApply: (value: LogAnalysisState) => boolean;
   focusIntent?: LogInspectorAnalysisIntent | undefined;
@@ -44,6 +45,7 @@ export function ExploreLogAuthoringRepresentation({
   draftRaw,
   fields,
   extraFields = [],
+  groupedViews = true,
   onRepresentationChange,
   onSettingsApply,
   focusIntent,
@@ -53,6 +55,8 @@ export function ExploreLogAuthoringRepresentation({
 }: RepresentationProps) {
   const valid = validLogAnalysis(raw) && validLogAnalysis(draftRaw);
   const pending = draftRaw !== raw;
+  const applied = pending ? readLogAnalysisDraft(raw) : current;
+  const multipleDimensions = [applied, current].some(value => (value?.grouping?.dimensions.length ?? 0) > 1);
   const unsupportedLegacy = [raw, draftRaw].some(hasUnsupportedLegacyLogAnalysis);
   return (
     <>
@@ -64,6 +68,8 @@ export function ExploreLogAuthoringRepresentation({
           current.comparison ||
           (current.querySet && (current.querySet.queries.length > 1 || current.querySet.formulas.length > 0))
         )}
+        groupedViews={groupedViews && !unsupportedLegacy && !current.querySet}
+        multipleDimensions={multipleDimensions}
         transform={current.transform}
         onChange={onRepresentationChange}
         settingsAction={
@@ -121,7 +127,7 @@ function AnalysisSettingsAction({
   return (
     <>
       <ExploreLogAnalysisSettings
-        showTrigger={current.representation === 'timeseries' || !valid || unsupportedLegacy}
+        showTrigger={current.representation !== 'logs' || !valid || unsupportedLegacy}
         value={current}
         fields={fields}
         extraFields={extraFields}

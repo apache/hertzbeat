@@ -443,6 +443,25 @@ class GreptimeMetricInventoryRepositoryTest {
     }
 
     @Test
+    void readsTheLastSampleOfEachNameWithinTheRequestedWorkspaceAndWindow() {
+        when(executorProvider.getIfAvailable()).thenReturn(executor);
+        when(executor.executeStrict(anyString())).thenReturn(List.of(
+                Map.of("table_name", "gen", "last_sample_at", 1900L),
+                Map.of("table_name", "worker", "last_sample_at", 1901),
+                Map.of("table_name", "no_timestamp")));
+
+        var result = repository.findMetricNames(query("shop", null, null, null, null, null, 20));
+        assertEquals(List.of("gen", "worker", "no_timestamp"), result.names());
+        assertEquals(Map.of("gen", 1900L, "worker", 1901L), result.lastSampleTimes());
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        verify(executor).executeStrict(sql.capture());
+        assertTrue(sql.getValue().contains("MAX(p.greptime_timestamp)"));
+        assertTrue(sql.getValue().contains("p.hertzbeat_workspace_id = 'team-a'"));
+        assertTrue(sql.getValue().contains("p.service_name = 'shop'"));
+        assertTrue(sql.getValue().contains("GROUP BY t.table_name ORDER BY t.table_name LIMIT 20"));
+    }
+
+    @Test
     void filtersLiteralSearchBeforeTheBoundedLookahead() {
         when(executorProvider.getIfAvailable()).thenReturn(executor);
         when(executor.executeStrict(anyString())).thenReturn(List.of(Map.of("table_name", "process_cpu_usage")));

@@ -80,13 +80,21 @@ public class GreptimeMetricInventoryRepository implements MetricInventoryReposit
         try {
             List<Map<String, Object>> rows = inventoryRows(executor, query);
             Set<String> names = new LinkedHashSet<>();
+            Map<String, Long> lastSamples = new LinkedHashMap<>();
             for (Map<String, Object> row : rows) {
                 String name = row == null ? null : metricName(row.get("table_name"));
                 if (StringUtils.hasText(name) && !"greptime_physical_table".equals(name)) {
                     names.add(name);
+                    Object timestamp = row.get("last_sample_at");
+                    if (timestamp instanceof Long || timestamp instanceof Integer) {
+                        long sample = ((Number) timestamp).longValue();
+                        if (sample >= query.start() && sample <= query.end()) {
+                            lastSamples.merge(name, sample, Math::max);
+                        }
+                    }
                 }
             }
-            return Result.success(new ArrayList<>(names));
+            return new Result(Status.SUCCESS, List.copyOf(names), null, lastSamples);
         } catch (RuntimeException exception) {
             if (exception instanceof TelemetryStorageSchemaIncompatibleException) {
                 LOG.warn("{}", Result.INVENTORY_SCHEMA_INCOMPATIBLE);
@@ -251,11 +259,11 @@ public class GreptimeMetricInventoryRepository implements MetricInventoryReposit
         if (StringUtils.hasText(query.search())) {
             filters.add("strpos(lower(t.table_name), lower('" + query.search().replace("'", "''") + "')) > 0");
         }
-        return "SELECT DISTINCT t.table_name AS table_name"
+        return "SELECT t.table_name AS table_name, CAST(CAST(MAX(p.greptime_timestamp) AS TIMESTAMP(3)) AS BIGINT) AS last_sample_at"
                 + " FROM greptime_physical_table AS p"
                 + " JOIN information_schema.tables AS t ON p.__table_id = t.table_id"
                 + " WHERE " + String.join(" AND ", filters)
-                + " ORDER BY t.table_name"
+                + " GROUP BY t.table_name ORDER BY t.table_name"
                 + " LIMIT " + Math.min(query.limit(), MAX_LIMIT);
     }
 

@@ -17,8 +17,15 @@
 
 package org.apache.hertzbeat.manager.setup.installation;
 
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
 
 /** Persistence port for the singleton installation record. */
 public interface InstallationRecordRepository extends JpaRepository<InstallationRecord, Short> {
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select r from InstallationRecord r where r.id = 1")
+    InstallationRecord lockInstallation();
 }

@@ -23,20 +23,28 @@ import { readLogAnalysisDraft } from '../model/explore-log-analysis';
 type Controller = ReturnType<typeof useExplorePageController>;
 
 export function hasLogResultHeader(controller: Controller) {
-  const { result } = controller;
-  if (!rendersHistoricalChildren(controller)) return false;
+  const { query, result } = controller;
+  if (query.signal !== 'logs' || query.live) return false;
+  if (!query.logRecordUid) {
+    if (controller.transactions?.active) return false;
+    if (groupingReplacesHistory(controller)) return query.logAggregation === 'patterns';
+    if (!validLogAnalysis(query.logAnalysis)) return false;
+    if (analysisReplacesHistory(controller)) return hasAnalysisHeader(controller);
+  }
+  return hasHistoryHeader(result);
+}
+
+function hasHistoryHeader(result: Controller['result']) {
   const evidence = result.kind === 'refreshing' || result.kind === 'stale_error' ? result.evidence : result;
   return (evidence.kind === 'ready' || evidence.kind === 'empty') && evidence.signal === 'logs';
 }
 
-function rendersHistoricalChildren(controller: Controller) {
-  const { query } = controller;
-  if (query.signal !== 'logs' || query.live) return false;
-  if (query.logRecordUid) return true;
-  if (controller.transactions?.active) return false;
-  if (groupingReplacesHistory(controller)) return false;
-  if (!validLogAnalysis(query.logAnalysis)) return false;
-  return !analysisReplacesHistory(controller);
+function hasAnalysisHeader({ query }: Controller) {
+  if (query.signal !== 'logs') return false;
+  const analysis = readLogAnalysisDraft(query.logAnalysis);
+  return Boolean(
+    analysis && !analysis.comparison && !analysis.querySet && !query.logCalculatedV2 && !query.logSubquery
+  );
 }
 
 function analysisReplacesHistory(controller: Controller) {

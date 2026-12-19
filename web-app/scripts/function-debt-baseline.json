@@ -16,12 +16,6 @@
     {
       "rule": "function-size",
       "path": "features/alert/components/alert-center-toolbar.tsx",
-      "identity": "function:AlertCenterToolbar",
-      "allowedMax": 65
-    },
-    {
-      "rule": "function-size",
-      "path": "features/alert/components/alert-center-toolbar.tsx",
       "identity": "function:AlertPrimaryFilters",
       "allowedMax": 63
     },
@@ -216,12 +210,6 @@
       "path": "features/explore/api/explore-metric-composition-api.ts",
       "identity": "function:loadSource",
       "allowedMax": 65
-    },
-    {
-      "rule": "function-size",
-      "path": "features/explore/components/explore-log-patterns.tsx",
-      "identity": "function:ExploreLogPatterns",
-      "allowedMax": 74
     },
     {
       "rule": "function-size",

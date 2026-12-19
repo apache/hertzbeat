@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import { Steps } from 'antd';
+import { Grid, Steps } from 'antd';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -23,7 +23,7 @@ import {
   type InstrumentationConfigurePhase
 } from '../model/instrumentation-guided-flow';
 import type { InstrumentationStage } from '../model/instrumentation-flow';
-import styles from './instrumentation-shell.module.css';
+import styles from './instrumentation-onboarding.module.css';
 
 const GUIDED_STEPS = ['source', ...INSTRUMENTATION_CONFIGURE_PHASES] as const;
 
@@ -32,14 +32,23 @@ export function InstrumentationProgress(props: {
   configurePhase: InstrumentationConfigurePhase;
 }) {
   const { t } = useTranslation();
+  const compact = Grid.useBreakpoint().md === false;
   const current = props.stage === 'source' ? 0 : GUIDED_STEPS.indexOf(props.configurePhase);
   return (
     <div className={styles.guidedProgress}>
       <Steps
         size="small"
-        direction="vertical"
+        type={compact ? 'inline' : 'default'}
+        direction="horizontal"
+        responsive={false}
         current={current}
-        items={GUIDED_STEPS.map(step => ({ title: t(`instrumentation.v2.guided.stage.${step}`) }))}
+        items={GUIDED_STEPS.map((step, index) => ({
+          title: (
+            <span aria-current={current === index ? 'step' : undefined}>
+              {t(`instrumentation.v2.guided.${compact ? 'shortStage' : 'stage'}.${step}`)}
+            </span>
+          )
+        }))}
       />
     </div>
   );

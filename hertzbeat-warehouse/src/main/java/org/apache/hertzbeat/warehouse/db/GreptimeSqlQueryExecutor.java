@@ -41,6 +41,9 @@ import org.apache.hertzbeat.warehouse.store.history.tsdb.greptime.GreptimeProper
 import org.apache.hertzbeat.common.observability.gateway.TelemetrySourceContext;
 import org.apache.hertzbeat.warehouse.store.history.tsdb.greptime.GreptimeSqlQueryContent;
 import org.apache.hertzbeat.warehouse.constants.WarehouseConstants;
+import org.apache.hertzbeat.warehouse.store.history.tsdb.greptime.GreptimeNativeLogs;
+import org.springframework.web.client.HttpClientErrorException;
+import tools.jackson.databind.json.JsonMapper;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpHeaders;
@@ -61,6 +64,7 @@ import org.springframework.web.util.UriUtils;
 @ConditionalOnProperty(prefix = "warehouse.store.greptime", name = "enabled", havingValue = "true")
 public class GreptimeSqlQueryExecutor implements QueryExecutor {
 
+    private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String QUERY_PATH = "/v1/sql";
     private static final String DATASOURCE = "Greptime-sql";
 
@@ -117,7 +121,7 @@ public class GreptimeSqlQueryExecutor implements QueryExecutor {
             org.apache.hertzbeat.common.observability.dto.log.LogGroupSelection selection) {
         Objects.requireNonNull(selection);
         return queryGuard.executeWithDeadline(deadline -> new GreptimeLogSelectionPreparation(
-                restTemplate, greptimeProperties, sql -> executeDirect(sql, true), deadline).prepare(selection));
+                sql -> executeDirect(sql, true), deadline).prepare(selection));
     }
 
     private List<Map<String, Object>> executeGuarded(String queryString, boolean strict) {
@@ -179,6 +183,9 @@ public class GreptimeSqlQueryExecutor implements QueryExecutor {
                     }
                 }
             }
+            if (GreptimeMetricReads.observing() && isReadQuery(queryString) && (strict || acknowledgedRead(responseBody))) {
+                GreptimeMetricReads.accepted(this, queryString);
+            }
         } else {
             if (strict) {
                 throw new IllegalStateException("GreptimeDB SQL query returned an unsuccessful HTTP status");
@@ -186,6 +193,23 @@ public class GreptimeSqlQueryExecutor implements QueryExecutor {
             log.error("query metrics data from greptime failed. {}", responseEntity);
         }
         return results;
+    }
+
+    private boolean acknowledgedRead(GreptimeSqlQueryContent body) {
+        try {
+            validateStrictResponse(body, true);
+            for (var output : body.getOutput()) {
+                validateStrictOutput(output, true);
+                var records = output.getRecords();
+                validateStrictSchema(records.getSchema(), records.getRows(), true);
+                if (records.getRows().stream().anyMatch(Objects::isNull)) {
+                    return false;
+                }
+            }
+            return true;
+        } catch (IllegalStateException malformed) {
+            return false;
+        }
     }
 
     /** Validates a single mutation acknowledgement, including successful zero-row deletions. */
@@ -221,6 +245,19 @@ public class GreptimeSqlQueryExecutor implements QueryExecutor {
         try {
             return restTemplate.exchange(url,
                     HttpMethod.POST, httpEntity, responseType);
+        } catch (HttpClientErrorException failure) {
+            boolean nativeLogRead = queryString.contains(GreptimeNativeLogs.SOURCE) || queryString.startsWith(
+                    "SELECT MAX(timestamp) AS last_received_at FROM " + WarehouseConstants.LOG_TABLE_NAME + " WHERE ");
+            if (nativeLogRead && isReadQuery(queryString) && failure.getStatusCode().value() == 400) {
+                var error = JSON.readTree(failure.getResponseBodyAsString());
+                if (error != null && error.path("code").asInt(0) == 4001
+                        && error.path("error").asString("").endsWith("." + WarehouseConstants.LOG_TABLE_NAME)) {
+                    String emptySql = GreptimeNativeLogs.beforeFirstRecord(queryString);
+                    return restTemplate.exchange(url, HttpMethod.POST, new HttpEntity<>(
+                            "sql=" + URLEncoder.encode(emptySql, StandardCharsets.UTF_8), headers), responseType);
+                }
+            }
+            throw failure;
         } catch (Exception e) {
             log.error("Exception occurred while querying GreptimeDB SQL: {}", e.getMessage(), e);
             throw new RuntimeException("Failed to execute GreptimeDB SQL query", e);
