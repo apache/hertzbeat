@@ -47,6 +47,7 @@ final class GreptimeLogMultiAnalysis {
         ctes.add("filtered AS (SELECT timestamp, " + String.join(", ", projections) + GreptimeLogAdditionalMeasurements.projections(request.additionalMeasures()) + " FROM " + table + where + ")");
         ctes.add("totals AS (SELECT COUNT(*) AS matched FROM filtered)");
         for (int level = 1; level <= size; level++) { addLevel(ctes, request, level); }
+        if ("hierarchy".equals(request.view())) { return GreptimeLogHierarchy.sql(request, ctes); }
         ctes.add("leaf_total AS (SELECT COUNT(*) AS ranked_count FROM selected" + size + ")");
         if ("timeseries".equals(request.view())) { ctes.add(buckets(request, intervalMs)); }
         if (request.additionalMeasures() != null) {
@@ -73,10 +74,13 @@ final class GreptimeLogMultiAnalysis {
 
     private static void addLevel(List<String> ctes, LogAnalysis.Request request, int level) {
         boolean measured = request.measure() != null;
+        boolean hierarchy = "hierarchy".equals(request.view());
         String ancestors = level == 1 ? "" : ", " + ordinals(level - 1, "p.");
         String aggregate = "aggregate" + level + " AS (SELECT " + keys(level, "f.") + ancestors + ", COUNT(*) AS count"
                 + (measured ? ", COUNT(f.sample) AS samples, " + GreptimeLogMeasurement.aggregate(request.measure(), "f.sample") + " AS raw_measurement" : "")
+                + (hierarchy ? GreptimeLogAdditionalMeasurements.aggregates(request.additionalMeasures()) : "")
                 + " FROM filtered f" + (level == 1 ? "" : " INNER JOIN selected" + (level - 1) + " p ON " + join(level - 1, "f.", "p."))
+                + (hierarchy ? " WHERE f.k" + level + " = 'value' AND f.v" + level + " <> ''" : "")
                 + " GROUP BY " + keys(level, "f.") + ancestors + " HAVING COUNT(*) >= " + request.minCount() + ")";
         ctes.add(aggregate);
         ctes.add("normalized" + level + " AS (SELECT *" + (measured ? ", "

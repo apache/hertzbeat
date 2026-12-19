@@ -134,6 +134,7 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
             clearTraceTtlOverride();
         }
         assertCatalogDefinitions(adminToken);
+        assertScopedLogFacets(queryContext, adminToken);
         assertCatalogPolicies(signalTimeNanos / 1_000_000L, adminToken);
         assertLogConfiguration(adminToken);
     }
@@ -648,6 +649,20 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
         assertThat(observation.path("timeUnixNano").asLong()).isEqualTo(timestamp * 1_000_000L - 1);
         scope.put("start", Long.toString(timestamp + 1));
         assertThat(authenticatedGet(path + "console", scope, token).path("exemplars")).isEmpty();
+    }
+
+    private void assertScopedLogFacets(JsonNode context, String token) throws Exception {
+        var scope = commonQueryParameters(context);
+        String path = "/api/logs/facets/values";
+        scope.put("field", "builtin:serviceName");
+        var values = authenticatedGet(path, scope, token);
+        assertThat(values.at("/field/id").asText()).isEqualTo("builtin:serviceName");
+        assertThat(values.at("/values/0/value").asText()).isEqualTo(SERVICE_NAME);
+        assertThat(values.at("/values/0/count").asLong()).isPositive();
+        scope.put("serviceNamespace", "absent-namespace");
+        assertThat(authenticatedGet(path, scope, token).path("values")).isEmpty();
+        scope.put("field", "builtin:invalid");
+        assertThat(send(get(path + queryString(scope), token)).statusCode()).isEqualTo(400);
     }
 
     private void assertCatalogDefinitions(String token) throws Exception {

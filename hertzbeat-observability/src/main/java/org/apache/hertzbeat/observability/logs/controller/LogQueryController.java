@@ -17,7 +17,10 @@
 
 package org.apache.hertzbeat.observability.logs.controller;
 
-import org.apache.hertzbeat.common.observability.gateway.TelemetrySourceContext;
+import static org.apache.hertzbeat.observability.logs.controller.LogFacetQueryParameters.facetQuery;
+import static org.apache.hertzbeat.observability.logs.controller.LogFacetQueryParameters.parseSeverityCategory;
+import static org.apache.hertzbeat.observability.logs.controller.LogFacetQueryParameters.scopeFilters;
+
 import org.apache.hertzbeat.observability.logs.service.impl.LogTrendIntervalPlanner;
 import org.apache.hertzbeat.common.observability.dto.log.LogAnalysis;
 import org.apache.hertzbeat.common.observability.dto.log.LogSort;
@@ -28,7 +31,6 @@ import org.apache.hertzbeat.common.observability.dto.log.LogSubquery;
 import org.apache.hertzbeat.common.observability.query.LogCalculatedFormula;
 import org.apache.hertzbeat.common.observability.dto.log.LogTransactions;
 import org.apache.hertzbeat.observability.logs.query.LogTransactionParser;
-import org.apache.hertzbeat.common.observability.dto.log.LogSeverityCategory;
 import org.apache.hertzbeat.common.observability.dto.log.LogFacets;
 import org.apache.hertzbeat.observability.shared.query.ObservabilityQueryRequestException;
 import io.swagger.v3.oas.annotations.Operation;
@@ -49,10 +51,8 @@ import org.apache.hertzbeat.common.observability.dto.log.HistoricalLogRow;
 import org.apache.hertzbeat.common.observability.gateway.AuthTokenRequestContext;
 import org.apache.hertzbeat.common.observability.gateway.AuthTokenScopes;
 import org.apache.hertzbeat.common.support.exception.TelemetryStorageUnavailableException;
-import org.apache.hertzbeat.observability.ingestion.semantic.OtlpResourceSemanticAttributes;
 import org.apache.hertzbeat.observability.investigation.service.LogInvestigationReadModelService;
 import org.apache.hertzbeat.observability.logs.service.LogQueryService;
-import org.apache.hertzbeat.observability.logs.query.LogAttributeFilterParser;
 import org.apache.hertzbeat.observability.logs.query.LogSearchParser;
 import org.apache.hertzbeat.observability.logs.query.LogGroupSelectionParser;
 import org.apache.hertzbeat.observability.logs.query.LogNumericRangeParser;
@@ -64,8 +64,6 @@ import org.apache.hertzbeat.observability.logs.query.LogSubqueryParser;
 import org.apache.hertzbeat.observability.logs.query.LogSortParser;
 import org.apache.hertzbeat.observability.logs.query.LogAnalysisMeasureParser;
 import org.apache.hertzbeat.observability.logs.query.LogFilterQueryException;
-import org.apache.hertzbeat.observability.shared.query.CollectorResourceScope;
-import org.apache.hertzbeat.observability.shared.query.TelemetryQueryContextScope;
 import org.apache.hertzbeat.warehouse.query.admission.ObservabilityQueryAdmissionService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -159,6 +157,7 @@ public class LogQueryController {
             var envelope = LogComparisonParser.parse(source);
             var query = facetQuery(workspace, envelope.parameters());
             var request = analysisRequest(envelope.parameters());
+            if ("hierarchy".equals(request.view())) { throw new IllegalArgumentException("Unsupported comparison view"); }
             LogComparisonParser.comparisonWindow(new LogFacets.Window(query.start(), query.end()), envelope.queries());
             LogTrendIntervalPlanner.resolve(query.start(), query.end(), request.intervalMs());
             return ResponseEntity.ok(Message.success(executeQuery(() -> logQueryService.compare(query, request,
@@ -335,51 +334,6 @@ public class LogQueryController {
         }
     }
 
-    private LogQueryService.FacetQuery facetQuery(String workspace, Map<String, String> parameters) {
-        try {
-            LogSearchParser.validateQuery(parameters.get("searchSyntax"), parameters.get("search"));
-            LogGroupSelectionParser.parse(parameters.get("logGroupSelection"));
-            LogNumericRangeParser.parse(parameters.get("logNumericRange"));
-            long start = Long.parseLong(parameters.get("start"));
-            long end = Long.parseLong(parameters.get("end"));
-            new LogFacets.Window(start, end);
-            Long entityId = parameters.containsKey("entityId") ? Long.valueOf(parameters.get("entityId")) : null;
-            if (entityId != null && entityId <= 0) {
-                throw new ObservabilityQueryRequestException();
-            }
-            var filters = scopeFilters(entityId, parameters.get("entityType"), parameters.get("collectorId"),
-                    parameters.get("instance"), parameters.get("endpoint"), parameters.get("resourceFilter"),
-                    parameters.get("attributeFilter"));
-            Integer severity = parameters.containsKey("severityNumber") ? Integer.valueOf(parameters.get("severityNumber")) : null;
-            if (severity != null && (severity < 1 || severity > 24)) {
-                throw new ObservabilityQueryRequestException();
-            }
-            return new LogQueryService.FacetQuery(workspace, entityId, start, end, parameters.get("traceId"),
-                    parameters.get("spanId"), severity, parameters.get("severityText"),
-                    parseSeverityCategory(parameters.get("severityCategory")), parameters.get("search"),
-                    parameters.get("serviceName"), parameters.get("serviceNamespace"), parameters.get("environment"),
-                    filters.resourceFilter(), filters.attributeFilter(), facetBoolean(parameters, "hideInternal"),
-                    facetBoolean(parameters, "hideNoise"), parameters.get("searchSyntax"), parameters.get("logGroupSelection"), parameters.get("logNumericRange"));
-        } catch (LogFilterQueryException exception) {
-            throw exception;
-        } catch (IllegalArgumentException exception) {
-            throw new ObservabilityQueryRequestException();
-        }
-    }
-
-    private static boolean facetBoolean(Map<String, String> parameters, String key) {
-        String value = parameters.getOrDefault(key, "false");
-        if (!"true".equalsIgnoreCase(value) && !"false".equalsIgnoreCase(value)) {
-            throw new ObservabilityQueryRequestException();
-        }
-        boolean enabled = Boolean.parseBoolean(value);
-        if (enabled && "hideInternal".equals(key)
-                && TelemetrySourceContext.isSelf()) {
-            throw new ObservabilityQueryRequestException();
-        }
-        return enabled;
-    }
-
     @GetMapping("/list")
     @Operation(summary = "Query logs by time range with optional filters",
             description = "Query logs by [start,end] in ms and optional filters with pagination. Returns paginated log entries sorted by timestamp and persisted UID, newest or oldest first.")
@@ -441,7 +395,7 @@ public class LogQueryController {
         if (!java.util.List.of("newest", "oldest").contains(sort)) {
             throw new ObservabilityQueryRequestException();
         }
-        ScopedFilters scopedFilters = scopeFilters(
+        var scopedFilters = scopeFilters(
                 entityId, entityType, collectorId, instance, endpoint, resourceFilter, attributeFilter);
         if (descriptor != null || LogSearchParser.SYNTAX.equals(searchSyntax) || logGroupSelection != null || logNumericRange != null) {
             var query = new LogQueryService.FacetQuery(workspaceId, entityId, start, end, traceId, spanId,
@@ -534,7 +488,7 @@ public class LogQueryController {
         LogGroupSelectionParser.parse(logGroupSelection);
         LogNumericRangeParser.parse(logNumericRange);
         String workspaceId = trustedWorkspaceId();
-        ScopedFilters scopedFilters = scopeFilters(
+        var scopedFilters = scopeFilters(
                 entityId, entityType, collectorId, instance, endpoint, resourceFilter, attributeFilter);
         if (LogSearchParser.SYNTAX.equals(searchSyntax) || logGroupSelection != null || logNumericRange != null) {
             var query = new LogQueryService.FacetQuery(workspaceId, entityId, start, end, traceId, spanId,
@@ -597,7 +551,7 @@ public class LogQueryController {
         LogGroupSelectionParser.parse(logGroupSelection);
         LogNumericRangeParser.parse(logNumericRange);
         String workspaceId = trustedWorkspaceId();
-        ScopedFilters scopedFilters = scopeFilters(
+        var scopedFilters = scopeFilters(
                 entityId, entityType, collectorId, instance, endpoint, resourceFilter, attributeFilter);
         if (LogSearchParser.SYNTAX.equals(searchSyntax) || logGroupSelection != null || logNumericRange != null) {
             var query = new LogQueryService.FacetQuery(workspaceId, entityId, start, end, traceId, spanId,
@@ -660,7 +614,7 @@ public class LogQueryController {
         LogGroupSelectionParser.parse(logGroupSelection);
         LogNumericRangeParser.parse(logNumericRange);
         String workspaceId = trustedWorkspaceId();
-        ScopedFilters scopedFilters = scopeFilters(
+        var scopedFilters = scopeFilters(
                 entityId, entityType, collectorId, instance, endpoint, resourceFilter, attributeFilter);
         if (LogSearchParser.SYNTAX.equals(searchSyntax) || logGroupSelection != null || logNumericRange != null) {
             var query = new LogQueryService.FacetQuery(workspaceId, entityId, start, end, traceId, spanId,
@@ -731,7 +685,7 @@ public class LogQueryController {
         LogGroupSelectionParser.parse(logGroupSelection);
         LogNumericRangeParser.parse(logNumericRange);
         String workspaceId = trustedWorkspaceId();
-        ScopedFilters scopedFilters = scopeFilters(
+        var scopedFilters = scopeFilters(
                 entityId, entityType, collectorId, instance, endpoint, resourceFilter, attributeFilter);
         if (LogSearchParser.SYNTAX.equals(searchSyntax) || logGroupSelection != null || logNumericRange != null) {
             var query = new LogQueryService.FacetQuery(workspaceId, entityId, start, end, traceId, spanId,
@@ -747,41 +701,8 @@ public class LogQueryController {
                 limit, orderBy, minCount, hideInternal, hideNoise, parseSeverityCategory(severityCategory)))));
     }
 
-    private static LogSeverityCategory parseSeverityCategory(String value) {
-        try {
-            return LogSeverityCategory.parse(value);
-        } catch (IllegalArgumentException ex) {
-            throw new ObservabilityQueryRequestException();
-        }
-    }
-
     private <T> T executeQuery(Supplier<T> query) {
         return queryAdmissionService.execute("logs", query);
-    }
-
-    private String mergeEntityContextResourceFilter(Long entityId, String entityType, String resourceFilter) {
-        String normalizedResourceFilter = StringUtils.trimWhitespace(resourceFilter);
-        String scopedResourceFilter = normalizedResourceFilter;
-        if (entityId != null && entityId > 0 && (StringUtils.hasText(scopedResourceFilter)
-                ? !scopedResourceFilter.contains(OtlpResourceSemanticAttributes.HERTZBEAT_ENTITY_ID)
-                : true)) {
-            String entityIdFilter = OtlpResourceSemanticAttributes.HERTZBEAT_ENTITY_ID + "=\"" + entityId + "\"";
-            scopedResourceFilter = StringUtils.hasText(scopedResourceFilter)
-                    ? scopedResourceFilter + " and " + entityIdFilter
-                    : entityIdFilter;
-        }
-        String normalizedEntityType = StringUtils.trimWhitespace(entityType);
-        if (!StringUtils.hasText(normalizedEntityType) || !normalizedEntityType.matches("[A-Za-z0-9_.:-]+")) {
-            return scopedResourceFilter;
-        }
-        if (StringUtils.hasText(scopedResourceFilter)
-                && scopedResourceFilter.contains(OtlpResourceSemanticAttributes.HERTZBEAT_ENTITY_TYPE)) {
-            return scopedResourceFilter;
-        }
-        String entityTypeFilter = OtlpResourceSemanticAttributes.HERTZBEAT_ENTITY_TYPE + "=\"" + normalizedEntityType + "\"";
-        return StringUtils.hasText(scopedResourceFilter)
-                ? scopedResourceFilter + " and " + entityTypeFilter
-                : entityTypeFilter;
     }
 
     private String trustedWorkspaceId() {
@@ -790,20 +711,5 @@ public class LogQueryController {
             throw new TelemetryStorageUnavailableException();
         }
         return AuthTokenScopes.normalizeWorkspaceId(workspaceId);
-    }
-
-    private ScopedFilters scopeFilters(Long entityId, String entityType, String collectorId, String instance,
-                                       String endpoint, String resourceFilter, String attributeFilter) {
-        LogAttributeFilterParser.parse(resourceFilter);
-        LogAttributeFilterParser.parse(attributeFilter);
-        TelemetryQueryContextScope queryContextScope = new TelemetryQueryContextScope(instance, endpoint);
-        String collectorScopedResourceFilter = CollectorResourceScope.apply(
-                mergeEntityContextResourceFilter(entityId, entityType, resourceFilter), collectorId);
-        return new ScopedFilters(
-                queryContextScope.applyResourceFilter(collectorScopedResourceFilter),
-                queryContextScope.applyAttributeFilter(attributeFilter));
-    }
-
-    private record ScopedFilters(String resourceFilter, String attributeFilter) {
     }
 }
