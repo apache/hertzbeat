@@ -27,6 +27,8 @@ import org.apache.hertzbeat.common.observability.dto.log.LogCalculated;
 import org.apache.hertzbeat.common.observability.dto.log.LogFacets;
 import org.apache.hertzbeat.common.observability.dto.log.LogSearchExpression;
 import org.apache.hertzbeat.common.observability.dto.log.LogSubquery;
+import org.apache.hertzbeat.common.observability.query.MetricReferenceJoin;
+import org.apache.hertzbeat.observability.ingestion.semantic.OtlpResourceSemanticAttributes;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -60,7 +62,7 @@ public final class LogSubqueryParser {
             var search = LogSearchParser.parse(mainText);
             var descriptor = descriptor(root.get("subquery"));
             var child = descriptor.child();
-            var childSearch = LogSearchParser.parse(child.search());
+            var childSearch = child == null ? null : LogSearchParser.parse(child.search());
             var operation = LogCalculatedParser.operation(root.get("operation"), EMPTY, parameters);
             return new Envelope(parameters, search, new LogSubquery.Filter(descriptor, childSearch), operation);
         } catch (LogFilterQueryException exception) {
@@ -71,11 +73,23 @@ public final class LogSubqueryParser {
     }
 
     public static LogSubquery.Descriptor descriptor(JsonNode node) {
-        fields(node, Set.of("version", "mainField", "operator", "child", "rank"));
-        if (!integer(node.get("version"), 1, 1)) { throw invalid(); }
         String main = field(node.get("mainField"));
         String operator = text(node.get("operator"));
         if (!Set.of("in", "not_in").contains(operator)) { throw invalid(); }
+        if (integer(node.get("version"), 2, 2)) {
+            fields(node, Set.of("version", "mainField", "operator", "reference"));
+            var reference = node.get("reference");
+            fields(reference, Set.of("table", "column"));
+            String table = text(reference.get("table"));
+            String column = text(reference.get("column"));
+            if (!MetricReferenceJoin.validTable(table) || !MetricReferenceJoin.validTag(column)
+                    || OtlpResourceSemanticAttributes.HERTZBEAT_WORKSPACE_ID_KEYS.contains(LogFacets.Field.parse(main).key())) {
+                throw invalid();
+            }
+            return new LogSubquery.Descriptor(2, main, operator, null, null, new LogSubquery.Reference(table, column));
+        }
+        fields(node, Set.of("version", "mainField", "operator", "child", "rank"));
+        if (!integer(node.get("version"), 1, 1)) { throw invalid(); }
         JsonNode child = node.get("child");
         fields(child, Set.of("field", "searchSyntax", "search"));
         String childField = field(child.get("field"));
