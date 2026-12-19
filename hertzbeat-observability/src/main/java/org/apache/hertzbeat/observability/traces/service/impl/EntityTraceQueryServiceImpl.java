@@ -20,6 +20,8 @@ package org.apache.hertzbeat.observability.traces.service.impl;
 import org.apache.hertzbeat.common.observability.gateway.TelemetrySourceContext;
 import org.apache.hertzbeat.common.observability.dto.trace.TraceAnalytics;
 import org.apache.hertzbeat.observability.shared.util.SignalFilterScanner;
+import org.apache.hertzbeat.observability.traces.dto.TraceOperationQuery;
+import org.apache.hertzbeat.observability.shared.query.TraceQueryScopeResolver;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -34,6 +36,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -1151,11 +1154,18 @@ public class EntityTraceQueryServiceImpl implements EntityTraceQueryService {
     }
 
     private List<TraceAggregate> aggregateTraceRows(String workspaceId, List<Map<String, Object>> rows) {
+        return aggregateTraceRows(workspaceId, rows, null);
+    }
+
+    private List<TraceAggregate> aggregateTraceRows(String workspaceId, List<Map<String, Object>> rows,
+                                                   Map<TraceSpanNodeDto, String> physicalNames) {
         if (CollectionUtils.isEmpty(rows)) {
             return Collections.emptyList();
         }
         Map<String, TraceAggregate> traceMap = new LinkedHashMap<>();
         for (Map<String, Object> row : rows) {
+            // Read before legacy DTO trimming/fallback; the identity is bound to this exact span object.
+            Object physical = physicalNames == null ? null : row.get("span_name");
             TraceSpanNodeDto span = toSpanNode(row);
             if (!StringUtils.hasText(span.getTraceId())) {
                 continue;
@@ -1165,6 +1175,13 @@ public class EntityTraceQueryServiceImpl implements EntityTraceQueryService {
             }
             TraceAggregate aggregate = traceMap.computeIfAbsent(span.getTraceId(), TraceAggregate::new);
             aggregate.accept(span, spanTiming(row, span.getDurationNanos()));
+            if (physicalNames != null) {
+                if (physical != null && !(physical instanceof String)) {
+                    throw new TelemetryStorageUnavailableException();
+                }
+                String name = (String) physical;
+                physicalNames.put(span, name == null || name.isEmpty() ? null : name);
+            }
         }
         return traceMap.values().stream().map(TraceAggregate::normalize).toList();
     }
@@ -1193,6 +1210,145 @@ public class EntityTraceQueryServiceImpl implements EntityTraceQueryService {
             }
         }
         return null;
+    }
+
+    @Override
+    public TraceOperationQuery.Result queryOperationSet(TraceOperationQuery query) {
+        String authenticated = AuthTokenRequestContext.currentAuthenticatedWorkspaceId();
+        String authorized = AuthTokenRequestContext.currentWorkspaceId();
+        if (!StringUtils.hasText(authenticated) || !authenticated.equals(authorized)) {
+            throw new org.apache.hertzbeat.observability.shared.query.ObservabilityQueryRequestException();
+        }
+        String workspace = requireTrustedWorkspaceId(authenticated);
+        var requested = query.scope();
+        var context = new org.apache.hertzbeat.observability.shared.query.TelemetryQueryContextScope(requested.instance(), requested.endpoint());
+        var fixedScope = new OperationFixedScope(trimText(requested.entityType()), context.instance(),
+                trimText(requested.collectorId()), context.endpoint());
+        var filters = TraceQueryScopeResolver.resolve(requested.entityId(), requested.entityType(), requested.collectorId(),
+                requested.instance(), requested.endpoint(), requested.resourceFilter(), requested.attributeFilter());
+        var entity = loadEntityContext(workspace, requested.entityId());
+        var identities = traceQueryIdentityValues(entity);
+        var scope = resolveTraceQueryScope(entity, identities, requested.serviceName(), requested.serviceNamespace(), requested.environment());
+        var resources = removeEntityScopeResourceFilters(identities, parseResourceFilters(filters.resourceFilter()));
+        var attributes = parseResourceFilters(filters.attributeFilter());
+        Long minimum = durationMillisToNanos(requested.minDurationMs());
+        Long maximum = durationMillisToNanos(requested.maxDurationMs());
+        String spanScope = normalizeSpanScope(requested.spanScope());
+        int limit = StringUtils.hasText(requested.traceId()) ? TRACE_DETAIL_LIMIT : TRACE_LIST_SAMPLE_LIMIT;
+        var effective = new LinkedHashMap<String, Object>();
+        effective.put("workspaceId", workspace);
+        effective.put("entityId", requested.entityId());
+        effective.put("entityType", fixedScope.entityType());
+        effective.put("instance", fixedScope.instance());
+        effective.put("collectorId", fixedScope.collectorId());
+        effective.put("endpoint", fixedScope.endpoint());
+        effective.put("entityResolved", entity != null);
+        effective.put("identityValues", identities);
+        effective.put("serviceName", scope.serviceName());
+        effective.put("serviceNamespace", scope.serviceNamespace());
+        effective.put("environment", scope.environment());
+        effective.put("traceId", requested.traceId());
+        if (requested.spanId() != null) {
+            effective.put("spanId", requested.spanId());
+        }
+        effective.put("errorOnly", requested.errorOnly());
+        effective.put("resourceIncludes", resources.include());
+        effective.put("resourceExcludes", resources.exclude());
+        effective.put("attributeIncludes", attributes.include());
+        effective.put("attributeExcludes", attributes.exclude());
+        effective.put("operationName", StringUtils.trimWhitespace(requested.operationName()));
+        effective.put("minDurationNanos", minimum);
+        effective.put("maxDurationNanos", maximum);
+        effective.put("spanScope", spanScope);
+        effective.put("hideInternal", requested.hideInternal());
+        try {
+            var rows = missingRequestedEntity(requested.entityId(), entity) ? List.<Map<String, Object>>of()
+                    : queryRowsForList(workspace, requested.traceId(), requested.spanId(), query.window().start(), query.window().end(),
+                            scope.serviceName(), scope.serviceNamespace(), scope.environment(), null, minimum, maximum,
+                            mergeResourceFilters(identities, resources.pushableInclude()), pushableSpanAttributeFilters(attributes),
+                            requested.hideInternal(), limit + 1);
+            if (rows == null) {
+                throw new TelemetryStorageUnavailableException();
+            }
+            Map<TraceSpanNodeDto, String> physicalNames = new IdentityHashMap<>();
+            var traces = aggregateTraceRows(workspace, rows.subList(0, Math.min(limit, rows.size())), physicalNames);
+            var matched = traces.stream().flatMap(trace -> matchingTraceSpans(trace, identities, resources,
+                    query.window().start(), query.window().end(), requested.traceId(), false,
+                    scope.serviceName(), scope.serviceNamespace(), scope.environment(), requested.operationName(),
+                    minimum, maximum, requested.hideInternal(), spanScope, attributes, query.window().endExclusive())
+                    .filter(fixedScope::matches)
+                    .filter(span -> requested.spanId() == null || requested.spanId().equals(span.getSpanId()))
+                    .filter(span -> query.operationSet() == null || query.operationSet().matches(physicalNames.get(span)))
+                    .map(span -> canonicalAnalyticsSpan(trace, span, physicalNames.get(span)))).toList();
+            var options = query.options();
+            Object data = switch (query.shape()) {
+                case "list" -> operationTraceList(traces, matched, query);
+                case "spans" -> TraceAnalyticsAggregator.spans(matched, requested.errorOnly(), options.pageIndex(), options.pageSize(), options.sort());
+                case "histogram" -> TraceAnalyticsAggregator.histogram(matched, query.window(), query.population(), requested.errorOnly(), options.bucketCount());
+                case "facets" -> TraceAnalyticsAggregator.facets(matched, query.population(), requested.errorOnly(), options.field(), options.limit());
+                case "groups" -> TraceAnalyticsAggregator.groups(matched, query.population(), requested.errorOnly(), options.field(), options.limit(), options.sort());
+                default -> throw new IllegalArgumentException("Invalid operation-set shape");
+            };
+            var coverage = new TraceAnalytics.Coverage("bounded", limit, Math.min(limit, rows.size()), rows.size() > limit);
+            Map<String, Object> selection = null;
+            if (query.operationSet() != null) {
+                selection = new LinkedHashMap<>(TraceOperationQuery.identity());
+                selection.put("match", query.operationSet().match());
+                selection.put("values", query.operationSet().values());
+                selection.put("missingMatches", "exclude".equals(query.operationSet().match()));
+                selection = Collections.unmodifiableMap(selection);
+            }
+            var applied = new TraceOperationQuery.Applied(TraceOperationQuery.identity(), selection, "same-span-before-population",
+                    options.applied(query.shape()), Collections.unmodifiableMap(effective), query.window(), query.population(), coverage);
+            return new TraceOperationQuery.Result(TraceOperationQuery.CONTRACT, query.requestId(), query.shape(), applied,
+                    new TraceAnalytics.Evidence<>("ready", query.window(), query.population(), coverage, data));
+        } catch (RuntimeException unavailable) {
+            return new TraceOperationQuery.Result(TraceOperationQuery.CONTRACT, query.requestId(), query.shape(), null,
+                    TraceAnalytics.Evidence.unavailable(query.window(), query.population()));
+        }
+    }
+
+    /** Fixed v2 selectors are independent conjunctions; raw same-key sets cannot widen them. */
+    private record OperationFixedScope(String entityType, String instance, String collectorId, String endpoint) {
+        private boolean matches(TraceSpanNodeDto span) {
+            var resources = span.getResourceAttributes();
+            var attributes = span.getSpanAttributes();
+            return (entityType == null || entityType.equals(resources.get(OtlpResourceSemanticAttributes.HERTZBEAT_ENTITY_TYPE)))
+                    && (instance == null || instance.equals(resources.get("service.instance.id")))
+                    && (collectorId == null || collectorId.equals(resources.get(OtlpResourceSemanticAttributes.HERTZBEAT_COLLECTOR_ID)))
+                    && (endpoint == null || endpoint.equals(attributes.get("http.route")));
+        }
+    }
+
+    private TraceAnalytics.SpanRow canonicalAnalyticsSpan(TraceAggregate trace, TraceSpanNodeDto span, String physicalName) {
+        var row = analyticsSpan(trace, span);
+        return new TraceAnalytics.SpanRow(row.traceId(), row.spanId(), row.parentSpanId(), row.serviceName(),
+                row.serviceNamespace(), row.environment(), physicalName, row.spanKind(), row.status(),
+                row.startTimeUnixNano(), row.durationNanos());
+    }
+
+    private TraceOperationQuery.ListData operationTraceList(List<TraceAggregate> traces, List<TraceAnalytics.SpanRow> matched,
+                                                            TraceOperationQuery query) {
+        var options = query.options();
+        var members = TraceAnalyticsAggregator.matchedTraceIds(matched, query.scope().errorOnly());
+        var starts = new HashMap<String, Long>();
+        for (var row : matched) {
+            starts.merge(row.traceId(), Long.parseLong(row.startTimeUnixNano()), Math::min);
+        }
+        var selected = traces.stream().filter(trace -> members.contains(trace.getTraceId()))
+                .sorted(traceListComparator(EntityTraceQueryService.parseTraceSort(options.sort()), trace -> starts.get(trace.getTraceId())))
+                .toList();
+        var content = selected.stream().skip((long) options.pageIndex() * options.pageSize()).limit(options.pageSize())
+                .map(this::toTraceListItem).toList();
+        boolean outsideRetention = traces.isEmpty() && query.scope().spanId() != null
+                && traceQueryRepository.isTraceWindowExpired(query.window().end());
+        return new TraceOperationQuery.ListData(content, selected.size(), options.pageIndex(), options.pageSize(),
+                options.sort(), outsideRetention ? Boolean.TRUE : null);
+    }
+
+    @Override
+    public TraceAnalytics.Evidence<?> includeSpanDisplay(String workspace, TraceAnalytics.Evidence<?> evidence) {
+        return TraceSpanDisplay.enrich(traceQueryRepository, requireTrustedWorkspaceId(workspace), evidence);
     }
 
     @Override
