@@ -17,6 +17,9 @@
 
 package org.apache.hertzbeat.observability.ingestion.service.impl;
 
+import java.util.Optional;
+import java.util.function.Function;
+import org.apache.hertzbeat.observability.ingestion.normalization.OtlpNormalization;
 import org.apache.hertzbeat.observability.ingestion.util.OtlpJsonIdNormalizer;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -186,6 +189,7 @@ public class OtlpGrpcIngestionServiceImpl implements OtlpGrpcIngestionService {
     private final OtlpEntityIdentityResolver otlpEntityIdentityResolver;
     private final OtlpIngestionRedactionService redactionService = new OtlpIngestionRedactionService();
     private final OtlpIngestionRetryService retryService;
+    private final OtlpNormalization.Source normalizationSource;
 
     public OtlpGrpcIngestionServiceImpl(RestTemplate restTemplate,
                                         ObjectProvider<GreptimeProperties> greptimePropertiesProvider,
@@ -203,7 +207,7 @@ public class OtlpGrpcIngestionServiceImpl implements OtlpGrpcIngestionService {
         this(restTemplate, greptimePropertiesProvider, otlpLogProtocolAdapter, greptimeOtlpForwarder,
                 otlpCorrelationEnricher, errorResponseFactory, requestContextResolver, auditService, governanceService,
                 quotaService, observabilitySignalIntakeGateway, otlpEntityIdentityResolver,
-                new OtlpIngestionRetryService(), defaultAdmissionService());
+                new OtlpIngestionRetryService(), defaultAdmissionService(), Optional.empty());
     }
 
     public OtlpGrpcIngestionServiceImpl(RestTemplate restTemplate,
@@ -223,7 +227,7 @@ public class OtlpGrpcIngestionServiceImpl implements OtlpGrpcIngestionService {
         this(restTemplate, greptimePropertiesProvider, otlpLogProtocolAdapter, greptimeOtlpForwarder,
                 otlpCorrelationEnricher, errorResponseFactory, requestContextResolver, auditService, governanceService,
                 quotaService, observabilitySignalIntakeGateway, otlpEntityIdentityResolver,
-                retryService, defaultAdmissionService());
+                retryService, defaultAdmissionService(), Optional.empty());
     }
 
     @Autowired
@@ -241,7 +245,9 @@ public class OtlpGrpcIngestionServiceImpl implements OtlpGrpcIngestionService {
                                         ObservabilitySignalIntakeGateway observabilitySignalIntakeGateway,
                                         OtlpEntityIdentityResolver otlpEntityIdentityResolver,
                                         OtlpIngestionRetryService retryService,
-                                        OtlpIngestionAdmissionService admissionService) {
+                                        OtlpIngestionAdmissionService admissionService,
+                                        Optional<OtlpNormalization.Source> normalizationSource) {
+        this.normalizationSource = normalizationSource.orElse(workspace -> OtlpNormalization.empty());
         this.restTemplate = restTemplate;
         this.greptimePropertiesProvider = greptimePropertiesProvider;
         this.otlpLogProtocolAdapter = otlpLogProtocolAdapter;
@@ -274,19 +280,19 @@ public class OtlpGrpcIngestionServiceImpl implements OtlpGrpcIngestionService {
         try {
             quotaService.checkRequestBytes("metrics", "http", requestBytes);
             byte[] normalizedContent = normalizeHttpContentForQuota("metrics", "http", safeContent, safeRequestHeaders);
-            ExportMetricsServiceRequest request = normalizeAndEnrichMetricRequest(
-                    decodeMetricsRequest(normalizedContent, contentType), correlationContext);
-            signalItems = quotaService.countMetricItems(request);
+            ExportMetricsServiceRequest reported = decodeMetricsRequest(normalizedContent, contentType);
+            signalItems = quotaService.countMetricItems(reported);
             quotaService.checkMetricItems("http", signalItems);
             OtlpIngestionGovernanceService.Decision governanceDecision =
-                    governanceService.evaluateMetrics("http", request);
+                    governanceService.evaluateMetrics("http", reported);
             if (governanceDecision.dropped()) {
                 auditService.recordDropped("metrics", "http", correlationContext, requestBytes, signalItems,
                         governanceDecision.reason(), durationMillis(startedAtNanos));
                 return emptySignalHttpSuccess(contentType, safeRequestHeaders.getAccept(), false);
             }
+            ExportMetricsServiceRequest request = normalizeAndEnrichMetricRequest(reported, correlationContext);
             ResponseEntity<byte[]> response = admissionService.execute("metrics", () -> proxySignalHttp(
-                    safeContent, safeRequestHeaders, "/v1/otlp/v1/metrics", false, correlationContext));
+                    request.toByteArray(), safeRequestHeaders, "/v1/otlp/v1/metrics", false));
             if (response.getStatusCode().is2xxSuccessful()) {
                 recordMetricIntake(request);
                 auditService.recordAccepted("metrics", "http", correlationContext, requestBytes, signalItems,
@@ -315,20 +321,20 @@ public class OtlpGrpcIngestionServiceImpl implements OtlpGrpcIngestionService {
             HttpHeaders normalizedHeaders = withoutContentEncoding(safeRequestHeaders);
             byte[] enrichedContent = otlpCorrelationEnricher.enrichLogsHttp(
                     normalizedContent, normalizedHeaders, correlationContext);
-            ExportLogsServiceRequest enrichedRequest = ExportLogsServiceRequest.parseFrom(enrichedContent);
-            ExportLogsServiceRequest resolvedRequest = otlpEntityIdentityResolver.enrichLogs(
-                    enrichedRequest, correlationContext.workspaceId());
-            ExportLogsServiceRequest redactedRequest = redactLogRequest(resolvedRequest);
-            byte[] redactedContent = redactedRequest.toByteArray();
-            signalItems = quotaService.countLogItems(redactedRequest);
+            ExportLogsServiceRequest reported = ExportLogsServiceRequest.parseFrom(enrichedContent);
+            signalItems = quotaService.countLogItems(reported);
             quotaService.checkLogItems("http", signalItems);
             OtlpIngestionGovernanceService.Decision governanceDecision =
-                    governanceService.evaluateLogs("http", redactedRequest);
+                    governanceService.evaluateLogs("http", reported);
             if (governanceDecision.dropped()) {
                 auditService.recordDropped("logs", "http", correlationContext, requestBytes, signalItems,
                         governanceDecision.reason(), durationMillis(startedAtNanos));
                 return emptyLogsHttpSuccess(contentType, safeRequestHeaders.getAccept());
             }
+            ExportLogsServiceRequest resolvedRequest = otlpEntityIdentityResolver.enrichLogs(
+                    applyNormalization(correlationContext, policy -> policy.apply(reported)), correlationContext.workspaceId());
+            ExportLogsServiceRequest redactedRequest = redactLogRequest(resolvedRequest);
+            byte[] redactedContent = redactedRequest.toByteArray();
             ResponseEntity<byte[]> forwardResponse = admissionService.execute(
                     "logs", () -> greptimeOtlpForwarder.forwardLogsProtobuf(redactedContent));
             if (forwardResponse == null) {
@@ -384,19 +390,19 @@ public class OtlpGrpcIngestionServiceImpl implements OtlpGrpcIngestionService {
         try {
             quotaService.checkRequestBytes("traces", "http", requestBytes);
             byte[] normalizedContent = normalizeHttpContentForQuota("traces", "http", safeContent, safeRequestHeaders);
-            ExportTraceServiceRequest request = normalizeAndEnrichTraceRequest(
-                    decodeTraceRequest(normalizedContent, contentType), correlationContext);
-            signalItems = quotaService.countTraceItems(request);
+            ExportTraceServiceRequest reported = decodeTraceRequest(normalizedContent, contentType);
+            signalItems = quotaService.countTraceItems(reported);
             quotaService.checkTraceItems("http", signalItems);
             OtlpIngestionGovernanceService.Decision governanceDecision =
-                    governanceService.evaluateTraces("http", request);
+                    governanceService.evaluateTraces("http", reported);
             if (governanceDecision.dropped()) {
                 auditService.recordDropped("traces", "http", correlationContext, requestBytes, signalItems,
                         governanceDecision.reason(), durationMillis(startedAtNanos));
                 return emptySignalHttpSuccess(contentType, safeRequestHeaders.getAccept(), true);
             }
+            ExportTraceServiceRequest request = normalizeAndEnrichTraceRequest(reported, correlationContext);
             ResponseEntity<byte[]> response = admissionService.execute("traces", () -> proxySignalHttp(
-                    safeContent, safeRequestHeaders, "/v1/otlp/v1/traces", true, correlationContext));
+                    request.toByteArray(), safeRequestHeaders, "/v1/otlp/v1/traces", true));
             if (response.getStatusCode().is2xxSuccessful()) {
                 recordTraceIntake(request);
                 auditService.recordAccepted("traces", "http", correlationContext, requestBytes, signalItems,
@@ -418,18 +424,18 @@ public class OtlpGrpcIngestionServiceImpl implements OtlpGrpcIngestionService {
         Long signalItems = null;
         try {
             quotaService.checkRequestBytes("metrics", "grpc", requestBytes);
-            ExportMetricsServiceRequest redactedRequest = normalizeAndEnrichMetricRequest(request, correlationContext);
-            signalItems = quotaService.countMetricItems(redactedRequest);
+            signalItems = quotaService.countMetricItems(request);
             quotaService.checkMetricItems("grpc", signalItems);
             OtlpIngestionGovernanceService.Decision governanceDecision =
-                    governanceService.evaluateMetrics("grpc", redactedRequest);
+                    governanceService.evaluateMetrics("grpc", request);
             if (governanceDecision.dropped()) {
                 auditService.recordDropped("metrics", "grpc", correlationContext, requestBytes, signalItems,
                         governanceDecision.reason(), durationMillis(startedAtNanos));
                 return ExportMetricsServiceResponse.getDefaultInstance();
             }
+            ExportMetricsServiceRequest redactedRequest = normalizeAndEnrichMetricRequest(request, correlationContext);
             byte[] response = admissionService.execute("metrics", () -> proxySignalBinary(
-                    redactedRequest.toByteArray(), "/v1/otlp/v1/metrics", false, correlationContext));
+                    redactedRequest.toByteArray(), "/v1/otlp/v1/metrics", false));
             ExportMetricsServiceResponse parsedResponse = response.length == 0
                     ? ExportMetricsServiceResponse.getDefaultInstance()
                     : ExportMetricsServiceResponse.parseFrom(response);
@@ -458,20 +464,19 @@ public class OtlpGrpcIngestionServiceImpl implements OtlpGrpcIngestionService {
         Long signalItems = null;
         try {
             quotaService.checkRequestBytes("logs", "grpc", requestBytes);
-            ExportLogsServiceRequest enrichedRequest = otlpCorrelationEnricher.enrichLogs(
-                    request, correlationContext);
-            ExportLogsServiceRequest resolvedRequest = otlpEntityIdentityResolver.enrichLogs(
-                    enrichedRequest, correlationContext.workspaceId());
-            ExportLogsServiceRequest redactedRequest = redactLogRequest(resolvedRequest);
-            signalItems = quotaService.countLogItems(redactedRequest);
+            signalItems = quotaService.countLogItems(request);
             quotaService.checkLogItems("grpc", signalItems);
             OtlpIngestionGovernanceService.Decision governanceDecision =
-                    governanceService.evaluateLogs("grpc", redactedRequest);
+                    governanceService.evaluateLogs("grpc", request);
             if (governanceDecision.dropped()) {
                 auditService.recordDropped("logs", "grpc", correlationContext, requestBytes, signalItems,
                         governanceDecision.reason(), durationMillis(startedAtNanos));
                 return ExportLogsServiceResponse.getDefaultInstance();
             }
+            ExportLogsServiceRequest reported = otlpCorrelationEnricher.enrichLogs(request, correlationContext);
+            ExportLogsServiceRequest resolvedRequest = otlpEntityIdentityResolver.enrichLogs(
+                    applyNormalization(correlationContext, policy -> policy.apply(reported)), correlationContext.workspaceId());
+            ExportLogsServiceRequest redactedRequest = redactLogRequest(resolvedRequest);
             byte[] response = admissionService.execute(
                     "logs", () -> greptimeOtlpForwarder.forwardLogsGrpc(redactedRequest));
             if (response == null) {
@@ -518,18 +523,18 @@ public class OtlpGrpcIngestionServiceImpl implements OtlpGrpcIngestionService {
         Long signalItems = null;
         try {
             quotaService.checkRequestBytes("traces", "grpc", requestBytes);
-            ExportTraceServiceRequest enrichedRequest = normalizeAndEnrichTraceRequest(request, correlationContext);
-            signalItems = quotaService.countTraceItems(enrichedRequest);
+            signalItems = quotaService.countTraceItems(request);
             quotaService.checkTraceItems("grpc", signalItems);
             OtlpIngestionGovernanceService.Decision governanceDecision =
-                    governanceService.evaluateTraces("grpc", enrichedRequest);
+                    governanceService.evaluateTraces("grpc", request);
             if (governanceDecision.dropped()) {
                 auditService.recordDropped("traces", "grpc", correlationContext, requestBytes, signalItems,
                         governanceDecision.reason(), durationMillis(startedAtNanos));
                 return ExportTraceServiceResponse.getDefaultInstance();
             }
+            ExportTraceServiceRequest enrichedRequest = normalizeAndEnrichTraceRequest(request, correlationContext);
             byte[] response = admissionService.execute("traces", () -> proxySignalBinary(
-                    enrichedRequest.toByteArray(), "/v1/otlp/v1/traces", true, correlationContext));
+                    enrichedRequest.toByteArray(), "/v1/otlp/v1/traces", true));
             ExportTraceServiceResponse parsedResponse = response.length == 0
                     ? ExportTraceServiceResponse.getDefaultInstance()
                     : ExportTraceServiceResponse.parseFrom(response);
@@ -802,15 +807,9 @@ public class OtlpGrpcIngestionServiceImpl implements OtlpGrpcIngestionService {
 
     private ResponseEntity<byte[]> proxySignalHttp(byte[] content, HttpHeaders requestHeaders, String path,
                                                    boolean traceSignal) {
-        return proxySignalHttp(
-                content, requestHeaders, path, traceSignal, requestContextResolver.currentCorrelationContext());
-    }
-
-    private ResponseEntity<byte[]> proxySignalHttp(byte[] content, HttpHeaders requestHeaders, String path,
-                                                   boolean traceSignal, OtlpCorrelationContext correlationContext) {
         MediaType contentType = requestHeaders.getContentType();
         byte[] responseBody = proxySignalInternal(content, path, traceSignal, contentType,
-                requestHeaders.getAccept(), requestHeaders, correlationContext);
+                requestHeaders.getAccept());
         return ResponseEntity.ok()
                 .contentType(resolveResponseContentType(contentType, requestHeaders.getAccept()))
                 .body(responseBody);
@@ -836,21 +835,12 @@ public class OtlpGrpcIngestionServiceImpl implements OtlpGrpcIngestionService {
     }
 
     private byte[] proxySignalBinary(byte[] content, String path, boolean traceSignal) {
-        return proxySignalBinary(content, path, traceSignal, requestContextResolver.currentCorrelationContext());
+        MediaType protobuf = MediaType.parseMediaType(CONTENT_TYPE_PROTOBUF);
+        return proxySignalInternal(content, path, traceSignal, protobuf, List.of(protobuf));
     }
 
-    private byte[] proxySignalBinary(byte[] content, String path, boolean traceSignal,
-                                     OtlpCorrelationContext correlationContext) {
-        return proxySignalInternal(content, path, traceSignal,
-                MediaType.parseMediaType(CONTENT_TYPE_PROTOBUF),
-                List.of(MediaType.parseMediaType(CONTENT_TYPE_PROTOBUF)),
-                null,
-                correlationContext);
-    }
-
-    private byte[] proxySignalInternal(byte[] content, String path, boolean traceSignal,
-                                       MediaType contentType, List<MediaType> acceptTypes,
-                                       HttpHeaders requestHeaders, OtlpCorrelationContext correlationContext) {
+    private byte[] proxySignalInternal(byte[] upstreamContent, String path, boolean traceSignal,
+                                       MediaType contentType, List<MediaType> acceptTypes) {
         GreptimeProperties greptimeProperties = greptimePropertiesOrUnavailable();
         if (greptimeProperties == null || !greptimeProperties.enabled()
                 || !StringUtils.isNotBlank(greptimeProperties.httpEndpoint())) {
@@ -859,8 +849,6 @@ public class OtlpGrpcIngestionServiceImpl implements OtlpGrpcIngestionService {
         }
         try {
             boolean clientExpectsJson = acceptsJson(contentType, acceptTypes);
-            byte[] upstreamContent = normalizeRequestBodyForUpstream(
-                    content, contentType, traceSignal, requestHeaders, correlationContext);
             HttpHeaders upstreamHeaders = new HttpHeaders();
             upstreamHeaders.setContentType(resolveUpstreamContentType(contentType));
             if (clientExpectsJson) {
@@ -927,48 +915,14 @@ public class OtlpGrpcIngestionServiceImpl implements OtlpGrpcIngestionService {
         }
     }
 
-    private byte[] normalizeRequestBodyForUpstream(byte[] content, MediaType contentType, boolean traceSignal,
-                                                   HttpHeaders requestHeaders,
-                                                   OtlpCorrelationContext correlationContext) {
-        byte[] normalizedContent = maybeDecompress(content, requestHeaders);
-        if (contentType == null || !MediaType.APPLICATION_JSON.includes(contentType)) {
-            try {
-                if (!traceSignal) {
-                    return normalizeAndEnrichMetricRequest(
-                            ExportMetricsServiceRequest.parseFrom(normalizedContent), correlationContext).toByteArray();
-                }
-                return normalizeAndEnrichTraceRequest(
-                        ExportTraceServiceRequest.parseFrom(normalizedContent), correlationContext).toByteArray();
-            } catch (InvalidProtocolBufferException ex) {
-                throw io.grpc.Status.INVALID_ARGUMENT.withDescription(
-                                traceSignal ? "Malformed OTLP trace payload." : "Malformed OTLP metrics payload.")
-                        .withCause(ex).asRuntimeException();
-            }
-        }
-        try {
-            if (traceSignal) {
-                ExportTraceServiceRequest.Builder builder = ExportTraceServiceRequest.newBuilder();
-                JsonFormat.parser().ignoringUnknownFields()
-                        .merge(normalizeOtlpJson(new String(normalizedContent, StandardCharsets.UTF_8)), builder);
-                return normalizeAndEnrichTraceRequest(builder.build(), correlationContext).toByteArray();
-            }
-            ExportMetricsServiceRequest.Builder builder = ExportMetricsServiceRequest.newBuilder();
-            JsonFormat.parser().ignoringUnknownFields()
-                    .merge(normalizeOtlpJson(new String(normalizedContent, StandardCharsets.UTF_8)), builder);
-            return normalizeAndEnrichMetricRequest(builder.build(), correlationContext).toByteArray();
-        } catch (InvalidProtocolBufferException ex) {
-            throw io.grpc.Status.INVALID_ARGUMENT.withDescription("Malformed OTLP JSON request.")
-                    .withCause(ex).asRuntimeException();
-        }
-    }
-
     private ExportMetricsServiceRequest normalizeAndEnrichMetricRequest(ExportMetricsServiceRequest request,
                                                                         OtlpCorrelationContext correlationContext) {
         OtlpCorrelationContext safeContext = correlationContext == null
                 ? OtlpCorrelationContext.empty()
                 : correlationContext;
         ExportMetricsServiceRequest resolved =
-                otlpEntityIdentityResolver.enrichMetrics(request, safeContext.workspaceId());
+                otlpEntityIdentityResolver.enrichMetrics(applyNormalization(safeContext, policy -> policy.apply(request)),
+                        safeContext.workspaceId());
         return redactMetricRequest(otlpCorrelationEnricher.enrichMetrics(resolved, safeContext));
     }
 
@@ -977,10 +931,22 @@ public class OtlpGrpcIngestionServiceImpl implements OtlpGrpcIngestionService {
         OtlpCorrelationContext safeContext = correlationContext == null
                 ? OtlpCorrelationContext.empty()
                 : correlationContext;
-        ExportTraceServiceRequest normalized = normalizeTraceRequest(request);
+        ExportTraceServiceRequest normalized = applyNormalization(safeContext, policy -> policy.apply(request));
         ExportTraceServiceRequest resolved =
-                otlpEntityIdentityResolver.enrichTraces(normalized, safeContext.workspaceId());
+                otlpEntityIdentityResolver.enrichTraces(normalizeTraceRequest(normalized), safeContext.workspaceId());
         return redactTraceRequest(otlpCorrelationEnricher.enrichTraces(resolved, safeContext));
+    }
+
+    private <T> T applyNormalization(OtlpCorrelationContext context, Function<OtlpNormalization, T> apply) {
+        try {
+            OtlpNormalization policy = context.workspaceId() == null
+                    ? OtlpNormalization.empty() : normalizationSource.snapshot(context.workspaceId());
+            return apply.apply(policy);
+        } catch (RuntimeException ex) {
+            log.warn("Could not apply the OTLP normalization policy for workspace {}", context.workspaceId(), ex);
+            throw io.grpc.Status.UNAVAILABLE.withDescription("OTLP normalization policy unavailable.").withCause(ex)
+                    .asRuntimeException();
+        }
     }
 
     private ExportMetricsServiceRequest redactMetricRequest(ExportMetricsServiceRequest request) {
