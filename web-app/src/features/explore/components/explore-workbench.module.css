@@ -32,7 +32,9 @@
 .pageHeader {
   flex: none;
   min-width: 0;
-  padding-block: var(--hb-space-2);
+  display: grid;
+  gap: var(--hb-toolbar-gap);
+  padding-block: var(--hb-toolbar-gap);
 }
 .headingRow {
   display: flex;
@@ -62,8 +64,7 @@
   align-items: center;
   gap: var(--hb-space-2);
   min-width: 0;
-  min-height: 40px;
-  align-items: flex-start;
+  min-height: var(--hb-control-height);
 }
 .viewSlot {
   width: max-content;
@@ -72,14 +73,6 @@
 }
 .viewSlot :global(.ant-btn) {
   height: 32px;
-}
-@media (width <= 1300px) {
-  .toolbarRow {
-    flex-wrap: wrap;
-  }
-  .toolbarRow > :last-child {
-    flex-basis: 100%;
-  }
 }
 
 .signalPanel {

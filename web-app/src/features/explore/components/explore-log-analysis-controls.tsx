@@ -21,7 +21,7 @@ import { ExploreLogGroupingControls } from './explore-log-grouping-controls';
 import { ExploreLogMeasureControls } from './explore-log-measure-controls';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Button, Select, type RefSelectProps } from 'antd';
-import { LineChartOutlined, UnorderedListOutlined } from '@ant-design/icons';
+import { LineChartOutlined, UnorderedListOutlined, TableOutlined, OrderedListOutlined } from '@ant-design/icons';
 import type { LogInspectorAnalysisIntent } from '../model/explore-log-inspector-analysis';
 import type { TFunction } from 'i18next';
 import { DEFAULT_LOG_ANALYSIS, type LogAnalysisState } from '@/platform/perses';
@@ -99,6 +99,8 @@ export function ExploreLogAnalysisRepresentations({
   onChange,
   disabled = false,
   comparison = false,
+  groupedViews = true,
+  multipleDimensions = false,
   transform,
   settingsAction,
   t
@@ -107,14 +109,20 @@ export function ExploreLogAnalysisRepresentations({
   onChange: (value: LogAnalysisState['representation']) => void;
   disabled?: boolean;
   comparison?: boolean;
+  groupedViews?: boolean;
+  multipleDimensions?: boolean;
   transform?: LogAnalysisState['transform'];
   settingsAction?: ReactNode;
   t: TFunction;
 }) {
   const icons = {
     logs: <UnorderedListOutlined aria-hidden />,
-    timeseries: <LineChartOutlined aria-hidden />
+    timeseries: <LineChartOutlined aria-hidden />,
+    table: <TableOutlined aria-hidden />,
+    toplist: <OrderedListOutlined aria-hidden />
   };
+  const views: LogAnalysisState['representation'][] = ['logs', 'timeseries'];
+  if (groupedViews && !comparison && !transform) views.push('table', 'toplist');
   return (
     <div
       className={representationStyles.representations}
@@ -126,17 +134,17 @@ export function ExploreLogAnalysisRepresentations({
         {t('explore.logAnalysis.representation')}
       </span>
       <div className={representationStyles.segmented}>
-        {(['logs', 'timeseries'] as const).map(kind => {
-          const reason = representationReason(kind, comparison, transform);
+        {views.map(kind => {
+          const reason = representationReason(kind, comparison, transform, multipleDimensions);
           return (
             <Button
               key={kind}
+              icon={icons[kind]}
               disabled={disabled || Boolean(reason)}
               title={reason ? t(reason) : undefined}
               aria-pressed={value === kind}
               onClick={() => onChange(kind)}
             >
-              {icons[kind]}
               {t(`explore.logAnalysis.${kind}`)}
             </Button>
           );
@@ -201,8 +209,10 @@ function AnalysisRanking({
 function representationReason(
   kind: LogAnalysisState['representation'],
   comparison: boolean,
-  transform: LogAnalysisState['transform']
+  transform: LogAnalysisState['transform'],
+  multipleDimensions: boolean
 ) {
+  if (multipleDimensions && kind === 'toplist') return 'explore.logAnalysis.toplistGrouping';
   if (transform && kind !== 'timeseries') return 'explore.logAnalysis.throughputViews';
   if (comparison && kind === 'logs') return 'explore.logComparison.views';
   return undefined;

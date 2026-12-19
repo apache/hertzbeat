@@ -20,6 +20,7 @@ import { useTranslation } from 'react-i18next';
 
 import { serviceConfigurationReady } from '../model/instrumentation-guided-flow';
 import { InstrumentationPlatformField } from './instrumentation-configuration-fields';
+import layout from '@/shared/operational-page/operational-layout.module.css';
 import styles from './instrumentation-configure.module.css';
 import type { ConfigureStepProps } from './instrumentation-configure-step-props';
 import { InstrumentationDestinationSelector } from './instrumentation-destination-selector';
@@ -31,7 +32,7 @@ export function InstrumentationConfigureStep(props: ConfigureStepProps) {
   const headingKey = `instrumentation.v2.guided.${props.phase}Title`;
   const descriptionKey = `instrumentation.v2.guided.${props.phase}Description`;
   return (
-    <section className={styles.section} aria-labelledby="instrumentation-configure-title">
+    <section className={[styles.section, layout.aligned].join(' ')} aria-labelledby="instrumentation-configure-title">
       <div className={styles.configureIntro}>
         <Typography.Title id="instrumentation-configure-title" level={3}>
           {t(headingKey)}
@@ -102,7 +103,7 @@ function DestinationStep(props: ConfigureStepProps) {
 function StepActions(props: { onPrevious: () => void; children: React.ReactNode }) {
   const { t } = useTranslation();
   return (
-    <div className={styles.configureActions}>
+    <div data-hb-operational-form-actions="" className={styles.configureActions}>
       <Button onClick={props.onPrevious}>{t('instrumentation.action.previous')}</Button>
       {props.children}
     </div>

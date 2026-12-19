@@ -1,5 +1,7 @@
 {
   "common": {
+    "requiredField": "请填写此必填项。",
+    "resizeColumn": "调整 {{field}} 列宽。拖动边缘或使用左右键，Shift 加大步长。",
     "notFound": {
       "title": "页面不存在",
       "description": "请求的 HertzBeat 页面不存在。"
@@ -1737,6 +1739,7 @@
     }
   },
   "monitorActions": {
+    "more": "更多",
     "copy": "复制",
     "enable": "启用",
     "rowEnableConfirm": "确认启用 {{name}}？",
@@ -3467,6 +3470,9 @@
     }
   },
   "monitor": {
+    "clearFilters": "清除筛选",
+    "showLabels": "展开 {{name}} 的所有标签",
+    "collapseLabels": "收起 {{name}} 的标签",
     "title": "监控中心",
     "description": "查看监控可用性、端点与归属信息。",
     "permission": {
@@ -3504,6 +3510,7 @@
       "empty": "没有匹配的监控类型。"
     },
     "empty": "当前条件下没有监控。",
+    "firstMonitorHint": "点击“{{action}}”，选择监控类型并配置第一个监控。",
     "loading": "正在加载监控…",
     "name": "任务名称",
     "updated": "更新时间",

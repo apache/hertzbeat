@@ -105,7 +105,9 @@ describe('Explore investigation responsive contract', () => {
     expect(logStyles).not.toMatch(/\.statistics\s*\{[^}]*grid-template-columns:/s);
     expect(historyStyles).toMatch(/\.logRegion\s*\{[^}]*padding-block:\s*0/s);
     expect(historyStyles).toMatch(/\.logRegion\s*\+\s*\.logRegion\s*\{[^}]*border-top:\s*1px solid/s);
-    expect(resultFrameStyles).toMatch(/\.header\s*\{[^}]*min-height:\s*var\(--hb-workbench-header-height\)/s);
+    expect(resultFrameStyles).toMatch(
+      /\.header\s*\{[^}]*gap:\s*var\(--hb-toolbar-gap\)[^}]*padding-block-end:\s*var\(--hb-toolbar-gap\)/s
+    );
     expect(resultFrameStyles).toMatch(
       /\.frame\[data-meta-presentation='compact'\]\s+\.meta\s+dt\s*\{[^}]*font-size:\s*11px/s
     );
@@ -190,6 +192,6 @@ describe('Explore investigation responsive contract', () => {
   it('uses tabular figures for ordinary Logs overview and result counts', () => {
     expect(legendStyles).toMatch(/font-variant-numeric:\s*tabular-nums/s);
     expect(queryStyles).toMatch(/\.commandFields,\s*\.logCommandFields\s*\{[^}]*min-width:\s*0/s);
-    expect(resultFrameStyles).toMatch(/\.identity\s+span\s*\{[^}]*font-variant-numeric:\s*tabular-nums/s);
+    expect(resultFrameStyles).toMatch(/\.identity\s*>\s*span\s*\{[^}]*font-variant-numeric:\s*tabular-nums/s);
   });
 });

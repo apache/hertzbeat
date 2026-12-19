@@ -52,7 +52,8 @@
   font-size: 12px;
 }
 .headerActions {
-  flex: 0 0 auto;
+  flex-wrap: wrap;
+  max-width: 100%;
 }
 .headerActions :global(.ant-btn) {
   border-radius: 9px;
@@ -105,10 +106,13 @@
     flex: 1;
   }
   .investigationHeader {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--hb-space-2);
     padding-inline: var(--hb-space-2);
   }
-  .investigationHeader {
-    align-items: flex-start;
+  .headerActions {
+    grid-column: 1 / -1;
   }
   .headerCopy > :global(.ant-typography-secondary) {
     display: none;
