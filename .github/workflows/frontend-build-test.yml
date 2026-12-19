@@ -73,7 +73,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3, 4]
     steps:
     - uses: actions/checkout@v4
       with:
@@ -99,7 +99,7 @@ jobs:
       run: pnpm install --frozen-lockfile
     - name: Verify unit tests
       working-directory: web-app
-      run: pnpm test --shard=${{ matrix.shard }}/2
+      run: pnpm test --shard=${{ matrix.shard }}/4
 
   build-checks:
     runs-on: ubuntu-latest
