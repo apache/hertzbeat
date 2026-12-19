@@ -105,4 +105,25 @@ public class ScriptResponseParserTest {
                 "responseTime=42", List.of("responseTime"), builder, 100L);
         assertEquals("42", builder.getValues(0).getColumns(0));
     }
+
+    @Test
+    void keepsPlaceholderWhenDurationIsUnavailable() {
+        ScriptResponseParser.parseResponseDataByNetcat(
+                "control=ok", List.of("responseTime", "control"), builder, null);
+        assertEquals(List.of(CommonConstants.NULL_VALUE, "ok"), builder.getValues(0).getColumnsList());
+    }
+
+    @Test
+    void keepsExplicitlyEmptyDuration() {
+        ScriptResponseParser.parseResponseDataByNetcat(
+                "responseTime=", List.of("responseTime"), builder, 100L);
+        assertEquals("", builder.getValues(0).getColumns(0));
+    }
+
+    @Test
+    void keepsZeroDuration() {
+        ScriptResponseParser.parseResponseDataByNetcat(
+                "control=ok", List.of("control", "responseTime"), builder, 0L);
+        assertEquals(List.of("ok", "0"), builder.getValues(0).getColumnsList());
+    }
 }
