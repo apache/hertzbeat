@@ -112,6 +112,23 @@ describe('instrumentation v2 wire contracts', () => {
     expect(Object.keys(value)).toEqual(['schemaVersion', 'groups', 'sources', 'recipes']);
     expect(value.sources[1]?.recipeIds).toEqual(['java_spring']);
     expect(value.recipes[0]?.id).toBe('opentelemetry_telemetrygen');
+    const preview = {
+      ...value,
+      recipes: value.recipes.map(recipe => ({ ...recipe, previewPlatforms: [recipe.platforms[0]] }))
+    };
+    expect(parseCatalogResponse(preview).recipes[0]?.previewPlatforms).toEqual(['linux_amd64']);
+    for (const invalid of [
+      { platforms: ['linux_amd64'], previewPlatforms: ['linux_arm64'] },
+      { previewPlatforms: ['linux_amd64', 'linux_amd64'] },
+      { environments: ['windows_service'] },
+      { platforms: ['windows_amd64'] },
+      { platforms: ['macos_arm64'] },
+      { platforms: ['any'] },
+      { platforms: [] }
+    ]) {
+      const recipes = value.recipes.map(recipe => ({ ...recipe, ...invalid }));
+      expect(() => parseCatalogResponse({ ...value, recipes })).toThrow();
+    }
   });
 
   it('keeps unsupported catalog entries discoverable but non-selectable', () => {
@@ -392,7 +409,7 @@ describe('instrumentation v2 wire contracts', () => {
       parseRenderResponse({
         schemaVersion: 2,
         sourceKind: 'existing_opentelemetry',
-        recipeId: 'existing_otlp',
+        recipeId: 'opentelemetry_collector',
         intakeProfile: {
           id: 'server-default',
           kind: 'server',
@@ -472,6 +489,7 @@ describe('instrumentation v2 wire contracts', () => {
         }
       ]
     });
+    expect(() => parseRenderResponse({ ...value, schemaVersion: 1 })).toThrow();
     expect(value.blocks[0]).toMatchObject({ id: 'plaintext_transport_warning', type: 'warning' });
     expect(value.blocks[1]?.content).toContain('${HERTZBEAT_TOKEN}');
     expect(JSON.stringify(value)).not.toContain('secret-value');
@@ -481,7 +499,7 @@ describe('instrumentation v2 wire contracts', () => {
     const value = parseRenderResponse({
       schemaVersion: 2,
       sourceKind: 'existing_opentelemetry',
-      recipeId: 'existing_otlp',
+      recipeId: 'opentelemetry_collector',
       intakeProfile: {
         id: 'external-local',
         kind: 'external_otel_collector',
@@ -532,6 +550,17 @@ describe('instrumentation v2 wire contracts', () => {
         },
         blocks: []
       })
+    ).toThrow();
+  });
+
+  it('rejects a receipt with an obsolete schema before displaying a signal', () => {
+    expect(() => parseDetectionResponse({ ...detectionResponse(), schemaVersion: 1 })).toThrow();
+  });
+
+  it('rejects a receipt without the exact catalog recipe', () => {
+    const receipt = detectionResponse();
+    expect(() =>
+      parseDetectionResponse({ ...receipt, context: { ...receipt.context, recipeId: undefined } })
     ).toThrow();
   });
 

@@ -1,3 +1,4 @@
+<?php
 /*
  * Licensed to the Apache Software Foundation (ASF) under one or more
  * contributor license agreements.  See the NOTICE file distributed with
@@ -14,22 +15,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
-package org.apache.hertzbeat.observability.instrumentation.api;
-
-import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.RequestErrorCode;
-
-/** Minimal typed request failure used to keep the Message envelope machine-actionable. */
-public class InstrumentationRequestException extends IllegalArgumentException {
-
-    private final RequestErrorCode errorCode;
-
-    public InstrumentationRequestException(RequestErrorCode errorCode) {
-        super(errorCode.code());
-        this.errorCode = errorCode;
-    }
-
-    public RequestErrorCode errorCode() {
-        return errorCode;
-    }
+$trace = explode('-', $_SERVER['HTTP_TRACEPARENT'] ?? '');
+if (!preg_match('#^/orders/([A-Za-z0-9][A-Za-z0-9._~-]{0,127})\z#', $_SERVER['REQUEST_URI'], $match) || !isset($trace[1])) {
+    http_response_code(400);
+    exit;
 }
+echo str_replace('~', '/', $match[1]) . ' trace-id ' . $trace[1];

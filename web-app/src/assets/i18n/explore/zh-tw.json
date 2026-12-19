@@ -878,6 +878,13 @@
       "filterUnsupported": "目前查詢引擎無法篩選此類型或巢狀路徑。",
       "collectionAnyMember": "在每層路徑中比對單值或任一直接陣列元素。"
     },
+    "logExport": {
+      "action": "匯出",
+      "page": "目前頁面",
+      "results": "已傳回的結果",
+      "source": "來源 JSON",
+      "failed": "無法下載結果，請重試。"
+    },
     "logAnalysis": {
       "label": "日誌分析",
       "representation": "顯示方式",

@@ -149,6 +149,7 @@
 
 .pagination {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   width: 100%;
   padding: 10px 12px;

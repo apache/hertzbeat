@@ -20,36 +20,40 @@ package org.apache.hertzbeat.observability.instrumentation.store.greptime;
 import static org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.DetectionErrorCode.SIGNAL_NOT_RECEIVED;
 import static org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.DetectionErrorCode.STORAGE_QUERY_FAILED;
 import static org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.DetectionErrorCode.STORAGE_UNAVAILABLE;
-import static org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.DetectionStatus.ERROR;
-import static org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.DetectionStatus.RECEIVED;
-import static org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.DetectionStatus.UNAVAILABLE;
-import static org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.DetectionStatus.WAITING;
 import static org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.Signal.LOGS;
 import static org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.Signal.METRICS;
 import static org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.Signal.TRACES;
+import static org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationDetectionV2.DetectionStatus.ERROR;
+import static org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationDetectionV2.DetectionStatus.RECEIVED;
+import static org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationDetectionV2.DetectionStatus.UNAVAILABLE;
+import static org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationDetectionV2.DetectionStatus.WAITING;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import java.sql.Timestamp;
 import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.apache.hertzbeat.common.observability.gateway.AuthTokenRequestContext;
+import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.DetectionErrorCode;
 import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.Signal;
 import org.apache.hertzbeat.observability.instrumentation.store.InstrumentationSignalDetectionStore.DetectionCriteria;
 import org.apache.hertzbeat.observability.instrumentation.store.InstrumentationSignalDetectionStore.DetectionSnapshot;
 import org.apache.hertzbeat.observability.instrumentation.store.InstrumentationSignalDetectionStore.SignalObservation;
 import org.apache.hertzbeat.warehouse.db.GreptimeSqlQueryExecutor;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -66,6 +70,8 @@ class GreptimeInstrumentationSignalDetectionStoreTest {
 
     private static final long STARTED_AT = 1_710_000_000_000L;
     private static final long DETECTED_AT = STARTED_AT + 5_000;
+    private static final String EMPTY_NATIVE_METRICS = "Failed to plan SQL: No field named hertzbeat_workspace_id.\n"
+            + "Valid fields are greptime_physical_table.greptime_timestamp, greptime_physical_table.greptime_value.";
 
     @Mock
     private ObjectProvider<GreptimeSqlQueryExecutor> executorProvider;
@@ -77,7 +83,45 @@ class GreptimeInstrumentationSignalDetectionStoreTest {
 
     @BeforeEach
     void setUp() {
+        AuthTokenRequestContext.bindWorkspaceId("fulfillment");
+        AuthTokenRequestContext.bindAuthenticatedWorkspaceId("fulfillment");
         store = new GreptimeInstrumentationSignalDetectionStore(executorProvider);
+    }
+
+    @AfterEach
+    void clearWorkspace() {
+        AuthTokenRequestContext.clear();
+    }
+
+    @Test
+    void scrapeHealthAloneDoesNotProveThatThePrometheusTargetExposedMetrics() {
+        var factory = new GreptimeInstrumentationDetectionQueryFactory("fulfillment");
+        var target = new DetectionCriteria("checkout", "commerce", "prod", null, "host:9464", null,
+                STARTED_AT, DETECTED_AT, true);
+
+        String sql = factory.latestReceivedAt(METRICS, target);
+        assertTrue(sql.contains("__table_id NOT IN (SELECT table_id FROM information_schema.tables"));
+        assertTrue(sql.contains("table_schema = current_schema()"));
+        assertTrue(sql.contains("service_instance_id = 'host:9464'"));
+        for (String name : List.of("up", "scrape_duration_seconds", "scrape_samples_scraped",
+                "scrape_samples_post_metric_relabeling", "scrape_series_added")) {
+            assertTrue(sql.contains("'" + name + "'"), name);
+        }
+        String plain = factory.latestReceivedAt(METRICS, criteria("checkout", "commerce", "prod", null));
+        assertFalse(plain.contains("information_schema"));
+    }
+
+    @Test
+    void requiresAnAuthenticatedWorkspaceBeforeReadingStorage() {
+        AuthTokenRequestContext.clear();
+        var observation = store.detect(criteria("checkout", "commerce", "prod", null)).observation(METRICS);
+        assertEquals(DetectionErrorCode.INVALID_CONTEXT, observation.errorCode());
+
+        AuthTokenRequestContext.bindAuthenticatedWorkspaceId("fulfillment");
+        AuthTokenRequestContext.bindWorkspaceId("support");
+        observation = store.detect(criteria("checkout", "commerce", "prod", null)).observation(METRICS);
+        assertEquals(DetectionErrorCode.INVALID_CONTEXT, observation.errorCode());
+        org.mockito.Mockito.verifyNoInteractions(executorProvider, executor);
     }
 
     @Test
@@ -106,6 +150,12 @@ class GreptimeInstrumentationSignalDetectionStoreTest {
         verify(executor, org.mockito.Mockito.times(3)).executeStrict(sqlCaptor.capture());
         List<String> queries = sqlCaptor.getAllValues();
         assertEquals(3, queries.size());
+        assertTrue(queries.get(0).contains("hertzbeat_workspace_id = 'fulfillment'"));
+        String resourceWorkspace = "json_get_string(resource_attributes, '$[\"hertzbeat.workspace_id\"]') = 'fulfillment'";
+        String traceWorkspace = "\"resource_attributes.hertzbeat.workspace_id\" = 'fulfillment'";
+        assertTrue(queries.get(1).contains(resourceWorkspace));
+        assertTrue(queries.get(1).contains(traceWorkspace));
+        assertTrue(queries.get(2).contains(traceWorkspace));
         assertMetricQuery(queries.get(0));
         assertJsonResourceQuery(queries.get(1), "hertzbeat_logs");
         assertFlattenedTraceResourceQuery(queries.get(2));
@@ -132,6 +182,46 @@ class GreptimeInstrumentationSignalDetectionStoreTest {
     }
 
     @Test
+    void waitsForFirstMetricLabelsAndRechecksTheCompleteScopeOnTheNextPoll() {
+        when(executorProvider.getIfAvailable()).thenReturn(executor);
+        var criteria = new DetectionCriteria(
+                "checkout", "commerce", "prod", "42", "node-1", "/checkout", STARTED_AT, DETECTED_AT);
+        var query = new GreptimeInstrumentationDetectionQueryFactory("fulfillment").metricsQuery(criteria, Set.of());
+        when(executor.executeStrict(query)).thenThrow(plannerFailure(3000, EMPTY_NATIVE_METRICS))
+                .thenReturn(List.of(Map.of("last_received_at", STARTED_AT + 100)));
+
+        var first = store.detect(criteria);
+        assertEquals(WAITING, first.observation(METRICS).status());
+        assertEquals(SIGNAL_NOT_RECEIVED, first.observation(METRICS).errorCode());
+        assertReceived(store.detect(criteria).observation(METRICS), STARTED_AT + 100);
+        verify(executor, org.mockito.Mockito.times(2)).executeStrict(query);
+        verify(executor, org.mockito.Mockito.times(6)).executeStrict(anyString());
+    }
+
+    @Test
+    void onlyTreatsTheExactUnlabelledNativeTableAsPendingForMetrics() {
+        when(executorProvider.getIfAvailable()).thenReturn(executor);
+        var criteria = criteria("checkout", "commerce", "prod", null);
+        doThrow(plannerFailure(3000, EMPTY_NATIVE_METRICS)).when(executor).executeStrict(anyString());
+        var snapshot = store.detect(criteria);
+        assertEquals(WAITING, snapshot.observation(METRICS).status());
+        assertEquals(ERROR, snapshot.observation(LOGS).status());
+        assertEquals(ERROR, snapshot.observation(TRACES).status());
+
+        for (var error : List.of(
+                plannerFailure(4001, EMPTY_NATIVE_METRICS),
+                plannerFailure(3000, EMPTY_NATIVE_METRICS.replace("hertzbeat_workspace_id", "service_name")),
+                plannerFailure(3000, EMPTY_NATIVE_METRICS.replace("greptime_physical_table", "other_table")),
+                plannerFailure(3000, EMPTY_NATIVE_METRICS.replace("greptime_value.",
+                        "greptime_value, greptime_physical_table.service_name.")))) {
+            doThrow(error).when(executor).executeStrict(anyString());
+            var observation = store.detect(criteria).observation(METRICS);
+            assertEquals(ERROR, observation.status());
+            assertEquals(STORAGE_QUERY_FAILED, observation.errorCode());
+        }
+    }
+
+    @Test
     void detectsDirectMetricsWhenTheOptionalCollectorColumnHasNeverBeenCreated() {
         when(executorProvider.getIfAvailable()).thenReturn(executor);
         when(executor.executeStrict(anyString())).thenAnswer(invocation -> {
@@ -141,8 +231,10 @@ class GreptimeInstrumentationSignalDetectionStoreTest {
             }
             if (sql.contains("FROM greptime_physical_table")) {
                 if (sql.contains("hertzbeat_collector_id")) {
-                    throw missingColumn("hertzbeat_collector_id");
+                    throw missingColumn("hertzbeat_collector_id",
+                            " Did you mean 'greptime_physical_table.hertzbeat_workspace_id'?\n");
                 }
+                assertTrue(sql.contains("hertzbeat_workspace_id = 'fulfillment'"));
                 assertTrue(sql.contains("service_name = 'checkout'"));
                 assertTrue(sql.contains("service_namespace = 'commerce'"));
                 assertTrue(sql.contains("deployment_environment_name = 'prod'"));
@@ -249,9 +341,106 @@ class GreptimeInstrumentationSignalDetectionStoreTest {
     }
 
     @Test
+    void waitsForAnExplicitInstanceOrRouteColumnWithoutRetryingAnUnscopedQuery() {
+        when(executorProvider.getIfAvailable()).thenReturn(executor);
+        for (String column : List.of("service_instance_id", "http_route")) {
+            doThrow(missingColumn(column)).when(executor).executeStrict(anyString());
+            var snapshot = store.detect(new DetectionCriteria(
+                    "checkout", "commerce", "prod", null, "instance-1", "/orders/{id}", STARTED_AT, DETECTED_AT));
+            assertEquals(WAITING, snapshot.observation(METRICS).status());
+            assertEquals(ERROR, snapshot.observation(LOGS).status());
+            assertEquals(ERROR, snapshot.observation(TRACES).status());
+        }
+        verify(executor, org.mockito.Mockito.times(6)).executeStrict(anyString());
+    }
+
+    @Test
+    void keepsPollingWhenTheDirectServerQueryStillNeedsTheFirstHttpRoute() {
+        when(executorProvider.getIfAvailable()).thenReturn(executor);
+        when(executor.executeStrict(anyString())).thenAnswer(invocation -> {
+            String sql = invocation.getArgument(0);
+            if (sql.contains("FROM greptime_physical_table")) {
+                assertTrue(sql.contains("http_route = '/orders/{id}'"));
+                throw missingColumn(sql.contains("hertzbeat_collector_id") ? "hertzbeat_collector_id" : "http_route");
+            }
+            return List.of();
+        });
+        var snapshot = store.detect(new DetectionCriteria(
+                "checkout", "commerce", "prod", null, null, "/orders/{id}", STARTED_AT, DETECTED_AT));
+        assertEquals(WAITING, snapshot.observation(METRICS).status());
+        verify(executor, org.mockito.Mockito.times(4)).executeStrict(anyString());
+    }
+
+    @Test
+    void detectsTheFirstServiceWithoutNamespaceEnvironmentOrCollectorColumns() {
+        when(executorProvider.getIfAvailable()).thenReturn(executor);
+        when(executor.executeStrict(anyString())).thenAnswer(invocation -> {
+            String sql = invocation.getArgument(0);
+            if (sql.equals("DESCRIBE greptime_physical_table")) {
+                return List.of(Map.of("Column", "greptime_timestamp"), Map.of("Column", "service_name"));
+            }
+            if (!sql.contains("FROM greptime_physical_table")) {
+                return List.of();
+            }
+            assertTrue(sql.contains("hertzbeat_workspace_id = 'fulfillment'"));
+            assertTrue(sql.contains("service_name = 'checkout'"));
+            for (String column : List.of("service_namespace", "deployment_environment_name", "hertzbeat_collector_id")) {
+                if (sql.contains(column)) {
+                    throw missingColumn(column);
+                }
+            }
+            return List.of(Map.of("last_received_at", STARTED_AT + 100));
+        });
+
+        var snapshot = store.detect(criteria("checkout", null, null, null));
+
+        assertReceived(snapshot.observation(METRICS), STARTED_AT + 100);
+        verify(executor).executeStrict("DESCRIBE greptime_physical_table");
+    }
+
+    @Test
+    void rechecksEmptyNamespaceWhenTheColumnAppearsDuringTheFirstExport() {
+        when(executorProvider.getIfAvailable()).thenReturn(executor);
+        AtomicInteger scopedQueries = new AtomicInteger();
+        when(executor.executeStrict(anyString())).thenAnswer(invocation -> {
+            String sql = invocation.getArgument(0);
+            if (sql.equals("DESCRIBE greptime_physical_table")) {
+                return List.of(Map.of("Column", "service_namespace"), Map.of("Column", "greptime_timestamp"));
+            }
+            if (!sql.contains("FROM greptime_physical_table")) {
+                return List.of();
+            }
+            assertTrue(sql.contains("deployment_environment_name = 'prod'"));
+            if (sql.contains("COALESCE(service_namespace, '') = ''")) {
+                if (scopedQueries.incrementAndGet() == 1) {
+                    throw missingColumn("service_namespace");
+                }
+                return List.of();
+            }
+            return List.of(Map.of("last_received_at", STARTED_AT + 4000));
+        });
+
+        var snapshot = store.detect(criteria("checkout", null, "prod", null));
+
+        assertEquals(WAITING, snapshot.observation(METRICS).status());
+        assertEquals(2, scopedQueries.get());
+    }
+
+    @Test
+    void preservesRequestedNamespaceAndEnvironmentBeforeTheirFirstExport() {
+        when(executorProvider.getIfAvailable()).thenReturn(executor);
+        for (String column : List.of("service_namespace", "deployment_environment_name")) {
+            doThrow(missingColumn(column)).when(executor).executeStrict(anyString());
+            var snapshot = store.detect(criteria("checkout", "commerce", "prod", null));
+            assertEquals(WAITING, snapshot.observation(METRICS).status());
+        }
+        verify(executor, org.mockito.Mockito.times(6)).executeStrict(anyString());
+    }
+
+    @Test
     void doesNotRelaxTheScopeWhenAnyOtherMetricDimensionIsMissing() {
         when(executorProvider.getIfAvailable()).thenReturn(executor);
-        for (String column : List.of("service_namespace", "deployment_environment_name", "hertzbeat_workspace_id",
+        for (String column : List.of("service_name", "greptime_timestamp", "hertzbeat_workspace_id",
                 "service_instance_id", "http_route")) {
             doThrow(missingColumn(column)).when(executor).executeStrict(anyString());
             var snapshot = store.detect(criteria("checkout", "commerce", "prod", null));
@@ -284,8 +473,16 @@ class GreptimeInstrumentationSignalDetectionStoreTest {
     }
 
     private static RuntimeException missingColumn(String column) {
-        String body = "{\"code\":3000,\"error\":\"Failed to plan SQL: No field named " + column
-                + ". Valid fields are greptime_physical_table.greptime_timestamp.\"}";
+        return missingColumn(column, " ");
+    }
+
+    private static RuntimeException missingColumn(String column, String suggestion) {
+        return plannerFailure(3000, "Failed to plan SQL: No field named " + column + "." + suggestion
+                + "Valid fields are greptime_physical_table.greptime_timestamp.");
+    }
+
+    private static RuntimeException plannerFailure(int code, String message) {
+        String body = org.apache.hertzbeat.common.util.JsonUtil.toJson(Map.of("code", code, "error", message));
         return new RuntimeException("Failed to execute GreptimeDB SQL query", HttpClientErrorException.create(
                 HttpStatus.BAD_REQUEST, "Bad Request", HttpHeaders.EMPTY,
                 body.getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8));
@@ -312,7 +509,7 @@ class GreptimeInstrumentationSignalDetectionStoreTest {
     @Test
     void constructsTheInclusiveUpperMillisecondWithoutOverflow() {
         GreptimeInstrumentationDetectionQueryFactory queryFactory =
-                new GreptimeInstrumentationDetectionQueryFactory();
+                new GreptimeInstrumentationDetectionQueryFactory("fulfillment");
         DetectionCriteria criteria = new DetectionCriteria(
                 "checkout", "commerce", "prod", "collector-1", null, null, STARTED_AT, Long.MAX_VALUE);
 
@@ -326,7 +523,7 @@ class GreptimeInstrumentationSignalDetectionStoreTest {
     @Test
     void scopesDirectServerSignalsToRowsWithoutCollectorAttribution() {
         GreptimeInstrumentationDetectionQueryFactory queryFactory =
-                new GreptimeInstrumentationDetectionQueryFactory();
+                new GreptimeInstrumentationDetectionQueryFactory("fulfillment");
         DetectionCriteria directServer = criteria("checkout", "commerce", "prod", null);
 
         String metrics = queryFactory.latestReceivedAt(METRICS, directServer);
@@ -361,6 +558,68 @@ class GreptimeInstrumentationSignalDetectionStoreTest {
                 .contains("json_get_string(resource_attributes, '$[\"hertzbeat.collector.id\"]') = 'collector-1'"));
         assertTrue(queryFactory.latestReceivedAt(TRACES, collector)
                 .contains("\"resource_attributes.hertzbeat.collector.id\" = 'collector-1'"));
+    }
+
+    @Test
+    void scopesMissingNamespaceAndEnvironmentWithoutBroadeningTheDetectionRange() {
+        when(executorProvider.getIfAvailable()).thenReturn(executor);
+        when(executor.executeStrict(anyString())).thenAnswer(invocation -> {
+            String sql = invocation.getArgument(0);
+            if (sql.contains("FROM greptime_physical_table")) {
+                return List.of(Map.of("last_received_at", STARTED_AT + 1_000));
+            }
+            if (sql.contains("FROM hertzbeat_logs")) {
+                return List.of(Map.of("last_received_at", STARTED_AT + 2_000));
+            }
+            return List.of(Map.of("last_received_at", STARTED_AT + 3_000));
+        });
+
+        DetectionSnapshot snapshot = store.detect(new DetectionCriteria(
+                "checkout", null, null, null, "instance-1", null, STARTED_AT, DETECTED_AT));
+
+        assertReceived(snapshot.observation(METRICS), STARTED_AT + 1_000);
+        assertReceived(snapshot.observation(LOGS), STARTED_AT + 2_000);
+        assertReceived(snapshot.observation(TRACES), STARTED_AT + 3_000);
+
+        ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
+        verify(executor, org.mockito.Mockito.times(3)).executeStrict(sqlCaptor.capture());
+        List<String> queries = sqlCaptor.getAllValues();
+        String metrics = queries.get(0);
+        String logs = queries.get(1);
+        String traces = queries.get(2);
+
+        assertTrue(metrics.contains("COALESCE(service_namespace, '') = ''"));
+        assertTrue(metrics.contains("COALESCE(deployment_environment_name, '') = ''"));
+        assertTrue(logs.contains(
+                "COALESCE(json_get_string(resource_attributes, '$[\"service.namespace\"]'), '') = ''"));
+        assertTrue(logs.contains(
+                "COALESCE(json_get_string(resource_attributes, '$[\"deployment.environment.name\"]'), '') = ''"));
+        assertTrue(traces.contains(
+                "COALESCE(\"resource_attributes.service.namespace\", '') = ''"));
+        assertTrue(traces.contains(
+                "COALESCE(\"resource_attributes.deployment.environment.name\", '') = ''"));
+
+        for (String sql : List.of(metrics, logs, traces)) {
+            assertTrue(sql.contains("service_name = 'checkout'"));
+            assertTrue(sql.contains(">= to_timestamp_millis(" + STARTED_AT + ")"));
+            assertTrue(sql.contains("< to_timestamp_millis(" + (DETECTED_AT + 1) + ")"));
+            assertFalse(sql.contains(" OR "));
+        }
+        assertTrue(metrics.contains("hertzbeat_workspace_id = 'fulfillment'"));
+        assertTrue(metrics.contains("hertzbeat_collector_id IS NULL"));
+        assertTrue(metrics.contains("service_instance_id = 'instance-1'"));
+        assertTrue(logs.contains(
+                "json_get_string(resource_attributes, '$[\"hertzbeat.workspace_id\"]') = 'fulfillment'"));
+        assertTrue(logs.contains(
+                "json_get_string(resource_attributes,'$[\"hertzbeat.collector.id\"]') IS NULL"));
+        assertTrue(logs.contains(
+                "json_get_string(resource_attributes, '$[\"service.instance.id\"]') = 'instance-1'"));
+        assertTrue(traces.contains(
+                "\"resource_attributes.hertzbeat.workspace_id\" = 'fulfillment'"));
+        assertTrue(traces.contains(
+                "\"resource_attributes.hertzbeat.collector.id\" IS NULL"));
+        assertTrue(traces.contains(
+                "\"resource_attributes.service.instance.id\" = 'instance-1'"));
     }
 
     @Test
