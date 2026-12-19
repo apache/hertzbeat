@@ -50,6 +50,10 @@
     "bulletin": "Bulletin",
     "status": "Status"
   },
+  "serviceMap": {
+    "relationBatch": "More relationships are available in this window.",
+    "missingProfiles": "Some service details could not be loaded. The map shows observed calls."
+  },
   "topology": {
     "title": "Topology",
     "context": {
@@ -120,6 +124,17 @@
       "externalTarget": "External target"
     },
     "detail": {
+      "observedCall": "Cross-service call",
+      "inferredCall": "Observed by caller",
+      "viewCalls": "View service map",
+      "centerService": "Center service",
+      "loadRelations": "Load more calls",
+      "direction": "Dependency direction",
+      "directionUpstream": "Upstream",
+      "directionDownstream": "Downstream",
+      "both": "Both directions",
+      "firstBatch": "First batch",
+      "openSample": "Open sample span",
       "title": "Selection details",
       "none": "Select a node or edge to inspect its evidence.",
       "identity": "Identity",
@@ -3862,7 +3877,7 @@
         "except": "EXCEPT is not allowed",
         "subquery": "Subqueries are not allowed",
         "from": "SQL query must contain FROM clause",
-        "table": "Only the hertzbeat_logs table is allowed",
+        "table": "Only the hertzbeat_otlp_logs table is allowed",
         "parentheses": "Mismatched parentheses"
       }
     },

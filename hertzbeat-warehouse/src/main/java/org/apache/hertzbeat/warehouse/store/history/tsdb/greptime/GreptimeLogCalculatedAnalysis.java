@@ -36,7 +36,7 @@ final class GreptimeLogCalculatedAnalysis {
     private GreptimeLogCalculatedAnalysis() { }
 
     static LogCalculated.AnalysisResult read(GreptimeSqlQueryExecutor executor, LogCalculated.Query query, String where) {
-        String statement = sql(query, where, "hertzbeat_logs");
+        String statement = sql(query, where, GreptimeNativeLogs.SOURCE);
         try { return GreptimeLogCalculatedAnalysisRows.map(executor.executeStrict(statement), query); }
         catch (LogCalculatedFormula.ValidationException budget) { throw budget; }
         catch (RuntimeException failure) {

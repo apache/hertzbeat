@@ -50,6 +50,10 @@
     "bulletin": "監控看板",
     "status": "狀態頁"
   },
+  "serviceMap": {
+    "relationBatch": "此時段還有呼叫關係可載入。",
+    "missingProfiles": "部分服務資料暫時無法取得，地圖顯示已查到的呼叫。"
+  },
   "topology": {
     "title": "拓撲",
     "context": {
@@ -120,6 +124,17 @@
       "externalTarget": "外部目標"
     },
     "detail": {
+      "observedCall": "跨服務呼叫",
+      "inferredCall": "呼叫端觀測",
+      "viewCalls": "查看呼叫關係圖",
+      "centerService": "中心服務",
+      "loadRelations": "載入更多呼叫",
+      "direction": "依賴方向",
+      "directionUpstream": "上游",
+      "directionDownstream": "下游",
+      "both": "雙向依賴",
+      "firstBatch": "首批關係",
+      "openSample": "開啟範例 Span",
       "title": "選取詳情",
       "none": "選取節點或邊以檢查其證據。",
       "identity": "身分資訊",
@@ -3862,7 +3877,7 @@
         "except": "不允許使用 EXCEPT",
         "subquery": "不允許使用子查詢",
         "from": "SQL 查詢必須包含 FROM 子句",
-        "table": "僅允許查詢 hertzbeat_logs 表",
+        "table": "僅允許查詢 hertzbeat_otlp_logs 表",
         "parentheses": "括號不匹配"
       }
     },

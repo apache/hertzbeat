@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Optional;
 import org.apache.hertzbeat.common.entity.manager.SignalDashboardEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
 
 /**
  * Signal dashboard repository.
@@ -31,4 +32,7 @@ public interface SignalDashboardDao extends JpaRepository<SignalDashboardEntity,
 
     Optional<SignalDashboardEntity> findByDashboardKey(String dashboardKey);
 
+
+    @Query("select d from SignalDashboardEntity d where d.workspaceId = :workspace or d.workspaceId is null order by d.id")
+    org.springframework.data.domain.Slice<SignalDashboardEntity> findVisible(String workspace, org.springframework.data.domain.Pageable page);
 }

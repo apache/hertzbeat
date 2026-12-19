@@ -16,10 +16,14 @@ import { parseLogAnalysis, validLogAnalysis } from '@/platform/perses';
  * limitations under the License.
  */
 
+import { safeTopologyContext } from '@/features/topology/navigation';
+
 export function canonicalExploreReturnPath(
   value: string | null | undefined,
   canonicalize: (params: URLSearchParams) => string
 ): string | undefined {
+  const topology = safeTopologyContext(value);
+  if (topology) return topology;
   if (!value || value.length > 8192 || !value.startsWith('/explore?') || /[#\\\r\n]/u.test(value)) return undefined;
   const params = new URLSearchParams(value.slice('/explore?'.length));
   const signal = params.get('signal');

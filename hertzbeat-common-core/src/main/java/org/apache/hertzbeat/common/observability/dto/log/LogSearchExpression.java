@@ -97,6 +97,17 @@ public sealed interface LogSearchExpression {
         }
     }
 
+    /** A scalar address or one immediate array member of the selected raw attribute must match a subnet. */
+    record Cidr(Field field, List<LogCidrBlock> blocks) implements LogSearchExpression {
+        public Cidr {
+            Objects.requireNonNull(field);
+            blocks = List.copyOf(blocks);
+            if ((field.domain() != Domain.ATTRIBUTE && field.domain() != Domain.RESOURCE) || blocks.isEmpty() || blocks.size() > 100) {
+                throw new IllegalArgumentException("Invalid CIDR predicate");
+            }
+        }
+    }
+
     /** Every child must match the same immediate object in the selected raw array. */
     record Nested(Field field, List<NestedChild> children) implements LogSearchExpression {
         public Nested {
@@ -207,6 +218,19 @@ public sealed interface LogSearchExpression {
                     throw new IllegalArgumentException("Invalid numeric bound");
                 }
             }
+        }
+
+        /** Canonical decimal spelling for equality with a stored integral number. */
+        public String integerEqualityLiteral() {
+            try {
+                BigDecimal decimal = new BigDecimal(value).stripTrailingZeros();
+                if (decimal.scale() <= 0 && Double.isFinite(decimal.doubleValue())) {
+                    return decimal.toPlainString();
+                }
+            } catch (NumberFormatException | ArithmeticException ignored) {
+                // An exponent outside the decimal scale range cannot identify a stored integer.
+            }
+            return null;
         }
     }
 }

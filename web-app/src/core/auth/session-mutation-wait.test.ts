@@ -266,7 +266,18 @@ describe('ordinary API late cookie clearing boundary', () => {
         }
         cookiePresent = true;
         events.push('login-cookie-write');
-        return Promise.resolve(response());
+        return Promise.resolve(
+          Response.json({
+            code: 0,
+            data: {
+              authenticated: true,
+              username: 'operator',
+              roles: ['admin'],
+              workspaceId: 'default',
+              expiresAt: null
+            }
+          })
+        );
       })
     );
     const ordinary = apiFetch('/api/synthetic-protected');

@@ -1079,8 +1079,8 @@ class GreptimeOtlpForwarderTest {
     private void assertLogForwardHeaders(HttpHeaders headers) {
         assertEquals(MediaType.parseMediaType(CONTENT_TYPE_PROTOBUF), headers.getContentType());
         assertEquals("public", headers.getFirst("X-Greptime-DB-Name"));
-        assertEquals("hertzbeat_logs", headers.getFirst("X-Greptime-Log-Table-Name"));
-        assertEquals("hertzbeat_otlp_log_v1", headers.getFirst("X-Greptime-Log-Pipeline-Name"));
+        assertEquals("hertzbeat_otlp_logs", headers.getFirst("X-Greptime-Log-Table-Name"));
+        assertFalse(headers.containsHeader("X-Greptime-Log-Pipeline-Name"));
         assertEquals("Basic " + Base64.getEncoder().encodeToString("demo:secret".getBytes(StandardCharsets.UTF_8)),
                 headers.getFirst(HttpHeaders.AUTHORIZATION));
     }
