@@ -54,6 +54,13 @@ public class OtlpMetricsInventoryDto {
 
         private Metadata metadata;
 
+        /** Latest sample in this exact workspace and query window, in milliseconds. */
+        private Long lastSampleAt;
+
+        public Item(String metricName, String family, Metadata metadata) {
+            this(metricName, family, metadata, null);
+        }
+
         public Item(String metricName, String family) {
             this(metricName, family, Metadata.unavailable());
         }
