@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { metricReferenceJoin, validReferenceGrouping } from '@/shared/query-context/metric-reference-join';
 import { logAnalysisStateSchema } from '../logs/log-analysis';
 import { logViewSchema, validLogView } from '../logs/log-view';
 import { logGroupSelectionSchema, validLogGroupSelection } from '@/shared/log-group-selection';
@@ -28,8 +29,18 @@ import { logGroupSelectionSchema, validLogGroupSelection } from '@/shared/log-gr
 import { logNumericRangeSchema } from '@/shared/log-numeric-range';
 import { parseLogCalculatedV2 } from '@/shared/log-calculated-v2';
 import { z } from 'zod';
+import { metricTelemetryMode } from '@/shared/query-context/metric-telemetry-source';
+import { metricOutlierSchema } from '@/shared/query-context/metric-outlier-function';
+import { metricRankSchema } from '@/shared/query-context/metric-rank-function';
 import { logFieldSortSchema } from '@/shared/log-sort';
-import { metricPlanSchema, metricRollupControlSchema, validateMetricPlan } from '../metrics/metric-plan';
+import { metricControlWindowLimit, metricPointsPerSeries } from '../metrics/metric-rollup-plan';
+import { EXPLORE_METRIC_AGGREGATIONS } from '../metrics/metric-fields';
+import {
+  metricPlanSchema,
+  metricRollupControlSchema,
+  metricWindowLimit,
+  validateMetricPlan
+} from '../metrics/metric-plan';
 
 const boundedText = z.string().trim().min(1).max(512);
 const identifier = z.string().trim().min(1).max(256);
@@ -60,18 +71,21 @@ const contextSchema = z
   })
   .strict();
 
-const timeWindowSchema = z
+const orderedTimeWindow = z
   .object({
     from: z.number().int().safe().positive(),
     to: z.number().int().safe().positive()
   })
   .strict()
-  .refine(window => window.from < window.to, 'Query time window must be ordered')
-  .refine(window => window.to - window.from <= 24 * 60 * 60 * 1_000, 'Query time window is too large');
+  .refine(window => window.from < window.to, 'Query time window must be ordered');
+const timeWindowSchema = orderedTimeWindow.refine(
+  window => window.to - window.from <= 24 * 60 * 60 * 1_000,
+  'Query time window is too large'
+);
 
 export const HERTZBEAT_QUERY_LIMITS = {
   metricSeries: 32,
-  metricPointsPerSeries: 1_200,
+  metricPointsPerSeries,
   tableRows: 1_000,
   maximumWindowMs: 24 * 60 * 60 * 1_000
 } as const;
@@ -81,15 +95,40 @@ const baseQueryShape = {
   context: contextSchema.optional()
 };
 
+const nativeMonitorKey = z.string().regex(/^[^\p{C}\s]{1,256}$/u);
+const monitorId = z.number().int().safe().positive();
+export const dashboardMonitorSelectorSchema = z.object({ app: nativeMonitorKey, defaultId: monitorId }).strict();
+const nativeSource = { app: nativeMonitorKey, group: nativeMonitorKey, dimension: nativeMonitorKey.optional() };
+const monitorSource = z.discriminatedUnion('mode', [
+  z
+    .object({
+      ...nativeSource,
+      mode: z.literal('fixed'),
+      ids: z
+        .array(monitorId)
+        .min(1)
+        .max(32)
+        .refine(ids => new Set(ids).size === ids.length)
+    })
+    .strict(),
+  z.object({ ...nativeSource, mode: z.literal('follow') }).strict()
+]);
+
 const metricQuerySchema = z
   .object({
     signal: z.literal('metrics'),
     queryKind: z.literal('time-series'),
     ...baseQueryShape,
+    timeWindow: orderedTimeWindow,
     metric: z
       .object({
-        name: z.string().regex(/^[A-Za-z_:][A-Za-z0-9_:.-]{0,255}$/u),
-        aggregation: z.enum(['avg', 'sum', 'min', 'max', 'count']).optional(),
+        name: z.string().min(1).max(256),
+        monitor: monitorSource.optional(),
+        seriesRank: metricRankSchema.optional(),
+        seriesOutliers: metricOutlierSchema.optional(),
+        semantic_mode: metricTelemetryMode.optional(),
+        referenceJoin: metricReferenceJoin.optional(),
+        aggregation: z.enum(EXPLORE_METRIC_AGGREGATIONS).optional(),
         temporalAggregation: z
           .union([z.enum(['raw', 'rate', 'increase', 'delta']), metricRollupControlSchema])
           .optional(),
@@ -98,21 +137,36 @@ const metricQuerySchema = z
         metricFilter: z.string().max(1024).optional(),
         groupBy: z.string().max(1024).optional()
       })
-      .strict(),
+      .strict()
+      .refine(metric => !metric.seriesRank || !metric.seriesOutliers)
+      .refine(metric => validReferenceGrouping(metric.referenceJoin, metric.groupBy)),
     limit: z.number().int().positive().max(HERTZBEAT_QUERY_LIMITS.metricSeries).optional()
   })
-  .strict();
+  .strict()
+  .refine(
+    query => query.timeWindow.to - query.timeWindow.from <= metricControlWindowLimit(query.metric.temporalAggregation)
+  )
+  .refine(query =>
+    query.metric.monitor
+      ? nativeMonitorKey.safeParse(query.metric.name).success &&
+        Object.keys(query.metric).length === 2 &&
+        !query.limit &&
+        !Object.keys(query.context ?? {}).length
+      : /^[A-Za-z_:][A-Za-z0-9_:.-]{0,255}$/u.test(query.metric.name)
+  );
 
 const metricCompositionQuerySchema = z
   .object({
     signal: z.literal('metrics'),
     queryKind: z.literal('composition'),
     ...baseQueryShape,
+    timeWindow: orderedTimeWindow,
     plan: metricPlanSchema.refine(plan => validateMetricPlan(plan).length === 0),
     operationName: boundedText.optional(),
     limit: z.number().int().positive().max(HERTZBEAT_QUERY_LIMITS.metricSeries).optional()
   })
-  .strict();
+  .strict()
+  .refine(query => query.timeWindow.to - query.timeWindow.from <= metricWindowLimit(query.plan));
 
 const logTableShape = {
   signal: z.literal('logs'),

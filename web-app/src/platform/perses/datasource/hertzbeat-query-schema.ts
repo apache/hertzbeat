@@ -15,7 +15,29 @@
  * limitations under the License.
  */
 
+import {
+  appliedReferenceTable,
+  matchesMetricReference,
+  metricReferenceContext,
+  type MetricReferenceJoin
+} from '@/shared/query-context/metric-reference-join';
 import { z } from 'zod';
+import {
+  matchesMetricTelemetry,
+  metricTelemetryContext,
+  type MetricTelemetryMode
+} from '@/shared/query-context/metric-telemetry-source';
+import { readSampleOrigins, type SampleOrigins } from '@/shared/metric-sample-origin';
+import {
+  metricPopulationGroupLimit,
+  selectionLimit,
+  selectionMode,
+  type MetricWindowSelection
+} from '@/shared/query-context/metric-outlier-function';
+import { completeRankFrames } from '@/shared/query-context/metric-rank-function';
+import { metricBucketEdges, scalarMetricSamples } from '@/shared/metric-scalar-samples';
+import { metricNumber } from '../metrics/metric-series';
+import { histogramSamples, type HistogramSamples } from '../metrics/native-histogram';
 
 import { traceEvidenceSchema } from '@/shared/trace-evidence';
 
@@ -57,7 +79,7 @@ const nullableJsonMap = z.record(z.string(), jsonValue).nullable();
 
 const metricField = z.object({
   name: nullableText,
-  type: z.enum(['number', 'string', 'time', 'bool']).nullable(),
+  type: z.enum(['number', 'string', 'time', 'bool', 'histogram']).nullable(),
   unit: nullableText
 });
 const metricFrame = z.object({
@@ -69,6 +91,8 @@ const metricFrame = z.object({
 const metricConsole = z.object({
   context: z
     .object({
+      ...metricTelemetryContext,
+      ...metricReferenceContext,
       entityId: nullableJavaLong,
       entityType: nullableText,
       entityName: nullableText,
@@ -91,7 +115,7 @@ const metricConsole = z.object({
       refId: nullableText,
       status: safeInteger.nullable(),
       msg: nullableText,
-      frames: z.array(metricFrame).max(HERTZBEAT_QUERY_LIMITS.metricSeries).nullable()
+      frames: z.array(metricFrame).max(metricPopulationGroupLimit).nullable()
     })
     .nullable(),
   stats: z
@@ -113,6 +137,7 @@ const instrumentationScope = z.object({
   droppedAttributesCount: nullableNonNegativeInteger
 });
 const logRowSchema = z.object({
+  eventName: nullableText.optional(),
   logRecordUid: nullableLogRecordUid,
   timeUnixNano: nullablePositiveLongDecimal,
   observedTimeUnixNano: nullablePositiveLongDecimal,
@@ -132,6 +157,15 @@ const logRowSchema = z.object({
 
 const traceRowSchema = traceEvidenceSchema;
 type HertzBeatMetricSeries = {
+  anomalyBand?: import('@/shared/query-context/metric-anomaly-function').AnomalyBand;
+  forecastBand?: import('@/shared/query-context/metric-forecast-function').ForecastBand;
+  sampleOrigins?: SampleOrigins | undefined;
+  streamId?: string | undefined;
+  bucketEdges?: number[] | undefined;
+  allowsGaps?: boolean;
+  histograms?: HistogramSamples | undefined;
+  histogramUnit?: string | undefined;
+  collectionIntervalMs?: number;
   displayName?: string;
   key: string;
   name: string;
@@ -143,25 +177,95 @@ export type HertzBeatMetricData = {
   timeWindow: ExactTimeWindow;
   source: string | null;
   series: HertzBeatMetricSeries[];
+  referenceTable?: { name: string; revision: string } | undefined;
+  provenance?:
+    | { queryMode: 'rollup' | 'observations' | 'rank' | 'outliers' | 'interpolation' }
+    | { queryMode: 'type-modifier' | 'weighted'; query: string }
+    | { queryMode: 'semantic'; query: string; equivalentMetrics: string[] };
+  sampleRanges?: Array<{ id: number; name: string; count: number; range: ExactTimeWindow | null }>;
 };
 export type HertzBeatLogRow = z.infer<typeof logRowSchema>;
 export type HertzBeatTraceRow = z.infer<typeof traceRowSchema>;
 export type HertzBeatTableData<T> = { rows: T[]; total: number };
 
-export function parseMetricResponse(value: unknown, window: ExactTimeWindow): HertzBeatMetricData | undefined {
+function requireMetricSource(
+  console: z.infer<typeof metricConsole>,
+  metric?: {
+    name: string;
+    semantic_mode?: MetricTelemetryMode | undefined;
+    referenceJoin?: MetricReferenceJoin | undefined;
+  }
+) {
+  if (metric && !matchesMetricTelemetry(metric.semantic_mode, metric.name, console))
+    throw new HertzBeatResponseContractError();
+  requireMetricReadyState(console);
+  if (!matchesMetricReference(metric?.referenceJoin, console.context)) throw new HertzBeatResponseContractError();
+}
+
+export function parseMetricResponse(
+  value: unknown,
+  window: ExactTimeWindow,
+  selection?: MetricWindowSelection,
+  metric?: {
+    name: string;
+    semantic_mode?: MetricTelemetryMode | undefined;
+    referenceJoin?: MetricReferenceJoin | undefined;
+  }
+): HertzBeatMetricData | undefined {
   const parsed = metricConsole.safeParse(value);
   if (!parsed.success) throw new HertzBeatResponseContractError();
   const console = parsed.data;
-  requireMetricReadyState(console);
+  requireMetricSource(console, metric);
   if (console.context?.start !== window.from || console.context.end !== window.to) {
     throw new HertzBeatResponseContractError();
   }
   const frames = requireMetricFrames(console);
-  if (frames.length === 0) return undefined;
-  const series = frames.map((frame, index) => metricSeries(frame, index));
-  return series.some(item => item.points.length > 0)
-    ? { timeWindow: window, source: console.datasource, series }
-    : undefined;
+  requireSeriesLimit(console, frames, selection);
+  const series = frames.map((frame, index) => metricSeries(frame, index, console.datasource));
+  const provenance = metricProvenance(console, selection);
+  if (
+    (!provenance || provenance.queryMode === 'observations' || provenance.queryMode === 'rollup') &&
+    !series.some(item => item.points.length > 0)
+  )
+    return undefined;
+  return {
+    timeWindow: window,
+    source: console.datasource,
+    series,
+    referenceTable: appliedReferenceTable(console.context),
+    ...(provenance && { provenance })
+  };
+}
+
+function metricProvenance(
+  console: z.infer<typeof metricConsole>,
+  selection?: MetricWindowSelection
+): HertzBeatMetricData['provenance'] {
+  if (selection) return { queryMode: selectionMode(selection) };
+  if (console.queryMode === 'semantic' && console.query && console.context?.equivalentMetrics?.length)
+    return { queryMode: 'semantic', query: console.query, equivalentMetrics: console.context.equivalentMetrics };
+  if ((console.queryMode === 'type-modifier' || console.queryMode === 'weighted') && console.query)
+    return { queryMode: console.queryMode, query: console.query };
+  return sampleProvenance(console.queryMode);
+}
+
+function sampleProvenance(queryMode: string | null): HertzBeatMetricData['provenance'] {
+  if (queryMode === 'interpolation' || queryMode === 'observations' || queryMode === 'rollup') return { queryMode };
+  return undefined;
+}
+
+function requireSeriesLimit(
+  console: z.infer<typeof metricConsole>,
+  frames: z.infer<typeof metricFrame>[],
+  selection?: MetricWindowSelection
+) {
+  if (
+    frames.length > (selection ? selectionLimit(selection) : HERTZBEAT_QUERY_LIMITS.metricSeries) ||
+    frames.reduce((total, frame) => total + (frame.data?.length ?? 0), 0) >
+      HERTZBEAT_QUERY_LIMITS.metricSeries * HERTZBEAT_QUERY_LIMITS.metricPointsPerSeries ||
+    (selection && (console.queryMode !== selectionMode(selection) || !completeRankFrames(console.stats, frames)))
+  )
+    throw new HertzBeatResponseContractError();
 }
 
 function requireMetricReadyState(console: z.infer<typeof metricConsole>) {
@@ -257,32 +361,63 @@ export function parseTraceTable(
   };
 }
 
-function metricSeries(frame: z.infer<typeof metricFrame>, index: number): HertzBeatMetricSeries {
+function metricSeries(
+  frame: z.infer<typeof metricFrame>,
+  index: number,
+  datasource: string | null
+): HertzBeatMetricSeries {
   if (!frame.schema?.fields || !frame.schema.labels || !frame.data) throw new HertzBeatResponseContractError();
   const timeIndex = frame.schema.fields.findIndex(field => field.type === 'time');
-  const valueIndex = frame.schema.fields.findIndex(field => field.type === 'number');
-  if (timeIndex < 0 || valueIndex < 0) throw new HertzBeatResponseContractError();
+  const valueIndex = frame.schema.fields.findIndex(field => field.type === 'number' || field.type === 'histogram');
   const valueField = frame.schema.fields[valueIndex];
-  if (!valueField) throw new HertzBeatResponseContractError();
+  if (timeIndex < 0 || !valueField) throw new HertzBeatResponseContractError();
   const name = frame.schema.labels.__name__ ?? valueField.name ?? `series-${index + 1}`;
-  const points = frame.data.map(row => {
-    const timestamp = finiteNumber(row[timeIndex]);
-    const value = finiteNumber(row[valueIndex]);
-    if (timestamp == null || value == null) throw new HertzBeatResponseContractError();
-    return { timestamp, value };
-  });
-  return {
+  const meta = frame.schema.meta ?? {};
+  const identity = {
     key: `${name}-${index}`,
     name,
-    ...(valueField.unit ? { unit: valueField.unit } : {}),
     labels: frame.schema.labels,
-    points
+    sampleOrigins: readSampleOrigins(meta.interpolationOrigins, frame.data, timeIndex),
+    streamId: meta.metricStreamId
+  };
+  if (valueField.type === 'histogram') {
+    return { ...identity, ...decodeHistogramPoints(frame.data, timeIndex, valueIndex, valueField.unit) };
+  }
+  return {
+    ...identity,
+    ...(valueField.unit ? { unit: valueField.unit } : {}),
+    ...decodeScalarPoints(frame.data, datasource, timeIndex, valueIndex, frame.schema.meta)
   };
 }
 
-function finiteNumber(value: JsonValue | undefined) {
-  if (typeof value === 'number') return Number.isFinite(value) ? value : undefined;
-  if (typeof value !== 'string' || !value.trim()) return undefined;
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : undefined;
+function decodeHistogramPoints(rows: JsonValue[][], timeIndex: number, valueIndex: number, unit: string | null) {
+  const histograms = histogramSamples(rows, timeIndex, valueIndex);
+  if (!histograms) throw new HertzBeatResponseContractError();
+  return {
+    unit: 'count',
+    histogramUnit: unit ?? undefined,
+    histograms,
+    points: histograms.map(({ timestamp, histogram }) => ({ timestamp, value: histogram.count }))
+  };
+}
+
+function decodeScalarPoints(
+  rows: JsonValue[][],
+  datasource: string | null,
+  timeIndex: number,
+  valueIndex: number,
+  meta: Record<string, string> | null
+) {
+  const samples = scalarMetricSamples(rows, datasource, 'number', valueIndex, meta?.rollupGapStarts, timeIndex);
+  if (!samples) throw new HertzBeatResponseContractError();
+  const points = samples.points.map(row => {
+    const timestamp = metricNumber(row[timeIndex]);
+    const value = samples.allowsGaps && row[valueIndex] === null ? null : metricNumber(row[valueIndex]);
+    if (timestamp === undefined || !Number.isSafeInteger(timestamp) || timestamp <= 0 || value === undefined) {
+      throw new HertzBeatResponseContractError();
+    }
+    return { timestamp, value };
+  });
+  const bucketEdges = metricBucketEdges(meta?.bucketEdges);
+  return { points, ...(samples.allowsGaps && { allowsGaps: true }), ...(bucketEdges && { bucketEdges }) };
 }
