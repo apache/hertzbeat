@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { LogFacetVisibilityButton } from '../components/explore-log-facet-visibility';
 import { ExploreLogTransactionWorkspace } from './explore-log-transaction-workspace';
 import { useLogWorkspaceSources } from '../controller/use-log-workspace-sources';
 import { ExploreLogComparisonResult } from '../components/explore-log-comparison-result';
@@ -149,12 +150,15 @@ function HistoricalLogWorkspace({ controller, t, children }: Props) {
       onTimeWindowChange={analysisNavigation(controller, load, window).onTimeWindowChange}
     />
   ) : (
-    <ExploreLogAnalysisResult
-      load={load}
-      {...resultProps}
-      representation={applied.representation}
-      {...analysisNavigation(controller, load, window)}
-    />
+    <>
+      {(load.state !== 'ready' || !load.data) && <LogFacetVisibilityButton />}
+      <ExploreLogAnalysisResult
+        load={load}
+        {...resultProps}
+        representation={applied.representation}
+        {...analysisNavigation(controller, load, window)}
+      />
+    </>
   );
   return !valid ? null : applied.representation === 'logs' ? children : enabled ? resultView : children;
 }

@@ -18,7 +18,7 @@
 import { describe, expect, it } from 'vitest';
 
 import objectStoreStyles from '@/features/settings/object-store/components/object-store.module.css?raw';
-import systemConfigStyles from '@/features/settings/system-config/components/system-config-editor.module.css?raw';
+import formStyles from '@/shared/operational-page/operational-form.module.css?raw';
 import operationalPageStyles from '@/shared/operational-page/operational-page.module.css?raw';
 
 function ruleBody(css: string, selector: RegExp) {
@@ -28,14 +28,12 @@ function ruleBody(css: string, selector: RegExp) {
 }
 
 describe('settings form layout contract', () => {
-  it('keeps system settings controls in a compact stacked rail', () => {
-    const form = ruleBody(systemConfigStyles, /\.form\s*\{(?<body>[^}]*)\}/);
-    const field = ruleBody(systemConfigStyles, /\.field\s*\{(?<body>[^}]*)\}/);
+  it('bounds authoring width and lets short settings fields stack on small screens', () => {
+    const form = ruleBody(formStyles, /\.form\s*\{(?<body>[^}]*)\}/);
+    const fields = ruleBody(formStyles, /\.fields\s*\{(?<body>[^}]*)\}/);
 
-    expect(form).toMatch(/max-width:\s*520px/);
-    expect(form).toMatch(/margin-inline:\s*0/);
-    expect(field).toMatch(/grid-template-columns:\s*minmax\(0,\s*1fr\)/);
-    expect(field).not.toMatch(/190px/);
+    expect(form).toMatch(/width:\s*min\(100%,\s*680px\)/);
+    expect(fields).toMatch(/repeat\(auto-fit,\s*minmax\(min\(100%,\s*16rem\),\s*1fr\)\)/);
   });
 
   it('keeps object storage as an adaptive provider workspace', () => {

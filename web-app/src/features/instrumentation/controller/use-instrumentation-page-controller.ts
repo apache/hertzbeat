@@ -17,21 +17,23 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef } from 'react';
-import { useBeforeUnload, useNavigate } from 'react-router-dom';
+import { useBeforeUnload, useSearchParams } from 'react-router-dom';
 
+import { readCatalogIntake } from '@/shared/navigation/catalog-intake';
 import { useSession } from '@/core/auth/session-context';
 import { monitorCapabilities } from '@/features/monitor';
 import { applicationRoutePaths, buildMonitorCreatePath, monitorRoutePaths } from '@/shared/navigation/app-paths';
 
 import { loadInstrumentationCatalog, loadIntakeProfiles } from '../api/instrumentation-api';
-import { buildQueryJump, type InstrumentationDraft } from '../model/instrumentation-flow';
-import type { DetectionResponse, Signal } from '../model/instrumentation-v2-contract';
+import type { InstrumentationDraft } from '../model/instrumentation-flow';
+import { useReceiptMetric } from './use-receipt-metric';
 import { instrumentationTokenCapability } from '../model/instrumentation-token-capability';
 import { buildFlowReadiness } from './instrumentation-flow-readiness';
 import { useDraftActions, useGuideActions } from './instrumentation-controller-actions';
 import { useInstrumentationControllerState } from './instrumentation-controller-state';
 import { useInstrumentationInitialization } from './use-instrumentation-initialization';
 import { useInstrumentationProfile } from './use-instrumentation-profile';
+import { useDestinationRefresh } from './use-destination-refresh';
 import { useInstrumentationDetection } from './use-instrumentation-detection';
 
 const keys = {
@@ -40,13 +42,12 @@ const keys = {
 };
 
 export function useInstrumentationPageController() {
-  const navigate = useNavigate();
   const session = useSession().session;
-  const tokenCapability = instrumentationTokenCapability(session?.roles ?? []);
-  const canCreateMonitor = monitorCapabilities(session?.roles ?? []).canWrite;
+  const { tokenCapability, canCreateMonitor } = pageCapabilities(session);
   const { catalogQuery, profilesQuery } = useInstrumentationQueries();
   const initialization = useInstrumentationInitialization(catalogQuery, profilesQuery);
-  const state = useInstrumentationControllerState();
+  const catalogOrigin = useCatalogOrigin();
+  const state = useInstrumentationControllerState(catalogOrigin.service);
   const lifetime = useInstrumentationFlowLifetime();
   const { generationRef, startedAtRef, timerRef } = lifetime;
 
@@ -60,31 +61,30 @@ export function useInstrumentationPageController() {
     timerRef,
     generationRef
   );
-  const guideActions = useGuideActions(state, generationRef, startedAtRef);
   const profile = useInstrumentationProfile(
     state,
     generationRef,
     profilesQuery.data?.profiles,
-    session?.workspaceId ?? undefined,
     tokenCapability.canGenerateToken
   );
   const detection = useInstrumentationDetection(state, lifetime);
-  const openQuery = useOpenQuery(state.detection, navigate, state.tokenAcknowledgementRequiredRef);
+  const guideActions = useGuideActions(state, generationRef, profile.selected);
+  const destinations = useDestinationRefresh(state, generationRef, profilesQuery.refetch, draftActions.patchDraft);
+  const metric = useReceiptMetric(state.detection);
   const readiness = buildFlowReadiness(state, catalogQuery.data, initialization.profilesState, profile.selected);
   useProtectUnacknowledgedToken(state.tokenAcknowledgementRequired);
 
   return {
     ...state,
+    catalogReturnPath: catalogOrigin.returnPath,
     canCreateMonitor,
     agentlessTarget: canCreateMonitor
       ? buildMonitorCreatePath({ returnTo: applicationRoutePaths.instrumentation })
       : monitorRoutePaths.list,
+    ...initialization,
     catalog: catalogQuery.data,
-    catalogState: initialization.catalogState,
     profiles: profilesQuery.data,
-    profilesState: initialization.profilesState,
-    initializationRetrying: initialization.initializationRetrying,
-    retryInitialization: initialization.retryInitialization,
+    ...destinations,
     ...draftActions,
     ...guideActions,
     ...profile.tokenActions,
@@ -95,9 +95,21 @@ export function useInstrumentationPageController() {
     canGenerateToken: profile.canGenerateToken,
     requiresToken: profile.requiresToken,
     ...detection,
-    openQuery,
+    metric,
     ...readiness
   };
+}
+
+function pageCapabilities(session: ReturnType<typeof useSession>['session']) {
+  return {
+    tokenCapability: instrumentationTokenCapability(session?.roles ?? []),
+    canCreateMonitor: monitorCapabilities(session?.roles ?? []).canWrite
+  };
+}
+
+function useCatalogOrigin() {
+  const [params] = useSearchParams();
+  return readCatalogIntake(params);
 }
 
 function useProtectUnacknowledgedToken(required: boolean) {
@@ -135,21 +147,6 @@ function useControllerLifetime(
   );
 }
 
-function useOpenQuery(
-  detection: DetectionResponse | undefined,
-  navigate: ReturnType<typeof useNavigate>,
-  tokenAcknowledgementRequiredRef: React.MutableRefObject<boolean>
-) {
-  return useCallback(
-    (signal: Signal) => {
-      if (tokenAcknowledgementRequiredRef.current) return;
-      const jump = detection?.queryJumps.find(item => item.signal === signal);
-      if (jump?.enabled) void navigate(buildQueryJump(jump.signal, jump.context));
-    },
-    [detection, navigate, tokenAcknowledgementRequiredRef]
-  );
-}
-
 function useInstrumentationQueries() {
   const catalogQuery = useQuery({
     queryKey: keys.catalog,
@@ -157,6 +154,7 @@ function useInstrumentationQueries() {
   });
   const profilesQuery = useQuery({
     queryKey: keys.profiles,
+    refetchOnWindowFocus: false,
     queryFn: ({ signal }) => loadIntakeProfiles(signal)
   });
   return { catalogQuery, profilesQuery };

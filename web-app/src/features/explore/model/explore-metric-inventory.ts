@@ -40,11 +40,22 @@ export type MetricLabels = {
   items: string[];
 };
 export type MetricInventory = {
-  context: MetricConsole['context'];
+  context:
+    | (NonNullable<MetricConsole['context']> & {
+        collectorId?: string | null | undefined;
+        instance?: string | null | undefined;
+        endpoint?: string | null | undefined;
+      })
+    | null;
   source: 'greptime-inventory';
   limit: number;
   truncated: boolean;
-  items: Array<{ metricName: string; family: string | null; metadata?: MetricDeclaredMetadata }>;
+  items: Array<{
+    metricName: string;
+    family: string | null;
+    metadata?: MetricDeclaredMetadata;
+    lastSampleAt?: number | null | undefined;
+  }>;
 };
 export type MetricInventoryViewModel = {
   search: string;

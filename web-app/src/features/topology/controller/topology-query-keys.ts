@@ -28,6 +28,10 @@ export const topologyQueryKeys = {
       ...scopedQueryKey(topologyRootKey, { environment: canonical.environment }, canonical.window, refreshRevision),
       {
         focusEntityId: canonical.focusEntityId,
+        centerService: canonical.centerService,
+        centerNamespace: canonical.centerNamespace,
+        direction: canonical.direction,
+        after: canonical.after,
         depth: canonical.depth,
         sourceKind: canonical.sourceKind,
         relationType: canonical.relationType,

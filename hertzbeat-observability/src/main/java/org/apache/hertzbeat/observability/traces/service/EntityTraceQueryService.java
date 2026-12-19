@@ -36,6 +36,12 @@ import org.springframework.data.domain.Page;
  */
 public interface EntityTraceQueryService {
 
+    /** Whether the service.name portion of a stored span filter changes its match after a rename. */
+    boolean changesSpanServiceFilter(String expression, String before, String after);
+
+    /** Whether the service.name clauses in a stored resource filter admit a particular resource service. */
+    boolean matchesServiceFilter(String expression, String service);
+
     /** Query recent traces using an explicit trusted workspace without request-thread context. */
     Page<TraceListItemDto> queryRecentTraces(String workspaceId, Long start, Long end, int limit);
 

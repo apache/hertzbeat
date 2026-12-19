@@ -2012,7 +2012,7 @@ class EntityTraceQueryServiceImplTest {
     }
 
     @Test
-    void getTraceDetailReadsOnlyFlattenedPhysicalAttributeColumns() {
+    void getTraceDetailReadsNativeAttributesAndFlattenedColumns() {
         long now = System.currentTimeMillis();
         Map<String, Object> row = traceRow("trace-attribution", "span-root", null, "POST /checkout",
                 "checkout", "STATUS_CODE_OK", now, 4_000_000L, Map.of());
@@ -2023,8 +2023,8 @@ class EntityTraceQueryServiceImplTest {
         row.put("resource_attributes.hertzbeat.collector.id", "collector-a");
         row.put("resource_attributes.hertzbeat.template", "spring-boot");
         row.put("span_attributes.db.statement", "select 1");
-        row.put("resource_attributes", Map.of("legacy.attribute", "must-not-be-read"));
-        row.put("span_attributes", Map.of("legacy.attribute", "must-not-be-read"));
+        row.put("resource_attributes", Map.of("service.version", "2.0"));
+        row.put("span_attributes", Map.of("http.response.status_code", 503));
         stubDefaultWorkspaceTraceRows("trace-attribution", List.of(row));
 
         TraceDetailDto detail = entityTraceQueryService.getTraceDetail(null, "trace-attribution");
@@ -2037,8 +2037,8 @@ class EntityTraceQueryServiceImplTest {
         assertEquals("payments", detail.getServiceNamespace());
         assertEquals("prod-east", detail.getResourceAttributes().get("deployment.environment.name"));
         assertEquals("select 1", detail.getSpans().getFirst().getSpanAttributes().get("db.statement"));
-        assertFalse(detail.getResourceAttributes().containsKey("legacy.attribute"));
-        assertFalse(detail.getSpans().getFirst().getSpanAttributes().containsKey("legacy.attribute"));
+        assertEquals("2.0", detail.getResourceAttributes().get("service.version"));
+        assertEquals("503", detail.getSpans().getFirst().getSpanAttributes().get("http.response.status_code"));
     }
 
     @Test

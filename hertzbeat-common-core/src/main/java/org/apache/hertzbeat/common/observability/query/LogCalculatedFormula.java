@@ -195,20 +195,26 @@ public final class LogCalculatedFormula {
     private static Expansion callExpansion(Call call, Map<String, Expansion> dependencies) {
         var args = call.arguments().stream().map(arg -> expansion(arg, dependencies)).toList();
         return switch (call.name()) {
-            case "concat" -> args.stream().reduce(new Expansion(0, 0), Expansion::plus);
-            case "textjoin" -> args.subList(2, args.size()).stream()
+            case "concat" -> args.stream().map(LogCalculatedFormula::textWidth)
+                    .reduce(new Expansion(0, 0), Expansion::plus);
+            case "textjoin" -> args.subList(2, args.size()).stream().map(LogCalculatedFormula::textWidth)
                     .reduce(args.getFirst().times(args.size() - 3), Expansion::plus);
             case "lower", "upper", "proper" -> args.getFirst().times(4);
             case "left", "right", "substring", "split_before", "split_after" -> args.getFirst();
             case "regexp_replace" -> {
-                int replacement = ((Text) call.arguments().get(2)).value()
-                        .getBytes(StandardCharsets.UTF_8).length;
-                yield args.getFirst().times(replacement + 1).plus(new Expansion(replacement, 0));
+                var replacement = replacement(call.arguments());
+                int limit = args.size() == 5 ? integerLiteral(call.arguments().get(4)) : 1;
+                yield replacement.expansion(args.getFirst(), limit);
             }
             case "if" -> new Expansion(Math.max(args.get(1).literalBytes(), args.get(2).literalBytes()),
                     Math.max(args.get(1).rawCopies(), args.get(2).rawCopies()));
             default -> new Expansion(0, 0);
         };
+    }
+
+    private static Expansion textWidth(Expansion value) {
+        // A computed boolean or binary64 value can become text even when its numeric expansion was zero.
+        return value.literalBytes() == 0 && value.rawCopies() == 0 ? new Expansion(32, 0) : value;
     }
 
     private static void collect(Node node, Set<String> result) {
@@ -298,7 +304,7 @@ public final class LogCalculatedFormula {
         var args = call.arguments();
         int size = args.size();
         return switch (call.name()) {
-            case "abs", "floor", "ceiling" -> {
+            case "abs", "floor", "ceil", "ceiling" -> {
                 arity(size, 1, 1);
                 numeric(args.getFirst(), dependencies);
                 yield "number";
@@ -321,16 +327,18 @@ public final class LogCalculatedFormula {
             }
             case "concat" -> {
                 arity(size, 1, 16);
-                args.forEach(arg -> string(arg, dependencies));
+                string(args.getFirst(), dependencies);
+                args.subList(1, size).forEach(arg -> type(arg, dependencies));
                 yield "string";
             }
             case "textjoin" -> {
                 arity(size, 3, 16);
                 string(args.getFirst(), dependencies);
                 var ignore = args.get(1);
-                if (!(ignore instanceof Text text
-                        && ("true".equals(text.value()) || "false".equals(text.value())))) { throw issue("type_mismatch"); }
-                args.subList(2, size).forEach(arg -> string(arg, dependencies));
+                if (!(ignore instanceof Text text && ("true".equals(text.value()) || "false".equals(text.value())))
+                        && !Set.of("boolean", "unknown").contains(type(ignore, dependencies))) { throw issue("type_mismatch"); }
+                string(args.get(2), dependencies);
+                args.subList(3, size).forEach(arg -> type(arg, dependencies));
                 yield "string";
             }
             case "left", "right" -> {
@@ -354,10 +362,13 @@ public final class LogCalculatedFormula {
             }
             case "regexp_like", "regexp_replace" -> {
                 arity(size, "regexp_like".equals(call.name()) ? 2 : 3,
-                        "regexp_like".equals(call.name()) ? 2 : 3);
+                        "regexp_like".equals(call.name()) ? 2 : 5);
                 string(args.getFirst(), dependencies);
                 regexPattern(args.get(1));
-                if (size == 3) { regexReplacement((Text) args.get(1), args.get(2)); }
+                if (size >= 3) { replacement(args); }
+                for (int index = 3; index < size; index++) {
+                    if (integerLiteral(args.get(index)) < 0) { throw issue("type_mismatch"); }
+                }
                 yield size == 2 ? "boolean" : "string";
             }
             case "levenshtein_distance" -> {
@@ -377,7 +388,7 @@ public final class LogCalculatedFormula {
             }
             case "if" -> {
                 arity(size, 3, 3);
-                if (!"boolean".equals(type(args.getFirst(), dependencies))) { throw issue("type_mismatch"); }
+                if (!Set.of("boolean", "unknown").contains(type(args.getFirst(), dependencies))) { throw issue("type_mismatch"); }
                 String yes = type(args.get(1), dependencies);
                 String no = type(args.get(2), dependencies);
                 if ("unknown".equals(yes) || !yes.equals(no)) { throw issue("type_mismatch"); }
@@ -397,45 +408,22 @@ public final class LogCalculatedFormula {
         }
     }
 
-    private static void regexReplacement(Text pattern, Node node) {
-        if (!(node instanceof Text text) || text.value().getBytes(StandardCharsets.UTF_8).length > 256) {
-            throw issue("invalid_pattern");
-        }
-        int groups = regexGroups(pattern.value());
-        String value = text.value();
-        for (int index = 0; index < value.length(); index++) {
-            if (value.charAt(index) != '$') { continue; }
-            if (++index == value.length() || value.charAt(index) < '1' || value.charAt(index) > '9'
-                    || value.charAt(index) - '0' > groups
-                    || index + 1 < value.length() && nameChar(value.charAt(index + 1))) {
-                throw issue("invalid_pattern");
-            }
-        }
+    /** Validates capture references and returns the replacement interpreted by the native regex engine. */
+    public static LogCalculatedReplacement replacement(List<Node> args) {
+        if (!(args.get(1) instanceof Text pattern) || !(args.get(2) instanceof Text text)
+                || text.value().getBytes(StandardCharsets.UTF_8).length > 256) { throw issue("invalid_pattern"); }
+        return LogCalculatedReplacement.parse(pattern.value(), text.value());
     }
 
-    private static int regexGroups(String pattern) {
-        int groups = 0;
-        boolean inClass = false;
-        for (int index = 0; index < pattern.length(); index++) {
-            char value = pattern.charAt(index);
-            if (value == '\\') { index++; }
-            else if (value == '[') { inClass = true; }
-            else if (value == ']') { inClass = false; }
-            else if (value == '(' && !inClass && (index + 1 == pattern.length()
-                    || pattern.charAt(index + 1) != '?' || pattern.startsWith("(?P<", index)
-                    || pattern.startsWith("(?<", index))) { groups++; }
-        }
-        return groups;
-    }
-
-    private static void integerLiteral(Node node) {
+    /** Returns an exact signed integer parameter accepted by the formula grammar. */
+    public static int integerLiteral(Node node) {
         String literal;
         if (node instanceof Number number) { literal = number.value(); }
         else if (node instanceof Unary unary && unary.operand() instanceof Number number) {
             literal = unary.operator() + number.value();
         } else { throw issue("type_mismatch"); }
         if (!literal.matches("[+-]?[0-9]+")) { throw issue("type_mismatch"); }
-        try { Integer.parseInt(literal); }
+        try { return Integer.parseInt(literal); }
         catch (NumberFormatException invalid) { throw issue("type_mismatch"); }
     }
 
@@ -538,7 +526,7 @@ public final class LogCalculatedFormula {
             String name = source.substring(begin, position);
             if ("true".equals(name) || "false".equals(name)) { return node(new Bool(Boolean.parseBoolean(name))); }
             if (!take('(')) {
-                if (Set.of("service", "status", "source").contains(name)) { return node(new Reserved(name)); }
+                if (Set.of("service", "status", "source", "message").contains(name)) { return node(new Reserved(name)); }
                 throw invalid();
             }
             var args = new ArrayList<Node>();
