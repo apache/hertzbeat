@@ -105,7 +105,9 @@ describe('Explore investigation responsive contract', () => {
     expect(logStyles).not.toMatch(/\.statistics\s*\{[^}]*grid-template-columns:/s);
     expect(historyStyles).toMatch(/\.logRegion\s*\{[^}]*padding-block:\s*0/s);
     expect(historyStyles).toMatch(/\.logRegion\s*\+\s*\.logRegion\s*\{[^}]*border-top:\s*1px solid/s);
-    expect(resultFrameStyles).toMatch(/\.header\s*\{[^}]*min-height:\s*var\(--hb-workbench-header-height\)/s);
+    expect(resultFrameStyles).toMatch(
+      /\.header\s*\{[^}]*gap:\s*var\(--hb-toolbar-gap\)[^}]*padding-block-end:\s*var\(--hb-toolbar-gap\)/s
+    );
     expect(resultFrameStyles).toMatch(
       /\.frame\[data-meta-presentation='compact'\]\s+\.meta\s+dt\s*\{[^}]*font-size:\s*11px/s
     );
@@ -159,8 +161,9 @@ describe('Explore investigation responsive contract', () => {
     expect(queryStyles).toMatch(
       /@media \(max-width:\s*700px\)[\s\S]*data-hb-operational-command-bar[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/s
     );
+    expect(appStyles).toMatch(/--hb-control-height-touch:\s*36px/s);
     expect(queryStyles).toMatch(
-      /@media \(max-width:\s*700px\)[\s\S]*\.form\s+:global\(\.ant-btn\)[\s\S]*min-height:\s*36px/s
+      /@media \(max-width:\s*700px\)[\s\S]*\.form\s+:global\(\.ant-btn\)[^{]*:global\(\.ant-select-single\)[^{]*:global\(\.ant-select-selector\)[^}]*min-height:\s*var\(--hb-control-height-touch\)/s
     );
     expect(queryStyles).toMatch(
       /@media \(max-width:\s*360px\)[\s\S]*\.logCommandFields\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/s
@@ -190,6 +193,6 @@ describe('Explore investigation responsive contract', () => {
   it('uses tabular figures for ordinary Logs overview and result counts', () => {
     expect(legendStyles).toMatch(/font-variant-numeric:\s*tabular-nums/s);
     expect(queryStyles).toMatch(/\.commandFields,\s*\.logCommandFields\s*\{[^}]*min-width:\s*0/s);
-    expect(resultFrameStyles).toMatch(/\.identity\s+span\s*\{[^}]*font-variant-numeric:\s*tabular-nums/s);
+    expect(resultFrameStyles).toMatch(/\.identity\s*>\s*span\s*\{[^}]*font-variant-numeric:\s*tabular-nums/s);
   });
 });

@@ -28,6 +28,7 @@ import io.opentelemetry.proto.common.v1.KeyValue;
 import io.opentelemetry.proto.logs.v1.LogRecord;
 import io.opentelemetry.proto.logs.v1.ResourceLogs;
 import io.opentelemetry.proto.logs.v1.ScopeLogs;
+import io.opentelemetry.proto.metrics.v1.Exemplar;
 import io.opentelemetry.proto.metrics.v1.Gauge;
 import io.opentelemetry.proto.metrics.v1.Metric;
 import io.opentelemetry.proto.metrics.v1.NumberDataPoint;
@@ -120,15 +121,15 @@ abstract class GreptimeThreeSignalE2eSupport extends GreptimeE2eSupport {
         assertThat(greptimeProperties.httpEndpoint()).isEqualTo(testcontainersEndpoint);
 
         List<Map<String, Object>> traceRows =
-                greptimeSqlQueryExecutor.executeStrict("SELECT COUNT(*) AS trace_count FROM hzb_traces");
+                greptimeSqlQueryExecutor.executeStrict("SELECT COUNT(*) AS trace_count FROM hertzbeat_otlp_traces");
         assertThat(traceRows).hasSize(1);
         assertThat(((Number) traceRows.getFirst().get("trace_count")).longValue()).isPositive();
 
-        greptimeSqlQueryExecutor.executeMutationStrict("ALTER TABLE hzb_traces SET 'ttl'='" + TRACE_TTL + "'");
+        greptimeSqlQueryExecutor.executeMutationStrict("ALTER TABLE hertzbeat_otlp_traces SET 'ttl'='" + TRACE_TTL + "'");
     }
 
     final void clearTraceTtlOverride() {
-        greptimeSqlQueryExecutor.executeMutationStrict("ALTER TABLE hzb_traces UNSET 'ttl'");
+        greptimeSqlQueryExecutor.executeMutationStrict("ALTER TABLE hertzbeat_otlp_traces UNSET 'ttl'");
     }
 
     private ManagedOtelRuntimeStatus availableCollectorGateway() {
@@ -148,6 +149,17 @@ abstract class GreptimeThreeSignalE2eSupport extends GreptimeE2eSupport {
                 List.of(),
                 ManagedOtelRuntimeStatus.OtlpGatewayStatus.available(
                         List.of(ManagedOtelRuntimeStatus.OtlpGatewayTransport.HTTP_PROTOBUF)));
+    }
+
+    static ExportMetricsServiceRequest metricWithExemplar(long timeNanos) {
+        var batch = metrics(timeNanos).toBuilder();
+        batch.getResourceMetricsBuilder(0).getScopeMetricsBuilder(0).getMetricsBuilder(0).getGaugeBuilder()
+                .getDataPointsBuilder(0).addExemplars(Exemplar.newBuilder()
+                        .setTimeUnixNano(timeNanos - 1)
+                        .setAsInt(1)
+                        .setTraceId(ByteString.copyFrom(HexFormat.of().parseHex(TRACE_ID)))
+                        .setSpanId(ByteString.copyFrom(HexFormat.of().parseHex(SPAN_ID))));
+        return batch.build();
     }
 
     static ExportMetricsServiceRequest metrics(long timeNanos) {
@@ -172,26 +184,45 @@ abstract class GreptimeThreeSignalE2eSupport extends GreptimeE2eSupport {
     }
 
     static ExportLogsServiceRequest logs(long timeNanos, String traceId, String spanId) {
+        return logs(timeNanos, traceId, spanId, LOG_BODY, SERVICE_NAME, SERVICE_NAMESPACE, ENVIRONMENT);
+    }
+
+    static ExportLogsServiceRequest logs(long timeNanos,
+                                         String traceId,
+                                         String spanId,
+                                         String body,
+                                         String serviceName,
+                                         String serviceNamespace,
+                                         String environment) {
         LogRecord record = LogRecord.newBuilder()
                 .setTimeUnixNano(timeNanos)
                 .setObservedTimeUnixNano(timeNanos)
                 .setSeverityText("INFO")
-                .setBody(AnyValue.newBuilder().setStringValue(LOG_BODY))
+                .setBody(AnyValue.newBuilder().setStringValue(body))
                 .setTraceId(ByteString.copyFrom(HexFormat.of().parseHex(traceId)))
                 .setSpanId(ByteString.copyFrom(HexFormat.of().parseHex(spanId)))
                 .addAttributes(attribute("http.route", ENDPOINT))
                 .build();
         return ExportLogsServiceRequest.newBuilder()
                 .addResourceLogs(ResourceLogs.newBuilder()
-                        .setResource(resource())
+                        .setResource(resource(serviceName, serviceNamespace, environment))
                         .addScopeLogs(ScopeLogs.newBuilder().addLogRecords(record)))
                 .build();
     }
 
     static ExportTraceServiceRequest traces(long timeNanos) {
+        return traces(timeNanos, TRACE_ID, SPAN_ID, SERVICE_NAME, SERVICE_NAMESPACE, ENVIRONMENT);
+    }
+
+    static ExportTraceServiceRequest traces(long timeNanos,
+                                            String traceId,
+                                            String spanId,
+                                            String serviceName,
+                                            String serviceNamespace,
+                                            String environment) {
         Span span = Span.newBuilder()
-                .setTraceId(ByteString.copyFrom(HexFormat.of().parseHex(TRACE_ID)))
-                .setSpanId(ByteString.copyFrom(HexFormat.of().parseHex(SPAN_ID)))
+                .setTraceId(ByteString.copyFrom(HexFormat.of().parseHex(traceId)))
+                .setSpanId(ByteString.copyFrom(HexFormat.of().parseHex(spanId)))
                 .setName(SPAN_NAME)
                 .setKind(Span.SpanKind.SPAN_KIND_SERVER)
                 .setStartTimeUnixNano(timeNanos)
@@ -200,7 +231,7 @@ abstract class GreptimeThreeSignalE2eSupport extends GreptimeE2eSupport {
                 .build();
         return ExportTraceServiceRequest.newBuilder()
                 .addResourceSpans(ResourceSpans.newBuilder()
-                        .setResource(resource())
+                        .setResource(resource(serviceName, serviceNamespace, environment))
                         .addScopeSpans(ScopeSpans.newBuilder().addSpans(span)))
                 .build();
     }
@@ -252,10 +283,14 @@ abstract class GreptimeThreeSignalE2eSupport extends GreptimeE2eSupport {
     }
 
     private static Resource resource() {
+        return resource(SERVICE_NAME, SERVICE_NAMESPACE, ENVIRONMENT);
+    }
+
+    private static Resource resource(String serviceName, String serviceNamespace, String environment) {
         return Resource.newBuilder().addAllAttributes(List.of(
-                attribute("service.name", SERVICE_NAME),
-                attribute("service.namespace", SERVICE_NAMESPACE),
-                attribute("deployment.environment.name", ENVIRONMENT),
+                attribute("service.name", serviceName),
+                attribute("service.namespace", serviceNamespace),
+                attribute("deployment.environment.name", environment),
                 attribute("service.instance.id", INSTANCE_ID),
                 attribute("hertzbeat.collector.id", COLLECTOR_ID))).build();
     }

@@ -25,7 +25,7 @@ import org.apache.hertzbeat.common.observability.dto.log.LogRepeatedErrors;
 final class GreptimeRepeatedErrorSql {
     private static final String SERVICE = "COALESCE(service_name, '')";
     private static final String ENVIRONMENT = "COALESCE(json_get_string(resource_attributes, '$[\"deployment.environment.name\"]'), '')";
-    private static final String FILTER = " FROM hertzbeat_logs WHERE hertzbeat_workspace_id = ?"
+    private static final String FILTER = " FROM " + GreptimeNativeLogs.SOURCE + " WHERE hertzbeat_workspace_id = ?"
             + " AND timestamp >= CAST(? AS TIMESTAMP(9)) AND timestamp <= CAST(? AS TIMESTAMP(9))"
             + " AND severity_number BETWEEN 17 AND 20 AND body IS NOT NULL AND body <> ''";
 
