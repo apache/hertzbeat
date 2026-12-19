@@ -21,6 +21,7 @@ import { setEnabled, setOpaqueRouteValue, setValue } from './explore-url-values'
 
 export function appendSignalParams(params: URLSearchParams, query: ExploreQuery) {
   if (query.signal === 'metrics') {
+    setValue(params, 'traceReturnTo', query.traceReturnTo);
     for (const [key, value] of Object.entries(metricQueryFields(query))) setValue(params, key, value);
     return;
   }
