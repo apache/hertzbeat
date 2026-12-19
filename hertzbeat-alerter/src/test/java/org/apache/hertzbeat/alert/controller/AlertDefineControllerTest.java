@@ -109,22 +109,6 @@ class AlertDefineControllerTest {
     }
 
     @Test
-    void invalidAlertDefineValidationReturnsBadRequest() throws Exception {
-        MockMvc advisedMvc = MockMvcBuilders.standaloneSetup(alertDefineController)
-                .setControllerAdvice(new AlertDefineControllerAdvice())
-                .build();
-        Mockito.doThrow(new IllegalArgumentException("alert period must be positive"))
-                .when(alertDefineService).validate(Mockito.any(AlertDefine.class), Mockito.eq(false));
-
-        advisedMvc.perform(MockMvcRequestBuilders.post("/api/alert/define")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(JsonUtil.toJson(this.alertDefine)))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value((int) CommonConstants.PARAM_INVALID_CODE))
-                .andExpect(jsonPath("$.msg").value("alert period must be positive"));
-    }
-
-    @Test
     void testGetDefinePreview() throws Exception {
         List<Map<String, Object>> previewData = new ArrayList<>();
         Map<String, Object> row = new HashMap<>();

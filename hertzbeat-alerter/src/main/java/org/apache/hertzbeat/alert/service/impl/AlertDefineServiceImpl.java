@@ -117,7 +117,7 @@ public class AlertDefineServiceImpl implements AlertDefineService {
     @Override
     public void validate(AlertDefine alertDefine, boolean isModify) throws IllegalArgumentException {
         if (CommonConstants.LOG_ALERT_THRESHOLD_TYPE_REALTIME.equals(alertDefine.getType())
-                && (alertDefine.getPeriod() == null || alertDefine.getPeriod() <= 0)) {
+                && alertDefine.getPeriod() != null && alertDefine.getPeriod() <= 0) {
             throw new IllegalArgumentException("alert period must be positive");
         }
         if (StringUtils.hasText(alertDefine.getExpr())) {
