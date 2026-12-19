@@ -97,7 +97,7 @@ const prometheusTargetSchema = z
 
 const managedOtelRuntimeConfigSchema = z
   .object({
-    schemaVersion: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+    schemaVersion: z.literal(3),
     revision: z.number().int().positive().safe(),
     hostMetricsEnabled: z.boolean(),
     hostMetricsInterval: hostMetricsIntervalDurationSchema,
@@ -112,12 +112,6 @@ const managedOtelRuntimeConfigSchema = z
   .superRefine((config, context) => {
     if (config.hostMetricsEnabled && config.hostMetricsScrapers.length === 0) {
       context.addIssue({ code: 'custom', message: 'Enabled host metrics require a scraper' });
-    }
-    if (config.schemaVersion < 3 && usesAdvancedSourcePolicy(config)) {
-      context.addIssue({ code: 'custom', message: 'Advanced source policy requires schema 3' });
-    }
-    if (config.schemaVersion === 1 && !usesNormalizedLegacyGovernance(config)) {
-      context.addIssue({ code: 'custom', message: 'Schema 1 must use normalized governance defaults' });
     }
   });
 
@@ -157,7 +151,6 @@ export function buildManagedOtelRuntimeConfigUpdate(
   if (!draft.success) return null;
   return parseManagedOtelRuntimeConfig({
     ...current,
-    schemaVersion: 3,
     revision: current.revision + 1,
     hostMetricsEnabled: draft.data.hostMetricsEnabled,
     hostMetricsInterval: `PT${draft.data.hostMetricsIntervalSeconds}S`,
@@ -210,31 +203,4 @@ function safeHeaderName(header: string) {
 
 function uniqueCaseInsensitive(values: string[]) {
   return new Set(values.map(value => value.toLowerCase())).size === values.length;
-}
-
-function usesAdvancedSourcePolicy(config: ManagedOtelRuntimeConfig) {
-  const defaultScrapers = new Set(managedRuntimeHostScrapers);
-  return (
-    config.hostMetricsScrapers.length !== defaultScrapers.size ||
-    config.hostMetricsScrapers.some(scraper => !defaultScrapers.has(scraper)) ||
-    config.prometheusTargets.some(
-      target =>
-        managedRuntimeDurationSeconds(target.timeout) !== managedPrometheusLimits.timeoutSeconds.defaultValue ||
-        Object.keys(target.headerSecretRefs).length > 0 ||
-        target.tlsCaProfile !== ''
-    )
-  );
-}
-
-function usesNormalizedLegacyGovernance(config: ManagedOtelRuntimeConfig) {
-  return (
-    config.environment === '' &&
-    config.telemetryFilterPresets.length === 0 &&
-    sameEnumSet(config.resourceDetectors, ['ENV', 'SYSTEM'])
-  );
-}
-
-function sameEnumSet(values: readonly string[], expected: readonly string[]) {
-  const actual = new Set(values);
-  return actual.size === expected.length && expected.every(value => actual.has(value));
 }
