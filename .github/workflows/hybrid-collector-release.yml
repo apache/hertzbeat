@@ -44,12 +44,26 @@ on:
       - 'script/ci/*otel-runtime*'
       - 'script/docker/collector/**'
   workflow_dispatch:
+    inputs:
+      gate:
+        description: Select native packaging or Linux telemetry acceptance
+        type: choice
+        default: packages
+        options: [packages, linux-telemetry]
+      scope:
+        description: Linux telemetry acceptance scope
+        type: choice
+        default: critical
+        options: [critical, full]
+
+env:
+  CANDIDATE: ${{ github.sha }}
 
 permissions:
   contents: read
 
 concurrency:
-  group: hybrid-collector-${{ github.event_name }}-${{ github.ref }}
+  group: hybrid-collector-${{ github.event_name }}-${{ github.ref }}-${{ inputs.gate || 'default' }}
   cancel-in-progress: true
 
 jobs:
@@ -126,7 +140,7 @@ jobs:
             test -DskipITs -Dsurefire.failIfNoSpecifiedTests=false -DfailIfNoTests=false -Djacoco.skip=true
 
   native-release:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && inputs.gate == 'packages'
     strategy:
       fail-fast: false
       matrix:
@@ -178,7 +192,7 @@ jobs:
           if-no-files-found: error
 
   native-container:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && inputs.gate == 'packages'
     needs: native-release
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -223,7 +237,7 @@ jobs:
           if-no-files-found: error
 
   native-checksums:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && inputs.gate == 'packages'
     needs: native-release
     runs-on: ubuntu-24.04
     steps:
@@ -239,4 +253,180 @@ jobs:
         with:
           name: hybrid-collector-native-checksums
           path: release/SHA512SUMS
+          if-no-files-found: error
+
+  telemetry-plan:
+    if: github.repository == 'apache/hertzbeat' && github.event_name == 'workflow_dispatch' && inputs.gate == 'linux-telemetry'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      scope: ${{ steps.plan.outputs.scope }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ env.CANDIDATE }}
+          persist-credentials: false
+      - id: plan
+        env:
+          SCOPE: ${{ inputs.scope }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          PYTHONPATH=e2e/release python3 -B -c 'from versions import native; print(native("amd64"))'
+          python3 -B -m unittest discover -v -s e2e/release
+          python3 -B e2e/release/plan.py "$SCOPE" > "$RUNNER_TEMP/jobs.json"
+          echo "matrix=$(cat "$RUNNER_TEMP/jobs.json")" >> "$GITHUB_OUTPUT"
+          echo "scope=$SCOPE" >> "$GITHUB_OUTPUT"
+
+  telemetry-package:
+    needs: telemetry-plan
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 75
+    env:
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ env.CANDIDATE }}
+          persist-credentials: false
+      - name: Assert native CPU, candidate and release lock
+        id: lock
+        run: python3 -B e2e/release/versions.py "$ARCH" "$CANDIDATE" "$RUNNER_TEMP/build/proof/source.json"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: '22.24.0'
+          package-manager-cache: false
+      - name: Assemble server, browser UI and JVM collector from this checkout
+        id: package
+        run: |
+          corepack enable
+          corepack prepare pnpm@10.9.0 --activate
+          bash e2e/release/build.sh "$RUNNER_TEMP/build" "$ARCH" "$CANDIDATE"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: telemetry-input-${{ matrix.arch }}-${{ env.CANDIDATE }}
+          path: ${{ runner.temp }}/build/output/
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+      - name: Preserve sanitized failure details
+        if: failure()
+        run: >-
+          python3 -B e2e/release/proof.py failure "$RUNNER_TEMP/build"
+          "lock=${{ steps.lock.outcome }}"
+          "package=${{ steps.package.outcome }}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          name: telemetry-build-${{ matrix.arch }}
+          path: ${{ runner.temp }}/build/proof/
+          retention-days: 14
+          if-no-files-found: error
+
+  telemetry-test:
+    needs: [telemetry-plan, telemetry-package]
+    # A failure on one CPU must not suppress the other CPU's browser tests.
+    if: ${{ !cancelled() && needs.telemetry-plan.result == 'success' }}
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix: ${{ fromJSON(needs.telemetry-plan.outputs.matrix) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ matrix.group == 'php' && 95 || 65 }}
+    env:
+      ARCH: ${{ matrix.arch }}
+      GROUP: ${{ matrix.group }}
+      RUN: acceptance-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.arch }}-${{ matrix.group }}
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/web-app/.tmp/browsers
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ env.CANDIDATE }}
+          persist-credentials: false
+      - name: Assert native CPU and candidate before accepting artifacts
+        id: lock
+        run: python3 -B e2e/release/versions.py "$ARCH" "$CANDIDATE" "$RUNNER_TEMP/test/proof/source.json"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        id: inputs
+        with:
+          name: telemetry-input-${{ matrix.arch }}-${{ env.CANDIDATE }}
+          path: ${{ runner.temp }}/test/input
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: '22.24.0'
+          package-manager-cache: false
+      - name: Verify both archives and prepare pinned public dependencies
+        id: prepare
+        run: |
+          corepack enable
+          corepack prepare pnpm@10.9.0 --activate
+          bash e2e/release/prepare.sh "$RUNNER_TEMP/test" "$ARCH" "$CANDIDATE" "$GROUP"
+      - name: Run the wizard in a private installation, twice
+        id: run
+        run: bash e2e/release/isolate.sh "$RUNNER_TEMP/test" "$ARCH" "$GROUP" "$RUN"
+      - name: Check expected cases and retain sanitized evidence even on failure
+        id: verify
+        if: always()
+        env:
+          PRIOR: ${{ job.status }}
+        run: python3 -B e2e/release/proof.py collect "$RUNNER_TEMP/test" "$ARCH" "$GROUP" "$CANDIDATE" "$RUN" "$PRIOR"
+      - name: Preserve sanitized failure details
+        if: failure()
+        run: >-
+          python3 -B e2e/release/proof.py failure "$RUNNER_TEMP/test"
+          "lock=${{ steps.lock.outcome }}"
+          "inputs=${{ steps.inputs.outcome }}"
+          "prepare=${{ steps.prepare.outcome }}"
+          "run=${{ steps.run.outcome }}"
+          "verify=${{ steps.verify.outcome }}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          name: telemetry-${{ matrix.arch }}-${{ matrix.group }}
+          path: ${{ runner.temp }}/test/proof/
+          if-no-files-found: error
+          retention-days: 14
+
+  telemetry-results:
+    needs: [telemetry-plan, telemetry-package, telemetry-test]
+    if: always() && github.repository == 'apache/hertzbeat' && github.event_name == 'workflow_dispatch' && inputs.gate == 'linux-telemetry'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ env.CANDIDATE }}
+          persist-credentials: false
+      - name: Check the summary runner and candidate
+        run: |
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          PYTHONPATH=e2e/release python3 -B -c 'from versions import native; print(native("amd64"))'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          pattern: telemetry-{arm64,amd64,build}-*
+          path: ${{ runner.temp }}/evidence
+      - name: Check both architectures and report missing evidence
+        if: always()
+        env:
+          SCOPE: ${{ inputs.scope }}
+          RESULT: ${{ needs.telemetry-test.result }}
+        run: |
+          python3 -B e2e/release/proof.py aggregate "$RUNNER_TEMP/evidence" "$RUNNER_TEMP/report" "$SCOPE" "$CANDIDATE"
+          test "$RESULT" = success
+      - if: always()
+        run: cat "$RUNNER_TEMP/report/matrix.md" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          name: linux-telemetry-results-${{ env.CANDIDATE }}
+          path: ${{ runner.temp }}/report/
+          retention-days: 14
           if-no-files-found: error
