@@ -94,7 +94,7 @@ class OtelRuntimeConfiguredCapacityIntegrationTest {
                     pressureObservation.put("metricsEnqueueFailures", observedValue(
                             sample.telemetry().enqueueFailed().metrics()));
                     pressureObservation.put("diagnosticCode", new OtelRuntimeDiagnosticsReader(
-                            new OtelRuntimeFailureClassifier()).latestFailure(properties).name());
+                            new OtelRuntimeFailureClassifier()).read(properties, OtelRuntimeDiagnosticsReader.Cursor.START).latest().name());
                     pressureObservations.add(pressureObservation);
                     OtelRuntimeFaultLoadSupport.writeM7ThreeReport(
                             "configured-capacity-progress.json", pressureObservations);
