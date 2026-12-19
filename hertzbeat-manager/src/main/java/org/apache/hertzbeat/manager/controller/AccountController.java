@@ -19,7 +19,6 @@ package org.apache.hertzbeat.manager.controller;
 
 import static org.apache.hertzbeat.common.constants.CommonConstants.LOGIN_FAILED_CODE;
 import static org.springframework.http.MediaType.APPLICATION_JSON_VALUE;
-import io.jsonwebtoken.ExpiredJwtException;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -27,7 +26,6 @@ import java.util.Map;
 import javax.naming.AuthenticationException;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.hertzbeat.common.entity.dto.Message;
-import org.apache.hertzbeat.common.util.ResponseUtil;
 import org.apache.hertzbeat.manager.pojo.dto.LoginDto;
 import org.apache.hertzbeat.manager.pojo.dto.RefreshTokenResponse;
 import org.apache.hertzbeat.manager.pojo.dto.TokenDto;
@@ -48,13 +46,20 @@ import org.springframework.web.bind.annotation.RestController;
 @Slf4j
 public class AccountController {
 
+    private static final String AUTH_FAILED =
+            "Sign-in failed. Check your credentials or contact your deployment administrator.";
+
     @Autowired
     private AccountService accountService;
 
     @PostMapping("/form")
     @Operation(summary = "Account password login to obtain associated user information", description = "Account password login to obtain associated user information")
     public ResponseEntity<Message<Map<String, String>>> authGetToken(@Valid @RequestBody LoginDto loginDto) {
-        return ResponseUtil.handle(() -> accountService.authGetToken(loginDto));
+        try {
+            return ResponseEntity.ok(Message.success(accountService.authGetToken(loginDto)));
+        } catch (AuthenticationException denied) {
+            return ResponseEntity.ok(Message.fail(LOGIN_FAILED_CODE, AUTH_FAILED));
+        }
     }
 
     @PostMapping("/refresh")
@@ -62,14 +67,9 @@ public class AccountController {
     public ResponseEntity<Message<RefreshTokenResponse>> refreshToken(@Valid @RequestBody TokenDto tokenDto) {
         try {
             return ResponseEntity.ok(Message.success(accountService.refreshToken(tokenDto.getToken())));
-        } catch (AuthenticationException e) {
-            return ResponseEntity.ok(Message.fail(LOGIN_FAILED_CODE, e.getMessage()));
-        } catch (ExpiredJwtException expiredJwtException) {
-            log.warn("{}", expiredJwtException.getMessage());
-            return ResponseEntity.ok(Message.fail(LOGIN_FAILED_CODE, "Refresh Token Expired"));
         } catch (Exception e) {
-            log.error("Exception occurred during token refresh: {}", e.getClass().getName(), e);
-            return ResponseEntity.ok(Message.fail(LOGIN_FAILED_CODE, "Refresh Token Error"));
+            log.debug("Refresh rejected ({})", e.getClass().getSimpleName());
+            return ResponseEntity.ok(Message.fail(LOGIN_FAILED_CODE, AUTH_FAILED));
         }
     }
 }

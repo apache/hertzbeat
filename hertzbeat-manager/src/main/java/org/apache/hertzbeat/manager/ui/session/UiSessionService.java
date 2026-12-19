@@ -104,12 +104,12 @@ public class UiSessionService {
         List<String> roles = roles(claims.get(ROLES_CLAIM));
         Long credentialVersion = claims.get(
                 ObservabilityAccessTokenGateway.CLAIM_CREDENTIAL_VERSION, Long.class);
-        if (accountService.checkSessionAccess(username, roles, credentialVersion) != null) {
+        if (!roles.contains("admin") || accountService.checkSessionAccess(username, roles, credentialVersion) != null) {
             return UiSessionView.anonymous();
         }
         String workspaceId = AuthTokenScopes.normalizeWorkspaceId(
                 claims.get(AuthTokenScopes.CLAIM_WORKSPACE_ID, String.class));
-        return new UiSessionView(true, username, roles, workspaceId, instant(claims.getExpiration()));
+        return new UiSessionView(true, username, List.of("admin"), workspaceId, instant(claims.getExpiration()));
     }
 
 

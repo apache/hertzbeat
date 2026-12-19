@@ -186,7 +186,7 @@ A missing parent, root or correlated log is not inferred. Coverage and truncatio
 
 Saving uses the **applied** conditions. If you edit a query without running it, Save, Update, and Save as are blocked with a reminder to run Query. Canceling the name/description dialog performs no write. A failed write keeps the input; a retry of the same new/copy dialog uses the same record key.
 
-Saved queries are shared across the HertzBeat installation. Administrators and users with write access can modify or delete these shared assets; guest accounts can read them. They are not private per-user bookmarks.
+Saved queries are shared across the HertzBeat installation. Only enabled accounts with the `admin` role can view, create, update or delete them. Changes affect everyone who uses the shared query.
 
 ## Relative and absolute time
 
@@ -202,7 +202,7 @@ Reopening starts on the first result page. Navigation history and return destina
 
 After opening a record, run any changed conditions with **Query**, then choose **Update saved query** to replace that record. **Save as** creates a separate shared record with a new key. Canceling either dialog leaves the record unchanged. Deletion removes the selected shared asset after confirmation.
 
-Updates and deletes require the revision of the loaded record. If another writer changed or deleted it, the server rejects the stale write with a conflict (HTTP 409); your local draft is retained. Reload the current record before updating, or use **Save as** to keep a separate copy. A legacy record without a usable revision cannot be overwritten by inventing revision zero. The write-capable role applies to the installation's shared records. Navigating away or losing write authority retires local completion callbacks without undoing a write already accepted by the server.
+Updates and deletes require the revision of the loaded record. If another administrator changed or deleted it, the server rejects the stale write with a conflict (HTTP 409). The editor keeps your local draft. Reload the current record before updating, or use **Save as** to keep a separate copy. If a legacy record has no usable revision, use **Save as**. Leaving the page or losing administrator access does not undo a change the server has already accepted.
 
 ## Older or unsupported records
 

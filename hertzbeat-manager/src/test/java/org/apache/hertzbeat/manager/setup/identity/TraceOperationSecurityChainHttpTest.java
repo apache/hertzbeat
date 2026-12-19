@@ -18,9 +18,9 @@
 package org.apache.hertzbeat.manager.setup.identity;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -401,17 +401,15 @@ class TraceOperationSecurityChainHttpTest {
                         Optional.of(
                                 DatabaseAccount.ordinary(USER, "unused-fixture-hash", "guest")));
         String staleManaged = managedToken(3600L);
-        mockActiveStorage(staleManaged);
         mvc.perform(
                         post("/api/traces/query-v2")
                                 .header("Authorization", "Bearer " + staleManaged)
                                 .contentType("application/json")
                                 .content(BODY))
-                .andExpect(status().isUnauthorized());
-        verify(context.getBean(AccountService.class))
-                .checkTokenStatus(staleManaged, AuthTokenScopes.READONLY_QUERY, "default");
-        verify(context.getBean(AccountService.class)).checkManagedTokenAccess(USER, List.of("admin"), 1L);
-        verify(context.getBean(AccountService.class), never()).touchTokenLastUsedTime(staleManaged);
+                .andExpect(status().isForbidden());
+        // The management filter rechecks the account before the token-store filter runs.
+        verify(context.getBean(DatabaseAccountRepository.class), atLeastOnce()).findByUsername(USER);
+        verifyNoInteractions(context.getBean(AccountService.class));
         verifyNoInteractions(context.getBean(TraceQueryRepository.class));
         assertContextsCleared();
     }
