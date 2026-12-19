@@ -22,8 +22,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
@@ -95,15 +97,18 @@ class AlarmSilenceReduceTest {
 
     @Test
     void whenMatchingCyclicSilenceRuleShouldNotForwardAlert() {
-        LocalDateTime now = LocalDateTime.now();
+        ZoneId zone = ZoneId.of("UTC");
+        ZonedDateTime now = ZonedDateTime.of(2026, 12, 7, 14, 0, 0, 0, zone);
+        AlarmSilenceReduce fixedReduce = new AlarmSilenceReduce(
+                alertSilenceDao, alertNoticeDispatch, Clock.fixed(now.toInstant(), zone));
         // Create cyclic silence rule
         AlertSilence silenceRule = AlertSilence.builder()
                 .enable(true)
                 .matchAll(false)
                 .type((byte) 1) // cyclic
                 .labels(createLabels("service", "web"))
-                .periodStart(now.minusMinutes(30).atZone(ZoneId.systemDefault()))
-                .periodEnd(now.plusMinutes(30).atZone(ZoneId.systemDefault()))
+                .periodStart(now.minusMinutes(30))
+                .periodEnd(now.plusMinutes(30))
                 .days(Collections.singletonList((byte) now.getDayOfWeek().getValue()))
                 .times(0)
                 .build();
@@ -113,7 +118,7 @@ class AlarmSilenceReduceTest {
 
         GroupAlert alert = createGroupAlert("firing", createLabels("service", "web"));
 
-        alarmSilenceReduce.silenceAlarm(alert);
+        fixedReduce.silenceAlarm(alert);
 
         verify(alertNoticeDispatch, never()).dispatchAlarm(alert);
         verify(alertSilenceDao).save(silenceRule);
@@ -155,14 +160,18 @@ class AlarmSilenceReduceTest {
 
     @Test
     void whenMatchingCrossMidnightCyclicSilenceRule_shouldNotForwardAlert() {
-        LocalDateTime now = LocalDateTime.now();
+        ZoneId zone = ZoneId.of("UTC");
+        // Monday 23:30 is in the pre-midnight half of Monday's 22:30-02:00 window
+        ZonedDateTime now = ZonedDateTime.of(2026, 12, 7, 23, 30, 0, 0, zone);
+        AlarmSilenceReduce fixedReduce = new AlarmSilenceReduce(
+                alertSilenceDao, alertNoticeDispatch, Clock.fixed(now.toInstant(), zone));
         AlertSilence silenceRule = AlertSilence.builder()
                 .enable(true)
                 .matchAll(false)
                 .type((byte) 1)
                 .labels(createLabels("service", "web"))
-                .periodStart(now.minusHours(1).atZone(ZoneId.systemDefault()))
-                .periodEnd(now.minusHours(2).atZone(ZoneId.systemDefault()))
+                .periodStart(ZonedDateTime.of(2026, 12, 7, 22, 30, 0, 0, zone))
+                .periodEnd(ZonedDateTime.of(2026, 12, 7, 2, 0, 0, 0, zone))
                 .days(Collections.singletonList((byte) now.getDayOfWeek().getValue()))
                 .times(0)
                 .build();
@@ -171,7 +180,7 @@ class AlarmSilenceReduceTest {
         when(alertSilenceDao.save(any(AlertSilence.class))).thenReturn(silenceRule);
 
         GroupAlert alert = createGroupAlert("firing", createLabels("service", "web"));
-        alarmSilenceReduce.silenceAlarm(alert);
+        fixedReduce.silenceAlarm(alert);
 
         verify(alertNoticeDispatch, never()).dispatchAlarm(alert);
         verify(alertSilenceDao).save(silenceRule);
@@ -179,15 +188,19 @@ class AlarmSilenceReduceTest {
 
     @Test
     void whenCrossMidnightCyclicSilenceRuleDoesNotIncludeCurrentDay_shouldForwardAlert() {
-        LocalDateTime now = LocalDateTime.now();
+        ZoneId zone = ZoneId.of("UTC");
+        // Monday 23:30 is in the pre-midnight half, so Sunday-only (7) must not silence it
+        ZonedDateTime now = ZonedDateTime.of(2026, 12, 7, 23, 30, 0, 0, zone);
+        AlarmSilenceReduce fixedReduce = new AlarmSilenceReduce(
+                alertSilenceDao, alertNoticeDispatch, Clock.fixed(now.toInstant(), zone));
         byte previousDay = (byte) now.minusDays(1).getDayOfWeek().getValue();
         AlertSilence silenceRule = AlertSilence.builder()
                 .enable(true)
                 .matchAll(false)
                 .type((byte) 1)
                 .labels(createLabels("service", "web"))
-                .periodStart(now.minusHours(1).atZone(ZoneId.systemDefault()))
-                .periodEnd(now.minusHours(2).atZone(ZoneId.systemDefault()))
+                .periodStart(ZonedDateTime.of(2026, 12, 7, 22, 30, 0, 0, zone))
+                .periodEnd(ZonedDateTime.of(2026, 12, 7, 2, 0, 0, 0, zone))
                 .days(Collections.singletonList(previousDay))
                 .times(0)
                 .build();
@@ -195,10 +208,96 @@ class AlarmSilenceReduceTest {
         when(alertSilenceDao.findAlertSilencesByEnableTrue()).thenReturn(Collections.singletonList(silenceRule));
 
         GroupAlert alert = createGroupAlert("firing", createLabels("service", "web"));
-        alarmSilenceReduce.silenceAlarm(alert);
+        fixedReduce.silenceAlarm(alert);
 
         verify(alertNoticeDispatch).dispatchAlarm(alert);
         verify(alertSilenceDao, never()).save(any());
+    }
+
+    @Test
+    void whenCrossMidnightCyclicSilenceRuleMatchesPostMidnightOfPreviousDay_shouldSilenceAlert() {
+        ZoneId zone = ZoneId.of("UTC");
+        // Tuesday 01:00 is in the post-midnight tail of Monday's 22:00-06:00 window
+        ZonedDateTime tuesdayEarlyMorning = ZonedDateTime.of(2026, 12, 8, 1, 0, 0, 0, zone);
+        AlarmSilenceReduce fixedReduce = new AlarmSilenceReduce(
+                alertSilenceDao, alertNoticeDispatch, Clock.fixed(tuesdayEarlyMorning.toInstant(), zone));
+
+        AlertSilence silenceRule = AlertSilence.builder()
+                .enable(true)
+                .matchAll(false)
+                .type((byte) 1)
+                .labels(createLabels("service", "web"))
+                .periodStart(ZonedDateTime.of(2026, 12, 7, 22, 0, 0, 0, zone))
+                .periodEnd(ZonedDateTime.of(2026, 12, 7, 6, 0, 0, 0, zone))
+                .days(Collections.singletonList((byte) 1)) // Monday
+                .times(0)
+                .build();
+
+        when(alertSilenceDao.findAlertSilencesByEnableTrue()).thenReturn(Collections.singletonList(silenceRule));
+        when(alertSilenceDao.save(any(AlertSilence.class))).thenReturn(silenceRule);
+
+        GroupAlert alert = createGroupAlert("firing", createLabels("service", "web"));
+        fixedReduce.silenceAlarm(alert);
+
+        verify(alertNoticeDispatch, never()).dispatchAlarm(alert);
+        verify(alertSilenceDao).save(silenceRule);
+    }
+
+    @Test
+    void whenCrossMidnightCyclicSilenceRulePostMidnightPreviousDayExcluded_shouldForwardAlert() {
+        ZoneId zone = ZoneId.of("UTC");
+        // Monday 01:00 belongs to Sunday's overnight window, not Monday's 22:00-06:00 window
+        ZonedDateTime mondayEarlyMorning = ZonedDateTime.of(2026, 12, 7, 1, 0, 0, 0, zone);
+        AlarmSilenceReduce fixedReduce = new AlarmSilenceReduce(
+                alertSilenceDao, alertNoticeDispatch, Clock.fixed(mondayEarlyMorning.toInstant(), zone));
+
+        AlertSilence silenceRule = AlertSilence.builder()
+                .enable(true)
+                .matchAll(false)
+                .type((byte) 1)
+                .labels(createLabels("service", "web"))
+                .periodStart(ZonedDateTime.of(2026, 12, 7, 22, 0, 0, 0, zone))
+                .periodEnd(ZonedDateTime.of(2026, 12, 7, 6, 0, 0, 0, zone))
+                .days(Collections.singletonList((byte) 1)) // Monday only
+                .times(0)
+                .build();
+
+        when(alertSilenceDao.findAlertSilencesByEnableTrue()).thenReturn(Collections.singletonList(silenceRule));
+
+        GroupAlert alert = createGroupAlert("firing", createLabels("service", "web"));
+        fixedReduce.silenceAlarm(alert);
+
+        verify(alertNoticeDispatch).dispatchAlarm(alert);
+        verify(alertSilenceDao, never()).save(any());
+    }
+
+    @Test
+    void whenCrossMidnightCyclicSilenceRuleWrapsSundayToMonday_shouldSilenceAlert() {
+        ZoneId zone = ZoneId.of("UTC");
+        // Monday 01:00 is in the post-midnight tail of Sunday's (7) 23:00-02:00 window
+        ZonedDateTime mondayEarlyMorning = ZonedDateTime.of(2026, 12, 7, 1, 0, 0, 0, zone);
+        AlarmSilenceReduce fixedReduce = new AlarmSilenceReduce(
+                alertSilenceDao, alertNoticeDispatch, Clock.fixed(mondayEarlyMorning.toInstant(), zone));
+
+        AlertSilence silenceRule = AlertSilence.builder()
+                .enable(true)
+                .matchAll(false)
+                .type((byte) 1)
+                .labels(createLabels("service", "web"))
+                .periodStart(ZonedDateTime.of(2026, 12, 6, 23, 0, 0, 0, zone))
+                .periodEnd(ZonedDateTime.of(2026, 12, 6, 2, 0, 0, 0, zone))
+                .days(Collections.singletonList((byte) 7)) // Sunday
+                .times(0)
+                .build();
+
+        when(alertSilenceDao.findAlertSilencesByEnableTrue()).thenReturn(Collections.singletonList(silenceRule));
+        when(alertSilenceDao.save(any(AlertSilence.class))).thenReturn(silenceRule);
+
+        GroupAlert alert = createGroupAlert("firing", createLabels("service", "web"));
+        fixedReduce.silenceAlarm(alert);
+
+        verify(alertNoticeDispatch, never()).dispatchAlarm(alert);
+        verify(alertSilenceDao).save(silenceRule);
     }
 
     @Test
