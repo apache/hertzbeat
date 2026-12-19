@@ -28,9 +28,9 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import org.apache.hertzbeat.base.dao.GeneralConfigDao;
 import org.apache.hertzbeat.common.entity.manager.GeneralConfig;
@@ -49,15 +49,19 @@ import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApi
 import org.apache.hertzbeat.observability.instrumentation.guide.InstrumentationGuideAdapterRegistry;
 import org.apache.hertzbeat.observability.instrumentation.service.InstrumentationCatalogService;
 import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationCatalogV2.SourceKind;
+import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationGuideV2.HybridSetup;
 import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationGuideV2.RenderRequest;
+import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationGuideV2.Setup;
 import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationIntakeProfileV2.Availability;
 import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationIntakeProfileV2.Authentication;
+import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationIntakeProfileV2.DiscoveryStatus;
 import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationIntakeProfileV2.ErrorCode;
 import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationIntakeProfileV2.Gateway;
 import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationIntakeProfileV2.IntakeKind;
 import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationIntakeProfileV2.IntakeProfile;
 import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationIntakeProfileV2.OtlpTransport;
 import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationIntakeProfileV2.TransportSecurity;
+import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationV2RequestException;
 import org.apache.hertzbeat.observability.instrumentation.v2.service.InstrumentationApplicationGuideV2Adapter;
 import org.apache.hertzbeat.observability.instrumentation.v2.service.InstrumentationCatalogV2Service;
 import org.apache.hertzbeat.observability.instrumentation.v2.service.InstrumentationGuideV2Renderer;
@@ -135,24 +139,55 @@ class ManagerInstrumentationIntakeProfileStoreTest {
         assertEquals(ErrorCode.ADVERTISEMENT_INVALID, cleared.errorCode());
         assertEquals(Map.of(), cleared.endpoints());
         assertNull(new InstrumentationIntakeProfileV2Service(store).profiles().defaultProfileId());
-        assertThrows(org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationV2RequestException.class,
+        assertThrows(InstrumentationV2RequestException.class,
                 () -> renderContent(store));
     }
 
     @Test
-    void savedEndpointsCannotInventMissingProfileIdentityOrAuthentication() {
+    void ordinaryPublicAccessSaveMaterializesManagedServerDefaultsAfterSetupSkippedInternalSettings() {
         PublicAccessGeneralConfigServiceImpl publicAccess = publicAccess(publicAccessDao());
         saveEndpoints(publicAccess, "https://updated.example.test/api/otlp", null);
-        for (ServerInstrumentationIntakeProperties properties : List.of(unconfiguredServer(),
-                new ServerInstrumentationIntakeProperties("server-direct", null, null, null))) {
+
+        for (ServerInstrumentationIntakeProperties properties : List.of(
+                unconfiguredServer(),
+                new ServerInstrumentationIntakeProperties("", null, null, ""),
+                new ServerInstrumentationIntakeProperties(" ", null, null, " "))) {
+            var store = new ManagerInstrumentationIntakeProfileStore(emptyDao(),
+                    mock(CollectorIntakeAdvertisementReader.class), properties, unconfiguredExternal(), publicAccess);
+            var discovery = new InstrumentationIntakeProfileV2Service(store).profiles();
+            assertEquals(DiscoveryStatus.AVAILABLE, discovery.status());
+            assertEquals("server-direct", discovery.defaultProfileId());
+            IntakeProfile server = profile(discovery.profiles(), "server-direct");
+            assertEquals(Availability.AVAILABLE, server.availability());
+            assertEquals("https://updated.example.test/api/otlp",
+                    server.endpoints().get(OtlpTransport.HTTP_PROTOBUF).url());
+            assertEquals(Authentication.BEARER_TOKEN, server.authentication());
+            assertEquals("Authorization", server.authorizationHeader());
+            assertNull(server.errorCode());
+            assertNull(server.collectorId());
+        }
+    }
+
+    @Test
+    void partiallyExplicitOrExplicitlyInvalidServerSettingsStillFailClosed() {
+        PublicAccessConfigService publicAccess = mock(PublicAccessConfigService.class);
+        when(publicAccess.getConfig()).thenReturn(
+                new PublicAccessConfig(null, "https://server.example.test/api/otlp", null));
+        for (ServerInstrumentationIntakeProperties properties : List.of(
+                new ServerInstrumentationIntakeProperties("server-direct", null, null, null),
+                new ServerInstrumentationIntakeProperties(null, null, null, "bearer_token"),
+                new ServerInstrumentationIntakeProperties("server?token=secret", null, null, "bearer_token"),
+                new ServerInstrumentationIntakeProperties("server-direct", null, null, "basic"))) {
             var store = new ManagerInstrumentationIntakeProfileStore(emptyDao(),
                     mock(CollectorIntakeAdvertisementReader.class), properties, unconfiguredExternal(), publicAccess);
             IntakeProfile invalid = store.profiles().getFirst();
             assertEquals(Availability.UNAVAILABLE, invalid.availability());
             assertEquals(ErrorCode.ADVERTISEMENT_INVALID, invalid.errorCode());
             assertNull(invalid.authentication());
+            assertNull(invalid.authorizationHeader());
             assertNull(invalid.collectorId());
             assertEquals(Map.of(), invalid.endpoints());
+            assertFalse(invalid.toString().contains("secret"));
         }
     }
 
@@ -184,10 +219,10 @@ class ManagerInstrumentationIntakeProfileStoreTest {
     private String renderContent(ManagerInstrumentationIntakeProfileStore store) {
         InstrumentationCatalogV2Service catalog = new InstrumentationCatalogV2Service(new InstrumentationCatalogService());
         var renderer = new InstrumentationGuideV2Renderer(catalog, new InstrumentationIntakeProfileV2Service(store),
-                new InstrumentationApplicationGuideV2Adapter(catalog, InstrumentationGuideAdapterRegistry.official()));
-        return renderer.render(new RenderRequest(2, SourceKind.EXISTING_OPENTELEMETRY, "existing_otlp",
+                new InstrumentationApplicationGuideV2Adapter(InstrumentationGuideAdapterRegistry.official()));
+        return renderer.render(new RenderRequest(2, SourceKind.EXISTING_OPENTELEMETRY, "opentelemetry_collector",
                         null, null, null, null, null, "server-direct",
-                        new ServiceIdentity("checkout-api", "commerce", "prod", "checkout-1", "/checkout")))
+                        new ServiceIdentity("checkout-api", "commerce", "prod", "checkout-1", "/checkout"), null))
                 .blocks().stream().map(block -> block.content() == null ? "" : block.content())
                 .collect(java.util.stream.Collectors.joining("\n"));
     }
@@ -322,18 +357,18 @@ class ManagerInstrumentationIntakeProfileStoreTest {
         var renderer = new InstrumentationGuideV2Renderer(
                 catalog,
                 profiles,
-                new InstrumentationApplicationGuideV2Adapter(catalog, InstrumentationGuideAdapterRegistry.official()));
+                new InstrumentationApplicationGuideV2Adapter(InstrumentationGuideAdapterRegistry.official()));
         var rendered = renderer.render(new RenderRequest(
                 2,
                 SourceKind.EXISTING_OPENTELEMETRY,
-                "existing_otlp",
+                "opentelemetry_collector",
                 null,
                 null,
                 null,
                 null,
                 null,
                 "external-west",
-                new ServiceIdentity("checkout-api", "commerce", "prod", "checkout-1", "/checkout")));
+                new ServiceIdentity("checkout-api", "commerce", "prod", "checkout-1", "/checkout"), null));
 
         assertEquals("external-west", rendered.intakeProfile().id());
         assertEquals(IntakeKind.EXTERNAL_OTEL_COLLECTOR, rendered.intakeProfile().kind());
@@ -424,7 +459,7 @@ class ManagerInstrumentationIntakeProfileStoreTest {
     }
 
     @Test
-    void rendererOmitsBearerMaterialForEveryNoAuthenticationRecipeFamily() {
+    void anonymousExternalCollectorRejectsHybridAndOmitsBearerMaterialForAllOtherRecipes() {
         ExternalOtelCollectorIntakeProperties properties = new ExternalOtelCollectorIntakeProperties(
                 "external-none",
                 "http://otel.example.test:4318",
@@ -433,81 +468,21 @@ class ManagerInstrumentationIntakeProfileStoreTest {
         InstrumentationGuideV2Renderer renderer = renderer(properties);
         ServiceIdentity service = new ServiceIdentity(
                 "checkout-api", "commerce", "prod", "checkout-1", "/checkout");
-        List<RenderRequest> requests = new ArrayList<>(List.of(
-                new RenderRequest(
-                        2,
-                        SourceKind.QUICK_START,
-                        "opentelemetry_telemetrygen",
-                        null,
-                        null,
-                        null,
-                        Environment.VM,
-                        Platform.LINUX_AMD64,
-                        "external-none",
-                        service),
-                new RenderRequest(
-                        2,
-                        SourceKind.APPLICATION,
-                        "java_spring_boot_zero_code",
-                        org.apache.hertzbeat.observability.instrumentation.api
-                                .InstrumentationApiContract.Language.JAVA,
-                        org.apache.hertzbeat.observability.instrumentation.api
-                                .InstrumentationApiContract.Framework.SPRING_BOOT,
-                        org.apache.hertzbeat.observability.instrumentation.api
-                                .InstrumentationApiContract.Method.ZERO_CODE,
-                        Environment.VM,
-                        Platform.LINUX_AMD64,
-                        "external-none",
-                        service),
-                new RenderRequest(
-                        2,
-                        SourceKind.EXISTING_OPENTELEMETRY,
-                        "existing_otlp",
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        "external-none",
-                        service)));
-        for (String recipeId : List.of(
-                "hertzbeat_hybrid_collector",
-                "existing_otlp",
-                "existing_otlp",
-                "logstash",
-                "vector",
-                "hertzbeat_host_metrics",
-                "hertzbeat_prometheus",
-                "hertzbeat_file_logs")) {
-            requests.add(new RenderRequest(
-                    2,
-                    SourceKind.EXISTING_OPENTELEMETRY,
-                    recipeId,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    "external-none",
-                    service));
-        }
+        Set<String> managed = Set.of("hertzbeat_hybrid_collector", "hertzbeat_host_metrics",
+                "hertzbeat_prometheus", "hertzbeat_file_logs", "nginx");
         InstrumentationCatalogV2Service catalog =
                 new InstrumentationCatalogV2Service(new InstrumentationCatalogService());
-        catalog.catalog().recipes().stream()
-                .filter(recipe -> recipe.kind() == SourceKind.APPLICATION)
-                .forEach(recipe -> requests.add(new RenderRequest(
-                        2,
-                        recipe.kind(),
-                        recipe.id(),
-                        recipe.language(),
-                        recipe.framework(),
-                        recipe.method(),
-                        recipe.environments().getFirst(),
-                        recipe.platforms().getFirst(),
-                        "external-none",
-                        service)));
-
-        for (RenderRequest request : requests) {
+        for (var recipe : catalog.catalog().recipes()) {
+            var request = new RenderRequest(
+                    2, recipe.kind(), recipe.id(), recipe.language(), recipe.framework(), recipe.method(),
+                    Environment.VM, Platform.LINUX_ARM64, "external-none", service, setupFor(recipe.id()));
+            if (managed.contains(recipe.id())) {
+                var error = assertThrows(InstrumentationV2RequestException.class,
+                        () -> renderer.render(request), recipe.id());
+                assertEquals(InstrumentationV2RequestException.ErrorCode.INTAKE_PROFILE_UNAVAILABLE,
+                        error.errorCode(), recipe.id());
+                continue;
+            }
             var rendered = renderer.render(request);
             String content = rendered.blocks().stream()
                     .map(block -> block.content() == null ? "" : block.content())
@@ -515,7 +490,16 @@ class ManagerInstrumentationIntakeProfileStoreTest {
             assertEquals(Map.of(), rendered.secretPlaceholders(), request.recipeId());
             assertFalse(content.contains("${HERTZBEAT_TOKEN}"), request.recipeId());
             assertFalse(content.contains("Authorization"), request.recipeId());
-            assertFalse(content.contains("OTEL_EXPORTER_OTLP_HEADERS"), request.recipeId());
+            for (var block : rendered.blocks()) {
+                String text = block.content() == null ? "" : block.content();
+                if ("configure_exporter".equals(block.id()) && "bash".equals(block.language())) {
+                    // A reused shell must forget the previous receiver's bearer header.
+                    String reset = "unset OTEL_EXPORTER_OTLP_HEADERS\n";
+                    assertTrue(text.startsWith(reset), request.recipeId());
+                    text = text.substring(reset.length());
+                }
+                assertFalse(text.contains("OTEL_EXPORTER_OTLP_HEADERS"), request.recipeId() + "/" + block.id());
+            }
             assertFalse(content.contains("token:"), request.recipeId());
             assertFalse(rendered.blocks().stream()
                     .anyMatch(block -> "plaintext_transport_warning".equals(block.id())),
@@ -540,7 +524,7 @@ class ManagerInstrumentationIntakeProfileStoreTest {
                         Environment.KUBERNETES,
                         Platform.LINUX_AMD64,
                         "external-bearer",
-                        service));
+                        service, setupFor("go_ebpf_preview")));
         String bearerGoContent = bearerGo.blocks().stream()
                 .map(block -> block.content() == null ? "" : block.content())
                 .collect(java.util.stream.Collectors.joining("\n"));
@@ -650,7 +634,7 @@ class ManagerInstrumentationIntakeProfileStoreTest {
         return new InstrumentationGuideV2Renderer(
                 catalog,
                 profiles,
-                new InstrumentationApplicationGuideV2Adapter(catalog, InstrumentationGuideAdapterRegistry.official()));
+                new InstrumentationApplicationGuideV2Adapter(InstrumentationGuideAdapterRegistry.official()));
     }
 
     private CollectorInstrumentationIntake availableLoopback() {
@@ -664,5 +648,23 @@ class ManagerInstrumentationIntakeProfileStoreTest {
                 null,
                 "Authorization",
                 null);
+    }
+
+    private Setup setupFor(String id) {
+        if ("python_django_zero_code".equals(id)) {
+            return new Setup(null, null, null, null, "orders.settings");
+        }
+        if ("go_ebpf_preview".equals(id)) {
+            return new Setup(null, "/opt/checkout", null, null, null);
+        }
+        if (!id.startsWith("hertzbeat_") && !"nginx".equals(id)) {
+            return null;
+        }
+        boolean prometheus = id.equals("hertzbeat_prometheus");
+        boolean file = id.equals("hertzbeat_file_logs");
+        return new Setup(null, null, new HybridSetup("edge", "manager", 1158, null,
+                prometheus || id.equals("hertzbeat_host_metrics") ? 15 : null,
+                prometheus ? "http://app:8080/metrics" : null, prometheus ? 3 : null,
+                file ? "/var/log/orders/*.log" : null, file ? "orders" : null, null), null, null);
     }
 }

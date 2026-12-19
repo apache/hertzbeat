@@ -260,7 +260,7 @@ abstract class GreptimeThreeSignalE2eSupport extends GreptimeE2eSupport {
                 attribute("hertzbeat.collector.id", COLLECTOR_ID))).build();
     }
 
-    private static KeyValue attribute(String key, String value) {
+    static KeyValue attribute(String key, String value) {
         return KeyValue.newBuilder()
                 .setKey(key)
                 .setValue(AnyValue.newBuilder().setStringValue(value))

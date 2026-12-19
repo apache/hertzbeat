@@ -117,8 +117,13 @@ public record ManagedOtelRuntimeConfig(int schemaVersion, long revision, boolean
         }
     }
 
+    /** Shared by runtime validation and the guides that generate Prometheus and file source names. */
+    public static boolean isValidSourceName(String name) {
+        return name != null && SOURCE_NAME.matcher(name).matches();
+    }
+
     private static String requireSourceName(String name, String label) {
-        if (name == null || !SOURCE_NAME.matcher(name).matches()) {
+        if (!isValidSourceName(name)) {
             throw new IllegalArgumentException(label + " must contain 1 to 64 safe characters");
         }
         return name;

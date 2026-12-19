@@ -24,6 +24,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.regex.Pattern;
 
 /** Safe, independently discoverable OTLP destination contracts. */
 public final class InstrumentationIntakeProfileV2 {
@@ -131,6 +132,8 @@ public final class InstrumentationIntakeProfileV2 {
     /** One explicit endpoint paired with its scheme-derived transport security. */
     public record IntakeEndpoint(String url, TransportSecurity security) {
 
+        private static final Pattern SIGNAL_SUFFIX = Pattern.compile("/v1/(?:metrics|logs|traces)/*$", Pattern.CASE_INSENSITIVE);
+
         public IntakeEndpoint {
             URI uri = requireHttpEndpoint(url);
             Objects.requireNonNull(security, "security");
@@ -140,6 +143,23 @@ public final class InstrumentationIntakeProfileV2 {
             if (security != derived) {
                 throw new IllegalArgumentException("Intake endpoint security must match its URI scheme");
             }
+        }
+
+        /** A gRPC receiver has no route. HTTP exporters append their own per-signal paths. */
+        public boolean supports(OtlpTransport transport) {
+            URI uri = URI.create(url);
+            String path = uri.getRawPath();
+            return switch (transport) {
+                case GRPC -> path.isEmpty() || "/".equals(path);
+                case HTTP_PROTOBUF -> !SIGNAL_SUFFIX.matcher(path).find();
+            };
+        }
+
+        /** Some gRPC clients assume port 443 even for a plaintext target without a port. */
+        public String grpcAuthority() {
+            URI uri = URI.create(url);
+            int defaultPort = security == TransportSecurity.TLS ? 443 : 80;
+            return uri.getHost() + ":" + (uri.getPort() == -1 ? defaultPort : uri.getPort());
         }
 
         public static IntakeEndpoint fromUrl(String url) {
