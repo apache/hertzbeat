@@ -290,7 +290,7 @@ class CollectServerTest {
                 "",
                 failureCode,
                 ManagedOtelRuntimeStatus.RuntimeTelemetry.unavailable(false),
-                java.util.List.of()
-        );
+                java.util.List.of(),
+                ManagedOtelRuntimeStatus.OtlpGatewayStatus.disabled());
     }
 }

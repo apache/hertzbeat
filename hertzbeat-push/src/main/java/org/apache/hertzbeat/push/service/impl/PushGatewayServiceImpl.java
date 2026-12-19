@@ -19,6 +19,7 @@
 
 package org.apache.hertzbeat.push.service.impl;
 
+import org.apache.hertzbeat.common.observability.gateway.AuthTokenRequestContext;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.Instant;
@@ -118,7 +119,7 @@ public class PushGatewayServiceImpl implements PushGatewayService {
         this.maxSamples = maxSamples;
         jobInstanceMap = new ConcurrentHashMap<>();
         pushMonitorDao.findMonitorsByType(CommonConstants.MONITOR_TYPE_PUSH_AUTO_CREATE).forEach(monitor ->
-                jobInstanceMap.put(new JobInstance(monitor.getApp(), monitor.getName()), monitor.getId()));
+                jobInstanceMap.put(new JobInstance(monitor.getApp(), monitor.getName(), monitor.getWorkspaceId()), monitor.getId()));
         monitorCreationMap = new ConcurrentHashMap<>();
         trackedMonitorCount = new AtomicInteger(jobInstanceMap.size());
     }
@@ -151,7 +152,7 @@ public class PushGatewayServiceImpl implements PushGatewayService {
             if (job != null && instance != null) {
                 // auto create monitor when job and instance not null
                 // job is app, instance is the name
-                final Long monitorId = resolveMonitorId(new JobInstance(job, instance));
+                final Long monitorId = resolveMonitorId(new JobInstance(job, instance, AuthTokenRequestContext.monitorCreationWorkspace()));
                 if (monitorId == null) {
                     return false;
                 }
@@ -315,6 +316,7 @@ public class PushGatewayServiceImpl implements PushGatewayService {
         final long monitorId = SnowFlakeIdGenerator.generateId();
         final Monitor monitor = Monitor.builder()
                 .id(monitorId)
+                .workspaceId(pair.workspace())
                 .app(job)
                 .name(instance)
                 .instance(instance)
@@ -334,7 +336,7 @@ public class PushGatewayServiceImpl implements PushGatewayService {
      * monitor was created first, and at startup they would collapse into a single map entry,
      * making the cap count fewer monitors than the database actually holds.
      */
-    private record JobInstance(String job, String instance) {
+    private record JobInstance(String job, String instance, String workspace) {
     }
 
     /**

@@ -73,6 +73,19 @@ class OtelRuntimeConfigRendererTest {
     }
 
     @Test
+    void bindsRevisionWithoutAllowingTheRuntimeSchemaToBeDowngraded() {
+        OtelRuntimeProperties properties = new OtelRuntimeProperties();
+        var source = new MapConfigurationPropertySource(Map.of(
+                "collector.otel-runtime.config-schema", 1,
+                "collector.otel-runtime.config-revision", 42));
+
+        new Binder(source).bind("collector.otel-runtime", Bindable.ofInstance(properties));
+
+        assertEquals(42, properties.desiredConfig().revision());
+        assertEquals(ManagedOtelRuntimeConfig.CURRENT_SCHEMA_VERSION, properties.desiredConfig().schemaVersion());
+    }
+
+    @Test
     void rendersHostMetricsPipelineWithoutWritingSecrets() throws Exception {
         OtelRuntimeProperties properties = new OtelRuntimeProperties();
         properties.setHome(tempDir);
@@ -80,7 +93,6 @@ class OtelRuntimeConfigRendererTest {
         properties.setToken("secret-must-stay-in-environment");
         properties.setHealthPort(13247);
         properties.setInternalTelemetryPort(18888);
-        properties.setConfigSchema(ManagedOtelRuntimeConfig.CURRENT_SCHEMA_VERSION);
         properties.setConfigRevision(42);
         properties.setHostMetricsInterval(Duration.ofSeconds(30));
 
@@ -235,8 +247,8 @@ class OtelRuntimeConfigRendererTest {
                         ManagedOtelRuntimeConfig.ResourceDetector.SYSTEM,
                         ManagedOtelRuntimeConfig.ResourceDetector.DOCKER,
                         ManagedOtelRuntimeConfig.ResourceDetector.EC2),
-                Set.of(ManagedOtelRuntimeConfig.TelemetryFilterPreset.HEALTH_CHECK_TRACES)
-        ));
+                Set.of(ManagedOtelRuntimeConfig.TelemetryFilterPreset.HEALTH_CHECK_TRACES),
+                null));
 
         String yaml = Files.readString(new OtelRuntimeConfigRenderer().render(properties));
 

@@ -26,6 +26,7 @@ export type BrowserBackend = {
   setupCompletionWrites?: number;
   liveLogSse?: boolean;
   monitorRows?: boolean;
+  onMissingFixture?: (path: string) => void;
   topologyRequests?: number;
 };
 
@@ -52,6 +53,7 @@ async function respond(route: Route, backend: BrowserBackend) {
     return;
   }
   const data = backendReadFixture(path, backend);
+  if (data === null) backend.onMissingFixture?.(path);
   await route.fulfill({ json: message(data) });
 }
 
@@ -128,7 +130,7 @@ function alertSummary() {
   return {
     total: 0,
     dealNum: 0,
-    rate: 0,
+    rate: 100,
     priorityWarningNum: 0,
     priorityCriticalNum: 0,
     priorityEmergencyNum: 0
@@ -328,7 +330,7 @@ function session(authenticated: boolean) {
     ? {
         authenticated: true,
         username: 'operator',
-        roles: ['ADMIN'],
+        roles: ['admin'],
         workspaceId: 'default',
         expiresAt: null
       }

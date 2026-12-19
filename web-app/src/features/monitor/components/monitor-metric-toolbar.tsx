@@ -45,6 +45,8 @@ export function MonitorMetricToolbar(props: MonitorMetricToolbarProps) {
   const { t } = useTranslation();
   return (
     <OperationalCommandBar
+      wrap
+      alignControls
       ariaLabel={t('monitorMetrics.title')}
       primary={<MetricToolbarPrimary {...props} />}
       secondary={
@@ -148,12 +150,9 @@ function MetricRefreshControls({ state, actions }: Pick<MonitorMetricWorkbenchCo
         {t(state.refreshSeconds === 0 ? 'monitorMetrics.paused' : 'monitorMetrics.live')}
       </span>
       {state.refreshSeconds === 0 ? (
-        <Button size="small" onClick={() => actions.setRefreshSeconds(60)}>
-          {t('monitorMetrics.returnLive')}
-        </Button>
+        <Button onClick={() => actions.setRefreshSeconds(60)}>{t('monitorMetrics.returnLive')}</Button>
       ) : (
         <Button
-          size="small"
           icon={<PauseOutlined />}
           aria-label={t('monitorMetrics.pause')}
           onClick={() => actions.setRefreshSeconds(0)}
