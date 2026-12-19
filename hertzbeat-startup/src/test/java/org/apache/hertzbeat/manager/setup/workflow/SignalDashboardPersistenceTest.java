@@ -82,12 +82,13 @@ class SignalDashboardPersistenceTest {
     }
 
     private void verifyPersistence(String url, String username, String password) throws Exception {
-        // A pre-document row contains literal TEXT, not a PostgreSQL large-object identifier.
+        String seededDocument = DOCUMENT.replace("native", "imported").replace("Native", "Imported");
         try (var connection = DriverManager.getConnection(url, username, password);
-                var statement = connection.createStatement()) {
-            statement.executeUpdate("INSERT INTO hzb_signal_dashboard "
-                    + "(creator,dashboard_key,title,layout,widgets,variables,panel_map,version) "
-                    + "VALUES ('original','legacy','Legacy','[ ]','[]','[  ]','{ }','v1')");
+                var insert = connection.prepareStatement("INSERT INTO hzb_signal_dashboard "
+                        + "(creator,dashboard_key,title,layout,widgets,variables,panel_map,version,document) "
+                        + "VALUES ('original','imported','Imported','[ ]','[]','[  ]','{ }','hertzbeat-perses-v1',?)")) {
+            insert.setString(1, seededDocument);
+            insert.executeUpdate();
         }
         StandardServiceRegistry registry = new StandardServiceRegistryBuilder()
                 .applySetting("hibernate.connection.url", url)
@@ -97,12 +98,14 @@ class SignalDashboardPersistenceTest {
         try (SessionFactory factory = new MetadataSources(registry).addAnnotatedClass(SignalDashboardEntity.class)
                 .buildMetadata().buildSessionFactory()) {
             try (EntityManager reader = factory.createEntityManager()) {
-                SignalDashboardEntity legacy = reader.createQuery(
-                        "from SignalDashboardEntity where dashboardKey = 'legacy'", SignalDashboardEntity.class).getSingleResult();
-                assertEquals("[ ]", legacy.getLayout());
-                assertEquals("[  ]", legacy.getVariables());
-                assertEquals("{ }", legacy.getPanelMap());
-                assertEquals(0L, legacy.getRevision());
+                SignalDashboardEntity imported = reader.createQuery(
+                        "from SignalDashboardEntity where dashboardKey = 'imported'", SignalDashboardEntity.class).getSingleResult();
+                assertEquals(seededDocument, imported.getDocument());
+                assertEquals("hertzbeat-perses-v1", imported.getVersion());
+                assertEquals("[ ]", imported.getLayout());
+                assertEquals("[  ]", imported.getVariables());
+                assertEquals("{ }", imported.getPanelMap());
+                assertEquals(0L, imported.getRevision());
             }
             Long id;
             try (EntityManager writer = factory.createEntityManager()) {
@@ -130,7 +133,7 @@ class SignalDashboardPersistenceTest {
             try (EntityManager duplicate = factory.createEntityManager()) {
                 duplicate.getTransaction().begin();
                 SignalDashboardEntity entity = SignalDashboardEntity.builder().creator("other").dashboardKey("native")
-                        .title("Duplicate").layout("[]").widgets("[]").version("v1").build();
+                        .title("Native").layout("[]").widgets("[]").version("hertzbeat-perses-v1").document(DOCUMENT).build();
                 assertThrows(org.hibernate.exception.ConstraintViolationException.class,
                         () -> repository(duplicate).saveAndFlush(entity));
                 duplicate.getTransaction().rollback();

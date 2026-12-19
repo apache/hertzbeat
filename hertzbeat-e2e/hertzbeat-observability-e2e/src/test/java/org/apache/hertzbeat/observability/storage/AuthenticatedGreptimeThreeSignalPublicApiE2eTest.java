@@ -110,6 +110,7 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
         assertMismatchedDetectionScopesNotReceived(detectionBody, signalTimeNanos / 1_000_000L, adminToken);
         awaitPublicQueries(queryContext, adminToken);
         assertMetricIncident(queryContext, adminToken);
+        assertDashboardSources(adminToken, signalTimeNanos / 1_000_000L);
         assertReceiptMeasurements(queryContext, adminToken, signalTimeNanos / 1_000_000L);
         JsonNode inventory = authenticatedGet("/api/ingestion/otlp/metrics/inventory", commonQueryParameters(queryContext), adminToken);
         JsonNode items = inventory.path("items");
@@ -135,6 +136,7 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
         }
         assertCatalogDefinitions(adminToken);
         assertScopedLogFacets(queryContext, adminToken);
+        assertLogIssuesAndFindings(queryContext, adminToken);
         assertCatalogPolicies(signalTimeNanos / 1_000_000L, adminToken);
         assertLogConfiguration(adminToken);
         assertQueryProposals(adminToken);
@@ -619,6 +621,23 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
         return parameters;
     }
 
+    private void assertDashboardSources(String token, long timestamp) throws Exception {
+        String root = "/api/signal/dashboard-";
+        var monitors = authenticatedGet(root + "monitors", Map.of("search", "unconfigured-monitor"), token);
+        assertThat(monitors.isArray()).isTrue();
+        assertThat(monitors).isEmpty();
+        var window = Map.of("start", Long.toString(timestamp - 1_000), "end", Long.toString(timestamp + 1_000));
+        var timeline = authenticatedGet(root + "alert-events", window, token);
+        assertThat(timeline.path("events").isArray()).isTrue();
+        assertThat(timeline.path("truncated").isBoolean()).isTrue();
+        assertThat(send(get(root + "alert-events?start=10&end=9", token)).statusCode()).isEqualTo(400);
+        assertThat(authenticatedGet(root + "actions/targets", Map.of(), token).isArray()).isTrue();
+        var action = Map.of("type", "webhook", "name", "Test", "method", "POST", "contentType", "json",
+                "batchMode", "individual", "url", "https://unconfigured.invalid/receive");
+        byte[] body = OBJECT_MAPPER.writeValueAsBytes(Map.of("action", action, "row", Map.of("value", 1)));
+        assertThat(send(postJson(root + "actions/preview", body, token)).statusCode()).isEqualTo(403);
+    }
+
     private void assertReceiptMeasurements(JsonNode context, String token, long timestamp) throws Exception {
         String path = "/api/ingestion/otlp/metrics/";
         var scope = commonQueryParameters(context);
@@ -650,6 +669,37 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
         assertThat(observation.path("timeUnixNano").asLong()).isEqualTo(timestamp * 1_000_000L - 1);
         scope.put("start", Long.toString(timestamp + 1));
         assertThat(authenticatedGet(path + "console", scope, token).path("exemplars")).isEmpty();
+    }
+
+    private void assertLogIssuesAndFindings(JsonNode context, String token) throws Exception {
+        var time = commonQueryParameters(context);
+        var issues = authenticatedGet("/api/logs/error-issues", Map.of("source", "external",
+                "start", time.get("start"), "end", time.get("end")), token);
+        assertThat(issues.path("state").asText()).isEqualTo("ready");
+        assertThat(issues.path("items").isArray()).isTrue();
+
+        String root = "/api/log-findings";
+        assertThat(send(get(root, null)).statusCode()).isEqualTo(401);
+        String key = UUID.randomUUID().toString();
+        String path = root + "/" + key;
+        var cell = OBJECT_MAPPER.readTree("""
+                {"kind":"log","title":"Sample","query":{"signal":"logs","timeRange":"last-30m","start":1000,
+                "end":1200,"timeZone":"UTC","source":"external"},"record":{"logRecordUid":"order",
+                "timeUnixNano":"1100000000","observedTimeUnixNano":null,"severityNumber":17,"severityText":"ERROR",
+                "body":"Failed","traceFlags":null,"traceId":null,"spanId":null,"attributes":{},"resource":null,
+                "resourceSchemaUrl":null,"instrumentationScope":null,"scopeSchemaUrl":null,"droppedAttributesCount":0}}
+                """);
+        var edit = Map.of("cell", cell);
+        var created = putLogPolicy(path, edit, token, 200);
+        assertThat(created.path("key").asText()).isEqualTo(key);
+        assertThat(created.path("revision").asLong(-1)).isZero();
+        putLogPolicy(path, edit, token, 409);
+        var items = authenticatedGet(root, Map.of(), token).path("items");
+        assertThat(items).hasSize(1);
+        assertThat(items.at("/0/cell/title").asText()).isEqualTo("Sample");
+        assertThat(send(authorize(request(path + "?revision=1").DELETE(), token).build()).statusCode()).isEqualTo(409);
+        assertThat(send(authorize(request(path + "?revision=0").DELETE(), token).build()).statusCode()).isEqualTo(200);
+        assertThat(authenticatedGet(root, Map.of(), token).path("items")).isEmpty();
     }
 
     private void assertScopedLogFacets(JsonNode context, String token) throws Exception {
