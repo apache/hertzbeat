@@ -23,6 +23,9 @@ import org.apache.hertzbeat.common.entity.alerter.AlertSilence;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * AlertSilence Dao
@@ -42,4 +45,16 @@ public interface AlertSilenceDao extends JpaRepository<AlertSilence, Long>, JpaS
      * @return enabled alert silence list
      */
     List<AlertSilence> findAlertSilencesByEnableTrue();
+
+    /**
+     * Atomically increment hit count without overwriting other fields or reviving deleted rules.
+     *
+     * @param id silence id
+     * @param delta hit increment
+     * @return updated row count
+     */
+    @Modifying
+    @Transactional
+    @Query("UPDATE AlertSilence a SET a.times = COALESCE(a.times, 0) + :delta WHERE a.id = :id")
+    int incrementTimesById(@Param("id") Long id, @Param("delta") int delta);
 }
