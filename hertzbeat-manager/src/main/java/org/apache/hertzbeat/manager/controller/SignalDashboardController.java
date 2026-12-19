@@ -17,6 +17,7 @@
 
 package org.apache.hertzbeat.manager.controller;
 
+import org.springframework.web.server.ResponseStatusException;
 import static org.apache.hertzbeat.common.constants.CommonConstants.FAIL_CODE;
 import static org.apache.hertzbeat.common.constants.CommonConstants.LOGIN_FAILED_CODE;
 
@@ -105,6 +106,11 @@ public class SignalDashboardController {
         }
         signalDashboardService.deleteSignalDashboard(user, dashboardKey, revision);
         return ResponseEntity.ok(Message.success("Signal dashboard deleted successfully"));
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<Message<Void>> referenceFailure(ResponseStatusException exception) {
+        return ResponseEntity.status(exception.getStatusCode()).body(Message.fail(FAIL_CODE, exception.getReason()));
     }
 
     // These handlers run after the transactional service has rolled back.
