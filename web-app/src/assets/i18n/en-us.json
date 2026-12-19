@@ -5853,5 +5853,9 @@
   "dashboard.v3.traceSamplesUnsupported": "Anomalous trace queries are unsupported by this backend",
   "dashboard.v3.traceSamplesMissing": "No anomalous samples were retrieved for this window",
   "dashboard.v3.errorSpans": "Error spans {{count}}",
-  "aiWorkspace.composer.tooLarge": "Message exceeds the limit (32,768 characters or 48 KiB). Your draft is retained; shorten it before sending."
+  "aiWorkspace.composer.tooLarge": "Message exceeds the limit (32,768 characters or 48 KiB). Your draft is retained; shorten it before sending.",
+  "serviceMap": {
+    "relationBatch": "More relationships are available in this window.",
+    "missingProfiles": "Some service details could not be loaded. The map shows observed calls."
+  }
 }

@@ -5853,5 +5853,9 @@
   "dashboard.v3.traceSamplesUnsupported": "このバックエンドは異常トレースの検索に対応していません",
   "dashboard.v3.traceSamplesMissing": "この時間範囲では異常サンプルを取得できませんでした",
   "dashboard.v3.errorSpans": "エラースパン {{count}}",
-  "aiWorkspace.composer.tooLarge": "メッセージの上限は32,768文字または48 KiBです。下書きは保持されています。短くしてから送信してください。"
+  "aiWorkspace.composer.tooLarge": "メッセージの上限は32,768文字または48 KiBです。下書きは保持されています。短くしてから送信してください。",
+  "serviceMap": {
+    "relationBatch": "この期間にはさらに呼び出し関係があります。",
+    "missingProfiles": "一部のサービス情報を取得できません。マップには観測された呼び出しを表示しています。"
+  }
 }
