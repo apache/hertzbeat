@@ -106,6 +106,8 @@ class EntityFreeObservabilityTransitionContractTest {
         Set<String> baseline = observabilitySubset(rules(RUNTIME_RULES, "resourceRole"));
         assertEquals(Set.of(
                 "/api/ingestion/otlp/**===get===[admin]",
+                "/api/ingestion/otlp/normalization===put===[admin]",
+                "/api/ingestion/otlp/normalization/preview===post===[admin]",
                 "/api/ingestion/otlp/metrics/console===get===[admin]",
                 "/api/otlp/**===post===[admin,user]",
                 "/api/logs/**===get===[admin]",

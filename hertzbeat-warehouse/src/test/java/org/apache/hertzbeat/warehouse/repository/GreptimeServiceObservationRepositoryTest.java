@@ -54,17 +54,20 @@ class GreptimeServiceObservationRepositoryTest {
             assertTrue(sql.contains("GROUP BY name, ns, env ORDER BY name"));
             assertTrue(sql.endsWith("LIMIT 2 OFFSET 1"));
             assertFalse(sql.contains("greptime_physical_table"));
-            return List.of(Map.of("name", "shop's api", "env", "dev", "logs", 1, "metrics", 0, "traces", 1));
+            return List.of(Map.of("name", "shop's api", "env", "dev", "logs", 1, "metrics", 0,
+                    "traces", 1, "requests", 10, "errors", 2));
         });
-        var rows = repository.find(new Scope("demo", 1, 2, "dev", "shop's api", null), 2, 1);
+        var rows = repository.find(new Scope("demo", 1, 2, null, "dev", "shop's api", null), 2, 1);
         assertEquals(List.of("logs", "traces"), rows.getFirst().signals());
+        assertEquals(10, rows.getFirst().requests());
+        assertEquals(2, rows.getFirst().errors());
     }
 
     @Test
     void boundsEveryQueryAndHandlesAnEmptyWarehouse() {
-        var scope = new Scope("demo", 1, 2, null, null, null);
-        assertThrows(IllegalArgumentException.class, () -> new Scope(" ", 1, 2, null, null, null));
-        assertThrows(IllegalArgumentException.class, () -> new Scope("demo", 1, Long.MAX_VALUE, null, null, null));
+        var scope = new Scope("demo", 1, 2, null, null, null, null);
+        assertThrows(IllegalArgumentException.class, () -> new Scope(" ", 1, 2, null, null, null, null));
+        assertThrows(IllegalArgumentException.class, () -> new Scope("demo", 1, Long.MAX_VALUE, null, null, null, null));
         assertThrows(IllegalArgumentException.class, () -> repository.find(scope, 102, 0));
         assertThrows(IllegalArgumentException.class, () -> repository.find(scope, 1, -1));
         assertTrue(repository.find(scope, 1, 0).isEmpty());

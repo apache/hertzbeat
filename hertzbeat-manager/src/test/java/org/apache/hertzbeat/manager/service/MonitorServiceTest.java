@@ -40,6 +40,7 @@ import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.Path;
 import jakarta.persistence.criteria.Root;
+import org.apache.hertzbeat.common.observability.gateway.AuthTokenRequestContext;
 import org.apache.hertzbeat.alert.dao.AlertDefineBindDao;
 import org.apache.hertzbeat.base.dao.LabelDao;
 import org.apache.hertzbeat.base.service.LabelService;
@@ -669,7 +670,15 @@ class MonitorServiceTest {
         List<Param> params = Collections.singletonList(
                 Param.builder().field("host").paramValue("localhost").build());
         when(paramDao.saveAll(params)).thenReturn(params);
-        assertDoesNotThrow(() -> monitorService.addMonitor(monitor, params, null, null));
+        monitor.setWorkspaceId("untrusted");
+        AuthTokenRequestContext.bindWorkspaceId("worker");
+        AuthTokenRequestContext.bindAuthenticatedWorkspaceId("authenticated");
+        try {
+            assertDoesNotThrow(() -> monitorService.addMonitor(monitor, params, null, null));
+            assertEquals("authenticated", monitor.getWorkspaceId());
+        } finally {
+            AuthTokenRequestContext.clear();
+        }
         assertEquals(10, job.getDefaultInterval());
         assertEquals("interval", job.getScheduleType());
         assertNull(job.getCronExpression());
@@ -1345,7 +1354,10 @@ class MonitorServiceTest {
         lenient().doThrow(new AssertionError("save must not block on one-time detect"))
                 .when(collectJobScheduling).collectSyncJobData(any(Job.class));
 
+        existOkMonitor.setWorkspaceId("owner");
+        monitor.setWorkspaceId("untrusted");
         assertDoesNotThrow(() -> monitorService.modifyMonitor(monitor, params, null, null));
+        assertEquals("owner", monitor.getWorkspaceId());
         assertEquals(10, job.getDefaultInterval());
         assertEquals("interval", job.getScheduleType());
         assertNull(job.getCronExpression());

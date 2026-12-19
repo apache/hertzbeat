@@ -17,8 +17,12 @@
 
 package org.apache.hertzbeat.manager.service.entity;
 
+import java.util.ArrayList;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.apache.hertzbeat.common.entity.manager.EntityIdentity;
+import org.apache.hertzbeat.common.entity.manager.ObserveEntity;
+import org.apache.hertzbeat.manager.pojo.dto.EntityDto;
 import org.apache.hertzbeat.manager.setup.installation.InstallationRecordRepository;
 import org.apache.hertzbeat.warehouse.repository.GreptimeServiceObservationRepository;
 import org.apache.hertzbeat.warehouse.repository.GreptimeServiceObservationRepository.Row;
@@ -36,6 +40,7 @@ public class ObservedServiceCatalog {
     private final ObjectProvider<GreptimeServiceObservationRepository> observations;
     private final ObservedServiceRegistry registry;
     private final InstallationRecordRepository installation;
+    private final EntityMutationWorkflowService mutations;
 
     /** Ambiguous automatic identities deliberately have no selected entity. */
     public record Entry(Row observation, Long entityId, boolean ambiguous) {
@@ -69,8 +74,14 @@ public class ObservedServiceCatalog {
     }
 
     private Scope scope(long start, long end, String name, String namespace, String environment) {
+        return scope(start, end, null, environment, name, namespace, null);
+    }
+
+    Scope scope(long start, long end, String search, String environment, String name, String namespace,
+                String serviceSelection) {
         try {
-            return new Scope(access.currentRequestWorkspaceId(), start, end, text(environment), text(name), text(namespace));
+            return new Scope(access.currentRequestWorkspaceId(), start, end, text(search), text(environment),
+                    text(name), text(namespace), selection(serviceSelection));
         } catch (IllegalArgumentException ex) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid service observation scope", ex);
         }
@@ -98,6 +109,60 @@ public class ObservedServiceCatalog {
     void lockRegistration() {
         if (installation.lockInstallation() == null) {
             throw new IllegalStateException("Installation not ready");
+        }
+    }
+
+    long register(ObservedService key) {
+        var matches = registry.matches(key.workspace(), List.of(key.name()));
+        var existing = matches.getOrDefault(key.assignmentKey(), List.of());
+        if (existing.isEmpty() && matches.containsKey(key.assignmentKey())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Service was detached from the catalog");
+        }
+        if (existing.size() > 1) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Ambiguous registered service identity");
+        }
+        return existing.isEmpty() ? create(key) : existing.getFirst().getId();
+    }
+
+    private long create(ObservedService key) {
+        String suffix = key.assignmentKey().id().substring(0, 24);
+        EntityDto dto = new EntityDto();
+        dto.setEntity(ObserveEntity.builder().name("otel-" + suffix).displayName(key.name()).type("service")
+                .namespace(key.namespace()).source("otel_resource").workspaceId(key.workspace()).build());
+        List<EntityIdentity> aliases = new ArrayList<>();
+        alias(aliases, "service.name", key.name());
+        alias(aliases, "service.namespace", key.namespace());
+        dto.setIdentities(aliases);
+        return mutations.addEntity(dto);
+    }
+
+    private void alias(List<EntityIdentity> aliases, String key, String value) {
+        if (value != null) {
+            aliases.add(EntityIdentity.builder().identityType("manual").identityKey(key).identityValue(value).build());
+        }
+    }
+
+    private Scope.Selection selection(String value) {
+        String normalized = text(value);
+        if (normalized == null) {
+            return Scope.Selection.DEPLOYMENT;
+        }
+        return switch (normalized) {
+            case "logical" -> Scope.Selection.LOGICAL;
+            case "deployment" -> Scope.Selection.DEPLOYMENT;
+            default -> throw new IllegalArgumentException("Invalid service selection");
+        };
+    }
+
+    List<Row> read(Scope scope, int limit) {
+        var repository = observations.getIfAvailable();
+        if (repository == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
+        }
+        try {
+            return repository.find(scope, limit);
+        } catch (RuntimeException ex) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Service observations unavailable", ex);
         }
     }
 }

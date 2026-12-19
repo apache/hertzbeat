@@ -44,6 +44,8 @@ resourceRole:
   - /api/entities===put===[admin]
   - /api/entities/**===put===[admin]
   - /api/entities===delete===[admin]
+  - /api/entities/services/observations/register/preview===post===[admin]
+  - /api/entities/services/observations/register/apply===post===[admin]
   - /api/entities/**===delete===[admin]
   - /api/monitor===get===[admin]
   - /api/monitor/**===get===[admin]
@@ -181,6 +183,8 @@ resourceRole:
 # rule: api===method
 # eg: /api/v1/source3===get means /api/v1/source3===get can be access by anyone, no need auth.
   - /api/ingestion/otlp/**===get===[admin]
+  - /api/ingestion/otlp/normalization===put===[admin]
+  - /api/ingestion/otlp/normalization/preview===post===[admin]
   - /api/otlp/v1/**===post===[admin,user]
   - /api/observability/logs===delete===[admin]
   - /api/observability/**===get===[admin]
