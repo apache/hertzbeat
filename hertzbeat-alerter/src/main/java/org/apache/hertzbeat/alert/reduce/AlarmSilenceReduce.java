@@ -24,8 +24,9 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.LongAdder;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -48,7 +49,7 @@ public class AlarmSilenceReduce {
 
     private final AlertSilenceDao alertSilenceDao;
     private final AlertNoticeDispatch dispatcherAlarm;
-    private final Set<AlertSilence> dirtySilences = ConcurrentHashMap.newKeySet();
+    private final ConcurrentHashMap<Long, LongAdder> pendingHitDeltas = new ConcurrentHashMap<>();
 
     /**
      * Process alert with silence rules
@@ -141,29 +142,51 @@ public class AlarmSilenceReduce {
         }
 
         if (startMatch && endMatch) {
-            int time = Optional.ofNullable(alertSilence.getTimes()).orElse(0);
-            alertSilence.setTimes(time + 1);
-            dirtySilences.add(alertSilence);
+            recordSilenceHit(alertSilence);
             return false;
         }
         return true;
     }
 
+    private void recordSilenceHit(AlertSilence alertSilence) {
+        synchronized (alertSilence) {
+            int time = Optional.ofNullable(alertSilence.getTimes()).orElse(0);
+            alertSilence.setTimes(time + 1);
+        }
+        Long silenceId = alertSilence.getId();
+        if (silenceId == null) {
+            return;
+        }
+        pendingHitDeltas.compute(silenceId, (id, pending) -> {
+            LongAdder counter = pending == null ? new LongAdder() : pending;
+            counter.increment();
+            return counter;
+        });
+    }
+
     /**
-     * Flush accumulated silence hit counts to the database.
+     * Flush accumulated silence hit increments to the database.
      */
     @Scheduled(fixedDelayString = "${hertzbeat.alert.silence-counter-flush-ms:60000}")
     public void flushSilenceCounters() {
-        for (AlertSilence alertSilence : dirtySilences) {
-            if (!dirtySilences.remove(alertSilence)) {
+        for (Long silenceId : List.copyOf(pendingHitDeltas.keySet())) {
+            AtomicInteger delta = new AtomicInteger();
+            pendingHitDeltas.computeIfPresent(silenceId, (id, counter) -> {
+                delta.set((int) counter.sum());
+                return null;
+            });
+            if (delta.get() == 0) {
                 continue;
             }
             try {
-                alertSilenceDao.save(alertSilence);
+                alertSilenceDao.incrementTimesById(silenceId, delta.get());
             } catch (RuntimeException exception) {
-                dirtySilences.add(alertSilence);
-                log.warn("Failed to persist silence hit count for silence id={}",
-                        alertSilence.getId(), exception);
+                pendingHitDeltas.compute(silenceId, (id, pending) -> {
+                    LongAdder counter = pending == null ? new LongAdder() : pending;
+                    counter.add(delta.get());
+                    return counter;
+                });
+                log.warn("Failed to persist silence hit delta for silence id={}", silenceId, exception);
             }
         }
     }
