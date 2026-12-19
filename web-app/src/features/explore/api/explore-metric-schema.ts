@@ -50,7 +50,7 @@ const metricFieldSchema = z.object({
   unit: nullableStringSchema
 });
 
-const metricFrameSchema = z.object({
+export const metricFrameSchema = z.object({
   schema: z
     .object({
       fields: z.array(metricFieldSchema).nullable(),
