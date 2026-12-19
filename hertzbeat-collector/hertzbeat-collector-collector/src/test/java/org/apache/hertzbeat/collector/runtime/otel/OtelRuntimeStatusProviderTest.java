@@ -25,6 +25,7 @@ import static org.mockito.Mockito.when;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 import org.apache.hertzbeat.common.entity.dto.ManagedOtelRuntimeStatus;
 import org.apache.hertzbeat.common.util.JsonUtil;
@@ -44,7 +45,7 @@ class OtelRuntimeStatusProviderTest {
         properties.setOtlpGatewayEnabled(true);
         OtelRuntimeSupervisor supervisor = mock(OtelRuntimeSupervisor.class);
         when(supervisor.snapshot()).thenReturn(new OtelRuntimeSnapshot(
-                OtelRuntimeState.RUNNING, 42, 2, Instant.parse("2026-07-15T06:00:00Z"), ""));
+                OtelRuntimeState.RUNNING, 42, 2, Instant.parse("2026-07-15T06:00:00Z"), "", OtelRuntimeDiagnosticsReader.Cursor.START));
         when(supervisor.activeRevision()).thenReturn(11L);
         ManagedOtelRuntimeStatus.ManagedOtelSourceStatus source =
                 new ManagedOtelRuntimeStatus.ManagedOtelSourceStatus(
@@ -58,7 +59,8 @@ class OtelRuntimeStatusProviderTest {
         ManagedOtelRuntimeStatus.RuntimeTelemetry telemetry = telemetry(5, 2048, 0);
         when(telemetryClient.scrape(properties, false)).thenReturn(telemetry);
         OtelRuntimeDiagnosticsReader diagnosticsReader = mock(OtelRuntimeDiagnosticsReader.class);
-        when(diagnosticsReader.latestFailure(properties)).thenReturn(ManagedOtelRuntimeStatus.FailureCode.NONE);
+        when(diagnosticsReader.read(properties, OtelRuntimeDiagnosticsReader.Cursor.START))
+                .thenReturn(diagnostics(ManagedOtelRuntimeStatus.FailureCode.NONE));
         when(diagnosticsReader.sanitize("", properties)).thenReturn("");
         OtelRuntimeStatusProvider provider = new OtelRuntimeStatusProvider(
                 properties, supervisor, telemetryClient, diagnosticsReader, new OtelRuntimeFailureClassifier());
@@ -86,12 +88,13 @@ class OtelRuntimeStatusProviderTest {
         OtelRuntimeProperties properties = new OtelRuntimeProperties();
         OtelRuntimeSupervisor supervisor = mock(OtelRuntimeSupervisor.class);
         when(supervisor.snapshot()).thenReturn(new OtelRuntimeSnapshot(
-                OtelRuntimeState.STOPPED, -1, 0, Instant.parse("2026-07-15T06:00:00Z"), ""));
+                OtelRuntimeState.STOPPED, -1, 0, Instant.parse("2026-07-15T06:00:00Z"), "", OtelRuntimeDiagnosticsReader.Cursor.START));
         OtelRuntimeTelemetryClient telemetryClient = mock(OtelRuntimeTelemetryClient.class);
         when(telemetryClient.scrape(properties, false))
                 .thenReturn(ManagedOtelRuntimeStatus.RuntimeTelemetry.unavailable(false));
         OtelRuntimeDiagnosticsReader diagnosticsReader = mock(OtelRuntimeDiagnosticsReader.class);
-        when(diagnosticsReader.latestFailure(properties)).thenReturn(ManagedOtelRuntimeStatus.FailureCode.NONE);
+        when(diagnosticsReader.read(properties, OtelRuntimeDiagnosticsReader.Cursor.START))
+                .thenReturn(diagnostics(ManagedOtelRuntimeStatus.FailureCode.NONE));
         when(diagnosticsReader.sanitize("", properties)).thenReturn("");
         OtelRuntimeStatusProvider provider = new OtelRuntimeStatusProvider(
                 properties, supervisor, telemetryClient, diagnosticsReader, new OtelRuntimeFailureClassifier());
@@ -112,10 +115,11 @@ class OtelRuntimeStatusProviderTest {
         properties.setToken("managed-intake-token");
         OtelRuntimeSupervisor supervisor = mock(OtelRuntimeSupervisor.class);
         when(supervisor.snapshot()).thenReturn(new OtelRuntimeSnapshot(
-                OtelRuntimeState.STARTING, -1, 0, Instant.parse("2026-07-15T06:00:00Z"), ""));
+                OtelRuntimeState.STARTING, -1, 0, Instant.parse("2026-07-15T06:00:00Z"), "", OtelRuntimeDiagnosticsReader.Cursor.START));
         when(supervisor.sourceStatuses()).thenReturn(List.of());
         OtelRuntimeDiagnosticsReader diagnosticsReader = mock(OtelRuntimeDiagnosticsReader.class);
-        when(diagnosticsReader.latestFailure(properties)).thenReturn(ManagedOtelRuntimeStatus.FailureCode.NONE);
+        when(diagnosticsReader.read(properties, OtelRuntimeDiagnosticsReader.Cursor.START))
+                .thenReturn(diagnostics(ManagedOtelRuntimeStatus.FailureCode.NONE));
         when(diagnosticsReader.sanitize("", properties)).thenReturn("");
         OtelRuntimeStatusProvider provider = new OtelRuntimeStatusProvider(
                 properties,
@@ -144,24 +148,24 @@ class OtelRuntimeStatusProviderTest {
                         42,
                         0,
                         Instant.parse("2026-07-15T06:00:00Z"),
-                        "Authorization: Bearer collector-secret-token"),
+                        "Authorization: Bearer collector-secret-token", OtelRuntimeDiagnosticsReader.Cursor.START),
                 new OtelRuntimeSnapshot(
                         OtelRuntimeState.RUNNING,
                         42,
                         0,
                         Instant.parse("2026-07-15T06:00:05Z"),
-                        ""));
+                        "", OtelRuntimeDiagnosticsReader.Cursor.START));
         when(supervisor.activeRevision()).thenReturn(1L);
         when(supervisor.sourceStatuses()).thenReturn(List.of());
         OtelRuntimeTelemetryClient telemetryClient = mock(OtelRuntimeTelemetryClient.class);
         when(telemetryClient.scrape(properties, false))
                 .thenReturn(telemetry(7, 2048, 0), telemetry(0, 2048, 0));
         OtelRuntimeDiagnosticsReader diagnosticsReader = mock(OtelRuntimeDiagnosticsReader.class);
-        when(diagnosticsReader.latestFailure(properties))
+        when(diagnosticsReader.read(properties, OtelRuntimeDiagnosticsReader.Cursor.START))
                 .thenReturn(
-                        ManagedOtelRuntimeStatus.FailureCode.AUTHENTICATION_FAILED,
-                        ManagedOtelRuntimeStatus.FailureCode.NONE,
-                        ManagedOtelRuntimeStatus.FailureCode.NONE);
+                        diagnostics(ManagedOtelRuntimeStatus.FailureCode.AUTHENTICATION_FAILED),
+                        diagnostics(ManagedOtelRuntimeStatus.FailureCode.NONE),
+                        diagnostics(ManagedOtelRuntimeStatus.FailureCode.NONE));
         when(diagnosticsReader.sanitize("Authorization: Bearer collector-secret-token", properties))
                 .thenReturn("[REDACTED_CREDENTIAL]");
         when(diagnosticsReader.sanitize("", properties)).thenReturn("");
@@ -192,7 +196,7 @@ class OtelRuntimeStatusProviderTest {
         properties.setToken("collector-secret-token");
         OtelRuntimeSupervisor supervisor = mock(OtelRuntimeSupervisor.class);
         when(supervisor.snapshot()).thenReturn(new OtelRuntimeSnapshot(
-                OtelRuntimeState.RUNNING, 42, 0, Instant.parse("2026-07-15T06:00:00Z"), ""));
+                OtelRuntimeState.RUNNING, 42, 0, Instant.parse("2026-07-15T06:00:00Z"), "", OtelRuntimeDiagnosticsReader.Cursor.START));
         when(supervisor.activeRevision()).thenReturn(1L);
         when(supervisor.sourceStatuses()).thenReturn(List.of());
         OtelRuntimeTelemetryClient telemetryClient = mock(OtelRuntimeTelemetryClient.class);
@@ -201,11 +205,11 @@ class OtelRuntimeStatusProviderTest {
                 exporterTelemetry(0, 1, 1),
                 exporterTelemetry(0, 1, 1));
         OtelRuntimeDiagnosticsReader diagnosticsReader = mock(OtelRuntimeDiagnosticsReader.class);
-        when(diagnosticsReader.latestFailure(properties))
+        when(diagnosticsReader.read(properties, OtelRuntimeDiagnosticsReader.Cursor.START))
                 .thenReturn(
-                        ManagedOtelRuntimeStatus.FailureCode.AUTHENTICATION_FAILED,
-                        ManagedOtelRuntimeStatus.FailureCode.NONE,
-                        ManagedOtelRuntimeStatus.FailureCode.NONE);
+                        diagnostics(ManagedOtelRuntimeStatus.FailureCode.AUTHENTICATION_FAILED),
+                        diagnostics(ManagedOtelRuntimeStatus.FailureCode.NONE),
+                        diagnostics(ManagedOtelRuntimeStatus.FailureCode.NONE));
         when(diagnosticsReader.sanitize("", properties)).thenReturn("");
         OtelRuntimeStatusProvider provider = new OtelRuntimeStatusProvider(
                 properties, supervisor, telemetryClient, diagnosticsReader, new OtelRuntimeFailureClassifier());
@@ -228,7 +232,7 @@ class OtelRuntimeStatusProviderTest {
         properties.setToken("collector-secret-token");
         OtelRuntimeSupervisor supervisor = mock(OtelRuntimeSupervisor.class);
         when(supervisor.snapshot()).thenReturn(new OtelRuntimeSnapshot(
-                OtelRuntimeState.RUNNING, 42, 0, Instant.parse("2026-07-15T06:00:00Z"), ""));
+                OtelRuntimeState.RUNNING, 42, 0, Instant.parse("2026-07-15T06:00:00Z"), "", OtelRuntimeDiagnosticsReader.Cursor.START));
         when(supervisor.activeRevision()).thenReturn(1L);
         when(supervisor.sourceStatuses()).thenReturn(List.of(
                 new ManagedOtelRuntimeStatus.ManagedOtelSourceStatus(
@@ -260,12 +264,13 @@ class OtelRuntimeStatusProviderTest {
         properties.setToken("managed-intake-token");
         OtelRuntimeSupervisor supervisor = mock(OtelRuntimeSupervisor.class);
         when(supervisor.snapshot()).thenReturn(new OtelRuntimeSnapshot(
-                OtelRuntimeState.RUNNING, 42, 0, Instant.parse("2026-07-15T06:00:00Z"), ""));
+                OtelRuntimeState.RUNNING, 42, 0, Instant.parse("2026-07-15T06:00:00Z"), "", OtelRuntimeDiagnosticsReader.Cursor.START));
         when(supervisor.activeRevision()).thenReturn(1L);
         when(supervisor.sourceStatuses()).thenReturn(List.of());
         OtelRuntimeTelemetryClient telemetryClient = mock(OtelRuntimeTelemetryClient.class);
         OtelRuntimeDiagnosticsReader diagnosticsReader = mock(OtelRuntimeDiagnosticsReader.class);
-        when(diagnosticsReader.latestFailure(properties)).thenReturn(ManagedOtelRuntimeStatus.FailureCode.NONE);
+        when(diagnosticsReader.read(properties, OtelRuntimeDiagnosticsReader.Cursor.START))
+                .thenReturn(diagnostics(ManagedOtelRuntimeStatus.FailureCode.NONE));
         when(diagnosticsReader.sanitize("", properties)).thenReturn("");
         OtelRuntimeStatusProvider provider = new OtelRuntimeStatusProvider(
                 properties, supervisor, telemetryClient, diagnosticsReader, new OtelRuntimeFailureClassifier());
@@ -289,19 +294,44 @@ class OtelRuntimeStatusProviderTest {
     }
 
     @Test
+    void ignoresCumulativeSendFailuresOnceTheBacklogDrains() {
+        OtelRuntimeProperties properties = new OtelRuntimeProperties();
+        properties.setEnabled(true);
+        OtelRuntimeSupervisor supervisor = mock(OtelRuntimeSupervisor.class);
+        when(supervisor.snapshot()).thenReturn(new OtelRuntimeSnapshot(
+                OtelRuntimeState.RUNNING, 42, 0, Instant.now(), "", OtelRuntimeDiagnosticsReader.Cursor.START));
+        OtelRuntimeTelemetryClient client = mock(OtelRuntimeTelemetryClient.class);
+        when(client.scrape(properties, false)).thenReturn(
+                exporterTelemetry(4, 3, 0), exporterTelemetry(2, 3, 1), exporterTelemetry(0, 3, 3),
+                ManagedOtelRuntimeStatus.RuntimeTelemetry.unavailable(false),
+                exporterTelemetry(1, 3, 4), exporterTelemetry(1, 4, 4));
+        OtelRuntimeFailureClassifier classifier = new OtelRuntimeFailureClassifier();
+        OtelRuntimeStatusProvider provider = new OtelRuntimeStatusProvider(
+                properties, supervisor, client, new OtelRuntimeDiagnosticsReader(classifier), classifier);
+
+        assertEquals(ManagedOtelRuntimeStatus.FailureCode.BACKEND_UNAVAILABLE, provider.status().failureCode());
+        assertEquals(ManagedOtelRuntimeStatus.FailureCode.BACKEND_UNAVAILABLE, provider.status().failureCode());
+        assertEquals(ManagedOtelRuntimeStatus.FailureCode.NONE, provider.status().failureCode());
+        assertEquals(ManagedOtelRuntimeStatus.FailureCode.NONE, provider.status().failureCode());
+        assertEquals(ManagedOtelRuntimeStatus.FailureCode.NONE, provider.status().failureCode());
+        assertEquals(ManagedOtelRuntimeStatus.FailureCode.BACKEND_UNAVAILABLE, provider.status().failureCode());
+    }
+
+    @Test
     void reportsQueueFullWhenOneSignalPipelineIsFullAndOtherPipelinesAreEmpty() {
         OtelRuntimeProperties properties = new OtelRuntimeProperties();
         properties.setEnabled(true);
         OtelRuntimeSupervisor supervisor = mock(OtelRuntimeSupervisor.class);
         when(supervisor.snapshot()).thenReturn(new OtelRuntimeSnapshot(
-                OtelRuntimeState.RUNNING, 42, 0, Instant.parse("2026-07-15T06:00:00Z"), ""));
+                OtelRuntimeState.RUNNING, 42, 0, Instant.parse("2026-07-15T06:00:00Z"), "", OtelRuntimeDiagnosticsReader.Cursor.START));
         when(supervisor.activeRevision()).thenReturn(1L);
         when(supervisor.sourceStatuses()).thenReturn(List.of());
         OtelRuntimeTelemetryClient telemetryClient = mock(OtelRuntimeTelemetryClient.class);
         when(telemetryClient.scrape(properties, false)).thenReturn(telemetryWithSignalQueues(
                 2048, 0, 0, 2048, 2048, 2048));
         OtelRuntimeDiagnosticsReader diagnosticsReader = mock(OtelRuntimeDiagnosticsReader.class);
-        when(diagnosticsReader.latestFailure(properties)).thenReturn(ManagedOtelRuntimeStatus.FailureCode.NONE);
+        when(diagnosticsReader.read(properties, OtelRuntimeDiagnosticsReader.Cursor.START))
+                .thenReturn(diagnostics(ManagedOtelRuntimeStatus.FailureCode.NONE));
         when(diagnosticsReader.sanitize("", properties)).thenReturn("");
         OtelRuntimeStatusProvider provider = new OtelRuntimeStatusProvider(
                 properties, supervisor, telemetryClient, diagnosticsReader, new OtelRuntimeFailureClassifier());
@@ -322,10 +352,12 @@ class OtelRuntimeStatusProviderTest {
         properties.setEnabled(true);
         OtelRuntimeSupervisor supervisor = mock(OtelRuntimeSupervisor.class);
         when(supervisor.snapshot()).thenReturn(new OtelRuntimeSnapshot(
-                state, -1, 2, Instant.parse("2026-07-15T06:00:00Z"), diagnostic));
+                state, -1, 2, Instant.parse("2026-07-15T06:00:00Z"), diagnostic, OtelRuntimeDiagnosticsReader.Cursor.START));
         when(supervisor.activeRevision()).thenReturn(1L);
         when(supervisor.sourceStatuses()).thenReturn(List.of());
         OtelRuntimeDiagnosticsReader diagnosticsReader = mock(OtelRuntimeDiagnosticsReader.class);
+        when(diagnosticsReader.read(properties, OtelRuntimeDiagnosticsReader.Cursor.START))
+                .thenReturn(diagnostics(ManagedOtelRuntimeStatus.FailureCode.NONE));
         when(diagnosticsReader.sanitize(diagnostic, properties)).thenReturn("operational diagnostic");
         OtelRuntimeStatusProvider provider = new OtelRuntimeStatusProvider(
                 properties,
@@ -348,14 +380,14 @@ class OtelRuntimeStatusProviderTest {
         properties.setEnabled(true);
         OtelRuntimeSupervisor supervisor = mock(OtelRuntimeSupervisor.class);
         when(supervisor.snapshot()).thenReturn(new OtelRuntimeSnapshot(
-                OtelRuntimeState.RUNNING, 42, 0, Instant.parse("2026-07-15T06:00:00Z"), ""));
+                OtelRuntimeState.RUNNING, 42, 0, Instant.parse("2026-07-15T06:00:00Z"), "", OtelRuntimeDiagnosticsReader.Cursor.START));
         when(supervisor.activeRevision()).thenReturn(1L);
         when(supervisor.sourceStatuses()).thenReturn(List.of());
         OtelRuntimeTelemetryClient telemetryClient = mock(OtelRuntimeTelemetryClient.class);
         when(telemetryClient.scrape(properties, false)).thenReturn(telemetry(0, 6144, 0));
         OtelRuntimeDiagnosticsReader diagnosticsReader = mock(OtelRuntimeDiagnosticsReader.class);
-        when(diagnosticsReader.latestFailure(properties))
-                .thenReturn(ManagedOtelRuntimeStatus.FailureCode.CONFIGURATION_ERROR);
+        when(diagnosticsReader.read(properties, OtelRuntimeDiagnosticsReader.Cursor.START))
+                .thenReturn(diagnostics(ManagedOtelRuntimeStatus.FailureCode.CONFIGURATION_ERROR));
         when(diagnosticsReader.sanitize("", properties)).thenReturn("");
         OtelRuntimeStatusProvider provider = new OtelRuntimeStatusProvider(
                 properties, supervisor, telemetryClient, diagnosticsReader, new OtelRuntimeFailureClassifier());
@@ -370,12 +402,12 @@ class OtelRuntimeStatusProviderTest {
         OtelRuntimeSupervisor supervisor = mock(OtelRuntimeSupervisor.class);
         when(supervisor.snapshot()).thenReturn(new OtelRuntimeSnapshot(
                 OtelRuntimeState.DEGRADED, -1, 1, Instant.parse("2026-07-15T06:00:00Z"),
-                "HertzBeat telemetry runtime did not become ready"));
+                "HertzBeat telemetry runtime did not become ready", OtelRuntimeDiagnosticsReader.Cursor.START));
         when(supervisor.activeRevision()).thenReturn(0L);
         when(supervisor.sourceStatuses()).thenReturn(List.of());
         OtelRuntimeDiagnosticsReader diagnosticsReader = mock(OtelRuntimeDiagnosticsReader.class);
-        when(diagnosticsReader.latestFailure(properties))
-                .thenReturn(ManagedOtelRuntimeStatus.FailureCode.PORT_CONFLICT);
+        when(diagnosticsReader.read(properties, OtelRuntimeDiagnosticsReader.Cursor.START))
+                .thenReturn(diagnostics(ManagedOtelRuntimeStatus.FailureCode.PORT_CONFLICT));
         when(diagnosticsReader.sanitize(
                 "HertzBeat telemetry runtime did not become ready", properties))
                 .thenReturn("HertzBeat telemetry runtime did not become ready");
@@ -410,15 +442,15 @@ class OtelRuntimeStatusProviderTest {
         properties.setEnabled(true);
         OtelRuntimeSupervisor supervisor = mock(OtelRuntimeSupervisor.class);
         when(supervisor.snapshot()).thenReturn(new OtelRuntimeSnapshot(
-                OtelRuntimeState.RUNNING, 42, 0, Instant.parse("2026-07-15T06:00:00Z"), ""));
+                OtelRuntimeState.RUNNING, 42, 0, Instant.parse("2026-07-15T06:00:00Z"), "", OtelRuntimeDiagnosticsReader.Cursor.START));
         when(supervisor.activeRevision()).thenReturn(1L);
         when(supervisor.sourceStatuses()).thenReturn(List.of());
         OtelRuntimeTelemetryClient telemetryClient = mock(OtelRuntimeTelemetryClient.class);
         when(telemetryClient.scrape(properties, false)).thenReturn(
                 telemetryWithEnqueueFailure(1), telemetryWithEnqueueFailure(1));
         OtelRuntimeDiagnosticsReader diagnosticsReader = mock(OtelRuntimeDiagnosticsReader.class);
-        when(diagnosticsReader.latestFailure(properties))
-                .thenReturn(ManagedOtelRuntimeStatus.FailureCode.STORAGE_FULL);
+        when(diagnosticsReader.read(properties, OtelRuntimeDiagnosticsReader.Cursor.START))
+                .thenReturn(diagnostics(ManagedOtelRuntimeStatus.FailureCode.STORAGE_FULL));
         OtelRuntimeStatusProvider provider = new OtelRuntimeStatusProvider(
                 properties, supervisor, telemetryClient, diagnosticsReader, new OtelRuntimeFailureClassifier());
 
@@ -438,16 +470,16 @@ class OtelRuntimeStatusProviderTest {
         OtelRuntimeSupervisor supervisor = mock(OtelRuntimeSupervisor.class);
         when(supervisor.snapshot()).thenReturn(
                 new OtelRuntimeSnapshot(
-                        OtelRuntimeState.FAILED, -1, 1, Instant.parse("2026-07-15T06:00:00Z"), ""),
+                        OtelRuntimeState.FAILED, -1, 1, Instant.parse("2026-07-15T06:00:00Z"), "", OtelRuntimeDiagnosticsReader.Cursor.START),
                 new OtelRuntimeSnapshot(
-                        OtelRuntimeState.RUNNING, 43, 1, Instant.parse("2026-07-15T06:01:00Z"), ""));
+                        OtelRuntimeState.RUNNING, 43, 1, Instant.parse("2026-07-15T06:01:00Z"), "", OtelRuntimeDiagnosticsReader.Cursor.START));
         when(supervisor.activeRevision()).thenReturn(1L);
         when(supervisor.sourceStatuses()).thenReturn(List.of());
         OtelRuntimeTelemetryClient telemetryClient = mock(OtelRuntimeTelemetryClient.class);
         when(telemetryClient.scrape(properties, false)).thenReturn(telemetry(0, 6144, 0));
         OtelRuntimeDiagnosticsReader diagnosticsReader = mock(OtelRuntimeDiagnosticsReader.class);
-        when(diagnosticsReader.latestFailure(properties))
-                .thenReturn(ManagedOtelRuntimeStatus.FailureCode.STORAGE_CORRUPTED);
+        when(diagnosticsReader.read(properties, OtelRuntimeDiagnosticsReader.Cursor.START))
+                .thenReturn(diagnostics(ManagedOtelRuntimeStatus.FailureCode.STORAGE_CORRUPTED));
         OtelRuntimeStatusProvider provider = new OtelRuntimeStatusProvider(
                 properties, supervisor, telemetryClient, diagnosticsReader, new OtelRuntimeFailureClassifier());
 
@@ -457,6 +489,10 @@ class OtelRuntimeStatusProviderTest {
         assertEquals(ManagedOtelRuntimeStatus.FailureCode.STORAGE_CORRUPTED, failed.failureCode());
         assertEquals(ManagedOtelRuntimeStatus.FailureCode.NONE, recovered.failureCode());
         assertEquals(43, recovered.pid());
+    }
+
+    private OtelRuntimeDiagnosticsReader.Diagnostics diagnostics(ManagedOtelRuntimeStatus.FailureCode code) {
+        return new OtelRuntimeDiagnosticsReader.Diagnostics(OtelRuntimeDiagnosticsReader.Cursor.START, code, Map.of("", code));
     }
 
     private ManagedOtelRuntimeStatus.RuntimeTelemetry telemetry(
