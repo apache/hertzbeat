@@ -102,7 +102,7 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
         assertScopedDetectionNotReceived(detectionBody, adminToken);
 
         String collectorIntakeToken = generateCollectorIntakeToken(adminToken);
-        postSignal("metrics", metrics(signalTimeNanos).toByteArray(), collectorIntakeToken);
+        postSignal("metrics", metricWithExemplar(signalTimeNanos).toByteArray(), collectorIntakeToken);
         postSignal("logs", logs(signalTimeNanos).toByteArray(), collectorIntakeToken);
         postSignal("traces", traces(signalTimeNanos).toByteArray(), collectorIntakeToken);
 
@@ -638,7 +638,13 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
         scope.put("evidence", "exemplars");
         var exemplars = authenticatedGet(path + "console", scope, token);
         assertThat(exemplars.path("status").asText()).isEqualTo("available");
-        assertThat(exemplars.path("exemplars")).isEmpty();
+        assertThat(exemplars.path("exemplars")).hasSize(1);
+        var observation = exemplars.at("/exemplars/0");
+        assertThat(observation.path("traceId").asText()).isEqualTo(TRACE_ID);
+        assertThat(observation.path("spanId").asText()).isEqualTo(SPAN_ID);
+        assertThat(observation.path("timeUnixNano").asLong()).isEqualTo(timestamp * 1_000_000L - 1);
+        scope.put("start", Long.toString(timestamp + 1));
+        assertThat(authenticatedGet(path + "console", scope, token).path("exemplars")).isEmpty();
     }
 
     private void assertMetricIncident(JsonNode context, String token) throws Exception {
