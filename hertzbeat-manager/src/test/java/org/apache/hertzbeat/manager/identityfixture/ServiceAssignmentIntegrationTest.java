@@ -39,6 +39,7 @@ import org.apache.hertzbeat.manager.dao.ServiceAssignmentDao;
 import org.apache.hertzbeat.manager.service.entity.EntityIdentityQueryService;
 import org.apache.hertzbeat.manager.service.entity.EntityWorkspaceAccessService;
 import org.apache.hertzbeat.manager.service.entity.EntityWorkspaceQueryService;
+import org.apache.hertzbeat.manager.service.entity.EntityMutationWorkflowService;
 import org.apache.hertzbeat.manager.service.entity.ObservedServiceCatalog;
 import org.apache.hertzbeat.manager.service.entity.ObservedServiceRegistry;
 import org.apache.hertzbeat.manager.service.entity.ServiceAssignmentService;
@@ -90,7 +91,7 @@ class ServiceAssignmentIntegrationTest {
         beans.registerSingleton("observations", observations);
         var registry = new ObservedServiceRegistry(entities, new EntityIdentityQueryService(identities), assignments);
         var catalog = new ObservedServiceCatalog(new EntityWorkspaceAccessService(new EntityWorkspaceQueryService(entities)),
-                beans.getBeanProvider(GreptimeServiceObservationRepository.class), registry, installation);
+                beans.getBeanProvider(GreptimeServiceObservationRepository.class), registry, installation, mock(EntityMutationWorkflowService.class));
         api = new ServiceAssignmentController(new ServiceAssignmentService(catalog, assignments, entities), catalog);
     }
 
