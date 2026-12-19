@@ -99,6 +99,8 @@ jobs:
 
           $out = Join-Path $work "stdout.log"
           $err = Join-Path $work "stderr.log"
+          $env:COMMON_SECRET = [Guid]::NewGuid().ToString("N")
+          $env:CLUSTER_AUTH_ACTIVE_SECRET = [Guid]::NewGuid().ToString("N") + [Guid]::NewGuid().ToString("N")
           $env:MANAGER_HOST = "127.0.0.1"
           $env:IDENTITY = "ci-smoke-${{ matrix.platform }}"
           $proc = Start-Process -FilePath $binary.FullName `
