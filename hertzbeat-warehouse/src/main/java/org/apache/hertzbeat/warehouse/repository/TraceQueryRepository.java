@@ -30,16 +30,19 @@ import org.apache.hertzbeat.common.support.exception.TelemetryStorageUnavailable
  */
 public interface TraceQueryRepository {
 
-    default boolean isTraceWindowExpired(long endMillis) {
-        return false;
-    }
-
     default org.apache.hertzbeat.common.observability.dto.trace.TraceAnalytics.Evidence<?> queryAnalytics(
             org.apache.hertzbeat.common.observability.dto.trace.TraceAnalytics.Scope scope,
             org.apache.hertzbeat.common.observability.dto.trace.TraceAnalytics.Options options) {
         throw new UnsupportedOperationException("Trace analytics unavailable");
     }
 
+
+    int DISPLAY_SPAN_LIMIT = 256;
+
+    /** At most limit + 1 spans per trace, prioritizing the actual page rows. */
+    default List<Map<String, Object>> queryDisplaySpans(String workspaceId, Set<String> traceIds, Set<String> pageSpanIds) {
+        throw new UnsupportedOperationException("Trace display evidence unavailable");
+    }
 
     /** Maximum number of per-service aggregate rows returned for one trace-list page. */
     int MAX_TRACE_LIST_SERVICE_ROWS = 4096;
@@ -78,6 +81,11 @@ public interface TraceQueryRepository {
             filters.forEach((key, values) -> copy.put(key, values == null ? Set.of() : Set.copyOf(values)));
             return Map.copyOf(copy);
         }
+    }
+
+    /** A storage-confirmed empty lookup can distinguish a window outside native trace retention. */
+    default boolean isTraceWindowExpired(long endMillis) {
+        return false;
     }
 
     /**
@@ -598,6 +606,32 @@ public interface TraceQueryRepository {
         throw new TelemetryStorageUnavailableException();
     }
 
+    /** The inspected service and direction, applied before graph aggregation and row limits. */
+    record ServiceGraphFocus(String service, String namespace, String direction, int depth) {
+        public ServiceGraphFocus(String service, String namespace, String direction) {
+            this(service, namespace, direction, 1);
+        }
+
+        boolean expandsUpstream() {
+            return depth == 2 && !"downstream".equals(direction);
+        }
+
+        boolean expandsDownstream() {
+            return depth == 2 && !"upstream".equals(direction);
+        }
+    }
+
+    default ServiceGraphPage serviceGraphPage(long start, long end, String environment, String workspace,
+                                              ServiceGraphFocus focus, boolean hideInternal, String after) {
+        throw new TelemetryStorageUnavailableException();
+    }
+
+    default List<Map<String, Object>> queryServiceDependencies(
+            int limit, long start, long end, String environment, String workspaceId,
+            ServiceGraphFocus focus, boolean hideInternal) {
+        throw new TelemetryStorageUnavailableException();
+    }
+
     /**
      * Query rows for a single trace id.
      *
@@ -698,25 +732,4 @@ public interface TraceQueryRepository {
                                                      Boolean hideInternal) {
         return queryTraceRows(traceId, limit);
     }
-
-    /** The inspected service and direction, applied before graph aggregation and row limits. */
-    record ServiceGraphFocus(String service, String namespace, String direction, int depth) {
-        public ServiceGraphFocus(String service, String namespace, String direction) {
-            this(service, namespace, direction, 1);
-        }
-
-        boolean expandsUpstream() {
-            return depth == 2 && !"downstream".equals(direction);
-        }
-
-        boolean expandsDownstream() {
-            return depth == 2 && !"upstream".equals(direction);
-        }
-    }
-
-    default ServiceGraphPage serviceGraphPage(long start, long end, String environment, String workspace,
-                                              ServiceGraphFocus focus, boolean hideInternal, String after) {
-        throw new TelemetryStorageUnavailableException();
-    }
-
 }

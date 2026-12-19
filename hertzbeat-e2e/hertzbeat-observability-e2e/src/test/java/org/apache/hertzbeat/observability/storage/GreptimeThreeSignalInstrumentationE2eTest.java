@@ -169,10 +169,10 @@ class GreptimeThreeSignalInstrumentationE2eTest extends GreptimeThreeSignalE2eSu
         AuthTokenRequestContext.bindWorkspaceId("default");
         await().pollInSameThread().atMost(Duration.ofSeconds(20)).pollInterval(Duration.ofSeconds(1)).untilAsserted(() -> {
             List<Map<String, Object>> rows = queryExecutor.executeStrict(
-                    "SELECT COUNT(*) AS signal_count FROM hzb_traces");
+                    "SELECT COUNT(*) AS signal_count FROM hertzbeat_otlp_traces");
             assertThat(rows).hasSize(1);
             assertThat(((Number) rows.getFirst().get("signal_count")).longValue())
-                    .as("trace schema: %s", queryExecutor.executeStrict("DESC TABLE hzb_traces"))
+                    .as("trace schema: %s", queryExecutor.executeStrict("DESC TABLE hertzbeat_otlp_traces"))
                     .isPositive();
         });
         await().pollInSameThread().atMost(Duration.ofSeconds(20)).pollInterval(Duration.ofSeconds(1)).untilAsserted(
@@ -382,7 +382,7 @@ class GreptimeThreeSignalInstrumentationE2eTest extends GreptimeThreeSignalE2eSu
     private void assertNativeContextMappings(long startedAt, long detectedAt) {
         assertThat(queryExecutor.executeStrict("""
                 SELECT service_name, resource_attributes, log_attributes, timestamp
-                FROM hertzbeat_logs
+                FROM hertzbeat_otlp_logs
                 WHERE service_name = '%s'
                   AND timestamp >= to_timestamp_millis(%d)
                   AND timestamp < to_timestamp_millis(%d)
@@ -396,7 +396,7 @@ class GreptimeThreeSignalInstrumentationE2eTest extends GreptimeThreeSignalE2eSu
                             .contains("http.route", ENDPOINT);
                 });
         assertThat(queryExecutor.executeStrict("""
-                SELECT COUNT(*) AS signal_count FROM hertzbeat_logs
+                SELECT COUNT(*) AS signal_count FROM hertzbeat_otlp_logs
                 WHERE service_name = '%s'
                   AND json_get_string(resource_attributes, '$["service.namespace"]') = '%s'
                   AND json_get_string(resource_attributes, '$["deployment.environment.name"]') = '%s'
@@ -418,10 +418,10 @@ class GreptimeThreeSignalInstrumentationE2eTest extends GreptimeThreeSignalE2eSu
                 .satisfies(row -> assertThat(((Number) row.get("signal_count")).longValue()).isPositive());
         assertThat(queryExecutor.executeStrict("""
                 SELECT service_name,
-                  "resource_attributes.service.instance.id" AS service_instance_id,
-                  "span_attributes.http.route" AS http_route,
+                  json_get_string(resource_attributes, '$["service.instance.id"]') AS service_instance_id,
+                  json_get_string(span_attributes, '$["http.route"]') AS http_route,
                   timestamp
-                FROM hzb_traces
+                FROM hertzbeat_otlp_traces
                 WHERE service_name = '%s'
                   AND timestamp >= to_timestamp_millis(%d)
                   AND timestamp < to_timestamp_millis(%d)

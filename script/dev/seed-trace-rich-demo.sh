@@ -21,7 +21,7 @@ GREPTIME_USERNAME="${GREPTIME_USERNAME:-greptime}"
 GREPTIME_PASSWORD="${GREPTIME_PASSWORD:-greptime}"
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPOSITORY_ROOT="$(cd -- "${SCRIPT_DIR}/../.." && pwd)"
-TRACE_TABLE_SQL_FILE="${REPOSITORY_ROOT}/hertzbeat-observability/src/main/resources/greptime/tables/hzb_traces.sql"
+TRACE_TABLE_SQL_FILE="${REPOSITORY_ROOT}/hertzbeat-warehouse/src/main/resources/greptime/tables/hertzbeat_otlp_traces.sql"
 
 resolve_greptime_http() {
   if [[ -n "${GREPTIME_HTTP:-}" ]]; then
@@ -179,7 +179,7 @@ if [[ ! -r "${TRACE_TABLE_SQL_FILE}" ]]; then
 fi
 query_sql_checked "$(<"${TRACE_TABLE_SQL_FILE}")" >/tmp/greptime-trace-rich-demo-create.out
 
-existing_rows="$(query_count "select count(*) as total from hzb_traces where trace_id = '${TRACE_ID}'")"
+existing_rows="$(query_count "select count(*) as total from hertzbeat_otlp_traces where trace_id = '${TRACE_ID}'")"
 if [[ "${existing_rows}" != "0" ]]; then
   printf 'trace demo already exists: %s\n' "${TRACE_ID}"
   printf 'open: %s\n' "${TRACE_ROUTE}"
@@ -219,8 +219,8 @@ otlp_response="$(curl --fail-with-body -sS \
   -H 'Content-Type: application/json' \
   -H 'Accept: application/json' \
   -H "X-Greptime-DB-Name: ${GREPTIME_DB_NAME}" \
-  -H 'X-Greptime-Trace-Table-Name: hzb_traces' \
-  -H 'X-Greptime-Pipeline-Name: greptime_trace_v1' \
+  -H 'X-Greptime-Trace-Table-Name: hertzbeat_otlp_traces' \
+  -H 'X-Greptime-Pipeline-Name: greptime_trace_v2' \
   --data-binary "${otlp_payload}" \
   "${GREPTIME_HTTP}/v1/otlp/v1/traces")"
 OTLP_RESPONSE_JSON="${otlp_response}" python3 - <<'PY'

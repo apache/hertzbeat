@@ -3873,7 +3873,7 @@
         "except": "不允许使用 EXCEPT",
         "subquery": "不允许使用子查询",
         "from": "SQL 查询必须包含 FROM 子句",
-        "table": "仅允许查询 hertzbeat_logs 表",
+        "table": "仅允许查询 hertzbeat_otlp_logs 表",
         "parentheses": "括号不匹配"
       }
     },

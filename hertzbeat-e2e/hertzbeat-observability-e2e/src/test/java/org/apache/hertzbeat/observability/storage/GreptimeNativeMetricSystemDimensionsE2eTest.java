@@ -50,7 +50,7 @@ import org.testcontainers.utility.DockerImageName;
 @Testcontainers
 class GreptimeNativeMetricSystemDimensionsE2eTest {
 
-    private static final String GREPTIME_IMAGE = "greptime/greptimedb:v1.1.4";
+    private static final String GREPTIME_IMAGE = "greptime/greptimedb:v1.3.1";
     private static final int GREPTIME_HTTP_PORT = 4000;
     private static final int GREPTIME_GRPC_PORT = 4001;
     private static final String TABLE = "linux_native_system_dimensions";

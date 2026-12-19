@@ -3873,7 +3873,7 @@
         "except": "EXCEPT is not allowed",
         "subquery": "Subqueries are not allowed",
         "from": "SQL query must contain FROM clause",
-        "table": "Only the hertzbeat_logs table is allowed",
+        "table": "Only the hertzbeat_otlp_logs table is allowed",
         "parentheses": "Mismatched parentheses"
       }
     },

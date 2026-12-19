@@ -19,27 +19,44 @@ package org.apache.hertzbeat.warehouse.store.history.tsdb.greptime;
 
 import static org.apache.hertzbeat.warehouse.store.history.tsdb.greptime.GreptimeStructuredLogPredicate.literal;
 
+import java.util.List;
 import java.util.stream.Collectors;
 import org.apache.hertzbeat.common.observability.dto.log.LogSearchExpression;
 import org.apache.hertzbeat.common.observability.dto.log.LogSearchExpression.Field;
 import org.apache.hertzbeat.common.util.JsonUtil;
 
-/** JSONPath predicate for conditions on one immediate object in an array. */
-final class GreptimeNestedLogPredicate {
-    private GreptimeNestedLogPredicate() { }
+/** JSONPath predicates on immediate array members and their explicitly selected child fields. */
+final class GreptimeLogCollections {
+    private GreptimeLogCollections() { }
+
+    static String compile(LogSearchExpression.NumericCollection collection) {
+        String condition = numericComparison("@", collection.lower(), collection.upper());
+        return members(collection.field(), collection.children(), condition, false);
+    }
+
+    static String compile(LogSearchExpression.TextCollection collection) {
+        return members(collection.field(), collection.children(), textComparison("@", collection.value()), false);
+    }
 
     static String compile(LogSearchExpression.Nested nested) {
-        String conditions = nested.children().stream().map(GreptimeNestedLogPredicate::child).collect(Collectors.joining(" && "));
-        Field field = nested.field();
+        String conditions = nested.children().stream().map(GreptimeLogCollections::child).collect(Collectors.joining(" && "));
+        return members(nested.field(), List.of(), conditions, true);
+    }
+
+    private static String members(Field field, List<String> children, String condition, boolean requireParentArray) {
         String column = field.domain() == LogSearchExpression.Domain.RESOURCE ? "resource_attributes" : "log_attributes";
         String root = "$[\"" + field.key() + "\"]";
-        String required = root + "[0]";
+        String required = requireParentArray ? root + "[0]" : root;
         // JSONPath implicitly unwraps one array in a scalar comparison. Box each array once, then unwrap
         // exactly two levels per explicit step. A nested array is still a container at the comparison.
         String boxed = "parse_json(replace(replace(json_to_string(" + column + "), '[', '[['), ']', ']]'))";
-        String path = root + "[*][*] ? (" + conditions + ")";
+        var path = new StringBuilder(root).append("[*][*]");
+        for (String key : children) {
+            path.append("[\"").append(key).append("\"][*][*]");
+        }
+        path.append(" ? (").append(condition).append(')');
         return "COALESCE(CASE WHEN json_path_exists(" + column + ", " + literal(required) + ") THEN json_path_exists("
-                + boxed + ", " + literal(path) + ") END, false)";
+                + boxed + ", " + literal(path.toString()) + ") END, false)";
     }
 
     private static String numericComparison(String path, long lower, long upper) {

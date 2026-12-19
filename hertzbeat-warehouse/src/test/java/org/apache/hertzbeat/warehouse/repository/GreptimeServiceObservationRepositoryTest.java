@@ -42,15 +42,15 @@ class GreptimeServiceObservationRepositoryTest {
         when(executor.executeStrict(anyString())).thenAnswer(invocation -> {
             String sql = invocation.getArgument(0);
             if (sql.contains("information_schema.columns")) {
-                assertTrue(sql.contains("'hzb_traces'"));
-                return List.of(column("hzb_traces", "resource_attributes.hertzbeat.workspace_id"),
-                        column("hertzbeat_logs", "hertzbeat_workspace_id"), column("greptime_physical_table", "service_name"));
+                assertTrue(sql.contains("'hertzbeat_otlp_traces'"));
+                return List.of(column("hertzbeat_otlp_traces", "resource_attributes"),
+                        column("hertzbeat_otlp_logs", "resource_attributes"), column("greptime_physical_table", "service_name"));
             }
-            assertTrue(sql.contains("\"resource_attributes.hertzbeat.workspace_id\" = 'demo'"));
-            assertTrue(sql.contains("hertzbeat_workspace_id = 'demo'"));
+            assertTrue(sql.contains("json_get_string(resource_attributes, '$[\"hertzbeat.workspace_id\"]') = 'demo'"));
+            assertTrue(sql.contains("FROM hertzbeat_otlp_logs WHERE json_get_string(resource_attributes, '$[\"hertzbeat.workspace_id\"]') = 'demo'"));
             assertTrue(sql.contains("service_name = 'shop''s api'"));
-            assertTrue(sql.contains("COALESCE(\"resource_attributes.service.namespace\", '') = ''"));
-            assertTrue(sql.contains("COALESCE(\"resource_attributes.deployment.environment.name\", '') = 'dev'"));
+            assertTrue(sql.contains("COALESCE(json_get_string(resource_attributes, '$[\"service.namespace\"]'), '') = ''"));
+            assertTrue(sql.contains("COALESCE(json_get_string(resource_attributes, '$[\"deployment.environment.name\"]'), '') = 'dev'"));
             assertTrue(sql.contains("GROUP BY name, ns, env ORDER BY name"));
             assertTrue(sql.endsWith("LIMIT 2 OFFSET 1"));
             assertFalse(sql.contains("greptime_physical_table"));

@@ -132,7 +132,7 @@ class GreptimeInstrumentationSignalDetectionStoreTest {
             if (sql.contains("FROM greptime_physical_table")) {
                 return List.of(Map.of("last_received_at", 1_710_000_001_001L));
             }
-            if (sql.contains("FROM hertzbeat_logs")) {
+            if (sql.contains("FROM hertzbeat_otlp_logs")) {
                 return List.of(Map.of("last_received_at", Timestamp.from(Instant.ofEpochMilli(1_710_000_002_002L))));
             }
             return List.of(Map.of("last_received_at", "2024-03-09T16:00:03.003Z"));
@@ -152,13 +152,11 @@ class GreptimeInstrumentationSignalDetectionStoreTest {
         assertEquals(3, queries.size());
         assertTrue(queries.get(0).contains("hertzbeat_workspace_id = 'fulfillment'"));
         String resourceWorkspace = "json_get_string(resource_attributes, '$[\"hertzbeat.workspace_id\"]') = 'fulfillment'";
-        String traceWorkspace = "\"resource_attributes.hertzbeat.workspace_id\" = 'fulfillment'";
-        assertTrue(queries.get(1).contains(resourceWorkspace));
-        assertTrue(queries.get(1).contains(traceWorkspace));
-        assertTrue(queries.get(2).contains(traceWorkspace));
+        assertEquals(2, queries.get(1).split(java.util.regex.Pattern.quote(resourceWorkspace), -1).length - 1);
+        assertTrue(queries.get(2).contains(resourceWorkspace));
         assertMetricQuery(queries.get(0));
-        assertJsonResourceQuery(queries.get(1), "hertzbeat_logs");
-        assertFlattenedTraceResourceQuery(queries.get(2));
+        assertJsonResourceQuery(queries.get(1), "hertzbeat_otlp_logs");
+        assertNativeTraceResourceQuery(queries.get(2));
         queries.forEach(sql -> {
             assertTrue(sql.startsWith("SELECT MAX("));
             assertTrue(sql.contains(" AS last_received_at FROM "));
@@ -533,18 +531,18 @@ class GreptimeInstrumentationSignalDetectionStoreTest {
         assertTrue(metrics.contains("hertzbeat_collector_id IS NULL"));
         assertTrue(logs.contains(
                 "json_get_string(resource_attributes,'$[\"hertzbeat.collector.id\"]') IS NULL"));
-        assertTrue(traces.contains("\"resource_attributes.hertzbeat.collector.id\" IS NULL"));
+        assertTrue(traces.contains("json_get_string(resource_attributes, '$[\"hertzbeat.collector.id\"]') IS NULL"));
         assertFalse(metrics.contains("hertzbeat_collector IS NULL"));
         assertFalse(logs.contains(
                 "json_get_string(resource_attributes,'$[\"hertzbeat.collector\"]') IS NULL"));
-        assertFalse(traces.contains("\"resource_attributes.hertzbeat.collector\" IS NULL"));
+        assertFalse(traces.contains("json_get_string(resource_attributes, '$[\"hertzbeat.collector\"]') IS NULL"));
         assertTrue(metrics.contains("service_namespace = 'commerce'"));
         assertTrue(metrics.contains("deployment_environment_name = 'prod'"));
         assertTrue(logs.contains("json_get_string(resource_attributes, '$[\"service.namespace\"]') = 'commerce'"));
         assertTrue(logs.contains(
                 "json_get_string(resource_attributes, '$[\"deployment.environment.name\"]') = 'prod'"));
-        assertTrue(traces.contains("\"resource_attributes.service.namespace\" = 'commerce'"));
-        assertTrue(traces.contains("\"resource_attributes.deployment.environment.name\" = 'prod'"));
+        assertTrue(traces.contains("json_get_string(resource_attributes, '$[\"service.namespace\"]') = 'commerce'"));
+        assertTrue(traces.contains("json_get_string(resource_attributes, '$[\"deployment.environment.name\"]') = 'prod'"));
         for (String sql : List.of(metrics, logs, traces)) {
             assertTrue(sql.contains("service_name = 'checkout'"));
             assertTrue(sql.contains(">= to_timestamp_millis(" + STARTED_AT + ")"));
@@ -557,7 +555,7 @@ class GreptimeInstrumentationSignalDetectionStoreTest {
         assertTrue(queryFactory.latestReceivedAt(LOGS, collector)
                 .contains("json_get_string(resource_attributes, '$[\"hertzbeat.collector.id\"]') = 'collector-1'"));
         assertTrue(queryFactory.latestReceivedAt(TRACES, collector)
-                .contains("\"resource_attributes.hertzbeat.collector.id\" = 'collector-1'"));
+                .contains("json_get_string(resource_attributes, '$[\"hertzbeat.collector.id\"]') = 'collector-1'"));
     }
 
     @Test
@@ -568,7 +566,7 @@ class GreptimeInstrumentationSignalDetectionStoreTest {
             if (sql.contains("FROM greptime_physical_table")) {
                 return List.of(Map.of("last_received_at", STARTED_AT + 1_000));
             }
-            if (sql.contains("FROM hertzbeat_logs")) {
+            if (sql.contains("FROM hertzbeat_otlp_logs")) {
                 return List.of(Map.of("last_received_at", STARTED_AT + 2_000));
             }
             return List.of(Map.of("last_received_at", STARTED_AT + 3_000));
@@ -595,9 +593,9 @@ class GreptimeInstrumentationSignalDetectionStoreTest {
         assertTrue(logs.contains(
                 "COALESCE(json_get_string(resource_attributes, '$[\"deployment.environment.name\"]'), '') = ''"));
         assertTrue(traces.contains(
-                "COALESCE(\"resource_attributes.service.namespace\", '') = ''"));
+                "COALESCE(json_get_string(resource_attributes, '$[\"service.namespace\"]'), '') = ''"));
         assertTrue(traces.contains(
-                "COALESCE(\"resource_attributes.deployment.environment.name\", '') = ''"));
+                "COALESCE(json_get_string(resource_attributes, '$[\"deployment.environment.name\"]'), '') = ''"));
 
         for (String sql : List.of(metrics, logs, traces)) {
             assertTrue(sql.contains("service_name = 'checkout'"));
@@ -615,11 +613,11 @@ class GreptimeInstrumentationSignalDetectionStoreTest {
         assertTrue(logs.contains(
                 "json_get_string(resource_attributes, '$[\"service.instance.id\"]') = 'instance-1'"));
         assertTrue(traces.contains(
-                "\"resource_attributes.hertzbeat.workspace_id\" = 'fulfillment'"));
+                "json_get_string(resource_attributes, '$[\"hertzbeat.workspace_id\"]') = 'fulfillment'"));
         assertTrue(traces.contains(
-                "\"resource_attributes.hertzbeat.collector.id\" IS NULL"));
+                "json_get_string(resource_attributes, '$[\"hertzbeat.collector.id\"]') IS NULL"));
         assertTrue(traces.contains(
-                "\"resource_attributes.service.instance.id\" = 'instance-1'"));
+                "json_get_string(resource_attributes, '$[\"service.instance.id\"]') = 'instance-1'"));
     }
 
     @Test
@@ -685,7 +683,7 @@ class GreptimeInstrumentationSignalDetectionStoreTest {
             if (sql.contains("FROM greptime_physical_table")) {
                 return List.of(Map.of("last_received_at", receivedAt));
             }
-            if (sql.contains("FROM hertzbeat_logs")) {
+            if (sql.contains("FROM hertzbeat_otlp_logs")) {
                 return List.of(Map.of("last_received_at", receivedAt * 1_000L));
             }
             return List.of(Map.of("last_received_at", receivedAt * 1_000_000L));
@@ -705,7 +703,7 @@ class GreptimeInstrumentationSignalDetectionStoreTest {
             if (sql.contains("FROM greptime_physical_table")) {
                 return List.of(Map.of("last_received_at", Long.toString(receivedAt)));
             }
-            if (sql.contains("FROM hertzbeat_logs")) {
+            if (sql.contains("FROM hertzbeat_otlp_logs")) {
                 return List.of(Map.of("last_received_at", Long.toString(receivedAt * 1_000L)));
             }
             return List.of(Map.of("last_received_at", Long.toString(receivedAt * 1_000_000L)));
@@ -750,7 +748,7 @@ class GreptimeInstrumentationSignalDetectionStoreTest {
         when(executorProvider.getIfAvailable()).thenReturn(executor);
         when(executor.executeStrict(anyString())).thenAnswer(invocation -> {
             String sql = invocation.getArgument(0);
-            if (sql.contains("FROM hertzbeat_logs")) {
+            if (sql.contains("FROM hertzbeat_otlp_logs")) {
                 throw new IllegalStateException("warehouse query unavailable");
             }
             if (sql.contains("FROM greptime_physical_table")) {
@@ -809,25 +807,24 @@ class GreptimeInstrumentationSignalDetectionStoreTest {
                 "json_get_string(resource_attributes, '$[\"hertzbeat.collector.id\"]') = 'collector''s'"));
         assertTrue(sql.contains("json_get_string(resource_attributes, '$[\"service.instance.id\"]') = 'checkout''s-7d9'"));
         assertTrue(sql.contains("json_get_string(log_attributes, '$[\"http.route\"]') = '/checkout/{id}''s'"));
-        assertTrue(sql.contains("OR trace_id IN (SELECT trace_id FROM hzb_traces"));
-        assertTrue(sql.contains("\"span_attributes.http.route\" = '/checkout/{id}''s'"));
+        assertTrue(sql.contains("OR trace_id IN (SELECT trace_id FROM hertzbeat_otlp_traces"));
+        assertTrue(sql.contains("json_get_string(span_attributes, '$[\"http.route\"]') = '/checkout/{id}''s'"));
         assertTrue(sql.contains("timestamp >= to_timestamp_millis(" + STARTED_AT + ")"));
         assertTrue(sql.contains("timestamp < to_timestamp_millis(" + (DETECTED_AT + 1) + ")"));
     }
 
-    private void assertFlattenedTraceResourceQuery(String sql) {
+    private void assertNativeTraceResourceQuery(String sql) {
         assertTrue(sql.contains("MAX(timestamp)"));
-        assertTrue(sql.contains("FROM hzb_traces"));
+        assertTrue(sql.contains("FROM hertzbeat_otlp_traces"));
         assertTrue(sql.contains("service_name = 'checkout''s-api'"));
-        assertTrue(sql.contains("\"resource_attributes.service.namespace\" = 'commerce''s'"));
-        assertTrue(sql.contains("\"resource_attributes.deployment.environment.name\" = 'prod''s'"));
-        assertTrue(sql.contains("\"resource_attributes.hertzbeat.collector.id\" = 'collector''s'"));
-        assertTrue(sql.contains("\"resource_attributes.service.instance.id\" = 'checkout''s-7d9'"));
-        assertTrue(sql.contains("\"span_attributes.http.route\" = '/checkout/{id}''s'"));
+        assertTrue(sql.contains("json_get_string(resource_attributes, '$[\"service.namespace\"]') = 'commerce''s'"));
+        assertTrue(sql.contains("json_get_string(resource_attributes, '$[\"deployment.environment.name\"]') = 'prod''s'"));
+        assertTrue(sql.contains("json_get_string(resource_attributes, '$[\"hertzbeat.collector.id\"]') = 'collector''s'"));
+        assertTrue(sql.contains("json_get_string(resource_attributes, '$[\"service.instance.id\"]') = 'checkout''s-7d9'"));
+        assertTrue(sql.contains("json_get_string(span_attributes, '$[\"http.route\"]') = '/checkout/{id}''s'"));
         assertTrue(sql.contains("timestamp >= to_timestamp_millis(" + STARTED_AT + ")"));
         assertTrue(sql.contains("timestamp < to_timestamp_millis(" + (DETECTED_AT + 1) + ")"));
         assertFalse(sql.contains("resource_attributes.http.route"));
-        assertFalse(sql.contains("json_get_string(resource_attributes"));
     }
 
     private void assertReceived(SignalObservation observation, long expectedTimestamp) {
