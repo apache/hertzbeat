@@ -109,6 +109,8 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
         JsonNode queryContext = awaitReceivedDetection(detectionBody, adminToken);
         assertMismatchedDetectionScopesNotReceived(detectionBody, signalTimeNanos / 1_000_000L, adminToken);
         awaitPublicQueries(queryContext, adminToken);
+        assertMetricIncident(queryContext, adminToken);
+        assertReceiptMeasurements(queryContext, adminToken, signalTimeNanos / 1_000_000L);
         JsonNode inventory = authenticatedGet("/api/ingestion/otlp/metrics/inventory", commonQueryParameters(queryContext), adminToken);
         JsonNode items = inventory.path("items");
         assertThat(items.size()).isEqualTo(1);
@@ -631,6 +633,72 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
         parameters.put("instance", context.path("serviceInstanceId").asText());
         parameters.put("endpoint", context.path("endpoint").asText());
         return parameters;
+    }
+
+    private void assertReceiptMeasurements(JsonNode context, String token, long timestamp) throws Exception {
+        String path = "/api/ingestion/otlp/metrics/";
+        var scope = commonQueryParameters(context);
+        scope.put("query", METRIC_QUERY);
+        scope.put("temporalAggregation", "rollup_samples:raw");
+        var measured = authenticatedGet(path + "console", scope, token);
+        assertThat(measured.path("queryMode").asText()).isEqualTo("observations");
+        var frames = measured.at("/results/frames");
+        assertThat(frames).hasSize(1);
+        assertThat(frames.at("/0/data")).hasSize(1);
+        assertThat(frames.at("/0/data/0/0").asLong()).isEqualTo(timestamp);
+        assertThat(frames.at("/0/data/0/1").asDouble()).isEqualTo(1.0);
+        var following = new LinkedHashMap<>(scope);
+        following.put("start", Long.toString(timestamp + 1));
+        following.put("end", Long.toString(timestamp + 30_000));
+        assertThat(authenticatedGet(path + "console", following, token).at("/stats/nonEmptySeries").asInt(-1)).isZero();
+        scope.remove("temporalAggregation");
+        scope.put("evidence", "cardinality");
+        var cardinality = authenticatedGet(path + "inventory", scope, token);
+        assertThat(cardinality.path("metric").asText()).isEqualTo(METRIC_QUERY);
+        assertThat(cardinality.path("state").asText()).isEqualTo("ready");
+        scope.put("evidence", "exemplars");
+        var exemplars = authenticatedGet(path + "console", scope, token);
+        assertThat(exemplars.path("status").asText()).isEqualTo("available");
+        assertThat(exemplars.path("exemplars")).isEmpty();
+    }
+
+    private void assertMetricIncident(JsonNode context, String token) throws Exception {
+        Map<String, String> parameters = commonQueryParameters(context);
+        parameters.put("query", METRIC_QUERY);
+        parameters.put("step", "1");
+        JsonNode data = authenticatedGet("/api/ingestion/otlp/metrics/console", parameters, token);
+        JsonNode frames = data.path("results").path("frames");
+        assertThat(frames).isNotEmpty();
+        var query = new LinkedHashMap<String, Object>(parameters);
+        query.put("start", Long.parseLong(parameters.get("start")));
+        query.put("end", Long.parseLong(parameters.get("end")));
+        query.put("signal", "metrics");
+        query.put("timeRange", "last-1h");
+        query.put("timeZone", "UTC");
+        var read = new LinkedHashMap<String, Object>();
+        read.put("params", parameters);
+        read.put("query", data.get("query"));
+        read.put("datasource", data.get("datasource"));
+        read.put("queryMode", data.get("queryMode"));
+        read.put("frames", List.of());
+        var signal = new LinkedHashMap<String, Object>();
+        signal.put("query", query);
+        signal.put("quickTitle", null);
+        signal.put("reads", List.of(read));
+        var declaration = Map.of("title", "HTTP metric receipt", "severity", "SEV5", "signal", signal);
+        String path = "/api/incidents/" + UUID.randomUUID();
+        assertThat(putIncident(path, declaration, token).statusCode()).isEqualTo(409);
+        read.put("frames", frames);
+        assertThat(putIncident(path, declaration, token).statusCode()).isEqualTo(200);
+        assertThat(putIncident(path, declaration, token).statusCode()).isEqualTo(200);
+        JsonNode saved = authenticatedGet(path, Map.of(), token);
+        assertThat(saved.path("title").asText()).isEqualTo("HTTP metric receipt");
+        assertThat(saved.path("signal").path("reads").path(0).path("frames")).isEqualTo(frames);
+    }
+
+    private HttpResponse<byte[]> putIncident(String path, Object declaration, String token) throws Exception {
+        return send(authorize(request(path).header("Content-Type", "application/json")
+                .PUT(HttpRequest.BodyPublishers.ofByteArray(OBJECT_MAPPER.writeValueAsBytes(declaration))), token).build());
     }
 
     private byte[] detectionBody(long startedAt) throws Exception {

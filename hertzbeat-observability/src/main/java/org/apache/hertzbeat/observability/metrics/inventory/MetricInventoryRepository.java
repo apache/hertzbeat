@@ -18,8 +18,9 @@
 package org.apache.hertzbeat.observability.metrics.inventory;
 
 import java.util.List;
-import java.util.Objects;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import org.apache.hertzbeat.common.observability.dto.metrics.OtlpMetricsInventoryDto.Metadata;
 
 /** Typed storage boundary for exact-scope metric-name discovery. */
@@ -32,7 +33,20 @@ public interface MetricInventoryRepository {
         return Map.of();
     }
 
+    /** Read a declaration for a requested name only if this workspace has reported it. */
+    default Optional<Metadata> findReportedMetadata(String workspaceId, String metric) {
+        return Optional.empty();
+    }
+
     default Labels findLabels(String metric, List<String> matchers, long start, long end, String label, int limit) {
+        return new Labels("unavailable", false, List.of());
+    }
+
+    /** Discover suggestions for the union of fully scoped matcher conjunctions. */
+    default Labels findLabelsMatchingAny(String metric, List<List<String>> alternatives, long start, long end, String label, int limit) {
+        if (alternatives.size() == 1) {
+            return findLabels(metric, alternatives.getFirst(), start, end, label, limit);
+        }
         return new Labels("unavailable", false, List.of());
     }
 
@@ -52,12 +66,43 @@ public interface MetricInventoryRepository {
             long start,
             long end,
             String search,
-            int limit
+            int limit,
+            boolean runtimeOnly,
+            String after,
+            Long unqueriedSince,
+            boolean includeTypes
     ) {
+        public Query(String workspaceId, String serviceName, String serviceNamespace, String environment,
+                     String collectorId, String instance, String endpoint, long start, long end, String search, int limit,
+                     boolean runtimeOnly, String after, Long unqueriedSince) {
+            this(workspaceId, serviceName, serviceNamespace, environment, collectorId, instance, endpoint, start, end, search,
+                    limit, runtimeOnly, after, unqueriedSince, false);
+        }
+
+        public Query(String workspaceId, String serviceName, String serviceNamespace, String environment,
+                     String collectorId, String instance, String endpoint, long start, long end, String search, int limit,
+                     boolean runtimeOnly, String after) {
+            this(workspaceId, serviceName, serviceNamespace, environment, collectorId, instance, endpoint,
+                    start, end, search, limit, runtimeOnly, after, null);
+        }
+
+        public Query(String workspaceId, String serviceName, String serviceNamespace, String environment,
+                     String collectorId, String instance, String endpoint, long start, long end, String search, int limit,
+                     boolean runtimeOnly) {
+            this(workspaceId, serviceName, serviceNamespace, environment, collectorId, instance, endpoint,
+                    start, end, search, limit, runtimeOnly, null);
+        }
+
+        public Query(String workspaceId, String serviceName, String serviceNamespace, String environment,
+                     String collectorId, String instance, String endpoint, long start, long end, String search, int limit) {
+            this(workspaceId, serviceName, serviceNamespace, environment, collectorId, instance, endpoint,
+                    start, end, search, limit, false);
+        }
     }
 
     /** Storage outcome that keeps valid empty results distinct from failures. */
-    record Result(Status status, List<String> names, String errorMessage, Map<String, Long> lastSampleTimes) {
+    record Result(Status status, List<String> names, String errorMessage, Map<String, Long> lastSampleTimes,
+                  Map<String, MetricInventoryTypes> observedTypes) {
 
         public static final String INVENTORY_UNAVAILABLE = "metric_inventory_unavailable";
         public static final String INVENTORY_SCHEMA_INCOMPATIBLE = "metric_inventory_schema_incompatible";
@@ -66,9 +111,14 @@ public interface MetricInventoryRepository {
             this(status, names, errorMessage, Map.of());
         }
 
+        public Result(Status status, List<String> names, String errorMessage, Map<String, Long> lastSampleTimes) {
+            this(status, names, errorMessage, lastSampleTimes, Map.of());
+        }
+
         public Result {
             status = Objects.requireNonNull(status, "status");
             lastSampleTimes = status == Status.SUCCESS ? Map.copyOf(lastSampleTimes) : Map.of();
+            observedTypes = status == Status.SUCCESS ? Map.copyOf(observedTypes) : Map.of();
             switch (status) {
                 case SUCCESS -> {
                     names = names == null ? List.of() : List.copyOf(names);

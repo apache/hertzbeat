@@ -24,6 +24,9 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import org.apache.hertzbeat.common.observability.query.MetricReferenceJoin;
+import org.apache.hertzbeat.observability.metrics.governance.MetricGovernance;
+import org.apache.hertzbeat.observability.metrics.rollup.MetricRollupPlan;
 import org.apache.hertzbeat.observability.logs.query.LogCalculatedParser;
 import org.apache.hertzbeat.observability.logs.query.LogSearchParser;
 import org.apache.hertzbeat.common.observability.dto.log.LogSort;
@@ -429,7 +432,17 @@ public class PersesDashboardDocumentValidator {
         require(encodedLength <= 6000);
     }
 
-    private void metricPlan(JsonNode plan) {
+    private void referenceJoin(JsonNode row) {
+        if (row.has("referenceJoin")) {
+            try {
+                MetricReferenceJoin.read(row.get("referenceJoin")).requireGrouping(row.path("groupBy").asString(""));
+            } catch (IllegalArgumentException invalidJoin) {
+                throw invalid();
+            }
+        }
+    }
+
+    void metricPlan(JsonNode plan) {
         object(plan, "version", "queries", "formulas");
         integer(plan.path("version"), 1, 1);
         array(plan.path("queries"), 1, 4);
@@ -437,7 +450,13 @@ public class PersesDashboardDocumentValidator {
         Set<String> references = new HashSet<>();
         for (JsonNode row : plan.path("queries")) {
             object(row, "refId", "metric", "metricFilter", "groupBy", "aggregation", "temporalAggregation", "step",
-                    "timeShiftSeconds", "rollup", "nestedRollup");
+                    "timeShiftSeconds", "rollup", "nestedRollup", "rollupPlan", "alias", "autoWeight", "semantic_mode", "referenceJoin");
+            referenceJoin(row);
+            optionalChoice(row, "semantic_mode", "native", "combined");
+            optionalBooleans(row, "autoWeight");
+            if (row.has("alias")) {
+                text(row.get("alias"), 0, 64);
+            }
             String ref = text(row.path("refId"), 1, 1);
             require(ref.matches("[a-z]") && references.add(ref));
             require(trimMetricText(text(row.path("metric"), 1, 256)).matches("[A-Za-z_:][A-Za-z0-9_:.-]*"));
@@ -445,7 +464,7 @@ public class PersesDashboardDocumentValidator {
                 if (row.has(field)) {
                     String value = trimMetricText(text(row.get(field), 0, 1024));
                     if ("aggregation".equals(field) && !value.isEmpty()) {
-                        require(Set.of("avg", "sum", "min", "max", "count").contains(value.toLowerCase(Locale.ROOT)));
+                        require(MetricGovernance.AGGREGATIONS.contains(value.toLowerCase(Locale.ROOT)));
                     }
                     if ("step".equals(field) && !value.isEmpty()) {
                         require(value.matches("[1-9][0-9]*") && value.length() <= 5 && Long.parseLong(value) <= 86400);
@@ -454,7 +473,17 @@ public class PersesDashboardDocumentValidator {
             }
             optionalChoice(row, "temporalAggregation", "raw", "rate", "increase", "delta");
             optionalInteger(row, "timeShiftSeconds", 0, 31536000);
-            if (row.has("rollup")) {
+            if (row.has("rollupPlan")) {
+                require(!row.has("rollup") && !row.has("nestedRollup")
+                        && "raw".equals(row.path("temporalAggregation").asString("raw")));
+                try {
+                    MetricRollupPlan.parse(MetricRollupPlan.PREFIX + row.path("rollupPlan")).validate(
+                            trimMetricText(row.path("aggregation").asString("sum")), row.path("groupBy").asString(""),
+                            trimMetricText(row.path("step").asString("")));
+                } catch (IllegalArgumentException badPlan) {
+                    throw invalid();
+                }
+            } else if (row.has("rollup")) {
                 JsonNode rollup = row.get("rollup");
                 object(rollup, "aggregation", "intervalSeconds");
                 choice(rollup.path("aggregation"), "avg", "sum", "min", "max", "count");
@@ -476,14 +505,17 @@ public class PersesDashboardDocumentValidator {
         }
         Set<String> formulas = new HashSet<>();
         for (JsonNode formula : plan.path("formulas")) {
-            object(formula, "id", "expression");
+            object(formula, "id", "expression", "alias");
+            if (formula.has("alias")) {
+                text(formula.get("alias"), 0, 64);
+            }
             String id = text(formula.path("id"), 2, 2);
             require(id.matches("f[1-4]") && formulas.add(id));
             PersesMetricFormulaValidator.validate(text(formula.path("expression"), 1, 256), references);
         }
     }
 
-    private String trimMetricText(String value) {
+    static String trimMetricText(String value) {
         int start = 0;
         int end = value.length();
         while (start < end && trimCharacter(value.charAt(start))) {
@@ -495,7 +527,7 @@ public class PersesDashboardDocumentValidator {
         return value.substring(start, end);
     }
 
-    private void metricView(JsonNode view) {
+    void metricView(JsonNode view) {
         object(view, "mode", "hidden", "splitBy", "splitRankBy", "splitLimit", "splitOrder", "splitScale");
         choice(view.path("mode"), "chart", "split", "table");
         array(view.path("hidden"), 0, 8);
