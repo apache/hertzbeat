@@ -74,6 +74,7 @@ import org.apache.hertzbeat.common.entity.log.LogEntry;
 import org.apache.hertzbeat.common.entity.message.CollectRep;
 import org.apache.hertzbeat.common.entity.metric.NativeMetricSystemContext;
 import org.apache.hertzbeat.common.observability.dto.log.LogTrendBucket;
+import org.apache.hertzbeat.common.observability.dto.log.LogSearchExpression;
 import org.apache.hertzbeat.common.observability.dto.log.LogSearchQuery;
 import org.apache.hertzbeat.common.observability.dto.log.LogTransactions;
 import org.apache.hertzbeat.common.support.exception.TelemetryStorageUnavailableException;
@@ -85,6 +86,7 @@ import org.apache.hertzbeat.warehouse.constants.WarehouseConstants;
 import org.apache.hertzbeat.warehouse.db.GreptimeQueryGuard;
 import org.apache.hertzbeat.warehouse.db.GreptimeSqlQueryExecutor;
 import org.apache.hertzbeat.warehouse.store.history.tsdb.AbstractHistoryDataStorage;
+import org.apache.hertzbeat.warehouse.store.history.tsdb.LogIssuePopulation;
 import org.apache.hertzbeat.warehouse.store.history.tsdb.HistoryDataReader.ServerAvailability;
 import org.apache.hertzbeat.warehouse.store.history.tsdb.vm.PromQlQueryContent;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -104,7 +106,7 @@ import org.springframework.web.util.UriComponents;
 import org.springframework.web.util.UriComponentsBuilder;
 
 /**
- * GreptimeDB data storage, only supports GreptimeDB version >= v0.5
+ * GreptimeDB data storage, requires GreptimeDB 1.3.1 or later
  */
 @Component
 @ConditionalOnNormalBusinessRuntime
@@ -117,8 +119,8 @@ public class GreptimeDbDataStorage extends AbstractHistoryDataStorage {
     private static final String LABEL_KEY_NAME = "__name__";
     private static final String LABEL_KEY_FIELD = "__field__";
     private static final String LABEL_KEY_INSTANCE = "instance";
-    private static final String LOG_TABLE_NAME = WarehouseConstants.LOG_TABLE_NAME;
-    private static final String TRACE_TABLE_NAME = "hzb_traces";
+    private static final String LOG_TABLE_NAME = GreptimeNativeLogs.SOURCE;
+    private static final String TRACE_TABLE_NAME = WarehouseConstants.TRACE_TABLE_NAME;
     private static final String COLLECTION_EVENT_TABLE_NAME = "hzb_collection_events";
     private static final TableSchema COLLECTION_EVENT_SCHEMA = TableSchema.newBuilder(COLLECTION_EVENT_TABLE_NAME)
             .addTag("monitor_id", DataType.String)
@@ -161,7 +163,7 @@ public class GreptimeDbDataStorage extends AbstractHistoryDataStorage {
 
 
     private String structuredWhere(LogSearchQuery query) {
-        return facetWhere(query.scope()) + " AND " + GreptimeStructuredLogPredicate.compile(query.expression())
+        return searchedWhere(query.scope(), query.expression())
                 + (query.selection() == null ? "" : " AND " + GreptimeLogGroupProjection.selection(query.selection()));
     }
 
@@ -173,6 +175,25 @@ public class GreptimeDbDataStorage extends AbstractHistoryDataStorage {
     @Override
     public LogFacets.Values structuredLogFacetValues(LogSearchQuery query, LogFacets.Field field, int limit) {
         return GreptimeLogFacets.values(greptimeSqlQueryExecutor, query.scope(), field, limit, structuredWhere(query));
+    }
+
+    @Override
+    public LogIssuePopulation errorIssueRecords(LogComparison.Source source, String release) {
+        var scope = source.scope();
+        String workspace = java.util.Objects.requireNonNull(workspaceCondition(scope.workspaceId()));
+        String accepted = GreptimeNativeLogs.acceptedRows(workspace + " AND timestamp >= to_timestamp_millis(" + scope.start()
+                + ") AND timestamp <= to_timestamp_millis(" + scope.end() + ") AND severity_number BETWEEN 17 AND 24");
+        String releaseFilter = release == null ? "" : " AND COALESCE(json_get_string(resource_attributes, '$[\"service.version\"]'), "
+                + "json_get_string(resource_attributes, '$.service.version')) = '" + safeString(release) + "'";
+        String bounded = "SELECT * FROM (" + accepted + ") issue_records" + comparisonWhere(source) + releaseFilter
+                + " LIMIT " + (LogIssuePopulation.LIMIT + 1);
+        String sql = "SELECT " + NATIVE_LOG_SELECT_COLUMNS + ", COUNT(*) OVER () AS issue_population FROM ("
+                + bounded + ") issue_window LIMIT " + LogIssuePopulation.LIMIT;
+        var rows = greptimeSqlQueryExecutor.executeStrict(sql);
+        long count = rows.isEmpty() ? 0 : Long.parseLong(rows.getFirst().get("issue_population").toString());
+        if (count > LogIssuePopulation.LIMIT) return new LogIssuePopulation(true, List.of());
+        if (count != rows.size()) throw new TelemetryStorageUnavailableException();
+        return new LogIssuePopulation(false, mapRowsToLogEntries(rows));
     }
 
     @Override
@@ -364,7 +385,7 @@ public class GreptimeDbDataStorage extends AbstractHistoryDataStorage {
     }
 
     private String comparisonWhere(LogComparison.Source source) {
-        return facetWhere(source.scope()) + " AND " + GreptimeStructuredLogPredicate.compile(source.expression())
+        return searchedWhere(source.scope(), source.expression())
                 + (source.selection() == null ? "" : " AND " + GreptimeLogGroupProjection.selection(source.selection()));
     }
 
@@ -375,11 +396,14 @@ public class GreptimeDbDataStorage extends AbstractHistoryDataStorage {
 
     @Override
     public LogAnalysis.Result logAnalysis(LogFacets.Scope scope,
-            org.apache.hertzbeat.common.observability.dto.log.LogSearchExpression expression,
+            LogSearchExpression expression,
             LogAnalysis.Request request, long intervalMs) {
+        return GreptimeLogAnalysis.read(greptimeSqlQueryExecutor, scope.window(), request, intervalMs, searchedWhere(scope, expression));
+    }
+
+    private String searchedWhere(LogFacets.Scope scope, LogSearchExpression expression) {
         String where = facetWhere(scope);
-        if (expression != null) { where += " AND " + GreptimeStructuredLogPredicate.compile(expression); }
-        return GreptimeLogAnalysis.read(greptimeSqlQueryExecutor, scope.window(), request, intervalMs, where);
+        return expression == null ? where : where + " AND " + GreptimeStructuredLogPredicate.compile(expression, LOG_TABLE_NAME + where);
     }
 
     private String facetWhere(LogFacets.Scope scope) {
@@ -408,7 +432,8 @@ public class GreptimeDbDataStorage extends AbstractHistoryDataStorage {
     }
 
     private static final String HTTP_ROUTE = "http.route";
-    static final String NATIVE_LOG_SELECT_COLUMNS = "timestamp, trace_id, span_id, severity_number, "
+    static final String NATIVE_LOG_SELECT_COLUMNS = "timestamp, observed_timestamp, event_name, trace_id, span_id, trace_flags, severity_number, "
+            + "scope_name, scope_version, json_to_string(scope_attributes) AS scope_attributes, resource_schema_url, scope_schema_url, "
             + "severity_text, body, json_to_string(log_attributes) AS log_attributes, "
             + "json_to_string(resource_attributes) AS resource_attributes, hertzbeat_event_id, log_record_uid, "
             + "hertzbeat_ingest_id, hertzbeat_entity_id, hertzbeat_workspace_id, service_name";
@@ -436,6 +461,7 @@ public class GreptimeDbDataStorage extends AbstractHistoryDataStorage {
     private final RestTemplate restTemplate;
 
     private final GreptimeSqlQueryExecutor greptimeSqlQueryExecutor;
+    private final GreptimeOtlpSignalStorage otlpStorage;
     private final GreptimeQueryGuard queryGuard;
     private final GreptimeServerAvailabilityProbe serverAvailabilityProbe;
     private final NativeMetricSystemContextResolver nativeMetricSystemContextResolver;
@@ -449,16 +475,23 @@ public class GreptimeDbDataStorage extends AbstractHistoryDataStorage {
                 createServerAvailabilityProbe(greptimeProperties), (metricsData, intrinsic) -> intrinsic);
     }
 
+    public GreptimeDbDataStorage(GreptimeProperties properties, RestTemplate restTemplate,
+                                 GreptimeSqlQueryExecutor executor, GreptimeQueryGuard guard,
+                                 ObjectProvider<NativeMetricSystemContextResolver> contextResolver) {
+        this(properties, restTemplate, executor, guard, contextResolver, new GreptimeOtlpSignalStorage(properties, restTemplate));
+    }
+
     @Autowired
     public GreptimeDbDataStorage(
             GreptimeProperties greptimeProperties,
             @Qualifier(WarehouseConstants.GREPTIME_QUERY_REST_TEMPLATE) RestTemplate restTemplate,
             GreptimeSqlQueryExecutor greptimeSqlQueryExecutor,
             GreptimeQueryGuard queryGuard,
-            ObjectProvider<NativeMetricSystemContextResolver> nativeMetricSystemContextResolverProvider) {
+            ObjectProvider<NativeMetricSystemContextResolver> nativeMetricSystemContextResolverProvider,
+            GreptimeOtlpSignalStorage otlpStorage) {
         this(greptimeProperties, restTemplate, greptimeSqlQueryExecutor, queryGuard,
                 createServerAvailabilityProbe(greptimeProperties),
-                nativeMetricSystemContextResolverProvider.getIfAvailable(() -> (metricsData, intrinsic) -> intrinsic));
+                nativeMetricSystemContextResolverProvider.getIfAvailable(() -> (metricsData, intrinsic) -> intrinsic), otlpStorage);
     }
 
     GreptimeDbDataStorage(GreptimeProperties greptimeProperties, RestTemplate restTemplate,
@@ -474,6 +507,15 @@ public class GreptimeDbDataStorage extends AbstractHistoryDataStorage {
                           GreptimeQueryGuard queryGuard,
                           GreptimeServerAvailabilityProbe serverAvailabilityProbe,
                           NativeMetricSystemContextResolver nativeMetricSystemContextResolver) {
+        this(greptimeProperties, restTemplate, greptimeSqlQueryExecutor, queryGuard, serverAvailabilityProbe,
+                nativeMetricSystemContextResolver, new GreptimeOtlpSignalStorage(greptimeProperties, restTemplate));
+    }
+
+    private GreptimeDbDataStorage(GreptimeProperties greptimeProperties, RestTemplate restTemplate,
+                          GreptimeSqlQueryExecutor greptimeSqlQueryExecutor, GreptimeQueryGuard queryGuard,
+                          GreptimeServerAvailabilityProbe serverAvailabilityProbe,
+                          NativeMetricSystemContextResolver nativeMetricSystemContextResolver, GreptimeOtlpSignalStorage otlpStorage) {
+        this.otlpStorage = otlpStorage;
         if (greptimeProperties == null) {
             log.error("init error, please config Warehouse GreptimeDB props in application.yml");
             throw new IllegalArgumentException("please config Warehouse GreptimeDB props");
@@ -1012,28 +1054,7 @@ public class GreptimeDbDataStorage extends AbstractHistoryDataStorage {
 
     @Override
     public void saveLogData(LogEntry logEntry) {
-        if (!isServerAvailable()) {
-            return;
-        }
-
-        try {
-            Table table = newLogTable();
-            Object[] values = logValues(logEntry);
-
-            table.addRow(values);
-
-            // Write to GreptimeDB
-            CompletableFuture<Result<WriteOk, Err>> writeFuture = greptimeDb.write(table);
-            Result<WriteOk, Err> result = writeFuture.get(10, TimeUnit.SECONDS);
-
-            if (result.isOk()) {
-                log.debug("[warehouse greptime-log] Write successful");
-            } else {
-                log.warn("[warehouse greptime-log] Write failed: {}", result.getErr());
-            }
-        } catch (Exception e) {
-            log.error("[warehouse greptime-log] Error saving log entry", e);
-        }
+        saveLogDataBatch(List.of(logEntry));
     }
 
     @Override
@@ -1267,7 +1288,8 @@ public class GreptimeDbDataStorage extends AbstractHistoryDataStorage {
                 sql.append(structuredWhere);
             }
             String direction = "oldest".equals(sort) ? " ASC" : " DESC";
-            sql.append(" ORDER BY timestamp").append(direction).append(", log_record_uid").append(direction);
+            sql.append(" ORDER BY timestamp").append(direction).append(", log_record_uid").append(direction)
+                    .append(GreptimeNativeLogs.DELIVERY_TIES);
 
             // Add pagination
             if (limit != null && limit > 0) {
@@ -2188,7 +2210,7 @@ public class GreptimeDbDataStorage extends AbstractHistoryDataStorage {
         String route = value.trim();
         List<String> traceConditions = traceCorrelationConditions(
                 startTime, endTime, workspaceId, serviceName, serviceNamespace, environment, resourceFilters);
-        traceConditions.add(quotedIdentifier("span_attributes." + HTTP_ROUTE)
+        traceConditions.add(GreptimeNativeTraces.span(HTTP_ROUTE)
                 + " = '" + safeString(route) + "'");
         traceConditions.add("trace_id IS NOT NULL");
         // Log records normally carry trace/span IDs instead of copying HTTP span attributes.
@@ -2222,15 +2244,7 @@ public class GreptimeDbDataStorage extends AbstractHistoryDataStorage {
         }
         if (StringUtils.hasText(workspaceId)) {
             String escaped = safeString(workspaceId.trim());
-            String workspaceColumn = quotedIdentifier("resource_attributes.hertzbeat.workspace_id");
-            // Flattened trace tables expose only the canonical HertzBeat
-            // workspace column. Referencing optional JSON aliases as columns
-            // makes the whole correlation query fail during SQL planning.
-            String workspaceMatch = workspaceColumn + " = '" + escaped + "'";
-            conditions.add(!TelemetrySourceContext.isSelf() && "default".equals(escaped)
-                    ? "(" + workspaceMatch + " OR " + workspaceColumn + " IS NULL OR "
-                            + workspaceColumn + " = '')"
-                    : workspaceMatch);
+            conditions.add(GreptimeNativeTraces.resource(null, "hertzbeat.workspace_id") + " = '" + escaped + "'");
         }
         return conditions;
     }
@@ -2245,15 +2259,11 @@ public class GreptimeDbDataStorage extends AbstractHistoryDataStorage {
         if (!StringUtils.hasText(expectedValue)) {
             return;
         }
-        String expression = quotedIdentifier("resource_attributes." + key.trim());
+        String expression = GreptimeNativeTraces.resource(null, key.trim());
         String equals = expression + " = '" + safeString(expectedValue) + "'";
         conditions.add(negate
                 ? "(" + expression + " IS NULL OR " + expression + " != '" + safeString(expectedValue) + "')"
                 : equals);
-    }
-
-    private String quotedIdentifier(String identifier) {
-        return "\"" + identifier.replace("\"", "\"\"") + "\"";
     }
 
     private String jsonAttributeCondition(String columnName, String key, String value) {
@@ -2311,37 +2321,10 @@ public class GreptimeDbDataStorage extends AbstractHistoryDataStorage {
             return null;
         }
         String normalizedWorkspaceId = safeString(workspaceId.trim());
-        if (TelemetrySourceContext.isSelf()) {
-            if (!workspaceId.trim().equals(TelemetrySourceContext.capture().workspaceId())) {
-                throw new IllegalArgumentException("Self telemetry workspace does not match the authorized route");
-            }
-            return workspaceJsonExpression("hertzbeat.workspace_id") + " = '" + normalizedWorkspaceId + "'";
+        if (TelemetrySourceContext.isSelf() && !workspaceId.trim().equals(TelemetrySourceContext.capture().workspaceId())) {
+            throw new IllegalArgumentException("Self telemetry workspace does not match the authorized route");
         }
-        List<String> workspaceExpressions = List.of(
-                workspaceJsonExpression("hertzbeat.workspace_id"),
-                workspaceJsonExpression("hertzbeat_workspace_id"),
-                workspaceJsonExpression("workspace.id"),
-                workspaceJsonExpression("workspace_id"));
-        int lowestPriority = workspaceExpressions.size() - 1;
-        String condition = workspaceExpressions.get(lowestPriority) + " = '" + normalizedWorkspaceId + "'";
-        if (!TelemetrySourceContext.isSelf() && "default".equals(normalizedWorkspaceId)) {
-            condition = "(" + condition + " OR " + missingWorkspaceExpression(
-                    workspaceExpressions.get(lowestPriority)) + ")";
-        }
-        for (int index = lowestPriority - 1; index >= 0; index--) {
-            String expression = workspaceExpressions.get(index);
-            condition = "(" + expression + " = '" + normalizedWorkspaceId + "' OR ("
-                    + missingWorkspaceExpression(expression) + " AND " + condition + "))";
-        }
-        return condition;
-    }
-
-    private String workspaceJsonExpression(String key) {
-        return "TRIM(json_get_string(resource_attributes, '$[\"" + key + "\"]'))";
-    }
-
-    private String missingWorkspaceExpression(String expression) {
-        return "(" + expression + " IS NULL OR " + expression + " = '')";
+        return GreptimeNativeLogs.WORKSPACE + " = '" + normalizedWorkspaceId + "'";
     }
 
     private List<LogEntry> mapRowsToLogEntries(List<Map<String, Object>> rows) {
@@ -2352,13 +2335,10 @@ public class GreptimeDbDataStorage extends AbstractHistoryDataStorage {
         for (Map<String, Object> row : rows) {
             try {
                 LogEntry.InstrumentationScope scope = null;
-                Object scopeObj = row.get("instrumentation_scope");
-                if (scopeObj instanceof String scopeStr && StringUtils.hasText(scopeStr)) {
-                    try {
-                        scope = JsonUtil.fromJson(scopeStr, LogEntry.InstrumentationScope.class);
-                    } catch (Exception ignore) {
-                        scope = null;
-                    }
+                var scopeAttributes = GreptimeNativeLogJson.decode(row.get("scope_attributes"));
+                if (row.get("scope_name") != null || row.get("scope_version") != null || scopeAttributes != null) {
+                    scope = LogEntry.InstrumentationScope.builder().name(castToString(row.get("scope_name")))
+                            .version(castToString(row.get("scope_version"))).attributes(scopeAttributes).build();
                 }
 
                 Long timeUnixNano = firstNonNull(
@@ -2380,6 +2360,9 @@ public class GreptimeDbDataStorage extends AbstractHistoryDataStorage {
                                 firstNonNull(castToLong(row.get("observed_time_unix_nano")), timeUnixNano)))
                         .severityNumber(castToInteger(row.get("severity_number")))
                         .severityText(castToString(row.get("severity_text")))
+                        .eventName(castToString(row.get("event_name")))
+                        .scopeSchemaUrl(castToString(row.get("scope_schema_url")))
+                        .resourceSchemaUrl(castToString(row.get("resource_schema_url")))
                         .body(bodyObj)
                         .traceId(castToString(row.get("trace_id")))
                         .spanId(castToString(row.get("span_id")))
@@ -2521,7 +2504,7 @@ public class GreptimeDbDataStorage extends AbstractHistoryDataStorage {
         }
 
         try {
-            StringBuilder sql = new StringBuilder("DELETE FROM ").append(LOG_TABLE_NAME).append(" WHERE timestamp IN (");
+            StringBuilder sql = new StringBuilder("DELETE FROM ").append(WarehouseConstants.LOG_TABLE_NAME).append(" WHERE timestamp IN (");
             sql.append(timeUnixNanos.stream()
                     .filter(Objects::nonNull)
                     .map(timeUnixNano -> "to_timestamp_nanos(" + timeUnixNano + ")")
@@ -2556,7 +2539,7 @@ public class GreptimeDbDataStorage extends AbstractHistoryDataStorage {
         if (timestamps.isEmpty()) {
             return false;
         }
-        String sql = "DELETE FROM " + LOG_TABLE_NAME + " WHERE timestamp IN (" + timestamps + ") AND ("
+        String sql = "DELETE FROM " + WarehouseConstants.LOG_TABLE_NAME + " WHERE timestamp IN (" + timestamps + ") AND ("
                 + workspaceCondition(workspaceId) + ")";
         try {
             greptimeSqlQueryExecutor.executeMutationStrict(sql);
@@ -2568,95 +2551,19 @@ public class GreptimeDbDataStorage extends AbstractHistoryDataStorage {
 
     @Override
     public void saveLogDataBatch(List<LogEntry> logEntries) {
-        if (!isServerAvailable() || logEntries == null || logEntries.isEmpty()) {
+        if (logEntries == null || logEntries.isEmpty()) {
             return;
+        }
+        if (!isServerAvailable()) {
+            throw new IllegalStateException("GreptimeDB log storage is unavailable");
         }
 
         int total = logEntries.size();
         for (int i = 0; i < total; i += LOG_BATCH_SIZE) {
             int end = Math.min(i + LOG_BATCH_SIZE, total);
             List<LogEntry> batch = logEntries.subList(i, end);
-            doSaveLogBatch(batch);
+            otlpStorage.writeLogEntries(batch);
         }
-    }
-
-    private void doSaveLogBatch(List<LogEntry> logEntries) {
-        try {
-            Table table = newLogTable();
-
-            for (LogEntry logEntry : logEntries) {
-                table.addRow(logValues(logEntry));
-            }
-
-            CompletableFuture<Result<WriteOk, Err>> writeFuture = greptimeDb.write(table);
-            Result<WriteOk, Err> result = writeFuture.get(10, TimeUnit.SECONDS);
-
-            if (result.isOk()) {
-                log.debug("[warehouse greptime-log] Batch write {} logs successful", logEntries.size());
-            } else {
-                log.warn("[warehouse greptime-log] Batch write failed: {}", result.getErr());
-            }
-        } catch (Exception e) {
-            log.error("[warehouse greptime-log] Error saving log entries batch", e);
-        }
-    }
-
-    private static Table newLogTable() {
-        TableSchema.Builder tableSchemaBuilder = TableSchema.newBuilder(LOG_TABLE_NAME);
-        tableSchemaBuilder.addTimestamp("timestamp", DataType.TimestampNanosecond)
-                .addField("trace_id", DataType.String)
-                .addField("span_id", DataType.String)
-                .addField("severity_number", DataType.Int32)
-                .addField("severity_text", DataType.String)
-                .addField("body", DataType.String)
-                .addField("log_attributes", DataType.Json)
-                .addField("resource_attributes", DataType.Json)
-                .addField("hertzbeat_event_id", DataType.String)
-                .addField("log_record_uid", DataType.String)
-                .addField("hertzbeat_ingest_id", DataType.String)
-                .addField("hertzbeat_entity_id", DataType.String)
-                .addField("hertzbeat_workspace_id", DataType.String)
-                .addField("service_name", DataType.String);
-        return Table.from(tableSchemaBuilder.build());
-    }
-
-    private static Object[] logValues(LogEntry logEntry) {
-        Map<String, Object> attributes = logEntry.getAttributes();
-        Map<String, Object> resource = logEntry.getResource();
-        return new Object[] {
-                logEntry.getTimeUnixNano() != null ? logEntry.getTimeUnixNano() : System.nanoTime(),
-                logEntry.getTraceId(),
-                logEntry.getSpanId(),
-                logEntry.getSeverityNumber(),
-                logEntry.getSeverityText(),
-                logBodyAsString(logEntry.getBody()),
-                JsonUtil.toJson(attributes),
-                JsonUtil.toJson(resource),
-                stringValue(attributes, "hertzbeat.event_id"),
-                stringValue(attributes, "log.record.uid"),
-                stringValue(attributes, "hertzbeat.ingest_id"),
-                stringValue(resource, "hertzbeat.entity_id"),
-                stringValue(resource, "hertzbeat.workspace_id"),
-                stringValue(resource, "service.name")
-        };
-    }
-
-    private static String logBodyAsString(Object body) {
-        if (body == null) {
-            return null;
-        }
-        if (body instanceof CharSequence) {
-            return body.toString();
-        }
-        return JsonUtil.toJson(body);
-    }
-
-    private static String stringValue(Map<String, Object> values, String key) {
-        if (values == null || !StringUtils.hasText(key)) {
-            return null;
-        }
-        Object value = values.get(key);
-        return value == null ? null : String.valueOf(value);
     }
 
 }

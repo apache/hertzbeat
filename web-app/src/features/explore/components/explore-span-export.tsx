@@ -16,6 +16,7 @@
  */
 
 import { Button } from 'antd';
+import { DownloadOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { saveBrowserDownload } from '@/shared/browser-download';
 import { spanPageCsv } from '../model/explore-span-export';
@@ -32,6 +33,7 @@ export function ExploreSpanExport({
   const { t } = useTranslation();
   return (
     <Button
+      icon={<DownloadOutlined aria-hidden />}
       disabled={!current || rows.length === 0}
       onClick={() =>
         saveBrowserDownload({
@@ -40,7 +42,7 @@ export function ExploreSpanExport({
         })
       }
     >
-      {t('exploreTrace.exportCurrentPage')}
+      <span data-result-export-label>{t('exploreTrace.exportCurrentPage')}</span>
     </Button>
   );
 }

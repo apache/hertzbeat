@@ -16,5 +16,5 @@
  */
 
 export { loadLabelSuggestions } from './label';
-export { loadPublicAccessConfig, publicAccessConfigQueryKey } from './system-config';
+export { loadPublicAccessConfig, publicAccessConfigQueryKey, ServerIntakeSetup } from './system-config';
 export type { PublicAccessConfig } from './system-config';

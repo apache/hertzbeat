@@ -105,6 +105,25 @@ class SetupRequestValidatorTest {
     }
 
     @Test
+    void publicAddressesMustMatchTheAdvertisedOtlpTransport() {
+        for (PublicAccessConfiguration configuration : java.util.List.of(
+                new PublicAccessConfiguration(null, "https://receiver.example.test/v1/logs", null),
+                new PublicAccessConfiguration(null, "https://receiver.example.test/path/V1/TRACES/", null),
+                new PublicAccessConfiguration(null, null, "https://receiver.example.test:4317/.."),
+                new PublicAccessConfiguration(null, null, "https://receiver.example.test:4317/api/otlp"))) {
+            var response = validator.validate(new ValidateRequest(ValidationSection.PUBLIC_ACCESS,
+                    null, null, configuration, null));
+
+            assertFalse(response.valid());
+            assertEquals(SetupErrorCode.PUBLIC_ADDRESS_INVALID, response.errorCode());
+        }
+        var valid = validator.validate(new ValidateRequest(ValidationSection.PUBLIC_ACCESS, null, null,
+                new PublicAccessConfiguration(null, "https://receiver.example.test/api/otlp",
+                        "https://receiver.example.test:4317/"), null));
+        assertTrue(valid.valid());
+    }
+
+    @Test
     void serverEndpointsRejectPortsOutsideTheTcpRange() {
         for (PublicAccessConfiguration configuration : java.util.List.of(
                 new PublicAccessConfiguration("http://hertzbeat.example.test:0", null, null),

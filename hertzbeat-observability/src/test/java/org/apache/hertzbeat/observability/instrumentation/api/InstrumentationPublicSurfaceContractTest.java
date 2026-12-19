@@ -17,21 +17,35 @@
 
 package org.apache.hertzbeat.observability.instrumentation.api;
 
+import static org.apache.hertzbeat.common.constants.CommonConstants.PARAM_INVALID_CODE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.apache.hertzbeat.observability.instrumentation.guide.InstrumentationGuideAdapterRegistry;
+import org.apache.hertzbeat.observability.instrumentation.service.InstrumentationCatalogService;
 import org.apache.hertzbeat.observability.instrumentation.v2.controller.InstrumentationV2Controller;
+import org.apache.hertzbeat.observability.instrumentation.v2.service.InstrumentationApplicationGuideV2Adapter;
+import org.apache.hertzbeat.observability.instrumentation.v2.service.InstrumentationCatalogV2Service;
+import org.apache.hertzbeat.observability.instrumentation.v2.service.InstrumentationDetectionV2Service;
+import org.apache.hertzbeat.observability.instrumentation.v2.service.InstrumentationGuideV2Renderer;
+import org.apache.hertzbeat.observability.instrumentation.v2.service.InstrumentationIntakeProfileV2Service;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
 import org.springframework.core.type.filter.AnnotationTypeFilter;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -47,6 +61,41 @@ class InstrumentationPublicSurfaceContractTest {
             new Route("GET", ROOT_PATH + "/intake-profiles"),
             new Route("POST", ROOT_PATH + "/render"),
             new Route("POST", ROOT_PATH + "/detect"));
+
+    @Test
+    void rejectsObsoleteSchemasOnRenderAndDetectBeforeResolvingAnIntake() throws Exception {
+        var catalog = new InstrumentationCatalogV2Service(new InstrumentationCatalogService());
+        var profiles = new InstrumentationIntakeProfileV2Service(() -> {
+            throw new AssertionError("Invalid schemas must not resolve an intake");
+        });
+        var renderer = new InstrumentationGuideV2Renderer(catalog, profiles,
+                new InstrumentationApplicationGuideV2Adapter(InstrumentationGuideAdapterRegistry.official()));
+        var detector = new InstrumentationDetectionV2Service(catalog, profiles, ignored -> {
+            throw new AssertionError("Invalid schemas must not query storage");
+        }, ignored -> {
+            throw new AssertionError("Invalid schemas must not check Collector readiness");
+        });
+        var controller = new InstrumentationV2Controller(catalog, profiles, renderer, detector);
+        var mvc = MockMvcBuilders.standaloneSetup(controller).build();
+        for (String route : List.of("/render", "/detect")) {
+            String body = """
+                    {
+                      "schemaVersion": 1,
+                      "sourceKind": "quick_start",
+                      "recipeId": "opentelemetry_telemetrygen",
+                      "environment": "vm",
+                      "platform": "linux_arm64",
+                      "intakeProfileId": "server-primary",
+                      "service": {"name": "checkout", "namespace": "shop", "environment": "staging"}%s
+                    }
+                    """.formatted(route.equals("/detect") ? ", \"startedAt\": 1710000000000" : "");
+            mvc.perform(post(ROOT_PATH + route).contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value((int) PARAM_INVALID_CODE))
+                    .andExpect(jsonPath("$.msg").value("instrumentation_v2_schema_unsupported"))
+                    .andExpect(jsonPath("$.data").doesNotExist());
+        }
+    }
 
     @Test
     void springMappingsExposeOnlyTheCanonicalUnversionedRoutes() {

@@ -20,7 +20,7 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: var(--hb-space-3);
+  gap: var(--hb-toolbar-gap);
   flex: 1 1 540px;
   min-width: 0;
 }

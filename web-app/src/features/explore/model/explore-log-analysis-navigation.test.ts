@@ -60,26 +60,17 @@ it.each([false, true])('restores applied exact-time analysis and optional extras
     })
   });
   const back = logAnalysisReturnPath(target.returnTo);
-  if (additional) {
-    expect(back).toBeDefined();
-    expect(parseExploreQuery(new URLSearchParams(back!.split('?')[1]))).toMatchObject({
-      query: 'a OR b',
-      logAnalysis: applied.logAnalysis,
-      start: 1000,
-      end: 3000
-    });
-  } else {
-    expect(back).toBeUndefined();
-    expect(target.returnTo).toBeUndefined();
-    expect(target).toMatchObject({
-      query: 'a OR b',
-      searchSyntax: 'structured-v1',
-      start: 1000,
-      end: 3000
-    });
-    if (target.signal !== 'logs') throw new Error('Expected Logs route');
-    expect(JSON.parse(target.logAnalysis!).representation).toBe('logs');
-  }
+  expect(back).toBeDefined();
+  expect(parseExploreQuery(new URLSearchParams(back!.split('?')[1]))).toMatchObject({
+    query: 'a OR b',
+    searchSyntax: 'structured-v1',
+    logAnalysis: applied.logAnalysis,
+    start: 1000,
+    end: 3000
+  });
+  expect(target).toHaveProperty('searchSyntax', 'structured-v1');
+  if (target.signal !== 'logs') throw new Error('Expected Logs route');
+  expect(JSON.parse(target.logAnalysis!).representation).toBe('logs');
 });
 it('selects exact numeric groups and refuses unsafe return targets', () => {
   expect(
