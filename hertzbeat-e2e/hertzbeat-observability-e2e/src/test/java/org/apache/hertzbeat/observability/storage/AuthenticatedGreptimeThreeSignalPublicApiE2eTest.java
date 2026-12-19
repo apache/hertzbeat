@@ -96,6 +96,11 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
         JsonNode queryContext = awaitReceivedDetection(detectionBody, adminToken);
         assertMismatchedDetectionScopesNotReceived(detectionBody, signalTimeNanos / 1_000_000L, adminToken);
         awaitPublicQueries(queryContext, adminToken);
+        JsonNode inventory = authenticatedGet("/api/ingestion/otlp/metrics/inventory", commonQueryParameters(queryContext), adminToken);
+        JsonNode items = inventory.path("items");
+        assertThat(items.size()).isEqualTo(1);
+        assertThat(items.get(0).path("metricName").asText()).isEqualTo(METRIC_QUERY);
+        assertThat(items.get(0).path("lastSampleAt").asLong()).isEqualTo(signalTimeNanos / 1_000_000L);
         assertMismatchedPublicQueriesEmpty(queryContext, adminToken);
         awaitEntityEvidence(entityId, adminToken);
         awaitEntityEvidenceEmpty(mismatchedEntityId, adminToken);
