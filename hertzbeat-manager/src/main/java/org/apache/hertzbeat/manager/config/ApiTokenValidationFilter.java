@@ -343,7 +343,8 @@ public class ApiTokenValidationFilter implements AsyncHandlerInterceptor {
             return AuthTokenScopes.OTLP_INGEST;
         }
         String method = request.getMethod();
-        if ("POST".equalsIgnoreCase(method) && "/api/logs/analysis/compare".equals(requestUri)) {
+        if ("POST".equalsIgnoreCase(method) && ("/api/logs/analysis/compare".equals(requestUri)
+                || "/api/traces/query-v2".equals(requestUri))) {
             return AuthTokenScopes.READONLY_QUERY;
         }
         if ("GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method) || "OPTIONS".equalsIgnoreCase(method)) {

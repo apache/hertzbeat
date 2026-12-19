@@ -176,6 +176,7 @@ resourceRole:
   - /api/logs/analysis/compare===post===[admin,user,guest]
   - /api/logs/sse/**===get===[admin,user,guest]
   - /api/traces/**===get===[admin,user,guest]
+  - /api/traces/query-v2===post===[admin]
   - /api/manager/import-tasks/**===get===[admin,user]
   - /api/signal/saved-view/**===get===[admin,user,guest]
   - /api/signal/saved-view===put===[admin,user]
