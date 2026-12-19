@@ -227,6 +227,7 @@ resourceRole:
   # deprecated 1.8.x OTLP log aliases, forwarded to /api/otlp/v1/logs, removed in 2.0
   - /api/logs/otlp/**===post===[admin,user]
   - /api/logs/ingest/**===post===[admin,user]
+  - /api/traces/query-v2===post===[admin]
   - /api/observability/logs===delete===[admin]
   - /api/observability/**===get===[admin]
   - /api/account/token===get===[admin]

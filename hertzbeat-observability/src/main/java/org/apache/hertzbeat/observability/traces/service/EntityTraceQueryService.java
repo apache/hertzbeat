@@ -288,6 +288,13 @@ public interface EntityTraceQueryService {
             String spanScope,
             String attributeFilter);
 
+    /** Explicit authenticated bounded operation-set query. */
+    org.apache.hertzbeat.observability.traces.dto.TraceOperationQuery.Result queryOperationSet(
+            org.apache.hertzbeat.observability.traces.dto.TraceOperationQuery query);
+
+    org.apache.hertzbeat.common.observability.dto.trace.TraceAnalytics.Evidence<?> includeSpanDisplay(
+            String workspace, org.apache.hertzbeat.common.observability.dto.trace.TraceAnalytics.Evidence<?> evidence);
+
     /** Raw query input resolved through the same entity identity boundary as trace lists. */
     record AnalyticsQuery(String workspaceId, Long entityId,
                           org.apache.hertzbeat.common.observability.dto.trace.TraceAnalytics.Window window,
