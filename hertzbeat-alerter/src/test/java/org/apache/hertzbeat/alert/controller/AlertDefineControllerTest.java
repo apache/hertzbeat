@@ -152,7 +152,7 @@ class AlertDefineControllerTest {
 
         mockMvc.perform(MockMvcRequestBuilders.get("/api/alert/define/preview/{datasource}", "sql")
                         .param("type", "periodic_trace")
-                        .param("expr", "SELECT service_name, 0.12 AS __value__ FROM hertzbeat_apm_red_1m"))
+                        .param("expr", "SELECT service_name, 0.12 AS __value__ FROM hertzbeat_apm_red_v2_1m"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.data[0].__value__").value(0.12D))

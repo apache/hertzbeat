@@ -15,7 +15,9 @@
  * limitations under the License.
  */
 
+import { metricReferenceContext } from '@/shared/query-context/metric-reference-join';
 import { z } from 'zod';
+import { metricTelemetryContext } from '@/shared/query-context/metric-telemetry-source';
 
 import { ExploreSignalContractError, type MetricConsole } from '../model/explore-signal-contract';
 import type { MetricInventory } from '../model/explore-metric-inventory';
@@ -29,6 +31,8 @@ import {
 } from './explore-wire-schema';
 
 export const metricContextSchema = z.object({
+  ...metricTelemetryContext,
+  ...metricReferenceContext,
   entityId: nullableNonNegativeIntegerSchema,
   entityType: nullableStringSchema,
   entityName: nullableStringSchema,
@@ -42,7 +46,7 @@ export const metricContextSchema = z.object({
 
 const metricFieldSchema = z.object({
   name: nullableStringSchema,
-  type: z.enum(['number', 'string', 'time', 'bool']).nullable(),
+  type: z.enum(['number', 'string', 'time', 'bool', 'histogram']).nullable(),
   unit: nullableStringSchema
 });
 
@@ -119,7 +123,13 @@ const metricMetadataSchema = z
 
 const metricInventorySchema: z.ZodType<MetricInventory> = z
   .object({
-    context: metricContextSchema.nullable(),
+    context: metricContextSchema
+      .extend({
+        collectorId: z.string().nullish(),
+        instance: z.string().nullish(),
+        endpoint: z.string().nullish()
+      })
+      .nullable(),
     source: z.literal('greptime-inventory'),
     limit: z.number().int().min(1).max(200),
     truncated: z.boolean(),
@@ -127,11 +137,20 @@ const metricInventorySchema: z.ZodType<MetricInventory> = z
       z.object({
         metricName: z.string().min(1),
         family: nullableStringSchema,
-        metadata: metricMetadataSchema
+        metadata: metricMetadataSchema,
+        lastSampleAt: nonNegativeIntegerSchema.nullish()
       })
     )
   })
-  .refine(inventory => inventory.items.length <= inventory.limit);
+  .refine(inventory => inventory.items.length <= inventory.limit)
+  .refine(({ items, context }) =>
+    items.every(
+      ({ lastSampleAt }) =>
+        lastSampleAt == null ||
+        ((context?.start == null || lastSampleAt >= context.start) &&
+          (context?.end == null || lastSampleAt <= context.end))
+    )
+  );
 
 export function parseMetricInventory(value: unknown) {
   const result = metricInventorySchema.safeParse(value);

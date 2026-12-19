@@ -22,7 +22,12 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { i18n, initializeI18n, loadLocale } from '@/core/i18n/i18n';
 import type { TopologyGraph } from '../model/topology-contract';
-import { clearTopologyScopePatch, entityRelationTopologySource } from '../model/topology-model';
+import {
+  clearTopologyScopePatch,
+  entityRelationTopologySource,
+  serviceCallSource,
+  topologyDefaultHideInternal
+} from '../model/topology-model';
 import type { TopologyCanvasProps, TopologyCanvasRuntimeState } from './topology-canvas';
 import {
   buildTopologyPresentation,
@@ -250,6 +255,109 @@ describe('TopologyPageView evidence', () => {
     expect(within(canvasFrame).getByLabelText(i18n.t('topology.toolbar.sourceKind'))).toBeInTheDocument();
     expect(within(canvasFrame).getByLabelText(i18n.t('topology.toolbar.relationType'))).toBeInTheDocument();
     expect(within(canvasFrame).getByLabelText(i18n.t('topology.toolbar.hideInternal'))).toBeInTheDocument();
+  });
+
+  it('matches backend defaults for service relations and entity catalog routes while preserving overrides', () => {
+    const changeScope = vi.fn();
+    const { rerender } = render(
+      renderContent({
+        state: { ...baseState, query: { ...baseState.query!, sourceKind: serviceCallSource } },
+        actions: { ...baseActions, changeScope }
+      })
+    );
+    const canvasFrame = screen.getByTestId('topology-canvas').parentElement;
+    if (!canvasFrame) throw new Error('The topology canvas frame is missing.');
+    fireEvent.click(within(canvasFrame).getByRole('button', { name: i18n.t('topology.toolbar.filter') }));
+
+    const toggle = within(canvasFrame).getByRole('switch', {
+      name: i18n.t('topology.toolbar.hideInternal')
+    });
+    expect(topologyDefaultHideInternal(serviceCallSource)).toBe(true);
+    expect(topologyDefaultHideInternal(entityRelationTopologySource)).toBe(false);
+    expect(toggle).toBeChecked();
+    fireEvent.click(toggle);
+    expect(changeScope).toHaveBeenCalledWith({ hideInternal: false });
+
+    rerender(
+      renderContent({
+        state: {
+          ...baseState,
+          query: { ...baseState.query!, sourceKind: serviceCallSource, hideInternal: false }
+        },
+        actions: { ...baseActions, changeScope }
+      })
+    );
+    const explicitFalseFrame = screen.getByTestId('topology-canvas').parentElement;
+    if (!explicitFalseFrame) throw new Error('The topology canvas frame is missing.');
+    expect(
+      within(explicitFalseFrame).getByRole('switch', {
+        name: i18n.t('topology.toolbar.hideInternal')
+      })
+    ).not.toBeChecked();
+
+    rerender(
+      renderContent({
+        state: {
+          ...baseState,
+          query: { ...baseState.query!, sourceKind: entityRelationTopologySource }
+        },
+        actions: { ...baseActions, changeScope }
+      })
+    );
+    const entityCatalogFrame = screen.getByTestId('topology-canvas').parentElement;
+    if (!entityCatalogFrame) throw new Error('The topology canvas frame is missing.');
+    expect(
+      within(entityCatalogFrame).getByRole('switch', {
+        name: i18n.t('topology.toolbar.hideInternal')
+      })
+    ).not.toBeChecked();
+  });
+
+  it('pins the exact window when loading another cursor page and keeps it for the first batch', () => {
+    const changeScope = vi.fn();
+    const window = { from: 3_000, to: 4_000 };
+    const cursor = topologyRelationCursor();
+    const relationPresentation = buildTopologyPresentation({
+      ...topologyGraph(),
+      nextCursor: cursor
+    });
+    const { rerender } = render(
+      renderContent({
+        state: {
+          ...baseState,
+          query: {
+            ...baseState.query!,
+            sourceKind: serviceCallSource,
+            centerService: 'cart',
+            window
+          },
+          evidence: { kind: 'ready', presentation: relationPresentation }
+        },
+        actions: { ...baseActions, changeScope }
+      })
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('topology.detail.loadRelations') }));
+    expect(changeScope).toHaveBeenCalledWith({ after: cursor, window });
+
+    rerender(
+      renderContent({
+        state: {
+          ...baseState,
+          query: {
+            ...baseState.query!,
+            sourceKind: serviceCallSource,
+            centerService: 'cart',
+            after: cursor,
+            window
+          },
+          evidence: { kind: 'ready', presentation: relationPresentation }
+        },
+        actions: { ...baseActions, changeScope }
+      })
+    );
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('topology.detail.firstBatch') }));
+    expect(changeScope).toHaveBeenLastCalledWith({ after: undefined });
   });
 
   it('keeps zoom, fit, exact scale, and refresh controls inside the canvas surface', () => {
@@ -738,4 +846,8 @@ function topologyGraph(): TopologyGraph {
     ],
     impactTimeline: []
   };
+}
+
+function topologyRelationCursor() {
+  return `00000000-0000-4000-8000-000000000001.d${'0'.repeat(64)}`;
 }

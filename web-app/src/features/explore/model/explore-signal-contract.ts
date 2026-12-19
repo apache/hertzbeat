@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import type { MetricReferenceJoin } from '@/shared/query-context/metric-reference-join';
 import type { MetricComposition } from '@/platform/perses';
 import type { TraceEvidence as TraceRow } from '@/shared/trace-evidence';
 import type { PagedCollection } from '@/shared/pagination';
@@ -125,10 +126,10 @@ export type CalculatedPageResponse = {
 
 type MetricField = {
   name: string | null;
-  type: 'number' | 'string' | 'time' | 'bool' | null;
+  type: 'number' | 'string' | 'time' | 'bool' | 'histogram' | null;
   unit: string | null;
 };
-type MetricFrame = {
+export type MetricFrame = {
   schema: {
     fields: MetricField[] | null;
     labels: Record<string, string> | null;
@@ -139,6 +140,11 @@ type MetricFrame = {
 export type MetricConsole = {
   composition?: MetricComposition;
   context: {
+    semanticMode?: 'native' | 'combined' | undefined;
+    referenceJoin?: MetricReferenceJoin | undefined;
+    referenceRevision?: string | undefined;
+    semanticMetric?: string | undefined;
+    equivalentMetrics?: string[] | undefined;
     entityId: number | null;
     entityType: string | null;
     entityName: string | null;
