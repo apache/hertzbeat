@@ -13,7 +13,7 @@
 -- See the License for the specific language governing permissions and
 -- limitations under the License.
 
-CREATE TABLE IF NOT EXISTS hertzbeat_apm_red_1m (
+CREATE TABLE IF NOT EXISTS hertzbeat_apm_red_v2_1m (
   time_window TIMESTAMP(9) TIME INDEX,
   service_name STRING,
   operation STRING,
@@ -31,8 +31,8 @@ CREATE TABLE IF NOT EXISTS hertzbeat_apm_red_1m (
   PRIMARY KEY(service_name, operation, span_kind, workspace_id, entity_id, entity_type, deployment_environment, service_namespace)
 );
 
-CREATE FLOW IF NOT EXISTS hertzbeat_apm_red_1m_flow
-SINK TO hertzbeat_apm_red_1m
+CREATE FLOW IF NOT EXISTS hertzbeat_apm_red_v2_1m_flow_public
+SINK TO hertzbeat_apm_red_v2_1m
 EXPIRE AFTER '6 hours'::INTERVAL
 AS SELECT
   date_bin('1 minute'::INTERVAL, "timestamp") AS time_window,
@@ -43,16 +43,16 @@ AS SELECT
     WHEN span_kind IN ('SPAN_KIND_CONSUMER', 'CONSUMER') THEN 'CONSUMER'
     ELSE 'UNKNOWN'
   END AS span_kind,
-  "resource_attributes.hertzbeat.workspace_id" AS workspace_id,
-  "resource_attributes.hertzbeat.entity_id" AS entity_id,
-  "resource_attributes.hertzbeat.entity_type" AS entity_type,
-  "resource_attributes.deployment.environment.name" AS deployment_environment,
-  "resource_attributes.service.namespace" AS service_namespace,
+  json_get_string(resource_attributes, '$["hertzbeat.workspace_id"]') AS workspace_id,
+  json_get_string(resource_attributes, '$["hertzbeat.entity_id"]') AS entity_id,
+  json_get_string(resource_attributes, '$["hertzbeat.entity_type"]') AS entity_type,
+  json_get_string(resource_attributes, '$["deployment.environment.name"]') AS deployment_environment,
+  json_get_string(resource_attributes, '$["service.namespace"]') AS service_namespace,
   COUNT(*) AS calls_total,
   SUM(CASE WHEN span_status_code IN ('STATUS_CODE_ERROR', 'ERROR') THEN 1 ELSE 0 END) AS error_total,
   COALESCE(SUM(duration_nano), 0) AS duration_sum_nano,
   COUNT(duration_nano) AS duration_count,
   uddsketch_state(128, 0.01, duration_nano) AS duration_sketch
-FROM hzb_traces
+FROM hertzbeat_otlp_traces
 WHERE span_kind IN ('SPAN_KIND_SERVER', 'SERVER', 'SPAN_KIND_CONSUMER', 'CONSUMER')
 GROUP BY time_window, service_name, operation, span_kind, workspace_id, entity_id, entity_type, deployment_environment, service_namespace;

@@ -656,7 +656,7 @@ describe('ExplorePage instrumentation context boundary', () => {
       Array.from(panel.querySelectorAll('[data-explore-logs-region]')).map(region =>
         region.getAttribute('data-explore-logs-region')
       )
-    ).toEqual(['search', 'authoring', 'trend', 'body']);
+    ).toEqual(['search', 'authoring', 'trend', 'body', 'result']);
     expect(
       Array.from(panel.querySelectorAll('[data-explore-log-region]')).map(region =>
         region.getAttribute('data-explore-log-region')
@@ -677,7 +677,7 @@ describe('ExplorePage instrumentation context boundary', () => {
       })
     ).toBeInTheDocument();
     const display = screen.getByRole('group', { name: i18n.t('explore.logAnalysis.representation') });
-    for (const view of ['logs', 'timeseries']) {
+    for (const view of ['logs', 'timeseries', 'table', 'toplist']) {
       expect(within(display).getByRole('button', { name: i18n.t(`explore.logAnalysis.${view}`) })).toBeInTheDocument();
     }
     expect(screen.queryByRole('button', { name: i18n.t('explore.logAnalysis.label') })).not.toBeInTheDocument();

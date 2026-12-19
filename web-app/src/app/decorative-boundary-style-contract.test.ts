@@ -24,7 +24,7 @@ import monitorWorkbenchStyles from '@/features/monitor/components/monitor-metric
 import messageServerStyles from '@/features/settings/message-server/pages/message-server-page.module.css?raw';
 import objectStoreStyles from '@/features/settings/object-store/components/object-store.module.css?raw';
 import statusManagementStyles from '@/features/status/management/components/status-management.module.css?raw';
-import systemConfigStyles from '@/features/settings/system-config/components/system-config-editor.module.css?raw';
+import formStyles from '@/shared/operational-page/operational-form.module.css?raw';
 import tokenStyles from '@/features/settings/token/components/token.module.css?raw';
 import notificationWorkspaceStyles from '@/shared/notification-workspace/notification-workspace-navigation.module.css?raw';
 import operationalPageStyles from '@/shared/operational-page/operational-page.module.css?raw';
@@ -47,8 +47,8 @@ describe('decorative boundary style contract', () => {
     expect(ruleBody(objectStoreStyles, /\.workspace\s*\{(?<body>[^}]*)\}/)).not.toMatch(horizontalBorder);
     expect(ruleBody(objectStoreStyles, /\.actions\s*\{(?<body>[^}]*)\}/)).not.toMatch(horizontalBorder);
     expect(objectStoreStyles).not.toMatch(/\.field\s*\+\s*\.field\s*\{[^}]*border-top:/s);
-    expect(ruleBody(systemConfigStyles, /\.form\s*\{(?<body>[^}]*)\}/)).not.toMatch(horizontalBorder);
-    expect(systemConfigStyles).not.toMatch(/\.field\s*\+\s*\.field\s*\{[^}]*border-top:/s);
+    expect(ruleBody(formStyles, /\.form\s*\{(?<body>[^}]*)\}/)).not.toMatch(horizontalBorder);
+    expect(formStyles).not.toMatch(/\.field\s*\+\s*\.field\s*\{[^}]*border-top:/s);
     expect(ruleBody(messageServerStyles, /\.channels\s*\{(?<body>[^}]*)\}/)).not.toMatch(horizontalBorder);
     expect(ruleBody(tokenStyles, /\.table\s*\{(?<body>[^}]*)\}/)).not.toMatch(horizontalBorder);
   });

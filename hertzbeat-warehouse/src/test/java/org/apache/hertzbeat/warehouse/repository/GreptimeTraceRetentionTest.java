@@ -29,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import org.apache.hertzbeat.warehouse.db.GreptimeSqlQueryExecutor;
+import org.apache.hertzbeat.warehouse.store.history.tsdb.greptime.GreptimeTableRetention;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -49,21 +50,21 @@ class GreptimeTraceRetentionTest {
     private GreptimeSqlQueryExecutor executor;
 
     @Test
-    void readsApacheTraceTableAndAppliesPhysicalTtlOverride() {
+    void readsNativeTraceTableAndAppliesPhysicalTtlOverride() {
         when(executorProvider.getIfAvailable()).thenReturn(executor);
         when(executor.executeStrict(anyString())).thenReturn(List.of(Map.of(
                 "database_options", "'ttl'='30days'",
                 "physical_options", "write_buffer_size=8MiB ttl=1h compression_type=zstd",
                 "now_ns", NOW_NANOS)));
 
-        assertTrue(GreptimeTraceRetention.isWindowExpired(
+        assertTrue(GreptimeTableRetention.TRACES.isWindowExpired(
                 executorProvider, NOW_MILLIS - TimeUnit.HOURS.toMillis(1) - 1));
-        assertFalse(GreptimeTraceRetention.isWindowExpired(
+        assertFalse(GreptimeTableRetention.TRACES.isWindowExpired(
                 executorProvider, NOW_MILLIS - TimeUnit.HOURS.toMillis(1)));
 
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
         verify(executor, org.mockito.Mockito.times(2)).executeStrict(sql.capture());
-        assertTrue(sql.getValue().contains("t.table_name='hzb_traces'"));
+        assertTrue(sql.getValue().contains("t.table_name='hertzbeat_otlp_traces'"));
         assertTrue(sql.getValue().contains("s.schema_name=current_schema()"));
     }
 
@@ -75,9 +76,9 @@ class GreptimeTraceRetentionTest {
                 "physical_options", "write_buffer_size=8MiB",
                 "now_ns", NOW_NANOS)));
 
-        assertTrue(GreptimeTraceRetention.isWindowExpired(
+        assertTrue(GreptimeTableRetention.TRACES.isWindowExpired(
                 executorProvider, NOW_MILLIS - TimeUnit.HOURS.toMillis(2) - 1));
-        assertFalse(GreptimeTraceRetention.isWindowExpired(
+        assertFalse(GreptimeTableRetention.TRACES.isWindowExpired(
                 executorProvider, NOW_MILLIS - TimeUnit.HOURS.toMillis(2)));
     }
 
@@ -89,7 +90,7 @@ class GreptimeTraceRetentionTest {
                 "physical_options", "write_buffer_size=8MiB ttl=forever compression_type=zstd",
                 "now_ns", NOW_NANOS)));
 
-        assertFalse(GreptimeTraceRetention.isWindowExpired(executorProvider, 1L));
+        assertFalse(GreptimeTableRetention.TRACES.isWindowExpired(executorProvider, 1L));
     }
 
     @Test
@@ -100,7 +101,7 @@ class GreptimeTraceRetentionTest {
                 "physical_options", "write_buffer_size=8MiB",
                 "now_ns", NOW_NANOS)));
 
-        assertFalse(GreptimeTraceRetention.isWindowExpired(executorProvider, 1L));
+        assertFalse(GreptimeTableRetention.TRACES.isWindowExpired(executorProvider, 1L));
     }
 
     @Test
@@ -111,8 +112,8 @@ class GreptimeTraceRetentionTest {
                 "physical_options", "write_buffer_size=8MiB ttl=instant",
                 "now_ns", NOW_NANOS)));
 
-        assertTrue(GreptimeTraceRetention.isWindowExpired(executorProvider, NOW_MILLIS - 1));
-        assertFalse(GreptimeTraceRetention.isWindowExpired(executorProvider, NOW_MILLIS));
+        assertTrue(GreptimeTableRetention.TRACES.isWindowExpired(executorProvider, NOW_MILLIS - 1));
+        assertFalse(GreptimeTableRetention.TRACES.isWindowExpired(executorProvider, NOW_MILLIS));
     }
 
     @Test
@@ -124,7 +125,7 @@ class GreptimeTraceRetentionTest {
         row.put("now_ns", NOW_NANOS);
         when(executor.executeStrict(anyString())).thenReturn(List.of(row));
 
-        assertFalse(GreptimeTraceRetention.isWindowExpired(executorProvider, 1L));
+        assertFalse(GreptimeTableRetention.TRACES.isWindowExpired(executorProvider, 1L));
     }
 
     @Test
@@ -132,8 +133,8 @@ class GreptimeTraceRetentionTest {
         when(executorProvider.getIfAvailable()).thenReturn(executor);
         when(executor.executeStrict(anyString())).thenThrow(new IllegalStateException("storage unavailable"));
 
-        assertFalse(GreptimeTraceRetention.isWindowExpired(executorProvider, 1L));
-        assertFalse(GreptimeTraceRetention.isWindowExpired(null, 1L));
+        assertFalse(GreptimeTableRetention.TRACES.isWindowExpired(executorProvider, 1L));
+        assertFalse(GreptimeTableRetention.TRACES.isWindowExpired(null, 1L));
     }
 
     @Test
@@ -144,7 +145,7 @@ class GreptimeTraceRetentionTest {
                 "physical_options", "compression_type=zstd ttl=forever",
                 "now_ns", NOW_NANOS)));
 
-        assertFalse(GreptimeTraceRetention.isWindowExpired(executorProvider, 1L));
+        assertFalse(GreptimeTableRetention.TRACES.isWindowExpired(executorProvider, 1L));
     }
 
     @Test
@@ -155,6 +156,6 @@ class GreptimeTraceRetentionTest {
                 "physical_options", "write_buffer_size=8MiB ttl=unknown",
                 "now_ns", NOW_NANOS)));
 
-        assertFalse(GreptimeTraceRetention.isWindowExpired(executorProvider, 1L));
+        assertFalse(GreptimeTableRetention.TRACES.isWindowExpired(executorProvider, 1L));
     }
 }

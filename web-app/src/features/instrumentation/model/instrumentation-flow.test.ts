@@ -24,11 +24,11 @@ import {
   buildQueryJump,
   buildRenderRequest,
   draftReady,
-  materializeBlock,
   previousApplicationSelection,
   selectSource,
   selectedRecipePlatforms
 } from './instrumentation-flow';
+import { materializeBlock } from './instrumentation-instructions';
 import type { CatalogResponse } from './instrumentation-v2-contract';
 
 describe('instrumentation v2 flow', () => {
@@ -41,9 +41,27 @@ describe('instrumentation v2 flow', () => {
     expect(selectSource(catalog, 'opentelemetry_collector')).toMatchObject({
       sourceId: 'opentelemetry_collector',
       sourceKind: 'existing_opentelemetry',
-      recipeId: 'existing_otlp'
+      recipeId: 'opentelemetry_collector'
     });
   });
+
+  it.each(['quick_start', 'opentelemetry_collector'])(
+    'requires the operator to choose the sender CPU for %s',
+    source => {
+      const catalogFor = (platforms: string[]) => ({
+        ...catalog,
+        recipes: catalog.recipes.map(recipe => ({ ...recipe, platforms }))
+      });
+      for (const options of [
+        ['linux_amd64', 'linux_arm64'],
+        ['linux_arm64', 'linux_amd64']
+      ]) {
+        const draft = selectSource(catalogFor(options), source);
+        expect(draft.platform).toBeUndefined();
+      }
+      expect(selectSource(catalogFor(['linux_arm64']), source).platform).toBe('linux_arm64');
+    }
+  );
 
   it('asks only source-scoped unresolved application dimensions', () => {
     const start = selectSource(catalog, 'java');
@@ -114,7 +132,7 @@ describe('instrumentation v2 flow', () => {
       serviceInstanceId: 'checkout-7d9',
       endpoint: '/checkout'
     };
-    const start = selectSource(catalog, 'java', service);
+    const start = selectSource(catalog, 'java', { ...selectSource(catalog, 'opentelemetry_collector'), service });
     const spring = answerApplicationQuestion(start, catalog, 'framework', 'spring_boot');
     const docker = answerApplicationQuestion(spring, catalog, 'environment', 'docker');
 
@@ -122,11 +140,71 @@ describe('instrumentation v2 flow', () => {
     expect(spring.service).toEqual(service);
     expect(docker.service).toEqual(service);
     expect(previousApplicationSelection(docker, catalog).service).toEqual(service);
-    expect(selectSource(catalog, 'quick_start', service).service).toEqual(service);
+    expect(selectSource(catalog, 'opentelemetry_collector', docker).service).toEqual(service);
+  });
+
+  it('drops only the route when switching to quick start, before validation or requests', () => {
+    const service = { name: 'checkout', namespace: 'shop', environment: 'prod', serviceInstanceId: 'worker-1' };
+    const previous = {
+      ...selectSource(catalog, 'opentelemetry_collector'),
+      intakeProfileId: 'server-default',
+      service: { ...service, endpoint: '/orders?invalid' }
+    };
+    const demo = selectSource(catalog, 'quick_start', previous);
+    expect(demo.service).toStrictEqual(service);
+    expect(previous.service.endpoint).toBe('/orders?invalid');
+    expect(draftReady(demo)).toBe(true);
+    expect(buildRenderRequest(demo).service).toStrictEqual(service);
+    expect(buildDetectionRequest(demo, 1000).service).toStrictEqual(service);
+  });
+
+  it('keeps a route while Go choices are unresolved and drops it for generated Docker instrumentation', () => {
+    const recipe = {
+      ...catalog.recipes.find(item => item.id === 'java_jar_sdk')!,
+      id: 'go_go_generic_sdk',
+      language: 'go',
+      framework: 'go_generic',
+      environments: ['vm', 'docker', 'kubernetes']
+    };
+    const go = {
+      ...catalog,
+      sources: [source('go', ['applications'], 'application', [recipe.id, 'go_ebpf_preview'])],
+      recipes: [recipe, { ...recipe, id: 'go_ebpf_preview', method: 'ebpf' }]
+    };
+    const service = { name: 'orders', namespace: 'shop', environment: 'prod', endpoint: '/orders/{id}' };
+    const previous = {
+      intakeProfileId: 'server-default',
+      service,
+      parameters: { launch: 'script' as const, script: 'run.sh' }
+    };
+    const sdk = answerApplicationQuestion(selectSource(go, 'go', previous), go, 'method', 'sdk');
+    expect(sdk.service).toStrictEqual(service);
+    const host = answerApplicationQuestion(sdk, go, 'environment', 'vm');
+    expect(buildRenderRequest(host).service).toStrictEqual(service);
+    const back = previousApplicationSelection(host, go);
+    expect(answerApplicationQuestion(back, go, 'environment', 'kubernetes').service).toStrictEqual(service);
+    const sample = { ...host, parameters: { launch: 'sample' as const } };
+    for (const target of ['docker', 'kubernetes']) {
+      const deployed = answerApplicationQuestion(previousApplicationSelection(sample, go), go, 'environment', target);
+      expect(deployed.parameters?.launch).not.toBe('sample');
+      const fields =
+        target === 'docker'
+          ? { image: 'shop/orders' }
+          : { deployment: 'orders', container: 'app', kubeNamespace: 'shop' };
+      expect(
+        buildRenderRequest({ ...deployed, parameters: { ...deployed.parameters, ...fields } }).setup?.launch?.mode
+      ).toBe(target);
+    }
+    const docker = answerApplicationQuestion(back, go, 'environment', 'docker');
+    expect(docker.service).not.toHaveProperty('endpoint');
+    const ready = { ...docker, parameters: { ...docker.parameters, image: 'shop/orders' } };
+    expect(buildRenderRequest(ready).service).not.toHaveProperty('endpoint');
+    expect(buildDetectionRequest(ready, 1000).service).not.toHaveProperty('endpoint');
+    expect(answerApplicationQuestion(docker, go, 'environment', 'vm').service).not.toHaveProperty('endpoint');
   });
 
   it('requires the primary service scope while allowing empty optional identity fields', () => {
-    const selected = selectSource(catalog, 'quick_start');
+    const selected = selectSource(catalog, 'opentelemetry_collector');
     const complete = {
       ...selected,
       intakeProfileId: 'server-default',
@@ -156,8 +234,8 @@ describe('instrumentation v2 flow', () => {
       namespace: 'payments',
       environment: 'production'
     });
-    expect(draftReady({ ...complete, service: { ...complete.service, namespace: ' ' } })).toBe(false);
-    expect(draftReady({ ...complete, service: { ...complete.service, environment: ' ' } })).toBe(false);
+    expect(draftReady({ ...complete, service: { ...complete.service, namespace: ' ' } })).toBe(true);
+    expect(draftReady({ ...complete, service: { ...complete.service, environment: ' ' } })).toBe(true);
   });
 
   it('resolves the recipe before platform selection and exposes platforms for Configure', () => {
@@ -174,6 +252,67 @@ describe('instrumentation v2 flow', () => {
     expect(docker.recipeId).toBe('java_spring');
     expect(docker.platform).toBeUndefined();
     expect(selectedRecipePlatforms(multiPlatformCatalog, docker)).toEqual(['linux_amd64', 'linux_arm64']);
+  });
+
+  it('keeps the sender, transport and launch arguments when changing compatible Java choices', () => {
+    const spring = {
+      ...catalog.recipes.find(entry => entry.id === 'java_spring')!,
+      id: 'java_spring_boot_zero_code',
+      platforms: ['linux_amd64', 'linux_arm64']
+    };
+    const jar = { ...spring, id: 'java_java_jar_zero_code', framework: 'java_jar' };
+    const both = {
+      ...catalog,
+      recipes: [spring, jar],
+      sources: catalog.sources.map(source => ({ ...source, recipeIds: [spring.id, jar.id] }))
+    };
+    const start = answerApplicationQuestion(selectSource(both, 'java'), both, 'framework', 'spring_boot');
+    const configured = {
+      ...answerApplicationQuestion(start, both, 'environment', 'docker'),
+      platform: 'linux_arm64',
+      parameters: { entrypoint: 'build/orders.jar' },
+      transport: 'grpc' as const
+    };
+    const switched = answerApplicationQuestion(configured, both, 'framework', 'java_jar');
+    expect(switched).toEqual({ ...configured, framework: 'java_jar', recipeId: jar.id });
+    expect(answerApplicationQuestion(switched, both, 'environment', 'kubernetes')).toEqual({
+      ...switched,
+      environment: 'kubernetes'
+    });
+    const restricted = { ...both, recipes: [spring, { ...jar, platforms: ['linux_amd64'], environments: ['vm'] }] };
+    expect(answerApplicationQuestion(configured, restricted, 'framework', 'java_jar')).toMatchObject({
+      platform: 'linux_amd64',
+      environment: 'vm',
+      recipeId: jar.id
+    });
+  });
+
+  it('carries only compatible sender inputs through Back and selecting another source', () => {
+    const ids = ['hertzbeat_file_logs', 'hertzbeat_host_metrics'];
+    const source = catalog.sources.find(row => row.id === 'opentelemetry_collector')!;
+    const recipe = catalog.recipes.find(row => row.id === 'opentelemetry_collector')!;
+    const managed = {
+      ...catalog,
+      sources: [...catalog.sources, ...ids.map(id => ({ ...source, id, recipeIds: [id] }))],
+      recipes: [...catalog.recipes, ...ids.map(id => ({ ...recipe, id, platforms: ['linux_amd64', 'linux_arm64'] }))]
+    };
+    const common = { identity: 'edge', managerHost: 'manager', managerPort: '19481', collectorIp: '127.0.0.1' };
+    const values = { ...common, logPath: '/var/log/shop/*.log', pathProfile: 'shop' };
+    const draft = {
+      ...selectSource(managed, 'hertzbeat_file_logs'),
+      parameters: values,
+      platform: 'linux_arm64',
+      transport: 'http_protobuf' as const
+    };
+    const back = previousApplicationSelection(draft, managed);
+    expect(selectSource(managed, 'hertzbeat_host_metrics', back)).toMatchObject({
+      parameters: common,
+      platform: 'linux_arm64',
+      transport: 'http_protobuf'
+    });
+    expect(selectSource(managed, 'hertzbeat_host_metrics', back).parameters).toEqual(common);
+    expect(selectSource(managed, 'hertzbeat_file_logs', back).parameters).toEqual(values);
+    expect(selectSource(managed, 'quick_start', back).parameters).toBeUndefined();
   });
 
   it('materializes the secret only at copy time and validates it first', () => {
@@ -205,6 +344,36 @@ describe('instrumentation v2 flow', () => {
     });
   });
 
+  it.each(['metrics', 'logs', 'traces'] as const)('carries explicitly absent dimensions to %s', signal => {
+    const href = buildQueryJump(
+      signal,
+      {
+        serviceName: 'checkout',
+        intakeProfileId: 'server-direct',
+        serviceInstanceId: 'worker-3',
+        endpoint: '/orders/{orderId}',
+        startedAt: 1000,
+        detectedAt: 4000
+      },
+      3000,
+      'gen'
+    );
+    const params = new URL(href, 'https://example.test').searchParams;
+    expect(params.get('instance')).toBe('worker-3');
+    expect(params.get('endpoint')).toBe('/orders/{orderId}');
+    expect(params.get('end')).toBe('3000');
+    expect(params.get('query')).toBe(signal === 'metrics' ? 'gen' : null);
+    if (signal === 'metrics') {
+      expect(params.get('metricFilter')).toBe(
+        'service_namespace=~"^$",deployment_environment_name=~"^$",hertzbeat_collector_id=~"^$"'
+      );
+    } else {
+      expect(params.get('resourceFilter')).toBe(
+        'service.namespace NOT EXISTS AND deployment.environment.name NOT EXISTS AND hertzbeat.collector.id NOT EXISTS'
+      );
+    }
+  });
+
   it('does not invent a metric name that detection did not return', () => {
     const href = buildQueryJump('metrics', {
       serviceName: 'checkout',
@@ -233,7 +402,7 @@ const catalog = {
   sources: [
     source('quick_start', ['quick_start'], 'quick_start', ['opentelemetry_telemetrygen']),
     source('java', ['applications'], 'application', ['java_spring', 'java_jar_sdk']),
-    source('opentelemetry_collector', ['collectors'], 'existing_opentelemetry', ['existing_otlp']),
+    source('opentelemetry_collector', ['collectors'], 'existing_opentelemetry', ['opentelemetry_collector']),
     {
       ...source('fluent_bit', ['logs'], 'existing_opentelemetry', []),
       support: 'unsupported',
@@ -296,9 +465,9 @@ const catalog = {
       blocksPreview: ['environment']
     },
     {
-      id: 'existing_otlp',
+      id: 'opentelemetry_collector',
       kind: 'existing_opentelemetry',
-      labelKey: 'instrumentation.v2.recipe.existing_otlp',
+      labelKey: 'instrumentation.v2.recipe.opentelemetry_collector',
       preview: false,
       environments: [],
       platforms: [],

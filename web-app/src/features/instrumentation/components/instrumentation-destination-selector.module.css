@@ -15,13 +15,6 @@
  * limitations under the License.
  */
 
-.destinationWorkspace {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 300px;
-  align-items: stretch;
-  gap: 32px;
-}
-
 .destinationPanel {
   display: grid;
   align-content: start;
@@ -37,12 +30,14 @@
   position: relative;
   min-height: 88px;
   display: grid;
-  grid-template-columns: 20px minmax(220px, 0.9fr) minmax(240px, 1.1fr);
+  grid-template-columns: 20px minmax(0, 1fr);
   align-items: center;
-  gap: 14px;
+  gap: 4px 10px;
   border: 0;
   border-bottom: 1px solid var(--hb-border);
-  padding: 14px 12px;
+  padding: 16px 14px;
+  font: inherit;
+  line-height: 1.55;
   background: transparent;
   color: inherit;
   text-align: left;
@@ -64,8 +59,11 @@
   outline-offset: -2px;
 }
 .destinationOptionSelected {
-  box-shadow: inset 2px 0 0 var(--hb-brand-accent);
-  background: var(--hb-bg-selected);
+  background: color-mix(in srgb, var(--hb-bg-selected) 65%, var(--hb-bg-canvas));
+}
+
+.destinationOptionSelected .destinationRadio {
+  border-color: var(--hb-brand-accent);
 }
 
 .destinationRadio {
@@ -93,15 +91,23 @@
 }
 .destinationIdentity {
   grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+}
+
+.destinationIdentity strong {
+  font-weight: var(--hb-font-weight-strong);
 }
 .destinationRoute {
   grid-column: 1 / -1;
-  color: var(--hb-text-secondary);
+  color: var(--guide-copy);
+  font-size: var(--guide-label);
 }
 .destinationAvailability {
   grid-column: 2;
   grid-row: 1;
   justify-self: end;
+  color: var(--hb-text-secondary);
+  font-size: var(--hb-font-size-body);
 }
 .destinationExplanation,
 .destinationReason {
@@ -109,7 +115,7 @@
 }
 .destinationReason {
   grid-column: 2 / -1;
-  margin-top: -8px;
+  margin-top: 0;
   padding-bottom: 4px;
 }
 
@@ -117,19 +123,21 @@
   min-width: 0;
   display: grid;
   align-content: start;
-  gap: 14px;
-  border-left: 1px solid var(--hb-border);
-  padding-left: 28px;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
 }
 
-.currentIntake h5 {
+.currentIntake h3 {
   margin: 0;
+  font-size: 18px;
+  line-height: 1.45;
 }
 .currentIntakeStatus {
   display: flex;
   align-items: center;
   gap: 7px;
-  color: var(--ant-color-success);
+  color: var(--guide-copy);
+  font-size: var(--guide-label);
 }
 .currentIntakeMeta {
   display: grid;
@@ -151,37 +159,46 @@
   gap: 5px;
 }
 .endpointSummary dt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
   color: var(--hb-text-secondary);
-  font-size: 12px;
+  font-size: var(--guide-label);
 }
 .endpointSummary dd {
   min-width: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 6px;
   margin: 0;
 }
 
-@media (max-width: 920px) {
-  .destinationWorkspace {
-    grid-template-columns: 1fr;
-  }
-  .currentIntake {
-    border-top: 1px solid var(--hb-border);
-    border-left: 0;
-    padding-top: 20px;
-    padding-left: 0;
-  }
+.copyResult {
+  grid-column: 1 / -1;
+  color: var(--hb-text-secondary);
+  font-size: var(--hb-font-size-secondary);
 }
 
-@media (max-width: 760px) {
-  .destinationOption {
-    grid-template-columns: 20px minmax(0, 1fr);
-    gap: 8px 12px;
-  }
-  .destinationExplanation,
-  .destinationReason {
-    grid-column: 2;
-  }
+.destinationExplanation,
+.destinationReason {
+  grid-column: 2;
+  font-size: var(--hb-font-size-body);
+  overflow-wrap: anywhere;
+}
+.destinationReason {
+  color: var(--hb-text-secondary);
+}
+
+.destinationRoute {
+  overflow-wrap: anywhere;
+}
+.endpointSummary dd {
+  padding: 8px 10px;
+  border: 1px solid var(--hb-border);
+  border-radius: var(--hb-radius-control);
+  font-size: var(--guide-label);
+  background: var(--guide-code-bg);
 }

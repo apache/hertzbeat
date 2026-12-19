@@ -17,12 +17,19 @@
 
 package org.apache.hertzbeat.observability.ingestion.service.impl;
 
+import static org.apache.hertzbeat.observability.metrics.service.MetricConsoleStatistics.buildMetricsConsoleStats;
+import static org.apache.hertzbeat.observability.metrics.service.MetricConsoleStatistics.deriveMetricsEmptyStateReason;
+
 import org.apache.hertzbeat.common.observability.gateway.TelemetrySourceContext;
+import org.apache.hertzbeat.common.util.JsonUtil;
 import org.apache.hertzbeat.observability.metrics.service.CollectorScopedMetricsQueryService.LabelsRequest;
 import org.apache.hertzbeat.common.observability.dto.metrics.OtlpMetricLabelsDto;
+import org.apache.hertzbeat.observability.metrics.inventory.MetricCardinality;
+import org.apache.hertzbeat.observability.metrics.exemplars.MetricExemplars;
 import org.apache.hertzbeat.observability.shared.util.SignalFilterScanner;
 
 import jakarta.servlet.http.HttpServletRequest;
+import org.apache.hertzbeat.observability.metrics.service.CollectorScopedMetricsQueryService;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -51,6 +58,11 @@ import org.apache.hertzbeat.common.observability.dto.binding.TelemetryIdentitySn
 import org.apache.hertzbeat.common.observability.dto.ingestion.OtlpIngestionGuideDto;
 import org.apache.hertzbeat.common.observability.dto.ingestion.OtlpIngestionOverviewDto;
 import org.apache.hertzbeat.common.observability.dto.metrics.OtlpMetricsConsoleDto;
+import org.apache.hertzbeat.common.observability.query.MetricWindowSelection;
+import org.apache.hertzbeat.common.observability.query.MetricInterpolation;
+import org.apache.hertzbeat.common.observability.query.MetricTypeModifier;
+import org.apache.hertzbeat.observability.metrics.interpolation.MetricInterpolationReader;
+import org.apache.hertzbeat.observability.metrics.rank.MetricRankPopulation;
 import org.apache.hertzbeat.common.observability.dto.metrics.OtlpMetricsInventoryDto;
 import org.apache.hertzbeat.common.observability.dto.metrics.OtlpRelatedMetricsDto;
 import org.apache.hertzbeat.common.observability.gateway.AuthTokenScopes;
@@ -64,6 +76,24 @@ import org.apache.hertzbeat.common.observability.dto.trace.TraceOverviewDto;
 import org.apache.hertzbeat.observability.ingestion.service.OtlpIngestionWorkspaceService;
 import org.apache.hertzbeat.observability.ingestion.semantic.OtlpMetricSemanticLabels;
 import org.apache.hertzbeat.observability.metrics.inventory.MetricInventoryRepository;
+import org.apache.hertzbeat.observability.metrics.inventory.MetricInventoryTypes;
+import org.apache.hertzbeat.observability.metrics.inventory.MetricTagPolicy;
+import org.apache.hertzbeat.observability.metrics.governance.MetricGovernance;
+import org.apache.hertzbeat.observability.metrics.derived.DerivedMetric;
+import org.apache.hertzbeat.observability.metrics.derived.DerivedMetricReader;
+import org.apache.hertzbeat.observability.metrics.inventory.greptime.GreptimeMetricLabels;
+import org.apache.hertzbeat.observability.metrics.inventory.greptime.GreptimeCounterEpochs;
+import org.apache.hertzbeat.observability.metrics.inventory.greptime.GreptimeCumulativeDistribution;
+import org.apache.hertzbeat.observability.metrics.inventory.greptime.GreptimeDistributionWindow;
+import org.apache.hertzbeat.observability.metrics.inventory.greptime.GreptimeMetricRollups;
+import org.apache.hertzbeat.observability.metrics.inventory.greptime.GreptimeSemanticGauges;
+import org.apache.hertzbeat.observability.metrics.inventory.greptime.MetricEquivalences;
+import org.apache.hertzbeat.observability.metrics.inventory.greptime.GreptimeMetricCardinality;
+import org.apache.hertzbeat.observability.metrics.inventory.greptime.GreptimeMetricExemplars;
+import org.apache.hertzbeat.observability.metrics.rollup.MetricRollupPlan;
+import org.apache.hertzbeat.observability.metrics.rollup.MetricTypeBuckets;
+import org.apache.hertzbeat.observability.metrics.rollup.MetricGaugeCadence;
+import org.apache.hertzbeat.observability.metrics.rollup.MetricWeightedGauge;
 import org.apache.hertzbeat.observability.shared.query.ObservabilityQueryRequestException;
 import org.apache.hertzbeat.observability.traces.service.EntityTraceQueryService;
 import org.apache.hertzbeat.warehouse.constants.WarehouseConstants;
@@ -72,6 +102,7 @@ import org.apache.hertzbeat.warehouse.repository.LogQueryRepository;
 import org.apache.hertzbeat.warehouse.repository.MetricQueryRepository;
 import org.apache.hertzbeat.warehouse.store.history.tsdb.HistoryDataReader;
 import org.apache.hertzbeat.warehouse.store.history.tsdb.greptime.GreptimeProperties;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
@@ -145,6 +176,27 @@ public class OtlpIngestionWorkspaceServiceImpl implements OtlpIngestionWorkspace
     private final List<HistoryDataReader> historyDataReaders;
     private final List<GreptimeSqlQueryExecutor> greptimeSqlQueryExecutors;
     private final List<GreptimeProperties> greptimeProperties;
+
+    private MetricGovernance metricGovernance = (workspace, kind, keys) -> Map.of();
+
+    @Autowired(required = false)
+    void setMetricGovernance(MetricGovernance governance) {
+        this.metricGovernance = governance;
+    }
+
+    @Autowired(required = false)
+    private DerivedMetric.Source derivedMetrics;
+
+    private MetricTagPolicy.Source tagPolicies = (workspace, metric) -> MetricTagPolicy.ALL;
+
+    @Autowired(required = false)
+    void setTagPolicies(MetricTagPolicy.Source source) {
+        this.tagPolicies = source;
+    }
+
+    private MetricTagPolicy tagPolicy(OtlpMetricsConsoleDto.Context context, String name) {
+        return TelemetrySourceContext.isSelf() ? MetricTagPolicy.ALL : tagPolicies.current(context.getWorkspaceId(), name);
+    }
 
     public OtlpIngestionWorkspaceServiceImpl(EntityTraceQueryService entityTraceQueryService,
                                              ObservabilityWorkspaceQueryGateway workspaceQueryGateway,
@@ -576,7 +628,7 @@ public class OtlpIngestionWorkspaceServiceImpl implements OtlpIngestionWorkspace
         return getMetricsConsole(
                 workspaceId, entityId, entityType, start, end, serviceName, serviceNamespace, environment,
                 collectorId, instance, endpoint, query, filter, groupBy, aggregation, temporalAggregation, step, limit,
-                operationName, false);
+                operationName, false, false);
     }
 
     @Override
@@ -603,7 +655,15 @@ public class OtlpIngestionWorkspaceServiceImpl implements OtlpIngestionWorkspace
         return getMetricsConsole(
                 workspaceId, entityId, entityType, start, end, serviceName, serviceNamespace, environment,
                 collectorId, instance, endpoint, query, filter, groupBy, aggregation, temporalAggregation, step, limit,
-                operationName, true);
+                operationName, true, false);
+    }
+
+    @Override
+    public OtlpMetricsConsoleDto getMetricsConsoleWithGreptimeFallback(CollectorScopedMetricsQueryService.Request request) {
+        return getMetricsConsole(request.workspaceId(), request.entityId(), request.entityType(), request.start(), request.end(),
+                request.serviceName(), request.serviceNamespace(), request.environment(), request.collectorId(), request.instance(),
+                request.endpoint(), request.query(), request.filter(), request.groupBy(), request.aggregation(),
+                request.temporalAggregation(), request.step(), request.limit(), request.operationName(), true, true);
     }
 
     private OtlpMetricsConsoleDto getMetricsConsole(
@@ -626,7 +686,7 @@ public class OtlpIngestionWorkspaceServiceImpl implements OtlpIngestionWorkspace
             String step,
             String limit,
             String operationName,
-            boolean sourceSeriesLimit) {
+            boolean sourceSeriesLimit, boolean greptimeFallback) {
         String trustedWorkspaceId = requireMetricsWorkspace(workspaceId);
         long resolvedEnd = end == null ? System.currentTimeMillis() : end;
         long resolvedStart = start == null ? Math.max(0L, resolvedEnd - DEFAULT_CONSOLE_LOOKBACK_MILLIS) : start;
@@ -649,12 +709,87 @@ public class OtlpIngestionWorkspaceServiceImpl implements OtlpIngestionWorkspace
         context.setInstance(trimToNull(instance));
         context.setEndpoint(trimToNull(endpoint));
         String resolvedQuery = trimToNull(query);
+        if (DerivedMetric.named(resolvedQuery)) {
+            if (derivedMetrics == null || !sourceSeriesLimit || TelemetrySourceContext.isSelf()
+                    || StringUtils.hasText(operationName) || !DerivedMetricReader.raw(temporalAggregation, aggregation)
+                    || !Set.of("sum", "min", "max", "avg", "count").contains(aggregation)) {
+                throw new ObservabilityQueryRequestException();
+            }
+            return DerivedMetricReader.read(context, resolvedQuery, derivedMetrics.find(trustedWorkspaceId, resolvedQuery), metricQueryRepository,
+                    name -> buildMetricsQueryForMetric(context, name, filter, groupBy, aggregation, "raw"), resolvedStep, resolvedSeriesLimit);
+        }
         if (StringUtils.hasText(resolvedQuery) && !SIMPLE_METRIC_NAME.matcher(resolvedQuery).matches()) {
             return unsupportedMetricsQuery(context, resolvedQuery);
         }
         String normalizedOperationName = trimToNull(operationName);
         context.setOperationName(normalizedOperationName);
-        List<String> resolvedQueries;
+        if (MetricGovernance.DISTRIBUTION_WINDOW.equals(temporalAggregation)) {
+            if (!sourceSeriesLimit || resolvedQuery == null || TelemetrySourceContext.isSelf()) {
+                throw new ObservabilityQueryRequestException();
+            }
+            return distributionWindow(context, normalizePromqlMetricName(resolvedQuery), filter, groupBy, aggregation, resolvedSeriesLimit);
+        }
+        var weighting = MetricWeightedGauge.read(temporalAggregation);
+        if (weighting != null) {
+            if (!sourceSeriesLimit || resolvedQuery == null) { throw new ObservabilityQueryRequestException(); }
+            String name = normalizePromqlMetricName(resolvedQuery);
+            int seconds = MetricWeightedGauge.seconds(weighting.temporal(), step, normalizeAggregation(aggregation));
+            var weighted = weightedGauges(context, name, filter, groupBy, temporalAggregation, seconds, resolvedSeriesLimit, weighting.automatic());
+            if (weighted != null) { return weighted; }
+            temporalAggregation = weighting.temporal();
+        }
+        var modifier = MetricTypeModifier.read(temporalAggregation);
+        if (modifier != null) {
+            if (!sourceSeriesLimit || resolvedQuery == null) { throw new ObservabilityQueryRequestException(); }
+            String name = normalizePromqlMetricName(resolvedQuery);
+            var metadata = reportedMetricMetadata(context, name);
+            boolean declared = MetricConsoleSampleUnits.declared(metadata);
+            if (declared && ("gauge".equals(metadata.declaredType())
+                    || "updown_counter".equals(metadata.declaredType()) && "cumulative".equals(metadata.temporality()))) {
+                var gauge = getBoundedMetricsConsole(workspaceId, entityId, entityType, start, end, serviceName, serviceNamespace, environment,
+                        collectorId, instance, endpoint, query, filter, groupBy, aggregation, modifier.temporal(), step, limit, operationName);
+                gauge.setQueryMode("type-modifier");
+                gauge.setQuery(temporalAggregation);
+                return gauge;
+            }
+            int seconds = MetricTypeBuckets.seconds(modifier.temporal(), step);
+            return modifiedCounts(context, name, filter, groupBy, aggregation, temporalAggregation, metadata,
+                    new MetricTypeBuckets.Window(resolvedEnd, seconds, modifier.rate(), normalizeAggregation(aggregation).toLowerCase(Locale.ROOT)),
+                    resolvedSeriesLimit);
+        }
+        var interpolation = MetricInterpolation.read(temporalAggregation);
+        if (interpolation != null) {
+            if (!sourceSeriesLimit || resolvedQuery == null) { throw new ObservabilityQueryRequestException(); }
+            if (greptimeSqlQueryExecutors.isEmpty()) { throw new TelemetryStorageUnavailableException(); }
+            String name = normalizePromqlMetricName(resolvedQuery);
+            var alternatives = evidenceMatchers(context, name, filter);
+            String groups = normalizeGroupBy(groupBy, name);
+            tagPolicy(context, name).requireQueryable(alternatives, groups);
+            var data = MetricInterpolationReader.query(greptimeSqlQueryExecutors.getFirst(), name, alternatives,
+                    groups, normalizeAggregation(aggregation).toLowerCase(Locale.ROOT),
+                    resolvedStart, resolvedEnd, step, interpolation,
+                    visible -> MetricConsoleSampleUnits.interpolationMeasurement(visible, discoverMetricMetadata(List.of(visible)).get(visible)));
+            if (data.getFrames().size() > resolvedSeriesLimit) {
+                data.setFrames(data.getFrames().subList(0, resolvedSeriesLimit));
+            }
+            var stats = MetricInterpolationReader.statistics(data);
+            return new OtlpMetricsConsoleDto(context, temporalAggregation, "greptime-sql", "interpolation", data, stats,
+                    deriveMetricsEmptyStateReason(data, stats), null);
+        }
+        var selection = MetricWindowSelection.read(temporalAggregation);
+        if (selection != null) {
+            if (!sourceSeriesLimit || resolvedQuery == null) { throw new ObservabilityQueryRequestException(); }
+            if (selection.temporal().startsWith(MetricRollupPlan.PREFIX)) {
+                return explicitRollups(context, resolvedQuery, filter, groupBy, aggregation, selection.temporal(), step, selection.selection().limit(), selection.selection());
+            }
+            String expression = buildMetricsQueryForMetric(context, resolvedQuery, filter, groupBy, aggregation, selection.temporal());
+            return selectedPromql(context, expression, resolvedQuery, aggregation, selection, step);
+        }
+        if (temporalAggregation != null && (temporalAggregation.startsWith(MetricRollupPlan.PREFIX)
+                || temporalAggregation.startsWith(MetricRollupPlan.OBSERVATIONS))) {
+            return explicitRollups(context, resolvedQuery, filter, groupBy, aggregation, temporalAggregation, step, resolvedSeriesLimit, null);
+        }
+        String metricName = resolvedQuery;
         if (!StringUtils.hasText(resolvedQuery)) {
             OtlpMetricsConsoleDto autoResolvedConsole = queryDefaultMetricsConsole(
                     context,
@@ -666,20 +801,15 @@ public class OtlpIngestionWorkspaceServiceImpl implements OtlpIngestionWorkspace
                     resolvedStart,
                     resolvedEnd,
                     resolvedStep,
-                    resolvedSeriesLimit,
-                    normalizedOperationName
+                    resolvedSeriesLimit
             );
             if (autoResolvedConsole != null) {
                 return autoResolvedConsole;
             }
-            resolvedQuery = defaultMetricName(context);
-            resolvedQueries = buildMetricsQueriesForMetric(context, resolvedQuery, filter, groupBy, aggregation,
-                    temporalAggregation, normalizedOperationName);
-        } else {
-            resolvedQueries = buildMetricsQueriesForExplicitMetric(context, resolvedQuery, filter, groupBy, aggregation,
-                    temporalAggregation, normalizedOperationName);
+            metricName = defaultMetricName(context);
         }
-        if (CollectionUtils.isEmpty(resolvedQueries)) {
+        resolvedQuery = buildMetricsQueryForMetric(context, metricName, filter, groupBy, aggregation, temporalAggregation);
+        if (resolvedQuery == null) {
             return new OtlpMetricsConsoleDto(
                     context,
                     null,
@@ -691,8 +821,6 @@ public class OtlpIngestionWorkspaceServiceImpl implements OtlpIngestionWorkspace
                     message("observability.otlp.metrics-console.no-context")
             );
         }
-        String metricName = normalizePromqlMetricName(resolvedQuery);
-        resolvedQuery = resolvedQueries.getFirst();
         if (!metricQueryRepository.hasPromqlExecutor()) {
             return new OtlpMetricsConsoleDto(
                     context,
@@ -705,56 +833,224 @@ public class OtlpIngestionWorkspaceServiceImpl implements OtlpIngestionWorkspace
                     message("observability.otlp.metrics-console.promql-unavailable")
             );
         }
-        MetricsQueryExecution firstEmptyExecution = null;
-        String firstEmptyQuery = null;
-        String lastErrorMessage = null;
-        for (String candidateQuery : resolvedQueries) {
-            MetricsQueryExecution execution = executeMetricsConsoleQuery(candidateQuery, resolvedStart, resolvedEnd,
-                    resolvedStep, resolvedSeriesLimit, sourceSeriesLimit);
-            if (execution.errorMessage() != null) {
-                lastErrorMessage = execution.errorMessage();
-                continue;
-            }
-            if (execution.stats().getNonEmptySeries() > 0) {
-                return new OtlpMetricsConsoleDto(
-                        context,
-                        candidateQuery,
-                        execution.datasource(),
-                        WarehouseConstants.PROMQL,
-                        MetricConsoleSampleUnits.resolve(execution.datasource(), execution.results(), metricName,
-                                normalizeAggregation(aggregation), temporalAggregation, this::discoverMetricMetadata),
-                        execution.stats(),
-                        deriveMetricsEmptyStateReason(execution.results(), execution.stats()),
-                        execution.results() == null ? null : trimToNull(execution.results().getMsg())
-                );
-            }
-            if (firstEmptyExecution == null) {
-                firstEmptyExecution = execution;
-                firstEmptyQuery = candidateQuery;
-            }
+        MetricsQueryExecution execution = executeMetricsConsoleQuery(resolvedQuery, resolvedStart, resolvedEnd,
+                resolvedStep, resolvedSeriesLimit, sourceSeriesLimit, greptimeFallback);
+        if (execution.errorMessage() != null) {
+            return new OtlpMetricsConsoleDto(context, resolvedQuery, null, WarehouseConstants.PROMQL, null,
+                    new OtlpMetricsConsoleDto.Stats(0, 0, null), "load_failed", execution.errorMessage());
         }
-        if (firstEmptyExecution == null) {
-            return new OtlpMetricsConsoleDto(
-                    context,
-                    resolvedQuery,
-                    null,
-                    WarehouseConstants.PROMQL,
-                    null,
-                    new OtlpMetricsConsoleDto.Stats(0, 0, null),
-                    "load_failed",
-                    lastErrorMessage
-            );
+        var results = execution.results();
+        if (execution.stats().getNonEmptySeries() > 0) {
+            results = MetricConsoleSampleUnits.resolve(execution.datasource(), results, normalizePromqlMetricName(metricName),
+                    normalizeAggregation(aggregation), temporalAggregation, this::discoverMetricMetadata,
+                    name -> sourceSeriesLimit && !TelemetrySourceContext.isSelf()
+                            && evidenceMatchers(context, name, filter).stream().flatMap(List::stream).noneMatch(matcher -> matcher.matches("le[=!~].*"))
+                            ? metricGovernance.windowPercentiles(context.getWorkspaceId(), name) : "");
         }
-        return new OtlpMetricsConsoleDto(
-                context,
-                firstEmptyQuery,
-                firstEmptyExecution.datasource(),
-                WarehouseConstants.PROMQL,
-                firstEmptyExecution.results(),
-                firstEmptyExecution.stats(),
-                deriveMetricsEmptyStateReason(firstEmptyExecution.results(), firstEmptyExecution.stats()),
-                firstEmptyExecution.results() == null ? null : trimToNull(firstEmptyExecution.results().getMsg())
-        );
+        return new OtlpMetricsConsoleDto(context, resolvedQuery, execution.datasource(), WarehouseConstants.PROMQL, results,
+                execution.stats(), deriveMetricsEmptyStateReason(results, execution.stats()), results == null ? null : trimToNull(results.getMsg()));
+    }
+
+    @Override
+    public OtlpMetricsConsoleDto getCombinedMetricsConsole(CollectorScopedMetricsQueryService.Request request) {
+        if (!"raw".equals(request.temporalAggregation()) || !"combined".equals(request.semanticMode())) {
+            throw new ObservabilityQueryRequestException();
+        }
+        var context = metricEvidenceContext(new LabelsRequest(request.workspaceId(), request.entityId(), request.entityType(),
+                request.start(), request.end(), request.serviceName(), request.serviceNamespace(), request.environment(),
+                request.collectorId(), request.instance(), request.endpoint(), request.query(), request.filter(), null, null, request.operationName()), false);
+        String name = normalizePromqlMetricName(request.query());
+        var names = MetricEquivalences.names(name);
+        if (names.isEmpty()) {
+            var single = getBoundedMetricsConsole(context.getWorkspaceId(), request.entityId(), request.entityType(),
+                    request.start(), request.end(), request.serviceName(), request.serviceNamespace(), request.environment(), request.collectorId(),
+                    request.instance(), request.endpoint(), request.query(), request.filter(), request.groupBy(), request.aggregation(),
+                    request.temporalAggregation(), request.step(), request.limit(), request.operationName());
+            single.getContext().setSemanticMode("combined");
+            single.getContext().setSemanticMetric(name);
+            single.getContext().setEquivalentMetrics(List.of(name));
+            single.setQueryMode("semantic");
+            return single;
+        }
+        if (greptimeSqlQueryExecutors.isEmpty()) { throw new TelemetryStorageUnavailableException(); }
+        String groups = normalizeGroupBy(request.groupBy(), name);
+        Map<String, List<List<String>>> inputs = new LinkedHashMap<>();
+        var data = GreptimeSemanticGauges.read(greptimeSqlQueryExecutors.getFirst(), name, member -> {
+            var matchers = evidenceMatchers(context, member, request.filter());
+            inputs.put(member, matchers);
+            return new GreptimeSemanticGauges.Scope(matchers, tagPolicy(context, member));
+        }, groups, request.aggregation(), request.start(), request.end(), 1000L * Integer.parseInt(request.step()), resolveMetricsSeriesLimit(request.limit()));
+        context.setSemanticMode("combined");
+        context.setSemanticMetric(name);
+        context.setEquivalentMetrics(names);
+        var stats = buildMetricsConsoleStats(data);
+        String query = JsonUtil.toJson(Map.of("semantic_mode", "combined", "metric", name, "aggregation", request.aggregation(),
+                "groupBy", groups, "stepSeconds", Integer.parseInt(request.step()), "inputs", inputs));
+        return new OtlpMetricsConsoleDto(context, query, "greptime-sql", "semantic", data, stats, deriveMetricsEmptyStateReason(data, stats), null);
+    }
+
+    private OtlpMetricsConsoleDto weightedGauges(OtlpMetricsConsoleDto.Context context, String name, String filter, String groupBy,
+                                                  String control, int seconds, int limit, boolean automatic) {
+        if (greptimeSqlQueryExecutors.isEmpty()) {
+            if (automatic) { return null; }
+            throw new TelemetryStorageUnavailableException();
+        }
+        var db = greptimeSqlQueryExecutors.getFirst();
+        var alternatives = evidenceMatchers(context, name, filter);
+        String groups = normalizeGroupBy(groupBy, name);
+        var policy = tagPolicy(context, name);
+        policy.requireQueryable(alternatives, groups);
+        String declaration = null;
+        if (automatic) {
+            var catalog = GreptimeMetricLabels.query(db, name, alternatives, context.getStart(), context.getEnd(),
+                    MetricTypeBuckets.SUBMISSION, 1, policy);
+            declaration = MetricGaugeCadence.declaration(catalog);
+            if (declaration == null) { return null; }
+        }
+        boolean grouped = List.of(groups.split(", *")).contains(MetricTypeBuckets.SUBMISSION);
+        String tags = grouped ? groups : groups + ", " + MetricTypeBuckets.SUBMISSION;
+        List<DatasourceQueryData.SchemaData> raw;
+        try {
+            raw = GreptimeMetricRollups.interpolationInputs(db, name, alternatives, tags, context.getStart(), context.getEnd()).getFrames();
+        } catch (TelemetryStorageUnavailableException incomplete) {
+            if (automatic) { return null; }
+            throw incomplete;
+        }
+        if (automatic && !MetricGaugeCadence.confirmed(declaration, raw)) { return null; }
+        var metadata = raw.isEmpty() ? null : discoverMetricMetadata(List.of(name)).get(name);
+        if (automatic && (!MetricConsoleSampleUnits.declared(metadata) || !"gauge".equals(metadata.declaredType()))) { return null; }
+        if (!raw.isEmpty()) {
+            if (!MetricConsoleSampleUnits.declared(metadata)) { throw new TelemetryStorageUnavailableException(); }
+            if (!"gauge".equals(metadata.declaredType())) { throw new ObservabilityQueryRequestException(); }
+        }
+        var data = MetricWeightedGauge.evaluate(name, metadata == null ? null : metadata.declaredUnit(), raw, seconds, grouped, limit);
+        return measuredModifier(context, control, "weighted", data);
+    }
+
+    private OtlpMetricsConsoleDto modifiedCounts(OtlpMetricsConsoleDto.Context context, String name, String filter, String groupBy,
+            String aggregation, String control, OtlpMetricsInventoryDto.Metadata metadata, MetricTypeBuckets.Window window, int limit) {
+        if (greptimeSqlQueryExecutors.isEmpty()) { throw new TelemetryStorageUnavailableException(); }
+        var db = greptimeSqlQueryExecutors.getFirst();
+        var alternatives = evidenceMatchers(context, name, filter);
+        String groups = normalizeGroupBy(groupBy, name);
+        tagPolicy(context, name).requireQueryable(alternatives, groups);
+        String tags = groups.isEmpty() ? MetricTypeBuckets.SUBMISSION : groups + "," + MetricTypeBuckets.SUBMISSION;
+        List<DatasourceQueryData.SchemaData> raw = metadata == null ? List.of()
+                : GreptimeMetricRollups.interpolationInputs(db, name, alternatives, tags, context.getStart(), context.getEnd()).getFrames();
+        boolean cumulative = MetricConsoleSampleUnits.declared(metadata) && "counter".equals(metadata.declaredType()) && "cumulative".equals(metadata.temporality());
+        boolean delta = MetricConsoleSampleUnits.declared(metadata) && ("counter".equals(metadata.declaredType()) || "updown_counter".equals(metadata.declaredType()))
+                && "delta".equals(metadata.temporality());
+        if (!raw.isEmpty() && !cumulative && !delta) { throw new TelemetryStorageUnavailableException(); }
+        var history = cumulative ? GreptimeCounterEpochs.read(db, context.getWorkspaceId(), name, metadata, alternatives,
+                raw, context.getStart(), context.getEnd()) : null;
+        var data = MetricTypeBuckets.evaluate(name, MetricConsoleSampleUnits.typeModifierUnit(name, metadata), raw, window, history, limit);
+        return measuredModifier(context, control, "type-modifier", data);
+    }
+
+    private OtlpMetricsConsoleDto measuredModifier(OtlpMetricsConsoleDto.Context context, String control, String mode, DatasourceQueryData data) {
+        var frames = data.getFrames();
+        var latest = frames.stream().map(frame -> Long.valueOf(frame.getSchema().getMeta().get(MetricTypeBuckets.LAST_OBSERVATION))).max(Long::compare).orElse(null);
+        var stats = new OtlpMetricsConsoleDto.Stats(frames.size(), frames.size(), latest);
+        return new OtlpMetricsConsoleDto(context, control, "greptime-sql", mode, data, stats, deriveMetricsEmptyStateReason(data, stats), null);
+    }
+
+    private OtlpMetricsConsoleDto selectedPromql(OtlpMetricsConsoleDto.Context context, String query, String metric,
+                                               String aggregation, MetricWindowSelection.Request request, String step) {
+        long stride = 1000L * Integer.parseInt(step);
+        boolean nativePercentile = MetricGovernance.QUANTILES.containsKey(normalizeAggregation(aggregation))
+                && !normalizePromqlMetricName(metric).endsWith("_bucket");
+        // Project native buckets before ranking. The extra group detects a truncated population across the whole range.
+        int sentinel = nativePercentile ? 0 : MetricRankPopulation.sentinel(context.getStart(), context.getEnd(), stride);
+        var result = nativePercentile
+                ? metricQueryRepository.queryRankPopulation(query, context.getStart(), context.getEnd(), step + "s", MetricRankPopulation.MAX_GROUPS + 1)
+                : metricQueryRepository.queryRankPopulation("topk(" + sentinel + ", " + query + ")", context.getStart(), context.getEnd(), step + "s");
+        if (result == null || result.errorMessage() != null || !WarehouseConstants.GREPTIME_PROMQL.equals(result.datasource())) {
+            throw new TelemetryStorageUnavailableException();
+        }
+        var read = MetricRankPopulation.select(result.results(), request.selection(), stride, sentinel);
+        read = MetricConsoleSampleUnits.resolve(result.datasource(), read, normalizePromqlMetricName(metric),
+                normalizeAggregation(aggregation), request.temporal(), this::discoverMetricMetadata);
+        var stats = buildMetricsConsoleStats(read);
+        return new OtlpMetricsConsoleDto(context, query, result.datasource(), request.selection().mode(), read, stats,
+                deriveMetricsEmptyStateReason(read, stats), null);
+    }
+
+    private OtlpMetricsConsoleDto distributionWindow(OtlpMetricsConsoleDto.Context context, String name, String filter,
+                                                     String groupBy, String aggregation, int limit) {
+        if (!MetricGovernance.QUANTILES.containsKey(aggregation)
+                || !metricGovernance.permitsPercentile(context.getWorkspaceId(), name, aggregation)) {
+            throw new ObservabilityQueryRequestException();
+        }
+        var metadata = reportedMetricMetadata(context, name);
+        if (greptimeSqlQueryExecutors.isEmpty()) {
+            throw new TelemetryStorageUnavailableException();
+        }
+        var alternatives = evidenceMatchers(context, name, filter);
+        String group = normalizeGroupBy(groupBy, name);
+        tagPolicy(context, name).requireQueryable(alternatives, group);
+        long end = context.getEnd();
+        int maximum = Math.min(32, limit);
+        if (MetricConsoleSampleUnits.cumulativeHistogram(metadata)) {
+            var data = GreptimeCumulativeDistribution.read(greptimeSqlQueryExecutors.getFirst(), context.getWorkspaceId(), name, metadata,
+                    alternatives, group, context.getStart(), end, maximum, Double.parseDouble(MetricGovernance.QUANTILES.get(aggregation)));
+            return distributionResult(context, name, groupBy, aggregation, data);
+        }
+        if (!MetricConsoleSampleUnits.deltaHistogram(metadata)) {
+            throw new TelemetryStorageUnavailableException();
+        }
+        var data = GreptimeDistributionWindow.read(greptimeSqlQueryExecutors.getFirst(), name, alternatives, group, context.getStart(), end, maximum,
+                Double.parseDouble(MetricGovernance.QUANTILES.get(aggregation)), trimToNull(metadata.declaredUnit()));
+        return distributionResult(context, name, groupBy, aggregation, data);
+    }
+
+    private OtlpMetricsConsoleDto distributionResult(OtlpMetricsConsoleDto.Context context, String name, String groupBy, String aggregation, DatasourceQueryData data) {
+        Map<String, String> summary = new LinkedHashMap<>();
+        summary.put("query", name);
+        summary.put("temporalAggregation", MetricGovernance.DISTRIBUTION_WINDOW);
+        summary.put("aggregation", aggregation);
+        if (StringUtils.hasText(groupBy)) {
+            summary.put("groupBy", groupBy);
+        }
+        var stats = buildMetricsConsoleStats(data);
+        return new OtlpMetricsConsoleDto(context, JsonUtil.toJson(summary), "greptime-sql", MetricGovernance.DISTRIBUTION_WINDOW,
+                data, stats, deriveMetricsEmptyStateReason(data, stats), null);
+    }
+
+    private OtlpMetricsConsoleDto explicitRollups(OtlpMetricsConsoleDto.Context context, String metric, String filter,
+                                                 String groupBy, String aggregation, String control, String step, int limit, MetricWindowSelection selection) {
+        if (!StringUtils.hasText(metric)) { throw new ObservabilityQueryRequestException(); }
+        if (greptimeSqlQueryExecutors.isEmpty()) { throw new TelemetryStorageUnavailableException(); }
+        String name = normalizePromqlMetricName(metric);
+        String space = normalizeAggregation(aggregation).toLowerCase(Locale.ROOT);
+        var plan = MetricRollupPlan.forRead(control);
+        boolean observations = control.startsWith(MetricRollupPlan.OBSERVATIONS);
+        plan.validate(space, groupBy, step);
+        var alternatives = evidenceMatchers(context, name, filter);
+        String groups = normalizeGroupBy(groupBy, name);
+        tagPolicy(context, name).requireQueryable(alternatives, groups);
+        var read = GreptimeMetricRollups.query(greptimeSqlQueryExecutors.getFirst(), plan, name, alternatives,
+                groups, space, context.getStart(), context.getEnd(),
+                "moving".equals(plan.mode()) ? Integer.parseInt(step.trim()) : 0, limit, observations, selection != null);
+        if (selection != null) { read = MetricRankPopulation.select(read, selection, 0, 0); }
+        read = MetricConsoleSampleUnits.nativeScalar(read, name, plan, space, observations, this::discoverMetricMetadata);
+        var stats = buildMetricsConsoleStats(read);
+        // Native series grouping references every table tag, including tags used only in other workspaces.
+        Map<String, Object> requested = new LinkedHashMap<>();
+        requested.put("query", name);
+        requested.put("aggregation", space);
+        requested.put("temporalAggregation", control);
+        requested.put("limit", limit);
+        if (StringUtils.hasText(groupBy)) {
+            requested.put("groupBy", groupBy);
+        }
+        if (StringUtils.hasText(filter)) {
+            requested.put("filter", filter);
+        }
+        if (StringUtils.hasText(step)) {
+            requested.put("step", step);
+        }
+        return new OtlpMetricsConsoleDto(context, org.apache.hertzbeat.common.util.JsonUtil.toJson(requested),
+                "greptime-sql", selection != null ? selection.mode() : observations ? "observations" : "rollup", read, stats, deriveMetricsEmptyStateReason(read, stats), null);
     }
 
     OtlpMetricsConsoleDto getMetricsConsole(Long entityId, Long start, Long end,
@@ -775,50 +1071,45 @@ public class OtlpIngestionWorkspaceServiceImpl implements OtlpIngestionWorkspace
     }
 
     @Override
-    public OtlpMetricsInventoryDto getMetricsInventory(
-            String workspaceId,
-            Long entityId,
-            String entityType,
-            Long start,
-            Long end,
-            String serviceName,
-            String serviceNamespace,
-            String environment,
-            String collectorId,
-            String instance,
-            String endpoint,
-            String search,
-            String limit) {
-        String trustedWorkspaceId = requireMetricsWorkspace(workspaceId);
-        long resolvedEnd = end == null ? System.currentTimeMillis() : end;
-        long resolvedStart = start == null ? Math.max(0L, resolvedEnd - DEFAULT_CONSOLE_LOOKBACK_MILLIS) : start;
+    public OtlpMetricsInventoryDto getMetricsInventory(CollectorScopedMetricsQueryService.InventoryRequest request, Long unqueriedSince) {
+        String trustedWorkspaceId = requireMetricsWorkspace(request.workspaceId());
+        if (request.runtimeOnly() && (request.start() == null || request.end() == null || request.end() <= request.start()
+                || !StringUtils.hasText(request.serviceName()))) {
+            throw new ObservabilityQueryRequestException();
+        }
+        long resolvedEnd = request.end() == null ? System.currentTimeMillis() : request.end();
+        long resolvedStart = request.start() == null ? Math.max(0L, resolvedEnd - DEFAULT_CONSOLE_LOOKBACK_MILLIS) : request.start();
         if (resolvedStart < 0 || resolvedEnd < resolvedStart) {
             throw new ObservabilityQueryRequestException();
         }
-        String resolvedSearch = trimToNull(search);
+        String resolvedSearch = trimToNull(request.search());
         if (resolvedSearch != null && resolvedSearch.length() > 128) {
             throw new ObservabilityQueryRequestException();
         }
-        int resolvedLimit = resolveMetricInventoryLimit(limit);
+        int resolvedLimit = resolveMetricInventoryLimit(request.limit());
         OtlpMetricsConsoleDto.Context context = resolveMetricsConsoleContext(
-                trustedWorkspaceId, entityId, entityType, resolvedStart, resolvedEnd,
-                serviceName, serviceNamespace, environment, false
+                trustedWorkspaceId, request.entityId(), request.entityType(), resolvedStart, resolvedEnd,
+                request.serviceName(), request.serviceNamespace(), request.environment(), false
         );
         context.setWorkspaceId(trustedWorkspaceId);
-        context.setCollectorId(trimToNull(collectorId));
-        context.setInstance(trimToNull(instance));
-        context.setEndpoint(trimToNull(endpoint));
+        context.setCollectorId(trimToNull(request.collectorId()));
+        context.setInstance(trimToNull(request.instance()));
+        context.setEndpoint(trimToNull(request.endpoint()));
         MetricInventoryRepository.Result persistent =
-                discoverPersistentMetricNames(context, resolvedStart, resolvedEnd, resolvedSearch, resolvedLimit + 1);
+                discoverPersistentMetricNames(context, resolvedStart, resolvedEnd, resolvedSearch, resolvedLimit + 1,
+                        request.runtimeOnly(), request.after(), unqueriedSince, true);
         if (persistent.status() == MetricInventoryRepository.Status.SUCCESS) {
             var metadata = discoverMetricMetadata(persistent.names().stream().limit(resolvedLimit).toList());
             List<OtlpMetricsInventoryDto.Item> items = persistent.names().stream()
                     .limit(resolvedLimit)
-                    .map(metricName -> new OtlpMetricsInventoryDto.Item(
-                            metricName,
-                            relatedMetricFamily(metricName),
-                            metadata.getOrDefault(metricName, OtlpMetricsInventoryDto.Metadata.unavailable())
-                    ))
+                    .map(metricName -> {
+                        var table = metadata.getOrDefault(metricName, OtlpMetricsInventoryDto.Metadata.unavailable());
+                        var observed = persistent.observedTypes().get(metricName);
+                        var declared = MetricInventoryTypes.inventoryMetadata(table, observed == null ? null : observed.confirmedName());
+                        return new OtlpMetricsInventoryDto.Item(metricName, relatedMetricFamily(metricName), declared,
+                                persistent.lastSampleTimes().get(metricName), null, observed == null ? null : observed.describe(metricName, declared),
+                                "mixed".equals(table.originalName()));
+                    })
                     .toList();
             return new OtlpMetricsInventoryDto(context, "greptime-inventory", resolvedLimit,
                     persistent.names().size() > resolvedLimit, items);
@@ -837,17 +1128,57 @@ public class OtlpIngestionWorkspaceServiceImpl implements OtlpIngestionWorkspace
     }
 
     @Override
-    public OtlpMetricLabelsDto getMetricLabels(
-            LabelsRequest request) {
+    public MetricExemplars getMetricExemplars(LabelsRequest request) {
+        var context = metricEvidenceContext(request, true);
+        String name = normalizePromqlMetricName(request.query());
+        var alternatives = evidenceMatchers(context, name, request.filter());
+        if (greptimeSqlQueryExecutors.isEmpty()) {
+            throw new TelemetryStorageUnavailableException();
+        }
+        tagPolicy(context, name).requireQueryable(alternatives, null);
+        try {
+            return GreptimeMetricExemplars.read(greptimeSqlQueryExecutors.getFirst(), context.getWorkspaceId(), name, alternatives, request.start(), request.end());
+        } catch (RuntimeException error) {
+            throw new TelemetryStorageUnavailableException();
+        }
+    }
+
+    @Override
+    public MetricCardinality getMetricCardinality(LabelsRequest request) {
+        var context = metricEvidenceContext(request, false);
+        String name = normalizePromqlMetricName(request.query());
+        var alternatives = evidenceMatchers(context, name, request.filter());
+        if (greptimeSqlQueryExecutors.isEmpty()) {
+            throw new TelemetryStorageUnavailableException();
+        }
+        tagPolicy(context, name).requireQueryable(alternatives, null);
+        try {
+            return GreptimeMetricCardinality.read(greptimeSqlQueryExecutors.getFirst(), name, alternatives, request.start(), request.end());
+        } catch (RuntimeException failure) {
+            throw new TelemetryStorageUnavailableException();
+        }
+    }
+
+    private List<List<String>> evidenceMatchers(OtlpMetricsConsoleDto.Context context, String name, String filter) {
+        String operation = context.getOperationName();
+        if (!StringUtils.hasText(operation) || operation.equals(context.getEndpoint())) {
+            return metricMatcherAlternatives(context, name, filter, null, null);
+        }
+        var alternatives = metricMatcherAlternatives(context, name, filter, "operation_name", operation);
+        if (StringUtils.hasText(context.getEndpoint())) {
+            // A different locked HTTP route can match this operation only through its operation_name.
+            return alternatives;
+        }
+        var union = new ArrayList<>(alternatives);
+        union.addAll(metricMatcherAlternatives(context, name, filter, "http_route", operation));
+        return union;
+    }
+
+    private OtlpMetricsConsoleDto.Context metricEvidenceContext(LabelsRequest request, boolean allowInstant) {
         String workspace = requireMetricsWorkspace(request.workspaceId());
-        if (request.start() == null || request.end() == null || request.start() <= 0
-                || request.end() <= request.start() || request.end() - request.start() > 86_400_000L
+        if (!request.validEvidenceWindow(allowInstant)
                 || !StringUtils.hasText(request.query()) || !SIMPLE_METRIC_NAME.matcher(request.query()).matches()
                 || (request.label() != null && !request.label().matches("[A-Za-z_][A-Za-z0-9_]*"))) {
-            throw new ObservabilityQueryRequestException();
-        }
-        int limit = resolveMetricInventoryLimit(request.limit());
-        if (limit > 100) {
             throw new ObservabilityQueryRequestException();
         }
         var context = resolveMetricsConsoleContext(workspace, request.entityId(), request.entityType(),
@@ -857,15 +1188,33 @@ public class OtlpIngestionWorkspaceServiceImpl implements OtlpIngestionWorkspace
         context.setInstance(request.instance());
         context.setEndpoint(request.endpoint());
         context.setOperationName(trimToNull(request.operationName()));
+        return context;
+    }
+
+    @Override
+    public OtlpMetricLabelsDto getMetricLabels(
+            LabelsRequest request) {
+        var context = metricEvidenceContext(request, false);
+        int limit = resolveMetricInventoryLimit(request.limit());
+        if (limit > 100) {
+            throw new ObservabilityQueryRequestException();
+        }
         if (StringUtils.hasText(request.operationName())) {
             return new OtlpMetricLabelsDto(
                     context, "greptime-labels", "unavailable", limit, false, List.of());
         }
         String metric = normalizePromqlMetricName(request.query());
-        var matchers = metricScopeMatchers(context, metric, request.filter(), null, null);
+        var alternatives = metricMatcherAlternatives(context, metric, request.filter(), null, null);
+        var policy = tagPolicy(context, metric);
+        if (!MetricTagPolicy.ALL.equals(policy)) {
+            var executor = greptimeSqlQueryExecutors.isEmpty() ? null : greptimeSqlQueryExecutors.getFirst();
+            var result = GreptimeMetricLabels.query(executor, metric, alternatives,
+                    request.start(), request.end(), request.label(), limit, policy);
+            return new OtlpMetricLabelsDto(context, "greptime-labels", result.state(), limit, result.truncated(), result.items());
+        }
         for (var repository : metricInventoryRepositories) {
             if (repository != null) {
-                var result = repository.findLabels(metric, matchers, request.start(), request.end(), request.label(), limit);
+                var result = repository.findLabelsMatchingAny(metric, alternatives, request.start(), request.end(), request.label(), limit);
                 if (result != null) {
                     return new OtlpMetricLabelsDto(
                             context, "greptime-labels", result.state(), limit, result.truncated(), result.items());
@@ -874,6 +1223,15 @@ public class OtlpIngestionWorkspaceServiceImpl implements OtlpIngestionWorkspace
         }
         return new OtlpMetricLabelsDto(
                 context, "greptime-labels", "unavailable", limit, false, List.of());
+    }
+
+    private OtlpMetricsInventoryDto.Metadata reportedMetricMetadata(OtlpMetricsConsoleDto.Context context, String name) {
+        if (metricInventoryRepositories.isEmpty()) {
+            throw new TelemetryStorageUnavailableException();
+        }
+        return metricInventoryRepositories.stream()
+                .map(repository -> repository.findReportedMetadata(context.getWorkspaceId(), name))
+                .flatMap(Optional::stream).findFirst().orElse(null);
     }
 
     private Map<String, OtlpMetricsInventoryDto.Metadata> discoverMetricMetadata(List<String> names) {
@@ -1066,7 +1424,7 @@ public class OtlpIngestionWorkspaceServiceImpl implements OtlpIngestionWorkspace
             long start,
             long end,
             int limit) {
-        return discoverPersistentMetricNames(context, start, end, null, limit);
+        return discoverPersistentMetricNames(context, start, end, null, limit, false, null, null, false);
     }
 
     private MetricInventoryRepository.Result discoverPersistentMetricNames(
@@ -1074,7 +1432,9 @@ public class OtlpIngestionWorkspaceServiceImpl implements OtlpIngestionWorkspace
             long start,
             long end,
             String search,
-            int limit) {
+            int limit,
+            boolean runtimeOnly,
+            String after, Long unqueriedSince, boolean includeTypes) {
         if (context == null || metricInventoryRepositories.isEmpty()) {
             return MetricInventoryRepository.Result.unsupported();
         }
@@ -1089,7 +1449,9 @@ public class OtlpIngestionWorkspaceServiceImpl implements OtlpIngestionWorkspace
                 start,
                 end,
                 search,
-                limit
+                limit,
+                runtimeOnly,
+                after, unqueriedSince, includeTypes
         );
         for (MetricInventoryRepository repository : metricInventoryRepositories) {
             if (repository == null) {
@@ -1372,10 +1734,6 @@ public class OtlpIngestionWorkspaceServiceImpl implements OtlpIngestionWorkspace
             values.put("http_route", normalizedOperationName);
         }
         return values;
-    }
-
-    private List<String> metricsOperationLabels(String operationName) {
-        return StringUtils.hasText(trimToNull(operationName)) ? List.of("operation_name", "http_route") : List.of();
     }
 
     private String relatedMetricFamily(String metricName) {
@@ -1878,8 +2236,7 @@ public class OtlpIngestionWorkspaceServiceImpl implements OtlpIngestionWorkspace
                                                              long resolvedStart,
                                                              long resolvedEnd,
                                                              String resolvedStep,
-                                                             int resolvedSeriesLimit,
-                                                             String operationName) {
+                                                             int resolvedSeriesLimit) {
         if (!metricQueryRepository.hasPromqlExecutor()) {
             return null;
         }
@@ -1896,12 +2253,14 @@ public class OtlpIngestionWorkspaceServiceImpl implements OtlpIngestionWorkspace
                                 trimToNull(snapshot.getServiceName()),
                                 trimToNull(snapshot.getServiceNamespace()),
                                 trimToNull(snapshot.getEnvironmentName()),
-                                null,
-                                operationName,
+                                initialContext.getCollectorId(),
+                                initialContext.getOperationName(),
                                 resolvedStart,
                                 resolvedEnd
                         );
                         recent.setWorkspaceId(initialContext.getWorkspaceId());
+                        recent.setInstance(initialContext.getInstance());
+                        recent.setEndpoint(initialContext.getEndpoint());
                         return recent;
                     })
                     .forEach(context -> addCandidateMetricsContext(
@@ -1920,33 +2279,34 @@ public class OtlpIngestionWorkspaceServiceImpl implements OtlpIngestionWorkspace
                 successfulInventoryContext = candidateContext;
             }
             for (String metricName : discovery.names()) {
-                for (String candidateQuery : buildMetricsQueriesForMetric(candidateContext, metricName, filter, groupBy,
-                        aggregation, temporalAggregation, operationName)) {
-                    MetricsQueryExecution execution = executeMetricsConsoleQuery(candidateQuery, resolvedStart,
-                            resolvedEnd, resolvedStep, resolvedSeriesLimit);
-                    if (execution.errorMessage() != null) {
-                        lastErrorMessage = execution.errorMessage();
-                        continue;
-                    }
-                    OtlpMetricsConsoleDto console = new OtlpMetricsConsoleDto(
-                            candidateContext,
-                            candidateQuery,
-                            execution.datasource(),
-                            WarehouseConstants.PROMQL,
-                            execution.results(),
-                            execution.stats(),
-                            deriveMetricsEmptyStateReason(execution.results(), execution.stats()),
-                            execution.results() == null ? null : trimToNull(execution.results().getMsg())
-                    );
-                    if (execution.stats().getNonEmptySeries() > 0) {
-                        console.setResults(MetricConsoleSampleUnits.resolve(execution.datasource(), execution.results(),
-                                normalizePromqlMetricName(metricName), normalizeAggregation(aggregation),
-                                temporalAggregation, this::discoverMetricMetadata));
-                        return console;
-                    }
-                    if (firstEmptyConsole == null) {
-                        firstEmptyConsole = console;
-                    }
+                String candidateQuery = buildMetricsQueryForMetric(candidateContext, metricName, filter, groupBy, aggregation, temporalAggregation);
+                if (candidateQuery == null) {
+                    continue;
+                }
+                MetricsQueryExecution execution = executeMetricsConsoleQuery(candidateQuery, resolvedStart,
+                        resolvedEnd, resolvedStep, resolvedSeriesLimit);
+                if (execution.errorMessage() != null) {
+                    lastErrorMessage = execution.errorMessage();
+                    continue;
+                }
+                OtlpMetricsConsoleDto console = new OtlpMetricsConsoleDto(
+                        candidateContext,
+                        candidateQuery,
+                        execution.datasource(),
+                        WarehouseConstants.PROMQL,
+                        execution.results(),
+                        execution.stats(),
+                        deriveMetricsEmptyStateReason(execution.results(), execution.stats()),
+                        execution.results() == null ? null : trimToNull(execution.results().getMsg())
+                );
+                if (execution.stats().getNonEmptySeries() > 0) {
+                    console.setResults(MetricConsoleSampleUnits.resolve(execution.datasource(), execution.results(),
+                            normalizePromqlMetricName(metricName), normalizeAggregation(aggregation), temporalAggregation,
+                            this::discoverMetricMetadata));
+                    return console;
+                }
+                if (firstEmptyConsole == null) {
+                    firstEmptyConsole = console;
                 }
             }
         }
@@ -2008,8 +2368,10 @@ public class OtlpIngestionWorkspaceServiceImpl implements OtlpIngestionWorkspace
     }
 
     private String defaultMetricName(OtlpMetricsConsoleDto.Context context) {
-        return context != null && StringUtils.hasText(context.getServiceName())
-                ? candidateMetricNames(context).stream().findFirst().orElse(null) : null;
+        if (context == null || !StringUtils.hasText(context.getServiceName())) {
+            return null;
+        }
+        return candidateMetricNames(context).stream().findFirst().orElse(null);
     }
 
     private List<String> candidateMetricNames(OtlpMetricsConsoleDto.Context context) {
@@ -2080,44 +2442,6 @@ public class OtlpIngestionWorkspaceServiceImpl implements OtlpIngestionWorkspace
                                               String groupBy,
                                               String aggregation,
                                               String temporalAggregation) {
-        return buildMetricsQueriesForMetric(context, metricName, filter, groupBy, aggregation, temporalAggregation, null)
-                .stream()
-                .findFirst()
-                .orElse(null);
-    }
-
-    private List<String> buildMetricsQueriesForMetric(OtlpMetricsConsoleDto.Context context,
-                                                      String metricName,
-                                                      String filter,
-                                                      String groupBy,
-                                                      String aggregation,
-                                                      String temporalAggregation,
-                                                      String operationName) {
-        List<String> operationLabels = metricsOperationLabels(operationName);
-        if (operationLabels.isEmpty()) {
-            String query = buildMetricsQueryForMetric(context, metricName, filter, groupBy, aggregation,
-                    temporalAggregation, null, null);
-            return StringUtils.hasText(query) ? List.of(query) : List.of();
-        }
-        List<String> queries = new ArrayList<>();
-        for (String operationLabel : operationLabels) {
-            String query = buildMetricsQueryForMetric(context, metricName, filter, groupBy, aggregation,
-                    temporalAggregation, operationLabel, operationName);
-            if (StringUtils.hasText(query)) {
-                queries.add(query);
-            }
-        }
-        return queries;
-    }
-
-    private String buildMetricsQueryForMetric(OtlpMetricsConsoleDto.Context context,
-                                              String metricName,
-                                              String filter,
-                                              String groupBy,
-                                              String aggregation,
-                                              String temporalAggregation,
-                                              String operationLabel,
-                                              String operationName) {
         if (context == null || !StringUtils.hasText(context.getWorkspaceId())) {
             return null;
         }
@@ -2125,9 +2449,18 @@ public class OtlpIngestionWorkspaceServiceImpl implements OtlpIngestionWorkspace
         if (!StringUtils.hasText(normalizedMetricName)) {
             return null;
         }
-        List<String> selectors = metricScopedSelectors(context, normalizedMetricName, filter, operationLabel, operationName);
+        var alternatives = evidenceMatchers(context, normalizedMetricName, filter);
         String group = normalizeGroupBy(groupBy, normalizedMetricName);
+        tagPolicy(context, normalizedMetricName).requireQueryable(alternatives, group);
+        List<String> selectors = alternatives.stream().distinct().map(matchers -> "{" + String.join(", ", matchers) + "}").toList();
         String spaceAggregation = normalizeAggregation(aggregation);
+        if (MetricGovernance.QUANTILES.containsKey(spaceAggregation)) {
+            boolean allowed = TelemetrySourceContext.isSelf() ? "histogram_p95".equals(spaceAggregation)
+                    : metricGovernance.permitsPercentile(context.getWorkspaceId(), normalizedMetricName, spaceAggregation);
+            if (!allowed) {
+                throw new ObservabilityQueryRequestException();
+            }
+        }
         String normalizedTemporal = trimToNull(temporalAggregation);
         if (StringUtils.hasText(normalizedTemporal) && normalizedTemporal.toLowerCase(Locale.ROOT).startsWith("nested_")) {
             String control = normalizedTemporal.toLowerCase(Locale.ROOT);
@@ -2141,20 +2474,24 @@ public class OtlpIngestionWorkspaceServiceImpl implements OtlpIngestionWorkspace
             if (outer > 86400 || inner > 86400 || outer <= inner) {
                 throw new ObservabilityQueryRequestException();
             }
-            String firstStage = spaceAggregation + " by (" + group + ") ("
-                    + combineMetricExpressions(selectors, "rollup_" + parts[4] + "_" + inner) + ")";
+            String firstStage = aggregateMetricSeries(spaceAggregation, group,
+                    combineMetricExpressions(selectors, "rollup_" + parts[4] + "_" + inner));
             return parts[1] + "_over_time((" + firstStage + ")[" + outer + "s:" + inner + "s])";
         }
-        return spaceAggregation + " by (" + group + ") ("
-                + combineMetricExpressions(selectors, temporalAggregation) + ")";
+        return aggregateMetricSeries(spaceAggregation, group, combineMetricExpressions(selectors, temporalAggregation));
     }
 
-    private List<String> metricScopedSelectors(OtlpMetricsConsoleDto.Context context, String metricName,
-                                               String filter, String operationLabel, String operationName) {
+    private static String aggregateMetricSeries(String aggregation, String group, String expression) {
+        String grouped = " by (" + group + ") (" + expression + ")";
+        String quantile = MetricGovernance.QUANTILES.get(aggregation);
+        return quantile == null ? aggregation + grouped : "histogram_quantile(" + quantile + ", sum" + grouped + ")";
+    }
+
+    private List<List<String>> metricMatcherAlternatives(OtlpMetricsConsoleDto.Context context, String metricName,
+                                                         String filter, String operationLabel, String operationName) {
         String normalized = trimToNull(filter);
         if (!StringUtils.hasText(normalized)) {
-            return List.of("{" + String.join(", ",
-                    metricScopeMatchers(context, metricName, null, operationLabel, operationName)) + "}");
+            return List.of(metricScopeMatchers(context, metricName, null, operationLabel, operationName));
         }
         if (normalized.length() > 8192) {
             throw new ObservabilityQueryRequestException();
@@ -2168,7 +2505,7 @@ public class OtlpIngestionWorkspaceServiceImpl implements OtlpIngestionWorkspace
         if (alternatives.size() > 16) {
             throw new ObservabilityQueryRequestException();
         }
-        List<String> selectors = new ArrayList<>();
+        List<List<String>> branches = new ArrayList<>();
         int clauseCount = 0;
         for (String alternative : alternatives) {
             if (!StringUtils.hasText(alternative)) {
@@ -2178,10 +2515,9 @@ public class OtlpIngestionWorkspaceServiceImpl implements OtlpIngestionWorkspace
             if (clauseCount > 100) {
                 throw new ObservabilityQueryRequestException();
             }
-            selectors.add("{" + String.join(", ",
-                    metricScopeMatchers(context, metricName, alternative, operationLabel, operationName)) + "}");
+            branches.add(metricScopeMatchers(context, metricName, alternative, operationLabel, operationName));
         }
-        return selectors;
+        return branches;
     }
 
     private String combineMetricExpressions(List<String> selectors, String temporalAggregation) {
@@ -2251,22 +2587,6 @@ public class OtlpIngestionWorkspaceServiceImpl implements OtlpIngestionWorkspace
         scopedLabels.add(label);
     }
 
-
-    private List<String> buildMetricsQueriesForExplicitMetric(OtlpMetricsConsoleDto.Context context,
-                                                              String query,
-                                                              String filter,
-                                                              String groupBy,
-                                                              String aggregation,
-                                                              String temporalAggregation,
-                                                              String operationName) {
-        String normalizedQuery = trimToNull(query);
-        if (!StringUtils.hasText(normalizedQuery) || !SIMPLE_METRIC_NAME.matcher(normalizedQuery).matches()) {
-            return List.of();
-        }
-        List<String> generatedQueries = buildMetricsQueriesForMetric(context, normalizedQuery, filter, groupBy, aggregation,
-                temporalAggregation, operationName);
-        return generatedQueries;
-    }
 
     private List<String> parseMetricsFilterMatchers(String filter) {
         return parseMetricsFilterMatchers(filter, Set.of(), List.of());
@@ -2506,7 +2826,7 @@ public class OtlpIngestionWorkspaceServiceImpl implements OtlpIngestionWorkspace
                                                              String resolvedStep,
                                                              int resolvedSeriesLimit) {
         return executeMetricsConsoleQuery(
-                query, resolvedStart, resolvedEnd, resolvedStep, resolvedSeriesLimit, false);
+                query, resolvedStart, resolvedEnd, resolvedStep, resolvedSeriesLimit, false, false);
     }
 
     private MetricsQueryExecution executeMetricsConsoleQuery(String query,
@@ -2514,12 +2834,17 @@ public class OtlpIngestionWorkspaceServiceImpl implements OtlpIngestionWorkspace
                                                              long resolvedEnd,
                                                              String resolvedStep,
                                                              int resolvedSeriesLimit,
-                                                             boolean sourceSeriesLimit) {
-        MetricQueryRepository.PromqlRangeQueryResult queryResult = sourceSeriesLimit
-                ? metricQueryRepository.queryPromqlRange(
-                        METRICS_CONSOLE_REF_ID, query, resolvedStart, resolvedEnd, resolvedStep, resolvedSeriesLimit)
-                : metricQueryRepository.queryPromqlRange(
-                        METRICS_CONSOLE_REF_ID, query, resolvedStart, resolvedEnd, resolvedStep);
+                                                             boolean sourceSeriesLimit, boolean greptimeFallback) {
+        MetricQueryRepository.PromqlRangeQueryResult queryResult;
+        if (greptimeFallback) {
+            queryResult = metricQueryRepository.queryGreptimePromqlRange(METRICS_CONSOLE_REF_ID, query, resolvedStart, resolvedEnd,
+                    resolvedStep, resolvedSeriesLimit);
+        } else if (sourceSeriesLimit) {
+            queryResult = metricQueryRepository.queryPromqlRange(METRICS_CONSOLE_REF_ID, query, resolvedStart, resolvedEnd,
+                    resolvedStep, resolvedSeriesLimit);
+        } else {
+            queryResult = metricQueryRepository.queryPromqlRange(METRICS_CONSOLE_REF_ID, query, resolvedStart, resolvedEnd, resolvedStep);
+        }
         if (queryResult == null) {
             log.warn(MetricQueryRepository.PROMQL_QUERY_FAILED);
             return new MetricsQueryExecution(
@@ -2788,61 +3113,6 @@ public class OtlpIngestionWorkspaceServiceImpl implements OtlpIngestionWorkspace
                 results.getMsg(),
                 results.getFrames().stream().limit(seriesLimit).toList()
         );
-    }
-
-    private OtlpMetricsConsoleDto.Stats buildMetricsConsoleStats(DatasourceQueryData results) {
-        if (results == null || CollectionUtils.isEmpty(results.getFrames())) {
-            return new OtlpMetricsConsoleDto.Stats(0, 0, null);
-        }
-        int totalSeries = results.getFrames().size();
-        int nonEmptySeries = 0;
-        Long latestObservedAt = null;
-        for (DatasourceQueryData.SchemaData frame : results.getFrames()) {
-            if (frame == null || CollectionUtils.isEmpty(frame.getData())) {
-                continue;
-            }
-            nonEmptySeries++;
-            for (Object[] row : frame.getData()) {
-                if (row == null || row.length == 0) {
-                    continue;
-                }
-                Long rowTimestamp = numberToLong(row[0]);
-                if (rowTimestamp != null && (latestObservedAt == null || rowTimestamp > latestObservedAt)) {
-                    latestObservedAt = rowTimestamp;
-                }
-            }
-        }
-        return new OtlpMetricsConsoleDto.Stats(totalSeries, nonEmptySeries, latestObservedAt);
-    }
-
-    private String deriveMetricsEmptyStateReason(DatasourceQueryData results, OtlpMetricsConsoleDto.Stats stats) {
-        if (results == null) {
-            return "load_failed";
-        }
-        if (results.getStatus() != null && results.getStatus() != 200) {
-            return "load_failed";
-        }
-        if (stats == null || stats.getTotalSeries() == 0) {
-            return "no_matching_metrics";
-        }
-        if (stats.getNonEmptySeries() == 0) {
-            return "current_time_range_no_data";
-        }
-        return null;
-    }
-
-    private Long numberToLong(Object value) {
-        if (value instanceof Number number) {
-            return number.longValue();
-        }
-        if (value instanceof String text && StringUtils.hasText(text)) {
-            try {
-                return (long) Double.parseDouble(text);
-            } catch (NumberFormatException ignored) {
-                return null;
-            }
-        }
-        return null;
     }
 
     private String trimToNull(String value) {
