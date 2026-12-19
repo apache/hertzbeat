@@ -24,4 +24,12 @@ public interface VersionedAccount extends SurenessAccount {
     long credentialVersion();
 
     boolean bcryptPassword();
+
+    static boolean matchesCredentialVersion(SurenessAccount account, Object claim) {
+        if (claim instanceof Integer value) {
+            claim = value.longValue();
+        }
+        return !(account instanceof VersionedAccount versioned)
+                || Long.valueOf(versioned.credentialVersion()).equals(claim);
+    }
 }
