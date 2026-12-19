@@ -67,6 +67,10 @@ public class Monitor {
     @Schema(title = "Monitor task ID", example = "87584674384", accessMode = READ_ONLY)
     private Long id;
 
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
+    @Column(name = "workspace_id", length = 64, updatable = false)
+    private String workspaceId;
+
     @Schema(title = "Collect task ID", example = "43243543543", accessMode = READ_ONLY)
     private Long jobId;
 

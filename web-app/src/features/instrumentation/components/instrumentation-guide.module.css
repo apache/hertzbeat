@@ -28,15 +28,15 @@
   min-width: 0;
   grid-template-columns: minmax(0, 1fr);
   align-items: start;
-  gap: 20px;
+  gap: 28px;
 }
 
 .workspaceBody {
   display: grid;
   min-width: 0;
-  grid-template-columns: minmax(0, 1fr) 320px;
+  grid-template-columns: minmax(0, 1fr) minmax(330px, 31%);
   align-items: start;
-  gap: 24px;
+  gap: var(--guide-column-gap);
 }
 
 .statusRail {
@@ -44,76 +44,134 @@
   min-width: 0;
   grid-template-columns: minmax(0, 1fr);
   gap: 12px;
-  border-left: 1px solid var(--hb-border);
-  padding: 12px;
+  border-inline-start: 1px solid var(--hb-border);
+  padding: 0 4px 6px var(--hb-space-6);
+  font-size: var(--guide-label);
+  line-height: 1.55;
 }
 
-.summary {
+.baseline {
+  display: grid;
+  gap: 0;
+}
+.unobserved {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   flex-wrap: wrap;
-  gap: 14px 24px;
-  border-block: 1px solid var(--hb-border);
-  padding-block: 14px;
+  gap: 6px;
+  border-bottom: 1px solid var(--hb-border);
+  padding: 8px 0;
 }
-
+.unobserved > :last-child {
+  margin-inline-start: auto;
+}
 .statusRail {
   position: sticky;
   top: 16px;
+  max-height: calc(100dvh - 48px);
+  overflow-y: auto;
+  align-content: start;
+  scroll-margin-block-start: var(--hb-space-4);
 }
 
-.railHeading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+.statusRail > h3 {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.4;
 }
 
-.summary .railHeading {
-  min-width: 150px;
+.statusRail :global(.ant-typography-success) {
+  color: color-mix(in srgb, var(--hb-status-available) 58%, var(--hb-text-primary));
 }
 
-.summaryRow {
+.saveToken {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 4px;
-  min-width: 120px;
-  max-width: 100%;
+  gap: 8px;
+  padding: 10px;
   overflow-wrap: anywhere;
+  border-inline-start: 3px solid var(--hb-brand-accent);
+  background: var(--hb-bg-canvas);
 }
 
 .statusRail code {
   overflow-wrap: anywhere;
-  color: var(--hb-text-secondary);
-  font-size: 11px;
+  color: var(--hb-text-primary);
+  font-family: var(--hb-font-family-mono);
+  font-size: var(--hb-font-size-body);
 }
 
 .endpoint {
-  display: grid;
-  gap: 2px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.endpoint code {
+  flex-basis: 100%;
 }
 
 .statusRail .signalRow {
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   grid-template-areas:
-    'header action'
-    'evidence evidence';
+    'header header'
+    'evidence action';
+  gap: 6px 8px;
+  padding-bottom: 8px;
+  overflow-wrap: anywhere;
 }
 
 .statusRail .signalRow > :first-child {
   grid-area: header;
+  justify-content: space-between;
 }
 
 .statusRail .signalRow > :nth-child(2) {
   grid-area: evidence;
+  color: var(--hb-text-secondary);
+  font-variant-numeric: tabular-nums;
 }
 
-.statusRail .signalRow > :last-child {
+.statusRail .signalRow > :global(.ant-btn) {
   grid-area: action;
 }
 
-.guide h4,
-.detection h4 {
+.statusRail .signalRow > :nth-child(2):last-child:not(:global(.ant-btn)) {
+  grid-column: 1 / -1;
+}
+
+.checkActions {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+}
+
+.guide h3,
+.guide h2,
+.detection h2 {
   margin: 0;
+  font-size: var(--guide-heading);
+  line-height: 1.4;
+  letter-spacing: -0.015em;
+}
+
+.guide h2 {
+  font-size: 24px;
+}
+
+.guide {
+  font-size: 16px;
+  line-height: 1.75;
+  gap: 14px;
+}
+
+.guide :global(.ant-alert) {
+  font-size: var(--guide-label);
+  line-height: 1.6;
+}
+
+.guide :global(.ant-alert-with-description) {
+  padding: 14px 16px;
 }
 
 .component {
@@ -126,36 +184,7 @@
   display: grid;
   min-width: 0;
   grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
-}
-
-.block {
-  min-width: 0;
-  border: 1px solid var(--hb-border);
-  border-radius: var(--hb-radius-control);
-  overflow: hidden;
-}
-
-.blockHeader {
-  width: 100%;
-  min-width: 0;
-  overflow-wrap: anywhere;
-  justify-content: space-between;
-  padding: 12px;
-}
-
-.blockHeader > div {
-  display: grid;
-  min-width: 0;
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.block pre {
-  margin: 0;
-  max-width: 100%;
-  overflow-x: auto;
-  padding: 12px;
-  background: var(--hb-bg-canvas);
+  gap: 24px;
 }
 
 .signalRow {
@@ -167,24 +196,35 @@
   border-bottom: 1px solid var(--hb-border);
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 920px) {
   .workspaceBody {
     grid-template-columns: minmax(0, 1fr);
   }
 
   .statusRail {
     position: static;
+    max-height: none;
+    overflow-y: visible;
+    border-inline-start: 0;
+    border-top: 1px solid var(--hb-border);
+    padding: 20px 0;
   }
 }
 
 @media (max-width: 760px) {
+  .guide {
+    font-size: var(--guide-body);
+  }
+  .guide h2 {
+    font-size: 21px;
+  }
   .statusRail .signalRow {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: 'header' 'evidence' 'action';
     overflow-wrap: anywhere;
   }
 
-  .statusRail .signalRow > :last-child {
+  .statusRail .signalRow > :global(.ant-btn) {
     justify-self: start;
   }
 

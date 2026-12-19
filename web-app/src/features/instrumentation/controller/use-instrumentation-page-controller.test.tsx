@@ -39,6 +39,7 @@ vi.mock('@/core/auth/session-context', () => ({
   useSession: () => ({ session: { authenticated: true, roles: auth.roles, workspaceId: auth.workspaceId } })
 }));
 
+import { selectLaunch } from '../model/instrumentation-launch';
 import { useInstrumentationPageController } from './use-instrumentation-page-controller';
 
 describe('useInstrumentationPageController', () => {
@@ -60,6 +61,151 @@ describe('useInstrumentationPageController', () => {
     expect(result.current.agentlessTarget).toBe(
       canCreate ? '/monitors/new?returnTo=%2Fobservability%2Fintegration' : '/monitors'
     );
+  });
+
+  it('refreshes only destinations after setup, selects the advertised server and preserves identity', async () => {
+    api.loadInstrumentationCatalog.mockResolvedValue(catalog);
+    api.loadIntakeProfiles
+      .mockResolvedValueOnce({ schemaVersion: 2, status: 'unconfigured', profiles: [] })
+      .mockResolvedValue({
+        schemaVersion: 2,
+        status: 'available',
+        defaultProfileId: noneProfile.id,
+        profiles: [noneProfile, serverProfile]
+      });
+    const { result } = renderHook(() => useInstrumentationPageController(), { wrapper: createWrapper() });
+    await waitFor(() => expect(result.current.profilesState).toBe('ready'));
+    act(() => result.current.chooseSource('nodejs'));
+    act(() => result.current.patchService({ name: 'checkout', endpoint: '/orders/{id}' }));
+    act(() => result.current.setStage('configure'));
+    await act(async () => result.current.refreshDestinations(true));
+    expect(result.current.draft).toMatchObject({
+      intakeProfileId: serverProfile.id,
+      sourceKind: 'application',
+      service: { name: 'checkout', endpoint: '/orders/{id}' }
+    });
+    expect(result.current.stage).toBe('configure');
+    expect(api.loadInstrumentationCatalog).toHaveBeenCalledOnce();
+    expect(api.loadIntakeProfiles).toHaveBeenCalledTimes(2);
+  });
+
+  it('clears a route when the C++ launch switches to generated spans and does not restore it later', async () => {
+    const cpp = { ...recipe('cpp_sdk', 'cpp', 'generic'), method: 'sdk', environments: ['vm'] };
+    api.loadInstrumentationCatalog.mockResolvedValue({
+      ...catalog,
+      sources: [...sources, { ...sources[1], id: 'cpp', recipeIds: [cpp.id] }],
+      recipes: [...catalog.recipes, cpp]
+    });
+    api.loadIntakeProfiles.mockResolvedValue({
+      schemaVersion: 2,
+      status: 'available',
+      defaultProfileId: serverProfile.id,
+      profiles: [serverProfile]
+    });
+    api.renderInstrumentationGuide.mockResolvedValue({ schemaVersion: 2, intakeProfile: serverProfile });
+    api.detectInstrumentationSignals.mockResolvedValue(detectionReceipt(1_000, 'complete', 5_000));
+    const { result } = renderHook(() => useInstrumentationPageController(), { wrapper: createWrapper() });
+    await waitFor(() => expect(result.current.profilesState).toBe('ready'));
+    const identity = { name: 'orders', namespace: 'shop', environment: 'prod', serviceInstanceId: 'worker-1' };
+    const service = { ...identity, endpoint: '/orders/{id}' };
+    act(() => result.current.chooseSource('nodejs'));
+    act(() => result.current.patchService(service));
+    act(() => result.current.chooseSource('cpp'));
+    expect(result.current.draft.service).toStrictEqual(identity);
+    act(() => result.current.patchService({ endpoint: '/stale' }));
+    expect(result.current.draft.service).toStrictEqual(identity);
+
+    act(() => result.current.patchDraft({ parameters: { cmakeTarget: 'orders' } }));
+    const launch = (mode: 'script' | 'systemd' | 'sample' | 'integrate') =>
+      act(() => result.current.patchDraft({ parameters: selectLaunch(result.current.draft.parameters, mode) }));
+    launch('script');
+    act(() => result.current.patchService(service));
+    launch('systemd');
+    expect(result.current.draft.service).toStrictEqual(service);
+    launch('sample');
+    expect(result.current.draft.service).toStrictEqual(identity);
+    launch('script');
+    expect(result.current.draft.service).toStrictEqual(identity);
+    act(() => result.current.patchService(service));
+    launch('integrate');
+    expect(result.current.draft.service).toStrictEqual(identity);
+    expect(result.current.draft.parameters?.cmakeTarget).toBe('orders');
+    await act(async () => result.current.renderGuide());
+    await act(async () => result.current.detect());
+    expect(api.renderInstrumentationGuide.mock.calls[0]![0].service).toStrictEqual(identity);
+    expect(api.detectInstrumentationSignals.mock.calls[0]![0].service).toStrictEqual(identity);
+  });
+
+  it('blocks invalid manual tokens and refuses an endpoint substituted during rendering', async () => {
+    api.loadInstrumentationCatalog.mockResolvedValue(catalog);
+    api.loadIntakeProfiles.mockResolvedValue({
+      schemaVersion: 2,
+      status: 'available',
+      defaultProfileId: serverProfile.id,
+      profiles: [serverProfile]
+    });
+    api.renderInstrumentationGuide.mockResolvedValue({
+      schemaVersion: 2,
+      intakeProfile: {
+        ...serverProfile,
+        endpoints: { http_protobuf: { url: 'https://new.example.test', security: 'tls' } }
+      }
+    });
+    const { result } = renderHook(() => useInstrumentationPageController(), { wrapper: createWrapper() });
+    await waitFor(() => expect(result.current.profilesState).toBe('ready'));
+    act(() => result.current.chooseSource('quick_start'));
+    act(() => result.current.patchService({ name: 'checkout' }));
+    for (const token of ['short', 'two words', 'a'.repeat(4097), 'Bearer my-test-token']) {
+      act(() => result.current.setToken(token));
+      expect(result.current.canRender).toBe(false);
+    }
+    act(() => result.current.setToken('valid-manual-token'));
+    expect(result.current.canRender).toBe(true);
+    await act(async () => result.current.renderGuide());
+    expect(result.current.renderError).toBe(true);
+    expect(result.current.guide).toBeUndefined();
+  });
+
+  it('polls once at the remaining deadline using server time and stops when the window closes', async () => {
+    api.loadInstrumentationCatalog.mockResolvedValue(catalog);
+    api.loadIntakeProfiles.mockResolvedValue({
+      schemaVersion: 2,
+      status: 'available',
+      defaultProfileId: serverProfile.id,
+      profiles: [serverProfile]
+    });
+    api.renderInstrumentationGuide.mockResolvedValue({ schemaVersion: 2, intakeProfile: serverProfile });
+    const { result } = renderHook(() => useInstrumentationPageController(), { wrapper: createWrapper() });
+    await waitFor(() => expect(result.current.profilesState).toBe('ready'));
+    act(() => result.current.chooseSource('quick_start'));
+    act(() => result.current.patchService({ name: 'checkout' }));
+    await act(async () => result.current.renderGuide());
+    vi.useFakeTimers();
+    try {
+      const startedAt = 1_000;
+      const deadlineAt = startedAt + 120_000;
+      api.detectInstrumentationSignals
+        .mockResolvedValueOnce(detectionReceipt(startedAt, 'continue_polling'))
+        .mockResolvedValueOnce(detectionReceipt(startedAt, 'continue_polling', deadlineAt - 125))
+        .mockResolvedValue(detectionReceipt(startedAt, 'manual_retry', deadlineAt));
+      await act(async () => result.current.detect());
+      expect(result.current.detecting).toBe(true);
+      const first = api.detectInstrumentationSignals.mock.calls[0]![0];
+      expect(first).not.toHaveProperty('startedAt');
+      await act(async () => vi.advanceTimersByTimeAsync(3000));
+      expect(api.detectInstrumentationSignals).toHaveBeenLastCalledWith({ ...first, startedAt });
+      await act(async () => vi.advanceTimersByTimeAsync(124));
+      expect(api.detectInstrumentationSignals).toHaveBeenCalledTimes(2);
+      await act(async () => vi.advanceTimersByTimeAsync(1));
+      expect(api.detectInstrumentationSignals).toHaveBeenCalledTimes(3);
+      expect(result.current.detecting).toBe(false);
+      await act(async () => vi.advanceTimersByTimeAsync(3000));
+      expect(api.detectInstrumentationSignals).toHaveBeenCalledTimes(3);
+      await act(async () => result.current.detect());
+      expect(api.detectInstrumentationSignals).toHaveBeenNthCalledWith(4, { ...first, startedAt });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('starts and resets without implicitly selecting quick start', async () => {
@@ -151,7 +297,7 @@ describe('useInstrumentationPageController', () => {
       defaultProfileId: noneProfile.id,
       profiles: [noneProfile]
     });
-    const guide = { schemaVersion: 2 };
+    const guide = { schemaVersion: 2, intakeProfile: noneProfile };
     api.renderInstrumentationGuide
       .mockRejectedValueOnce(new Error('isolated guide failure'))
       .mockResolvedValueOnce(guide);
@@ -179,7 +325,7 @@ describe('useInstrumentationPageController', () => {
     expect(collectorTokenApi.generateCollectorIntakeAccessToken).not.toHaveBeenCalled();
   });
 
-  it('recovers a failed detection request on retry while retaining the guide and observation window', async () => {
+  it('retries an unconfirmed start and preserves the confirmed window across a failed poll', async () => {
     api.loadInstrumentationCatalog.mockResolvedValue(catalog);
     api.loadIntakeProfiles.mockResolvedValue({
       schemaVersion: 2,
@@ -187,11 +333,14 @@ describe('useInstrumentationPageController', () => {
       defaultProfileId: noneProfile.id,
       profiles: [noneProfile]
     });
-    const guide = { schemaVersion: 2 };
-    const detected = { schemaVersion: 2, polling: { decision: 'complete', deadlineAt: 0 } };
+    const guide = { schemaVersion: 2, intakeProfile: noneProfile };
+    const opened = detectionReceipt(1_000, 'continue_polling');
+    const detected = detectionReceipt(1_000, 'complete', 5_000);
     api.renderInstrumentationGuide.mockResolvedValue(guide);
     api.detectInstrumentationSignals
       .mockRejectedValueOnce(new Error('isolated detection failure'))
+      .mockResolvedValueOnce(opened)
+      .mockRejectedValueOnce(new Error('interrupted poll'))
       .mockResolvedValueOnce(detected);
     const { result } = renderHook(() => useInstrumentationPageController(), { wrapper: createWrapper() });
     await waitFor(() => expect(result.current.profilesState).toBe('ready'));
@@ -206,20 +355,37 @@ describe('useInstrumentationPageController', () => {
     expect(result.current.detecting).toBe(false);
     expect(result.current.detection).toBeUndefined();
     expect(result.current.guide).toEqual(guide);
-    const firstRequest = api.detectInstrumentationSignals.mock.calls[0]?.[0];
-    await act(async () => result.current.detect());
+    const firstRequest = api.detectInstrumentationSignals.mock.calls[0]![0];
+    expect(firstRequest).not.toHaveProperty('startedAt');
+    vi.useFakeTimers();
+    try {
+      await act(async () => result.current.detect());
+      expect(api.detectInstrumentationSignals).toHaveBeenLastCalledWith(firstRequest);
+      expect(result.current.detection).toEqual(opened);
+      expect(result.current.detectionError).toBe(false);
+      await act(async () => vi.advanceTimersByTimeAsync(3000));
+      expect(result.current.detectionError).toBe(true);
+      expect(result.current.detecting).toBe(false);
+      expect(result.current.detection).toBeUndefined();
+      await act(async () => vi.advanceTimersByTimeAsync(3000));
+      expect(api.detectInstrumentationSignals).toHaveBeenCalledTimes(3);
+      await act(async () => result.current.detect());
+    } finally {
+      vi.useRealTimers();
+    }
     expect(result.current.detectionError).toBe(false);
     expect(result.current.detecting).toBe(false);
     expect(result.current.detection).toEqual(detected);
     expect(result.current.guide).toEqual(guide);
-    expect(api.detectInstrumentationSignals).toHaveBeenCalledTimes(2);
-    expect(api.detectInstrumentationSignals).toHaveBeenLastCalledWith(firstRequest);
+    const retry = { ...firstRequest, startedAt: opened.context.startedAt };
+    expect(api.detectInstrumentationSignals).toHaveBeenNthCalledWith(3, retry);
+    expect(api.detectInstrumentationSignals).toHaveBeenNthCalledWith(4, retry);
     expect(tokenApi.generateAccessToken).not.toHaveBeenCalled();
     expect(collectorTokenApi.generateCollectorIntakeAccessToken).not.toHaveBeenCalled();
   });
 
-  it('freezes the detection window when the guide is ready and reuses it for polling', async () => {
-    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000);
+  it.each([1, 5_000, -121_000])('opens a server window after setup with browser skew of %i ms', async skew => {
+    const startedAt = 1_710_000_000_000;
     api.loadInstrumentationCatalog.mockResolvedValue(catalog);
     api.loadIntakeProfiles.mockResolvedValue({
       schemaVersion: 2,
@@ -227,10 +393,8 @@ describe('useInstrumentationPageController', () => {
       defaultProfileId: 'server-default',
       profiles: [serverProfile]
     });
-    api.renderInstrumentationGuide.mockResolvedValue({ schemaVersion: 2 });
-    api.detectInstrumentationSignals.mockResolvedValue({
-      polling: { decision: 'complete', deadlineAt: 10_000 }
-    });
+    api.renderInstrumentationGuide.mockResolvedValue({ schemaVersion: 2, intakeProfile: serverProfile });
+    api.detectInstrumentationSignals.mockResolvedValue(detectionReceipt(startedAt, 'manual_retry'));
     const { result } = renderHook(() => useInstrumentationPageController(), { wrapper: createWrapper() });
     await waitFor(() => expect(result.current.catalogState).toBe('ready'));
     act(() => result.current.chooseSource('quick_start'));
@@ -239,27 +403,31 @@ describe('useInstrumentationPageController', () => {
     act(() => result.current.patchService({ name: 'checkout' }));
 
     await act(async () => result.current.renderGuide());
-    now.mockReturnValue(5_000);
-    await act(async () => result.current.detect());
-    expect(api.detectInstrumentationSignals).toHaveBeenLastCalledWith(expect.objectContaining({ startedAt: 1_000 }));
-
-    now.mockReturnValue(6_000);
-    await act(async () => result.current.detect());
-    expect(api.detectInstrumentationSignals).toHaveBeenLastCalledWith(expect.objectContaining({ startedAt: 1_000 }));
+    expect(api.detectInstrumentationSignals).not.toHaveBeenCalled();
+    const now = vi.spyOn(Date, 'now').mockReturnValue(startedAt + skew);
+    try {
+      await act(async () => result.current.detect());
+      const first = api.detectInstrumentationSignals.mock.calls[0]![0];
+      expect(first).not.toHaveProperty('startedAt');
+      now.mockReturnValue(startedAt + skew + 300_000);
+      await act(async () => result.current.detect());
+      expect(api.detectInstrumentationSignals).toHaveBeenLastCalledWith({ ...first, startedAt });
+    } finally {
+      now.mockRestore();
+    }
 
     act(() => result.current.goBack());
     expect(result.current.stage).toBe('source');
+    expect(result.current.draft.sourceId).toBeUndefined();
+    act(() => result.current.chooseSource('quick_start'));
+    expect(result.current.draft.service.name).toBe('checkout');
     act(() => result.current.setStage('configure'));
-    now.mockReturnValue(7_000);
     await act(async () => result.current.renderGuide());
-    now.mockReturnValue(8_000);
     await act(async () => result.current.detect());
-    expect(api.detectInstrumentationSignals).toHaveBeenLastCalledWith(expect.objectContaining({ startedAt: 7_000 }));
-    now.mockRestore();
+    expect(api.detectInstrumentationSignals.mock.calls.at(-1)![0]).not.toHaveProperty('startedAt');
   });
 
   it('starts a new observation window explicitly and retires the previous detection receipt', async () => {
-    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000);
     api.loadInstrumentationCatalog.mockResolvedValue(catalog);
     api.loadIntakeProfiles.mockResolvedValue({
       schemaVersion: 2,
@@ -267,30 +435,70 @@ describe('useInstrumentationPageController', () => {
       defaultProfileId: 'server-default',
       profiles: [serverProfile]
     });
-    api.renderInstrumentationGuide.mockResolvedValue({ schemaVersion: 2 });
-    const old = deferred<{ polling: { decision: string; deadlineAt: number } }>();
-    const next = { polling: { decision: 'complete', deadlineAt: 126_000 } };
-    api.detectInstrumentationSignals.mockReturnValueOnce(old.promise).mockResolvedValueOnce(next);
+    api.renderInstrumentationGuide.mockResolvedValue({ schemaVersion: 2, intakeProfile: serverProfile });
+    const old = deferred<ReturnType<typeof detectionReceipt>>();
+    const next = detectionReceipt(6_000, 'manual_retry');
+    api.detectInstrumentationSignals
+      .mockResolvedValueOnce(detectionReceipt(1_000, 'manual_retry'))
+      .mockReturnValueOnce(old.promise)
+      .mockResolvedValue(next);
     const { result } = renderHook(() => useInstrumentationPageController(), { wrapper: createWrapper() });
     await waitFor(() => expect(result.current.catalogState).toBe('ready'));
     act(() => result.current.chooseSource('quick_start'));
     act(() => result.current.patchService({ name: 'checkout' }));
     await act(async () => result.current.renderGuide());
+    await act(async () => result.current.detect());
     let previous: Promise<void> | undefined;
     act(() => {
       previous = result.current.detect();
     });
-    now.mockReturnValue(6_000);
+    expect(api.detectInstrumentationSignals).toHaveBeenLastCalledWith(expect.objectContaining({ startedAt: 1_000 }));
     await act(async () => result.current.startNewDetection());
-    expect(api.detectInstrumentationSignals).toHaveBeenLastCalledWith(expect.objectContaining({ startedAt: 6_000 }));
+    expect(api.detectInstrumentationSignals.mock.calls.at(-1)![0]).not.toHaveProperty('startedAt');
     expect(result.current.detection).toEqual(next);
     await act(async () => {
-      old.resolve({ polling: { decision: 'complete', deadlineAt: 121_000 } });
+      old.resolve(detectionReceipt(1_000, 'complete', 4_000));
       await previous;
     });
     expect(result.current.detection).toEqual(next);
     expect(result.current.detecting).toBe(false);
-    now.mockRestore();
+    await act(async () => result.current.detect());
+    expect(api.detectInstrumentationSignals).toHaveBeenLastCalledWith(expect.objectContaining({ startedAt: 6_000 }));
+  });
+
+  it('leaves the setup guide with no active timer or transferable receipt', async () => {
+    api.loadInstrumentationCatalog.mockResolvedValue(catalog);
+    api.loadIntakeProfiles.mockResolvedValue({
+      schemaVersion: 2,
+      status: 'available',
+      defaultProfileId: 'server-default',
+      profiles: [serverProfile]
+    });
+    api.renderInstrumentationGuide.mockResolvedValue({ schemaVersion: 2, intakeProfile: serverProfile });
+    api.detectInstrumentationSignals
+      .mockResolvedValueOnce(detectionReceipt(1_000, 'continue_polling'))
+      .mockResolvedValueOnce(detectionReceipt(8_000, 'continue_polling'));
+    const { result } = renderHook(() => useInstrumentationPageController(), { wrapper: createWrapper() });
+    await waitFor(() => expect(result.current.catalogState).toBe('ready'));
+    act(() => result.current.chooseSource('quick_start'));
+    act(() => result.current.patchService({ name: 'checkout' }));
+    await act(async () => result.current.renderGuide());
+    await act(async () => result.current.detect());
+    expect(result.current.guide).toBeDefined();
+    expect(result.current.detection).toBeDefined();
+    expect(result.current.detecting).toBe(true);
+    expect(result.current.detection?.context.startedAt).toBe(1_000);
+    act(() => {
+      result.current.leaveGuide();
+    });
+    expect(result.current.guide).toBeUndefined();
+    expect(result.current.detection).toBeUndefined();
+    expect(result.current.detecting).toBe(false);
+    expect(result.current.draft.service.name).toBe('checkout');
+    await act(async () => result.current.renderGuide());
+    await act(async () => result.current.detect());
+    expect(api.detectInstrumentationSignals.mock.calls.at(-1)![0]).not.toHaveProperty('startedAt');
+    expect(result.current.detection?.context.startedAt).toBe(8_000);
   });
 
   it.each([
@@ -307,14 +515,11 @@ describe('useInstrumentationPageController', () => {
       defaultProfileId: 'server-default',
       profiles: [serverProfile]
     });
-    api.renderInstrumentationGuide.mockResolvedValue({ schemaVersion: 2 });
-    api.detectInstrumentationSignals.mockResolvedValue({
-      polling: { decision: 'continue_polling', pollAfterMs: 30_000, deadlineAt: Date.now() + 60_000 },
-      queryJumps: []
-    });
+    api.renderInstrumentationGuide.mockResolvedValue({ schemaVersion: 2, intakeProfile: serverProfile });
+    api.detectInstrumentationSignals.mockResolvedValue(detectionReceipt(1_000, 'continue_polling'));
     const { result } = renderHook(() => useInstrumentationPageController(), { wrapper: createWrapper() });
     await waitFor(() => expect(result.current.catalogState).toBe('ready'));
-    act(() => result.current.chooseSource('quick_start'));
+    act(() => result.current.chooseSource('nodejs'));
     act(() => result.current.patchService({ name: 'checkout' }));
     await act(async () => result.current.renderGuide());
     await act(async () => result.current.detect());
@@ -347,7 +552,7 @@ describe('useInstrumentationPageController', () => {
       defaultProfileId: 'server-default',
       profiles: [serverProfile]
     });
-    const guideReceipt = deferred<{ schemaVersion: number }>();
+    const guideReceipt = deferred<{ schemaVersion: number; intakeProfile: typeof serverProfile }>();
     api.renderInstrumentationGuide.mockReturnValue(guideReceipt.promise);
     const { result } = renderHook(() => useInstrumentationPageController(), { wrapper: createWrapper() });
     await waitFor(() => expect(result.current.catalogState).toBe('ready'));
@@ -360,7 +565,7 @@ describe('useInstrumentationPageController', () => {
 
     act(() => result.current.patchService({ environment: 'production' }));
     await act(async () => {
-      guideReceipt.resolve({ schemaVersion: 2 });
+      guideReceipt.resolve({ schemaVersion: 2, intakeProfile: serverProfile });
       await rendering;
     });
 
@@ -376,7 +581,7 @@ describe('useInstrumentationPageController', () => {
       defaultProfileId: 'server-default',
       profiles: [serverProfile]
     });
-    api.renderInstrumentationGuide.mockResolvedValue({ schemaVersion: 2 });
+    api.renderInstrumentationGuide.mockResolvedValue({ schemaVersion: 2, intakeProfile: serverProfile });
     const detectionReceipt = deferred<{
       polling: { decision: 'complete'; deadlineAt: number };
       queryJumps: [];
@@ -384,7 +589,7 @@ describe('useInstrumentationPageController', () => {
     api.detectInstrumentationSignals.mockReturnValue(detectionReceipt.promise);
     const { result } = renderHook(() => useInstrumentationPageController(), { wrapper: createWrapper() });
     await waitFor(() => expect(result.current.catalogState).toBe('ready'));
-    act(() => result.current.chooseSource('quick_start'));
+    act(() => result.current.chooseSource('nodejs'));
     act(() => result.current.patchService({ name: 'checkout' }));
     await act(async () => result.current.renderGuide());
     let detecting: Promise<void> | undefined;
@@ -406,6 +611,46 @@ describe('useInstrumentationPageController', () => {
     expect(result.current.detectionError).toBe(false);
   });
 
+  it.each([
+    ['hertzbeat_collector', 'collector', 'west'],
+    ['external_otel_collector', 'external', undefined]
+  ])('only accepts a destination-issued credential at a %s intake', async (kind, gateway, collectorId) => {
+    const edge = { ...serverProfile, id: 'edge', kind, gateway, collectorId };
+    api.loadInstrumentationCatalog.mockResolvedValue(catalog);
+    api.loadIntakeProfiles.mockResolvedValue({
+      schemaVersion: 2,
+      status: 'available',
+      defaultProfileId: serverProfile.id,
+      profiles: [serverProfile, edge]
+    });
+    api.renderInstrumentationGuide.mockResolvedValue({ schemaVersion: 2, intakeProfile: edge });
+    const { result } = renderHook(() => useInstrumentationPageController(), { wrapper: createWrapper() });
+    await waitFor(() => expect(result.current.canGenerateToken).toBe(true));
+    act(() => result.current.chooseSource('quick_start'));
+    act(() => result.current.setStage('configure'));
+    act(() => result.current.patchService({ name: 'shop' }));
+    act(() => result.current.openTokenGenerator());
+    const retained = result.current.generateToken;
+    act(() => result.current.patchDraft({ intakeProfileId: edge.id }));
+    expect(result.current.canGenerateToken).toBe(false);
+    expect(result.current.requiresToken).toBe(true);
+    expect(result.current.canRender).toBe(false);
+    act(() => result.current.openTokenGenerator());
+    act(() => result.current.updateTokenDraft({ name: 'Gateway', expireSeconds: 604800, scope: 'otlp-ingest' }));
+    await act(async () => {
+      await retained();
+      await result.current.generateToken();
+    });
+    expect(tokenApi.generateAccessToken).not.toHaveBeenCalled();
+    expect(result.current.tokenDraft).toBeUndefined();
+    expect(result.current.token).toBe('');
+    act(() => result.current.setToken('gateway-local-credential'));
+    expect(result.current.canRender).toBe(true);
+    await act(async () => result.current.renderGuide());
+    expect(result.current.guide?.intakeProfile.id).toBe(edge.id);
+    expect(JSON.stringify(api.renderInstrumentationGuide.mock.calls)).not.toContain('gateway-local-credential');
+  });
+
   it('keeps a generated token in controller memory only and clears it at every Configure boundary', async () => {
     api.loadInstrumentationCatalog.mockResolvedValue(catalog);
     api.loadIntakeProfiles.mockResolvedValue({
@@ -423,12 +668,8 @@ describe('useInstrumentationPageController', () => {
         }
       ]
     });
-    api.renderInstrumentationGuide.mockResolvedValue({ schemaVersion: 2 });
+    api.renderInstrumentationGuide.mockResolvedValue({ schemaVersion: 2, intakeProfile: serverProfile });
     tokenApi.generateAccessToken.mockResolvedValue({ id: 'generated', token: 'hb_generated_once' });
-    collectorTokenApi.generateCollectorIntakeAccessToken.mockResolvedValue({
-      id: 'generated',
-      token: 'hb_collector_once'
-    });
     const { result, unmount } = renderHook(() => useInstrumentationPageController(), { wrapper: createWrapper() });
     await waitFor(() => expect(result.current.catalogState).toBe('ready'));
 
@@ -472,13 +713,11 @@ describe('useInstrumentationPageController', () => {
     act(() => result.current.updateTokenDraft({ name: 'Collector ingest', expireSeconds: -1, scope: 'otlp-ingest' }));
     await act(async () => result.current.generateToken());
     expect(tokenApi.generateAccessToken).toHaveBeenCalledTimes(2);
-    expect(collectorTokenApi.generateCollectorIntakeAccessToken).toHaveBeenCalledWith({
-      collectorId: 'edge-west',
-      workspaceId: 'default',
-      expireSeconds: -1
-    });
-    expect(result.current.token).toBe('hb_collector_once');
-    act(() => result.current.acknowledgeGeneratedToken());
+    expect(result.current.canGenerateToken).toBe(false);
+    expect(result.current.tokenDraft).toBeUndefined();
+    expect(result.current.token).toBe('');
+    act(() => result.current.setToken('collector-gateway-bearer'));
+    expect(result.current.token).toBe('collector-gateway-bearer');
     act(() => result.current.goBack());
     expect(result.current.stage).toBe('source');
     expect(result.current.token).toBe('');
@@ -763,7 +1002,7 @@ describe('useInstrumentationPageController', () => {
       defaultProfileId: 'server-default',
       profiles: [serverProfile]
     });
-    const guideReceipt = deferred<{ schemaVersion: number }>();
+    const guideReceipt = deferred<{ schemaVersion: number; intakeProfile: typeof serverProfile }>();
     api.renderInstrumentationGuide.mockReturnValue(guideReceipt.promise);
     const { result, rerender } = renderHook(() => useInstrumentationPageController(), { wrapper: createWrapper() });
     await waitFor(() => expect(result.current.catalogState).toBe('ready'));
@@ -778,12 +1017,12 @@ describe('useInstrumentationPageController', () => {
     auth.roles = ['USER'];
     rerender();
     await act(async () => {
-      guideReceipt.resolve({ schemaVersion: 2 });
+      guideReceipt.resolve({ schemaVersion: 2, intakeProfile: serverProfile });
       await rendering;
     });
 
     expect(result.current.canGenerateToken).toBe(false);
-    expect(result.current.guide).toEqual({ schemaVersion: 2 });
+    expect(result.current.guide).toEqual({ schemaVersion: 2, intakeProfile: serverProfile });
     expect(result.current.rendering).toBe(false);
   });
 
@@ -897,7 +1136,7 @@ describe('useInstrumentationPageController', () => {
       defaultProfileId: 'server-default',
       profiles: [serverProfile]
     });
-    api.renderInstrumentationGuide.mockResolvedValue({ schemaVersion: 2 });
+    api.renderInstrumentationGuide.mockResolvedValue({ schemaVersion: 2, intakeProfile: serverProfile });
     const harness = createHarness();
     const { result } = renderHook(() => useInstrumentationPageController(), { wrapper: harness.wrapper });
     await waitFor(() => expect(result.current.profilesState).toBe('ready'));
@@ -1006,6 +1245,19 @@ describe('useInstrumentationPageController', () => {
     log.mockRestore();
   });
 });
+
+function detectionReceipt(
+  startedAt: number,
+  decision: 'continue_polling' | 'manual_retry' | 'complete',
+  detectedAt = startedAt
+) {
+  const windowEndAt = startedAt + 120_000;
+  return {
+    context: { startedAt, windowEndAt },
+    detectedAt,
+    polling: { decision, deadlineAt: windowEndAt, ...(decision === 'continue_polling' ? { pollAfterMs: 3000 } : {}) }
+  };
+}
 
 function createWrapper() {
   return createHarness().wrapper;

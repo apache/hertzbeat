@@ -47,6 +47,8 @@ resourceRole:
   - /api/entities===put===[admin]
   - /api/entities/**===put===[admin]
   - /api/entities===delete===[admin]
+  - /api/entities/services/observations/register/preview===post===[admin]
+  - /api/entities/services/observations/register/apply===post===[admin]
   - /api/entities/**===delete===[admin]
   - /api/monitor===get===[admin]
   - /api/monitor/**===get===[admin]

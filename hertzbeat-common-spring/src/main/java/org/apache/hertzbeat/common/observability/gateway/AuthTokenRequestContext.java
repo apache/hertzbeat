@@ -44,6 +44,12 @@ public final class AuthTokenRequestContext {
         return WORKSPACE_ID.get();
     }
 
+    /** Trusted caller for new monitor ownership, including manager workers with a propagated scope. */
+    public static String monitorCreationWorkspace() {
+        String authenticated = currentAuthenticatedWorkspaceId();
+        return authenticated != null ? authenticated : currentWorkspaceId();
+    }
+
     public static void bindAuthenticatedWorkspaceId(String workspaceId) {
         String normalized = StringUtils.trimToNull(workspaceId);
         if (normalized == null) {

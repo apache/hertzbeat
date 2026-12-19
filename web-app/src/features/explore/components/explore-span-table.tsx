@@ -50,6 +50,13 @@ export function ExploreSpanTable({ load, retry, display, onPage, onOpen, timeZon
               reviewQueryLabel={t('explore.recovery.reviewQuery')}
             />
           )}
+          <header className={styles.header} data-signal-result-toolbar>
+            <span data-signal-result-summary>
+              {data.totalElements === 0 ? 0 : data.pageIndex + 1} / {Math.ceil(data.totalElements / data.pageSize)} ·{' '}
+              {data.totalElements.toLocaleString()}
+            </span>
+            <ExploreSpanExport rows={data.content} pageIndex={data.pageIndex} current={load.state === 'ready'} />
+          </header>
           <TraceSpanRows
             data={data}
             display={display}
@@ -58,11 +65,6 @@ export function ExploreSpanTable({ load, retry, display, onPage, onOpen, timeZon
             enabled={load.state === 'ready'}
           />
           <div className={styles.footer}>
-            <ExploreSpanExport rows={data.content} pageIndex={data.pageIndex} current={load.state === 'ready'} />
-            <span>
-              {data.totalElements === 0 ? 0 : data.pageIndex + 1} / {Math.ceil(data.totalElements / data.pageSize)} ·{' '}
-              {data.totalElements.toLocaleString()}
-            </span>
             <Button
               disabled={!onPage || load.state !== 'ready' || data.pageIndex === 0}
               onClick={() => onPage?.(data.pageIndex - 1)}

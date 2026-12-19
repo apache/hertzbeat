@@ -15,7 +15,9 @@
  * limitations under the License.
  */
 
-import { Button, Space } from 'antd';
+import styles from './explore-trace-population.module.css';
+import { Button } from 'antd';
+import { DownloadOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { saveBrowserDownload } from '@/shared/browser-download';
 import type { TracePageResult } from '../model/explore-signal-contract';
@@ -30,9 +32,10 @@ export function ExploreTraceResultActions({
 }) {
   const { t } = useTranslation();
   return (
-    <Space wrap>
+    <div className={styles.actions}>
       <small>{t(traceCoverageMessage(data.query), { count: data.query?.rowLimit ?? undefined })}</small>
       <Button
+        icon={<DownloadOutlined aria-hidden />}
         disabled={!evidenceCurrent || data.content.length === 0}
         onClick={() =>
           saveBrowserDownload({
@@ -41,9 +44,9 @@ export function ExploreTraceResultActions({
           })
         }
       >
-        {t('exploreTrace.exportCurrentPage')}
+        <span data-result-export-label>{t('exploreTrace.exportCurrentPage')}</span>
       </Button>
-    </Space>
+    </div>
   );
 }
 

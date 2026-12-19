@@ -97,3 +97,91 @@ it('preserves unsupported legacy table measures until an explicit settings reset
   fireEvent.click(screen.getByRole('button', { name: 'common.confirm' }));
   expect(apply).toHaveBeenCalledWith(DEFAULT_LOG_ANALYSIS);
 });
+
+it('keeps a query set on time series without exposing incompatible group actions', () => {
+  const value = {
+    ...current,
+    querySet: {
+      version: 2 as const,
+      queries: [
+        {
+          refId: 'a',
+          alias: 'a',
+          visible: true,
+          search: 'checkout',
+          analysis: { limit: 20, order: 'count-desc' as const, minCount: 1 }
+        }
+      ],
+      formulas: [],
+      nextSourceOrdinal: 2,
+      nextFormulaSeq: 1
+    }
+  };
+  render(
+    <ExploreLogAuthoringRepresentation
+      current={value}
+      raw={undefined}
+      draftRaw={undefined}
+      fields={fields}
+      onRepresentationChange={vi.fn()}
+      onSettingsApply={vi.fn()}
+      t={t}
+    />
+  );
+  expect(screen.queryByRole('button', { name: 'explore.logAnalysis.toplist' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'explore.logAnalysis.table' })).not.toBeInTheDocument();
+});
+
+it('keeps multi-field grouping intact and explains why Toplist needs a single field', () => {
+  const value = {
+    ...current,
+    representation: 'table' as const,
+    grouping: {
+      version: 1 as const,
+      dimensions: [
+        { field: 'attribute:route', limit: 4 },
+        { field: 'attribute:code', limit: 5 }
+      ]
+    }
+  };
+  const raw = JSON.stringify(value);
+  const change = vi.fn();
+  render(
+    <ExploreLogAuthoringRepresentation
+      current={value}
+      raw={raw}
+      draftRaw={raw}
+      fields={fields}
+      onRepresentationChange={change}
+      onSettingsApply={vi.fn()}
+      t={t}
+    />
+  );
+  const toplist = screen.getByRole('button', { name: 'explore.logAnalysis.toplist' });
+  expect(toplist).toBeDisabled();
+  expect(toplist).toHaveAttribute('title', 'explore.logAnalysis.toplistGrouping');
+  fireEvent.click(toplist);
+  expect(change).not.toHaveBeenCalled();
+  expect(screen.getByRole('button', { name: 'explore.logAnalysis.table' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'explore.logAnalysis.timeseries' })).toBeEnabled();
+});
+
+it('prevents adding a second grouping dimension from Toplist settings', () => {
+  const value = { ...current, representation: 'toplist' as const, field: 'attribute:route' };
+  const raw = JSON.stringify(value);
+  render(
+    <ExploreLogAuthoringRepresentation
+      current={value}
+      raw={raw}
+      draftRaw={raw}
+      fields={fields}
+      onRepresentationChange={vi.fn()}
+      onSettingsApply={vi.fn()}
+      t={t}
+    />
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'explore.logAnalysis.label' }));
+  const add = screen.getByRole('button', { name: 'explore.logAnalysis.addGrouping' });
+  expect(add).toBeDisabled();
+  expect(add).toHaveAttribute('title', 'explore.logAnalysis.toplistGrouping');
+});

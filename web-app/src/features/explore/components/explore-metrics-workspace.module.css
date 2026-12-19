@@ -40,7 +40,7 @@
   flex: 1 1 auto;
 }
 .metricResult {
-  padding-inline: var(--hb-space-3);
+  padding-inline-start: var(--hb-space-3);
   display: flex;
   flex-direction: column;
   min-width: 0;

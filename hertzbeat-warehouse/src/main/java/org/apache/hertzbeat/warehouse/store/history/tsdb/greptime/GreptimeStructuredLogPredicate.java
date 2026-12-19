@@ -32,44 +32,25 @@ final class GreptimeStructuredLogPredicate {
     private GreptimeStructuredLogPredicate() { }
 
     static String compile(LogSearchExpression expression) {
+        // Calculated projections have a scoped CTE. Ordinary readers pass their own bounded source.
+        return compile(expression, "scoped");
+    }
+
+    static String compile(LogSearchExpression expression, String scopedSource) {
         return switch (expression) {
-            case LogSearchExpression.And and -> combine(and.children(), " AND ", "true");
-            case LogSearchExpression.Or or -> combine(or.children(), " OR ", "false");
-            case LogSearchExpression.Not not -> "(NOT " + compile(not.child()) + ")";
+            case LogSearchExpression.And and -> combine(and.children(), " AND ", "true", scopedSource);
+            case LogSearchExpression.Or or -> combine(or.children(), " OR ", "false", scopedSource);
+            case LogSearchExpression.Not not -> "(NOT " + compile(not.child(), scopedSource) + ")";
             case Term term -> term(term);
-            case LogSearchExpression.Nested nested -> GreptimeNestedLogPredicate.compile(nested);
-            case LogSearchExpression.NumericCollection collection -> collection(collection);
-            case LogSearchExpression.TextCollection collection -> textCollection(collection);
+            case LogSearchExpression.Cidr cidr -> GreptimeLogCidr.predicate(cidr, scopedSource);
+            case LogSearchExpression.Nested nested -> GreptimeLogCollections.compile(nested);
+            case LogSearchExpression.NumericCollection collection -> GreptimeLogCollections.compile(collection);
+            case LogSearchExpression.TextCollection collection -> GreptimeLogCollections.compile(collection);
         };
     }
 
-    private static String collection(LogSearchExpression.NumericCollection collection) {
-        String condition = collection.lower() == collection.upper() ? "@ == " + collection.lower()
-                : "@ >= " + collection.lower() + " && @ <= " + collection.upper();
-        return collection(collection.field(), collection.children(), condition);
-    }
-
-    private static String textCollection(LogSearchExpression.TextCollection collection) {
-        // Pinned jsonb 0.4.4 rejects empty string literals. PathValue orders strings above
-        // numbers (OrderedFloat NaN is greatest), so only empty strings lie below NUL.
-        String condition = collection.value().isEmpty() ? "@ > NaN && @ < \"\\u0000\""
-                : "@ == " + JsonUtil.toJson(collection.value());
-        return collection(collection.field(), collection.children(), condition);
-    }
-
-    private static String collection(Field field, List<String> children, String condition) {
-        String column = field.domain() == LogSearchExpression.Domain.RESOURCE ? "resource_attributes" : "log_attributes";
-        // Pinned JSONPath wildcard admits a scalar or immediate array elements, without recursive flattening.
-        var path = new StringBuilder("$[\"").append(field.key()).append("\"][*]");
-        for (String child : children) {
-            path.append("[\"").append(child).append("\"][*]");
-        }
-        path.append(" ? (").append(condition).append(')');
-        return "COALESCE(json_path_exists(" + column + ", " + literal(path.toString()) + "), false)";
-    }
-
-    private static String combine(List<LogSearchExpression> children, String join, String empty) {
-        return children.isEmpty() ? empty : children.stream().map(GreptimeStructuredLogPredicate::compile)
+    private static String combine(List<LogSearchExpression> children, String join, String empty, String scopedSource) {
+        return children.isEmpty() ? empty : children.stream().map(child -> compile(child, scopedSource))
                 .collect(Collectors.joining(join, "(", ")"));
     }
 
@@ -218,7 +199,11 @@ final class GreptimeStructuredLogPredicate {
         if (!Double.isFinite(Double.parseDouble(term.value()))) {
             return string + " AND " + exact;
         }
-        return "((" + string + " AND " + exact + ") OR (NOT " + string + " AND " + numeric(value, term) + "))";
+        String integer = term.integerEqualityLiteral();
+        String exactInteger = integer == null ? "false" : value + " = " + literal(integer);
+        String number = "(CASE WHEN regexp_like(" + value + ", '^-?[0-9]+$') THEN " + exactInteger
+                + " ELSE " + numeric(value, term) + " END)";
+        return "((" + string + " AND " + exact + ") OR (NOT " + string + " AND " + number + "))";
     }
 
     private static String isString(Field field) {
