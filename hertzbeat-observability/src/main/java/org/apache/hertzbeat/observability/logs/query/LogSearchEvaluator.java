@@ -20,6 +20,7 @@
 package org.apache.hertzbeat.observability.logs.query;
 
 import org.apache.hertzbeat.common.entity.log.LogEntry;
+import org.apache.hertzbeat.common.observability.dto.log.LogCidrBlock;
 import org.apache.hertzbeat.common.observability.dto.log.LogSearchExpression;
 import org.apache.hertzbeat.common.observability.dto.log.LogSeverityCategory;
 import org.apache.hertzbeat.common.util.JsonUtil;
@@ -31,6 +32,7 @@ import java.util.regex.Pattern;
 
 /** Compiles structured predicates once for a live subscription. */
 public final class LogSearchEvaluator {
+    private static final Pattern INTEGER = Pattern.compile("-?[0-9]+");
     private static final Pattern NUMBER =
             Pattern.compile("[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?");
 
@@ -47,6 +49,14 @@ public final class LogSearchEvaluator {
         }
         if (expression instanceof LogSearchExpression.Not not) {
             return compile(not.child()).negate();
+        }
+        if (expression instanceof LogSearchExpression.Cidr cidr) {
+            Predicate<String> includes = LogCidrBlock.matcher(cidr.blocks());
+            Predicate<Object> address = item -> item instanceof String ip && includes.test(ip);
+            return log -> {
+                Object raw = value(log, cidr.field());
+                return raw instanceof Object[] array ? java.util.Arrays.stream(array).anyMatch(address) : matchesCollection(raw, address);
+            };
         }
         if (expression instanceof LogSearchExpression.Nested nested) {
             var children = nested.children().stream().map(LogSearchEvaluator::nestedChild).toList();
@@ -66,6 +76,8 @@ public final class LogSearchEvaluator {
             return compileCollection(collection.field(), collection.children(), member);
         }
         var term = (LogSearchExpression.Term) expression;
+        String integerEquality = term.operator() == LogSearchExpression.Operator.EQUALS && NUMBER.matcher(term.value()).matches()
+                ? term.integerEqualityLiteral() : null;
         if (term.field().domain() == LogSearchExpression.Domain.FULL_TEXT) {
             throw new LogFilterQueryException(LogFilterQueryException.Reason.FULL_TEXT_UNSUPPORTED);
         }
@@ -117,6 +129,9 @@ public final class LogSearchEvaluator {
             String actual = raw instanceof CharSequence ? raw.toString() : JsonUtil.toJson(raw);
             if (term.operator() == LogSearchExpression.Operator.EQUALS) {
                 if (raw instanceof Number number) {
+                    if (INTEGER.matcher(actual).matches()) {
+                        return actual.equals(integerEquality);
+                    }
                     if (!NUMBER.matcher(term.value()).matches()) { return false; }
                     double expected = Double.parseDouble(term.value());
                     return Double.isFinite(number.doubleValue()) && Double.isFinite(expected) && number.doubleValue() == expected;

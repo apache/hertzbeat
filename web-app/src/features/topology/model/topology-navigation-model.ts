@@ -70,8 +70,9 @@ export function buildTopologyInvestigationPath({ entityId, environment, window }
   return `${applicationRoutePaths.topology}?${query.toString()}`;
 }
 
-function safeTopologyContext(value?: string | null) {
-  if (!value?.startsWith('/')) return undefined;
+export function safeTopologyContext(value?: string | null) {
+  if (!value?.startsWith(applicationRoutePaths.topology + '?') || value.length > 8192 || /[#\\\r\n]/u.test(value))
+    return undefined;
   const url = new URL(value, 'https://hertzbeat.local');
   if (url.pathname !== applicationRoutePaths.topology) return undefined;
   try {

@@ -28,6 +28,7 @@ export function SignalResultFrame({
   title,
   count,
   leadingAction,
+  exportAction,
   unit,
   meta = [],
   metaPresentation = 'default',
@@ -37,6 +38,7 @@ export function SignalResultFrame({
   title: string;
   count: number;
   leadingAction?: ReactNode | undefined;
+  exportAction?: ReactNode | undefined;
   unit?: string | undefined;
   meta?: MetaItem[] | undefined;
   metaPresentation?: 'default' | 'compact' | undefined;
@@ -45,15 +47,16 @@ export function SignalResultFrame({
 }) {
   return (
     <section className={styles.frame} data-meta-presentation={metaPresentation}>
-      <header className={styles.header}>
+      <header className={styles.header} data-signal-result-toolbar>
         <div className={styles.identity}>
           {leadingAction}
           <h3>{title}</h3>
-          <span>
+          <span data-signal-result-summary>
             {count.toLocaleString()}
             {unit ? ` ${unit}` : ''}
           </span>
         </div>
+        {exportAction}
         <div className={styles.headerTools}>
           {meta.length > 0 && (
             <dl className={styles.meta}>

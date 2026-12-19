@@ -34,14 +34,10 @@ import java.util.Optional;
 import org.apache.hertzbeat.common.entity.dto.ManagedOtelRuntimeStatus;
 import org.apache.hertzbeat.common.entity.dto.ManagedOtelRuntimeStatus.FailureCode;
 import org.apache.hertzbeat.common.entity.dto.ManagedOtelRuntimeStatus.IntakeCredentialState;
+import org.apache.hertzbeat.common.entity.dto.ManagedOtelRuntimeStatus.OtlpGatewayStatus;
+import org.apache.hertzbeat.common.entity.dto.ManagedOtelRuntimeStatus.OtlpGatewayTransport;
 import org.apache.hertzbeat.common.entity.dto.ManagedOtelRuntimeStatus.RuntimeState;
 import org.apache.hertzbeat.common.entity.dto.ManagedOtelRuntimeStatus.RuntimeTelemetry;
-import org.apache.hertzbeat.common.entity.manager.Collector;
-import org.apache.hertzbeat.manager.dao.CollectorDao;
-import org.apache.hertzbeat.manager.instrumentation.intake.CollectorIntakeAdvertisementReader;
-import org.apache.hertzbeat.manager.instrumentation.intake.CollectorIntakeAdvertisementRequest;
-import org.apache.hertzbeat.manager.pojo.dto.CollectorInstrumentationIntake.Capability;
-import org.apache.hertzbeat.manager.pojo.dto.CollectorInstrumentationIntake.Gateway;
 import org.apache.hertzbeat.manager.scheduler.runtime.CollectorRuntimeStatusRegistry;
 import org.apache.hertzbeat.observability.instrumentation.store.InstrumentationCollectorReadinessStore;
 import org.apache.hertzbeat.observability.instrumentation.store.InstrumentationCollectorReadinessStore.ReadinessState;
@@ -54,10 +50,8 @@ class ManagerInstrumentationCollectorReadinessStoreTest {
     private static final Instant NOW = Instant.parse("2026-07-16T06:00:00Z");
 
     private final CollectorRuntimeStatusRegistry registry = mock(CollectorRuntimeStatusRegistry.class);
-    private final CollectorDao collectorDao = mock(CollectorDao.class);
-    private final CollectorIntakeAdvertisementReader intakeReader = mock(CollectorIntakeAdvertisementReader.class);
     private final ManagerInstrumentationCollectorReadinessStore store =
-            new ManagerInstrumentationCollectorReadinessStore(registry, collectorDao, intakeReader);
+            new ManagerInstrumentationCollectorReadinessStore(registry);
 
     @Test
     void reportsUnavailableWhenNoFreshHeartbeatExists() {
@@ -85,26 +79,18 @@ class ManagerInstrumentationCollectorReadinessStoreTest {
     }
 
     @Test
-    void treatsAvailableServerGatewayAsReadyWithoutCollectorRuntimeHeartbeat() {
-        Collector collector = mock(Collector.class);
-        when(collectorDao.findCollectorByName("edge-west")).thenReturn(Optional.of(collector));
-        when(intakeReader.read(collector)).thenReturn(new CollectorIntakeAdvertisementRequest(
-                1,
-                Gateway.SERVER,
-                List.of(Capability.OTLP_HTTP_PROTOBUF),
-                "https://server.example.com/api/otlp",
-                null).available("edge-west"));
-        when(registry.current("edge-west")).thenReturn(Optional.empty());
+    void checksGatewayReadinessEvenForRunningRuntimes() {
+        report(status(RUNNING, CONFIGURED, NONE, OtlpGatewayStatus.disabled()));
+        assertEquals(ReadinessState.UNAVAILABLE, store.readiness("edge-west").state());
 
-        assertEquals(ReadinessState.AVAILABLE, store.readiness("edge-west").state());
+        report(status(RUNNING, CONFIGURED, NONE, OtlpGatewayStatus.unavailable()));
+        assertEquals(ReadinessState.UNAVAILABLE, store.readiness("edge-west").state());
     }
 
     @Test
     void managerAdapterIsThePrimaryReadinessPortWhenBothImplementationsExist() {
         new ApplicationContextRunner()
                 .withBean(CollectorRuntimeStatusRegistry.class, () -> registry)
-                .withBean(CollectorDao.class, () -> collectorDao)
-                .withBean(CollectorIntakeAdvertisementReader.class, () -> intakeReader)
                 .withBean(UnknownInstrumentationCollectorReadinessStore.class)
                 .withBean(ManagerInstrumentationCollectorReadinessStore.class)
                 .run(context -> assertThat(context.getBean(InstrumentationCollectorReadinessStore.class))
@@ -120,6 +106,15 @@ class ManagerInstrumentationCollectorReadinessStoreTest {
             RuntimeState state,
             IntakeCredentialState credentialState,
             FailureCode failureCode) {
+        return status(state, credentialState, failureCode, OtlpGatewayStatus.available(
+                List.of(OtlpGatewayTransport.HTTP_PROTOBUF)));
+    }
+
+    private ManagedOtelRuntimeStatus status(
+            RuntimeState state,
+            IntakeCredentialState credentialState,
+            FailureCode failureCode,
+            OtlpGatewayStatus gateway) {
         return new ManagedOtelRuntimeStatus(
                 ManagedOtelRuntimeStatus.CURRENT_SCHEMA_VERSION,
                 true,
@@ -133,6 +128,7 @@ class ManagerInstrumentationCollectorReadinessStoreTest {
                 "",
                 failureCode,
                 RuntimeTelemetry.unavailable(false),
-                List.of());
+                List.of(),
+                gateway);
     }
 }

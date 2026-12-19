@@ -63,13 +63,11 @@ import org.springframework.web.client.RestTemplate;
 @Service
 public class GreptimeOtlpForwarder {
 
-    public static final String LOG_PIPELINE_NAME = "hertzbeat_otlp_log_v1";
 
     private static final String CONTENT_TYPE_PROTOBUF = "application/x-protobuf";
     private static final String CONTENT_ENCODING_GZIP = "gzip";
     private static final String GREPTIME_DB_NAME_HEADER = "X-Greptime-DB-Name";
     private static final String GREPTIME_LOG_TABLE_NAME_HEADER = "X-Greptime-Log-Table-Name";
-    private static final String GREPTIME_LOG_PIPELINE_NAME_HEADER = "X-Greptime-Log-Pipeline-Name";
     private static final String DEFAULT_GREPTIME_DB_NAME = "public";
     private static final String LOGS_PATH = "/v1/otlp/v1/logs";
     private static final String RESERVED_TIMESTAMP_ATTRIBUTE = "timestamp";
@@ -169,7 +167,6 @@ public class GreptimeOtlpForwarder {
         headers.setContentType(MediaType.parseMediaType(CONTENT_TYPE_PROTOBUF));
         headers.setAccept(List.of(MediaType.parseMediaType(CONTENT_TYPE_PROTOBUF)));
         headers.set(GREPTIME_LOG_TABLE_NAME_HEADER, WarehouseConstants.LOG_TABLE_NAME);
-        headers.set(GREPTIME_LOG_PIPELINE_NAME_HEADER, LOG_PIPELINE_NAME);
         return headers;
     }
 

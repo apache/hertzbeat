@@ -34,7 +34,7 @@ final class GreptimeLogAnalysis {
     static LogAnalysis.Result read(GreptimeSqlQueryExecutor executor, LogFacets.Window window,
                                    LogAnalysis.Request request, long intervalMs, String where) {
         try {
-            return map(executor.executeStrict(sql(request, intervalMs, where, "hertzbeat_logs")), window, request, intervalMs);
+            return map(executor.executeStrict(sql(request, intervalMs, where, GreptimeNativeLogs.SOURCE)), window, request, intervalMs);
         } catch (RuntimeException failure) {
             throw new TelemetryStorageUnavailableException();
         }

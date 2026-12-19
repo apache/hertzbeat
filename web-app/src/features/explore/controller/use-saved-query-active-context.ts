@@ -40,7 +40,7 @@ export function useSavedQueryActiveContext(query: ExploreQuery, open: boolean) {
   return { session, canWrite, catalog, group, active, directory };
 }
 
-function hasSavedViewWriteRole(roles: string[] | undefined) {
+export function hasSavedViewWriteRole(roles: string[] | undefined) {
   return roles?.some(role => role === 'ADMIN' || role === 'USER') ?? false;
 }
 

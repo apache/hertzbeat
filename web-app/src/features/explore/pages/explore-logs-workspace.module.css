@@ -41,6 +41,7 @@
   min-height: 0;
   flex: 1 1 auto;
   flex-direction: column;
+  gap: var(--hb-toolbar-gap);
 }
 .searchRegion {
   position: sticky;
@@ -98,13 +99,11 @@
 }
 .body {
   display: grid;
-  grid-template-columns: 208px minmax(0, 1fr);
+  grid-template-columns: var(--hb-signal-rail) minmax(0, 1fr);
   flex: 1 1 auto;
   min-width: 0;
   min-height: 320px;
-  margin-top: var(--hb-space-3);
-  border-top: 8px solid var(--hb-bg-hover);
-  padding-top: 8px;
+  gap: var(--hb-space-3);
 }
 .body[data-facets-visible='false'] {
   grid-template-columns: minmax(0, 1fr);
@@ -122,11 +121,9 @@
   display: flex;
   min-width: 0;
   min-height: 0;
+  container: signal-results / inline-size;
   flex-direction: column;
-  padding-left: 16px;
-}
-.body[data-facets-visible='false'] .resultPane {
-  padding-left: 0;
+  gap: var(--hb-toolbar-gap);
 }
 .resultPane > :global([data-explore-region='results']) {
   flex: 1 1 auto;
@@ -150,11 +147,18 @@
 }
 .resultFallbackTools {
   display: flex;
-  min-height: var(--hb-workbench-header-height);
   align-items: center;
 }
-.resultPane :global([data-explore-log-region='result'] > section > header) {
-  border-bottom: 0;
+@container signal-results (width < 480px) {
+  .resultPane
+    :global([data-signal-result-toolbar] .ant-btn:has([data-facet-toggle-label], [data-result-export-label])) {
+    padding-inline: 0;
+    width: var(--hb-signal-icon-size, var(--hb-control-height));
+  }
+  .resultPane :global([data-facet-toggle-label]),
+  .resultPane :global([data-result-export-label]) {
+    display: none;
+  }
 }
 .filterDisclosure {
   margin-top: 0;
@@ -206,6 +210,9 @@
 }
 
 @media (max-width: 700px) {
+  .resultPane {
+    --hb-signal-icon-size: var(--hb-control-height-touch);
+  }
   .workArea {
     flex: none;
     min-height: auto;
@@ -232,37 +239,6 @@
     border-right: 0;
     border-bottom: 1px solid var(--hb-border-subtle);
   }
-
-  .resultPane,
-  .body[data-facets-visible='false'] .resultPane {
-    padding-left: 0;
-  }
-}
-
-.authoringRegion :global([data-log-representations]) {
-  position: relative;
-  width: calc(100% - 32px);
-  margin-inline-start: 32px;
-}
-.authoringRegion :global([data-log-representations])::before {
-  position: absolute;
-  left: -16px;
-  top: -12px;
-  width: 16px;
-  height: 28px;
-  border-left: 2px solid var(--hb-border-subtle);
-  border-bottom: 2px solid var(--hb-border-subtle);
-  content: '';
-  pointer-events: none;
-}
-.workspace:has([data-log-representations]) .searchRegion::after {
-  position: absolute;
-  left: 16px;
-  bottom: 0;
-  height: 8px;
-  border-left: 2px solid var(--hb-border-subtle);
-  content: '';
-  pointer-events: none;
 }
 
 @media (width <= 768px) {

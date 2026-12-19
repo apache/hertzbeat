@@ -612,7 +612,8 @@
       "globalScope": "Global scope",
       "stepSummary": "step {{value}} s",
       "shiftSummary": "shift {{value}} s",
-      "groupPlaceholder": "Label key"
+      "groupPlaceholder": "Label key",
+      "chartActions": "Chart actions"
     },
     "logColumns": {
       "title": "Columns",
@@ -877,6 +878,13 @@
       "pendingQuery": "Run or discard the unfinished query text before excluding this value.",
       "filterUnsupported": "This field type or nested path cannot be filtered by the current query engine.",
       "collectionAnyMember": "Matches a scalar or any immediate array member at each path level."
+    },
+    "logExport": {
+      "action": "Export",
+      "page": "Current page",
+      "results": "Returned results",
+      "source": "Source JSON",
+      "failed": "Could not download the results. Try again."
     },
     "logAnalysis": {
       "label": "Log analysis",

@@ -170,7 +170,7 @@ public class LogPeriodicAlertE2eTest extends GreptimeE2eSupport {
                 .id(10L)
                 .name("periodic_error_count_alert_group")
                 .type(CommonConstants.LOG_ALERT_THRESHOLD_TYPE_PERIODIC)
-                .expr("SELECT COUNT(*) as error_count FROM hertzbeat_logs "
+                .expr("SELECT COUNT(*) as error_count FROM hertzbeat_otlp_logs "
                         + "WHERE timestamp > NOW() - INTERVAL '10 minutes'")
                 .period(10) // Faster schedule for tests
                 .template("High error count detected: {{ error_count }} errors in last period")
@@ -189,7 +189,7 @@ public class LogPeriodicAlertE2eTest extends GreptimeE2eSupport {
                 .id(11L)
                 .name("periodic_error_count_alert_individual")
                 .type(CommonConstants.LOG_ALERT_THRESHOLD_TYPE_PERIODIC)
-                .expr("SELECT COUNT(*) as error_count, severity_text FROM hertzbeat_logs "
+                .expr("SELECT COUNT(*) as error_count, severity_text FROM hertzbeat_otlp_logs "
                         + "WHERE severity_text = 'ERROR' AND timestamp > NOW() - INTERVAL '5 minutes' "
                         + "GROUP BY severity_text HAVING COUNT(*) > 2")
                 .period(10) // Faster schedule for tests
