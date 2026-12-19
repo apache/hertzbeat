@@ -360,8 +360,8 @@ public class RedisCommonCollectImpl extends AbstractCollect {
         Arrays.stream(lines)
                 .filter(it -> StringUtils.hasText(it) && !it.startsWith(SignConstants.WELL_NO) && it.contains(SignConstants.DOUBLE_MARK))
                 .map(this::removeCr)
-                .map(r -> r.split(SignConstants.DOUBLE_MARK))
-                .filter(t -> t.length > 1)
+                .map(r -> r.split(SignConstants.DOUBLE_MARK, 2))
+                .filter(t -> t.length > 1 && !t[1].isEmpty())
                 .forEach(it -> result.put(it[0], it[1]));
         // fix https://github.com/apache/hertzbeat/pull/913
         if (result.size() < fieldTotalSize) {
