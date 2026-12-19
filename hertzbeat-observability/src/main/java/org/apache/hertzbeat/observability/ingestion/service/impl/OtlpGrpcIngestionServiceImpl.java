@@ -87,6 +87,8 @@ import org.apache.hertzbeat.observability.ingestion.retry.OtlpIngestionRetryServ
 import org.apache.hertzbeat.observability.ingestion.semantic.OtlpResourceSemanticAttributes;
 import org.apache.hertzbeat.observability.ingestion.security.OtlpIngestionRequestContextResolver;
 import org.apache.hertzbeat.observability.ingestion.service.OtlpGrpcIngestionService;
+import org.apache.hertzbeat.warehouse.constants.WarehouseConstants;
+import org.apache.hertzbeat.warehouse.store.history.tsdb.greptime.GreptimeNativeTraces;
 import org.apache.hertzbeat.warehouse.store.history.tsdb.greptime.GreptimeProperties;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -126,8 +128,8 @@ public class OtlpGrpcIngestionServiceImpl implements OtlpGrpcIngestionService {
     private static final String GREPTIME_TRACE_TABLE_NAME_HEADER = "X-Greptime-Trace-Table-Name";
     private static final String GREPTIME_PIPELINE_NAME_HEADER = "X-Greptime-Pipeline-Name";
     private static final String DEFAULT_GREPTIME_DB_NAME = "public";
-    private static final String DEFAULT_TRACES_TABLE_NAME = "hzb_traces";
-    private static final String DEFAULT_TRACE_PIPELINE = "greptime_trace_v1";
+    private static final String DEFAULT_TRACES_TABLE_NAME = WarehouseConstants.TRACE_TABLE_NAME;
+    private static final String DEFAULT_TRACE_PIPELINE = GreptimeNativeTraces.MODEL;
     private static final String DEFAULT_METRIC_PROMOTED_RESOURCE_ATTRS =
             String.join(";", OtlpResourceSemanticAttributes.GREPTIME_METRIC_PROMOTED_RESOURCE_KEYS);
     private static final Set<String> OTLP_HEX_ID_FIELDS = Set.of("traceId", "spanId", "parentSpanId");

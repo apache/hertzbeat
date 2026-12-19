@@ -21,6 +21,7 @@ import {
   exploreHandoffState,
   exploreUsesExactWindow,
   timeRangeMilliseconds,
+  traceListId,
   validTraceStructureQuery,
   type ExploreQuery,
   type LogExploreQuery,
@@ -70,7 +71,7 @@ function buildOrdinarySignalApiPath(query: ExploreQuery, now: number) {
   params.set('sort', query.sort ?? 'newest');
   setEnabled(params, 'endExclusive', query.endExclusive);
   setValue(params, 'operationName', query.query);
-  setValue(params, 'traceId', query.traceId);
+  setValue(params, 'traceId', traceListId(query));
   setValue(params, 'spanId', query.spanId);
   setValue(params, 'resourceFilter', query.resourceFilter);
   setValue(params, 'attributeFilter', query.attributeFilter);

@@ -49,6 +49,7 @@ export type ExploreQueryPatch = LogSubqueryContext & {
   end?: number | undefined;
   timeZone?: string | undefined;
   traceId?: string | undefined;
+  traceSearchId?: string | undefined;
   logSort?: string | undefined;
   logRecordUid?: string | undefined;
   logView?: string | undefined;
@@ -58,6 +59,7 @@ export type ExploreQueryPatch = LogSubqueryContext & {
   logCalculated?: string | undefined;
   logCalculatedV2?: string | undefined;
   traceReturnTo?: string | undefined;
+  traceOperation?: string | undefined;
   traceView?: string | undefined;
   traceStructure?: string | undefined;
   traceStructureView?: 'patterns' | 'flow' | undefined;

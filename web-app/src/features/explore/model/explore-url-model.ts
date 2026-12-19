@@ -22,6 +22,7 @@ import {
   readPositiveInteger,
   readValue,
   readOpaqueRouteValue,
+  readTraceRepresentationParams,
   parseUrlTime,
   readLiveMode,
   aliasedValue,
@@ -46,7 +47,8 @@ import {
   traceSpanScopeValue
 } from './explore-parity-filter-model';
 import type { ExploreQuery, ExploreQueryPatch, ExploreSignal, ExploreTimeRange } from './explore-query';
-import { encodeLogAnalysis, parseLogAnalysis } from '@/platform/perses';
+import { normalizeLogView } from './explore-log-analysis';
+import { parseLogAnalysis } from '@/platform/perses';
 
 export const EXPLORE_TIME_RANGES: ExploreTimeRange[] = ['last-15m', 'last-30m', 'last-1h', 'last-6h', 'last-24h'];
 
@@ -89,9 +91,7 @@ export function parseExploreQuery(params: URLSearchParams): ExploreQuery {
     logGroupSelection: params.get('logGroupSelection') ?? undefined,
     logNumericRange: params.get('logNumericRange') ?? undefined,
     traceReturnTo: readValue(params.get('traceReturnTo')),
-    traceView: readValue(params.get('traceView')),
-    traceStructure: readOpaqueRouteValue(params, 'traceStructure'),
-    traceStructureView: (params.get('traceStructureView') ?? undefined) as 'patterns' | 'flow' | undefined,
+    ...readTraceRepresentationParams(params),
     endExclusive: params.get('endExclusive') === 'true' ? true : undefined,
     searchSyntax: readValue(params.get('searchSyntax')),
     severityText: readValue(params.get('severityText')),
@@ -178,7 +178,7 @@ export function normalizeExploreQuery(
       signal: 'logs',
       ...logQueryFields({
         ...query,
-        logAnalysis: normalizeLegacyLogRepresentation(query.logAnalysis),
+        logAnalysis: normalizeLogView(query),
         live: historyOnlyLogQuery(query) ? undefined : query.live
       }),
       ...migrateVisibleLegacyLogFilters(query)
@@ -186,6 +186,14 @@ export function normalizeExploreQuery(
   return {
     ...traceContext,
     signal: 'traces',
+    ...traceQueryFields(query)
+  };
+}
+
+function traceQueryFields(query: ExploreQueryPatch) {
+  return {
+    traceOperation: query.traceOperation,
+    traceSearchId: query.traceSearchId,
     traceView: query.traceView,
     traceStructure: query.traceStructure,
     traceStructureView: query.traceStructureView,
@@ -215,20 +223,6 @@ function historyOnlyLogQuery(query: ExploreQueryPatch) {
     query.logSubquery !== undefined ||
     query.logReferenceJoin !== undefined
   );
-}
-
-function normalizeLegacyLogRepresentation(raw: string | undefined) {
-  if (!raw) return raw;
-  try {
-    const state = parseLogAnalysis(raw);
-    if (state.representation !== 'table' && state.representation !== 'toplist') return raw;
-    // Extra table measures cannot be represented by either remaining view.
-    if (state.additionalMeasures?.length) return raw;
-    const compatible = { ...state, representation: state.comparison ? ('timeseries' as const) : ('logs' as const) };
-    return encodeLogAnalysis(compatible);
-  } catch {
-    return raw;
-  }
 }
 
 export function normalizeExploreReturnTo(value: string | null | undefined): string | undefined {
