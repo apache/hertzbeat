@@ -41,6 +41,7 @@ public class OtelRuntimeStatusProvider implements CollectorRuntimeStatusProvider
     private OtelRuntimeExporterHealth metrics;
     private OtelRuntimeExporterHealth logs;
     private OtelRuntimeExporterHealth traces;
+    private boolean unmatchedEnqueueFailure;
 
     public OtelRuntimeStatusProvider(
             OtelRuntimeProperties properties,
@@ -66,6 +67,7 @@ public class OtelRuntimeStatusProvider implements CollectorRuntimeStatusProvider
             metrics = new OtelRuntimeExporterHealth();
             logs = new OtelRuntimeExporterHealth();
             traces = new OtelRuntimeExporterHealth();
+            unmatchedEnqueueFailure = false;
         }
         observed = snapshot;
         // The child writes independently. A queue sample must never acknowledge diagnostics logged after that sample.
@@ -144,6 +146,11 @@ public class OtelRuntimeStatusProvider implements CollectorRuntimeStatusProvider
                 telemetry.sendFailed().logs(), telemetry.sent().logs(), telemetry.enqueueFailed().logs());
         traces.observe(diagnostics, "traces", labelled ? sizes.traces() : telemetry.queueSize(),
                 telemetry.sendFailed().traces(), telemetry.sent().traces(), telemetry.enqueueFailed().traces());
+        // Read the log first, then scrape. A rejection between those reads can appear in
+        // counters one sample before its log line. Consume it once, within this process.
+        boolean enqueueFailure = metrics.enqueueFailed() || logs.enqueueFailed() || traces.enqueueFailed();
+        boolean storageFull = diagnostics.storageFull() && (enqueueFailure || unmatchedEnqueueFailure);
+        unmatchedEnqueueFailure = enqueueFailure && !diagnostics.storageFull();
         if (supervisorFailure != FailureCode.NONE && supervisorFailure != FailureCode.UNKNOWN) {
             return supervisorFailure;
         }
@@ -153,8 +160,7 @@ public class OtelRuntimeStatusProvider implements CollectorRuntimeStatusProvider
         if (queueFull(telemetry)) {
             return FailureCode.QUEUE_FULL;
         }
-        if (diagnosticFailure == FailureCode.STORAGE_FULL
-                && (metrics.enqueueFailed() || logs.enqueueFailed() || traces.enqueueFailed())) {
+        if (storageFull) {
             return FailureCode.STORAGE_FULL;
         }
         if (metrics.backendUnavailable() || logs.backendUnavailable() || traces.backendUnavailable()) {

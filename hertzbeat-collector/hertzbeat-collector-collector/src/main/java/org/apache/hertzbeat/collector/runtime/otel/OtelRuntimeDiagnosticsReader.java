@@ -57,7 +57,7 @@ public class OtelRuntimeDiagnosticsReader {
         static final Cursor START = new Cursor(0, 0);
     }
 
-    record Diagnostics(Cursor end, FailureCode latest, Map<String, FailureCode> signals) {
+    record Diagnostics(Cursor end, FailureCode latest, Map<String, FailureCode> signals, boolean storageFull) {
         FailureCode failureFor(String signal) {
             return signals.getOrDefault(signal, signals.getOrDefault("", FailureCode.NONE));
         }
@@ -74,7 +74,7 @@ public class OtelRuntimeDiagnosticsReader {
     Diagnostics read(OtelRuntimeProperties properties, Cursor start) {
         Path file = OtelRuntimeConfigRenderer.resolve(properties.getHome(), properties.getLog());
         if (!Files.isRegularFile(file)) {
-            return new Diagnostics(start, FailureCode.NONE, Map.of());
+            return new Diagnostics(start, FailureCode.NONE, Map.of(), false);
         }
         try (FileChannel channel = FileChannel.open(file, StandardOpenOption.READ)) {
             long size = channel.size();
@@ -88,25 +88,28 @@ public class OtelRuntimeDiagnosticsReader {
             // A writer may be in the middle of an exporter diagnostic. Consume complete lines only.
             return classify(new String(bytes, 0, end, StandardCharsets.UTF_8), cursor(channel, from + end));
         } catch (IOException error) {
-            return new Diagnostics(start, FailureCode.NONE, Map.of());
+            return new Diagnostics(start, FailureCode.NONE, Map.of(), false);
         }
     }
 
     private Diagnostics classify(String tail, Cursor end) {
         Map<String, FailureCode> signals = new HashMap<>();
         FailureCode latest = FailureCode.NONE;
+        boolean storageFull = false;
         for (String line : tail.split("\\R")) {
             FailureCode code = classifier.classify(line);
             if (code == FailureCode.NONE || code == FailureCode.UNKNOWN) {
                 continue;
             }
             latest = code;
+            // Export retries in the same batch must not hide a failed persistent queue write.
+            storageFull |= code == FailureCode.STORAGE_FULL;
             if (code == FailureCode.BACKEND_UNAVAILABLE || code == FailureCode.AUTHENTICATION_FAILED) {
                 Matcher signal = SIGNAL.matcher(line);
                 signals.put(signal.find() ? signal.group(1) : "", code);
             }
         }
-        return new Diagnostics(end, latest, Map.copyOf(signals));
+        return new Diagnostics(end, latest, Map.copyOf(signals), storageFull);
     }
 
     private static Cursor cursor(FileChannel channel, long end) throws IOException {

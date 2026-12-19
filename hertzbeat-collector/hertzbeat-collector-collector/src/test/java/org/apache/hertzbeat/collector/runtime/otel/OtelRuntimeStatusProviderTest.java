@@ -23,6 +23,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -30,6 +33,7 @@ import java.util.stream.Stream;
 import org.apache.hertzbeat.common.entity.dto.ManagedOtelRuntimeStatus;
 import org.apache.hertzbeat.common.util.JsonUtil;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -437,6 +441,49 @@ class OtelRuntimeStatusProviderTest {
     }
 
     @Test
+    void storageFailureSurvivesAnExporterRetryInTheSameRead(@TempDir Path home) throws IOException {
+        OtelRuntimeProperties properties = new OtelRuntimeProperties();
+        properties.setEnabled(true);
+        properties.setHome(home);
+        properties.setLog(Path.of("runtime.log"));
+        Files.writeString(home.resolve("runtime.log"),
+                "persistent queue write failed: database reached maximum size\nbackend unavailable\n");
+        var provider = storageProvider(properties, telemetryWithEnqueueFailure(1), telemetryWithEnqueueFailure(1));
+        assertEquals(ManagedOtelRuntimeStatus.FailureCode.STORAGE_FULL, provider.status().failureCode());
+        assertEquals(ManagedOtelRuntimeStatus.FailureCode.BACKEND_UNAVAILABLE, provider.status().failureCode());
+    }
+
+    @Test
+    void matchesDelayedStorageDiagnosticOnlyToAnAdjacentScrape(@TempDir Path home) throws IOException {
+        OtelRuntimeProperties properties = new OtelRuntimeProperties();
+        properties.setEnabled(true);
+        properties.setHome(home);
+        properties.setLog(Path.of("runtime.log"));
+        Path log = home.resolve("runtime.log");
+        String error = "persistent queue write failed: database reached maximum size\n";
+        var provider = storageProvider(properties, telemetryWithEnqueueFailure(1), telemetryWithEnqueueFailure(1));
+        assertEquals(ManagedOtelRuntimeStatus.FailureCode.NONE, provider.status().failureCode());
+        Files.writeString(log, error);
+        assertEquals(ManagedOtelRuntimeStatus.FailureCode.STORAGE_FULL, provider.status().failureCode());
+        assertEquals(ManagedOtelRuntimeStatus.FailureCode.NONE, provider.status().failureCode());
+        Files.writeString(log, error + error);
+        assertEquals(ManagedOtelRuntimeStatus.FailureCode.NONE, provider.status().failureCode());
+    }
+
+    private OtelRuntimeStatusProvider storageProvider(
+            OtelRuntimeProperties properties, ManagedOtelRuntimeStatus.RuntimeTelemetry first,
+            ManagedOtelRuntimeStatus.RuntimeTelemetry next) {
+        OtelRuntimeSupervisor supervisor = mock(OtelRuntimeSupervisor.class);
+        when(supervisor.snapshot()).thenReturn(new OtelRuntimeSnapshot(
+                OtelRuntimeState.RUNNING, 42, 0, Instant.EPOCH, "", OtelRuntimeDiagnosticsReader.Cursor.START));
+        OtelRuntimeTelemetryClient client = mock(OtelRuntimeTelemetryClient.class);
+        when(client.scrape(properties, false)).thenReturn(first, next);
+        var classifier = new OtelRuntimeFailureClassifier();
+        return new OtelRuntimeStatusProvider(
+                properties, supervisor, client, new OtelRuntimeDiagnosticsReader(classifier), classifier);
+    }
+
+    @Test
     void storageFullRequiresNewEnqueueFailureAndClearsWhenCounterStopsAdvancing() {
         OtelRuntimeProperties properties = new OtelRuntimeProperties();
         properties.setEnabled(true);
@@ -492,7 +539,8 @@ class OtelRuntimeStatusProviderTest {
     }
 
     private OtelRuntimeDiagnosticsReader.Diagnostics diagnostics(ManagedOtelRuntimeStatus.FailureCode code) {
-        return new OtelRuntimeDiagnosticsReader.Diagnostics(OtelRuntimeDiagnosticsReader.Cursor.START, code, Map.of("", code));
+        return new OtelRuntimeDiagnosticsReader.Diagnostics(OtelRuntimeDiagnosticsReader.Cursor.START, code,
+                Map.of("", code), code == ManagedOtelRuntimeStatus.FailureCode.STORAGE_FULL);
     }
 
     private ManagedOtelRuntimeStatus.RuntimeTelemetry telemetry(
