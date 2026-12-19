@@ -78,7 +78,7 @@ public class MonitorImExportHelper {
     }
 
     public ImportTaskView importConfig(MultipartFile file) {
-        return importConfig(file, AuthTokenRequestContext.currentWorkspaceId());
+        return importConfig(file, AuthTokenRequestContext.monitorCreationWorkspace());
     }
 
     ImportTaskView importConfig(MultipartFile file, String workspaceId) {
