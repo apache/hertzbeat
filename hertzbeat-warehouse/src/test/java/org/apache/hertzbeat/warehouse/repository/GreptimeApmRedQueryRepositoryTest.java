@@ -134,8 +134,8 @@ class GreptimeApmRedQueryRepositoryTest {
         String seriesSql = sql.getAllValues().getFirst();
         assertTrue(seriesSql.startsWith(
                 "SELECT CAST(time_window AS BIGINT) / 1000000 AS time_window, SUM(calls_total)"));
-        assertTrue(seriesSql.contains("FROM hertzbeat_apm_red_1m"));
-        assertFalse(seriesSql.contains("hzb_traces"));
+        assertTrue(seriesSql.contains("FROM hertzbeat_apm_red_v2_1m"));
+        assertFalse(seriesSql.contains("hertzbeat_otlp_traces"));
         assertTrue(seriesSql.contains("time_window >= to_timestamp_millis(" + START + ")"));
         assertTrue(seriesSql.contains("time_window < to_timestamp_millis(" + END + ")"));
         assertTrue(seriesSql.contains("workspace_id = 'workspace-a'"));

@@ -15,15 +15,19 @@
  * limitations under the License.
  */
 
+import { selectionTimeControl } from '@/shared/query-context/metric-outlier-function';
 import { QUERY_CONTEXT_FIELDS } from '@/shared/query-context';
 
 import {
   exploreHandoffState,
   exploreUsesExactWindow,
+  isMetricReceiptWindow,
   timeRangeMilliseconds,
+  traceListId,
   validTraceStructureQuery,
   type ExploreQuery,
   type LogExploreQuery,
+  type MetricExploreQuery,
   type TraceExploreQuery
 } from '../model/explore-query';
 import {
@@ -44,16 +48,35 @@ export function buildSignalApiPath(query: ExploreQuery, now = Date.now()) {
   return buildOrdinarySignalApiPath(query, now);
 }
 
+function metricTimeControl(query: MetricExploreQuery) {
+  const selection = query.seriesOutliers ?? query.seriesRank;
+  if (
+    isMetricReceiptWindow(query) &&
+    query.query &&
+    !selection &&
+    !query.step &&
+    !query.referenceJoin &&
+    query.semantic_mode !== 'combined' &&
+    (!query.aggregation || query.aggregation === 'sum') &&
+    (!query.temporalAggregation || query.temporalAggregation === 'raw')
+  ) {
+    return 'rollup_samples:raw';
+  }
+  return selectionTimeControl(selection, query.temporalAggregation);
+}
+
 function buildOrdinarySignalApiPath(query: ExploreQuery, now: number) {
   const params = sharedSignalParams(query, now);
 
   if (query.signal === 'metrics') {
     setValue(params, 'query', query.query);
+    setValue(params, 'semantic_mode', query.semantic_mode);
+    setValue(params, 'referenceJoin', JSON.stringify(query.referenceJoin));
     setValue(params, 'operationName', query.operationName);
     setValue(params, 'filter', query.metricFilter);
     setValue(params, 'groupBy', query.groupBy);
     setValue(params, 'aggregation', acceptedExploreField(parseMetricAggregation(query.aggregation)));
-    setValue(params, 'temporalAggregation', query.temporalAggregation);
+    setValue(params, 'temporalAggregation', metricTimeControl(query));
     setValue(params, 'step', acceptedExploreField(parseMetricStep(query.step)));
     return `/api/ingestion/otlp/metrics/console?${params.toString()}`;
   }
@@ -70,7 +93,7 @@ function buildOrdinarySignalApiPath(query: ExploreQuery, now: number) {
   params.set('sort', query.sort ?? 'newest');
   setEnabled(params, 'endExclusive', query.endExclusive);
   setValue(params, 'operationName', query.query);
-  setValue(params, 'traceId', query.traceId);
+  setValue(params, 'traceId', traceListId(query));
   setValue(params, 'spanId', query.spanId);
   setValue(params, 'resourceFilter', query.resourceFilter);
   setValue(params, 'attributeFilter', query.attributeFilter);

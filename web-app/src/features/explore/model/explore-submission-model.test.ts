@@ -69,6 +69,8 @@ describe('explore submission model', () => {
       })
     ).toEqual({
       signal: 'traces',
+      traceOperation: '',
+      traceStructure: undefined,
       sort: 'newest',
       serviceName: '',
       serviceNamespace: '',

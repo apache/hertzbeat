@@ -93,6 +93,11 @@
             <groupId>com.google.protobuf</groupId>
             <artifactId>protobuf-java-util</artifactId>
         </dependency>
+        <dependency>
+            <groupId>com.google.re2j</groupId>
+            <artifactId>re2j</artifactId>
+            <version>1.6</version>
+        </dependency>
         <!-- awaitility for async testing -->
         <!-- OTLP gRPC server, version managed by grpc-bom in the root pom -->
         <dependency>

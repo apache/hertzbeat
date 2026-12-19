@@ -223,6 +223,19 @@ export const appRoutes: RouteObject[] = [
                 }
               },
               {
+                ...getAppRouteIdentity('incidents'),
+                element: <ResourceRouteAccess routeId="incidents" />,
+                children: [
+                  {
+                    index: true,
+                    lazy: async () => {
+                      const { MetricIncidentsPage } = await import('@/features/explore');
+                      return { Component: MetricIncidentsPage };
+                    }
+                  }
+                ]
+              },
+              {
                 ...getAppRouteIdentity('signal-dashboards'),
                 lazy: async () => {
                   const { SignalDashboardsPage } = await import('@/features/signal-dashboard');

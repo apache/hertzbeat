@@ -21,6 +21,7 @@ import type { ExactTimeWindow } from '@/shared/query-context';
 import { useLogPatternSample } from '../controller/use-log-pattern-sample';
 import { groupLogPatterns } from '../model/explore-log-patterns';
 import type { LogExploreQuery } from '../model/explore-query';
+import { LogFacetVisibilityButton } from '../components/explore-log-facet-visibility';
 import { ExploreLogPatterns } from '../components/explore-log-patterns';
 import styles from '../components/explore-log-transactions.module.css';
 
@@ -52,6 +53,7 @@ export function ExploreLogPatternWorkspace({
 function PatternStatus({ message, retry, t }: { message: string; retry?: () => void; t?: TFunction }) {
   return (
     <section className={styles.status} role="status">
+      <LogFacetVisibilityButton />
       <p>{message}</p>
       {retry && t && <Button onClick={retry}>{t('common.retry')}</Button>}
     </section>

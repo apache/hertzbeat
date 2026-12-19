@@ -15,6 +15,31 @@
  * limitations under the License.
  */
 
+@font-face {
+  font-family: Geist;
+  src: url('/fonts/geist/Geist-Variable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('/fonts/geist/GeistMono-Variable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root:lang(zh-CN) {
+  --hb-font-cjk: 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Source Han Sans SC', system-ui;
+}
+:root:lang(zh-TW) {
+  --hb-font-cjk: 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans CJK TC', 'Source Han Sans TC', system-ui;
+}
+:root:lang(ja-JP) {
+  --hb-font-cjk: 'Hiragino Sans', 'Yu Gothic UI', 'Noto Sans CJK JP', system-ui;
+}
+
 :root {
   --hb-brand-accent: #9b5bb3;
   --hb-bg-canvas: #0d0f14;
@@ -97,8 +122,9 @@
   --hb-syntax-comment: #929aaa;
   --hb-radius-control: 5px;
   --hb-radius-surface: 6px;
-  --hb-font-family-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --hb-font-family-mono: 'DejaVu Sans Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+  --hb-font-family-sans:
+    Geist, -apple-system, BlinkMacSystemFont, 'SF Pro Text', var(--hb-font-cjk, system-ui), sans-serif;
+  --hb-font-family-mono: 'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace;
   --hb-space-1: 4px;
   --hb-space-2: 8px;
   --hb-space-3: 12px;
@@ -110,6 +136,22 @@
   --hb-page-title-line-height: 1.25;
   --hb-section-title-size: 14px;
   --hb-workbench-control-height: 32px;
+  --hb-control-height-regular: var(--hb-workbench-control-height);
+  --hb-control-height: var(--hb-control-height-regular);
+  --hb-control-height-touch: 36px;
+  --hb-font-size-body: 13px;
+  --hb-font-size-secondary: 12px;
+  --hb-line-height-body: 20px;
+  --hb-line-height-secondary: 18px;
+  --hb-font-weight-medium: 500;
+  --hb-font-weight-strong: 600;
+  --hb-toolbar-gap: var(--hb-space-2);
+  --hb-signal-rail: clamp(220px, 18vw, 260px);
+  --hb-form-row-gap: var(--hb-space-4);
+  --hb-field-help-gap: var(--hb-space-1);
+  --hb-group-gap: var(--hb-space-6);
+  --hb-drawer-inset: var(--hb-space-6);
+  --hb-page-inset-block: var(--hb-space-3);
   --hb-workbench-header-height: 36px;
   --hb-page-bg: var(--hb-bg-canvas);
   --hb-content-bg: var(--hb-bg-canvas);
@@ -222,6 +264,13 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  /* Ant measures its portal at two temporary positions before painting.
+     Even a short transition on top or left can return the staging position. */
+  .ant-dropdown,
+  .ant-select-dropdown {
+    transition-property: opacity, transform;
+  }
+
   *,
   *::before,
   *::after {

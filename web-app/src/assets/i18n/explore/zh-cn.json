@@ -612,7 +612,8 @@
       "globalScope": "全局作用域",
       "stepSummary": "步长 {{value}} s",
       "shiftSummary": "偏移 {{value}} s",
-      "groupPlaceholder": "标签键"
+      "groupPlaceholder": "标签键",
+      "chartActions": "图表操作"
     },
     "logColumns": {
       "title": "列",
@@ -877,6 +878,13 @@
       "graph": "绘制 {{field}} 的图表",
       "filterUnsupported": "当前查询引擎无法筛选此类型或嵌套路径。",
       "collectionAnyMember": "在每层路径中匹配单值或任意直接数组元素。"
+    },
+    "logExport": {
+      "action": "导出",
+      "page": "当前页",
+      "results": "已返回的结果",
+      "source": "源 JSON",
+      "failed": "无法下载结果，请重试。"
     },
     "logAnalysis": {
       "label": "日志分析",

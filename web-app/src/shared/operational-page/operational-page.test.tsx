@@ -29,10 +29,20 @@ import {
   OperationalTableEmptyState
 } from './operational-page';
 import { OperationalSearchControl } from './operational-search-control';
+import layout from './operational-layout.module.css';
 import operationalPageStyles from './operational-page.module.css?raw';
 
 describe('OperationalPage', () => {
   afterEach(cleanup);
+
+  it('opts into aligned controls without changing other workspace or form surfaces', () => {
+    const { container, rerender } = render(<OperationalPage mode="workspace" alignControls />);
+    expect(container.firstChild).toHaveClass(layout.aligned!);
+    rerender(<OperationalPage mode="workspace" />);
+    expect(container.firstChild).not.toHaveClass(layout.aligned!);
+    rerender(<OperationalPage mode="form" />);
+    expect(container.firstChild).not.toHaveClass(layout.aligned!);
+  });
 
   it('owns one semantic title, description, action region, and 20px page rhythm hook', () => {
     render(
@@ -66,6 +76,19 @@ describe('OperationalPage', () => {
     );
 
     expect(document.querySelector('[data-hb-operational-page-actions]')).not.toBeInTheDocument();
+  });
+
+  it('can align a single command bar without resizing dense controls elsewhere on the page', () => {
+    const { container } = render(
+      <OperationalPage>
+        <OperationalCommandBar primary="Regular" alignControls />
+        <OperationalCommandBar primary="Compact" />
+      </OperationalPage>
+    );
+    const bars = container.querySelectorAll('[data-hb-operational-command-bar]');
+    expect(container.firstChild).not.toHaveClass(layout.aligned!);
+    expect(bars[0]).toHaveClass(layout.aligned!);
+    expect(bars[1]).not.toHaveClass(layout.aligned!);
   });
 
   it('owns the command, result, and section regions used by data-heavy pages', () => {
@@ -173,7 +196,7 @@ describe('OperationalPage', () => {
     );
   });
 
-  it('keeps search input and its explicit submit action in one compact control', () => {
+  it.each([undefined, 'default'] as const)('keeps Enter and click working with a %s search action', submitType => {
     const change = vi.fn();
     const submit = vi.fn();
     render(
@@ -181,6 +204,7 @@ describe('OperationalPage', () => {
         ariaLabel="Search boards"
         placeholder="Search boards"
         submitLabel="Query"
+        {...(submitType && { submitType })}
         value=""
         onChange={change}
         onSubmit={submit}
@@ -190,7 +214,9 @@ describe('OperationalPage', () => {
     const input = screen.getByRole('textbox', { name: 'Search boards' });
     fireEvent.change(input, { target: { value: 'mysql' } });
     fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' });
-    fireEvent.click(screen.getByRole('button', { name: 'Query' }));
+    const button = screen.getByRole('button', { name: 'Query' });
+    expect(button).toHaveClass(submitType === 'default' ? 'ant-btn-default' : 'ant-btn-primary');
+    fireEvent.click(button);
 
     expect(change).toHaveBeenCalledWith('mysql');
     expect(submit).toHaveBeenCalledTimes(2);
