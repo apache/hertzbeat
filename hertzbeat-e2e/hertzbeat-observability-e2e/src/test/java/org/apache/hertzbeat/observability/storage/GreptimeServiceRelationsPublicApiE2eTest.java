@@ -193,6 +193,7 @@ class GreptimeServiceRelationsPublicApiE2eTest extends GreptimeThreeSignalE2eSup
         assertDependencyDecision(start, end, token, id);
         assertServiceProfiles(start, end, token, id);
         assertServiceDrillDown(start, end, token);
+        assertServiceObjective(start, end, token);
         var focused = authenticatedGet("/api/topology/service", Map.of("start", Long.toString(start), "end", Long.toString(end),
                 "centerService", CHECKOUT_SERVICE, "centerNamespace", SHOP_NAMESPACE,
                 "environment", PRODUCTION, "direction", "downstream"), token);
@@ -231,6 +232,27 @@ class GreptimeServiceRelationsPublicApiE2eTest extends GreptimeThreeSignalE2eSup
         assertThat(exact.at("/0/identity/entityId").asText()).isEqualTo(Long.toString(id));
         var empty = Map.of("start", start, "end", end, "services", List.of());
         assertThat(send(postJson(path, OBJECT_MAPPER.writeValueAsBytes(empty), token)).statusCode()).isEqualTo(400);
+    }
+
+    private void assertServiceObjective(long start, long end, String token) throws Exception {
+        String root = "/api/entities/services/observations/context";
+        var scope = Map.of("start", Long.toString(start), "end", Long.toString(end),
+                "serviceName", PAYMENT_SERVICE, "serviceNamespace", SHOP_NAMESPACE, "environment", PRODUCTION);
+        var settings = authenticatedGet(root, scope, token).path("settings");
+        assertThat(settings.hasNonNull("revision")).isFalse();
+        String path = root + queryString(scope);
+        Map<String, Object> change = Map.of("targetBasisPoints", 9995, "windowDays", 7);
+        var saved = putDecision(path, change, token, 200);
+        assertThat(saved.hasNonNull("revision")).isTrue();
+        putDecision(path, change, token, 409);
+        var current = authenticatedGet(root, scope, token).path("settings");
+        assertThat(current.path("revision")).isEqualTo(saved.path("revision"));
+        assertThat(current.path("targetBasisPoints").asInt()).isEqualTo(9995);
+        assertThat(current.path("windowDays").asInt()).isEqualTo(7);
+        var staging = new LinkedHashMap<>(scope);
+        staging.put("environment", STAGING);
+        assertThat(authenticatedGet(root, staging, token).path("settings").hasNonNull("targetBasisPoints")).isFalse();
+        assertThat(authenticatedGet(root + "/monitors", scope, token).isArray()).isTrue();
     }
 
     private void assertServiceDrillDown(long start, long end, String token) throws Exception {
