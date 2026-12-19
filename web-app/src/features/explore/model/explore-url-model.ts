@@ -29,12 +29,7 @@ import {
 } from './explore-url-values';
 import { readTelemetrySource } from './explore-source';
 import { appendSignalParams } from './explore-url-append';
-import {
-  migrateVisibleLegacyLogFilters,
-  normalizeLegacyLogRepresentation,
-  shouldUseHistoryOnlyLogQuery
-} from './explore-log-search-migration';
-import { safeTopologyContext } from '@/features/topology/navigation';
+import { migrateVisibleLegacyLogFilters } from './explore-log-search-migration';
 import { canonicalServicesReturnPath } from '@/shared/navigation/services-path';
 import { applicationRoutePaths } from '@/shared/navigation/app-paths';
 import { normalizeSavedQueryKey } from '@/shared/navigation/signal-route-paths';
@@ -51,6 +46,7 @@ import {
   traceSpanScopeValue
 } from './explore-parity-filter-model';
 import type { ExploreQuery, ExploreQueryPatch, ExploreSignal, ExploreTimeRange } from './explore-query';
+import { encodeLogAnalysis, parseLogAnalysis } from '@/platform/perses';
 
 export const EXPLORE_TIME_RANGES: ExploreTimeRange[] = ['last-15m', 'last-30m', 'last-1h', 'last-6h', 'last-24h'];
 
@@ -183,7 +179,7 @@ export function normalizeExploreQuery(
       ...logQueryFields({
         ...query,
         logAnalysis: normalizeLegacyLogRepresentation(query.logAnalysis),
-        live: shouldUseHistoryOnlyLogQuery(query) ? undefined : query.live
+        live: historyOnlyLogQuery(query) ? undefined : query.live
       }),
       ...migrateVisibleLegacyLogFilters(query)
     };
@@ -202,11 +198,41 @@ export function normalizeExploreQuery(
   };
 }
 
-export function normalizeExploreReturnTo(value: string | null | undefined): string | undefined {
+function historyOnlyLogAnalysis(raw: string | undefined) {
+  if (!raw) return false;
+  try {
+    const analysis = parseLogAnalysis(raw);
+    return Boolean(analysis.comparison || analysis.querySet);
+  } catch {
+    return false;
+  }
+}
+
+function historyOnlyLogQuery(query: ExploreQueryPatch) {
   return (
-    safeTopologyContext(value) ??
-    canonicalExploreReturnPath(value, params => buildExplorePath(parseExploreQuery(params)))
+    historyOnlyLogAnalysis(query.logAnalysis) ||
+    query.logCalculatedV2 !== undefined ||
+    query.logSubquery !== undefined ||
+    query.logReferenceJoin !== undefined
   );
+}
+
+function normalizeLegacyLogRepresentation(raw: string | undefined) {
+  if (!raw) return raw;
+  try {
+    const state = parseLogAnalysis(raw);
+    if (state.representation !== 'table' && state.representation !== 'toplist') return raw;
+    // Extra table measures cannot be represented by either remaining view.
+    if (state.additionalMeasures?.length) return raw;
+    const compatible = { ...state, representation: state.comparison ? ('timeseries' as const) : ('logs' as const) };
+    return encodeLogAnalysis(compatible);
+  } catch {
+    return raw;
+  }
+}
+
+export function normalizeExploreReturnTo(value: string | null | undefined): string | undefined {
+  return canonicalExploreReturnPath(value, params => buildExplorePath(parseExploreQuery(params)));
 }
 
 function focusedReturnTo(query: ExploreQueryPatch) {
