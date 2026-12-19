@@ -15,10 +15,11 @@
  * limitations under the License.
  */
 
+import type { AnomalyBand } from '@/shared/query-context/metric-anomaly-function';
 import type { HistogramSamples } from './native-histogram';
 
 export type MetricSeries = {
-  anomalyBand?: import('@/shared/query-context/metric-anomaly-function').AnomalyBand;
+  anomalyBand?: AnomalyBand;
   forecastBand?: import('@/shared/query-context/metric-forecast-function').ForecastBand;
   sampleOrigins?: import('@/shared/metric-sample-origin').SampleOrigins | undefined;
   streamId?: string | undefined;
