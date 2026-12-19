@@ -15,69 +15,83 @@
  * limitations under the License.
  */
 
+import { ArrowRightOutlined } from '@ant-design/icons';
 import { Button } from 'antd';
+import { useState } from 'react';
+import { selectSource } from '../model/instrumentation-flow';
+import { metadataAllowsConfiguration } from '../model/instrumentation-initialization';
+import type { DirectoryFilter } from '../components/instrumentation-source-directory';
 import { useTranslation } from 'react-i18next';
+
+import { ServerIntakeSetup } from '@/features/settings';
 
 import { InstrumentationConfigureStep } from '../components/instrumentation-configure-step';
 import { InstrumentationGuideWorkspace } from '../components/instrumentation-guide-workspace';
+import { InstrumentationSelection } from '../components/instrumentation-selection';
 import { InstrumentationSourceStep } from '../components/instrumentation-source-step';
 import styles from '../components/instrumentation-onboarding.module.css';
 import type { useInstrumentationPageController } from '../controller/use-instrumentation-page-controller';
 import type { InstrumentationConfigurePhase } from '../model/instrumentation-guided-flow';
+import { CollectorForwardingToken } from './collector-forwarding-token';
 
 type PageController = ReturnType<typeof useInstrumentationPageController>;
+type InputStep = Exclude<InstrumentationConfigurePhase, 'guide'>;
 type StageProps = {
   page: PageController;
-  configurePhase: InstrumentationConfigurePhase;
-  onConfigurePhase: (phase: InstrumentationConfigurePhase) => void;
+  configurePhase: InputStep;
+  onConfigurePhase: (phase: InputStep) => void;
 };
 
 export function InstrumentationStageContent(props: StageProps) {
-  if (props.page.stage === 'source') return <SourceStage page={props.page} onContinue={props.onConfigurePhase} />;
-  if (!props.page.profiles || !props.page.catalog) return null;
-  if (props.configurePhase === 'guide' && props.page.guide) return <GuideStage {...props} />;
-  return <ConfigureFormStage {...props} />;
-}
-
-function SourceStage(props: { page: PageController; onContinue: (phase: InstrumentationConfigurePhase) => void }) {
   const { t } = useTranslation();
-  const { page } = props;
-  if (!page.catalog) return null;
+  const { page, configurePhase } = props;
+  const { catalog } = page;
+  const [filter, setFilter] = useState<DirectoryFilter>({ query: '' });
+  if (!catalog) return null;
+  if (page.stage !== 'source') {
+    if (!page.profiles) return null;
+    if (page.guide) return <GuideStage {...props} />;
+    return (
+      <>
+        <InstrumentationSelection draft={page.draft} catalog={catalog} destination={configurePhase === 'destination'} />
+        <ConfigureFormStage {...props} />
+      </>
+    );
+  }
+  const proceed = () => {
+    props.onConfigurePhase('service');
+    page.setStage('configure');
+  };
+  const choose = (id: string) => {
+    page.chooseSource(id);
+    if (selectSource(catalog, id).recipeId && metadataAllowsConfiguration(page.profilesState)) proceed();
+  };
   return (
     <div className={styles.sourceStage}>
       <InstrumentationSourceStep
-        key={page.sourceDirectoryRevision}
-        catalog={page.catalog}
+        catalog={catalog}
         agentlessTarget={page.agentlessTarget}
         canCreateMonitor={page.canCreateMonitor}
-        {...sourceSelections(page)}
-        onSource={page.chooseSource}
+        filter={filter}
+        onFilter={setFilter}
+        draft={page.draft}
+        onSource={choose}
         onApplicationAnswer={page.answerApplication}
       />
-      <Button
-        className={styles.sourceContinue!}
-        type="primary"
-        disabled={!page.canContinueSource}
-        onClick={() => {
-          props.onContinue('service');
-          page.setStage('configure');
-        }}
-      >
-        {t('instrumentation.action.continue')}
-      </Button>
+      {page.draft.sourceId && (
+        <Button
+          className={styles.sourceContinue!}
+          type="primary"
+          icon={<ArrowRightOutlined aria-hidden />}
+          iconPosition="end"
+          disabled={!page.canContinueSource}
+          onClick={proceed}
+        >
+          {t('instrumentation.action.continue')}
+        </Button>
+      )}
     </div>
   );
-}
-
-function sourceSelections(page: PageController) {
-  return {
-    ...(page.draft.sourceId ? { sourceId: page.draft.sourceId } : {}),
-    ...(page.draft.recipeId ? { recipeId: page.draft.recipeId } : {}),
-    ...(page.draft.framework ? { framework: page.draft.framework } : {}),
-    ...(page.draft.method ? { method: page.draft.method } : {}),
-    ...(page.draft.environment ? { environment: page.draft.environment } : {}),
-    ...(page.draft.platform ? { platform: page.draft.platform } : {})
-  };
 }
 
 function GuideStage({ page, onConfigurePhase }: StageProps) {
@@ -93,10 +107,12 @@ function GuideStage({ page, onConfigurePhase }: StageProps) {
       detecting={page.detecting}
       detectionError={page.detectionError}
       {...(page.detection ? { detection: page.detection } : {})}
-      onEdit={() => onConfigurePhase('service')}
+      onEdit={() => {
+        if (page.leaveGuide()) onConfigurePhase('service');
+      }}
       onDetect={() => void page.detect()}
       onNewCheck={() => void page.startNewDetection()}
-      onOpen={page.openQuery}
+      metric={page.metric}
       onAcknowledgeToken={page.acknowledgeGeneratedToken}
     />
   );
@@ -105,16 +121,26 @@ function GuideStage({ page, onConfigurePhase }: StageProps) {
 function ConfigureFormStage({ page, configurePhase, onConfigurePhase }: StageProps) {
   if (!page.profiles) return null;
   const previous = () => {
+    if (page.tokenAcknowledgementRequired || page.rendering || page.tokenGenerating) return;
     if (configurePhase === 'service') page.goBack();
-    else onConfigurePhase(configurePhase === 'guide' ? 'destination' : 'service');
+    else onConfigurePhase('service');
   };
   return (
     <InstrumentationConfigureStep
+      {...page.draft}
       phase={configurePhase}
+      application={page.draft.sourceKind === 'application'}
       profiles={page.profiles}
       profileId={page.draft.intakeProfileId}
-      service={page.draft.service}
-      platform={page.draft.platform}
+      refreshing={page.refreshingDestinations}
+      refreshFailed={page.refreshFailed}
+      serverSetup={<ServerIntakeSetup onSaved={() => void page.refreshDestinations(true)} />}
+      collectorSetup={
+        <CollectorForwardingToken
+          profile={page.profiles.profiles.find(item => item.id === page.draft.intakeProfileId)}
+        />
+      }
+      onRefresh={() => void page.refreshDestinations()}
       platformOptions={page.platformOptions}
       canRender={page.canRender}
       rendering={page.rendering}
@@ -126,13 +152,15 @@ function ConfigureFormStage({ page, configurePhase, onConfigurePhase }: StagePro
       tokenAcknowledgementRequired={page.tokenAcknowledgementRequired}
       requiresToken={page.requiresToken}
       canGenerateToken={page.canGenerateToken}
+      onParameters={parameters => page.patchDraft({ parameters })}
+      onTransport={transport => page.patchDraft({ transport })}
       onProfile={intakeProfileId => page.patchDraft({ intakeProfileId })}
       onService={page.patchService}
       onPlatform={platform => page.patchDraft({ platform })}
       onToken={page.setToken}
       onRender={() => void page.renderGuide()}
       onPrevious={previous}
-      onNext={() => onConfigurePhase(configurePhase === 'service' ? 'destination' : 'guide')}
+      onNext={() => onConfigurePhase('destination')}
       onOpenToken={page.openTokenGenerator}
       onCloseToken={page.closeTokenGenerator}
       onTokenDraft={page.updateTokenDraft}

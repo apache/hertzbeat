@@ -15,10 +15,13 @@
  * limitations under the License.
  */
 
-import { Input, Select, Typography } from 'antd';
+import { Form, Input, Radio, Typography } from 'antd';
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import styles from './instrumentation-configure.module.css';
+import { selectedTransport } from '../model/instrumentation-setup';
+import type { ConfigureStepProps } from './instrumentation-configure-step-props';
+import { guideTransports, validIntakeToken } from '../model/intake-profile';
 
 export function InstrumentationPlatformField(props: {
   platform?: string | undefined;
@@ -26,27 +29,34 @@ export function InstrumentationPlatformField(props: {
   onPlatform: (platform: string) => void;
 }) {
   const { t } = useTranslation();
-  if (props.options.length <= 1) return null;
+  const id = useId();
+  if (props.options.length < 2) return null;
+  const name = (value: string) => t(`instrumentation.platform.${value}`, { defaultValue: value });
   return (
-    <label className={styles.serviceNameField}>
-      <Typography.Text strong>
-        {t('instrumentation.field.platform')}
-        <Typography.Text type="danger" aria-hidden>
-          {' '}
-          *
-        </Typography.Text>
-      </Typography.Text>
-      <Select
-        aria-required="true"
+    <Form.Item
+      label={t('instrumentation.field.platform')}
+      required
+      extra={
+        <span id={id + '-hint'} data-sender-architecture>
+          {t('instrumentation.field.senderArchitecture')}
+        </span>
+      }
+    >
+      <div
+        role="radiogroup"
         aria-label={t('instrumentation.field.platform')}
-        value={props.platform ?? null}
-        options={props.options.map(platform => ({
-          value: platform,
-          label: t(`instrumentation.platform.${platform}`, { defaultValue: platform })
-        }))}
-        onChange={props.onPlatform}
-      />
-    </label>
+        aria-required="true"
+        aria-describedby={id + '-hint'}
+      >
+        <Radio.Group value={props.platform ?? null}>
+          {props.options.map(value => (
+            <Radio key={value} value={value} onChange={() => props.onPlatform(value)}>
+              {name(value)}
+            </Radio>
+          ))}
+        </Radio.Group>
+      </div>
+    </Form.Item>
   );
 }
 
@@ -56,18 +66,54 @@ export function InstrumentationTokenField(props: {
   onToken: (token: string) => void;
 }) {
   const { t } = useTranslation();
+  const id = useId();
+  const invalid = Boolean(props.token && !validIntakeToken(props.token));
   return (
-    <label className={styles.serviceNameField}>
-      <Typography.Text strong>{t('instrumentation.field.token')}</Typography.Text>
+    <Form.Item
+      layout="vertical"
+      htmlFor={id}
+      label={t('instrumentation.field.token')}
+      validateStatus={invalid ? 'error' : ''}
+      help={invalid && <span id={id + '-error'}>{t('instrumentation.validation.token')}</span>}
+      extra={<span id={id + '-hint'}>{t('instrumentation.field.tokenMemory')}</span>}
+    >
       <Input.Password
-        aria-label={t('instrumentation.field.token')}
+        id={id}
+        aria-invalid={invalid}
+        aria-describedby={invalid ? id + '-error' : id + '-hint'}
         autoComplete="off"
         disabled={Boolean(props.disabled)}
         placeholder={t('instrumentation.field.tokenPlaceholder')}
         value={props.token}
         onChange={event => props.onToken(event.target.value)}
       />
-      <Typography.Text type="secondary">{t('instrumentation.field.tokenMemory')}</Typography.Text>
-    </label>
+    </Form.Item>
+  );
+}
+
+export function TransportChoice(
+  props: Pick<ConfigureStepProps, 'profiles' | 'profileId' | 'transport' | 'onTransport' | 'recipeId'> & {
+    locked: boolean;
+  }
+) {
+  const { t } = useTranslation();
+  const profile = props.profiles.profiles.find(item => item.id === props.profileId);
+  const options = guideTransports(props.recipeId, profile);
+  const selected = selectedTransport(props.recipeId, profile, props.transport);
+  const compatibility =
+    selected === 'grpc' && props.recipeId?.startsWith('php_') ? (
+      <Typography.Text type="warning">{t('instrumentation.launch.phpGrpc')}</Typography.Text>
+    ) : null;
+  if (options.length < 2) return compatibility;
+  return (
+    <Form.Item label={t('instrumentation.setup.transport')} layout="vertical" extra={compatibility}>
+      <Radio.Group disabled={props.locked} value={selected} aria-label={t('instrumentation.setup.transport')}>
+        {options.map(transport => (
+          <Radio key={transport} value={transport} onChange={() => props.onTransport(transport)}>
+            {t(`instrumentation.v2.transport.${transport}`)}
+          </Radio>
+        ))}
+      </Radio.Group>
+    </Form.Item>
   );
 }

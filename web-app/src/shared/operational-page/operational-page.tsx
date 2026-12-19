@@ -42,6 +42,19 @@ export function OperationalPage({
   );
 }
 
+export function OperationalPageHeading({
+  children,
+  id,
+  level = 2
+}: PropsWithChildren<{ id?: string | undefined; level?: 1 | 2 }>) {
+  const Heading = level === 1 ? 'h1' : 'h2';
+  return (
+    <Heading id={id} className={styles.visuallyHidden}>
+      {children}
+    </Heading>
+  );
+}
+
 export function OperationalPageHeader({
   title,
   titleId,
