@@ -202,7 +202,7 @@
   color: var(--hb-status-degraded);
 }
 
-@media (max-width: 760px) {
+@media (max-width: 767px) {
   .guidedProgress :global(.ant-steps-horizontal .ant-steps-item) {
     flex: 1 1 25%;
     min-width: 0;

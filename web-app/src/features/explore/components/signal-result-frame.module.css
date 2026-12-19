@@ -102,6 +102,12 @@
   display: none;
 }
 
+@container signal-results (width >= 620px) {
+  .header:has([data-facet-toggle-label]) .headerTools {
+    flex: 0 1 auto;
+  }
+}
+
 @container signal-results (width < 620px) {
   .header:has([data-facet-toggle-label]) .headerTools {
     flex-basis: 100%;

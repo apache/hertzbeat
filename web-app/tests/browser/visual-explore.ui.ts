@@ -52,6 +52,31 @@ async function download(page: Page, format: 'CSV' | 'JSON', scope: 'page' | 'res
   return readFile(await file.path(), 'utf8');
 }
 
+for (const locale of ['zh-CN', 'en-US']) {
+  test('log export and options remain adjacent when the result pane changes width in ' + locale, async ({ page }) => {
+    await openVisualPage(page, 'explore-logs', locale);
+    const bar = page.locator(toolbar);
+    const options = bar.getByRole('button', { name: /^(Options|选项)$/u });
+    const filter = bar.locator(facets);
+    for (const width of [1331, 900, 390, 1600]) {
+      await resize(page, width);
+      for (let toggle = 0; toggle < 2; toggle++) {
+        const save = await rect(bar.locator(exportButton));
+        const settings = await rect(options);
+        const stacked = settings.y >= save.bottom;
+        const gap = stacked ? settings.y - save.bottom : settings.x - save.right;
+        if (width >= 1331) expect(stacked).toBe(false);
+        if (!stacked) expect(Math.abs(save.center - settings.center)).toBeLessThanOrEqual(1);
+        expect(Math.abs(gap - tokens.length['space-2']), 'action gap at ' + String(width)).toBeLessThanOrEqual(1);
+        const expanded = await filter.getAttribute('aria-expanded');
+        await filter.press('Enter');
+        await expect(filter).toHaveAttribute('aria-expanded', expanded === 'true' ? 'false' : 'true');
+        await settleVisualPage(page);
+      }
+    }
+  });
+}
+
 test('log exports use the visible response after changing representation and reloading', async ({ page }) => {
   await openVisualPage(page, 'explore-logs', 'en-US');
   expect(await download(page, 'CSV', 'page')).toContain('Controlled log detail spacing evidence');

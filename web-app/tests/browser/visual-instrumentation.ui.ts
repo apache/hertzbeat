@@ -16,6 +16,7 @@
  */
 
 import { expect, test, type Page } from '@playwright/test';
+import tokens from '../../src/shared/theme/visual-tokens.json' with { type: 'json' };
 import { expectReachable, rect, responseGate, resize } from './visual-interactions';
 import { openVisualPage, settleVisualPage } from './visual-page';
 
@@ -82,6 +83,28 @@ async function destination(page: Page) {
   await pass.fill(canary);
   await expect(next).toBeEnabled();
   return next;
+}
+
+for (const locale of ['zh-CN', 'en-US']) {
+  test('horizontal progress hugs its steps before the configuration form in ' + locale, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openVisualPage(page, 'instrumentation-config', locale);
+    const rail = page.getByRole('complementary');
+    const title = page.getByRole('main').getByRole('heading', { level: 3 });
+    for (const [width, height] of [
+      [390, 844],
+      [767, 1024],
+      [390, 690]
+    ] as const) {
+      await resize(page, width, height);
+      const nav = await rect(rail);
+      const steps = await rect(rail.locator('.ant-steps-horizontal'));
+      const padding = tokens.length['space-3'];
+      expect(Math.abs(steps.y - nav.y - padding)).toBeLessThanOrEqual(1);
+      expect(Math.abs(nav.bottom - steps.bottom - padding)).toBeLessThanOrEqual(1);
+      expect(Math.abs((await rect(title)).y - nav.bottom - tokens.length['space-4'])).toBeLessThanOrEqual(1);
+    }
+  });
 }
 
 for (const width of [1331, 390]) {
