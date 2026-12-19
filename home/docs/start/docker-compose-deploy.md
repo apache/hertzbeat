@@ -39,19 +39,27 @@ Run the `docker compose version` command to check if you have a Docker Compose e
    cd hertzbeat-postgresql-victoria-metrics
    ```
 
-   - Create and preserve two independent private secrets, then start.
-     `COMMON_SECRET` is the AES key shared by Manager and every standalone
-     Collector; `CLUSTER_AUTH_ACTIVE_SECRET` authenticates cluster messages.
-     Do not commit `.env`, reuse either value for the other purpose, or change
-     either value during an upgrade.
+   - Create the `.env` file and set the database password
+
+   > `POSTGRES_PASSWORD` is required. `docker compose up` refuses to start without it.
+
+   ```shell
+   umask 077
+   cp -n .env.example .env
+   # Edit .env and set POSTGRES_PASSWORD to a strong password of your own
+   ```
+
+   - Set `COMMON_SECRET` and `CLUSTER_AUTH_ACTIVE_SECRET` in the same private
+     file. For a new installation generate separate values with
+     `openssl rand -hex 16` and `openssl rand -hex 32` respectively. Preserve
+     existing values during an upgrade. Standalone Collectors need both values.
+
+   - Start the services
 
    > Run script in `hertzbeat-postgresql-victoria-metrics` directory
 
    ```shell
-   umask 077
-   printf 'COMMON_SECRET=%s\n' "$(openssl rand -hex 16)" > .env
-   printf 'CLUSTER_AUTH_ACTIVE_SECRET=%s\n' "$(openssl rand -hex 32)" >> .env
-   docker compose up -d
+   docker-compose up -d
    ```
 
    - View service status
@@ -63,7 +71,17 @@ Run the `docker compose version` command to check if you have a Docker Compose e
       ```
 
 3. Start exploring HertzBeat
-   Access [http://ip:1157/](http://ip:1157/) in the browser to start exploring and using it. The default account password is admin/hertzbeat.
+   Access [http://localhost:1157/](http://localhost:1157/) in the browser to start exploring and using it. The default account password is admin/hertzbeat.
+
+   :::note
+
+   The quick-start stack publishes every host port on `127.0.0.1` by default, so the web UI is reachable only from the machine running Docker. To open it to other hosts, set `HERTZBEAT_BIND_ADDRESS` in `.env` to an address those hosts can reach (a TLS reverse proxy is preferred over a wildcard address such as `0.0.0.0`), then run `docker compose config` to inspect the final port bindings and restart with `docker compose up -d`.
+
+   This setting also opens `1158` for remote Collectors; `14317` (OTLP/gRPC) is controlled separately by `HERTZBEAT_OTLP_BIND_ADDRESS`. See the `README.md` of the deployment solution for details.
+
+   The supplied `conf/application.yml` enables Basic and JWT authentication by default, and the Web UI uses JWT. Digest is opt-in. If you add `digest` to `sureness.auths`, unauthenticated protected APIs return a `WWW-Authenticate: Digest` challenge and a browser may display its native username/password dialog. Restart the HertzBeat container after changing the configuration. See [Authentication modes](docker-deploy#authentication-modes) for examples and TLS guidance.
+
+   :::
 
 **HAVE FUN**
 

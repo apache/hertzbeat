@@ -7,24 +7,28 @@ description: Download Apache HertzBeat monitoring system - server, collector, so
 
 ## How to Download HertzBeat?
 
-Download the latest Apache HertzBeat™ release (v1.8.0) as server binary, collector binary, source code, or Docker Compose package. All releases include GPG signatures and SHA512 checksums for verification.
+Download the latest Apache HertzBeat™ release (v1.9.1) as server binary, collector binary, source code, or Docker Compose package. All releases include GPG signatures and SHA512 checksums for verification.
 
-**Latest Version:** v1.8.0 (Released: February 5, 2026)
+**Latest Version:** v1.9.1 (Released: November 2, 2026)
+
+Upgrading? Read the [1.9.1 upgrade guide](/docs/start/1.9.1-update). Management access requires the `admin` role; change the initial administrator password.
 
 **Quick Download:**
 
-- [Server Binary](https://www.apache.org/dyn/closer.lua/hertzbeat/1.8.0/apache-hertzbeat-1.8.0-bin.tar.gz)
-- [Collector Binary](https://www.apache.org/dyn/closer.lua/hertzbeat/1.8.0/apache-hertzbeat-collector-1.8.0-bin.tar.gz)
-- [Source Code](https://www.apache.org/dyn/closer.lua/hertzbeat/1.8.0/apache-hertzbeat-1.8.0-src.tar.gz)
+- [Server Binary](https://www.apache.org/dyn/closer.lua/hertzbeat/1.9.1/apache-hertzbeat-1.9.1-bin.tar.gz?action=download)
+- [Collector Binary](https://www.apache.org/dyn/closer.lua/hertzbeat/1.9.1/apache-hertzbeat-collector-1.9.1-bin.tar.gz?action=download)
+- [Source Code](https://www.apache.org/dyn/closer.lua/hertzbeat/1.9.1/apache-hertzbeat-1.9.1-src.tar.gz?action=download)
 
 ## Download Package Types
 
 | Package Type | Size | Purpose | Platform |
 |-------------|------|---------|----------|
-| **Server Binary** | ~200MB | Main monitoring server | Linux, macOS, Windows |
-| **Collector Binary** | ~50MB | Distributed collectors | Linux, macOS, Windows |
-| **Source Code** | ~30MB | Build from source | Any with Java 25+ |
-| **Docker Compose** | ~5MB | Full stack deployment | Docker environments |
+| **Server Binary** | ~364MB | Main monitoring server | Linux, macOS, Windows |
+| **Docker Server Binary** | ~364MB | Server package for Docker | Docker environments |
+| **Collector Binary** | ~163MB | Distributed collectors | Linux, macOS, Windows |
+| **Native Collector** | ~75–77MB | Distributed collectors, no JVM required | linux-amd64, linux-arm64, windows-amd64 |
+| **Source Code** | ~2.8MB | Build from source | Any with Java 25+ |
+| **Docker Compose** | ~45KB | Full stack deployment | Docker environments |
 
 :::tip Native Collector Recommendation
 If you do not need external JDBC drivers from `ext-lib`, you can choose the native collector package for faster startup and lower memory usage. MySQL, MariaDB, and OceanBase are included in this native-friendly path when `mysql-connector-j` is not provided. TiDB follows the same rule for its SQL query metric set.
@@ -44,18 +48,18 @@ Previous releases may contain security vulnerabilities. Always use the latest ve
 
 | Version | Date       | Download                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Release                                                         |
 |---------|------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------|
-| v1.8.0  | 2026.02.05 | [apache-hertzbeat-1.8.0-bin.tar.gz](https://www.apache.org/dyn/closer.lua/hertzbeat/1.8.0/apache-hertzbeat-1.8.0-bin.tar.gz) (Server) ( [signature](https://downloads.apache.org/hertzbeat/1.8.0/apache-hertzbeat-1.8.0-bin.tar.gz.asc) , [sha512](https://downloads.apache.org/hertzbeat/1.8.0/apache-hertzbeat-1.8.0-bin.tar.gz.sha512) ) <br/> [apache-hertzbeat-collector-1.8.0-bin.tar.gz](https://www.apache.org/dyn/closer.lua/hertzbeat/1.8.0/apache-hertzbeat-collector-1.8.0-bin.tar.gz) (Collector) ( [signature](https://downloads.apache.org/hertzbeat/1.8.0/apache-hertzbeat-collector-1.8.0-bin.tar.gz.asc) , [sha512](https://downloads.apache.org/hertzbeat/1.8.0/apache-hertzbeat-collector-1.8.0-bin.tar.gz.sha512) ) <br/> [apache-hertzbeat-1.8.0-src.tar.gz](https://www.apache.org/dyn/closer.lua/hertzbeat/1.8.0/apache-hertzbeat-1.8.0-src.tar.gz) (Source Code) ( [signature](https://downloads.apache.org/hertzbeat/1.8.0/apache-hertzbeat-1.8.0-src.tar.gz.asc) , [sha512](https://downloads.apache.org/hertzbeat/1.8.0/apache-hertzbeat-1.8.0-src.tar.gz.sha512) )  <br/> [apache-hertzbeat-1.8.0-docker-compose.tar.gz](https://github.com/apache/hertzbeat/releases/download/1.8.0/apache-hertzbeat-1.8.0-docker-compose.tar.gz) (Docker Compose) ( [signature](https://downloads.apache.org/hertzbeat/1.8.0/apache-hertzbeat-1.8.0-docker-compose.tar.gz.asc) , [sha512](https://downloads.apache.org/hertzbeat/1.8.0/apache-hertzbeat-1.8.0-docker-compose.tar.gz.sha512) ) | [note](https://github.com/apache/hertzbeat/releases/tag/1.8.0) |
+| v1.9.1 | 2026.11.02 | [apache-hertzbeat-1.9.1-bin.tar.gz](https://www.apache.org/dyn/closer.lua/hertzbeat/1.9.1/apache-hertzbeat-1.9.1-bin.tar.gz?action=download) (Server) ( [signature](https://downloads.apache.org/hertzbeat/1.9.1/apache-hertzbeat-1.9.1-bin.tar.gz.asc) , [sha512](https://downloads.apache.org/hertzbeat/1.9.1/apache-hertzbeat-1.9.1-bin.tar.gz.sha512) ) <br/> [apache-hertzbeat-1.9.1-docker-bin.tar.gz](https://www.apache.org/dyn/closer.lua/hertzbeat/1.9.1/apache-hertzbeat-1.9.1-docker-bin.tar.gz?action=download) (Docker Server) ( [signature](https://downloads.apache.org/hertzbeat/1.9.1/apache-hertzbeat-1.9.1-docker-bin.tar.gz.asc) , [sha512](https://downloads.apache.org/hertzbeat/1.9.1/apache-hertzbeat-1.9.1-docker-bin.tar.gz.sha512) ) <br/> [apache-hertzbeat-collector-1.9.1-bin.tar.gz](https://www.apache.org/dyn/closer.lua/hertzbeat/1.9.1/apache-hertzbeat-collector-1.9.1-bin.tar.gz?action=download) (Collector) ( [signature](https://downloads.apache.org/hertzbeat/1.9.1/apache-hertzbeat-collector-1.9.1-bin.tar.gz.asc) , [sha512](https://downloads.apache.org/hertzbeat/1.9.1/apache-hertzbeat-collector-1.9.1-bin.tar.gz.sha512) ) <br/> [apache-hertzbeat-collector-native-1.9.1-linux-amd64-bin.tar.gz](https://www.apache.org/dyn/closer.lua/hertzbeat/1.9.1/apache-hertzbeat-collector-native-1.9.1-linux-amd64-bin.tar.gz?action=download) (Native Collector linux-amd64) ( [signature](https://downloads.apache.org/hertzbeat/1.9.1/apache-hertzbeat-collector-native-1.9.1-linux-amd64-bin.tar.gz.asc) , [sha512](https://downloads.apache.org/hertzbeat/1.9.1/apache-hertzbeat-collector-native-1.9.1-linux-amd64-bin.tar.gz.sha512) ) <br/> [apache-hertzbeat-collector-native-1.9.1-linux-arm64-bin.tar.gz](https://www.apache.org/dyn/closer.lua/hertzbeat/1.9.1/apache-hertzbeat-collector-native-1.9.1-linux-arm64-bin.tar.gz?action=download) (Native Collector linux-arm64) ( [signature](https://downloads.apache.org/hertzbeat/1.9.1/apache-hertzbeat-collector-native-1.9.1-linux-arm64-bin.tar.gz.asc) , [sha512](https://downloads.apache.org/hertzbeat/1.9.1/apache-hertzbeat-collector-native-1.9.1-linux-arm64-bin.tar.gz.sha512) ) <br/> [apache-hertzbeat-collector-native-1.9.1-windows-amd64-bin.zip](https://www.apache.org/dyn/closer.lua/hertzbeat/1.9.1/apache-hertzbeat-collector-native-1.9.1-windows-amd64-bin.zip?action=download) (Native Collector windows-amd64) ( [signature](https://downloads.apache.org/hertzbeat/1.9.1/apache-hertzbeat-collector-native-1.9.1-windows-amd64-bin.zip.asc) , [sha512](https://downloads.apache.org/hertzbeat/1.9.1/apache-hertzbeat-collector-native-1.9.1-windows-amd64-bin.zip.sha512) ) <br/> [apache-hertzbeat-1.9.1-src.tar.gz](https://www.apache.org/dyn/closer.lua/hertzbeat/1.9.1/apache-hertzbeat-1.9.1-src.tar.gz?action=download) (Source Code) ( [signature](https://downloads.apache.org/hertzbeat/1.9.1/apache-hertzbeat-1.9.1-src.tar.gz.asc) , [sha512](https://downloads.apache.org/hertzbeat/1.9.1/apache-hertzbeat-1.9.1-src.tar.gz.sha512) ) <br/> [apache-hertzbeat-1.9.1-docker-compose.tar.gz](https://www.apache.org/dyn/closer.lua/hertzbeat/1.9.1/apache-hertzbeat-1.9.1-docker-compose.tar.gz?action=download) (Docker Compose) ( [signature](https://downloads.apache.org/hertzbeat/1.9.1/apache-hertzbeat-1.9.1-docker-compose.tar.gz.asc) , [sha512](https://downloads.apache.org/hertzbeat/1.9.1/apache-hertzbeat-1.9.1-docker-compose.tar.gz.sha512) ) | [note](https://hertzbeat.apache.org/blog/2026/11/02/hertzbeat-v1.9.1/) |
 
 ## Release Docker Image
 
-> Apache HertzBeat™ provides a docker image for each release. You can pull the image from the [Docker Hub](https://hub.docker.com/r/apache/hertzbeat).
+> Apache HertzBeat™ images are available on [Docker Hub](https://hub.docker.com/r/apache/hertzbeat). Check the available tags before selecting an image.
 
 - HertzBeat [https://hub.docker.com/r/apache/hertzbeat](https://hub.docker.com/r/apache/hertzbeat)
 - HertzBeat Collector [https://hub.docker.com/r/apache/hertzbeat-collector](https://hub.docker.com/r/apache/hertzbeat-collector)
 
 ## All Archived Releases
 
-For older releases, please check the [archive](https://archive.apache.org/dist/incubator/hertzbeat/).
+For older releases, please check the [archive](https://archive.apache.org/dist/hertzbeat/).
 
 ## Download FAQ
 
@@ -109,12 +113,12 @@ docker run -d -p 1157:1157 -p 1158:1158 --name hertzbeat apache/hertzbeat
 ### How do I extract and run the binary?
 
 ```bash
-tar -xzf apache-hertzbeat-1.8.0-bin.tar.gz
-cd apache-hertzbeat-1.8.0
+tar -xzf apache-hertzbeat-1.9.1-bin.tar.gz
+cd apache-hertzbeat-1.9.1
 ./bin/startup.sh
 ```
 
-Access web UI at `http://localhost:1157` with credentials admin/hertzbeat
+Access web UI at `http://localhost:1157` with the initial credentials admin/hertzbeat, and change the default password.
 
 ### What's the difference between releases?
 
@@ -124,7 +128,7 @@ Each release includes bug fixes, security patches, and new features. The release
 
 ### Where can I find old versions?
 
-Previous versions are archived at [https://archive.apache.org/dist/incubator/hertzbeat/](https://archive.apache.org/dist/incubator/hertzbeat/)
+Previous versions are archived at [https://archive.apache.org/dist/hertzbeat/](https://archive.apache.org/dist/hertzbeat/)
 
 ### How often are new versions released?
 

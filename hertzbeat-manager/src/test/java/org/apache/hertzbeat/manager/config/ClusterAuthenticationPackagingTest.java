@@ -56,7 +56,7 @@ class ClusterAuthenticationPackagingTest {
                     .sorted()
                     .toList();
         }
-        assertEquals(5, distributions.size());
+        assertEquals(6, distributions.size());
 
         for (Path distribution : distributions) {
             assertTrue(
@@ -67,12 +67,20 @@ class ClusterAuthenticationPackagingTest {
                     Files.readString(distribution.resolve("docker-compose.yaml"))
                             .contains(REQUIRED_COMMON_SECRET),
                     distribution + " must require the shared Manager/Collector AES secret");
-            String application = Files.readString(distribution.resolve("conf/application.yml"));
+            // The observability variant mounts the PostgreSQL/VictoriaMetrics base configuration.
+            Path configSource = distribution;
+            if (distribution.endsWith("hertzbeat-postgresql-victoria-metrics-observability")) {
+                String shared = "hertzbeat-postgresql-victoria-metrics";
+                assertTrue(Files.readString(distribution.resolve("docker-compose.yaml"))
+                        .contains("../" + shared + "/conf/application.yml:"));
+                configSource = distribution.resolveSibling(shared);
+            }
+            String application = Files.readString(configSource.resolve("conf/application.yml"));
             assertTrue(application.contains("authentication:"));
             assertTrue(application.contains("active-secret: ${CLUSTER_AUTH_ACTIVE_SECRET:}"));
             assertTrue(application.contains("secret: ${COMMON_SECRET:}"));
             for (String readme : List.of("README.md", "README_CN.md")) {
-                String instructions = Files.readString(distribution.resolve(readme));
+                String instructions = Files.readString(configSource.resolve(readme));
                 assertTrue(instructions.contains("openssl rand -hex 32"), distribution + "/" + readme);
                 assertTrue(instructions.contains("openssl rand -hex 16"), distribution + "/" + readme);
                 assertTrue(instructions.contains("CLUSTER_AUTH_ACTIVE_SECRET"), distribution + "/" + readme);

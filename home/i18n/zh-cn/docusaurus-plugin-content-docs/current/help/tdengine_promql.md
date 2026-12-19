@@ -12,7 +12,7 @@ keywords: [ 开源监控系统,开源中间件监控, TDengine监控,TDengine-Pr
 
 1. 部署 TDengine；
 2. 部署 taosKeeper；注意⚠️安装 TDengine 官方安装包的同时会自动安装 taosKeeper
-   详情请参考：[taosKeeper](https://docs.taosdata.com/3.4.1/reference/components/taoskeeper/)；
+   详情请参考：[taosKeeper](https://docs.tdengine.com/reference/components/taoskeeper/)；
 3. 通过 prometheus 采集 TDengine taosKeeper 暴露的监控指标；
 
 ### 配置参数
@@ -29,7 +29,7 @@ keywords: [ 开源监控系统,开源中间件监控, TDengine监控,TDengine-Pr
 | 密码           | 接口Basic认证或Digest认证时使用的密码。                            |
 | Content-Type | 设置携带BODY请求体数据请求时的资源类型。                               |
 | 请求BODY       | 设置携带BODY请求体数据，PUT POST请求方式时有效。                       |
-| 采集间隔         | 监控周期性采集数据间隔时间，单位秒，可设置的最小间隔为30秒。                      |
+| 采集间隔         | 监控周期性采集数据间隔时间，单位秒，可设置的最小间隔为10秒。                      |
 | 描述备注         | 更多标识和描述此监控的备注信息，用户可以在这里备注信息。                         |
 
 ### 采集指标

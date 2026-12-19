@@ -70,7 +70,7 @@ keywords: [开源监控系统, 开源中间件监控, DynamicTp线程池监控]
 | 端口        | 应用服务对外提供的端口，默认为8080。                                 |
 | 启用HTTPS   | 是否通过HTTPS访问网站，注意⚠️开启HTTPS一般默认对应端口需要改为443             |
 | Base Path | 暴露接口路径前缀，默认 /actuator                                |
-| 采集间隔      | 监控周期性采集数据间隔时间，单位秒，可设置的最小间隔为30秒                       |
+| 采集间隔      | 监控周期性采集数据间隔时间，单位秒，可设置的最小间隔为10秒                       |
 | 是否探测      | 新增监控前是否先探测检查监控可用性，探测成功才会继续新增修改操作                     |
 | 描述备注      | 更多标识和描述此监控的备注信息，用户可以在这里备注信息                          |
 
@@ -84,10 +84,10 @@ keywords: [开源监控系统, 开源中间件监控, DynamicTp线程池监控]
 | core_pool_size           | 无    | 核心线程数                    |
 | maximum_pool_size        | 无    | 最大线程数                    |
 | queue_type               | 无    | 任务队列类型                   |
-| queue_capacity           | MB   | 任务队列容量                   |
+| queue_capacity           | 无    | 任务队列容量                   |
 | queue_size               | 无    | 任务队列当前占用大小               |
 | fair                     | 无    | 队列模式，SynchronousQueue会用到 |
-| queue_remaining_capacity | MB   | 任务队列剩余大小                 |
+| queue_remaining_capacity | 无    | 任务队列剩余大小                 |
 | active_count             | 无    | 活跃线程数                    |
 | task_count               | 无    | 任务总数                     |
 | completed_task_count     | 无    | 已完成任务数                   |

@@ -22,9 +22,13 @@ It is necessary to have Docker environment in your environment. If not installed
    key.
 
    ```shell
-   $ umask 077
-   $ printf 'COMMON_SECRET=%s\n' "$(openssl rand -hex 16)" > .env
-   $ printf 'CLUSTER_AUTH_ACTIVE_SECRET=%s\n' "$(openssl rand -hex 32)" >> .env
+   (
+     set -eC
+     umask 077
+     common=$(openssl rand -hex 16)
+     cluster=$(openssl rand -hex 32)
+     printf 'COMMON_SECRET=%s\nCLUSTER_AUTH_ACTIVE_SECRET=%s\n' "$common" "$cluster" > .env
+   )
    $ docker run -d --env-file .env -p 1157:1157 -p 1158:1158 \
        -e HERTZBEAT_COLLECTOR_MYSQL_QUERY_ENGINE=auto \
        -v $(pwd)/data:/opt/hertzbeat/data \
@@ -44,7 +48,7 @@ It is necessary to have Docker environment in your environment. If not installed
    - `-v $(pwd)/logs:/opt/hertzbeat/logs` : (optional) Mount the log file to the local host to facilitate viewing.
    - `-v $(pwd)/application.yml:/opt/hertzbeat/config/application.yml`  : (optional) Mount the configuration file to the container (please ensure that the file exists locally). [Download](https://github.com/apache/hertzbeat/raw/master/script/application.yml)
    - `-v $(pwd)/sureness.yml:/opt/hertzbeat/config/sureness.yml`  : (optional) Mount the account configuration file to the container (please ensure that the file exists locally). [Download](https://github.com/apache/hertzbeat/raw/master/script/sureness.yml)
-   - `-v $(pwd)/ext-lib:/opt/hertzbeat/ext-lib` : (optional) Mount external third-party JAR packages when you need runtime JDBC extension. `mysql-jdbc` is only needed if you explicitly want the JDBC path for MySQL-compatible monitoring; [oracle-jdbc](https://repo1.maven.org/maven2/com/oracle/database/jdbc/ojdbc8/23.4.0.24.05/ojdbc8-23.4.0.24.05.jar) and [oracle-i18n](https://repo.mavenlibs.com/maven/com/oracle/database/nls/orai18n/21.5.0.0/orai18n-21.5.0.0.jar) are still required for Oracle monitoring.
+   - `-v $(pwd)/ext-lib:/opt/hertzbeat/ext-lib` : (optional) Mount external third-party JAR packages when you need runtime JDBC extension. `mysql-jdbc` is only needed if you explicitly want the JDBC path for MySQL-compatible monitoring; [oracle-jdbc](https://repo1.maven.org/maven2/com/oracle/database/jdbc/ojdbc8/23.4.0.24.05/ojdbc8-23.4.0.24.05.jar) and [oracle-i18n](https://repo1.maven.org/maven2/com/oracle/database/nls/orai18n/21.5.0.0/orai18n-21.5.0.0.jar) are still required for Oracle monitoring.
    - `-e HERTZBEAT_COLLECTOR_MYSQL_QUERY_ENGINE=auto` : (optional) Override the MySQL-compatible monitoring query path used by the built-in collector. Supported values: `auto`, `jdbc`, `r2dbc`.
    - `--name hertzbeat` : (optional) Naming container name hertzbeat
    - `--restart=always` : (optional) Configure the container to restart automatically.
@@ -63,6 +67,23 @@ It is necessary to have Docker environment in your environment. If not installed
 
 2. Start to explore HertzBeat  
    Access [http://ip:1157/](http://ip:1157/) using browser. You can explore HertzBeat with default account `admin/hertzbeat` now!
+
+### Authentication modes
+
+The default image enables Basic and JWT authentication. The Web UI signs in through the form endpoint and then uses JWT, while Basic remains available for API clients. Use TLS whenever credentials or tokens cross an untrusted network.
+
+Digest authentication is disabled by default. To change the enabled methods, download the complete [`application.yml`](https://github.com/apache/hertzbeat/raw/master/script/application.yml), edit its `sureness.auths` list, and mount the complete file as shown above. For example, enable Digest explicitly with:
+
+```yaml
+sureness:
+  container: jakarta_servlet
+  auths:
+    - digest
+    - basic
+    - jwt
+```
+
+When Digest is enabled, an unauthenticated request to a protected API returns a `WWW-Authenticate: Digest` challenge. Opening such an API in a browser may therefore display the browser's native username/password dialog; this is an HTTP authentication prompt, not a TLS or certificate error. To use JWT only, set `auths` to a single `jwt` entry. Restart the container after changing the file.
 
 ### Deploy HertzBeat Collector Cluster(Optional)
 

@@ -51,12 +51,16 @@ public class CollectorOnlineProcessor implements NettyRemotingProcessor {
             collectorInfo.setIp(clientIP);
         }
         this.manageServer.addChannel(collector, ctx.channel());
-        this.manageServer.getCollectorAndJobScheduler().collectorGoOnline(collector, collectorInfo);
-        // The AES key must be configured locally on both Manager and Collector, never sent over plaintext Netty.
-        return ClusterMsg.Message.newBuilder()
+        ClusterMsg.Message response = ClusterMsg.Message.newBuilder()
                 .setIdentity(message.getIdentity())
                 .setDirection(ClusterMsg.Direction.RESPONSE)
                 .setType(ClusterMsg.MessageType.GO_ONLINE)
                 .build();
+        // Send the acknowledgement through the authenticated transport before dispatching jobs.
+        if (!this.manageServer.sendMsg(collector, response)) {
+            return null;
+        }
+        this.manageServer.collectorOnline(collector, collectorInfo, true);
+        return null;
     }
 }

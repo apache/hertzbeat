@@ -32,7 +32,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assertions.fail;
 
 class OnlineParserTest {
 
@@ -97,25 +96,24 @@ class OnlineParserTest {
                 go_memstats_gc_sys_bytes 4.614808e+06""";
         InputStream inputStream = new ByteArrayInputStream(str.getBytes(StandardCharsets.UTF_8));
         Map<String, MetricFamily> metricFamilyMap1 = OnlineParser.parseMetrics(inputStream);
-        Map<String, MetricFamily> metricFamilyMap2 = TextParser.textToMetricFamilies(str);
         assertNotNull(metricFamilyMap1);
-        assertNotNull(metricFamilyMap2);
-        assertEquals(metricFamilyMap1.size(), metricFamilyMap2.size());
-        metricFamilyMap2.forEach((metricFamilyName, metricFamily2) -> {
-            if (!metricFamilyMap1.containsKey(metricFamilyName)) {
-                fail("parse failed, different result from two parser.");
-            }
-            MetricFamily metricFamily1 = metricFamilyMap1.get(metricFamilyName);
-            Set<Double> metricValueSet = metricFamily2.getMetricList().stream().map(MetricFamily.Metric::getValue).collect(Collectors.toSet());
-            metricFamily1.getMetricList().forEach(metric -> {
-                // this is for something different between two algorithms above, and both of them is current on this parsing behavior.
-                if (!(metric.getValue() == Double.POSITIVE_INFINITY || metric.getValue() == Double.NEGATIVE_INFINITY)) {
-                    if (!metricValueSet.contains(metric.getValue())) {
-                        fail();
-                    }
-                }
-            });
-        });
+        Map<String, Set<Double>> expected = Map.ofEntries(
+                Map.entry("jvm_gc_pause_seconds_count", Set.of(1.0, 5.0)),
+                Map.entry("jvm_gc_pause_seconds_sum", Set.of(0.139, 0.02, 0.082)),
+                Map.entry("go_gc_duration_seconds", Set.of(2.0209e-05, 6.6917e-05,
+                        Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY, Double.NaN)),
+                Map.entry("go_gc_duration_seconds_sum", Set.of(0.001134793)),
+                Map.entry("go_gc_duration_seconds_count", Set.of(5.0)),
+                Map.entry("go_goroutines", Set.of(32.0)),
+                Map.entry("go_info", Set.of(1.0)),
+                Map.entry("go_memstats_alloc_bytes", Set.of(1.5716224e+07)),
+                Map.entry("go_memstats_alloc_bytes_total", Set.of(2.0707544e+07)),
+                Map.entry("go_memstats_buck_hash_sys_bytes", Set.of(1.457881e+06)),
+                Map.entry("go_memstats_frees_total", Set.of(50438.0)),
+                Map.entry("go_memstats_gc_sys_bytes", Set.of(4.614808e+06)));
+        assertEquals(expected.keySet(), metricFamilyMap1.keySet());
+        expected.forEach((name, values) -> assertEquals(values, metricFamilyMap1.get(name)
+                .getMetricList().stream().map(MetricFamily.Metric::getValue).collect(Collectors.toSet()), name));
     }
 
     @Test
@@ -483,5 +481,75 @@ class OnlineParserTest {
 
         assertNotNull(metricFamilyMap);
         assertEquals(2, metricFamilyMap.size());
+    }
+
+    @Test
+    void testParseMetricsAcceptsTabAsTokenSeparator() throws Exception {
+        final String metrics = "up\t1\n"
+                + "http_requests_total{method=\"get\"}\t2\n"
+                + "with_ts \t3\t1700000000000\t\n"
+                + "labels_tab{a\t=\t\"x\",\tb=\"y\"} 4\n";
+
+        final Map<String, MetricFamily> metricFamilyMap = parse(metrics);
+
+        assertNotNull(metricFamilyMap);
+        assertEquals(1.0, metricFamilyMap.get("up").getMetricList().get(0).getValue());
+        assertEquals(2.0, metricFamilyMap.get("http_requests_total").getMetricList().get(0).getValue());
+        assertEquals(3.0, metricFamilyMap.get("with_ts").getMetricList().get(0).getValue());
+        MetricFamily.Metric labelsTab = metricFamilyMap.get("labels_tab").getMetricList().get(0);
+        assertEquals(4.0, labelsTab.getValue());
+        assertEquals("a", labelsTab.getLabels().get(0).getName());
+        assertEquals("x", labelsTab.getLabels().get(0).getValue());
+        assertEquals("b", labelsTab.getLabels().get(1).getName());
+    }
+
+    @Test
+    void testParseMetricsPreservesLabelValueEscapes() throws Exception {
+        final String metrics = "up{newline=\"first\\nsecond\",path=\"C:\\\\data\",quote=\"say \\\"hi\\\"\",unknown=\"\\t\\d\"}\t1\n";
+
+        final Map<String, MetricFamily> metricFamilyMap = parse(metrics);
+
+        assertNotNull(metricFamilyMap);
+        MetricFamily.Metric metric = metricFamilyMap.get("up").getMetricList().get(0);
+        assertEquals(1.0, metric.getValue());
+        assertEquals("first\nsecond", metric.getLabels().get(0).getValue());
+        assertEquals("C:\\data", metric.getLabels().get(1).getValue());
+        assertEquals("say \"hi\"", metric.getLabels().get(2).getValue());
+        assertEquals("\\t\\d", metric.getLabels().get(3).getValue());
+    }
+
+    @Test
+    void testParseMetricsIgnoresBackslashesInCommentLines() throws Exception {
+        final String metrics = "# HELP regex_total Matches \\d+ digits.\n"
+                + "# TYPE regex_total counter\n"
+                + "# a plain comment with a path C:\\data\\dir and a trailing backslash \\\n"
+                + "# HELP multiline_total first line\\nsecond line\n"
+                + "regex_total 1\n"
+                + "multiline_total 2\n";
+
+        final Map<String, MetricFamily> metricFamilyMap = parse(metrics);
+
+        assertNotNull(metricFamilyMap);
+        assertEquals(Set.of("regex_total", "multiline_total"), metricFamilyMap.keySet());
+        assertEquals(1.0, metricFamilyMap.get("regex_total").getMetricList().get(0).getValue());
+        assertEquals(2.0, metricFamilyMap.get("multiline_total").getMetricList().get(0).getValue());
+    }
+
+    @Test
+    void testParseMetricsByNameSkipsOtherLinesWithoutEscapeValidation() throws Exception {
+        final String metrics = "# HELP up Target is up\\nor not\n"
+                + "other{path=\"C:\\data\"} 1\n"
+                + "up\t1\n";
+
+        final Map<String, MetricFamily> metricFamilyMap = OnlineParser.parseMetrics(
+                new ByteArrayInputStream(metrics.getBytes(StandardCharsets.UTF_8)), "up");
+
+        assertNotNull(metricFamilyMap);
+        assertEquals(Set.of("up"), metricFamilyMap.keySet());
+        assertEquals(1.0, metricFamilyMap.get("up").getMetricList().get(0).getValue());
+    }
+
+    private static Map<String, MetricFamily> parse(String metrics) throws Exception {
+        return OnlineParser.parseMetrics(new ByteArrayInputStream(metrics.getBytes(StandardCharsets.UTF_8)));
     }
 }

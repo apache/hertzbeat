@@ -12,9 +12,13 @@ Install Apache HertzBeat™ in under 5 minutes using Docker with a single comman
 **Quick Install Commands:**
 
 ```shell
-umask 077
-printf 'COMMON_SECRET=%s\n' "$(openssl rand -hex 16)" > .env
-printf 'CLUSTER_AUTH_ACTIVE_SECRET=%s\n' "$(openssl rand -hex 32)" >> .env
+(
+  set -eC
+  umask 077
+  common=$(openssl rand -hex 16)
+  cluster=$(openssl rand -hex 32)
+  printf 'COMMON_SECRET=%s\nCLUSTER_AUTH_ACTIVE_SECRET=%s\n' "$common" "$cluster" > .env
+)
 docker run -d --env-file .env -p 1157:1157 -p 1158:1158 --name hertzbeat apache/hertzbeat
 ```
 
@@ -52,7 +56,7 @@ HertzBeat provides multiple installation options:
     docker run -d --env-file .env -p 1157:1157 -p 1158:1158 --name hertzbeat apache/hertzbeat
     ```
 
-2. Access `http://localhost:1157` to start, default account: `admin/hertzbeat`
+2. Access `http://localhost:1157` to start, default account: `admin/hertzbeat`. The default image enables Basic and JWT authentication; the Web UI uses JWT. Digest authentication is opt-in because its browser challenge can open a native username/password dialog. See [Install HertzBeat via Docker](docker-deploy#authentication-modes) for configuration details.
 
 3. Deploy collector clusters(Optional)
 

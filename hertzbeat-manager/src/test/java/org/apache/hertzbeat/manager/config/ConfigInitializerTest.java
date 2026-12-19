@@ -28,10 +28,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import org.apache.hertzbeat.base.dao.GeneralConfigDao;
 import org.apache.hertzbeat.common.util.AesUtil;
 import org.apache.hertzbeat.manager.pojo.dto.MuteConfig;
-import org.apache.hertzbeat.manager.pojo.dto.SystemConfig;
 import org.apache.hertzbeat.manager.pojo.dto.SystemSecret;
 import org.apache.hertzbeat.manager.service.AppService;
 import org.apache.hertzbeat.manager.service.impl.MuteGeneralConfigServiceImpl;
@@ -84,11 +82,6 @@ class ConfigInitializerTest {
             SystemSecret storedSecret) {
         SystemGeneralConfigServiceImpl systemConfigService =
                 mock(SystemGeneralConfigServiceImpl.class);
-        when(systemConfigService.getConfig()).thenReturn(SystemConfig.builder()
-                .timeZoneId("UTC")
-                .locale("en_US")
-                .theme("default")
-                .build());
         when(systemSecretService.getConfig()).thenReturn(storedSecret);
         TemplateConfigServiceImpl templateConfigService =
                 mock(TemplateConfigServiceImpl.class);
@@ -110,8 +103,6 @@ class ConfigInitializerTest {
                 initializer, "templateConfigService", templateConfigService);
         ReflectionTestUtils.setField(initializer, "muteGeneralConfigService", muteConfigService);
         ReflectionTestUtils.setField(initializer, "appService", mock(AppService.class));
-        ReflectionTestUtils.setField(
-                initializer, "generalConfigDao", mock(GeneralConfigDao.class));
         return initializer;
     }
 }

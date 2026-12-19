@@ -69,15 +69,30 @@ public class AlerterProperties {
      * ServerChan Notify url
      */
     private String serverChanWebhookUrl = "https://sctapi.ftqq.com/%s.send";
+
+    /**
+     * ServerChan3 Notify url
+     */
+    private String serverChan3WebhookUrl = "https://%s.push.ft07.com/send/%s.send";
+
+    /**
+     * ServerChan Max Notify url
+     */
+    private String serverChanMaxWebhookUrl = "https://%s.max.ft07.com/%s.send";
     /**
      * Gotify Notify url
      */
-    private String gotifyWebhookUrl = "https://push.example.de/message?token=";
+    private String gotifyWebhookUrl = "https://push.example.de/message?token=%s";
 
     /**
      * Ntfy default server url
      */
     private String ntfyDefaultServerUrl = "https://ntfy.sh";
+
+    /**
+     * WPUSH Notify url
+     */
+    private String wpushWebhookUrl = "https://api.wpush.cn/api/v1/send";
 
     /**
      * Data entry configuration properties

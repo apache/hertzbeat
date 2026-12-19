@@ -17,69 +17,82 @@
 
 package org.apache.hertzbeat.manager.scheduler.netty.process;
 
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
 import com.google.protobuf.ByteString;
-import io.netty.channel.Channel;
-import io.netty.channel.ChannelHandlerContext;
+import io.netty.channel.embedded.EmbeddedChannel;
+import org.apache.hertzbeat.alert.calculate.CollectorAlertHandler;
+import org.apache.hertzbeat.common.concurrent.BackgroundTaskExecutor;
+import org.apache.hertzbeat.common.config.VirtualThreadProperties;
 import org.apache.hertzbeat.common.entity.dto.CollectorInfo;
 import org.apache.hertzbeat.common.entity.message.ClusterMsg;
+import org.apache.hertzbeat.common.queue.CommonDataQueue;
 import org.apache.hertzbeat.common.util.JsonUtil;
 import org.apache.hertzbeat.manager.scheduler.CollectorJobScheduler;
+import org.apache.hertzbeat.manager.scheduler.SchedulerProperties;
 import org.apache.hertzbeat.manager.scheduler.netty.ManageServer;
-import org.junit.jupiter.api.BeforeEach;
+import org.apache.hertzbeat.manager.scheduler.runtime.CollectorRuntimeStatusRegistry;
+import org.apache.hertzbeat.remoting.netty.NettyRemotingServer;
+import org.apache.hertzbeat.remoting.netty.NettyServerConfig;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /**
- * Security regression tests for {@link CollectorOnlineProcessor}.
+ * Test case for {@link CollectorOnlineProcessor}.
  */
-@ExtendWith(MockitoExtension.class)
 class CollectorOnlineProcessorTest {
 
-    @Mock
-    private ManageServer manageServer;
-
-    @Mock
-    private CollectorJobScheduler collectorJobScheduler;
-
-    @Mock
-    private ChannelHandlerContext channelHandlerContext;
-
-    @Mock
-    private Channel channel;
-
-    private CollectorOnlineProcessor processor;
-
-    @BeforeEach
-    void setUp() {
-        when(channelHandlerContext.channel()).thenReturn(channel);
-        when(manageServer.getCollectorAndJobScheduler()).thenReturn(collectorJobScheduler);
-        processor = new CollectorOnlineProcessor(manageServer);
-    }
+    private static final String COLLECTOR = "collector-1";
 
     @Test
-    void shouldNotReturnAesSecretWhenCollectorGoesOnline() {
-        CollectorInfo collectorInfo = CollectorInfo.builder()
-                .name("collector-1")
-                .ip("127.0.0.1")
-                .mode("public")
-                .version("1.0.0")
+    void emptyOnlineAcknowledgementPrecedesJobsWithoutSendingTheLocalKey() {
+        CollectorJobScheduler scheduler = mock(CollectorJobScheduler.class);
+        ManageServer manageServer = new ManageServer(new SchedulerProperties(), scheduler,
+                mock(BackgroundTaskExecutor.class), mock(CollectorAlertHandler.class), mock(CommonDataQueue.class),
+                new VirtualThreadProperties(), new CollectorRuntimeStatusRegistry());
+        NettyRemotingServer remotingServer = new NettyRemotingServer(new NettyServerConfig(), null,
+                mock(BackgroundTaskExecutor.class));
+        remotingServer.registerProcessor(ClusterMsg.MessageType.GO_ONLINE, new CollectorOnlineProcessor(manageServer));
+        ReflectionTestUtils.setField(manageServer, "remotingServer", remotingServer);
+        ClusterMsg.Message cyclicTask = ClusterMsg.Message.newBuilder()
+                .setDirection(ClusterMsg.Direction.REQUEST)
+                .setType(ClusterMsg.MessageType.ISSUE_CYCLIC_TASK)
+                .setMsg(ByteString.copyFromUtf8("{\"id\":1}"))
                 .build();
-        ClusterMsg.Message request = ClusterMsg.Message.newBuilder()
-                .setIdentity("collector-1")
+        // Going online rebalances and restores pinned jobs, which the scheduler sends on the same channel.
+        doAnswer(invocation -> manageServer.sendMsg(COLLECTOR, cyclicTask))
+                .when(scheduler).collectorGoOnline(eq(COLLECTOR), any(CollectorInfo.class));
+        CollectorInfo collectorInfo = CollectorInfo.builder()
+                .name(COLLECTOR).ip("10.0.0.2").mode("public").version("test").build();
+        ClusterMsg.Message goOnline = ClusterMsg.Message.newBuilder()
+                .setIdentity(COLLECTOR)
+                .setDirection(ClusterMsg.Direction.REQUEST)
                 .setType(ClusterMsg.MessageType.GO_ONLINE)
                 .setMsg(ByteString.copyFromUtf8(JsonUtil.toJson(collectorInfo)))
                 .build();
+        EmbeddedChannel channel = new EmbeddedChannel(remotingServer.new NettyServerHandler());
+        try {
+            channel.writeInbound(goOnline);
 
-        ClusterMsg.Message response = processor.handle(channelHandlerContext, request);
-
-        assertTrue(response.getMsg().isEmpty());
-        verify(manageServer).addChannel("collector-1", channel);
-        verify(collectorJobScheduler).collectorGoOnline("collector-1", collectorInfo);
+            ClusterMsg.Message first = channel.readOutbound();
+            assertNotNull(first);
+            assertEquals(ClusterMsg.MessageType.GO_ONLINE, first.getType());
+            assertEquals(ClusterMsg.Direction.RESPONSE, first.getDirection());
+            assertEquals(COLLECTOR, first.getIdentity());
+            assertEquals(ByteString.EMPTY, first.getMsg());
+            ClusterMsg.Message second = channel.readOutbound();
+            assertEquals(cyclicTask, second);
+            assertNull(channel.readOutbound());
+            verify(scheduler).collectorGoOnline(eq(COLLECTOR), any(CollectorInfo.class));
+        } finally {
+            channel.finishAndReleaseAll();
+        }
     }
 }

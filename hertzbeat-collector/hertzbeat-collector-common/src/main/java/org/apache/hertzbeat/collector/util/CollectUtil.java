@@ -30,8 +30,10 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.hertzbeat.common.constants.CommonConstants;
 import org.apache.hertzbeat.common.entity.job.Configmap;
 import org.apache.hertzbeat.common.entity.job.Metrics;
+import org.apache.hertzbeat.common.entity.job.protocol.HttpProtocol;
 import org.apache.hertzbeat.common.entity.message.CollectRep;
 import org.apache.hertzbeat.common.util.JsonUtil;
+import org.springframework.beans.BeanUtils;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
@@ -62,10 +64,11 @@ public final class CollectUtil {
     private static final Pattern CRYING_PLACEHOLDER_REGEX_PATTERN = Pattern.compile(CRYING_PLACEHOLDER_REGEX);
     private static final List<String> UNIT_SYMBOLS = Arrays.asList("%", "G", "g", "M", "m", "K", "k", "B", "b", "Ki", "Mi", "Gi");
     private static final Gson GSON = new Gson();
+    private static final String UUID_PLACEHOLDER = "{{v4uuid}}";
     /**
      * Regularly verifying whether a string is a combination of numbers and units
      */
-    private static final String DOUBLE_AND_UNIT_CHECK_REGEX = "^[.\\d+" + String.join("", UNIT_SYMBOLS) + "]+$";
+    private static final String DOUBLE_AND_UNIT_CHECK_REGEX = "^[-.\\d+" + String.join("", UNIT_SYMBOLS) + "]+$";
 
     /**
      * private constructor, not allow to create instance.
@@ -248,6 +251,29 @@ public final class CollectUtil {
     }
 
     /**
+     * Resolve the collection UUID in an HTTP payload without changing its reusable template.
+     *
+     * @param metrics metric template, possibly carrying shared subtask state
+     * @param collectionUuid UUID generated for the current collection cycle
+     * @return task configuration with a resolved payload, or the unchanged template when not needed
+     */
+    public static Metrics replaceUuidInHttpPayload(Metrics metrics, String collectionUuid) {
+        HttpProtocol http = metrics.getHttp();
+        if (collectionUuid == null || http == null || http.getPayload() == null
+                || !http.getPayload().contains(UUID_PLACEHOLDER)) {
+            return metrics;
+        }
+        // Shallow copies preserve the shared subtask counters and response buffer.
+        Metrics taskMetrics = new Metrics();
+        BeanUtils.copyProperties(metrics, taskMetrics);
+        HttpProtocol taskHttp = new HttpProtocol();
+        BeanUtils.copyProperties(http, taskHttp);
+        taskHttp.setPayload(http.getPayload().replace(UUID_PLACEHOLDER, collectionUuid));
+        taskMetrics.setHttp(taskHttp);
+        return taskMetrics;
+    }
+
+    /**
      * json parameter replacement
      *
      * @param jsonElement json
@@ -357,9 +383,10 @@ public final class CollectUtil {
             }
         } else if (jsonElement.isJsonArray()) {
             JsonArray jsonArray = jsonElement.getAsJsonArray();
-            int index = 0;
-            while (index < jsonArray.size()) {
-                JsonElement element = jsonArray.get(index);
+            // Build the replaced elements into a new array, so that expanding an array param
+            // keeps the original order and does not skip the elements after it
+            JsonArray replacedArray = new JsonArray(jsonArray.size());
+            for (JsonElement element : jsonArray) {
                 if (element.isJsonPrimitive()) {
                     // Check if there are special characters Replace
                     String value = element.getAsString();
@@ -390,21 +417,24 @@ public final class CollectUtil {
                             }
                         }
                         if (arrayValues != null) {
-                            jsonArray.remove(index);
-                            index--;
                             for (String arrayValue : arrayValues) {
-                                jsonArray.add(arrayValue);
-                                index++;
+                                replacedArray.add(arrayValue);
                             }
                         } else {
-                            jsonArray.set(index, value == null ? JsonNull.INSTANCE : new JsonPrimitive(value));
+                            replacedArray.add(value == null ? JsonNull.INSTANCE : new JsonPrimitive(value));
                         }
+                    } else {
+                        replacedArray.add(element);
                     }
                 } else {
-                    jsonArray.set(index, replaceSmilingPlaceholder(element, configmap));
+                    replacedArray.add(replaceSmilingPlaceholder(element, configmap));
                 }
-                index++;
             }
+            // Write back in place to keep the original reference semantics for callers
+            while (!jsonArray.isEmpty()) {
+                jsonArray.remove(jsonArray.size() - 1);
+            }
+            jsonArray.addAll(replacedArray);
         }
         return jsonElement;
     }
@@ -435,6 +465,13 @@ public final class CollectUtil {
             mapList.add(configmapMap);
         }
         return mapList;
+    }
+
+    public static void replaceFieldsForPushStyleMonitor(Metrics metrics, Map<String, Configmap> configmap) {
+
+        List<Metrics.Field> pushFieldList = JsonUtil.fromJson((String) configmap.get("fields").getValue(), new TypeReference<>() {
+        });
+        metrics.setFields(pushFieldList);
     }
 
     /**

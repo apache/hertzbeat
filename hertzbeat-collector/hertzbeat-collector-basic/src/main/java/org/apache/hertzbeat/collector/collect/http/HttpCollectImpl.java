@@ -40,15 +40,15 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import javax.net.ssl.SSLException;
-import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilder;
-import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.xpath.XPath;
 import javax.xml.xpath.XPathConstants;
 import javax.xml.xpath.XPathExpressionException;
 import javax.xml.xpath.XPathFactory;
 
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.xml.secure.SecureDocumentBuilderFactory;
+import org.apache.commons.xml.secure.SecureXPathFactory;
 import org.apache.hertzbeat.collector.collect.AbstractCollect;
 import org.apache.hertzbeat.collector.collect.common.http.CommonHttpClient;
 import org.apache.hertzbeat.collector.collect.http.promethus.AbstractPrometheusParse;
@@ -329,11 +329,9 @@ public class HttpCollectImpl extends AbstractCollect {
         List<String> siteUrls = new LinkedList<>();
         boolean isXmlFormat = true;
         try {
-            DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
-            // see https://cheatsheetseries.owasp.org/cheatsheets/XML_External_Entity_Prevention_Cheat_Sheet.html
-            dbf.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-            dbf.setXIncludeAware(false);
-            DocumentBuilder db = dbf.newDocumentBuilder();
+            // Apache Commons Secure XML ignores external resources (DTDs, entities, XInclude), see
+            // https://commons.apache.org/proper/commons-secure-xml/threat_model.html
+            DocumentBuilder db = SecureDocumentBuilderFactory.newInstance().newDocumentBuilder();
             Document document = db.parse(new InputSource(new StringReader(resp)));
             NodeList urlList = document.getElementsByTagName("url");
             for (int i = 0; i < urlList.getLength(); i++) {
@@ -484,20 +482,12 @@ public class HttpCollectImpl extends AbstractCollect {
         int keywordNum = CollectUtil.countMatchKeyword(resp, http.getKeyword());
 
         try {
-            DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
-
-            // Layer 4: Enable XML secure processing and XXE protection
-            dbf.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
-            dbf.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-            dbf.setFeature("http://xml.org/sax/features/external-general-entities", false);
-            dbf.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-            dbf.setXIncludeAware(false);
-            dbf.setExpandEntityReferences(false);
-
-            DocumentBuilder db = dbf.newDocumentBuilder();
+            // Layer 4: Apache Commons Secure XML ignores external resources (DTDs, entities, XInclude), see
+            // https://commons.apache.org/proper/commons-secure-xml/threat_model.html
+            DocumentBuilder db = SecureDocumentBuilderFactory.newInstance().newDocumentBuilder();
             Document document = db.parse(new InputSource(new StringReader(resp)));
 
-            XPathFactory xpathFactory = XPathFactory.newInstance();
+            XPathFactory xpathFactory = SecureXPathFactory.newInstance();
             XPath xpath = xpathFactory.newXPath();
 
             NodeList nodeList = (NodeList) xpath.evaluate(xpathExpression, document, XPathConstants.NODESET);
@@ -715,7 +705,9 @@ public class HttpCollectImpl extends AbstractCollect {
                     }
                 }
                 builder.addValueRow(valueRowBuilder.build());
-            } else if (objectValue instanceof String stringValue) {
+            } else if (objectValue instanceof String || objectValue instanceof Number || objectValue instanceof Boolean) {
+                // scalar result, e.g. parseScript points directly at a string, number or boolean leaf
+                String scalarValue = String.valueOf(objectValue);
                 CollectRep.ValueRow.Builder valueRowBuilder = CollectRep.ValueRow.newBuilder();
                 for (String alias : aliasFields) {
                     if (NetworkConstants.RESPONSE_TIME.equalsIgnoreCase(alias)) {
@@ -723,19 +715,7 @@ public class HttpCollectImpl extends AbstractCollect {
                     } else if (CollectorConstants.KEYWORD.equalsIgnoreCase(alias)) {
                         valueRowBuilder.addColumn(Integer.toString(keywordNum));
                     } else {
-                        valueRowBuilder.addColumn(stringValue);
-                    }
-                }
-                builder.addValueRow(valueRowBuilder.build());
-            } else if (objectValue instanceof Number numberValue) {
-                CollectRep.ValueRow.Builder valueRowBuilder = CollectRep.ValueRow.newBuilder();
-                for (String alias : aliasFields) {
-                    if (NetworkConstants.RESPONSE_TIME.equalsIgnoreCase(alias)) {
-                        valueRowBuilder.addColumn(responseTime.toString());
-                    } else if (CollectorConstants.KEYWORD.equalsIgnoreCase(alias)) {
-                        valueRowBuilder.addColumn(Integer.toString(keywordNum));
-                    } else {
-                        valueRowBuilder.addColumn(numberValue.toString());
+                        valueRowBuilder.addColumn(scalarValue);
                     }
                 }
                 builder.addValueRow(valueRowBuilder.build());
@@ -799,15 +779,23 @@ public class HttpCollectImpl extends AbstractCollect {
             CollectRep.ValueRow.Builder valueRowBuilder = CollectRep.ValueRow.newBuilder();
             for (String alias : aliasFields) {
                 JsonElement valueElement = object.get(alias);
-                if (valueElement != null) {
-                    String value = valueElement.getAsString();
-                    valueRowBuilder.addColumn(value);
-                } else {
+                if (valueElement == null || valueElement.isJsonNull()) {
                     addColumnForSummary(responseTime, valueRowBuilder, keywordNum, alias);
+                } else {
+                    valueRowBuilder.addColumn(getJsonColumnValue(valueElement));
                 }
             }
             builder.addValueRow(valueRowBuilder.build());
         }
+    }
+
+    private static String getJsonColumnValue(JsonElement value) {
+        // Preserve Gson's scalar conversion for single-element arrays, including nested ones.
+        JsonElement scalar = value;
+        while (scalar.isJsonArray() && scalar.getAsJsonArray().size() == 1) {
+            scalar = scalar.getAsJsonArray().get(0);
+        }
+        return scalar.isJsonPrimitive() ? scalar.getAsString() : value.toString();
     }
 
     /**

@@ -104,6 +104,10 @@ public interface DispatchConstants {
      */
     String PROTOCOL_ROCKETMQ = "rocketmq";
     /**
+     * protocol push
+     */
+    String PROTOCOL_PUSH = "push";
+    /**
      * protocol prometheus
      */
     String PROTOCOL_PROMETHEUS = "prometheus";
@@ -229,6 +233,7 @@ public interface DispatchConstants {
     String PARSE_PROM_QL = "PromQL";
     String PARSE_PROM_QL_VECTOR = "vector";
     String PARSE_PROM_QL_MATRIX = "matrix";
+    String PARSE_PROM_QL_SCALAR = "scalar";
 
     /**
      * protocol kafka

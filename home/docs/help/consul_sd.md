@@ -27,7 +27,7 @@ Consul Service Discovery allows HertzBeat to connect to your Consul server and a
 | Target Name         | Identify the name of this monitoring. The name needs to be unique.                                                       |
 | Consul Host         | Consul server IP address or domain name. Note⚠️Without protocol header (eg: https://, http://). Example: `consul-server` or `192.168.1.100` |
 | Consul Port         | Port provided by the Consul server. The default is 8500                                                                  |
-| Collection interval | Interval time of monitor periodic data collection, unit: second, and the minimum interval that can be set is 30 seconds. |
+| Collection interval | Interval time of monitor periodic data collection, unit: second, and the minimum interval that can be set is 10 seconds. |
 | Description remarks | For more information about identifying and describing this monitoring, users can note information here.                  |
 
 ### Usage Steps
