@@ -34,10 +34,16 @@ export type MonitorListViewProps = { state: MonitorListViewState; actions: Monit
 export function MonitorListView({ state, actions }: MonitorListViewProps) {
   const { t } = useTranslation();
   return (
-    <OperationalPage>
+    <OperationalPage mode="workspace" inset="compact" alignControls>
       <div className={styles.stickyToolbar} data-monitor-sticky-toolbar="">
         <OperationalPageHeader
-          title={t('monitor.title')}
+          title={
+            <span className={styles.resultSummary}>
+              {t('monitor.title')}
+              {state.monitors.kind === 'ready' && <span aria-hidden="true">{state.monitors.total}</span>}
+              {state.monitors.kind === 'empty' && <span aria-hidden="true">0</span>}
+            </span>
+          }
           description={t('monitor.description')}
           actions={
             <MonitorListManagementActions
@@ -70,16 +76,7 @@ export function MonitorListView({ state, actions }: MonitorListViewProps) {
         />
       </div>
       <OperationalResultRegion>
-        <MonitorListResults
-          evidence={state.monitors}
-          query={state.query}
-          selectedIds={state.selectedIds}
-          operating={state.operating}
-          canWrite={state.capabilities.canWrite}
-          canDelete={state.capabilities.canDelete}
-          canSelect={state.capabilities.canSelect}
-          actions={actions}
-        />
+        <MonitorListResults state={state} actions={actions} />
       </OperationalResultRegion>
       <MonitorListDialogs state={state} actions={actions} />
     </OperationalPage>

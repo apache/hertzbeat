@@ -290,21 +290,20 @@ it.each(['error', 'permission', 'unavailable'] as const)(
   }
 );
 
-it('does not offer CSV export for ready, empty, or loading analysis', () => {
-  const view = render(
+it('keeps the export next to the group summary and removes it with stale evidence', () => {
+  const { rerender } = render(
     <ExploreLogAnalysisResult load={{ state: 'ready', data, retry: vi.fn() }} representation="table" t={t} />
   );
-  expect(screen.queryByRole('button', { name: 'explore.logAnalysis.exportCsv' })).not.toBeInTheDocument();
-  view.rerender(
+  const button = screen.getByRole('button', { name: 'explore.logExport.action' });
+  expect(button.closest('header')).toContainElement(screen.getByText('explore.logAnalysis.matching'));
+  rerender(
     <ExploreLogAnalysisResult
       load={{ state: 'ready', data: { ...data, groups: [] }, retry: vi.fn() }}
       representation="table"
       t={t}
     />
   );
-  expect(screen.queryByRole('button', { name: 'explore.logAnalysis.exportCsv' })).not.toBeInTheDocument();
-  view.rerender(
-    <ExploreLogAnalysisResult load={{ state: 'loading', data, retry: vi.fn() }} representation="table" t={t} />
-  );
-  expect(screen.queryByRole('button', { name: 'explore.logAnalysis.exportCsv' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'explore.logExport.action' })).toBeNull();
+  rerender(<ExploreLogAnalysisResult load={{ state: 'loading', data, retry: vi.fn() }} representation="table" t={t} />);
+  expect(screen.queryByRole('button', { name: 'explore.logExport.action' })).toBeNull();
 });

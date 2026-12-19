@@ -67,6 +67,8 @@ public class LogEntry {
      */
     private Object body;
 
+    private String eventName;
+
     /**
      * Additional information about the specific event occurrence.
      * Unlike the Resource field, these are NOT fixed for the lifetime of the process.

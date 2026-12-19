@@ -20,40 +20,11 @@
   width: 100%;
   min-width: 0;
   flex: 1 1 auto;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: var(--hb-space-2);
   font-size: 13px;
-}
-
-.toolbar :global(.ant-btn) {
-  height: 32px;
-  font-size: 13px;
-}
-
-.facetToggle {
-  display: inline-flex;
-  min-height: 32px;
-  flex: none;
-  align-items: center;
-  gap: 6px;
-  padding: 0 7px 0 11px;
-  border: 1px solid transparent;
-  border-radius: var(--hb-radius-control);
-  background: transparent;
-  color: var(--hb-text-secondary);
-  cursor: pointer;
-  font: inherit;
-  font-size: 13px;
-  white-space: nowrap;
-}
-.facetToggle:hover {
-  background: var(--hb-bg-hover);
-  color: var(--hb-text-primary);
-}
-.facetToggle:focus-visible {
-  outline: 2px solid var(--ant-color-primary);
-  outline-offset: 1px;
 }
 
 .status {
@@ -109,49 +80,8 @@
   color: var(--hb-text-primary);
 }
 
-.detailsButton {
-  display: grid;
-  width: 32px;
-  height: 32px;
-  flex: none;
-  place-items: center;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--hb-text-secondary);
-  cursor: pointer;
-}
-
-.detailsButton:hover {
-  background: var(--hb-bg-hover);
-}
-.detailsButton:focus-visible {
-  outline: 2px solid var(--ant-color-primary);
-}
-
 @media (width <= 700px) {
   .toolbar {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    justify-content: stretch;
-  }
-
-  .detailsButton {
-    grid-column: 2;
-    grid-row: 1;
-    width: 36px;
-    height: 36px;
-    justify-self: end;
-  }
-
-  .status {
-    grid-column: 1;
-    grid-row: 2;
-  }
-
-  .toolbar > nav {
-    grid-column: 2;
-    grid-row: 2;
-    justify-self: end;
+    justify-content: flex-start;
   }
 }
