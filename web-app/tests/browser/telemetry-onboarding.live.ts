@@ -21,7 +21,7 @@ import { tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { expect, test as base, type APIRequestContext, type Page } from '@playwright/test';
 
-import { chooseOption } from './release/choose-option';
+import { checkMetricSamples } from './release/readback';
 import { expectedTelemetrygen, installTelemetrygen } from './telemetry-command';
 import { checkWizardAccessibility } from './telemetry-accessibility';
 import { chooseSenderPlatform, senderArchitecture } from './telemetry-platform';
@@ -231,9 +231,7 @@ async function inspect(page: Page, signal: Signal, scope: Scope) {
   await expect(tab).toHaveURL(href.toString());
   expect(await tab.evaluate(() => window.opener === null)).toBe(true);
   if (signal === 'metrics') {
-    await chooseOption(tab, tab.getByRole('combobox', { name: 'Display', exact: true }), 'Table');
-    await expect(tab.getByText('#1 gen', { exact: true })).toBeVisible();
-    await expect(tab.getByText('0', { exact: true }).first()).toBeVisible();
+    await checkMetricSamples(tab, { metric: 'gen', value: 0 });
   } else {
     await expect(tab.getByText(signal === 'logs' ? 'the message' : 'lets-go', { exact: true }).first()).toBeVisible();
   }

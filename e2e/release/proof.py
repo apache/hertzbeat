@@ -30,6 +30,7 @@ import assets
 import collector_merge
 import file_merge
 import guidance
+import operations
 import sdk
 import sdk_project_proof
 import unit_files
@@ -525,6 +526,47 @@ def validate_instructions(root, tag, guide, route, case, build):
         require((root / "screens" / f"{tag}-{name}.png").stat().st_size > 0, "Missing wizard step " + name)
 
 
+def validate_operation(root, case, tag, arch, build):
+    def screen(key):
+        require((root / "screens" / f"{tag}-{key}.png").stat().st_size > 0, "Incomplete browser operations")
+
+    def read(key):
+        return load(root / "facts" / f"{tag}-{key}.json")
+
+    for name in operations.SCREENS[case].split():
+        screen(name)
+    guide = validate_guide(root, tag, arch)
+    children = validate_process((root / "facts").glob(tag + "-process-*.json"), arch, build, guide)
+    service = guide["service"]
+    validate_instructions(root, tag, guide, CASES["otlp"], case, build)
+    require(guide["recipe"] == "hertzbeat_hybrid_collector", "Wrong managed guide")
+    batch = read("scoped-orders")
+    primary = operations.order_rows(batch, read, service, children)
+    receipt = read("orders-receipt")
+    request = receipt["context"]
+    operations.same(
+        request,
+        service=service,
+        recipeId=guide["recipe"],
+        intakeProfileId=guide["intakeProfileId"],
+        platform=guide["platform"],
+        environment="vm",
+    )
+    window = {"start": request["startedAt"], "end": min(request["windowEndAt"], receipt["detectedAt"])}
+    require(0 <= window["end"] - window["start"] <= 120_000, "Invalid receipt")
+    for signal in SIGNALS.values():
+        result = read("orders-" + signal)
+        stamps = validate_rows(result["rows"], service, window, signal)
+        outcome = receipt["signals"][signal]
+        require(
+            window == result["time"]
+            and outcome["status"] == "received"
+            and outcome["lastReceivedAt"] in stamps,
+            "Unrelated order receipt",
+        )
+    operations.scope(case, batch, primary, read)
+
+
 ALL_SIGNALS = tuple(SIGNALS.values())
 
 
@@ -962,6 +1004,8 @@ def check_launches(root, case, tag, arch):
 def validate_round(root, case, tag, arch, build):
     if case in LAUNCHES:
         return check_launches(root, case, tag, arch)
+    if case in operations.SCREENS:
+        return validate_operation(root, case, tag, arch, build)
     proof = root / "facts"
     if case.startswith("directory-"):
         width = int(case.split("-")[-1])

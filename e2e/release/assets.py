@@ -35,7 +35,9 @@ LOCK = json.loads(Path(__file__).with_name("downloads.json").read_text())
 # Both the preparation step and the evidence reader use this list.
 PACKAGES = {
     "build": ("go", "jdk", "jre"),
+    "ui-signals": (),
     "ui-guides": (),
+    "ui-alerts": (),
     "critical": (),
     "negative": (),
     "logs": ("nginx", "vector"),

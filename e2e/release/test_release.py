@@ -28,6 +28,7 @@ from unittest.mock import patch
 import assets
 import guidance
 import managed
+import operations
 import plan
 import proof
 import sdk
@@ -917,6 +918,16 @@ class SelectionTest(unittest.TestCase):
         self.assertEqual("preview", go.statuses("amd64", "vm")["logs"])
 
 
+    def test_manual_groups_cover_every_browser_operation_on_both_architectures(self):
+        cases = {case for group in plan.UI_SCENARIOS.values() for case in group}
+        self.assertEqual(cases, set(operations.SCREENS))
+        for cpu in plan.RUNNERS:
+            shards = plan.groups(cpu)
+            for group in plan.UI_SCENARIOS:
+                self.assertEqual(set(shards[group]), set(plan.UI_SCENARIOS[group]))
+            self.assertTrue(cases.isdisjoint(shards["critical"]))
+            self.assertEqual(cpu == "arm64", "swift-external" in shards.get("swift", []))
+
     def test_swift_direct_and_forwarded_are_separate_results(self):
         for case, path in (("swift", plan.DIRECT), ("swift-external", plan.VIA_COLLECTOR)):
             passed = [r for r in plan.coverage({("arm64", case): "passed"}) if r["state"] == "passed"]
@@ -1528,6 +1539,95 @@ class EvidenceTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             run(rows + rows)
 
+
+    def test_six_significant_digits_do_not_replace_raw_metric_values_or_units(self):
+        points = [[100, "0.195248"], [1100, "1.708668"], [2100, "1200000"]]
+        cells = [
+            {"at": 2100, "raw": "1200000", "text": "1.2E6 ms"},
+            {"at": 1100, "raw": "1.708668", "text": "1.70867 ms"},
+            {"at": 100, "raw": "0.195248", "text": "0.195248 ms"},
+        ]
+        operations.check_metric_cells(points, cells)
+        for change in [
+            {"raw": "1.708667"},
+            {"at": 100},
+            {"text": "1.70866 ms"},
+            {"text": "1.70867 s"},
+            {"text": "1.70867"},
+        ]:
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                operations.check_metric_cells(points, [cells[0], {**cells[1], **change}, cells[2]])
+        with self.assertRaises(ValueError):
+            operations.check_metric_cells(points, cells[1:])
+
+    def test_order_scope_only_adds_the_log_uid_to_the_original_record(self):
+        batch = {"records": [{"spanId": "ab", "traceId": "def", "logId": "ghi"}], "go": 12}
+        original = {"records": [{"spanId": "ab", "traceId": "def"}], "go": 12}
+        operations.check_order_source(batch, original)
+        for field in ("spanId", "traceId"):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                modified = deepcopy(original)
+                modified["records"][0][field] = "other"
+                operations.check_order_source(batch, modified)
+
+    def test_alert_group_and_single_alert_follow_the_same_trigger(self):
+        # The group's ID and the single alert's ID come from different tables.
+        fired = {"id": 30, "singleId": 42, "activeAt": 1_000_000, "status": "firing"}
+        snapshot = {
+            "alertId": 42,
+            "window": {"start": 100_000, "anchor": 1_000_000, "end": 1_900_000},
+        }
+        outcome = {"acknowledged": 30, "resolved": 30}
+        operations.alert_trigger(fired, snapshot, outcome)
+        for changes in [
+            {"alertId": 30},
+            {"window": {"start": 110_109, "anchor": 1_010_109, "end": 1_910_109}},
+            {"window": {"start": 100_000, "anchor": 1_000_000, "end": 1_900_001}},
+        ]:
+            with self.assertRaises(ValueError):
+                operations.alert_trigger(fired, {**snapshot, **changes}, outcome)
+        for key in outcome:
+            with self.assertRaises(ValueError):
+                operations.alert_trigger(fired, snapshot, {**outcome, key: 42})
+
+    def test_status_filter_keeps_its_exact_span_across_reload_and_resubmission(self):
+        sample = {"checkout": "shop", "namespace": "orders", "primary": "prod", "start": 100, "end": 900}
+        orders = [
+            {"traceId": str(i), "spanId": f"s{i}", "rootSpanId": f"r{i}", "httpStatus": 503 if i == 1 else 200}
+            for i in range(5)
+        ]
+        original = {
+            "query": {"serviceName": "shop", "serviceNamespace": "orders", "environment": "prod"},
+            "window": {"start": 100, "end": 900},
+            "rows": [{"traceId": x["traceId"], "spanId": x["rootSpanId"]} for x in orders],
+        }
+        filtered = deepcopy(original)
+        filtered["query"]["attributeFilter"] = "hertzbeat.http.status_code=503"
+        filtered["rows"] = [{"traceId": orders[1]["traceId"], "spanId": orders[1]["spanId"]}]
+        facts = {
+            "http-applied": {"initial": filtered, "reload": deepcopy(filtered)},
+            "http-restored": deepcopy(original),
+        }
+        operations.trace_filter(sample, orders, facts.__getitem__)
+        for change in ("scope", "window", "id", "wrong-root", "stale-child", "incomplete", "stale"):
+            bad = deepcopy(facts)
+            reload = bad["http-applied"]["reload"]
+            if change == "scope":
+                reload["query"]["environment"] = "test"
+            elif change == "window":
+                reload["window"]["end"] += 1
+            elif change == "id":
+                reload["rows"][0]["spanId"] = "unrelated"
+            elif change == "wrong-root":
+                reload["rows"][0]["spanId"] = orders[1]["rootSpanId"]
+            elif change == "stale-child":
+                bad["http-restored"]["rows"][1]["spanId"] = orders[1]["spanId"]
+            elif change == "incomplete":
+                bad["http-restored"]["rows"].pop()
+            else:
+                bad["http-restored"]["query"]["attributeFilter"] = "hertzbeat.http.status_code=503"
+            with self.assertRaises(ValueError):
+                operations.trace_filter(sample, orders, bad.__getitem__)
 
     def test_missing_signals_and_distinct_commits_cannot_satisfy_the_gate(self):
         tag = self.tags[0]

@@ -179,7 +179,7 @@ const visible = async (page: Page) => (await page.locator('body').innerText()).r
 
 // The en-US samples table keeps the raw value in the tooltip and accessible name.
 // The visible number has six significant digits, including for scientific notation.
-async function checkMetricCell(cell: Locator, value: number) {
+export async function checkMetricCell(cell: Locator, value: number, unit?: string) {
   expect(Number.isFinite(value)).toBe(true);
   const amount = cell.locator('span[title]');
   const size = Math.abs(value);
@@ -191,25 +191,32 @@ async function checkMetricCell(cell: Locator, value: number) {
   await expect(amount).toHaveAttribute('title', String(value));
   await expect(amount).toHaveAttribute('aria-label', String(value));
   await expect(amount).toHaveText(visible);
+  if (unit !== undefined) await expect(cell).toHaveText(visible + ' ' + unit);
+  return { raw: await amount.getAttribute('title'), text: await cell.innerText() };
+}
+
+export async function checkMetricSamples(view: Page, sample: Pick<Sample, 'metric' | 'value'>) {
+  expect(sample.metric).toBeTruthy();
+  const tableTab = view.getByRole('tab', { name: 'Data', exact: true });
+  await tableTab.click();
+  await expect(tableTab).toHaveAttribute('aria-selected', 'true');
+  await expect.poll(() => visible(view)).toContain('#1 ' + sample.metric);
+  if (sample.value !== undefined) {
+    const table = view.getByRole('table', { name: 'Samples', exact: true });
+    const amount = view.locator(`td:nth-child(3) span[title="${sample.value}"]`);
+    const row = table.locator('tbody tr').filter({ has: amount }).first();
+    const series = row.locator('td').nth(1);
+    if (sample.metric === 'system_memory_usage_bytes') {
+      await expect(series).toHaveText(/^#[1-9]\d*$/);
+      await expect.poll(() => visible(view)).toContain((await series.innerText()) + ' ' + sample.metric);
+    } else await expect(series).toHaveText('#1');
+    await checkMetricCell(row.getByRole('cell').nth(2), sample.value);
+  }
 }
 
 async function checkDisplay(view: Page, sample: Sample, range: Window) {
   if (sample.signal === 'metrics') {
-    const tableTab = view.getByRole('tab', { name: 'Data', exact: true });
-    await tableTab.click();
-    await expect(tableTab).toHaveAttribute('aria-selected', 'true');
-    await expect.poll(() => visible(view)).toContain('#1 ' + sample.metric);
-    if (sample.value !== undefined) {
-      const table = view.getByRole('table', { name: 'Samples', exact: true });
-      const amount = view.locator(`td:nth-child(3) span[title="${sample.value}"]`);
-      const row = table.locator('tbody tr').filter({ has: amount }).first();
-      const series = row.locator('td').nth(1);
-      if (sample.metric === 'system_memory_usage_bytes') {
-        await expect(series).toHaveText(/^#[1-9]\d*$/);
-        await expect.poll(() => visible(view)).toContain((await series.innerText()) + ' ' + sample.metric);
-      } else await expect(series).toHaveText('#1');
-      await checkMetricCell(row.getByRole('cell').nth(2), sample.value);
-    }
+    await checkMetricSamples(view, sample);
     return;
   }
   if (sample.detail && sample.traceId) {
@@ -243,14 +250,18 @@ async function selectMetric(view: Page, id: string, href: URL, name: string, sou
     expect(selected).toBe(name);
     return;
   }
+  await selectCatalogMetric(view, name, id);
+  await view.getByRole('button', { name: 'Query', exact: true }).click();
+}
+
+export async function selectCatalogMetric(view: Page, name: string, id?: string) {
   const catalog = view.locator('[data-metric-catalog]');
   const target = catalog.getByRole('button').and(catalog.getByTitle(name, { exact: true }));
   await expect(target).toBeVisible();
   await target.scrollIntoViewIfNeeded();
-  await capture(view, id + '-metrics-catalog');
+  if (id) await capture(view, id + '-metrics-catalog');
   await target.click();
   await expect(target).toHaveAttribute('aria-pressed', 'true');
-  await view.getByRole('button', { name: 'Query', exact: true }).click();
 }
 
 async function openedHandoff(view: Page, session: Session, id: string, d: DetectionResponse, sample: Sample) {

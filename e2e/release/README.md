@@ -269,6 +269,16 @@ A critical PR run leaves other in-scope paths marked `not-run`.
 It remains outside the promotion count. Unsupported deployments and
 preview-only evidence cannot confer support.
 
+## Investigate the same orders across signals
+
+The `ui-signals` group uses the managed collector to send local checkout
+requests. It verifies IDs, timestamps, raw metric values and HTTP status
+filters across trace, log and metric views.
+
+The `ui-alerts` group triggers a scheduled failure in a loopback probe,
+then follows the same alert through its signal links and resolution.
+These are console checks. They do not establish support for an SDK.
+
 ## Reproduce one complete group
 
 Use a disposable native Ubuntu 24.04 machine, a fresh Git checkout, Node

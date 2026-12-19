@@ -128,9 +128,15 @@ ROUTES = (
 VIA_COLLECTOR = "External SDK through external Contrib"
 PATHS = (*ROUTES, Route("swift_sdk", "swift", VIA_COLLECTOR, "MLT", "swift", ("swift-external",), True))
 
-# Browser operations, not producer evidence. Use a separate shard for all conditional branches.
+UI_SCENARIOS = {
+    "ui-signals": ("signal-route",),
+    "ui-alerts": ("alert-scope",),
+}
+
+# Installer choices run separately from sender and operation checks.
 LAUNCHES = json.loads(Path(__file__).with_name("launch.json").read_text())
 CONTROLS = {
+    **UI_SCENARIOS,
     "ui-guides": tuple(LAUNCHES),
     "critical": ("unsupported",),
     "negative": ("mismatch", "revoked", "unreachable", "idle", "directory-390", "directory-1440"),
