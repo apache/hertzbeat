@@ -66,6 +66,16 @@
   padding-inline: 0;
 }
 
+/* On a plain surface the primary accent is text. Use Ant's theme-aware
+   link colors and keep the filled primary action on its own palette. */
+.aligned :global(.ant-btn-color-primary.ant-btn-variant-outlined),
+.aligned :global(.ant-btn-color-primary.ant-btn-variant-text) {
+  --ant-color-primary: var(--ant-color-link);
+  --ant-color-primary-text: var(--ant-color-link);
+  --ant-color-primary-text-hover: var(--ant-color-link-hover);
+  --ant-color-primary-text-active: var(--ant-color-link-active);
+}
+
 .aligned :global(.ant-btn-icon),
 .aligned :global(.ant-input-prefix) {
   display: inline-flex;

@@ -20,7 +20,7 @@ import { installMonitorHistory } from './production-operational-fixtures';
 import { expectReachable, rect, resize, responseGate } from './visual-interactions';
 import { openVisualPage, settleVisualPage } from './visual-page';
 import { focusIssues } from './visual-focus';
-import { checkActionSurface, checkFieldHints } from './visual-styles';
+import { checkActionSurface, checkFieldHints, checkLegibility } from './visual-styles';
 import tokens from '../../src/shared/theme/visual-tokens.json' with { type: 'json' };
 
 test.describe.configure({ mode: 'parallel' });
@@ -137,6 +137,15 @@ for (const theme of ['default', 'dark'] as const) {
     const table = page.locator('.ant-table-wrapper');
     await checkActionSurface(header);
     await checkFieldHints(bar, theme);
+    const query = bar.getByRole('button', { name: 'Query', exact: true });
+    const view = table.getByRole('button', { name: 'View', exact: true });
+    for (const action of [query, view]) {
+      await checkLegibility(action);
+      await action.first().hover();
+      await settleVisualPage(page);
+      await checkLegibility(action.first());
+    }
+    await title.hover();
     for (const width of [1331, 900, 390]) {
       await resize(page, width);
       const edge = await rect(bar);
