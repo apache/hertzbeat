@@ -127,7 +127,7 @@ class PeriodicLogCurrentBehaviorCharacterizationTest {
         groups.refreshGroupDefines(List.of(convergence));
         AlarmCommonReduce reducer = new AlarmCommonReduce(groups, executor);
         AlertDefine rule = AlertDefine.builder().id(1L).name("characterization").type(LOG_ALERT_THRESHOLD_TYPE_PERIODIC)
-                .datasource("sql").expr("SELECT errorCount FROM hertzbeat_logs")
+                .datasource("sql").expr("SELECT errorCount FROM hertzbeat_otlp_logs")
                 .period(300).times(3).labels(Map.of("alert_mode", "group")).template("Count ${errorCount}")
                 .enable(true).build();
         when(datasource.query(anyString(), anyString(), eq(LOG_ALERT_THRESHOLD_TYPE_PERIODIC)))

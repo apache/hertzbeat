@@ -38,7 +38,7 @@ final class GreptimeLogQuerySet {
                                    String view, long interval, List<String> wheres) {
         List<java.util.Map<String, Object>> rows;
         try {
-            rows = executor.executeStrict(sql(sources, view, interval, wheres, "hertzbeat_logs"));
+            rows = executor.executeStrict(sql(sources, view, interval, wheres, GreptimeNativeLogs.SOURCE));
         } catch (RuntimeException failure) {
             throw new TelemetryStorageUnavailableException();
         }

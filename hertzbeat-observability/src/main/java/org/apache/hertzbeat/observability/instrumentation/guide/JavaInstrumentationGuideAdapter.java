@@ -17,10 +17,16 @@
 
 package org.apache.hertzbeat.observability.instrumentation.guide;
 
-import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.GuideRenderRequest;
+import static org.apache.hertzbeat.observability.instrumentation.guide.ApplicationGuideStep.CONTAINER;
+import static org.apache.hertzbeat.observability.instrumentation.guide.ApplicationGuideStep.DISABLE;
+import static org.apache.hertzbeat.observability.instrumentation.guide.ApplicationGuideStep.INSTALL;
+import static org.apache.hertzbeat.observability.instrumentation.guide.ApplicationGuideStep.START;
+
+import java.util.List;
 import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.Language;
-import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.MethodOption;
-import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.Platform;
+import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationCatalogV2.RecipeOption;
+import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationGuideV2.GuideBlock;
+import org.apache.hertzbeat.observability.instrumentation.v2.guide.InstrumentationSourceGuideV2Registry.GuideContext;
 import org.springframework.stereotype.Component;
 
 /** Official OpenTelemetry Java Agent guidance. */
@@ -33,49 +39,28 @@ public class JavaInstrumentationGuideAdapter implements InstrumentationGuideAdap
     }
 
     @Override
-    public LanguageGuideSteps render(GuideRenderRequest request, MethodOption method) {
-        var artifact = method.component().artifacts().getFirst();
-        boolean windows = request.platform() == Platform.WINDOWS_AMD64;
-        boolean macos = request.platform() == Platform.MACOS_AMD64
-                || request.platform() == Platform.MACOS_ARM64;
-        String install;
-        String start;
-        String disable;
-        String scriptLanguage;
-        if (windows) {
-            scriptLanguage = "powershell";
-            install = "$agentUrl = '" + artifact.downloadUrl() + "'\n"
-                    + "Invoke-WebRequest -Uri $agentUrl -OutFile .\\opentelemetry-javaagent.jar\n"
-                    + "$expectedSha256 = '" + artifact.digest() + "'\n"
-                    + "$actualSha256 = (Get-FileHash opentelemetry-javaagent.jar -Algorithm SHA256).Hash.ToLower()\n"
-                    + "if ($actualSha256 -ne $expectedSha256) { throw 'Java Agent checksum mismatch' }";
-            start = "$env:JAVA_TOOL_OPTIONS='-javaagent:.\\opentelemetry-javaagent.jar'\n"
-                    + "java -jar application.jar";
-            disable = "# Remove -javaagent from JAVA_TOOL_OPTIONS, then restart the application";
-        } else {
-            scriptLanguage = "bash";
-            String verificationCommand = macos ? "shasum -a 256 -c -" : "sha256sum -c -";
-            install = "curl -fL -o opentelemetry-javaagent.jar " + artifact.downloadUrl() + "\n"
-                    + "echo '" + artifact.digest() + "  opentelemetry-javaagent.jar' | " + verificationCommand;
-            start = "JAVA_TOOL_OPTIONS='-javaagent:./opentelemetry-javaagent.jar' "
-                    + "java -jar application.jar";
-            disable = "# Remove -javaagent from JAVA_TOOL_OPTIONS, then restart the application";
+    public List<GuideBlock> render(RecipeOption recipe, GuideContext context, GuideBlock exporter) {
+        var artifact = recipe.components().getFirst().artifacts().getFirst();
+        String install = "curl -fL -o opentelemetry-javaagent.jar " + artifact.downloadUrl() + "\n"
+                + "echo '" + artifact.digest() + "  opentelemetry-javaagent.jar' | sha256sum -c -";
+        var agent = INSTALL.command("install_and_verify_command", install);
+        var disable = DISABLE.note(recipe, "disable_command");
+        String jar = context.entrypoint("application.jar");
+        if (context.host()) {
+            // Resolve the agent before a wrapper changes directory. Quote its path for the JVM option parser.
+            return List.of(agent, exporter,
+                    START.command("start_command", "java -javaagent:./opentelemetry-javaagent.jar -jar " + jar),
+                    START.command("script_command",
+                            "JAVA_TOOL_OPTIONS=\"${JAVA_TOOL_OPTIONS:-} '-javaagent:$PWD/opentelemetry-javaagent.jar'\" ./start.sh"),
+                    START.startup(context.settingsDirectory(exporter),
+                            "export JAVA_TOOL_OPTIONS=\"${JAVA_TOOL_OPTIONS:-} '-javaagent:$otel_dir/opentelemetry-javaagent.jar'\""),
+                    disable);
         }
-        return new LanguageGuideSteps(
-                GuideAdapterSupport.install(
-                        GuideAdapterSupport.snippet("install-and-verify-command", scriptLanguage, install)),
-                GuideAdapterSupport.start(GuideAdapterSupport.snippet(
-                        "start-command",
-                        scriptLanguage,
-                        start)),
-                GuideAdapterSupport.container(GuideAdapterSupport.snippet(
-                        "container-config",
-                        "dockerfile",
+        return List.of(agent, exporter,
+                START.command("start_command", "java -jar " + jar),
+                CONTAINER.code("container_config", "dockerfile",
                         "COPY opentelemetry-javaagent.jar /opt/opentelemetry-javaagent.jar\n"
-                                + "ENV JAVA_TOOL_OPTIONS=-javaagent:/opt/opentelemetry-javaagent.jar")),
-                GuideAdapterSupport.disable(GuideAdapterSupport.snippet(
-                        "disable-command",
-                        scriptLanguage,
-                        disable)));
+                                + "ENV JAVA_TOOL_OPTIONS=-javaagent:/opt/opentelemetry-javaagent.jar"),
+                disable);
     }
 }

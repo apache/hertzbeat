@@ -111,7 +111,7 @@ function detectionWindowIsValid(value: Detection) {
     .filter((timestamp): timestamp is number => timestamp !== undefined);
   return (
     value.detectedAt >= startedAt &&
-    windowEndAt > startedAt &&
+    windowEndAt - startedAt === 120_000 &&
     value.polling.deadlineAt === windowEndAt &&
     timestamps.every(timestamp => timestamp >= startedAt && timestamp <= latestEvidence)
   );
@@ -144,8 +144,8 @@ function validateQueryJumps(value: Detection, context: z.RefinementCtx) {
 function expectedJumpContext(value: Detection): z.infer<typeof jumpContext> {
   return {
     serviceName: value.context.service.name,
-    serviceNamespace: value.context.service.namespace,
-    environment: value.context.service.environment,
+    serviceNamespace: value.context.service.namespace || undefined,
+    environment: value.context.service.environment || undefined,
     intakeProfileId: value.context.intakeProfileId,
     ...(value.context.collectorId ? { collectorId: value.context.collectorId } : {}),
     ...(value.context.service.serviceInstanceId ? { serviceInstanceId: value.context.service.serviceInstanceId } : {}),

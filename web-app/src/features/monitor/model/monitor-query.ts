@@ -63,6 +63,10 @@ export function readMonitorQuery(params: URLSearchParams): MonitorQuery {
   };
 }
 
+export function hasMonitorFilters(query: MonitorQuery) {
+  return Boolean(query.search || query.labels || query.app || query.status !== monitorStatusFilters.all);
+}
+
 /** Serializes the stable list-query identity shared by routing and row selection. */
 export function writeMonitorQuery(query: MonitorQuery) {
   const params = new URLSearchParams({ pageIndex: String(query.pageIndex), pageSize: String(query.pageSize) });
