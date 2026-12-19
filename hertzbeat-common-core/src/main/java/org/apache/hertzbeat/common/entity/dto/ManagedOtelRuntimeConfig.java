@@ -43,8 +43,6 @@ public record ManagedOtelRuntimeConfig(int schemaVersion, long revision, boolean
                                        Set<HostMetricsScraper> hostMetricsScrapers) {
 
     public static final int CURRENT_SCHEMA_VERSION = 3;
-    private static final int LEGACY_SCHEMA_VERSION = 1;
-    private static final int RESOURCE_GOVERNANCE_SCHEMA_VERSION = 2;
     private static final int MAXIMUM_PROMETHEUS_TARGETS = 32;
     private static final int MAXIMUM_FILE_LOG_SOURCES = 16;
     private static final Duration MINIMUM_HOST_METRICS_INTERVAL = Duration.ofSeconds(10);
@@ -62,29 +60,13 @@ public record ManagedOtelRuntimeConfig(int schemaVersion, long revision, boolean
     private static final Set<HostMetricsScraper> DEFAULT_HOST_METRICS_SCRAPERS =
             Collections.unmodifiableSet(EnumSet.allOf(HostMetricsScraper.class));
 
-    public ManagedOtelRuntimeConfig(int schemaVersion, long revision, boolean hostMetricsEnabled,
-                                    Duration hostMetricsInterval) {
-        this(schemaVersion, revision, hostMetricsEnabled, hostMetricsInterval, List.of(), List.of());
-    }
-
-    public ManagedOtelRuntimeConfig(int schemaVersion, long revision, boolean hostMetricsEnabled,
-                                    Duration hostMetricsInterval, List<PrometheusTarget> prometheusTargets,
-                                    List<FileLogSource> fileLogSources) {
-        this(schemaVersion, revision, hostMetricsEnabled, hostMetricsInterval, prometheusTargets, fileLogSources,
-                "", null, null, null);
-    }
-
-    public ManagedOtelRuntimeConfig(int schemaVersion, long revision, boolean hostMetricsEnabled,
-                                    Duration hostMetricsInterval, List<PrometheusTarget> prometheusTargets,
-                                    List<FileLogSource> fileLogSources, String environment,
-                                    Set<ResourceDetector> resourceDetectors,
-                                    Set<TelemetryFilterPreset> telemetryFilterPresets) {
-        this(schemaVersion, revision, hostMetricsEnabled, hostMetricsInterval, prometheusTargets, fileLogSources,
-                environment, resourceDetectors, telemetryFilterPresets, null);
+    public static ManagedOtelRuntimeConfig hostMetrics(long revision, Duration interval) {
+        return new ManagedOtelRuntimeConfig(CURRENT_SCHEMA_VERSION, revision, true, interval,
+                List.of(), List.of(), "", DEFAULT_RESOURCE_DETECTORS, Set.of(), DEFAULT_HOST_METRICS_SCRAPERS);
     }
 
     public ManagedOtelRuntimeConfig {
-        if (schemaVersion < LEGACY_SCHEMA_VERSION || schemaVersion > CURRENT_SCHEMA_VERSION) {
+        if (schemaVersion != CURRENT_SCHEMA_VERSION) {
             throw new IllegalArgumentException("Unsupported managed runtime config schema: " + schemaVersion);
         }
         if (revision < 1) {
@@ -100,18 +82,6 @@ public record ManagedOtelRuntimeConfig(int schemaVersion, long revision, boolean
         fileLogSources = immutableSources(fileLogSources, MAXIMUM_FILE_LOG_SOURCES, "file log source");
         requireUniqueNames(prometheusTargets.stream().map(PrometheusTarget::name).toList(), "Prometheus target");
         requireUniqueNames(fileLogSources.stream().map(FileLogSource::name).toList(), "file log source");
-        boolean governanceConfigured = environment != null && !environment.isBlank()
-                || resourceDetectors != null
-                || telemetryFilterPresets != null;
-        if (schemaVersion == LEGACY_SCHEMA_VERSION && governanceConfigured) {
-            throw new IllegalArgumentException("Resource governance requires managed runtime config schema 2");
-        }
-        boolean sourcePolicyConfigured = (hostMetricsScrapers != null
-                && !DEFAULT_HOST_METRICS_SCRAPERS.equals(hostMetricsScrapers))
-                || prometheusTargets.stream().anyMatch(PrometheusTarget::usesAdvancedOptions);
-        if (schemaVersion < CURRENT_SCHEMA_VERSION && sourcePolicyConfigured) {
-            throw new IllegalArgumentException("Advanced source policy requires managed runtime config schema 3");
-        }
         environment = environment == null ? "" : environment.trim();
         if (!environment.isEmpty()) {
             requireSourceName(environment, "Environment");
@@ -213,10 +183,6 @@ public record ManagedOtelRuntimeConfig(int schemaVersion, long revision, boolean
             if (!tlsCaProfile.isEmpty()) {
                 tlsCaProfile = requireSourceName(tlsCaProfile, "Prometheus TLS CA profile");
             }
-        }
-
-        boolean usesAdvancedOptions() {
-            return !DEFAULT_TIMEOUT.equals(timeout) || !headerSecretRefs.isEmpty() || !tlsCaProfile.isEmpty();
         }
     }
 

@@ -56,8 +56,6 @@ public class OtelRuntimeProperties {
 
     private String workspaceId = "default";
 
-    private int configSchema = ManagedOtelRuntimeConfig.CURRENT_SCHEMA_VERSION;
-
     private long configRevision = 1;
 
     private boolean hostMetricsEnabled = true;
@@ -173,7 +171,7 @@ public class OtelRuntimeProperties {
             return managedDesiredConfig;
         }
         return new ManagedOtelRuntimeConfig(
-                configSchema,
+                ManagedOtelRuntimeConfig.CURRENT_SCHEMA_VERSION,
                 configRevision,
                 hostMetricsEnabled,
                 hostMetricsInterval,
