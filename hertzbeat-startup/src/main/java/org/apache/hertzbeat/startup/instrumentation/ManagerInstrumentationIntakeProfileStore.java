@@ -65,9 +65,6 @@ public class ManagerInstrumentationIntakeProfileStore implements Instrumentation
         List<IntakeProfile> collectorProfiles = collectorDao
                 .findAll(PageRequest.of(0, collectorProfileLimit, Sort.by("name").ascending())).stream()
                 .map(advertisementReader::read)
-                // Legacy Server advertisements remain readable on the Collector row for migration,
-                // but Server discovery is owned exclusively by the global public-access configuration.
-                .filter(intake -> intake.gateway() != CollectorInstrumentationIntake.Gateway.SERVER)
                 .map(this::map)
                 .toList();
         List<IntakeProfile> profiles = new ArrayList<>();

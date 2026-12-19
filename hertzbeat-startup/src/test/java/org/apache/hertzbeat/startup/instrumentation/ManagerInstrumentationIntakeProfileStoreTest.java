@@ -202,14 +202,12 @@ class ManagerInstrumentationIntakeProfileStoreTest {
 
 
     @Test
-    void mapsGlobalServerAndCollectorDestinationsWithoutUsingLegacyServerAdvertisements() {
-        Collector server = collector("server-advertisement");
+    void mapsGlobalServerAndCollectorDestinationsSeparately() {
         Collector loopback = collector("loopback");
         Collector edge = collector("edge");
         CollectorDao dao = mock(CollectorDao.class);
         CollectorIntakeAdvertisementReader reader = mock(CollectorIntakeAdvertisementReader.class);
-        when(dao.findAll(any(Pageable.class))).thenReturn(new PageImpl<>(List.of(server, loopback, edge)));
-        when(reader.read(server)).thenReturn(availableServer());
+        when(dao.findAll(any(Pageable.class))).thenReturn(new PageImpl<>(List.of(loopback, edge)));
         when(reader.read(loopback)).thenReturn(availableLoopback());
         when(reader.read(edge)).thenReturn(CollectorInstrumentationIntake.unavailable(
                 "edge", CollectorInstrumentationIntake.ErrorCode.INTAKE_ADVERTISEMENT_UNAVAILABLE));
@@ -242,21 +240,25 @@ class ManagerInstrumentationIntakeProfileStoreTest {
         assertEquals(Availability.UNAVAILABLE, unavailableCollector.availability());
         assertEquals("edge", unavailableCollector.collectorId());
         assertTrue(unavailableCollector.endpoints().isEmpty());
-        assertTrue(profiles.stream().noneMatch(profile -> profile.id().equals("server:server-advertisement")));
     }
 
     @Test
-    void legacyCollectorServerAdvertisementDoesNotCreateAnImplicitServerDestination() {
-        Collector server = collector("server-advertisement");
+    void invalidCollectorAdvertisementCannotCreateAnImplicitServerDestination() {
+        Collector edge = collector("edge");
         CollectorDao dao = mock(CollectorDao.class);
         CollectorIntakeAdvertisementReader reader = mock(CollectorIntakeAdvertisementReader.class);
-        when(dao.findAll(any(Pageable.class))).thenReturn(new PageImpl<>(List.of(server)));
-        when(reader.read(server)).thenReturn(availableServer());
+        when(dao.findAll(any(Pageable.class))).thenReturn(new PageImpl<>(List.of(edge)));
+        when(reader.read(edge)).thenReturn(CollectorInstrumentationIntake.unavailable(
+                "edge", CollectorInstrumentationIntake.ErrorCode.INTAKE_ADVERTISEMENT_INVALID));
 
-        var profiles = store(
-                dao, reader, unconfiguredServer(), unconfiguredExternal()).profiles();
+        var profiles = store(dao, reader, unconfiguredServer(), unconfiguredExternal()).profiles();
 
-        assertTrue(profiles.isEmpty());
+        assertEquals(1, profiles.size());
+        IntakeProfile profile = profile(profiles, "collector:edge");
+        assertEquals(IntakeKind.HERTZBEAT_COLLECTOR, profile.kind());
+        assertEquals(Availability.UNAVAILABLE, profile.availability());
+        assertEquals(ErrorCode.ADVERTISEMENT_INVALID, profile.errorCode());
+        assertTrue(profile.endpoints().isEmpty());
     }
 
     @Test
@@ -282,11 +284,9 @@ class ManagerInstrumentationIntakeProfileStoreTest {
 
     @Test
     void appendsConfiguredExternalProfileAndExistingRendererSelectsIt() {
-        Collector server = collector("server-advertisement");
         CollectorDao dao = mock(CollectorDao.class);
         CollectorIntakeAdvertisementReader reader = mock(CollectorIntakeAdvertisementReader.class);
-        when(dao.findAll(any(Pageable.class))).thenReturn(new PageImpl<>(List.of(server)));
-        when(reader.read(server)).thenReturn(availableServer());
+        when(dao.findAll(any(Pageable.class))).thenReturn(new PageImpl<>(List.of()));
         var store = store(
                 dao,
                 reader,
@@ -322,8 +322,7 @@ class ManagerInstrumentationIntakeProfileStoreTest {
         var renderer = new InstrumentationGuideV2Renderer(
                 catalog,
                 profiles,
-                new InstrumentationApplicationGuideV2Adapter(
-                        catalog, InstrumentationGuideAdapterRegistry.official()));
+                new InstrumentationApplicationGuideV2Adapter(catalog, InstrumentationGuideAdapterRegistry.official()));
         var rendered = renderer.render(new RenderRequest(
                 2,
                 SourceKind.EXISTING_OPENTELEMETRY,
@@ -473,7 +472,7 @@ class ManagerInstrumentationIntakeProfileStoreTest {
                         service)));
         for (String recipeId : List.of(
                 "hertzbeat_hybrid_collector",
-                "opentelemetry_collector",
+                "existing_otlp",
                 "existing_otlp",
                 "logstash",
                 "vector",
@@ -588,11 +587,9 @@ class ManagerInstrumentationIntakeProfileStoreTest {
 
     @Test
     void profileIdCollisionCannotInvalidateTheDiscoveryResponse() {
-        Collector server = collector("server-advertisement");
         CollectorDao dao = mock(CollectorDao.class);
         CollectorIntakeAdvertisementReader reader = mock(CollectorIntakeAdvertisementReader.class);
-        when(dao.findAll(any(Pageable.class))).thenReturn(new PageImpl<>(List.of(server)));
-        when(reader.read(server)).thenReturn(availableServer());
+        when(dao.findAll(any(Pageable.class))).thenReturn(new PageImpl<>(List.of()));
         var store = store(
                 dao,
                 reader,
@@ -653,21 +650,7 @@ class ManagerInstrumentationIntakeProfileStoreTest {
         return new InstrumentationGuideV2Renderer(
                 catalog,
                 profiles,
-                new InstrumentationApplicationGuideV2Adapter(
-                        catalog, InstrumentationGuideAdapterRegistry.official()));
-    }
-
-    private CollectorInstrumentationIntake availableServer() {
-        return new CollectorInstrumentationIntake(
-                1,
-                "server-advertisement",
-                CollectorInstrumentationIntake.State.AVAILABLE,
-                CollectorInstrumentationIntake.Gateway.SERVER,
-                List.of(CollectorInstrumentationIntake.Capability.OTLP_HTTP_PROTOBUF),
-                "https://otel.example.test/v1",
-                null,
-                "Authorization",
-                null);
+                new InstrumentationApplicationGuideV2Adapter(catalog, InstrumentationGuideAdapterRegistry.official()));
     }
 
     private CollectorInstrumentationIntake availableLoopback() {
