@@ -32,7 +32,8 @@
 .pageHeader {
   flex: none;
   min-width: 0;
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: var(--hb-toolbar-gap);
   padding-block: var(--hb-toolbar-gap);
 }

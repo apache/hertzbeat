@@ -182,19 +182,20 @@
   .form :global(.ant-btn),
   .form :global(.ant-input),
   .form :global(.ant-input-affix-wrapper),
+  .form :global(.ant-select-single),
   .form :global(.ant-select-selector),
   .logMode :global(.ant-radio-button-wrapper) {
-    height: 36px;
-    min-height: 36px;
+    height: var(--hb-control-height-touch);
+    min-height: var(--hb-control-height-touch);
   }
 
   .logMode :global(.ant-radio-button-wrapper) {
-    line-height: 34px;
+    line-height: calc(var(--hb-control-height-touch) - 2px);
   }
 
   .queryInput :global(.ant-input-affix-wrapper .ant-btn) {
-    height: 34px;
-    min-height: 34px;
+    height: calc(var(--hb-control-height-touch) - 2px);
+    min-height: calc(var(--hb-control-height-touch) - 2px);
   }
 }
 

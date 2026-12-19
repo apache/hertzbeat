@@ -22,6 +22,8 @@ const actions = [
   '[data-hb-operational-page-actions]',
   '[data-hb-operational-command-bar]',
   '[data-hb-operational-form-actions]',
+  '[data-explore-essential-filters]',
+  '[data-explore-advanced-fields]',
   '[data-signal-result-toolbar]',
   '[data-hb-action-toolbar]'
 ].join(',');

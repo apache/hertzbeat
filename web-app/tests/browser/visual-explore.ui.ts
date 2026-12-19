@@ -190,3 +190,43 @@ test('metric catalog, actual label centers and advanced options survive a resize
     expect(Math.abs(after.height - before.height)).toBeLessThanOrEqual(1);
   }
 });
+
+for (const locale of ['zh-CN', 'en-US']) {
+  test('trace filters keep labels and painted controls aligned across widths in ' + locale, async ({ page }) => {
+    await openVisualPage(page, 'explore-spans', locale);
+    const fields = page.locator('[data-trace-filter-rail] [data-explore-essential-filters]');
+    const status = fields.locator('.ant-select').filter({ has: page.getByRole('combobox', { name: /HTTP/u }) });
+    const duration = fields.locator('input[inputmode=numeric]').first();
+    for (const width of [390, 700, 701, 1331]) {
+      await resize(page, width);
+      const height = tokens.length[width <= 700 ? 'control-height-touch' : 'control-height-regular'];
+      const field = await rect(duration);
+      const host = await rect(status);
+      const surface = await rect(status.locator('.ant-select-selector'));
+      const statusLabel = await rect(
+        fields
+          .locator(':scope > div')
+          .filter({ has: page.getByRole('combobox', { name: /HTTP/u }) })
+          .locator(':scope > span')
+      );
+      const minimumLabel = await rect(
+        fields
+          .locator(':scope > div')
+          .filter({ has: page.locator('input[inputmode=numeric]') })
+          .first()
+          .locator(':scope > span')
+      );
+      const label = locale + ' ' + String(width);
+      const header = page.locator('[data-explore-page-header]');
+      const tools = await rect(header.locator('[data-signal-header-level=tools]'));
+      const panel = await rect(page.locator('#explore-panel-traces'));
+      expect.soft(panel.y - tools.bottom, label).toBeGreaterThanOrEqual(tokens.length['space-2'] - 1);
+      expect.soft(await header.evaluate(el => el.scrollHeight - el.clientHeight), label).toBeLessThanOrEqual(1);
+      expect.soft([host.height, surface.height, field.height], label).toEqual([height, height, height]);
+      expect.soft(Math.abs(host.center - surface.center), label).toBeLessThanOrEqual(1);
+      expect.soft(Math.abs(surface.center - field.center), label).toBeLessThanOrEqual(1);
+      expect.soft(Math.abs(statusLabel.bottom - minimumLabel.bottom), label).toBeLessThanOrEqual(1);
+      expect.soft((await inspectGeometry(page)).issues, label).toEqual([]);
+    }
+  });
+}

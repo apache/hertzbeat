@@ -161,8 +161,9 @@ describe('Explore investigation responsive contract', () => {
     expect(queryStyles).toMatch(
       /@media \(max-width:\s*700px\)[\s\S]*data-hb-operational-command-bar[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/s
     );
+    expect(appStyles).toMatch(/--hb-control-height-touch:\s*36px/s);
     expect(queryStyles).toMatch(
-      /@media \(max-width:\s*700px\)[\s\S]*\.form\s+:global\(\.ant-btn\)[\s\S]*min-height:\s*36px/s
+      /@media \(max-width:\s*700px\)[\s\S]*\.form\s+:global\(\.ant-btn\)[^{]*:global\(\.ant-select-single\)[^{]*:global\(\.ant-select-selector\)[^}]*min-height:\s*var\(--hb-control-height-touch\)/s
     );
     expect(queryStyles).toMatch(
       /@media \(max-width:\s*360px\)[\s\S]*\.logCommandFields\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/s
