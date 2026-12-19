@@ -22,14 +22,16 @@ import { isSafeCollectorIntakeEndpoint } from '@/shared/collector';
 import { BLOCK_TYPES, SOURCE_KINDS } from '../model/instrumentation-v2-contract';
 
 export const text = z.string().min(1);
+export const deployment = z.enum(['vm', 'docker', 'kubernetes']);
+export const platform = z.enum(['linux_amd64', 'linux_arm64']);
 export const selection = {
   sourceKind: z.enum(SOURCE_KINDS),
-  recipeId: text.optional(),
+  recipeId: text,
   language: text.optional(),
   framework: text.optional(),
   method: text.optional(),
-  environment: text.optional(),
-  platform: text.optional()
+  environment: deployment.optional(),
+  platform: platform.optional()
 };
 export const key = z.string().regex(/^[a-z0-9_.]{1,160}$/);
 export const timestamp = z.number().int().positive();
@@ -63,8 +65,8 @@ export const signalValues = <T extends z.ZodType>(value: T) =>
 export const service = z
   .object({
     name: text,
-    namespace: text,
-    environment: text,
+    namespace: z.string().optional().default(''),
+    environment: z.string().optional().default(''),
     serviceInstanceId: text.optional(),
     endpoint: text.optional()
   })

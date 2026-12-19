@@ -17,9 +17,10 @@
 
 export function formatShortLocalTime(
   timestamp: number,
-  options: { milliseconds?: boolean; date?: boolean; timeZone?: string | undefined } = {}
+  options: { milliseconds?: boolean; date?: boolean; year?: boolean; timeZone?: string | undefined } = {}
 ) {
   return new Intl.DateTimeFormat(undefined, {
+    ...(options.year ? ({ year: 'numeric' } as const) : {}),
     ...(options.date ? ({ month: '2-digit', day: '2-digit' } as const) : {}),
     timeZone: options.timeZone,
     hour: '2-digit',

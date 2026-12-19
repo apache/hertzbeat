@@ -19,6 +19,7 @@
 
 package org.apache.hertzbeat.observability.logs.query;
 
+import org.apache.hertzbeat.common.observability.dto.log.LogCidrBlock;
 import org.apache.hertzbeat.common.observability.dto.log.LogSearchExpression;
 import org.apache.hertzbeat.common.observability.dto.log.LogSearchExpression.And;
 import org.apache.hertzbeat.common.observability.dto.log.LogSearchExpression.Domain;
@@ -40,14 +41,14 @@ public final class LogSearchParser {
     private static final String NUMBER =
             "[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?";
     private final List<Token> tokens;
-    private final int sourceLength;
+    private final String source;
     private final boolean calculated;
     private int position;
     private int leaves;
     private int depth;
 
     private LogSearchParser(String source, boolean calculated) {
-        sourceLength = source.length();
+        this.source = source;
         tokens = tokenize(source);
         this.calculated = calculated;
     }
@@ -129,13 +130,12 @@ public final class LogSearchParser {
         if (token.special || !token.quoted && List.of("AND", "OR", "TO").contains(token.text)) {
             throw atToken("unexpected_token", token);
         }
-        if (!token.quoted && token.pattern.equals(token.text)) {
-            if (inherited == null && token.text.equals("NESTED") && at("(") && tokens.get(position).special) {
-                return nested();
+        if (at("(") && tokens.get(position).special) {
+            if (token.literal("CIDR")) {
+                if (inherited != null) { throw atToken("unexpected_token", token); }
+                return cidr();
             }
-            if (token.text.equals("CIDR") && at("(")) {
-                throw new LogFilterQueryException(LogFilterQueryException.Reason.CIDR_UNSUPPORTED);
-            }
+            if (inherited == null && token.literal("NESTED")) { return nested(); }
         }
         if (!token.quoted && (token.text.startsWith("@") || token.text.startsWith("resource.")) && at("[")) {
             take("[");
@@ -347,6 +347,43 @@ public final class LogSearchParser {
         if (!takeLiteral(value)) { throw failure(issue); }
     }
 
+    private LogSearchExpression.Cidr cidr() {
+        int start = next().end;
+        while (position < tokens.size() && !(at(")") && tokens.get(position).special)) {
+            if (at("(") && tokens.get(position).special) { throw failure("unexpected_token"); }
+            position++;
+        }
+        if (position == tokens.size()) { throw failure("unclosed_group"); }
+        Token closing = next();
+        Field selected = null;
+        var blocks = new ArrayList<LogCidrBlock>();
+        // Commas and IPv6 colons are local to this function. Other saved field values keep their original tokenization.
+        while (true) {
+            int comma = source.indexOf(',', start, closing.start);
+            int end = comma < 0 ? closing.start : comma;
+            String raw = source.substring(start, end);
+            String literal = raw.strip();
+            if (literal.isEmpty()) { throw LogFilterQueryException.syntax("missing_value", end, end + 1); }
+            try {
+                if (selected == null) {
+                    if (!literal.startsWith("@") && !literal.startsWith("resource.")) { throw invalid(); }
+                    selected = field(literal);
+                } else {
+                    blocks.add(LogCidrBlock.parse(literal));
+                }
+            } catch (IllegalArgumentException invalid) {
+                int first = start + raw.indexOf(literal);
+                throw LogFilterQueryException.syntax("unexpected_token", first, first + literal.length());
+            }
+            if (leaves + blocks.size() > MAX_LEAVES) { throw invalid(); }
+            if (comma < 0) { break; }
+            start = comma + 1;
+        }
+        if (blocks.isEmpty()) { throw atToken("missing_value", closing); }
+        leaves += blocks.size();
+        return new LogSearchExpression.Cidr(selected, blocks);
+    }
+
     private LogSearchExpression collection(QueryField context) {
         if (take("(")) {
             var result = expression(context);
@@ -466,7 +503,7 @@ public final class LogSearchParser {
 
     private LogFilterQueryException failure(String issue) {
         return position < tokens.size() ? atToken(issue, tokens.get(position))
-                : LogFilterQueryException.syntax(issue, sourceLength, sourceLength);
+                : LogFilterQueryException.syntax(issue, source.length(), source.length());
     }
 
     private static LogFilterQueryException atToken(String issue, Token token) {

@@ -167,8 +167,7 @@ public record CollectorInstrumentationIntake(int schemaVersion, String collector
 
     /** Product location accepting the advertised OTLP connection. */
     public enum Gateway {
-        COLLECTOR("collector"),
-        SERVER("server");
+        COLLECTOR("collector");
 
         private final String code;
 

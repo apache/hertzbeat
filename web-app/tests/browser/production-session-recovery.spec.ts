@@ -22,7 +22,7 @@ import { installBackendContract } from './production-browser-support';
 const authenticated = {
   authenticated: true,
   username: 'synthetic-recovery-operator',
-  roles: ['ADMIN'],
+  roles: ['admin'],
   workspaceId: 'default',
   expiresAt: '2030-01-01T00:00:00Z'
 };
