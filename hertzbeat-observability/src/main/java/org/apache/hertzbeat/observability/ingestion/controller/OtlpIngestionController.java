@@ -175,14 +175,6 @@ public class OtlpIngestionController {
         return ResponseEntity.ok(Message.success(queryAdmissionService.execute("metrics", () -> collectorScopedMetricsQueryService.cardinality(scope))));
     }
 
-    /** Programmatic inventory entry for callers that only need sample discovery. */
-    public ResponseEntity<Message<OtlpMetricsInventoryDto>> metricsInventory(Long entityId, String entityType, Long start, Long end,
-            String serviceName, String serviceNamespace, String environment, String collectorId, String instance, String endpoint,
-            String search, String limit, boolean runtimeOnly, String after) {
-        return metricsInventory(entityId, entityType, start, end, serviceName, serviceNamespace, environment, collectorId,
-                instance, endpoint, search, limit, runtimeOnly, after, null);
-    }
-
     @GetMapping("/metrics/inventory")
     @Operation(summary = "OTLP metrics inventory for a service or entity context")
     public ResponseEntity<Message<OtlpMetricsInventoryDto>> metricsInventory(

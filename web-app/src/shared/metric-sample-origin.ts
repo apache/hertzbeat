@@ -16,7 +16,7 @@
  */
 
 const origins = { O: 'observed', H: 'last', L: 'linear', Z: 'zero', D: 'default_zero', M: 'mixed' } as const;
-export type SampleOrigin = (typeof origins)[keyof typeof origins];
+type SampleOrigin = (typeof origins)[keyof typeof origins];
 export type SampleOrigins = Record<number, SampleOrigin>;
 
 export function readSampleOrigins(

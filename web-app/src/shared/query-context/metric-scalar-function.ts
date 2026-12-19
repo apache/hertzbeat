@@ -15,15 +15,7 @@
  * limitations under the License.
  */
 
-export const metricScalarNames = [
-  'round',
-  'ceil',
-  'floor',
-  'clamp_min',
-  'clamp_max',
-  'cutoff_min',
-  'cutoff_max'
-] as const;
+const metricScalarNames = ['round', 'ceil', 'floor', 'clamp_min', 'clamp_max', 'cutoff_min', 'cutoff_max'] as const;
 type MetricScalarName = (typeof metricScalarNames)[number];
 export type MetricScalarCall =
   { name: 'ceil' | 'floor' } | { name: Exclude<MetricScalarName, 'ceil' | 'floor'>; parameter: number };
