@@ -50,6 +50,10 @@
     "bulletin": "监控看板",
     "status": "状态页"
   },
+  "serviceMap": {
+    "relationBatch": "该时段还有调用关系可加载。",
+    "missingProfiles": "部分服务资料暂不可用，地图展示已查到的调用。"
+  },
   "topology": {
     "title": "拓扑",
     "context": {
@@ -5853,9 +5857,5 @@
   "dashboard.v3.traceSamplesUnsupported": "当前后端不支持异常样本查询",
   "dashboard.v3.traceSamplesMissing": "当前窗口未取得异常样本",
   "dashboard.v3.errorSpans": "错误 Span {{count}}",
-  "aiWorkspace.composer.tooLarge": "消息超过上限（32,768 字符或 48 KiB）。草稿已保留，请缩短后再发送。",
-  "serviceMap": {
-    "relationBatch": "该时段还有调用关系可加载。",
-    "missingProfiles": "部分服务资料暂不可用，地图展示已查到的调用。"
-  }
+  "aiWorkspace.composer.tooLarge": "消息超过上限（32,768 字符或 48 KiB）。草稿已保留，请缩短后再发送。"
 }

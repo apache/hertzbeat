@@ -50,6 +50,10 @@
     "bulletin": "Quadros",
     "status": "Status"
   },
+  "serviceMap": {
+    "relationBatch": "Há mais relações de chamada neste período.",
+    "missingProfiles": "Alguns detalhes dos serviços estão indisponíveis. O mapa exibe as chamadas observadas."
+  },
   "topology": {
     "title": "Topologia",
     "context": {
@@ -5853,9 +5857,5 @@
   "dashboard.v3.traceSamplesUnsupported": "Este backend não suporta consultas de rastros anômalos",
   "dashboard.v3.traceSamplesMissing": "Nenhuma amostra anômala foi obtida nesta janela",
   "dashboard.v3.errorSpans": "Spans com erro {{count}}",
-  "aiWorkspace.composer.tooLarge": "A mensagem excede o limite (32.768 caracteres ou 48 KiB). O rascunho foi mantido; reduza-o antes de enviar.",
-  "serviceMap": {
-    "relationBatch": "Há mais relações de chamada neste período.",
-    "missingProfiles": "Alguns detalhes dos serviços estão indisponíveis. O mapa exibe as chamadas observadas."
-  }
+  "aiWorkspace.composer.tooLarge": "A mensagem excede o limite (32.768 caracteres ou 48 KiB). O rascunho foi mantido; reduza-o antes de enviar."
 }
