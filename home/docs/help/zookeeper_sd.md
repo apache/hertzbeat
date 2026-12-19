@@ -26,7 +26,7 @@ Zookeeper Service Discovery allows HertzBeat to connect to your Zookeeper server
 | Target Name         | Identify the name of this monitoring. The name needs to be unique.                                                       |
 | Service Discovery Url | Zookeeper server connection address. Example: `192.168.1.100:2181` or `zk1:2181,zk2:2181,zk3:2181` (cluster mode)         |
 | Service Discovery Path Prefix | The path prefix in Zookeeper for service discovery. Example: `/dubbo` or `/services`                                      |
-| Collection interval | Interval time of monitor periodic data collection, unit: second, and the minimum interval that can be set is 30 seconds. |
+| Collection interval | Interval time of monitor periodic data collection, unit: second, and the minimum interval that can be set is 10 seconds. |
 | Description remarks | For more information about identifying and describing this monitoring, users can note information here.                  |
 
 ### Usage Steps
