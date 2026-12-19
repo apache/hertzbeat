@@ -26,6 +26,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
+import io.opentelemetry.proto.common.v1.AnyValue;
+import io.opentelemetry.proto.common.v1.KeyValue;
 import io.opentelemetry.proto.resource.v1.Resource;
 import java.time.Duration;
 import java.util.List;
@@ -120,7 +122,7 @@ class GreptimeThreeSignalInstrumentationE2eTest extends GreptimeThreeSignalE2eSu
         long startedAt = System.currentTimeMillis() - 1_000;
         var metric = metrics(System.currentTimeMillis() * 1_000_000L).toBuilder();
         metric.getResourceMetricsBuilder(0)
-                .setResource(Resource.newBuilder().addAttributes(attribute("service.name", name)))
+                .setResource(Resource.newBuilder().addAttributes(resourceAttribute("service.name", name)))
                 .getScopeMetricsBuilder(0).getMetricsBuilder(0)
                 .setName("onboarding.first")
                 .getGaugeBuilder().getDataPointsBuilder(0).clearAttributes();
@@ -263,10 +265,10 @@ class GreptimeThreeSignalInstrumentationE2eTest extends GreptimeThreeSignalE2eSu
         String name = "checkout-linux-sdk";
         var service = new ServiceIdentity(name, SERVICE_NAMESPACE, ENVIRONMENT, INSTANCE_ID, null);
         var resource = Resource.newBuilder().addAllAttributes(List.of(
-                attribute("service.name", name),
-                attribute("service.namespace", SERVICE_NAMESPACE),
-                attribute("deployment.environment.name", ENVIRONMENT),
-                attribute("service.instance.id", INSTANCE_ID))).build();
+                resourceAttribute("service.name", name),
+                resourceAttribute("service.namespace", SERVICE_NAMESPACE),
+                resourceAttribute("deployment.environment.name", ENVIRONMENT),
+                resourceAttribute("service.instance.id", INSTANCE_ID))).build();
         long startedAt = System.currentTimeMillis() - 1_000;
         long time = System.currentTimeMillis() * 1_000_000L;
         var metric = metrics(time).toBuilder();
@@ -286,6 +288,10 @@ class GreptimeThreeSignalInstrumentationE2eTest extends GreptimeThreeSignalE2eSu
         ingestionService.ingestLogsGrpc(log.build());
         await().pollInSameThread().atMost(Duration.ofSeconds(20)).untilAsserted(() ->
                 assertLinuxReceipts(service, startedAt, Set.of(METRICS, LOGS, TRACES)));
+    }
+
+    private static KeyValue resourceAttribute(String key, String value) {
+        return KeyValue.newBuilder().setKey(key).setValue(AnyValue.newBuilder().setStringValue(value)).build();
     }
 
     private void assertLinuxReceipts(ServiceIdentity service, long startedAt, Set<Signal> arrived) {
