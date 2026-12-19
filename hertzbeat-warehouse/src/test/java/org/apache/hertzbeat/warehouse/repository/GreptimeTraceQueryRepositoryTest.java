@@ -93,6 +93,32 @@ class GreptimeTraceQueryRepositoryTest {
     }
 
     @Test
+    void serviceRelationsReadTheWindowAndItsHistoricalTraceIds() {
+        var reads = new ArrayList<String>();
+        String outside = "0123456789abcdef0123456789abcdef";
+        when(greptimeSqlQueryExecutorProvider.getIfAvailable()).thenReturn(greptimeSqlQueryExecutor);
+        when(greptimeSqlQueryExecutor.executeStrict(anyString())).thenAnswer(invocation -> {
+            String sql = invocation.getArgument(0);
+            if (sql.startsWith("DESC ")) {
+                return List.of();
+            }
+            reads.add(sql);
+            return sql.contains("AS outside_trace_id") ? List.of(Map.of("outside_trace_id", outside)) : List.of();
+        });
+
+        repository.serviceGraphPage(1000, 2000, "prod", "team-a", null, true, "");
+
+        assertEquals(4, reads.size());
+        assertTrue(reads.getFirst().contains("AS outside_trace_id"));
+        assertEquals(reads.getFirst(), reads.getLast());
+        for (String aggregate : reads.subList(1, 3)) {
+            assertTrue(aggregate.contains("trace_id IN ('" + outside + "')"));
+            assertTrue(aggregate.contains("= 'team-a'"));
+            assertFalse(aggregate.contains("trace_id IN (SELECT"));
+        }
+    }
+
+    @Test
     void analyticsAndListShareAuthorizedPredicatesAndExclusiveEnd() {
         when(greptimeSqlQueryExecutorProvider.getIfAvailable()).thenReturn(greptimeSqlQueryExecutor);
         when(greptimeSqlQueryExecutor.executeStrict(anyString())).thenAnswer(invocation -> invocation.getArgument(0, String.class).contains("SELECT COUNT(*) AS total_count")

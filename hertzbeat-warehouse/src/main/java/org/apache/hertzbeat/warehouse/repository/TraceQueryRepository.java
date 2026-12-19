@@ -698,4 +698,25 @@ public interface TraceQueryRepository {
                                                      Boolean hideInternal) {
         return queryTraceRows(traceId, limit);
     }
+
+    /** The inspected service and direction, applied before graph aggregation and row limits. */
+    record ServiceGraphFocus(String service, String namespace, String direction, int depth) {
+        public ServiceGraphFocus(String service, String namespace, String direction) {
+            this(service, namespace, direction, 1);
+        }
+
+        boolean expandsUpstream() {
+            return depth == 2 && !"downstream".equals(direction);
+        }
+
+        boolean expandsDownstream() {
+            return depth == 2 && !"upstream".equals(direction);
+        }
+    }
+
+    default ServiceGraphPage serviceGraphPage(long start, long end, String environment, String workspace,
+                                              ServiceGraphFocus focus, boolean hideInternal, String after) {
+        throw new TelemetryStorageUnavailableException();
+    }
+
 }

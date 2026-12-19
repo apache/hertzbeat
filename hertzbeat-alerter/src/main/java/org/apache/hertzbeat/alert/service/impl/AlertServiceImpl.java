@@ -47,6 +47,7 @@ import org.apache.hertzbeat.alert.service.AlertGroupMutationPublisher;
 import org.apache.hertzbeat.alert.service.AlertGroupNotFoundException;
 import org.apache.hertzbeat.alert.service.AlertGroupStatusNotSupportedException;
 import org.apache.hertzbeat.alert.service.AlertService;
+import org.apache.hertzbeat.alert.service.AlertServiceLabel;
 import org.apache.hertzbeat.common.constants.CommonConstants;
 import org.apache.hertzbeat.common.entity.alerter.GroupAlert;
 import org.apache.hertzbeat.common.entity.alerter.SingleAlert;
@@ -424,30 +425,9 @@ public class AlertServiceImpl implements AlertService {
     }
 
     private boolean matchesAlertScope(GroupAlert groupAlert, String serviceName, String serviceNamespace, String environment) {
-        return matchesAnyLabelValue(groupAlert, serviceName, "service.name", "service", "serviceName", "job", "instance")
-                && matchesAnyLabelValue(groupAlert, serviceNamespace, "service.namespace", "serviceNamespace", "service_namespace")
-                && matchesAnyLabelValue(groupAlert, environment, "deployment.environment.name", "environment", "deployment.environment");
-    }
-
-    private boolean matchesAnyLabelValue(GroupAlert groupAlert, String expected, String... labelKeys) {
-        if (expected == null) {
-            return true;
-        }
-        return matchesAnyLabelValue(groupAlert == null ? null : groupAlert.getCommonLabels(), expected, labelKeys)
-                || matchesAnyLabelValue(groupAlert == null ? null : groupAlert.getGroupLabels(), expected, labelKeys);
-    }
-
-    private boolean matchesAnyLabelValue(Map<String, String> labels, String expected, String... labelKeys) {
-        if (labels == null || labels.isEmpty()) {
-            return false;
-        }
-        for (String labelKey : labelKeys) {
-            String value = labels.get(labelKey);
-            if (StringUtils.hasText(value) && expected.equals(value.trim())) {
-                return true;
-            }
-        }
-        return false;
+        return AlertServiceLabel.NAME.matches(groupAlert, serviceName)
+                && AlertServiceLabel.NAMESPACE.matches(groupAlert, serviceNamespace)
+                && AlertServiceLabel.ENVIRONMENT.matches(groupAlert, environment);
     }
 
     private boolean matchesSeverity(SingleAlert alert, String severity) {
