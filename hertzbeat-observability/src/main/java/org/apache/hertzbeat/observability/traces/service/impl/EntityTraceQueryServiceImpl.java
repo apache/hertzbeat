@@ -68,6 +68,7 @@ import org.apache.hertzbeat.observability.ingestion.enricher.OtlpCorrelationEnri
 import org.apache.hertzbeat.observability.ingestion.semantic.OtlpResourceSemanticAttributes;
 import org.apache.hertzbeat.observability.traces.service.EntityTraceQueryService;
 import org.apache.hertzbeat.observability.shared.query.ObservabilityQueryRequestException;
+import org.apache.hertzbeat.warehouse.store.history.tsdb.greptime.GreptimeNativeTraces;
 import org.apache.hertzbeat.warehouse.repository.TraceQueryRepository;
 import org.apache.hertzbeat.warehouse.repository.TraceQueryRepository.TraceSort;
 import org.apache.hertzbeat.observability.traces.dto.TraceListPageDto;
@@ -1567,6 +1568,26 @@ public class EntityTraceQueryServiceImpl implements EntityTraceQueryService {
         return actualValue.toLowerCase(Locale.ROOT).contains(expectedValue.toLowerCase(Locale.ROOT));
     }
 
+    @Override
+    public boolean changesSpanServiceFilter(String expression, String before, String after) {
+        var names = serviceNameFilter(expression);
+        return matchesFilterMap(Map.of("service.name", before), names) != matchesFilterMap(Map.of("service.name", after), names);
+    }
+
+    @Override
+    public boolean matchesServiceFilter(String expression, String service) {
+        return matchesFilterMap(Map.of("service.name", service), serviceNameFilter(expression));
+    }
+
+    private ResourceFilterSet serviceNameFilter(String expression) {
+        String key = "service.name";
+        var parsed = parseResourceFilters(expression);
+        var included = parsed.include().get(key);
+        var excluded = parsed.exclude().get(key);
+        return new ResourceFilterSet(included == null ? Map.of() : Map.of(key, included),
+                excluded == null ? Map.of() : Map.of(key, excluded));
+    }
+
     private ResourceFilterSet parseResourceFilters(String resourceFilter) {
         if (!StringUtils.hasText(resourceFilter)) {
             return ResourceFilterSet.empty();
@@ -2241,13 +2262,24 @@ public class EntityTraceQueryServiceImpl implements EntityTraceQueryService {
                 continue;
             }
             events.add(new TraceSpanEventDto(
-                    readNonNegativeDecimalString(item, "time_unix_nano", "timeUnixNano"),
+                    spanEventNanos(item),
                     defaultText(readTextValue(item, "name"), readTextValue(item, "event_name")),
                     readObjectMap(item, "attributes"),
                     readNonNegativeIntValue(item, "dropped_attributes_count", "droppedAttributesCount")
             ));
         }
         return events;
+    }
+
+    private String spanEventNanos(Map<String, Object> event) {
+        if (event.get("time") instanceof String timestamp) {
+            try {
+                return Long.toString(GreptimeNativeTraces.eventTimeNanos(timestamp));
+            } catch (java.time.DateTimeException | ArithmeticException ignored) {
+                return null;
+            }
+        }
+        return readNonNegativeDecimalString(event, "time_unix_nano", "timeUnixNano");
     }
 
     private String readNonNegativeDecimalString(Map<String, Object> row, String... keys) {
@@ -2402,6 +2434,11 @@ public class EntityTraceQueryServiceImpl implements EntityTraceQueryService {
 
     private Map<String, String> parseAttributes(String prefix, Map<String, Object> row) {
         Map<String, String> values = new LinkedHashMap<>();
+        if (row.get(prefix.substring(0, prefix.length() - 1)) instanceof Map<?, ?> nativeAttributes) {
+            nativeAttributes.forEach((key, value) -> {
+                if (key != null && value != null) values.put(key.toString(), value.toString());
+            });
+        }
         row.forEach((key, value) -> {
             String normalizedKey = trimText(key);
             if (normalizedKey == null || !normalizedKey.startsWith(prefix)) {

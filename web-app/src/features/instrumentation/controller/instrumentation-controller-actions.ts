@@ -15,20 +15,23 @@
  * limitations under the License.
  */
 
+import { copyBrowserText } from '@/shared/browser-clipboard';
 import { useCallback, type MutableRefObject } from 'react';
+import { intakeIssue, sameIntakeTarget } from '../model/intake-profile';
+import type { IntakeProfile } from '../model/instrumentation-v2-contract';
 
 import { renderInstrumentationGuide } from '../api/instrumentation-api';
 import {
   answerApplicationQuestion,
   buildRenderRequest,
   emptyDraft,
-  materializeBlock,
   previousApplicationSelection,
-  previousInstrumentationStage,
+  retainServiceInputs,
   selectSource,
   type ApplicationQuestion,
   type InstrumentationDraft
 } from '../model/instrumentation-flow';
+import { materializeBlock } from '../model/instrumentation-instructions';
 import type { CatalogResponse, GuideBlock, ServiceIdentity } from '../model/instrumentation-v2-contract';
 import type { InstrumentationControllerState } from './instrumentation-controller-state';
 
@@ -46,8 +49,8 @@ export function useDraftActions(
       if (!catalog) return;
       if (!resetResults()) return;
       state.setDraft(current => ({
-        ...selectSource(catalog, sourceId, current.service),
-        intakeProfileId: defaultProfileId ?? ''
+        ...selectSource(catalog, sourceId, current),
+        intakeProfileId: current.intakeProfileId || defaultProfileId || ''
       }));
     },
     [catalog, defaultProfileId, resetResults, state]
@@ -63,14 +66,14 @@ export function useDraftActions(
   const patchDraft = useCallback(
     (patch: Partial<InstrumentationDraft>) => {
       if (!resetResults()) return;
-      state.setDraft(current => ({ ...current, ...patch }));
+      state.setDraft(current => retainServiceInputs({ ...current, ...patch }));
     },
     [resetResults, state]
   );
   const patchService = useCallback(
     (patch: Partial<ServiceIdentity>) => {
       if (!resetResults()) return;
-      state.setDraft(current => ({ ...current, service: { ...current.service, ...patch } }));
+      state.setDraft(current => retainServiceInputs({ ...current, service: { ...current.service, ...patch } }));
     },
     [resetResults, state]
   );
@@ -81,7 +84,8 @@ export function useDraftActions(
     state.setSourceDirectoryRevision(current => current + 1);
   }, [defaultProfileId, resetResults, state]);
   const goBack = useBackAction(state, resetResults, catalog);
-  return { chooseSource, answerApplication, patchDraft, patchService, reset, goBack };
+  const leaveGuide = () => resetResults(true);
+  return { chooseSource, answerApplication, patchDraft, patchService, reset, goBack, leaveGuide };
 }
 
 function useResetInstrumentationResults(
@@ -90,23 +94,26 @@ function useResetInstrumentationResults(
   startedAtRef: MutableRefObject<number | undefined>,
   timerRef: MutableRefObject<number | undefined>
 ) {
-  return useCallback(() => {
-    if (state.tokenAcknowledgementRequiredRef.current) return false;
-    generationRef.current += 1;
-    state.setGuide(undefined);
-    state.setDetection(undefined);
-    state.setDetecting(false);
-    state.setRenderError(false);
-    state.setRendering(false);
-    state.setDetectionError(false);
-    state.setToken('');
-    state.setTokenAcknowledgementRequired(false);
-    state.setTokenDraft(undefined);
-    state.setTokenError(false);
-    state.setTokenGenerating(false);
-    clearDetectionWindow(timerRef, startedAtRef);
-    return true;
-  }, [generationRef, startedAtRef, state, timerRef]);
+  return useCallback(
+    (keepCredential = false) => {
+      if (state.tokenAcknowledgementRequiredRef.current) return false;
+      generationRef.current += 1;
+      state.setGuide(undefined);
+      state.setDetection(undefined);
+      state.setDetecting(false);
+      state.setRenderError(false);
+      state.setRendering(false);
+      state.setDetectionError(false);
+      if (!keepCredential) state.setToken('');
+      state.setTokenAcknowledgementRequired(false);
+      state.setTokenDraft(undefined);
+      state.setTokenError(false);
+      state.setTokenGenerating(false);
+      clearDetectionWindow(timerRef, startedAtRef);
+      return true;
+    },
+    [generationRef, startedAtRef, state, timerRef]
+  );
 }
 
 function clearDetectionWindow(
@@ -128,27 +135,34 @@ function useBackAction(
       if (!catalog || !state.draft.sourceId) return;
       if (!resetResults()) return;
       state.setDraft(current => previousApplicationSelection(current, catalog));
-      state.setSourceDirectoryRevision(current => current + 1);
       return;
     }
-    if (state.stage === 'configure' && !resetResults()) return;
-    state.setStage(previousInstrumentationStage(state.stage));
+    if (!resetResults()) return;
+    const sourceId = state.draft.sourceId;
+    if (catalog && sourceId && selectSource(catalog, sourceId).recipeId) {
+      state.setDraft(current => previousApplicationSelection(current, catalog));
+    }
+    state.setStage('source');
   }, [catalog, resetResults, state]);
 }
 
 export function useGuideActions(
   state: InstrumentationControllerState,
   generationRef: MutableRefObject<number>,
-  startedAtRef: MutableRefObject<number | undefined>
+  selected: IntakeProfile | undefined
 ) {
   const renderGuide = useCallback(async () => {
+    if (intakeIssue(state.draft.recipeId, selected)) return;
     const currentGeneration = generationRef.current;
     state.setRendering(true);
     state.setRenderError(false);
     try {
-      const value = await renderInstrumentationGuide(buildRenderRequest(state.draft));
+      const value = await renderInstrumentationGuide(buildRenderRequest(state.draft, selected));
       if (generationRef.current !== currentGeneration) return;
-      startedAtRef.current = Date.now();
+      if (!sameIntakeTarget(selected, value.intakeProfile)) {
+        state.setRenderError(true);
+        return;
+      }
       state.setGuide(value);
     } catch {
       if (generationRef.current !== currentGeneration) return;
@@ -156,11 +170,11 @@ export function useGuideActions(
     } finally {
       if (generationRef.current === currentGeneration) state.setRendering(false);
     }
-  }, [generationRef, startedAtRef, state]);
+  }, [generationRef, selected, state]);
   const copyBlock = useCallback(
     async (block: GuideBlock) => {
       if (!block.content) return;
-      await navigator.clipboard.writeText(materializeBlock(block.content, block.placeholders, state.token));
+      await copyBrowserText(materializeBlock(block.content, block.placeholders, state.token));
     },
     [state.token]
   );

@@ -21,32 +21,35 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
-import java.util.stream.Collectors;
 import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.Capability;
 import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.ComponentVersionPolicy;
 import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.Environment;
 import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.Framework;
-import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.GuideRenderRequest;
+import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.Language;
 import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.Method;
-import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.MethodOption;
 import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.OfficialComponent;
 import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.OfficialDependency;
 import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.Platform;
+import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.ServiceIdentity;
 import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.SignalCapabilities;
+import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationCatalogV2.RecipeOption;
+import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationCatalogV2.SourceKind;
+import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationGuideV2.BlockType;
+import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationIntakeProfileV2.Authentication;
+import org.apache.hertzbeat.observability.instrumentation.v2.guide.InstrumentationSourceGuideV2Registry.GuideContext;
 import org.junit.jupiter.api.Test;
 
 class PhpInstrumentationGuideAdapterTest {
 
     @Test
     void rendersComposerPackagesAndVersionsFromCatalogDependencies() {
-        MethodOption method = new MethodOption(
-                Method.ZERO_CODE,
-                "instrumentation.method.zero_code",
-                false,
+        var recipe = new RecipeOption(
+                "php_laravel_zero_code", SourceKind.APPLICATION, "instrumentation.v2.recipe.php_laravel_zero_code",
+                false, Language.PHP, Framework.LARAVEL, Method.ZERO_CODE,
                 List.of(Environment.DOCKER),
-                List.of(Platform.LINUX_AMD64),
+                List.of(Platform.LINUX_AMD64), List.of(),
                 new SignalCapabilities(Capability.UNSUPPORTED, Capability.UNSUPPORTED, Capability.SUPPORTED),
-                new OfficialComponent(
+                List.of(new OfficialComponent(
                         "OpenTelemetry PHP extension",
                         "https://pecl.php.net/package/opentelemetry/9.8.7",
                         "9.8.7",
@@ -59,14 +62,17 @@ class PhpInstrumentationGuideAdapterTest {
                                 dependency("open-telemetry/sdk", "7.6.5"),
                                 dependency("open-telemetry/exporter-otlp", "6.5.4"),
                                 dependency("open-telemetry/opentelemetry-auto-laravel", "5.4.3")),
-                        List.of()));
+                        List.of())),
+                List.of(BlockType.COMMAND, BlockType.ENVIRONMENT));
+        var context = new GuideContext("https://intake.example.test", "http/protobuf",
+                new ServiceIdentity("checkout", null, null), Authentication.NONE);
+        var exporter = ApplicationGuideStep.START.command("exporter", "export OTEL_SERVICE_NAME=checkout");
+        var blocks = new PhpInstrumentationGuideAdapter().render(recipe, context, exporter);
+        String rendered = blocks.stream().filter(block -> "install_install_command".equals(block.id()))
+                .findFirst().orElseThrow().content();
 
-        var steps = new PhpInstrumentationGuideAdapter().render(request(), method);
-        String rendered = steps.install().snippets().stream()
-                .map(snippet -> snippet.content())
-                .collect(Collectors.joining("\n"));
-
-        assertTrue(rendered.contains("pecl install opentelemetry-9.8.7"));
+        assertTrue(blocks.stream().anyMatch(b -> "install_pecl".equals(b.id())
+                && b.content().equals("pecl install opentelemetry-9.8.7")));
         assertTrue(rendered.contains("open-telemetry/sdk:7.6.5"));
         assertTrue(rendered.contains("open-telemetry/exporter-otlp:6.5.4"));
         assertTrue(rendered.contains("open-telemetry/opentelemetry-auto-laravel:5.4.3"));
@@ -84,17 +90,5 @@ class PhpInstrumentationGuideAdapterTest {
                 "instrumentation.dependency.test",
                 true,
                 false);
-    }
-
-    private GuideRenderRequest request() {
-        return new GuideRenderRequest(
-                1,
-                org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.Language.PHP,
-                Framework.LARAVEL,
-                Method.ZERO_CODE,
-                Environment.DOCKER,
-                Platform.LINUX_AMD64,
-                null,
-                null);
     }
 }

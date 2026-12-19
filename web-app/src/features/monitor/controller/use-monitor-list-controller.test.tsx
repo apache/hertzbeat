@@ -170,6 +170,29 @@ describe('useMonitorListController URL evidence', () => {
     );
   });
 
+  it('clears active filters and both drafts together without losing the sort or page size', async () => {
+    const view = renderHook(() => useMonitorListController(), {
+      wrapper: wrapper(['/monitors?search=cart&labels=env%3Alive&app=http&status=1&sort=name&order=asc&pageSize=20'], 0)
+    });
+    await waitFor(() => expect(view.result.current.state.monitors.kind).toBe('ready'));
+    act(() => view.result.current.actions.setSearch('unsubmitted'));
+    act(() => view.result.current.actions.setLabels('env:test'));
+    act(() => view.result.current.actions.clearFilters());
+    await waitFor(() =>
+      expect(api.loadMonitors.mock.lastCall?.[0]).toMatchObject({
+        search: '',
+        labels: '',
+        app: '',
+        status: '9',
+        pageIndex: 0,
+        pageSize: 20,
+        sort: 'name',
+        order: 'asc'
+      })
+    );
+    expect(view.result.current.state.draft).toEqual({ search: '', labels: '' });
+  });
+
   it('preserves unsubmitted search and tag drafts through immediate filters without querying them', async () => {
     const view = renderHook(() => ({ controller: useMonitorListController(), navigate: useNavigate() }), {
       wrapper: wrapper(['/monitors?search=committed&labels=env%3Alive'], 0)

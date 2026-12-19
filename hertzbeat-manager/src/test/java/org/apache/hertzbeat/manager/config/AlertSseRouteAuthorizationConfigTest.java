@@ -32,7 +32,7 @@ import org.junit.jupiter.api.function.Executable;
 class AlertSseRouteAuthorizationConfigTest {
 
     private static final String ALERT_SSE_GET_RULE =
-            "  - /api/alert/sse/**===get===[admin,user,guest]";
+            "  - /api/alert/sse/**===get===[admin]";
     private static final List<String> SURENESS_CONFIGS = List.of(
             "hertzbeat-startup/src/main/resources/sureness.yml",
             "hertzbeat-manager/src/test/resources/sureness.yml",
@@ -45,7 +45,7 @@ class AlertSseRouteAuthorizationConfigTest {
             "script/docker-compose/hertzbeat-postgresql-victoria-metrics/conf/sureness.yml");
 
     @Test
-    void shippedConfigsAuthorizeOnlyAuthenticatedAlertStreamReads() {
+    void shippedConfigsRequireAdminForAlertStreamReads() {
         List<Executable> checks = new ArrayList<>();
         for (String config : SURENESS_CONFIGS) {
             checks.add(() -> assertAlertStreamRule(config));
@@ -58,7 +58,7 @@ class AlertSseRouteAuthorizationConfigTest {
                 .filter(line -> line.contains("/api/alert/sse/"))
                 .toList();
         assertEquals(List.of(ALERT_SSE_GET_RULE), matchingRules,
-                () -> config + " must authorize only authenticated alert stream reads");
+                () -> config + " must require admin for alert stream reads");
     }
 
     private static Path repoRoot() {

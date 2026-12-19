@@ -21,6 +21,7 @@ package org.apache.hertzbeat.manager.service.helper;
 
 import jakarta.servlet.ServletOutputStream;
 import jakarta.servlet.http.HttpServletResponse;
+import org.apache.hertzbeat.common.observability.gateway.AuthTokenRequestContext;
 import org.apache.hertzbeat.manager.config.ManagerSseManager;
 import org.apache.hertzbeat.manager.service.ImExportService;
 import org.apache.hertzbeat.manager.service.importtask.ImportTaskErrorCode;
@@ -97,6 +98,26 @@ class MonitorImExportHelperTest {
         helper.importConfig(file);
 
         verify(imExportService).importConfig(anyString(), any(InputStream.class));
+    }
+
+    @Test
+    void authenticatedWorkspaceIsPropagatedToImportsAndThePreviousScopeIsRestored() throws Exception {
+        MultipartFile file = mock(MultipartFile.class);
+        when(file.getOriginalFilename()).thenReturn("test.json");
+        when(file.getBytes()).thenReturn("{}".getBytes());
+        org.mockito.Mockito.doAnswer(invocation -> {
+            assertEquals("owner", AuthTokenRequestContext.currentWorkspaceId());
+            return null;
+        }).when(imExportService).importConfig(anyString(), any(InputStream.class));
+        AuthTokenRequestContext.bindWorkspaceId("previous");
+        AuthTokenRequestContext.bindAuthenticatedWorkspaceId("owner");
+        try {
+            helper.importConfig(file);
+            verify(imExportService).importConfig(anyString(), any(InputStream.class));
+            assertEquals("previous", AuthTokenRequestContext.currentWorkspaceId());
+        } finally {
+            AuthTokenRequestContext.clear();
+        }
     }
 
     @Test

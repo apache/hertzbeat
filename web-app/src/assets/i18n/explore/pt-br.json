@@ -878,6 +878,13 @@
       "filterUnsupported": "O mecanismo de consulta atual não pode filtrar este tipo ou caminho aninhado.",
       "collectionAnyMember": "Corresponde a um valor escalar ou a qualquer elemento direto da matriz em cada nível do caminho."
     },
+    "logExport": {
+      "action": "Exportar",
+      "page": "Página atual",
+      "results": "Resultados retornados",
+      "source": "JSON de origem",
+      "failed": "Falha ao baixar os resultados. Tente novamente."
+    },
     "logAnalysis": {
       "label": "Análise de logs",
       "representation": "Exibir como",
