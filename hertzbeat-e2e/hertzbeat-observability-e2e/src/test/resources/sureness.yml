@@ -144,7 +144,6 @@ resourceRole:
   - /api/logs/analysis/compare===post===[admin,user,guest]
   - /api/logs/sse/**===get===[admin,user,guest]
   - /api/traces/**===get===[admin,user,guest]
-  - /api/traces/query-v2===post===[admin]
   - /api/manager/import-tasks/**===get===[admin,user]
   - /api/manager/sse/**===get===[admin,user,guest]
   - /api/bulletin/**===get===[admin,user,guest]
@@ -178,6 +177,7 @@ resourceRole:
 # eg: /api/v1/source3===get means /api/v1/source3===get can be access by anyone, no need auth.
   - /api/ingestion/otlp/**===get===[admin,user,guest]
   - /api/otlp/v1/**===post===[admin,user]
+  - /api/traces/query-v2===post===[admin]
   - /api/observability/logs===delete===[admin]
   - /api/observability/**===get===[admin,user,guest]
   - /api/logs===delete===[admin]

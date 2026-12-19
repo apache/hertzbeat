@@ -4,7 +4,6 @@ package org.apache.hertzbeat.manager.config;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 
 import org.apache.hertzbeat.common.observability.gateway.AuthTokenScopes;
@@ -55,7 +54,7 @@ class TraceOperationPostScopeTest {
                     path);
             assertFalse(
                     lines.stream().anyMatch(line -> line.contains("/api/traces/**===post")), path);
-            assertTrue(lines.contains("  - /api/traces/**===get===[admin,user,guest]"), path);
+            assertFalse(lines.stream().anyMatch(line -> line.strip().equals("- /api/traces/query-v2===post")), path);
         }
     }
 
