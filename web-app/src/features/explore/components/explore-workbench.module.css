@@ -29,6 +29,12 @@
   padding-inline: var(--hb-space-4);
 }
 
+/* Keep SVGs centered independently of the active typeface's text baseline. */
+.workspace :global(.ant-btn > .ant-btn-icon) {
+  display: inline-flex;
+  align-items: center;
+}
+
 .pageHeader {
   flex: none;
   min-width: 0;
