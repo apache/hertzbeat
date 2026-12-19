@@ -34,7 +34,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 /**
- * Installation-shared dashboard document and preserved legacy composition.
+ * Workspace dashboard or an installation-shared document created before workspace ownership.
  */
 @Entity
 @Table(name = "hzb_signal_dashboard",
@@ -48,6 +48,9 @@ public class SignalDashboardEntity {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @Column(name = "workspace_id", length = 64)
+    private String workspaceId;
 
     @NotBlank
     @Size(max = 255)

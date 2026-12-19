@@ -65,7 +65,7 @@ describe('explore query state', () => {
   });
 
   it.each(['table', 'toplist'] as const)(
-    'falls back from legacy Logs %s URLs while retaining applied scope',
+    'keeps the Logs %s view and its applied scope on direct entry and reload',
     representation => {
       const analysis = encodeLogAnalysis({
         ...DEFAULT_LOG_ANALYSIS,
@@ -93,12 +93,12 @@ describe('explore query state', () => {
         logGroupSelection: '{"version":1,"groups":[{"field":"attribute:thread.name","kind":"value","value":"worker"}]}'
       });
       if (query.signal !== 'logs') throw new Error('Expected Logs query');
-      expect(query.logAnalysis).toContain('"representation":"logs"');
+      expect(query.logAnalysis).toBe(analysis);
       const built = buildExplorePath(query);
       expect(built).toContain('logGroupSelection=');
       const roundTrip = parseExploreQuery(new URLSearchParams(built.split('?')[1]));
       if (roundTrip.signal !== 'logs') throw new Error('Expected Logs query');
-      expect(roundTrip.logAnalysis).toContain('"representation":"logs"');
+      expect(roundTrip.logAnalysis).toBe(analysis);
     }
   );
 

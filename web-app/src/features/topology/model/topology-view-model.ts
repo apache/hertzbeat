@@ -51,6 +51,7 @@ export type TopologyPresentation = {
   graph: { nodes: TopologyNode[]; edges: TopologyEdge[] };
   metricRows: TopologyMetricRow[];
   summary: {
+    nextCursor?: string | undefined;
     apiBacked: true;
     focusEntityId: number | null;
     depth: number;
@@ -97,6 +98,7 @@ export function buildTopologyPresentation(graph: TopologyGraph): TopologyPresent
       }))
     ],
     summary: {
+      nextCursor: graph.nextCursor,
       apiBacked: graph.apiBacked,
       focusEntityId: graph.focusEntityId,
       depth: graph.depth,

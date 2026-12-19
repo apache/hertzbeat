@@ -96,6 +96,13 @@ class UiSessionServiceTest {
     }
 
     @Test
+    void inspectRejectsAnOtherwiseCurrentNonAdministratorSession() {
+        String ordinarySession = accessToken("operator", List.of("user"), "team-a", 3600);
+
+        assertEquals(UiSessionView.anonymous(), service.inspect(ordinarySession));
+    }
+
+    @Test
     void refreshDelegatesRefreshTypeAndAccountValidationThenRotatesBothTokens() throws Exception {
         String oldRefresh = "refresh-cookie-value";
         String newAccess = accessToken("admin", List.of("admin"), null, 3600);
