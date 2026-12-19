@@ -357,11 +357,14 @@ public class CollectorJobScheduler implements CollectorScheduling, CollectJobSch
                 .build();
         var reply = new CompletableFuture<List<CollectRep.MetricsData>>();
         pendingInvocations.put(correlation, reply);
+        boolean delivered = false;
         try {
             if (!manageServer.sendMsg(identity, message)) {
                 return List.of();
             }
-            return reply.get(120, TimeUnit.SECONDS);
+            var results = reply.get(120, TimeUnit.SECONDS);
+            delivered = true;
+            return results;
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             return List.of();
@@ -370,6 +373,10 @@ public class CollectorJobScheduler implements CollectorScheduling, CollectJobSch
             return List.of();
         } finally {
             pendingInvocations.remove(correlation, reply);
+            if (!delivered) {
+                // The receiver may already have removed this entry when the wait ended.
+                reply.thenAccept(rows -> rows.forEach(CollectRep.MetricsData::close));
+            }
         }
     }
 
@@ -494,13 +501,12 @@ public class CollectorJobScheduler implements CollectorScheduling, CollectJobSch
             return;
         }
         String correlation = metricsDataList.get(0).getMetadataValue(MetricDataConstants.COLLECTION_CORRELATION_ID);
-        if (correlation == null || correlation.isBlank()) {
+        var pending = correlation == null ? null : pendingInvocations.remove(correlation);
+        if (pending == null) {
+            metricsDataList.forEach(CollectRep.MetricsData::close);
             return;
         }
-        var pending = pendingInvocations.remove(correlation);
-        if (pending != null) {
-            pending.complete(List.copyOf(metricsDataList));
-        }
+        pending.complete(List.copyOf(metricsDataList));
     }
 
     public void setManageServer(ManageServer manageServer) {

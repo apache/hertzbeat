@@ -24,6 +24,7 @@ import org.apache.hertzbeat.common.entity.manager.CollectorMonitorBind;
 import org.apache.hertzbeat.common.entity.manager.Monitor;
 import org.apache.hertzbeat.common.entity.message.ClusterMsg;
 import org.apache.hertzbeat.common.entity.message.CollectRep;
+import org.apache.hertzbeat.common.util.ArrowUtil;
 import org.apache.hertzbeat.common.util.JsonUtil;
 import org.apache.hertzbeat.manager.config.PrometheusProxyConfig;
 import org.apache.hertzbeat.manager.dao.CollectorDao;
@@ -159,8 +160,11 @@ public class CollectorJobSchedulerTest {
             collectorJobScheduler.collectSyncJobResponse(List.of(oneTimeResponse(secondId, "second")));
             collectorJobScheduler.collectSyncJobResponse(List.of(oneTimeResponse(firstId, "first")));
 
-            assertEquals("first", first.get(5, TimeUnit.SECONDS).get(0).getValues().get(0).getColumns(0));
-            assertEquals("second", second.get(5, TimeUnit.SECONDS).get(0).getValues().get(0).getColumns(0));
+            try (var firstRow = first.get(5, TimeUnit.SECONDS).get(0);
+                    var secondRow = second.get(5, TimeUnit.SECONDS).get(0)) {
+                assertEquals("first", firstRow.getValues().get(0).getColumns(0));
+                assertEquals("second", secondRow.getValues().get(0).getColumns(0));
+            }
         } finally {
             callers.shutdownNow();
         }
@@ -177,15 +181,51 @@ public class CollectorJobSchedulerTest {
             Job request = JsonUtil.fromJson(invocation.getArgument(1, ClusterMsg.Message.class).getMsg().toStringUtf8(),
                     Job.class);
             var responses = new ArrayList<>(List.of(oneTimeResponse(request.getCorrelationId(), "accepted")));
-            collectorJobScheduler.collectSyncJobResponse(responses);
-            responses.clear();
+            var received = ArrowUtil.deserializeMetricsData(ArrowUtil.serializeMetricsData(responses));
+            collectorJobScheduler.collectSyncJobResponse(received);
+            received.clear();
             return true;
         });
         Job job = Job.builder().monitorId(77L).build();
         assertTrue(collectorJobScheduler.collectSyncJobData(job, "selected").isEmpty());
         var results = collectorJobScheduler.collectSyncJobData(job, "selected");
-        assertEquals("accepted", results.get(0).getValues().get(0).getColumns(0));
+        try (var data = results.get(0)) {
+            assertEquals("accepted", data.getValues().get(0).getColumns(0));
+        }
         org.junit.jupiter.api.Assertions.assertNull(job.getCorrelationId());
+    }
+
+    @Test
+    void unmatchedRemoteRepliesReleaseEveryArrowTable() {
+        var untagged = mock(CollectRep.MetricsData.class);
+        var expired = mock(CollectRep.MetricsData.class);
+        var otherGroup = mock(CollectRep.MetricsData.class);
+        when(expired.getMetadataValue(anyString())).thenReturn("expired");
+        collectorJobScheduler.collectSyncJobResponse(List.of(untagged));
+        collectorJobScheduler.collectSyncJobResponse(List.of(expired, otherGroup));
+        verify(untagged).close();
+        verify(expired).close();
+        verify(otherGroup).close();
+    }
+
+    @Test
+    void replyReceivedWhileSendFailsHasNoCallerToReleaseIt() {
+        ConsistentHash.Node remote = new ConsistentHash.Node("selected", "public", "127.0.0.1",
+                System.currentTimeMillis(), null);
+        when(consistentHash.getNode("selected")).thenReturn(remote);
+        ManageServer server = mock(ManageServer.class);
+        collectorJobScheduler.setManageServer(server);
+        var abandoned = mock(CollectRep.MetricsData.class);
+        when(server.sendMsg(eq("selected"), any(ClusterMsg.Message.class))).thenAnswer(invocation -> {
+            Job request = JsonUtil.fromJson(invocation.getArgument(1, ClusterMsg.Message.class).getMsg().toStringUtf8(),
+                    Job.class);
+            when(abandoned.getMetadataValue(anyString())).thenReturn(request.getCorrelationId());
+            collectorJobScheduler.collectSyncJobResponse(List.of(abandoned));
+            return false;
+        });
+        Job job = Job.builder().monitorId(77L).build();
+        assertTrue(collectorJobScheduler.collectSyncJobData(job, "selected").isEmpty());
+        verify(abandoned).close();
     }
 
     private static CollectRep.MetricsData oneTimeResponse(String correlationId, String result) {
