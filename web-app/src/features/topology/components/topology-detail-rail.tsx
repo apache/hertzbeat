@@ -45,7 +45,7 @@ export function TopologyInspector({ compact, interaction, presentation, query, a
   ) : null;
   if (compact) {
     return (
-      <Drawer open={Boolean(selected)} width="min(420px, 100vw)" title={title} onClose={onClose} destroyOnHidden>
+      <Drawer open={Boolean(selected)} width="min(420px, 100%)" title={title} onClose={onClose} destroyOnHidden>
         {content}
       </Drawer>
     );

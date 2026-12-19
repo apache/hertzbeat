@@ -25,7 +25,7 @@ describe('Collector runtime status boundary', () => {
     const privateDiagnostic = 'authorization=must-not-enter-domain';
     const result = parseCollectorRuntimeReport(
       {
-        schemaVersion: 2,
+        schemaVersion: 3,
         enabled: true,
         state: 'RUNNING',
         desiredRevision: 8,
@@ -36,6 +36,7 @@ describe('Collector runtime status boundary', () => {
         changedAt: '2026-07-22T10:01:00Z',
         lastError: privateDiagnostic,
         failureCode: 'CONFIGURATION_ERROR',
+        otlpGateway: { state: 'DISABLED', supportedTransports: [] },
         telemetry: { privateDiagnostic },
         sources: [
           {
@@ -51,7 +52,7 @@ describe('Collector runtime status boundary', () => {
     );
 
     expect(result).toEqual({
-      schemaVersion: 2,
+      schemaVersion: 3,
       enabled: true,
       state: 'RUNNING',
       desiredRevision: 8,
@@ -70,7 +71,7 @@ describe('Collector runtime status boundary', () => {
     expect(() =>
       parseCollectorRuntimeReport(
         {
-          schemaVersion: 2,
+          schemaVersion: 3,
           enabled: true,
           state: 'RUNNING',
           desiredRevision: 8,
@@ -81,6 +82,7 @@ describe('Collector runtime status boundary', () => {
           changedAt: '2026-07-22T10:01:00Z',
           lastError: '',
           failureCode: 'NONE',
+          otlpGateway: { state: 'DISABLED', supportedTransports: [] },
           telemetry: {},
           sources: [],
           unexpected: true

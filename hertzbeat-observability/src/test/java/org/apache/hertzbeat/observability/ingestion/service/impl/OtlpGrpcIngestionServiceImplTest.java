@@ -17,7 +17,9 @@
 
 package org.apache.hertzbeat.observability.ingestion.service.impl;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -65,10 +67,12 @@ import io.opentelemetry.proto.trace.v1.ScopeSpans;
 import io.opentelemetry.proto.trace.v1.Span;
 import java.nio.charset.StandardCharsets;
 import java.io.ByteArrayOutputStream;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.zip.GZIPOutputStream;
 import org.apache.hertzbeat.common.entity.manager.EntityIdentity;
@@ -77,6 +81,7 @@ import org.apache.hertzbeat.common.observability.gateway.AuthTokenRequestContext
 import org.apache.hertzbeat.common.observability.gateway.ObservabilitySignalIntakeGateway;
 import org.apache.hertzbeat.common.observability.gateway.ObservabilityWorkspaceQueryGateway;
 import org.apache.hertzbeat.observability.ingestion.adapter.OtlpLogProtocolAdapter;
+import org.apache.hertzbeat.observability.ingestion.admission.OtlpIngestionAdmissionService;
 import org.apache.hertzbeat.observability.ingestion.audit.OtlpIngestionAuditEvent;
 import org.apache.hertzbeat.observability.ingestion.audit.OtlpIngestionAuditService;
 import org.apache.hertzbeat.observability.ingestion.enricher.OtlpCorrelationContext;
@@ -85,6 +90,10 @@ import org.apache.hertzbeat.observability.ingestion.enricher.OtlpEntityIdentityR
 import org.apache.hertzbeat.observability.ingestion.error.OtlpIngestionErrorResponseFactory;
 import org.apache.hertzbeat.observability.ingestion.forwarder.GreptimeOtlpForwarder;
 import org.apache.hertzbeat.observability.ingestion.governance.OtlpIngestionGovernanceService;
+import org.apache.hertzbeat.observability.ingestion.normalization.IntegrationOverrides;
+import org.apache.hertzbeat.observability.ingestion.normalization.OtlpNormalization;
+import org.apache.hertzbeat.observability.ingestion.normalization.OtlpRenameRules;
+import org.apache.hertzbeat.observability.ingestion.normalization.OtlpTagRules;
 import org.apache.hertzbeat.observability.ingestion.quota.OtlpIngestionQuotaService;
 import org.apache.hertzbeat.observability.ingestion.retry.OtlpIngestionRetryService;
 import org.apache.hertzbeat.observability.ingestion.semantic.OtlpResourceSemanticAttributes;
@@ -140,6 +149,9 @@ class OtlpGrpcIngestionServiceImplTest {
 
     @Mock
     private ObservabilityWorkspaceQueryGateway workspaceQueryGateway;
+
+    @Mock
+    private OtlpNormalization.Source normalizationSource;
 
     private OtlpIngestionAuditService auditService;
 
@@ -197,6 +209,32 @@ class OtlpGrpcIngestionServiceImplTest {
                 new OtlpIngestionQuotaService(Long.MAX_VALUE, Long.MAX_VALUE), observabilitySignalIntakeGateway,
                 new OtlpEntityIdentityResolver(List.of(workspaceQueryGateway)),
                 new OtlpIngestionRetryService(retryAttempts));
+    }
+
+    private OtlpGrpcIngestionServiceImpl serviceWithNormalization(String dropServiceNames) {
+        return new OtlpGrpcIngestionServiceImpl(restTemplate, greptimePropertiesProvider, otlpLogProtocolAdapter,
+                greptimeOtlpForwarder, otlpCorrelationEnricher, new OtlpIngestionErrorResponseFactory(),
+                new OtlpIngestionRequestContextResolver(), auditService,
+                new OtlpIngestionGovernanceService(dropServiceNames),
+                new OtlpIngestionQuotaService(Long.MAX_VALUE, Long.MAX_VALUE), observabilitySignalIntakeGateway,
+                new OtlpEntityIdentityResolver(List.of(workspaceQueryGateway)), new OtlpIngestionRetryService(),
+                new OtlpIngestionAdmissionService(32, 32, java.time.Duration.ofMillis(100)), Optional.of(normalizationSource));
+    }
+
+    @Test
+    void policyStorageFailureRejectsAuthenticatedExportBeforeForwarding() {
+        service = serviceWithNormalization("");
+        AuthTokenRequestContext.bindWorkspaceId("prod-west");
+        try {
+            when(normalizationSource.snapshot("prod-west")).thenThrow(new IllegalStateException("test store failure"));
+            StatusRuntimeException failure = assertThrows(StatusRuntimeException.class,
+                    () -> service.ingestMetricsGrpc(ExportMetricsServiceRequest.getDefaultInstance()));
+            assertEquals(io.grpc.Status.Code.UNAVAILABLE, io.grpc.Status.fromThrowable(failure).getCode());
+            assertEquals("rejected", auditService.recentEvents().getFirst().outcome());
+            org.mockito.Mockito.verifyNoInteractions(restTemplate, observabilitySignalIntakeGateway);
+        } finally {
+            AuthTokenRequestContext.clear();
+        }
     }
 
     @Test
@@ -975,7 +1013,7 @@ class OtlpGrpcIngestionServiceImplTest {
 
     @Test
     void metricsGrpcDropPolicySkipsProxyAndReadModelAndAuditsDropped() {
-        service = serviceWithQuotaAndGovernance(Long.MAX_VALUE, Long.MAX_VALUE, "checkout");
+        service = serviceWithNormalization("checkout");
         AuthTokenRequestContext.bindWorkspaceId("team-a");
         try {
             ExportMetricsServiceRequest request = ExportMetricsServiceRequest.newBuilder()
@@ -1002,6 +1040,7 @@ class OtlpGrpcIngestionServiceImplTest {
 
             ExportMetricsServiceResponse response = service.ingestMetricsGrpc(request);
 
+            org.mockito.Mockito.verifyNoInteractions(normalizationSource);
             assertEquals(ExportMetricsServiceResponse.getDefaultInstance(), response);
             verify(restTemplate, org.mockito.Mockito.never()).exchange(
                     contains("/v1/otlp/v1/metrics"),
@@ -3522,6 +3561,136 @@ class OtlpGrpcIngestionServiceImplTest {
     }
 
     @Test
+    void reusesPreparedSdkDecisionForTransportRetriesAndFingerprintsReportedValuesBeforeCoercion() throws Exception {
+        service = serviceWithNormalization("");
+        var on = new OtlpNormalization(21, OtlpRenameRules.compile(List.of()), OtlpTagRules.compile(List.of()),
+                ignored -> Map.of(), new IntegrationOverrides(true, Set.of()));
+        when(normalizationSource.snapshot("prod-west")).thenReturn(OtlpNormalization.empty(), on);
+        when(greptimePropertiesProvider.getIfAvailable()).thenReturn(greptimeProperties);
+        when(greptimeProperties.enabled()).thenReturn(true);
+        when(greptimeProperties.httpEndpoint()).thenReturn("http://greptime:4000");
+        when(greptimeProperties.database()).thenReturn("public");
+        var attempts = new ArrayList<byte[]>();
+        when(restTemplate.exchange(contains("/v1/otlp/v1/traces"), eq(HttpMethod.POST), any(HttpEntity.class), eq(byte[].class)))
+                .thenAnswer(call -> {
+                    HttpEntity<byte[]> entity = call.getArgument(2);
+                    attempts.add(entity.getBody().clone());
+                    return ResponseEntity.status(attempts.size() == 1 ? HttpStatus.SERVICE_UNAVAILABLE : HttpStatus.OK).body(new byte[0]);
+                });
+        var raw = ExportTraceServiceRequest.newBuilder();
+        JsonFormat.parser().merge("""
+                {"resourceSpans":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"checkout"}}]},
+                 "scopeSpans":[{"spans":[{"name":"sqlite.query","traceId":"MTIzNDU2Nzg5MDEyMzQ1Ng==","spanId":"MTIzNDU2Nzg=",
+                  "attributes":[{"key":"_dd.base_service","value":{"stringValue":"checkout"}},
+                  {"key":"service.name","value":{"stringValue":"sqlite"}},{"key":"_dd.svc_src","value":{"stringValue":"sqlite"}},
+                  {"key":"net.peer.port","value":{"stringValue":"080"}}]}]}]}]}
+                """, raw);
+        var request = raw.build();
+        AuthTokenRequestContext.bindWorkspaceId("prod-west");
+        try {
+            service.ingestTracesGrpc(request);
+            service.ingestTracesGrpc(request);
+            raw.getResourceSpansBuilder(0).getScopeSpansBuilder(0).getSpansBuilder(0).getAttributesBuilder(3)
+                    .setValue(AnyValue.newBuilder().setIntValue(80));
+            service.ingestTracesGrpc(raw.build());
+        } finally {
+            AuthTokenRequestContext.clear();
+        }
+        verify(normalizationSource, times(3)).snapshot("prod-west");
+        assertEquals(4, attempts.size());
+        assertArrayEquals(attempts.get(0), attempts.get(1));
+        var classifications = new ArrayList<Map<String, String>>();
+        for (byte[] bytes : attempts) {
+            var span = ExportTraceServiceRequest.parseFrom(bytes).getResourceSpans(0).getScopeSpans(0).getSpans(0);
+            classifications.add(stringAttributes(span.getAttributesList()));
+            assertEquals(80, span.getAttributesList().stream().filter(kv -> "net.peer.port".equals(kv.getKey()))
+                    .findFirst().orElseThrow().getValue().getIntValue());
+        }
+        var off = classifications.get(0);
+        var migrated = classifications.get(2);
+        assertEquals("sqlite", off.get("service.name"));
+        assertEquals("checkout", migrated.get("service.name"));
+        String hash = "hertzbeat.normalization.integration.input_hash";
+        String time = "hertzbeat.normalization.integration.observed_at";
+        assertEquals(off.get(hash), migrated.get(hash));
+        assertTrue(Long.parseLong(off.get(time)) < Long.parseLong(migrated.get(time)));
+        assertNotEquals(migrated.get(hash), classifications.get(3).get(hash));
+    }
+
+    @Test
+    void usesOneAuthorizedWorkspacePolicyForForwardedMetricAndReadModel() {
+        service = serviceWithNormalization("");
+        var rule = new OtlpRenameRules.Rule("test-rename", OtlpRenameRules.Kind.SERVICE, true, null, "checkout", "orders");
+        when(normalizationSource.snapshot("prod-west")).thenReturn(
+                new OtlpNormalization(1, OtlpRenameRules.compile(List.of(rule))), OtlpNormalization.empty());
+        AuthTokenRequestContext.bindWorkspaceId("prod-west");
+        try {
+            ExportMetricsServiceRequest request = ExportMetricsServiceRequest.newBuilder()
+                    .addResourceMetrics(ResourceMetrics.newBuilder()
+                            .setResource(Resource.newBuilder()
+                                    .addAttributes(KeyValue.newBuilder()
+                                            .setKey("service.name")
+                                            .setValue(AnyValue.newBuilder().setStringValue("checkout").build())
+                                            .build())
+                                    .addAttributes(KeyValue.newBuilder()
+                                            .setKey("hertzbeat.workspace_id")
+                                            .setValue(AnyValue.newBuilder().setStringValue("spoofed").build())
+                                            .build())
+                                    .build())
+                            .addScopeMetrics(ScopeMetrics.newBuilder()
+                                    .addMetrics(Metric.newBuilder()
+                                            .setName("checkout.requests")
+                                            .setGauge(Gauge.newBuilder()
+                                                    .addDataPoints(NumberDataPoint.newBuilder()
+                                                            .setTimeUnixNano(1_710_000_000_000_000_000L)
+                                                            .setAsDouble(1.0)
+                                                            .build())
+                                                    .build())
+                                            .build())
+                                    .build())
+                            .build())
+                    .build();
+            when(greptimePropertiesProvider.getIfAvailable()).thenReturn(greptimeProperties);
+            when(greptimeProperties.enabled()).thenReturn(true);
+            when(greptimeProperties.httpEndpoint()).thenReturn("http://greptime:4000");
+            when(greptimeProperties.database()).thenReturn("public");
+            when(restTemplate.exchange(
+                    contains("/v1/otlp/v1/metrics"),
+                    eq(HttpMethod.POST),
+                    any(HttpEntity.class),
+                    eq(byte[].class)))
+                    .thenReturn(new ResponseEntity<>(ExportMetricsServiceResponse.getDefaultInstance().toByteArray(),
+                            headers(MediaType.parseMediaType("application/x-protobuf")), HttpStatus.OK));
+
+            service.ingestMetricsGrpc(request);
+
+            verify(normalizationSource).snapshot("prod-west");
+            verify(observabilitySignalIntakeGateway).recordOtlpMetricIntake(
+                    eq(Map.of("service.name", "orders", "hertzbeat.workspace_id", "prod-west")),
+                    eq(1_710_000_000_000L), eq("checkout.requests"), eq("gauge"), eq(null),
+                    eq(1.0), org.mockito.ArgumentMatchers.anyMap());
+            verify(restTemplate).exchange(
+                    contains("/v1/otlp/v1/metrics"),
+                    eq(HttpMethod.POST),
+                    org.mockito.ArgumentMatchers.<HttpEntity<byte[]>>argThat(entity -> {
+                        try {
+                            ExportMetricsServiceRequest forwarded =
+                                    ExportMetricsServiceRequest.parseFrom(entity.getBody());
+                            var attrs = forwarded.getResourceMetrics(0).getResource().getAttributesList()
+                                    .stream().collect(java.util.stream.Collectors.toMap(
+                                            KeyValue::getKey, attr -> attr.getValue().getStringValue()));
+                            return attrs.equals(Map.of("service.name", "orders", "hertzbeat.workspace_id", "prod-west"));
+                        } catch (Exception ex) {
+                            return false;
+                        }
+                    }),
+                    eq(byte[].class));
+        } finally {
+            AuthTokenRequestContext.clear();
+        }
+    }
+
+    @Test
     void shouldApplyAuthenticatedWorkspaceToForwardedMetricResourceAttributes() {
         AuthTokenRequestContext.bindWorkspaceId("prod-west");
         try {
@@ -4517,8 +4686,8 @@ class OtlpGrpcIngestionServiceImplTest {
                 org.mockito.ArgumentMatchers.argThat((HttpEntity<byte[]> entity) -> {
                     HttpHeaders headers = entity.getHeaders();
                     assertEquals("public", headers.getFirst("X-Greptime-DB-Name"));
-                    assertEquals("hzb_traces", headers.getFirst(GREPTIME_TRACE_TABLE_NAME_HEADER));
-                    assertEquals("greptime_trace_v1", headers.getFirst(GREPTIME_PIPELINE_NAME_HEADER));
+                    assertEquals("hertzbeat_otlp_traces", headers.getFirst(GREPTIME_TRACE_TABLE_NAME_HEADER));
+                    assertEquals("greptime_trace_v2", headers.getFirst(GREPTIME_PIPELINE_NAME_HEADER));
                     assertEquals(MediaType.parseMediaType("application/x-protobuf"), headers.getContentType());
                     return true;
                 }),
