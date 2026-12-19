@@ -135,6 +135,7 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
         }
         assertCatalogDefinitions(adminToken);
         assertCatalogPolicies(signalTimeNanos / 1_000_000L, adminToken);
+        assertLogConfiguration(adminToken);
     }
 
     private void assertUnauthenticatedRequestsAreRejected(byte[] detectionBody) throws Exception {
@@ -708,6 +709,45 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
 
     private HttpResponse<byte[]> catalogPost(String path, Map<String, Object> draft, String token) throws Exception {
         return send(postJson(path, OBJECT_MAPPER.writeValueAsBytes(draft), token));
+    }
+
+    private void assertLogConfiguration(String token) throws Exception {
+        String root = "/api/logs/pipelines";
+        var initial = authenticatedGet(root, Map.of(), token);
+        assertThat(initial.path("pipelines")).isEmpty();
+        var remove = Map.of("type", "exclude_attribute", "source", "sample_key", "preserveSource", false);
+        var policies = List.of(Map.of("name", "Remove test field", "query", "*", "enabled", true, "processors", List.of(remove)));
+        String sample = """
+                {"resourceLogs":[{"scopeLogs":[{"logRecords":[{"body":{"stringValue":"preview"},
+                 "attributes":[{"key":"sample_key","value":{"stringValue":"remove"}}]}]}]}]}
+                """;
+        var preview = catalogData(root + "/preview", Map.of("sample", sample, "pipelines", policies), token);
+        assertThat(preview.at("/steps/0/matched").asInt()).isOne();
+        assertThat(preview.at("/steps/0/changed").asInt()).isOne();
+        assertThat(preview.path("output").asText()).contains("preview").doesNotContain("sample_key");
+        assertThat(authenticatedGet(root, Map.of(), token)).isEqualTo(initial);
+        var change = Map.of("pipelines", policies, "revision", initial.path("revision").asLong());
+        var saved = putLogPolicy(root, change, token, 200);
+        assertThat(saved.path("revision").asLong()).isEqualTo(initial.path("revision").asLong() + 1);
+        putLogPolicy(root, change, token, 409);
+        assertThat(authenticatedGet(root, Map.of(), token).at("/pipelines/0/name").asText()).isEqualTo("Remove test field");
+        var cleared = putLogPolicy(root, Map.of("revision", saved.path("revision").asLong(), "pipelines", List.of()), token, 200);
+        assertThat(cleared.path("pipelines")).isEmpty();
+        assertThat(authenticatedGet("/api/logs/generated-metrics", Map.of(), token).path("rules").isArray()).isTrue();
+        assertThat(authenticatedGet("/api/logs/archives", Map.of(), token).at("/policy/rules").isArray()).isTrue();
+        String tables = "/api/metrics/reference-tables";
+        var reference = catalogData(tables, Map.of("name", "products", "primaryKey", "id", "csv", "id,name\n01,coffee"), token);
+        assertThat(reference.path("rowCount").asInt()).isOne();
+        assertThat(authenticatedGet(tables + "/products", Map.of(), token)).isEqualTo(reference);
+        assertThat(send(authorize(request(tables + "/products?revision=" + reference.path("revision").asText()).DELETE(), token).build())
+                .statusCode()).isEqualTo(200);
+    }
+
+    private JsonNode putLogPolicy(String path, Map<String, ?> change, String token, int status) throws Exception {
+        var response = send(authorize(request(path).header("Content-Type", "application/json")
+                .PUT(HttpRequest.BodyPublishers.ofByteArray(OBJECT_MAPPER.writeValueAsBytes(change))), token).build());
+        assertThat(response.statusCode()).as(path).isEqualTo(status);
+        return OBJECT_MAPPER.readTree(response.body()).path("data");
     }
 
     private void assertMetricIncident(JsonNode context, String token) throws Exception {
