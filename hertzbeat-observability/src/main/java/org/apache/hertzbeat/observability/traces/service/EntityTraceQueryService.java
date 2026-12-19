@@ -36,6 +36,12 @@ import org.springframework.data.domain.Page;
  */
 public interface EntityTraceQueryService {
 
+    /** Whether the service.name portion of a stored span filter changes its match after a rename. */
+    boolean changesSpanServiceFilter(String expression, String before, String after);
+
+    /** Whether the service.name clauses in a stored resource filter admit a particular resource service. */
+    boolean matchesServiceFilter(String expression, String service);
+
     /** Query recent traces using an explicit trusted workspace without request-thread context. */
     Page<TraceListItemDto> queryRecentTraces(String workspaceId, Long start, Long end, int limit);
 
@@ -287,6 +293,13 @@ public interface EntityTraceQueryService {
             Boolean hideInternal,
             String spanScope,
             String attributeFilter);
+
+    /** Explicit authenticated bounded operation-set query. */
+    org.apache.hertzbeat.observability.traces.dto.TraceOperationQuery.Result queryOperationSet(
+            org.apache.hertzbeat.observability.traces.dto.TraceOperationQuery query);
+
+    org.apache.hertzbeat.common.observability.dto.trace.TraceAnalytics.Evidence<?> includeSpanDisplay(
+            String workspace, org.apache.hertzbeat.common.observability.dto.trace.TraceAnalytics.Evidence<?> evidence);
 
     /** Raw query input resolved through the same entity identity boundary as trace lists. */
     record AnalyticsQuery(String workspaceId, Long entityId,

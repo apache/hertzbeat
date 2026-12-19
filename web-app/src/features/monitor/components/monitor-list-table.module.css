@@ -1,0 +1,215 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements. See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License. You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+.name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--hb-space-2);
+}
+.name > .identityLine:first-child {
+  flex-basis: 100%;
+}
+.identityLine {
+  min-width: 0;
+  max-width: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--hb-space-1);
+}
+.identityLine strong {
+  color: var(--hb-text-primary);
+  font-weight: var(--hb-font-weight-strong);
+}
+.identityLine > span,
+.name > span {
+  font-size: var(--hb-font-size-secondary);
+  color: var(--hb-text-secondary);
+}
+.identityLine > span {
+  font-family: var(--hb-font-family-mono);
+}
+.identityLine :global(.ant-btn) {
+  flex: none;
+  color: var(--hb-text-muted);
+}
+.appFilter:global(.ant-btn) {
+  padding-inline: 0;
+  max-width: 100%;
+}
+.appFilter > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rowActions,
+.rowLabels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--hb-space-1);
+  min-width: 0;
+  max-width: 100%;
+  align-items: center;
+}
+.identityLine > :first-child,
+.rowLabels :global(.ant-tag) {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.table :global(td).updatedCell {
+  color: var(--hb-text-secondary);
+  font-size: var(--hb-font-size-secondary);
+  line-height: var(--hb-line-height-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.disappearedRow {
+  opacity: 0.55;
+}
+.table {
+  container: monitor-results / inline-size;
+}
+.table :global(.ant-table-thead > tr > th::before) {
+  display: none;
+}
+.rowActions {
+  justify-content: flex-end;
+}
+.rowLabels :global(.ant-btn) {
+  flex: none;
+  color: var(--hb-text-secondary);
+  font-size: var(--hb-font-size-secondary);
+  padding-inline: var(--hb-space-1);
+}
+.table :global(.ant-table-thead > tr > th.ant-table-cell) {
+  position: relative;
+  height: var(--hb-control-height-regular);
+  color: var(--hb-text-secondary);
+  font-size: var(--hb-font-size-secondary);
+  line-height: var(--hb-line-height-secondary);
+  font-weight: var(--hb-font-weight-medium);
+}
+.table :global(.ant-table-thead > tr > th:not(:hover, .ant-table-column-sort)) {
+  background: var(--hb-bg-hover);
+}
+.table :global(.ant-table-column-title) {
+  position: static;
+}
+.edge {
+  position: absolute;
+  z-index: 1;
+  inset-block: 0;
+  inset-inline-end: 0;
+  width: var(--hb-space-2);
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+  display: grid;
+  place-items: center;
+}
+.edge::after {
+  content: '';
+  height: var(--hb-space-4);
+  width: 1px;
+  background: var(--hb-border-subtle);
+}
+.edge:is(:hover, :focus-visible, :active)::after {
+  background: var(--hb-focus-ring);
+  width: 2px;
+  height: 100%;
+}
+.edge:focus-visible {
+  outline: 2px solid var(--hb-focus-ring);
+}
+@container monitor-results (max-width: 879px) {
+  .table :global(table),
+  .table :global(thead),
+  .table :global(tbody) {
+    display: block;
+  }
+  .edge,
+  .table :global(colgroup),
+  .table :global(th).appCell,
+  .table :global(th).labelsCell,
+  .table :global(th).actionCell {
+    display: none;
+  }
+  .table :global(thead tr) {
+    display: flex;
+  }
+  .table :global(.ant-table-thead > tr > th.ant-table-cell) {
+    height: auto;
+    min-height: var(--hb-control-height-regular);
+  }
+  .table :global(th.ant-table-column-has-sorters) {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .table :global(.ant-table-tbody > tr) {
+    display: grid;
+    grid-template-columns: auto [content] auto auto minmax(0, 1fr) auto;
+    align-items: center;
+    padding-block: var(--hb-space-1);
+    border-bottom: 1px solid var(--hb-border-subtle);
+  }
+  .table :global(.ant-table-tbody > tr > td.ant-table-cell) {
+    min-width: 0;
+    padding-block: var(--hb-space-1);
+    border-bottom: 0;
+  }
+  .table :global(td).identityCell,
+  .table :global(td).labelsCell {
+    grid-column: content / -1;
+  }
+  .table :global(td).appCell {
+    grid-column: content;
+  }
+  .rowActions :global(.ant-btn) {
+    min-height: var(--hb-control-height-touch);
+  }
+}
+@container monitor-results (min-width: 590px) and (max-width: 879px) {
+  .table :global(thead tr),
+  .table :global(.ant-table-tbody > tr) {
+    display: grid;
+    grid-template-columns: var(--columns);
+    --columns: [content] minmax(0, 1.45fr) [status] minmax(0, 0.65fr) [time] minmax(0, 1fr);
+  }
+  .table :global(tr:has(.ant-table-selection-column)) {
+    grid-template-columns: var(--hb-workbench-header-height) var(--columns);
+  }
+  .table :global(td).identityCell,
+  .table :global(td).labelsCell {
+    grid-column: content;
+  }
+  .table :global(td).appCell {
+    grid-column: auto;
+  }
+  .table :global(td).statusCell {
+    grid-column: status;
+    grid-row: 1;
+  }
+  .table :global(td).updatedCell {
+    grid-column: time;
+    grid-row: 1;
+  }
+}
+@container monitor-results (max-width: 589px) {
+  .table :global(td).actionCell {
+    grid-column: content / -1;
+  }
+}

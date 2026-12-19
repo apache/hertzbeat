@@ -612,7 +612,8 @@
       "globalScope": "グローバルスコープ",
       "stepSummary": "ステップ {{value}} s",
       "shiftSummary": "シフト {{value}} s",
-      "groupPlaceholder": "ラベルキー"
+      "groupPlaceholder": "ラベルキー",
+      "chartActions": "グラフ操作"
     },
     "logColumns": {
       "title": "列",
@@ -877,6 +878,13 @@
       "graph": "{{field}} をグラフ化",
       "filterUnsupported": "現在のクエリエンジンでは、この型またはネストされたパスをフィルターできません。",
       "collectionAnyMember": "各パス階層の単一値または直下の配列要素のいずれかに一致します。"
+    },
+    "logExport": {
+      "action": "エクスポート",
+      "page": "現在のページ",
+      "results": "取得済みの結果",
+      "source": "元の JSON",
+      "failed": "結果をダウンロードできませんでした。もう一度お試しください。"
     },
     "logAnalysis": {
       "label": "ログ分析",

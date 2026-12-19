@@ -108,6 +108,33 @@ class AlertInvestigationReadModelServiceTest {
     }
 
     @Test
+    void queriesObservedPrometheusServiceLabelsWithinTheirExactScope() {
+        when(alertService.findSingleAlert("team-a", 7L)).thenReturn(Optional.of(alert(Map.of(
+                "service_name", "checkout", "service_namespace", "shop", "deployment_environment_name", "production"))));
+        when(signalProvider.getIfAvailable()).thenReturn(signalRepository);
+        when(signalRepository.identityLogs(any())).thenReturn(RowsResult.available(List.of(), false));
+        when(signalRepository.identityTraces(any())).thenReturn(RowsResult.available(List.of(), false));
+
+        var view = service.query("team-a", 7L, START, END);
+
+        assertEquals(InvestigationEvidenceState.READY, view.identity().state());
+        var scope = new IdentityQuery("team-a", null, "checkout", "shop", "production", START, END);
+        verify(signalRepository).identityLogs(scope);
+        verify(signalRepository).identityTraces(scope);
+    }
+
+    @Test
+    void conflictingMetricAndOtlpNamespaceSuppressesServiceReads() {
+        when(alertService.findSingleAlert("team-a", 7L)).thenReturn(Optional.of(alert(Map.of(
+                "service.name", "checkout", "service.namespace", "shop", "service_namespace", "ops"))));
+
+        var view = service.query("team-a", 7L, START, END);
+
+        assertEquals(InvestigationReason.MALFORMED_DATA, view.identity().reason());
+        verify(signalProvider, never()).getIfAvailable();
+    }
+
+    @Test
     void absentCanonicalLabelsDoNotGuessFromInstanceContentOrUnknownAliases() {
         SingleAlert alert = alert(Map.of("instance", "checkout", "monitor.id", "22",
                 "hertzbeat.entity_id", "11"));

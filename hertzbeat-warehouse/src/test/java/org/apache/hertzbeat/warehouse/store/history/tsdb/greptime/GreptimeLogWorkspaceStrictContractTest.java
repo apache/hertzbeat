@@ -19,6 +19,7 @@ package org.apache.hertzbeat.warehouse.store.history.tsdb.greptime;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -333,7 +334,7 @@ class GreptimeLogWorkspaceStrictContractTest {
     }
 
     @Test
-    void allScopedReadsUseTheFourKeyCanonicalPrecedencePredicate() {
+    void allScopedReadsUseOnlyTheTrustedWorkspace() {
         List<String> sqlStatements = new ArrayList<>();
         when(queryExecutor.executeStrict(anyString())).thenAnswer(invocation -> {
             String sql = invocation.getArgument(0);
@@ -370,11 +371,11 @@ class GreptimeLogWorkspaceStrictContractTest {
                 Set.of(), false, "team-a", null, null, null, Map.of(), Map.of(), "service.name");
 
         assertEquals(6, sqlStatements.size());
-        sqlStatements.forEach(sql -> assertTrue(sql.contains(expectedWorkspacePredicate("team-a")), sql));
+        sqlStatements.forEach(sql -> assertTrue(sql.contains(GreptimeNativeLogs.WORKSPACE + " = 'team-a'"), sql));
     }
 
     @Test
-    void defaultWorkspaceRequiresAllFourWorkspaceKeysToBeAbsentOrBlank() {
+    void defaultWorkspaceRequiresExplicitOwnership() {
         when(queryExecutor.executeStrict(anyString())).thenReturn(List.of());
 
         storage.queryLogsByMultipleConditions(
@@ -384,31 +385,8 @@ class GreptimeLogWorkspaceStrictContractTest {
         org.mockito.ArgumentCaptor<String> sqlCaptor = org.mockito.ArgumentCaptor.forClass(String.class);
         org.mockito.Mockito.verify(queryExecutor).executeStrict(sqlCaptor.capture());
         String sql = sqlCaptor.getValue();
-        assertTrue(sql.contains(expectedWorkspacePredicate("default")), sql);
-        assertTrue(sql.contains(missing(workspaceExpression("workspace_id"))), sql);
-    }
-
-    private String expectedWorkspacePredicate(String workspaceId) {
-        String canonical = workspaceExpression("hertzbeat.workspace_id");
-        String promoted = workspaceExpression("hertzbeat_workspace_id");
-        String legacyDot = workspaceExpression("workspace.id");
-        String legacySnake = workspaceExpression("workspace_id");
-        String lowestPriority = legacySnake + " = '" + workspaceId + "'";
-        if ("default".equals(workspaceId)) {
-            lowestPriority = "(" + lowestPriority + " OR " + missing(legacySnake) + ")";
-        }
-        return "(" + canonical + " = '" + workspaceId + "' OR (" + missing(canonical)
-                + " AND (" + promoted + " = '" + workspaceId + "' OR (" + missing(promoted)
-                + " AND (" + legacyDot + " = '" + workspaceId + "' OR (" + missing(legacyDot)
-                + " AND " + lowestPriority + "))))))";
-    }
-
-    private String workspaceExpression(String key) {
-        return "TRIM(json_get_string(resource_attributes, '$[\"" + key + "\"]'))";
-    }
-
-    private String missing(String expression) {
-        return "(" + expression + " IS NULL OR " + expression + " = '')";
+        assertTrue(sql.contains(GreptimeNativeLogs.WORKSPACE + " = 'default'"), sql);
+        assertFalse(sql.contains(" IS NULL"), sql);
     }
 
     private Map<String, Long> severityBuckets() {

@@ -17,6 +17,7 @@
 
 package org.apache.hertzbeat.manager.service.entity;
 
+import jakarta.persistence.criteria.Expression;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -82,6 +83,24 @@ public class EntityWorkspaceQueryService {
             return List.of();
         }
         return observeEntityDao.findAllByWorkspaceIdAndIdIn(workspaceId, entityIds);
+    }
+
+    public List<ObserveEntity> findServiceNameCandidates(String workspace, Collection<String> normalizedNames) {
+        if (!StringUtils.hasText(workspace) || normalizedNames.isEmpty()) {
+            return List.of();
+        }
+        // This SQL prefilter may admit extra names. The topology resolver checks word boundaries and
+        // exact identity (including namespace and environment) before attaching any catalog entity.
+        var names = normalizedNames.stream().map(name -> name == null ? "" : name.replace(" ", "")).distinct().toList();
+        Specification<ObserveEntity> candidates = (root, query, builder) -> {
+            Expression<String> compact = builder.lower(root.get("name"));
+            for (String separator : List.of(" ", ".", "_", "-", "\t", "\n", "\r", "\f", "\013")) {
+                compact = builder.function("replace", String.class, compact, builder.literal(separator), builder.literal(""));
+            }
+            return builder.and(builder.equal(root.get("workspaceId"), workspace),
+                    builder.equal(builder.lower(root.get("type")), "service"), compact.in(names));
+        };
+        return observeEntityDao.findAll(candidates);
     }
 
     public List<ObserveEntity> findEntities(String workspaceId, Sort sort) {

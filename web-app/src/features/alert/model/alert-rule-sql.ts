@@ -26,21 +26,26 @@ export type AlertRuleSqlCompletion = {
   snippet?: boolean;
 };
 
-export const alertRuleLogTableName = 'hertzbeat_logs';
+export const alertRuleLogTableName = 'hertzbeat_otlp_logs';
 
 export const alertRuleLogTableColumns = [
-  { name: 'time_unix_nano', type: 'TimestampNanosecond', description: 'Log timestamp in nanoseconds' },
-  { name: 'observed_time_unix_nano', type: 'TimestampNanosecond', description: 'Observed timestamp in nanoseconds' },
+  { name: 'timestamp', type: 'TimestampNanosecond', description: 'Log timestamp in nanoseconds' },
+  { name: 'observed_timestamp', type: 'TimestampNanosecond', description: 'Observed timestamp in nanoseconds' },
   { name: 'severity_number', type: 'Int32', description: 'Severity level number (1-24)' },
   { name: 'severity_text', type: 'String', description: 'Severity text (DEBUG, INFO, WARN, ERROR, etc.)' },
-  { name: 'body', type: 'Json', description: 'Log message body content' },
+  { name: 'body', type: 'String', description: 'Log message body' },
   { name: 'trace_id', type: 'String', description: 'Distributed tracing trace ID' },
   { name: 'span_id', type: 'String', description: 'Distributed tracing span ID' },
   { name: 'trace_flags', type: 'Int32', description: 'Trace flags' },
-  { name: 'attributes', type: 'Json', description: 'Log attributes as JSON' },
-  { name: 'resource', type: 'Json', description: 'Resource information as JSON' },
-  { name: 'instrumentation_scope', type: 'Json', description: 'Instrumentation scope information' },
-  { name: 'dropped_attributes_count', type: 'Int32', description: 'Number of dropped attributes' }
+  { name: 'service_name', type: 'String', description: 'Reporting service' },
+  { name: 'event_name', type: 'String', description: 'Event name' },
+  { name: 'log_attributes', type: 'Json', description: 'Log attributes' },
+  { name: 'resource_attributes', type: 'Json', description: 'Resource attributes' },
+  { name: 'resource_schema_url', type: 'String', description: 'Resource schema URL' },
+  { name: 'scope_name', type: 'String', description: 'Instrumentation scope name' },
+  { name: 'scope_version', type: 'String', description: 'Instrumentation scope version' },
+  { name: 'scope_attributes', type: 'Json', description: 'Instrumentation scope attributes' },
+  { name: 'scope_schema_url', type: 'String', description: 'Instrumentation scope schema URL' }
 ] as const;
 
 const blockedSqlFeatures = [

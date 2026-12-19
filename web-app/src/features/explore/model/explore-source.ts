@@ -28,6 +28,7 @@ export function sourceSelectionChanges(changes: ExploreQueryPatch): ExploreQuery
     servicesReturnTo: undefined,
     dashboardReturnTo: undefined,
     traceId: undefined,
+    traceSearchId: undefined,
     spanId: undefined,
     logRecordUid: undefined,
     logGroupSelection: undefined,

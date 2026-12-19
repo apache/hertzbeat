@@ -5,7 +5,7 @@ sidebar_label: 仪表盘
 keywords: [HertzBeat, Perses, 仪表盘, 指标, 日志, 链路]
 ---
 
-在 **应用可观测 → 仪表盘**（`/observability/dashboards`）中使用 HertzBeat 2.0 alpha 的受限 Perses 编辑器和渲染器。仪表盘由当前安装实例共享；有写权限的账户可以修改或删除，访客账户可以查看。
+在 **应用可观测 → 仪表盘**（`/observability/dashboards`）中使用 HertzBeat 2.0 alpha 的受限 Perses 编辑器和渲染器。仪表盘由当前安装实例共享。只有已启用且具有 `admin` 角色的账户才能查看、新建、修改或删除仪表盘。
 
 无需单独部署 Perses 服务。面板查询 HertzBeat 已配置的信号存储；保存的文档包含查询定义和布局，不包含复制的结果数据。本 alpha 不接受任意 Perses 插件、外部数据源或 SQL。
 

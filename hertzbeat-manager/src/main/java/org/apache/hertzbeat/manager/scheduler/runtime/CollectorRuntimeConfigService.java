@@ -34,8 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class CollectorRuntimeConfigService {
 
-    private static final ManagedOtelRuntimeConfig DEFAULT_CONFIG = new ManagedOtelRuntimeConfig(
-            ManagedOtelRuntimeConfig.CURRENT_SCHEMA_VERSION, 1, true, Duration.ofSeconds(10));
+    private static final ManagedOtelRuntimeConfig DEFAULT_CONFIG = ManagedOtelRuntimeConfig.hostMetrics(1, Duration.ofSeconds(10));
 
     private final CollectorDao collectorDao;
 
@@ -50,9 +49,6 @@ public class CollectorRuntimeConfigService {
 
     @Transactional(rollbackFor = Exception.class)
     public ManagedOtelRuntimeConfig update(String collectorName, ManagedOtelRuntimeConfig config) {
-        if (config.schemaVersion() != ManagedOtelRuntimeConfig.CURRENT_SCHEMA_VERSION) {
-            throw new CommonException("Only the current runtime configuration schema can be persisted");
-        }
         Collector collector = collectorDao.findCollectorByName(collectorName)
                 .orElseThrow(() -> new CommonException("Collector not found: " + collectorName));
         ManagedOtelRuntimeConfig current = read(collector);
@@ -68,7 +64,7 @@ public class CollectorRuntimeConfigService {
         if (StringUtils.isBlank(collector.getRuntimeConfig())) {
             return DEFAULT_CONFIG;
         }
-        ManagedOtelRuntimeConfig config = JsonUtil.fromJson(
+        ManagedOtelRuntimeConfig config = JsonUtil.fromJsonQuietly(
                 collector.getRuntimeConfig(), ManagedOtelRuntimeConfig.class);
         if (config == null) {
             throw new CommonException("Stored runtime configuration is invalid");

@@ -15,8 +15,7 @@
  * limitations under the License.
  */
 
-import { Table, Tag, type TableProps } from 'antd';
-import type { ColumnsType } from 'antd/es/table';
+import { Tag, Table, type TableProps } from 'antd';
 import type { SortOrder, TableRowSelection } from 'antd/es/table/interface';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
@@ -24,81 +23,90 @@ import { useTranslation } from 'react-i18next';
 import { OperationalStatePanel } from '@/shared/operational-page';
 import { pageSelectionLabels, pageSelectionTitleCheckboxProps } from '@/shared/table-selection';
 
-import { isMonitorSortField, monitorStatusCodes, type MonitorAction } from '../model/monitor-contract';
-import type { MonitorListEvidence } from '../model/monitor-list-model';
+import { isMonitorSortField, monitorStatusCodes } from '../model/monitor-contract';
+import type { MonitorListViewActions, MonitorListViewState } from '../model/monitor-list-model';
 import {
-  monitorPageSizes,
   monitorStatusColor,
   monitorStatusKey,
+  monitorPageSizes,
   parseMonitorTimestamp,
   type MonitorQuery
 } from '../model/monitor-model';
 import { isMonitorRowDisappeared, type MonitorListRow } from '../model/monitor-list-snapshot';
+import { hasMonitorFilters } from '../model/monitor-query';
 
 import { MonitorRowActions } from './monitor-list-actions';
 import { monitorIdentityColumns } from './monitor-list-identity-columns';
-import styles from './monitor-list.module.css';
+import styles from './monitor-list-table.module.css';
+import { type MonitorColumn, selectionWidth, useMonitorColumns } from './use-monitor-columns';
 
 const disappearedRowClassName = styles.disappearedRow ?? '';
+const stateTitles = {
+  loading: 'monitor.loading',
+  empty: 'dashboard.empty',
+  'no-match': 'monitor.empty',
+  unavailable: 'common.unavailable',
+  error: 'common.routeError.description'
+} as const;
 
-type MonitorResultActions = {
-  changePage: (page: number, pageSize: number) => void;
-  changeSort: (sort: MonitorQuery['sort'], order: MonitorQuery['order']) => void;
-  selectIds: (ids: number[]) => void;
-  changeApp: (app: string) => void;
-  copyInstance: (instance: string) => Promise<boolean>;
-  open: (id: number, mode: 'view' | 'edit') => void;
-  run: (action: MonitorAction, ids: number[]) => void | Promise<void>;
-};
+type MonitorResultActions = Pick<
+  MonitorListViewActions,
+  'changePage' | 'changeSort' | 'selectIds' | 'changeApp' | 'copyInstance' | 'open' | 'run'
+>;
 
 export function MonitorListResults({
-  evidence,
-  query,
-  selectedIds,
-  operating,
-  canWrite,
-  canDelete,
-  canSelect,
+  state,
   actions
 }: {
-  evidence: MonitorListEvidence;
-  query: MonitorQuery;
-  selectedIds: number[];
-  operating: boolean;
-  canWrite: boolean;
-  canDelete: boolean;
-  canSelect: boolean;
+  state: Pick<MonitorListViewState, 'monitors' | 'query' | 'selectedIds' | 'operating' | 'capabilities'>;
   actions: MonitorResultActions;
 }) {
+  const { monitors: evidence, query, selectedIds, operating, capabilities } = state;
+  const { canWrite, canDelete, canSelect } = capabilities;
   const { t } = useTranslation();
-  if (evidence.kind === 'loading')
-    return <OperationalStatePanel kind="loading" title={t('monitor.loading')} description={t('monitor.description')} />;
-  if (evidence.kind === 'empty')
-    return <OperationalStatePanel kind="no-match" title={t('monitor.empty')} description={t('monitor.description')} />;
-  if (evidence.kind === 'unavailable')
-    return <OperationalStatePanel kind="unavailable" title={t('common.unavailable')} />;
-  if (evidence.kind === 'error')
-    return <OperationalStatePanel kind="error" title={t('common.routeError.description')} />;
+  const { setElement, columns: tableColumns } = useMonitorColumns(
+    columns(t, query, actions, operating, canWrite, canDelete),
+    canSelect
+  );
+  if (evidence.kind !== 'ready') {
+    const kind = evidence.kind === 'empty' && hasMonitorFilters(query) ? 'no-match' : evidence.kind;
+    const description = canWrite
+      ? t('monitor.firstMonitorHint', { action: t('monitor.editor.newTitle') })
+      : t('monitor.editor.permissionDescription');
+    return (
+      <OperationalStatePanel
+        kind={kind}
+        description={kind === 'empty' ? description : undefined}
+        title={t(stateTitles[kind])}
+        presentation={kind === 'error' || kind === 'unavailable' ? 'accent' : 'quiet'}
+      />
+    );
+  }
   const rowSelection = monitorRowSelection(t, evidence.records, selectedIds, operating, actions.selectIds);
   const selectionProps = canSelect ? { rowSelection } : {};
   return (
-    <Table<MonitorListRow>
-      {...selectionProps}
-      rowKey="id"
-      size="small"
-      dataSource={evidence.records}
-      columns={columns(t, query, actions, operating, canWrite, canDelete)}
-      rowClassName={row => (isMonitorRowDisappeared(row) ? disappearedRowClassName : '')}
-      onChange={monitorTableChange(actions.changeSort)}
-      pagination={{
-        current: query.pageIndex + 1,
-        pageSize: query.pageSize,
-        pageSizeOptions: [...monitorPageSizes],
-        showSizeChanger: true,
-        total: evidence.total,
-        onChange: actions.changePage
-      }}
-    />
+    <div ref={setElement} className={styles.table}>
+      <Table<MonitorListRow>
+        {...selectionProps}
+        rowKey="id"
+        showSorterTooltip={{ target: 'sorter-icon' }}
+        tableLayout="fixed"
+        size="small"
+        dataSource={evidence.records}
+        columns={tableColumns}
+        rowClassName={row => (isMonitorRowDisappeared(row) ? disappearedRowClassName : '')}
+        onChange={monitorTableChange(actions.changeSort)}
+        pagination={{
+          responsive: true,
+          current: query.pageIndex + 1,
+          pageSize: query.pageSize,
+          pageSizeOptions: [...monitorPageSizes],
+          showSizeChanger: true,
+          total: evidence.total,
+          onChange: actions.changePage
+        }}
+      />
+    </div>
   );
 }
 
@@ -110,11 +118,12 @@ function monitorRowSelection(
   selectIds: MonitorResultActions['selectIds']
 ): TableRowSelection<MonitorListRow> {
   return {
+    columnWidth: selectionWidth,
     selectedRowKeys: selectedIds,
     getTitleCheckboxProps: () =>
       pageSelectionTitleCheckboxProps(
         selectedIds,
-        records.filter(record => !isMonitorRowDisappeared(record)).map(record => record.id),
+        records.filter(row => !isMonitorRowDisappeared(row)).map(record => record.id),
         pageSelectionLabels(t)
       ),
     getCheckboxProps: row => ({
@@ -145,11 +154,14 @@ function columns(
   operating: boolean,
   canWrite: boolean,
   canDelete: boolean
-): ColumnsType<MonitorListRow> {
+): MonitorColumn[] {
   return [
     ...monitorIdentityColumns(t, monitorTableSortOrder(query, 'name'), actions, operating),
     {
       title: t('monitor.status.label'),
+      className: styles.statusCell ?? '',
+      minWidth: 88,
+      share: 8,
       dataIndex: 'status',
       sorter: true,
       sortOrder: monitorTableSortOrder(query, 'status'),
@@ -160,6 +172,9 @@ function columns(
     },
     {
       title: t('monitor.updated'),
+      minWidth: 145,
+      share: 12,
+      className: styles.updatedCell ?? '',
       dataIndex: 'gmtUpdate',
       sorter: true,
       sortOrder: monitorTableSortOrder(query, 'gmtUpdate'),
@@ -167,7 +182,10 @@ function columns(
     },
     {
       title: t('common.actions'),
-      width: 370,
+      minWidth: canWrite || canDelete ? 153 : 72,
+      share: 10,
+      align: 'right',
+      className: styles.actionCell ?? '',
       render: (_value: unknown, row) => (
         <MonitorRowActions
           monitor={row}

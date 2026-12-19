@@ -58,24 +58,22 @@ function CollectorConfigurationActions({
   visible,
   ...props
 }: CollectorRowActionsProps & { record: CollectorRecord; t: TFunction; visible: boolean }) {
-  if (!visible) return null;
-  const serverOwnedIntake =
-    record.instrumentationIntake.status === 'available' && record.instrumentationIntake.gateway === 'server';
+  if (!visible || record.immutable) return null;
   const hybrid = classifyCollectorKind(record) === 'hybrid';
+  const intake = record.instrumentationIntake;
+  if (!hybrid && !(intake.status === 'unavailable' && intake.errorCode === 'intake_advertisement_invalid')) {
+    return null;
+  }
   return (
     <>
-      {(hybrid || serverOwnedIntake) && (
-        <Button
-          size="small"
-          disabled={props.busy}
-          aria-label={t(serverOwnedIntake ? 'collectors.intake.viewServerNamed' : 'collectors.intake.configureNamed', {
-            name: record.name
-          })}
-          onClick={() => props.onIntake(record.name)}
-        >
-          {t(serverOwnedIntake ? 'collectors.intake.viewServer' : 'collectors.intake.configure')}
-        </Button>
-      )}
+      <Button
+        size="small"
+        disabled={props.busy}
+        aria-label={t('collectors.intake.configureNamed', { name: record.name })}
+        onClick={() => props.onIntake(record.name)}
+      >
+        {t('collectors.intake.configure')}
+      </Button>
       {hybrid && (
         <Button
           size="small"

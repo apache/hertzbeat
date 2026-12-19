@@ -21,6 +21,7 @@ import { setEnabled, setOpaqueRouteValue, setValue } from './explore-url-values'
 
 export function appendSignalParams(params: URLSearchParams, query: ExploreQuery) {
   if (query.signal === 'metrics') {
+    setValue(params, 'traceReturnTo', query.traceReturnTo);
     for (const [key, value] of Object.entries(metricQueryFields(query))) setValue(params, key, value);
     return;
   }
@@ -52,7 +53,9 @@ export function appendSignalParams(params: URLSearchParams, query: ExploreQuery)
     setEnabled(params, 'hideNoise', query.hideNoise);
     return;
   }
+  setOpaqueRouteValue(params, 'traceOperation', query.traceOperation);
   setValue(params, 'traceView', query.traceView);
+  setOpaqueRouteValue(params, 'traceSearchId', query.traceSearchId);
   setOpaqueRouteValue(params, 'traceStructure', query.traceStructure);
   setValue(params, 'traceStructureView', query.traceStructureView);
   if (query.endExclusive) params.set('endExclusive', 'true');

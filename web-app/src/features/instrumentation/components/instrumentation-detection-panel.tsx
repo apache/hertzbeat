@@ -15,110 +15,143 @@
  * limitations under the License.
  */
 
-import { Alert, Button, Space, Tag, Typography } from 'antd';
+import { Alert, Button, Typography } from 'antd';
 import { useTranslation } from 'react-i18next';
+import { formatShortLocalTime } from '@/shared/time';
 
-import { SIGNALS, type DetectionResponse, type Signal } from '../model/instrumentation-v2-contract';
+import { isDemoRun, type SetupDraft } from '../model/instrumentation-setup';
+import { SignalRow, UnobservedSignal } from './instrumentation-signal-row';
+import { SIGNALS, type DetectionResponse, type RenderResponse } from '../model/instrumentation-v2-contract';
+import type { ReceiptCatalogActionsView } from '../model/receipt-catalog-actions-model';
+import { ReceiptCatalogActions } from './receipt-catalog-actions';
 import styles from './instrumentation-guide.module.css';
 
-export function InstrumentationDetectionPanel(props: {
+type InstrumentationDetectionPanelProps = {
   response?: DetectionResponse;
+  parameters?: SetupDraft | undefined;
+  signals?: RenderResponse['signals'] | undefined;
   detecting: boolean;
   error: boolean;
   onRetry: () => void;
   onNewCheck: () => void;
-  onOpen: (signal: Signal) => void;
-}) {
+  navigationDisabled?: boolean;
+  receiptActions?: ReceiptCatalogActionsView;
+  metric?: { name?: string | undefined; loading: boolean } | undefined;
+};
+
+export function InstrumentationDetectionPanel(props: InstrumentationDetectionPanelProps) {
   const { t } = useTranslation();
   if (props.error || !props.response) {
-    const message = props.error
-      ? 'instrumentation.detection.unavailable'
-      : props.detecting
-        ? 'instrumentation.detection.checking'
-        : 'instrumentation.detection.notStarted';
-    return (
-      <Alert
-        type={props.error ? 'error' : 'info'}
-        showIcon
-        message={t(message)}
-        action={
-          props.error || !props.detecting ? (
-            <Button type={props.error ? 'default' : 'primary'} onClick={props.onRetry}>
-              {t(props.error ? 'instrumentation.action.retryDetection' : 'instrumentation.action.startDetection')}
-            </Button>
-          ) : undefined
-        }
-      />
-    );
+    return <DetectionPlaceholder {...props} />;
   }
+  const response = props.response;
+  const { sourceKind, recipeId, environment } = response.context;
+  const demo = isDemoRun(sourceKind, recipeId, environment, props.parameters);
   return (
     <section className={styles.detection} aria-labelledby="instrumentation-detection-title">
-      <Typography.Title id="instrumentation-detection-title" level={4}>
+      <Typography.Title id="instrumentation-detection-title" level={2}>
         {t('instrumentation.stage.detect')}
       </Typography.Title>
       <Typography.Text type="secondary">
         {t('instrumentation.detection.fixedWindow', {
-          start: new Date(props.response.context.startedAt).toISOString(),
-          end: new Date(props.response.context.windowEndAt).toISOString()
+          start: formatShortLocalTime(response.context.startedAt, { date: true }),
+          end: formatShortLocalTime(response.context.windowEndAt, { date: true })
         })}
       </Typography.Text>
-      <Typography.Text type="secondary">{t('instrumentation.detection.observationOnly')}</Typography.Text>
-      {props.response.detectedAt >= props.response.context.windowEndAt && (
+      <DetectionSummary response={response} demo={demo} />
+      {SIGNALS.some(signal => response.signals[signal].status === 'received') && (
+        <Typography.Text type="secondary">{t('instrumentation.detection.observationOnly')}</Typography.Text>
+      )}
+      {response.detectedAt >= response.context.windowEndAt && (
         <Typography.Text type="secondary">{t('instrumentation.detection.windowComplete')}</Typography.Text>
       )}
-      {SIGNALS.map(signal => (
-        <SignalRow key={signal} signal={signal} response={props.response!} onOpen={props.onOpen} />
-      ))}
-      {props.response.polling.decision === 'manual_retry' && (
-        <Button onClick={props.onRetry}>{t('instrumentation.action.retryDetection')}</Button>
+      {SIGNALS.map(signal =>
+        response.signals[signal].status === 'unsupported' ? (
+          <UnobservedSignal key={signal} signal={signal} state="excluded" />
+        ) : (
+          <SignalRow
+            key={signal}
+            signal={signal}
+            demo={demo}
+            preview={props.signals?.[signal] === 'preview'}
+            response={response}
+            locked={Boolean(props.navigationDisabled)}
+            metric={props.metric}
+          />
+        )
       )}
-      <Button disabled={props.detecting} onClick={props.onNewCheck}>
+      {props.receiptActions && !props.navigationDisabled && <ReceiptCatalogActions view={props.receiptActions} />}
+      {response.polling.decision === 'manual_retry' && (
+        <Button disabled={props.detecting} onClick={props.onRetry}>
+          {t('instrumentation.action.retryDetection')}
+        </Button>
+      )}
+      <Button disabled={props.detecting || Boolean(props.navigationDisabled)} onClick={props.onNewCheck}>
         {t('instrumentation.action.newDetection')}
       </Button>
     </section>
   );
 }
 
-function SignalRow(props: { signal: Signal; response: DetectionResponse; onOpen: (signal: Signal) => void }) {
+function DetectionSummary({ response, demo }: { response: DetectionResponse; demo: boolean }) {
   const { t } = useTranslation();
-  const result = props.response.signals[props.signal];
-  const jump = props.response.queryJumps.find(item => item.signal === props.signal);
-  const missedWindow = result.status === 'waiting' && props.response.detectedAt >= props.response.context.windowEndAt;
+  const monitored = SIGNALS.filter(key => response.signals[key].status !== 'unsupported');
+  const received = monitored.filter(key => response.signals[key].status === 'received');
+  const remaining = Math.max(0, Math.ceil((response.context.windowEndAt - response.detectedAt) / 1000));
   return (
-    <div className={styles.signalRow}>
-      <Space>
-        <strong>{t(`instrumentation.signal.${props.signal}`)}</strong>
-        <Tag color={missedWindow ? 'default' : statusColor(result.status)}>
-          {t(
-            missedWindow ? 'instrumentation.detection.notObserved' : `instrumentation.detection.status.${result.status}`
-          )}
-        </Tag>
-      </Space>
-      {result.lastReceivedAt && (
-        <Typography.Text type="secondary">
-          {t('instrumentation.detection.lastReceived', { time: new Date(result.lastReceivedAt).toISOString() })}
-        </Typography.Text>
+    <div role="status" data-received={received.join(',')}>
+      <Typography.Text strong>
+        {demo && t('instrumentation.v2.directory.group.quick_start') + ' · '}
+        {t('instrumentation.instructions.count', { seen: received.length, total: monitored.length })}
+      </Typography.Text>
+      {response.polling.decision === 'continue_polling' && remaining > 0 && (
+        <div>{t('instrumentation.instructions.remaining', { seconds: remaining })}</div>
       )}
-      {result.errorCode && (
-        <Typography.Text type="secondary">
-          {t(
-            missedWindow
-              ? 'instrumentation.detection.noneInWindow'
-              : `instrumentation.detection.error.${result.errorCode}`,
-            { defaultValue: t('common.unavailable') }
-          )}
-        </Typography.Text>
-      )}
-      <Button size="small" disabled={!jump?.enabled} onClick={() => props.onOpen(props.signal)}>
-        {t('instrumentation.action.openExplore')}
-      </Button>
     </div>
   );
 }
 
-function statusColor(status: string | undefined) {
-  if (status === 'received') return 'success';
-  if (status === 'waiting') return 'processing';
-  if (status === 'unsupported') return 'default';
-  return 'error';
+function DetectionPlaceholder({
+  signals,
+  error,
+  detecting,
+  onRetry,
+  onNewCheck,
+  navigationDisabled
+}: InstrumentationDetectionPanelProps) {
+  const { t } = useTranslation();
+  const message = error
+    ? 'instrumentation.detection.unavailable'
+    : detecting
+      ? 'instrumentation.detection.checking'
+      : 'instrumentation.detection.notStarted';
+  return (
+    <div className={styles.checkActions}>
+      <Alert type={error ? 'error' : 'info'} showIcon message={t(message)} />
+      {signals && (
+        <div className={styles.baseline}>
+          {SIGNALS.map(key => (
+            <UnobservedSignal
+              key={key}
+              signal={key}
+              preview={signals[key] === 'preview'}
+              state={
+                signals[key] === 'unsupported' ? 'excluded' : error ? 'unknown' : detecting ? 'checkingNow' : 'idle'
+              }
+            />
+          ))}
+        </div>
+      )}
+      {(error || !detecting) && (
+        <Button block disabled={Boolean(navigationDisabled)} type={error ? 'default' : 'primary'} onClick={onRetry}>
+          {t(error ? 'instrumentation.action.retryDetection' : 'instrumentation.action.startDetection')}
+        </Button>
+      )}
+      {error && (
+        <Button block disabled={Boolean(navigationDisabled)} onClick={onNewCheck}>
+          {t('instrumentation.action.newDetection')}
+        </Button>
+      )}
+    </div>
+  );
 }
