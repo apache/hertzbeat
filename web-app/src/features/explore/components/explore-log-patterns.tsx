@@ -19,6 +19,7 @@ import { useRef, useState } from 'react';
 import { Button } from 'antd';
 import type { TFunction } from 'i18next';
 import type { LogPattern } from '../model/explore-log-patterns';
+import { LogFacetVisibilityButton } from './explore-log-facet-visibility';
 import { TransactionRailFrame } from './explore-log-transaction-frame';
 import { LogTransactionRows } from './explore-log-transaction-rows';
 import styles from './explore-log-transactions.module.css';
@@ -39,62 +40,79 @@ export function ExploreLogPatterns({
   t: TFunction;
 }) {
   const [selected, setSelected] = useState<string>();
-  const buttons = useRef(new Map<string, HTMLElement>());
+  const opener = useRef<HTMLElement | null>(null);
   const group = groups.find(item => item.key === selected);
   const close = () => {
-    const key = selected;
     setSelected(undefined);
-    requestAnimationFrame(() => {
-      if (key) buttons.current.get(key)?.focus();
-    });
+    requestAnimationFrame(() => opener.current?.focus());
   };
   return (
     <section className={styles.result}>
-      <header>
+      <header data-signal-result-toolbar>
+        <LogFacetVisibilityButton />
         <h2>{t('explore.logPatterns.title')}</h2>
-        <span>{t('explore.logPatterns.summary', { count: groups.length, sampled, total })}</span>
+        <span data-signal-result-summary>
+          {t('explore.logPatterns.summary', { count: groups.length, sampled, total })}
+        </span>
       </header>
       <p>{t('explore.logPatterns.method')}</p>
       {total > sampled && <p role="status">{t('explore.logPatterns.truncated', { sampled, total })}</p>}
       {excluded > 0 && <p>{t('explore.logPatterns.excluded', { count: excluded })}</p>}
       {groups.length ? (
-        <div className={styles.scroll}>
-          <table>
-            <thead>
-              <tr>
-                {['pattern', 'service', 'severity', 'count'].map(key => (
-                  <th key={key}>{t('explore.logPatterns.' + key)}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {groups.map(item => (
-                <tr key={item.key} aria-selected={selected === item.key}>
-                  <td>
-                    <Button
-                      type="link"
-                      ref={node => {
-                        if (node) buttons.current.set(item.key, node);
-                        else buttons.current.delete(item.key);
-                      }}
-                      onClick={() => setSelected(item.key)}
-                    >
-                      {item.template}
-                    </Button>
-                  </td>
-                  <td>{item.service || '—'}</td>
-                  <td>{item.severity || '—'}</td>
-                  <td>{item.rows.length}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <PatternTable
+          groups={groups}
+          selected={selected}
+          onSelect={(key, button) => {
+            opener.current = button;
+            setSelected(key);
+          }}
+          t={t}
+        />
       ) : (
         <p role="status">{t('explore.logPatterns.empty')}</p>
       )}
       {group && <PatternInspection key={group.key} group={group} timeZone={timeZone} onClose={close} t={t} />}
     </section>
+  );
+}
+
+function PatternTable({
+  groups,
+  selected,
+  onSelect,
+  t
+}: {
+  groups: LogPattern[];
+  selected: string | undefined;
+  onSelect: (key: string, button: HTMLElement) => void;
+  t: TFunction;
+}) {
+  return (
+    <div className={styles.scroll}>
+      <table>
+        <thead>
+          <tr>
+            {['pattern', 'service', 'severity', 'count'].map(key => (
+              <th key={key}>{t('explore.logPatterns.' + key)}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {groups.map(item => (
+            <tr key={item.key} aria-selected={selected === item.key}>
+              <td>
+                <Button type="link" onClick={event => onSelect(item.key, event.currentTarget)}>
+                  {item.template}
+                </Button>
+              </td>
+              <td>{item.service || '—'}</td>
+              <td>{item.severity || '—'}</td>
+              <td>{item.rows.length}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

@@ -21,8 +21,10 @@
   gap: 18px;
 }
 
-.questionSection h3 {
+.questionSection h2 {
   margin: 0;
+  font-size: var(--hb-dialog-title-size);
+  line-height: 1.5;
 }
 
 .questionGroup {
@@ -33,7 +35,7 @@
 
 .questionGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 240px));
+  grid-template-columns: repeat(auto-fill, minmax(200px, 260px));
   gap: 10px;
 }
 
@@ -52,6 +54,10 @@
   cursor: pointer;
 }
 
+.questionTile:focus-visible {
+  outline: 2px solid var(--hb-focus-ring);
+  outline-offset: 2px;
+}
 .questionTile:hover,
 .questionTileSelected {
   border-color: var(--hb-brand-accent);

@@ -15,130 +15,199 @@
  * limitations under the License.
  */
 
-import { Alert, App, Button, Descriptions, Space, Tag, Typography } from 'antd';
+import { Button, Checkbox, Typography } from 'antd';
+import { useId, useState, type ComponentProps, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import type { GuideBlock, RenderResponse } from '../model/instrumentation-v2-contract';
-import { materializeBlock } from '../model/instrumentation-flow';
-import { translateBackend } from './instrumentation-i18n';
+import { fileTargets, guideSections, instructionKey } from '../model/instrumentation-instructions';
+import { launchAdvice } from '../model/instrumentation-launch';
+import type { DetectionResponse, GuideBlock } from '../model/instrumentation-v2-contract';
+import { GenerateTraffic } from './instrumentation-traffic';
+import { TaskLinks } from './instrumentation-guide-contents';
+import { GuideRequirements } from './instrumentation-guide-requirements';
+import { InstructionBlock } from './instrumentation-guide-step';
 import styles from './instrumentation-guide.module.css';
+import steps from './instrumentation-instructions.module.css';
 
-export function InstrumentationGuideBlocks(props: {
-  guide: RenderResponse;
-  token: string;
+type GuideProps = ComponentProps<typeof GuideRequirements> & {
   onCopy: (block: GuideBlock) => Promise<void>;
-}) {
+  onCheck?: (() => void) | undefined;
+  onBegin?: (() => void) | undefined;
+  locked?: boolean | undefined;
+  active?: boolean;
+  failed?: boolean;
+  response?: DetectionResponse | undefined;
+};
+
+export function InstrumentationGuideBlocks(props: GuideProps) {
   const { t } = useTranslation();
-  const { message } = App.useApp();
-  const copy = async (block: GuideBlock) => {
-    try {
-      await props.onCopy(block);
-      message.success(t('instrumentation.copySuccess'));
-    } catch {
-      message.warning(t('instrumentation.copyFailed'));
-    }
-  };
+  const { guide } = props;
+  const id = useId();
+  const [fromApplication, setFromApplication] = useState(false);
+  const plan = guideSections(guide, props.parameters, fromApplication);
+  const { groups, tasks, selected, navigation } = plan;
+  const offset = selected ? 1 : 0;
   return (
-    <section className={styles.guide} aria-labelledby="instrumentation-guide-title">
-      <Typography.Title id="instrumentation-guide-title" level={4}>
+    <section
+      className={styles.guide}
+      aria-labelledby="instrumentation-guide-title"
+      data-instructions={instructionKey(guide)}
+    >
+      <Typography.Title id="instrumentation-guide-title" level={2}>
         {t('instrumentation.v2.installTitle')}
       </Typography.Title>
-      <GuideSummary guide={props.guide} />
-      <div className={styles.blocks}>
-        {props.guide.blocks.map(block => (
-          <GuideBlockView key={block.id} block={block} token={props.token} onCopy={copy} />
-        ))}
-      </div>
+      <TaskLinks items={navigation} prefix={id} />
+      {props.locked && props.onCheck && (
+        <div className={steps.saveFirst}>
+          <Button type="link" onClick={props.onCheck}>
+            {t('instrumentation.instructions.saveFirst')}
+          </Button>
+        </div>
+      )}
+      <Preparation
+        {...props}
+        id={id}
+        plan={plan}
+        fromApplication={fromApplication}
+        setFromApplication={setFromApplication}
+      />
+      {tasks.map((task, index) => (
+        <section
+          key={index}
+          id={id + (index + offset)}
+          tabIndex={-1}
+          className={steps.task}
+          data-guide-task={task.name}
+        >
+          <Typography.Title level={3}>{t(`instrumentation.instructions.task.${task.name}`)}</Typography.Title>
+          <GuideCodes {...props} phase="prepare" blocks={task.blocks} />
+        </section>
+      ))}
+      {!!groups.integrate.length && (
+        <OptionalSteps name="integrate">
+          <GuideCodes {...props} phase="integrate" blocks={groups.integrate} />
+        </OptionalSteps>
+      )}
+      <SendTask {...props} plan={plan} id={id + (navigation.length - 1)} />
+      {!!groups.cleanup.length && (
+        <OptionalSteps name="cleanup">
+          <GuideCodes {...props} phase="cleanup" blocks={groups.cleanup} />
+        </OptionalSteps>
+      )}
     </section>
   );
 }
 
-function GuideSummary({ guide }: { guide: RenderResponse }) {
+function SendTask({ plan, id, ...props }: GuideProps & { plan: ReturnType<typeof guideSections>; id: string }) {
   const { t } = useTranslation();
+  const { selected, groups } = plan;
+  const script = props.environment === 'vm' && !selected && groups.script.length > 0;
+  return (
+    <section tabIndex={-1} className={steps.task} id={id} data-guide-task="send">
+      <Typography.Title level={3}>{t('instrumentation.instructions.sending')}</Typography.Title>
+      <GenerateTraffic {...props} sample={selected} applicationLog={plan.applicationLog} />
+      {script && (
+        <div className={steps.intro}>
+          <Typography.Text>{t('instrumentation.instructions.scriptHint')}</Typography.Text>
+          <OptionalSteps name="script">
+            <GuideCodes {...props} phase="send" blocks={groups.script} alternative />
+            <Typography.Text type="secondary">{t('instrumentation.instructions.scriptVerify')}</Typography.Text>
+          </OptionalSteps>
+        </div>
+      )}
+      <GuideCodes {...props} phase="send" blocks={groups.send} alternative={script} />
+    </section>
+  );
+}
+
+function GuideCodes(props: GuideProps & { phase: string; blocks: GuideBlock[]; alternative?: boolean }) {
+  const targets = fileTargets(props.guide, props.parameters);
+  const source = instructionKey(props.guide);
+  const launch = launchAdvice(props.guide.recipeId, source, props.parameters, props.environment);
+  let position = 0;
+  return (
+    <div className={styles.blocks} data-phase={props.phase}>
+      {props.blocks.map(block => (
+        <InstructionBlock
+          key={block.id}
+          block={block}
+          token={props.token}
+          onCopy={props.onCopy}
+          file={targets[block.id]}
+          position={!props.alternative && block.content ? ++position : 0}
+          directJar={Boolean(
+            props.alternative && ['java', 'spring'].includes(source) && block.id === 'start_start_command'
+          )}
+          launch={launch}
+        />
+      ))}
+    </div>
+  );
+}
+
+function OptionalSteps({
+  name,
+  children,
+  selected,
+  id
+}: {
+  name: string;
+  children: ReactNode;
+  selected?: boolean;
+  id?: string;
+}) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(Boolean(selected));
+  return (
+    <details
+      className={steps.optional}
+      data-optional={name}
+      {...(selected ? { 'data-guide-task': name, id, tabIndex: -1 } : {})}
+      open={open}
+      onToggle={event => setOpen(event.currentTarget.open)}
+    >
+      <summary>
+        {t(selected ? 'instrumentation.instructions.task.example' : `instrumentation.instructions.${name}`)}
+      </summary>
+      {children}
+    </details>
+  );
+}
+
+function Preparation({
+  id,
+  plan,
+  fromApplication,
+  setFromApplication,
+  ...props
+}: GuideProps & {
+  id: string;
+  plan: ReturnType<typeof guideSections>;
+  fromApplication: boolean;
+  setFromApplication: (use: boolean) => void;
+}) {
+  const { t } = useTranslation();
+  const { groups, selected } = plan;
   return (
     <>
-      {guide.components.map(component => (
-        <Descriptions
-          key={component.name}
-          size="small"
-          column={{ xs: 1, sm: 2, md: 2, lg: 2, xl: 2, xxl: 2 }}
-          className={styles.component!}
-        >
-          <Descriptions.Item label={t('instrumentation.v2.component')}>
-            <a href={component.sourceUrl}>{component.name}</a>
-          </Descriptions.Item>
-          <Descriptions.Item label={t('instrumentation.v2.version')}>
-            {component.version ?? t('instrumentation.v2.versionNotApplicable')}
-          </Descriptions.Item>
-          <Descriptions.Item label={t('instrumentation.v2.license')}>{component.license}</Descriptions.Item>
-          <Descriptions.Item label={t('instrumentation.official')}>
-            <Tag color="blue">{t('instrumentation.official')}</Tag>
-          </Descriptions.Item>
-        </Descriptions>
-      ))}
-      <Space wrap>
-        {(['metrics', 'logs', 'traces'] as const).map(signal => (
-          <Tag key={signal} color={guide.signals[signal] === 'preview' ? 'warning' : 'default'}>
-            {t(`instrumentation.signal.${signal}`)} · {t(`instrumentation.capability.${guide.signals[signal]}`)}
-          </Tag>
-        ))}
-      </Space>
+      <GuideRequirements {...props} />
+      {!!groups.prerequisite.length && (
+        <OptionalSteps name="prerequisite">
+          <p>{t('instrumentation.instructions.cppPrerequisites')}</p>
+          <GuideCodes {...props} phase="prepare" blocks={groups.prerequisite} />
+        </OptionalSteps>
+      )}
+      {plan.canSample && (
+        <Checkbox checked={fromApplication} onChange={event => setFromApplication(event.target.checked)}>
+          {t('instrumentation.instructions.useApplicationLog')}
+        </Checkbox>
+      )}
+      {selected && (
+        <OptionalSteps name="example" selected={selected} id={id + '0'}>
+          <p>{t('instrumentation.instructions.emptyDirectory')}</p>
+          <GuideCodes {...props} phase="example" blocks={groups.example} />
+        </OptionalSteps>
+      )}
     </>
   );
-}
-
-function GuideBlockView(props: { block: GuideBlock; token: string; onCopy: (block: GuideBlock) => Promise<void> }) {
-  const { t } = useTranslation();
-  const block = props.block;
-  const copyable = Boolean(block.content);
-  const tokenRequired = block.placeholders.includes('authorizationToken');
-  const alertType = guideAlertType(block.type);
-  if (!copyable) {
-    return (
-      <Alert
-        type={alertType}
-        showIcon
-        message={translateBackend(t, block.titleKey)}
-        description={
-          block.bodyKey ? (
-            translateBackend(t, block.bodyKey)
-          ) : block.href ? (
-            <a href={block.href}>{t('instrumentation.v2.openOfficialLink')}</a>
-          ) : undefined
-        }
-      />
-    );
-  }
-  return (
-    <article className={styles.block}>
-      <Space className={styles.blockHeader!}>
-        <div>
-          <Typography.Text strong>{translateBackend(t, block.titleKey)}</Typography.Text>
-          <Typography.Text type="secondary">{translateBackend(t, block.executionLocationKey)}</Typography.Text>
-        </div>
-        <Button size="small" disabled={tokenRequired && !props.token.trim()} onClick={() => void props.onCopy(block)}>
-          {tokenRequired && !props.token.trim() ? t('instrumentation.tokenRequired') : t('instrumentation.action.copy')}
-        </Button>
-      </Space>
-      <pre>
-        <code>{visibleContent(block, props.token)}</code>
-      </pre>
-      {block.href && <a href={block.href}>{t('instrumentation.v2.openOfficialLink')}</a>}
-    </article>
-  );
-}
-
-function guideAlertType(blockType: GuideBlock['type']): 'warning' | 'success' | 'info' {
-  if (blockType === 'warning') return 'warning';
-  if (blockType === 'check') return 'success';
-  return 'info';
-}
-
-function visibleContent(block: GuideBlock, token: string) {
-  if (!block.content || !token.trim()) return block.content;
-  try {
-    return materializeBlock(block.content, block.placeholders, token);
-  } catch {
-    return block.content;
-  }
 }
