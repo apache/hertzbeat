@@ -28,6 +28,7 @@ import org.apache.hertzbeat.common.runtime.ConditionalOnNormalBusinessRuntime;
 import org.springframework.stereotype.Component;
 
 import jakarta.annotation.PreDestroy;
+import java.time.Clock;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
@@ -48,6 +49,7 @@ import java.util.concurrent.atomic.AtomicLong;
 public class TimeService {
 
     static final long DEFAULT_WATERMARK_DELAY_MS = 30_000; // 30 seconds
+    static final long IDLE_WATERMARK_TIMEOUT_MS = 30_000; // 30 seconds
     private static final long WATERMARK_BROADCAST_INTERVAL_MS = 5_000; // 5 seconds
 
     // Define acceptable timestamp range to filter abnormal timestamps
@@ -56,7 +58,9 @@ public class TimeService {
 
     private final AtomicLong maxTimestamp = new AtomicLong(0);
     private final AtomicLong currentWatermark = new AtomicLong(0);
+    private final AtomicLong lastEventReceivedWallClockMs = new AtomicLong(0);
     private final CopyOnWriteArrayList<WatermarkListener> listeners = new CopyOnWriteArrayList<>();
+    private volatile Clock clock = Clock.systemUTC();
     private ScheduledExecutorService scheduler;
 
     public TimeService(List<WatermarkListener> initialListeners) {
@@ -131,6 +135,11 @@ public class TimeService {
      */
     public void updateMaxTimestamp(long timestamp) {
         maxTimestamp.getAndUpdate(current -> Math.max(current, timestamp));
+        lastEventReceivedWallClockMs.set(clock.millis());
+    }
+
+    void setClock(Clock clock) {
+        this.clock = clock;
     }
 
     /**
@@ -164,15 +173,23 @@ public class TimeService {
     /**
      * Calculate and broadcast watermark
      */
-    private void broadcastWatermark() {
+    void broadcastWatermark() {
 
         try {
             long maxTs = maxTimestamp.get();
             if (maxTs <= 0) {
                 return;
             }
-            // Calculate watermark: maxTimestamp - delay
-            long newWatermark = maxTs - DEFAULT_WATERMARK_DELAY_MS;
+            long now = clock.millis();
+            long lastEventWallClock = lastEventReceivedWallClockMs.get();
+            long idleElapsed = lastEventWallClock > 0 ? Math.max(0, now - lastEventWallClock) : 0;
+            long newWatermark;
+            if (idleElapsed >= IDLE_WATERMARK_TIMEOUT_MS) {
+                newWatermark = Math.min(now - DEFAULT_WATERMARK_DELAY_MS, maxTs + idleElapsed);
+            } else {
+                // Calculate watermark: maxTimestamp - delay
+                newWatermark = maxTs - DEFAULT_WATERMARK_DELAY_MS;
+            }
             long currentWm = currentWatermark.get();
 
             // Only advance watermark (monotonic property)
@@ -189,7 +206,8 @@ public class TimeService {
                         log.error("Error notifying watermark listener: {}", e.getMessage(), e);
                     }
                 }
-                log.debug("Broadcast watermark: {} (maxTimestamp: {})", newWatermark, maxTs);
+                log.debug("Broadcast watermark: {} (maxTimestamp: {}, idleElapsed: {})",
+                        newWatermark, maxTs, idleElapsed);
             }
         } catch (Exception e) {
             log.error("Error in watermark broadcast: {}", e.getMessage(), e);
