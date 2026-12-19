@@ -22,6 +22,7 @@ import java.util.Optional;
 import java.util.Set;
 import org.apache.hertzbeat.common.entity.manager.Monitor;
 import org.apache.hertzbeat.manager.pojo.dto.AppCount;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
@@ -74,7 +75,17 @@ public interface MonitorDao extends JpaRepository<Monitor, Long>, JpaSpecificati
     @Query("select new org.apache.hertzbeat.manager.pojo.dto.AppCount(mo.app, mo.status, COUNT(mo.id)) from Monitor mo group by mo.app, mo.status")
     List<AppCount> findAppsStatusCount();
 
+    List<Monitor> findByWorkspaceIdAndIdGreaterThanOrderByIdAsc(String workspace, long after, Pageable limit);
+
     Optional<Monitor> findFirstByOrderByGmtUpdateDesc();
+
+    @Query("""
+            select m from Monitor m where m.workspaceId = :workspace
+              and (:app is null or m.app = :app)
+              and (lower(m.name) like lower(concat('%', :search, '%')) or lower(m.instance) like lower(concat('%', :search, '%')))
+            order by m.name, m.id
+            """)
+    List<Monitor> searchDashboardMonitors(String workspace, String app, String search, Pageable pageable);
 
     /**
      * Update the status of the specified monitor

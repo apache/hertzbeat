@@ -17,6 +17,7 @@
 
 package org.apache.hertzbeat.manager.dao;
 
+import org.springframework.data.jpa.repository.Query;
 import java.util.List;
 import java.util.Optional;
 import org.apache.hertzbeat.common.entity.manager.SignalDashboardEntity;
@@ -27,7 +28,11 @@ import org.springframework.data.jpa.repository.JpaRepository;
  */
 public interface SignalDashboardDao extends JpaRepository<SignalDashboardEntity, Long> {
 
-    List<SignalDashboardEntity> findAllByOrderByUpdateTimeDesc();
+    @Query("select d from SignalDashboardEntity d where d.workspaceId = :workspace or d.workspaceId is null order by d.updateTime desc")
+    List<SignalDashboardEntity> findVisible(String workspace);
+
+    @Query("select d from SignalDashboardEntity d where d.workspaceId = :workspace or d.workspaceId is null order by d.id")
+    org.springframework.data.domain.Slice<SignalDashboardEntity> findVisible(String workspace, org.springframework.data.domain.Pageable page);
 
     Optional<SignalDashboardEntity> findByDashboardKey(String dashboardKey);
 

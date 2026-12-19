@@ -19,10 +19,10 @@
 
 package org.apache.hertzbeat.warehouse.repository;
 
+import org.apache.hertzbeat.warehouse.store.history.tsdb.greptime.GreptimeNativeTraces;
 import java.nio.charset.StandardCharsets;
 import java.net.URLEncoder;
 import java.math.BigDecimal;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -34,13 +34,13 @@ import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.LongSupplier;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.hertzbeat.common.observability.dto.trace.TraceAnalytics;
 import org.apache.hertzbeat.common.support.exception.TelemetryStorageUnavailableException;
 import org.apache.hertzbeat.warehouse.constants.WarehouseConstants;
 import org.apache.hertzbeat.warehouse.db.GreptimeSqlQueryExecutor;
 import org.apache.hertzbeat.warehouse.store.history.tsdb.greptime.GreptimeProperties;
-import org.apache.hertzbeat.common.observability.dto.trace.TraceAnalytics;
+import org.apache.hertzbeat.warehouse.store.history.tsdb.greptime.GreptimeTableRetention;
 import org.apache.hertzbeat.common.observability.gateway.TelemetrySourceContext;
 import org.apache.hertzbeat.warehouse.store.history.tsdb.greptime.GreptimeSqlQueryContent;
 import org.springframework.beans.factory.ObjectProvider;
@@ -64,9 +64,7 @@ import org.springframework.web.util.UriUtils;
 @Slf4j
 public class GreptimeTraceQueryRepository implements TraceQueryRepository {
 
-    private static final String TRACE_TABLE = "hzb_traces";
     private static final String GREPTIME_QUERY_PATH = "/v1/sql";
-    private static final String TRACE_SELECT_COLUMNS = "*";
     private static final String SELF_TELEMETRY_SERVICE_FILTER =
             "LOWER(service_name) NOT IN ('hertzbeat', 'apache-hertzbeat')";
     private static final List<String> TRACE_LIST_RESOURCE_ATTRIBUTE_KEYS = List.of(
@@ -76,41 +74,22 @@ public class GreptimeTraceQueryRepository implements TraceQueryRepository {
             "service.namespace",
             "service.instance.id",
             "deployment.environment.name");
-    private static final Set<String> STABLE_RESOURCE_ATTRIBUTE_KEYS = Set.copyOf(TRACE_LIST_RESOURCE_ATTRIBUTE_KEYS);
     private static final List<String> TRACE_LIST_EVIDENCE_COLUMNS = List.of(
             "observed_start_nanos", "observed_end_nanos", "evidence_span_count", "evidence_distinct_span_count",
             "invalid_span_count", "representative_span_id", "representative_span_name", "representative_service_name",
             "representative_service_namespace", "representative_start_nanos", "representative_duration_nano");
-    private static final int MAX_DISCOVERED_DYNAMIC_ATTRIBUTE_COLUMNS = 4_096;
-    private static final long DYNAMIC_ATTRIBUTE_SCHEMA_REFRESH_NANOS = Duration.ofSeconds(30).toNanos();
     private final ObjectProvider<GreptimeSqlQueryExecutor> greptimeSqlQueryExecutorProvider;
     private final GreptimeProperties greptimeProperties;
     private final RestTemplate restTemplate;
-    private final LongSupplier monotonicNanos;
-    private final long dynamicAttributeSchemaRefreshNanos;
-    private final java.util.concurrent.ConcurrentMap<String, DynamicAttributeSchemaSnapshot> dynamicAttributeSchemaSnapshots =
-            new java.util.concurrent.ConcurrentHashMap<>();
 
     @Autowired
     public GreptimeTraceQueryRepository(
             ObjectProvider<GreptimeSqlQueryExecutor> greptimeSqlQueryExecutorProvider,
             GreptimeProperties greptimeProperties,
             @Qualifier(WarehouseConstants.GREPTIME_QUERY_REST_TEMPLATE) RestTemplate restTemplate) {
-        this(greptimeSqlQueryExecutorProvider, greptimeProperties, restTemplate,
-                System::nanoTime, DYNAMIC_ATTRIBUTE_SCHEMA_REFRESH_NANOS);
-    }
-
-    GreptimeTraceQueryRepository(
-            ObjectProvider<GreptimeSqlQueryExecutor> greptimeSqlQueryExecutorProvider,
-            GreptimeProperties greptimeProperties,
-            RestTemplate restTemplate,
-            LongSupplier monotonicNanos,
-            long dynamicAttributeSchemaRefreshNanos) {
         this.greptimeSqlQueryExecutorProvider = greptimeSqlQueryExecutorProvider;
         this.greptimeProperties = greptimeProperties;
         this.restTemplate = restTemplate;
-        this.monotonicNanos = monotonicNanos;
-        this.dynamicAttributeSchemaRefreshNanos = Math.max(1L, dynamicAttributeSchemaRefreshNanos);
     }
 
     @Override
@@ -146,10 +125,7 @@ public class GreptimeTraceQueryRepository implements TraceQueryRepository {
                                                           String workspaceId,
                                                           Map<String, Set<String>> resourceIdentityFilters,
                                                           Boolean hideInternal) {
-        StringBuilder sql = new StringBuilder("SELECT ")
-                .append(TRACE_SELECT_COLUMNS)
-                .append(" FROM ")
-                .append(TRACE_TABLE);
+        StringBuilder sql = new StringBuilder("SELECT * FROM ").append(GreptimeServiceSpans.accepted(workspaceId, start, end, null));
         List<String> filters = new LinkedList<>();
         if (start != null) {
             filters.add("timestamp >= to_timestamp_millis(" + start + ")");
@@ -257,7 +233,7 @@ public class GreptimeTraceQueryRepository implements TraceQueryRepository {
         String candidateErrorExpression = "SUM(CASE WHEN span_status_code IN ('STATUS_CODE_ERROR', 'ERROR') "
                 + "THEN 1 ELSE 0 END)";
         StringBuilder candidateSql = new StringBuilder("SELECT trace_id, MIN(timestamp) AS match_timestamp FROM ")
-                .append(TRACE_TABLE);
+                .append(GreptimeServiceSpans.accepted(workspaceId, start, end, null));
         List<String> filters = traceCandidateFilters(start, end, endExclusive, serviceName, serviceNamespace, environment,
                 operationName, minDurationNanos, maxDurationNanos, workspaceId, resourceIdentityFilters, hideInternal, spanScope);
         if (!filters.isEmpty()) {
@@ -279,10 +255,10 @@ public class GreptimeTraceQueryRepository implements TraceQueryRepository {
             // aggregate retains every matching span and every workspace root, including roots outside the query window.
             candidateCte = "WITH trace_durations AS (SELECT trace_id, MIN(CASE WHEN " + match
                     + " THEN timestamp ELSE NULL END) AS match_timestamp, "
-                    + "CASE WHEN SUM(CASE WHEN " + root + " THEN 1 ELSE 0 END) = 1 "
+                    + "CASE WHEN COUNT(DISTINCT CASE WHEN " + root + " THEN span_id END) = 1 "
                     + "THEN MAX(CASE WHEN " + root + " AND duration_nano >= 0 "
                     + "THEN duration_nano ELSE NULL END) ELSE NULL END AS sort_duration "
-                    + "FROM " + TRACE_TABLE + " WHERE " + workspaceFilter(null, workspaceId)
+                    + "FROM " + GreptimeServiceSpans.accepted(workspaceId, null, null, null) + " WHERE " + workspaceFilter(null, workspaceId)
                     + " AND (" + root + " OR " + match + ") GROUP BY trace_id "
                     + "HAVING SUM(CASE WHEN " + qualification + " THEN 1 ELSE 0 END) > 0)";
             pageSource = "trace_durations";
@@ -313,14 +289,10 @@ public class GreptimeTraceQueryRepository implements TraceQueryRepository {
         String errorFlag = "CASE WHEN stats.span_status_code IN ('STATUS_CODE_ERROR', 'ERROR') "
                 + "THEN 1 ELSE 0 END";
         String rootServiceNamespace = resourceAttributeExpression("stats", "service.namespace");
-        String statsWorkspaceFilter = workspaceFilter("stats", workspaceId);
-        if (!StringUtils.hasText(statsWorkspaceFilter)) {
-            throw new TelemetryStorageUnavailableException();
-        }
         String traceIdFilter = candidatePage.traceIds().stream()
                 .map(traceId -> "'" + escapeSql(traceId) + "'")
                 .collect(java.util.stream.Collectors.joining(", "));
-        String evidenceSql = traceListEvidenceCte(workspaceFilter("evidence", workspaceId), traceIdFilter)
+        String evidenceSql = traceListEvidenceCte(traceListSpans("evidence", workspaceId, traceIdFilter))
                 + " SELECT * FROM trace_evidence LIMIT " + (candidatePage.traceIds().size() + 1);
         String sql = "SELECT stats.trace_id, "
                 + "MAX(CASE WHEN " + rootPredicate + " THEN stats.span_id ELSE NULL END) AS root_span_id, "
@@ -336,9 +308,7 @@ public class GreptimeTraceQueryRepository implements TraceQueryRepository {
                 + "SUM(CASE WHEN stats.span_status_code IN ('STATUS_CODE_OK', 'OK') THEN 1 ELSE 0 END) AS service_ok_span_count, "
                 + "SUM(CASE WHEN " + rootPredicate + " THEN 1 ELSE 0 END) AS service_root_span_count, "
                 + traceRootResourceAttributeProjections(rootPredicate)
-                + " FROM " + TRACE_TABLE + " stats"
-                + " WHERE " + statsWorkspaceFilter
-                + " AND stats.trace_id IN (" + traceIdFilter + ")"
+                + " FROM " + traceListSpans("stats", workspaceId, traceIdFilter)
                 + " GROUP BY stats.trace_id, stats.service_name"
                 + " ORDER BY stats.trace_id, stats.service_name LIMIT "
                 + (TraceQueryRepository.MAX_TRACE_LIST_SERVICE_ROWS + 1);
@@ -363,11 +333,6 @@ public class GreptimeTraceQueryRepository implements TraceQueryRepository {
         throw new TelemetryStorageUnavailableException();
     }
 
-    @Override
-    public boolean isTraceWindowExpired(long endMillis) {
-        return GreptimeTraceRetention.isWindowExpired(greptimeSqlQueryExecutorProvider, endMillis);
-    }
-
     private Map<String, Map<String, Object>> traceListEvidenceRows(TraceListCandidatePage candidates,
                                                                 List<Map<String, Object>> rows) {
         if (rows == null || rows.size() != candidates.traceIds().size()) {
@@ -388,7 +353,13 @@ public class GreptimeTraceQueryRepository implements TraceQueryRepository {
         return evidence;
     }
 
-    private String traceListEvidenceCte(String workspace, String traceIds) {
+    private String traceListSpans(String alias, String workspaceId, String traceIds) {
+        // Exact export retries collapse. Conflicting versions of a span remain visible to evidence validation.
+        return "(" + GreptimeNativeTraces.acceptedRows(workspaceFilter(null, workspaceId)
+                + " AND trace_id IN (" + traceIds + ")") + ") " + alias;
+    }
+
+    private String traceListEvidenceCte(String spans) {
         String namespace = resourceAttributeExpression("evidence", "service.namespace");
         return "WITH ranked_spans AS (SELECT evidence.trace_id, evidence.span_id, evidence.span_name, "
                 + "evidence.service_name, " + namespace + " AS service_namespace, evidence.duration_nano, "
@@ -396,8 +367,7 @@ public class GreptimeTraceQueryRepository implements TraceQueryRepository {
                 + "COALESCE(CAST(evidence.timestamp_end AS BIGINT), "
                 + "CAST(evidence.timestamp AS BIGINT) + CAST(evidence.duration_nano AS BIGINT)) AS end_nanos, "
                 + "ROW_NUMBER() OVER (PARTITION BY evidence.trace_id ORDER BY evidence.timestamp, evidence.span_id) AS span_rank"
-                + " FROM " + TRACE_TABLE + " evidence WHERE " + workspace
-                + " AND evidence.trace_id IN (" + traceIds + ")), trace_evidence AS (SELECT trace_id, "
+                + " FROM " + spans + "), trace_evidence AS (SELECT trace_id, "
                 + "MIN(start_nanos) AS observed_start_nanos, MAX(end_nanos) AS observed_end_nanos, "
                 + "COUNT(*) AS evidence_span_count, COUNT(DISTINCT span_id) AS evidence_distinct_span_count, "
                 + "SUM(CASE WHEN duration_nano IS NULL OR duration_nano < 0 OR duration_nano > 9007199254740991 "
@@ -467,7 +437,7 @@ public class GreptimeTraceQueryRepository implements TraceQueryRepository {
                 .append("MIN(timestamp) AS trace_start_time, ")
                 .append(errorExpression)
                 .append(" AS error_span_count FROM ")
-                .append(TRACE_TABLE);
+                .append(GreptimeServiceSpans.accepted(workspaceId, start, end, null));
         List<String> filters = new LinkedList<>();
         if (start != null) {
             filters.add("timestamp >= to_timestamp_millis(" + start + ")");
@@ -621,7 +591,7 @@ public class GreptimeTraceQueryRepository implements TraceQueryRepository {
                 .append("ELSE NULL END AS duration_nano, ")
                 .append(errorExpression)
                 .append(" AS error_span_count FROM ")
-                .append(TRACE_TABLE);
+                .append(GreptimeServiceSpans.accepted(workspaceId, start, end, null));
         List<String> filters = new LinkedList<>();
         if (start != null) {
             filters.add("timestamp >= to_timestamp_millis(" + start + ")");
@@ -726,7 +696,7 @@ public class GreptimeTraceQueryRepository implements TraceQueryRepository {
                 .append("MIN(timestamp) AS trace_start_time, ")
                 .append(errorExpression)
                 .append(" AS error_span_count FROM ")
-                .append(TRACE_TABLE);
+                .append(GreptimeServiceSpans.accepted(workspaceId, start, end, traceId));
         List<String> filters = new LinkedList<>();
         if (StringUtils.hasText(traceId)) {
             filters.add("trace_id = '" + escapeSql(traceId) + "'");
@@ -786,7 +756,7 @@ public class GreptimeTraceQueryRepository implements TraceQueryRepository {
                                                                 Collection<String> serviceNames,
                                                                 Boolean hideInternal) {
         return queryTraceServiceGraphRowsInternal(
-                limit, start, end, environment, null, serviceNames, hideInternal);
+                limit, start, end, environment, null, serviceNames, hideInternal, null);
     }
 
     @Override
@@ -801,7 +771,18 @@ public class GreptimeTraceQueryRepository implements TraceQueryRepository {
             throw new TelemetryStorageUnavailableException();
         }
         return queryTraceServiceGraphRowsInternal(
-                limit, start, end, environment, workspaceId.trim(), serviceNames, hideInternal);
+                limit, start, end, environment, workspaceId.trim(), serviceNames, hideInternal, null);
+    }
+
+    @Override
+    public List<Map<String, Object>> queryServiceDependencies(
+            int limit, long start, long end, String environment, String workspaceId,
+            ServiceGraphFocus focus, boolean hideInternal) {
+        if (!StringUtils.hasText(workspaceId) || focus == null || !StringUtils.hasText(focus.service())) {
+            throw new TelemetryStorageUnavailableException();
+        }
+        return queryTraceServiceGraphRowsInternal(limit, start, end, environment, workspaceId.trim(),
+                Collections.emptyList(), hideInternal, focus);
     }
 
     private List<Map<String, Object>> queryTraceServiceGraphRowsInternal(int limit,
@@ -810,95 +791,121 @@ public class GreptimeTraceQueryRepository implements TraceQueryRepository {
                                                                          String environment,
                                                                          String workspaceId,
                                                                          Collection<String> serviceNames,
-                                                                         Boolean hideInternal) {
-        StringBuilder sql = new StringBuilder("SELECT ")
-                .append("parent.service_name AS source_service_name, ")
-                .append("child.service_name AS target_service_name, ")
-                .append("COUNT(*) AS request_count, ")
-                .append("SUM(CASE WHEN child.span_status_code IN ('STATUS_CODE_ERROR', 'ERROR') ")
-                .append("THEN 1 ELSE 0 END) AS error_count, ")
-                .append("COALESCE(SUM(child.duration_nano), 0) AS duration_sum_nano, ")
-                .append("COUNT(child.duration_nano) AS duration_count, ")
-                .append("uddsketch_calc(0.95, uddsketch_state(128, 0.01, child.duration_nano)) ")
-                .append("/ 1000000.0 AS latency_p95_ms, ")
-                .append("COALESCE(SUM(child.duration_nano), 0) ")
-                .append("/ NULLIF(COUNT(child.duration_nano), 0) / 1000000.0 AS latency_avg_ms, ")
-                .append("MAX(child.trace_id) AS sample_trace_id, ")
-                .append("MAX(child.span_id) AS sample_span_id, ")
-                .append("MAX(child.span_name) AS sample_span_name, ")
-                .append("MAX(child.span_status_code) AS sample_status_code, ")
-                .append("MIN(child.timestamp) AS first_seen, ")
-                .append("MAX(child.timestamp) AS last_seen ")
-                .append("FROM ")
-                .append(TRACE_TABLE)
-                .append(" child JOIN ")
-                .append(TRACE_TABLE)
-                .append(" parent ON child.trace_id = parent.trace_id ")
-                .append("AND child.parent_span_id = parent.span_id");
-        List<String> filters = new LinkedList<>();
-        filters.add("child.trace_id IS NOT NULL");
-        filters.add("child.parent_span_id IS NOT NULL");
-        filters.add("child.service_name IS NOT NULL AND child.service_name != ''");
-        filters.add("parent.service_name IS NOT NULL AND parent.service_name != ''");
-        filters.add("LOWER(child.service_name) != LOWER(parent.service_name)");
-        if (start != null) {
-            filters.add("child.timestamp >= to_timestamp_millis(" + start + ")");
-            filters.add("parent.timestamp >= to_timestamp_millis(" + start + ")");
+                                                                         Boolean hideInternal, ServiceGraphFocus focus) {
+        boolean includePeers = workspaceId != null && start != null && end != null && end > start
+                && end - start <= GreptimeServiceObservationRepository.MAX_WINDOW_MILLIS;
+        if (includePeers) {
+            return GreptimeCallScope.read(workspaceId, start, end, this::queryRows,
+                    scope -> rankedCalls(scope, limit, environment, serviceNames, hideInternal, focus, true));
         }
-        if (end != null) {
-            filters.add("child.timestamp <= to_timestamp_millis(" + end + ")");
-            filters.add("parent.timestamp <= to_timestamp_millis(" + end + ")");
-        }
-        if (StringUtils.hasText(environment) && !"all".equalsIgnoreCase(environment.trim())) {
-            String filter = environmentFilter("child", environment);
-            if (StringUtils.hasText(filter)) {
-                filters.add(filter);
-            }
-            String parentFilter = environmentFilter("parent", environment);
-            if (StringUtils.hasText(parentFilter)) {
-                filters.add(parentFilter);
-            }
-        }
-        if (StringUtils.hasText(workspaceId)) {
-            filters.add(workspaceFilter("child", workspaceId));
-            filters.add(workspaceFilter("parent", workspaceId));
-        }
-        String serviceScopeFilter = serviceGraphServiceScopeFilter(serviceNames);
-        if (StringUtils.hasText(serviceScopeFilter)) {
-            filters.add(serviceScopeFilter);
-        }
-        if (Boolean.TRUE.equals(hideInternal)) {
-            filters.add(internalServiceFilter("child"));
-            filters.add(internalServiceFilter("parent"));
-        }
-        sql.append(" WHERE ").append(String.join(" AND ", filters));
-        sql.append(" GROUP BY parent.service_name, child.service_name");
-        sql.append(" ORDER BY request_count DESC LIMIT ").append(Math.max(limit, 1));
-        return queryRows(sql.toString());
+        return rankedCalls(GreptimeCallScope.general(workspaceId, start, end), limit, environment,
+                serviceNames, hideInternal, focus, false);
     }
 
-    private String serviceGraphServiceScopeFilter(Collection<String> serviceNames) {
-        if (serviceNames == null) {
-            return null;
+    private List<Map<String, Object>> rankedCalls(GreptimeCallScope spans, int limit, String environment,
+            Collection<String> serviceNames, Boolean hideInternal, ServiceGraphFocus focus, boolean includePeers) {
+        StringBuilder sql = reportedCalls(spans, environment, serviceNames, hideInternal, focus);
+        sql.append(" ORDER BY request_count DESC, source_service_name, target_service_name, ")
+                .append("source_namespace, target_namespace, source_environment, target_environment LIMIT ").append(Math.max(limit, 1));
+        var calls = queryRows(sql.toString());
+        if (!includePeers) {
+            return calls;
         }
-        Set<String> normalizedServices = new LinkedHashSet<>();
-        serviceNames.forEach(serviceName -> {
-            if (StringUtils.hasText(serviceName)) {
-                normalizedServices.add(serviceName.trim());
+        String peers = GreptimeServiceNeighborhood.peerScope(spans, environment,
+                Boolean.TRUE.equals(hideInternal), focus);
+        var inferred = queryRows(GreptimePeerCalls.aggregate(peers, focus, serviceNames, Math.max(1, limit)));
+        if (inferred.isEmpty()) {
+            return calls;
+        }
+        return java.util.stream.Stream.concat(calls.stream(), inferred.stream())
+                .sorted(java.util.Comparator.<Map<String, Object>>comparingLong(row -> ((Number) row.get("request_count")).longValue()).reversed()
+                        .thenComparing(row -> String.valueOf(row.get("source_service_name")))
+                        .thenComparing(row -> String.valueOf(row.get("target_service_name"))))
+                .limit(Math.max(1, limit)).toList();
+    }
+
+    @Override
+    public ServiceGraphPage serviceGraphPage(long start, long end, String environment, String workspace,
+                                            ServiceGraphFocus focus, boolean hideInternal, String after) {
+        if (!StringUtils.hasText(workspace) || start < 0 || end <= start || end - start > GreptimeServiceObservationRepository.MAX_WINDOW_MILLIS
+                || after == null || !after.isEmpty() && !after.matches("[dp][0-9a-f]{64}")) {
+            throw new IllegalArgumentException("Invalid service graph page");
+        }
+        return GreptimeCallScope.read(workspace, start, end, this::queryRows,
+                spans -> serviceGraphPage(spans, environment, focus, hideInternal, after));
+    }
+
+    private ServiceGraphPage serviceGraphPage(GreptimeCallScope spans, String environment,
+                                              ServiceGraphFocus focus, boolean hideInternal, String after) {
+        int capacity = ServiceGraphPage.BATCH + 1;
+        List<Map<String, Object>> rows = new java.util.ArrayList<>();
+        if (!after.startsWith("p")) {
+            var grouped = reportedCalls(spans, environment, List.of(), hideInternal, focus);
+            rows.addAll(queryRows(ServiceGraphPage.query(grouped.toString(), false, after.isEmpty() ? "" : after.substring(1), capacity)));
+        }
+        int direct = rows.size();
+        if (direct < capacity) {
+            String peers = GreptimeServiceNeighborhood.peerScope(spans, environment, hideInternal, focus);
+            String grouped = GreptimePeerCalls.grouped(peers, focus, List.of());
+            rows.addAll(queryRows(ServiceGraphPage.query(grouped, true, after.startsWith("p") ? after.substring(1) : "", capacity - direct)));
+        }
+        return ServiceGraphPage.finish(rows, direct);
+    }
+
+    private StringBuilder reportedCalls(GreptimeCallScope spans, String environment,
+            Collection<String> serviceNames, Boolean hideInternal, ServiceGraphFocus focus) {
+        String env = GreptimeServiceNeighborhood.environment(environment);
+        var joins = new StringBuilder();
+        List<String> filters = new ArrayList<>();
+        if (env != null) {
+            String value = "'" + escapeSql(env) + "'";
+            filters.add("(source_environment = " + value + " OR target_environment = " + value + ")");
+        }
+        if (focus != null) {
+            String source = GreptimeServiceNeighborhood.reportedEndpoint("source", focus, env);
+            String target = GreptimeServiceNeighborhood.reportedEndpoint("target", focus, env);
+            if (focus.expandsDownstream()) {
+                source = GreptimeServiceNeighborhood.inOutboundScope(source);
+                joins.append(GreptimeServiceNeighborhood.outboundJoin("source_service_name", "source_namespace", "source_environment"));
             }
-        });
-        if (normalizedServices.isEmpty()) {
-            return null;
+            if (focus.expandsUpstream()) {
+                target = GreptimeServiceNeighborhood.inInboundScope(target);
+                joins.append(GreptimeServiceNeighborhood.inboundJoin());
+            }
+            filters.add(switch (focus.direction()) {
+                case "downstream" -> source;
+                case "upstream" -> target;
+                default -> "(" + source + " OR " + target + ")";
+            });
         }
-        String childFilter = serviceNameAnyFilter("child", normalizedServices);
-        String parentFilter = serviceNameAnyFilter("parent", normalizedServices);
-        if (!StringUtils.hasText(childFilter)) {
-            return parentFilter;
+        if (serviceNames != null) {
+            String names = serviceNames.stream().filter(StringUtils::hasText).map(String::trim).distinct()
+                    .map(name -> "'" + escapeSql(name) + "'").collect(java.util.stream.Collectors.joining(","));
+            if (!names.isEmpty()) {
+                filters.add("(source_service_name IN (" + names + ") OR target_service_name IN (" + names + "))");
+            }
         }
-        if (!StringUtils.hasText(parentFilter)) {
-            return childFilter;
+        if (Boolean.TRUE.equals(hideInternal)) {
+            filters.add(GreptimeServiceNeighborhood.USER_CALLS);
         }
-        return "(" + childFilter + " OR " + parentFilter + ")";
+        String identity = "source_service_name,target_service_name,source_namespace,target_namespace,source_environment,target_environment";
+        String order = " ORDER BY CASE WHEN span_status_code IN ('ERROR','STATUS_CODE_ERROR') THEN 0 ELSE 1 END, timestamp DESC,trace_id,span_id)";
+        String scoped = focus != null && focus.depth() == 2
+                ? GreptimeServiceNeighborhood.reportedScope(spans, env, Boolean.TRUE.equals(hideInternal), focus)
+                : spans.spans() + spans.reported();
+        return new StringBuilder(scoped).append(" SELECT ").append(identity)
+                .append(", COUNT(*) AS request_count, SUM(CASE WHEN span_status_code IN ('ERROR','STATUS_CODE_ERROR') THEN 1 ELSE 0 END) AS error_count,")
+                .append("COALESCE(SUM(duration_nano),0) AS duration_sum_nano, COUNT(duration_nano) AS duration_count,")
+                .append("uddsketch_calc(0.95,uddsketch_state(128,0.01,duration_nano))/1000000.0 AS latency_p95_ms,")
+                .append("AVG(duration_nano)/1000000.0 AS latency_avg_ms,")
+                .append(GreptimeServiceSpans.callMeasurements())
+                .append("first_value(trace_id").append(order).append(" AS sample_trace_id,")
+                .append("first_value(span_id").append(order).append(" AS sample_span_id,")
+                .append("first_value(CAST(sample_time AS BIGINT)").append(order).append(" AS sample_time_ns,")
+                .append("first_value(span_name").append(order).append(" AS sample_span_name,")
+                .append("first_value(span_status_code").append(order).append(" AS sample_status_code,")
+                .append("MIN(timestamp) AS first_seen,MAX(timestamp) AS last_seen FROM reported").append(joins)
+                .append(filters.isEmpty() ? "" : " WHERE " + String.join(" AND ", filters)).append(" GROUP BY ").append(identity);
     }
 
     @Override
@@ -915,6 +922,11 @@ public class GreptimeTraceQueryRepository implements TraceQueryRepository {
     }
 
     @Override
+    public boolean isTraceWindowExpired(long endMillis) {
+        return GreptimeTableRetention.TRACES.isWindowExpired(greptimeSqlQueryExecutorProvider, endMillis);
+    }
+
+    @Override
     public List<Map<String, Object>> queryRecentTraceRows(TraceRowQuery query, int limit) {
         if (query == null) {
             return Collections.emptyList();
@@ -923,18 +935,12 @@ public class GreptimeTraceQueryRepository implements TraceQueryRepository {
     }
 
     private List<Map<String, Object>> queryTraceRows(TraceRowQuery query, int limit, boolean exactTrace) {
-        StringBuilder sql = new StringBuilder("SELECT ")
-                .append(TRACE_SELECT_COLUMNS)
-                .append(" FROM ")
-                .append(TRACE_TABLE);
+        StringBuilder sql = new StringBuilder("SELECT * FROM ").append(GreptimeServiceSpans.accepted(query.workspaceId(), query.start(), query.end(), query.traceId(), query.spanId()));
         List<String> filters = new LinkedList<>();
         if (StringUtils.hasText(query.traceId())) {
             filters.add("trace_id = '" + escapeSql(query.traceId()) + "'");
         } else if (exactTrace) {
             return Collections.emptyList();
-        }
-        if (StringUtils.hasText(query.spanId())) {
-            filters.add("span_id = '" + escapeSql(query.spanId()) + "'");
         }
         addTraceRowFilters(filters, query);
         if (!filters.isEmpty()) {
@@ -964,10 +970,7 @@ public class GreptimeTraceQueryRepository implements TraceQueryRepository {
         if (!StringUtils.hasText(traceId)) {
             return Collections.emptyList();
         }
-        StringBuilder sql = new StringBuilder("SELECT ")
-                .append(TRACE_SELECT_COLUMNS)
-                .append(" FROM ")
-                .append(TRACE_TABLE);
+        StringBuilder sql = new StringBuilder("SELECT * FROM ").append(GreptimeServiceSpans.accepted(workspaceId, start, end, traceId));
         List<String> filters = new LinkedList<>();
         filters.add("trace_id = '" + escapeSql(traceId) + "'");
         if (start != null) {
@@ -1060,6 +1063,9 @@ public class GreptimeTraceQueryRepository implements TraceQueryRepository {
 
     private String spanAttributeFilter(String key, String value) {
         String expression = spanAttributeExpression(key);
+        if ("service.name".equals(key)) {
+            return "lower(trim(" + expression + ")) = lower('" + escapeSql(value.trim()) + "')";
+        }
         return StringUtils.hasText(expression)
                 ? expression + " = '" + escapeSql(value.trim()) + "'"
                 : "1 = 0";
@@ -1068,27 +1074,45 @@ public class GreptimeTraceQueryRepository implements TraceQueryRepository {
     private String spanAttributeExpression(String key) {
         return switch (key.trim()) {
             case TraceAnalytics.HTTP_CODE -> httpStatusExpression();
-            case TraceAnalytics.HTTP_CLASS -> "substr((" + httpStatusExpression() + "), 1, 1) || 'xx'";
-            default -> spanAttributeColumn(key.trim());
+            case TraceAnalytics.HTTP_CLASS -> "substr((" + httpStatusExpression() + "),1,1) || 'xx'";
+            default -> GreptimeNativeTraces.span(key.trim());
         };
     }
 
-    private String httpStatusExpression() {
-        return "COALESCE(" + validHttpCode("http.response.status_code") + ", " + validHttpCode("http.status_code") + ")";
+    private static String httpStatusExpression() {
+        String current = GreptimeNativeTraces.span("http.response.status_code");
+        String legacy = GreptimeNativeTraces.span("http.status_code");
+        return "CASE WHEN regexp_like(" + current + ",'^[1-5][0-9]{2}$') THEN " + current
+                + " WHEN regexp_like(" + legacy + ",'^[1-5][0-9]{2}$') THEN " + legacy + " END";
     }
 
-    private String validHttpCode(String key) {
-        String column = spanAttributeColumn(key);
-        if (column == null) {
-            return "CAST(NULL AS STRING)";
+    private static String httpMethodExpression() {
+        String current = GreptimeNativeTraces.span("http.request.method");
+        String original = GreptimeNativeTraces.span("http.request.method_original");
+        String legacy = GreptimeNativeTraces.span("http.method");
+        return "COALESCE(NULLIF(NULLIF(" + current + ",'_OTHER'),''), NULLIF(" + original + ",''), " + legacy + ")";
+    }
+
+    @Override
+    public List<Map<String, Object>> queryDisplaySpans(String workspaceId, Set<String> traceIds, Set<String> pageSpanIds) {
+        if (!StringUtils.hasText(workspaceId) || traceIds.isEmpty() || traceIds.size() > 100
+                || pageSpanIds.isEmpty() || pageSpanIds.size() > 100) {
+            throw new IllegalArgumentException("Invalid trace display page");
         }
-        String text = "CAST(" + column + " AS STRING)";
-        return "CASE WHEN regexp_like(" + text + ",'^[1-5][0-9]{2}$') THEN " + text + " END";
+        String traces = quotedIds(traceIds);
+        String spans = quotedIds(pageSpanIds);
+        return queryRows("WITH ordered AS (SELECT trace_id,span_id,parent_span_id,service_name,"
+                + resourceAttributeExpression("evidence", "service.namespace") + " AS service_namespace,"
+                + resourceAttributeExpression("evidence", "deployment.environment.name") + " AS environment,"
+                + GreptimeServiceSpans.resource("evidence") + " AS resource,"
+                + "CAST(timestamp AS BIGINT) AS start_nanos,duration_nano," + httpStatusExpression() + " AS http_status,"
+                + httpMethodExpression() + " AS http_method, ROW_NUMBER() OVER (PARTITION BY trace_id ORDER BY CASE WHEN span_id IN (" + spans
+                + ") THEN 0 ELSE 1 END,timestamp,span_id) AS position FROM " + traceListSpans("evidence", workspaceId, traces) + ")"
+                + " SELECT * FROM ordered WHERE position <= " + (DISPLAY_SPAN_LIMIT + 1));
     }
 
-    private String spanAttributeColumn(String key) {
-        String column = "span_attributes." + key;
-        return dynamicAttributeColumnExists(column) ? qualifiedColumn(null, column) : null;
+    private String quotedIds(Set<String> ids) {
+        return ids.stream().map(id -> "'" + escapeSql(id) + "'").collect(java.util.stream.Collectors.joining(","));
     }
 
     private List<Map<String, Object>> queryRows(String sql) {
@@ -1435,17 +1459,7 @@ public class GreptimeTraceQueryRepository implements TraceQueryRepository {
     }
 
     private String resourceAttributeExpression(String alias, String key) {
-        String normalizedKey = key.trim();
-        String column = "resource_attributes." + normalizedKey;
-        if (STABLE_RESOURCE_ATTRIBUTE_KEYS.contains(normalizedKey) || dynamicAttributeColumnExists(column)) {
-            return qualifiedColumn(alias, column);
-        }
-        return null;
-    }
-
-    private String qualifiedColumn(String alias, String column) {
-        String quotedColumn = quoteIdentifier(column);
-        return StringUtils.hasText(alias) ? alias + "." + quotedColumn : quotedColumn;
+        return GreptimeNativeTraces.resource(alias, key.trim());
     }
 
     private String quoteIdentifier(String column) {
@@ -1574,88 +1588,6 @@ public class GreptimeTraceQueryRepository implements TraceQueryRepository {
     }
 
     private record TraceListCandidatePage(List<String> traceIds, long totalCount) {
-    }
-
-    /**
-     * Discovers schema-less long-tail columns with a hard result bound. This is not a
-     * version-compatibility probe: stable HertzBeat dimensions never depend on it. Missing columns
-     * trigger a throttled refresh so native pipeline schema evolution becomes visible without
-     * allowing concurrent or repeated user queries to issue an unbounded number of DESC requests.
-     */
-    private boolean dynamicAttributeColumnExists(String column) {
-        DynamicAttributeSchemaSnapshot snapshot = dynamicAttributeSchemaSnapshots.get(schemaDatabase());
-        if (snapshot != null && snapshot.columns().contains(column)) {
-            return true;
-        }
-        long now = monotonicNanos.getAsLong();
-        if (snapshot == null || refreshDue(snapshot, now)) {
-            snapshot = refreshDynamicAttributeColumns(now);
-        }
-        if (!snapshot.available()) {
-            throw new TelemetryStorageUnavailableException();
-        }
-        return snapshot.columns().contains(column);
-    }
-
-    private boolean refreshDue(DynamicAttributeSchemaSnapshot snapshot, long now) {
-        return now - snapshot.refreshedAtNanos() >= dynamicAttributeSchemaRefreshNanos;
-    }
-
-    private DynamicAttributeSchemaSnapshot refreshDynamicAttributeColumns(long requestedAtNanos) {
-        DynamicAttributeSchemaSnapshot cached = dynamicAttributeSchemaSnapshots.get(schemaDatabase());
-        if (cached != null && !refreshDue(cached, requestedAtNanos)) {
-            return cached;
-        }
-        synchronized (this) {
-            cached = dynamicAttributeSchemaSnapshots.get(schemaDatabase());
-            long refreshedAtNanos = monotonicNanos.getAsLong();
-            if (cached != null && !refreshDue(cached, refreshedAtNanos)) {
-                return cached;
-            }
-            try {
-                Set<String> discovered = new LinkedHashSet<>();
-                for (Map<String, Object> row : queryRows("DESC " + TRACE_TABLE)) {
-                    if (discovered.size() >= MAX_DISCOVERED_DYNAMIC_ATTRIBUTE_COLUMNS) {
-                        break;
-                    }
-                    String column = discoveredColumnName(row);
-                    if (StringUtils.hasText(column)
-                            && (column.startsWith("resource_attributes.") || column.startsWith("span_attributes."))) {
-                        discovered.add(column);
-                    }
-                }
-                cached = new DynamicAttributeSchemaSnapshot(
-                        Collections.unmodifiableSet(discovered), refreshedAtNanos, true);
-                dynamicAttributeSchemaSnapshots.put(schemaDatabase(), cached);
-                return cached;
-            } catch (TelemetryStorageUnavailableException ex) {
-                Set<String> staleColumns = cached == null ? Collections.emptySet() : cached.columns();
-                dynamicAttributeSchemaSnapshots.put(schemaDatabase(), new DynamicAttributeSchemaSnapshot(
-                        staleColumns, refreshedAtNanos, false));
-                throw ex;
-            }
-        }
-    }
-
-    private String schemaDatabase() {
-        String database = TelemetrySourceContext.database(greptimeProperties == null ? null : greptimeProperties.database());
-        return database == null ? "public" : database;
-    }
-
-    private String discoveredColumnName(Map<String, Object> row) {
-        if (CollectionUtils.isEmpty(row)) {
-            return null;
-        }
-        for (Map.Entry<String, Object> entry : row.entrySet()) {
-            if (("column".equalsIgnoreCase(entry.getKey()) || "column_name".equalsIgnoreCase(entry.getKey()))
-                    && entry.getValue() != null) {
-                return String.valueOf(entry.getValue()).trim();
-            }
-        }
-        return null;
-    }
-
-    private record DynamicAttributeSchemaSnapshot(Set<String> columns, long refreshedAtNanos, boolean available) {
     }
 
 }

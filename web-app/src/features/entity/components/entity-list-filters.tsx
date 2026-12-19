@@ -35,6 +35,7 @@ export function EntityFilters({ state, actions }: EntityListViewProps) {
   const advancedCount = advancedFilterKeys.filter(key => state.query[key].length > 0).length;
   return (
     <OperationalCommandBar
+      alignControls
       role="search"
       primary={
         <div className={styles.filterStack}>
