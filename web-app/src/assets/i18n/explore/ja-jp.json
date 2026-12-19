@@ -1,5 +1,6 @@
 {
   "exploreTrace": {
+    "httpStatus": "HTTP ステータス",
     "structure": {
       "modeLabel": "トレースクエリモード",
       "spans": "Span 検索",
@@ -145,6 +146,11 @@
       "truncated": "{{count}} 件のログでは属性値を最大 4,096 文字まで表示しています。ログを開くと完全な値を確認できます：{{fields}}。"
     },
     "trace": {
+      "invalidTraceId": "0 以外の桁を含む 32 桁の小文字の 16 進数で Trace ID を入力してください。",
+      "invalidSpanId": "0 以外の桁を含む 16 桁の小文字の 16 進数で Span ID を入力してください。",
+      "missingTrace": "この時間範囲にこのトレースのスパンは見つかりませんでした。",
+      "missingSpan": "この時間範囲にスパン {{spanId}} は見つかりませんでした。",
+      "outsideRetention": "選択した時間範囲全体がトレースの保持期間を過ぎています。",
       "copySuccess": "スパンJSONをコピーしました",
       "copyFailed": "スパンJSONをコピーできませんでした",
       "parentSpanId": "親スパンID",
@@ -202,6 +208,10 @@
       "operationStatistics": {
         "title": "操作の統計",
         "sample": "読み込み済み {{loaded}} span、利用可能 {{count}} span",
+        "serviceTime": "サービス別のトレース時間",
+        "serviceTimeExplanation": "並行して実行された末端スパンには、重なった時間を均等に配分します。",
+        "serviceTimeIncomplete": "観測されたスパンから時間の整合した完全なトレースを構成できません。",
+        "serviceTimeLimit": "サービス別の時間を表示できるのはスパン数が {{count}} 件以下のトレースです。",
         "selfExplanation": "観測された自身の時間は、読み込み済み直接子 Span を親区間で切り取った区間の和集合を差し引きます。CPU 時間や完全なトレースの排他時間ではありません。子の欠落で過大になる場合があり、包含時間の合計はトレース経過時間を超える場合があります。",
         "partial": "不完全なサンプル",
         "capped": "5000 span のサンプル上限",

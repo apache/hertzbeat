@@ -245,6 +245,7 @@ public final class LogCalculatedParser {
                     if (!accepted) { throw invalid(); }
                 }
             }
+            case LogSearchExpression.Nested ignored -> { /* Parent and child keys are validated raw attributes. */ }
             case LogSearchExpression.NumericCollection collection -> {
                 if (collection.field().domain() == LogSearchExpression.Domain.CALCULATED) { throw invalid(); }
             }
