@@ -20,6 +20,7 @@ package org.apache.hertzbeat.manager.instrumentation.intake;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -67,6 +68,20 @@ class CollectorIntakeAdvertisementControllerTest {
     }
 
     @Test
+    void rejectsServerOwnedGatewayBeforeCallingTheService() throws Exception {
+        mockMvc.perform(MockMvcRequestBuilders.put("/api/collector/edge-west/instrumentation-intake")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"schemaVersion":1,"gateway":"server","capabilities":["otlp_grpc"],
+                                 "otlpHttpEndpoint":null,"otlpGrpcEndpoint":"https://server.example.test:4317"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.msg").value("intake_advertisement_invalid"))
+                .andExpect(jsonPath("$.data").doesNotExist());
+        verifyNoInteractions(service);
+    }
+
+    @Test
     void deleteClearsAndReturnsNotAdvertisedImmediately() throws Exception {
         CollectorInstrumentationIntake cleared = CollectorInstrumentationIntake.notAdvertised("edge-west");
         when(service.clear("edge-west")).thenReturn(cleared);
@@ -92,9 +107,9 @@ class CollectorIntakeAdvertisementControllerTest {
     private CollectorIntakeAdvertisementRequest request() {
         return new CollectorIntakeAdvertisementRequest(
                 1,
-                Gateway.SERVER,
+                Gateway.COLLECTOR,
                 List.of(Capability.OTLP_GRPC),
                 null,
-                "https://server.example.test:4317");
+                "https://collector.example.test:4317");
     }
 }

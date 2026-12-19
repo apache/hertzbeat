@@ -119,12 +119,14 @@ describe('Alert Rule strategy fields', () => {
     expect(screen.getByRole('textbox', { name: 'alertRules.expression' })).toHaveTextContent('SELECT count(*)');
     expect(screen.getByText('alertRules.query.sqlDescription')).toBeInTheDocument();
     expect(screen.getByText('alertRules.query.examples')).toBeInTheDocument();
-    expect(screen.getByText("SELECT COUNT(*) FROM hertzbeat_logs WHERE severity_text = 'ERROR'")).toBeInTheDocument();
     expect(
-      screen.getByText('SELECT service_name, COUNT(*) FROM hertzbeat_logs GROUP BY service_name')
+      screen.getByText("SELECT COUNT(*) FROM hertzbeat_otlp_logs WHERE severity_text = 'ERROR'")
     ).toBeInTheDocument();
     expect(
-      screen.getByText("SELECT * FROM hertzbeat_logs WHERE time_unix_nano >= NOW() - INTERVAL '5 minute'")
+      screen.getByText('SELECT service_name, COUNT(*) FROM hertzbeat_otlp_logs GROUP BY service_name')
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("SELECT * FROM hertzbeat_otlp_logs WHERE timestamp >= NOW() - INTERVAL '5 minute'")
     ).toBeInTheDocument();
   });
 

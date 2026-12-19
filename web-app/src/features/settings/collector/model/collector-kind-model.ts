@@ -31,8 +31,5 @@ export function classifyCollectorKind(record: CollectorRecord): CollectorKind {
   if (record.immutable) return 'embedded_java';
   if (record.runtimeReport?.enabled) return 'hybrid';
   const intake = record.instrumentationIntake;
-  if (intake.status === 'available') return intake.gateway === 'collector' ? 'hybrid' : 'java';
-  return intake.errorCode === 'intake_advertisement_invalid' || intake.errorCode === 'intake_advertisement_unavailable'
-    ? 'hybrid'
-    : 'java';
+  return intake.status === 'available' || intake.errorCode === 'intake_advertisement_unavailable' ? 'hybrid' : 'java';
 }

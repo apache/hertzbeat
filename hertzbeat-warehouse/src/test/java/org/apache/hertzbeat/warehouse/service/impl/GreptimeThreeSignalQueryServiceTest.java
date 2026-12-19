@@ -124,7 +124,7 @@ class GreptimeThreeSignalQueryServiceTest {
         verify(sqlQueryExecutor).execute(sql.capture());
         assertThat(sql.getValue())
                 .contains("trace_id = 'trace-1'", "service_name = 'checkout'",
-                        "\"resource_attributes.service.namespace\"", "\"resource_attributes.deployment.environment.name\"",
+                        "json_get_string(resource_attributes, '$[\"service.namespace\"]')", "json_get_string(resource_attributes, '$[\"deployment.environment.name\"]')",
                         "CASE WHEN parent_span_id IS NULL OR parent_span_id = '' THEN service_name END",
                         "CASE WHEN parent_span_id IS NULL OR parent_span_id = '' THEN span_name END",
                         "duration_nano >= 1000000", "duration_nano <= 100000000")

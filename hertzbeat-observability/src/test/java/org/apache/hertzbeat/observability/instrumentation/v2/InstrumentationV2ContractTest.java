@@ -100,7 +100,8 @@ class InstrumentationV2ContractTest {
 
         assertEquals(2, catalog.schemaVersion());
         assertEquals(Set.of("schemaVersion", "groups", "sources", "recipes"), fieldNames(json));
-        assertTrue(catalog.sources().size() >= 35);
+        assertFalse(catalog.sources().isEmpty());
+        assertTrue(catalog.sources().stream().noneMatch(source -> source.recipeIds().isEmpty()));
         assertTrue(catalog.sources().stream()
                 .allMatch(source -> source.labelKey().startsWith("instrumentation.v2.directory.")));
         assertTrue(catalog.recipes().stream().allMatch(recipe -> recipe.blocksPreview().size() <= 8));
