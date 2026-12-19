@@ -50,4 +50,40 @@ class SqlGuardTest {
     void shouldRejectComments() {
         assertThrows(IllegalArgumentException.class, () -> sqlGuard.normalizeAndValidate("SELECT 1 -- comment"));
     }
+
+    @Test
+    void shouldRejectForbiddenKeywordAfterBackslashEscapedQuote() {
+        assertThrows(IllegalArgumentException.class,
+                () -> sqlGuard.normalizeAndValidate("SELECT '\\'', CALL evil()"));
+        assertThrows(IllegalArgumentException.class,
+                () -> sqlGuard.normalizeAndValidate("SELECT '\\'', DELETE FROM test"));
+        assertThrows(IllegalArgumentException.class,
+                () -> sqlGuard.normalizeAndValidate("SELECT \"\\\"\", DELETE FROM test"));
+    }
+
+    @Test
+    void shouldRejectForbiddenKeywordAfterEscapedBackslashBeforeClosingQuote() {
+        assertThrows(IllegalArgumentException.class,
+                () -> sqlGuard.normalizeAndValidate("SELECT '\\\\', DELETE FROM test"));
+    }
+
+    @Test
+    void shouldAllowForbiddenKeywordInsideQuotedLiteralWithEscapes() {
+        assertEquals("SELECT 'don\\'t delete'",
+                sqlGuard.normalizeAndValidate("SELECT 'don\\'t delete'"));
+        assertEquals("SELECT 'don''t delete'",
+                sqlGuard.normalizeAndValidate("SELECT 'don''t delete'"));
+    }
+
+    @Test
+    void shouldRejectUnterminatedQuotedLiteral() {
+        assertThrows(IllegalArgumentException.class,
+                () -> sqlGuard.normalizeAndValidate("SELECT 'unterminated, DELETE FROM test"));
+    }
+
+    @Test
+    void shouldNotTreatBackslashAsEscapeInBacktickIdentifiers() {
+        assertThrows(IllegalArgumentException.class,
+                () -> sqlGuard.normalizeAndValidate("SELECT `col\\`, DELETE FROM test"));
+    }
 }
