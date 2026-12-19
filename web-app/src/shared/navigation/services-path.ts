@@ -23,7 +23,10 @@ import {
   type QueryContext
 } from '@/shared/query-context';
 
+export type ServiceSelection = 'logical' | 'deployment';
+
 export type ServicesQuery = QueryContext & {
+  observed?: boolean | undefined;
   view?: string | undefined;
   sort?: string | undefined;
   order?: string | undefined;
@@ -44,6 +47,7 @@ const directoryEnums = { view: ['performance', 'registered'], sort: serviceSortK
 export function parseServicesQuery(params: URLSearchParams): ServicesQuery {
   const query: ServicesQuery = {
     ...parseQueryContext(params),
+    ...(params.get('observed') === 'true' && params.get('serviceName') ? { observed: true } : {}),
     ...Object.fromEntries(textFields.flatMap(key => (params.get(key)?.trim() ? [[key, params.get(key)!.trim()]] : []))),
     ...(params.get('errorsOnly') === 'true' ? { errorsOnly: true } : {}),
     ...Object.fromEntries(
@@ -67,6 +71,7 @@ export function parseServicesQuery(params: URLSearchParams): ServicesQuery {
 
 export function buildServicesPath(query: ServicesQuery = {}) {
   const params = writeQueryContext(new URLSearchParams(), query);
+  if (query.observed && query.serviceName) params.set('observed', 'true');
   textFields.forEach(key => {
     if (query[key]?.trim()) params.set(key, query[key].trim());
   });
