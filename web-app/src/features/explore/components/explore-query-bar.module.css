@@ -74,11 +74,6 @@
   min-height: 0;
 }
 
-.timeRange {
-  width: 164px;
-  min-width: 164px;
-}
-
 .logMode {
   display: inline-flex;
   align-items: center;
