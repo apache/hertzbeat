@@ -221,7 +221,7 @@ class AlertDefineServiceTest {
 
     @Test
     void getDefinePreviewSupportsPeriodicTraceSql() {
-        String expr = "SELECT service_name, 0.2 AS __value__ FROM hertzbeat_apm_red_1m";
+        String expr = "SELECT service_name, 0.2 AS __value__ FROM hertzbeat_apm_red_v2_1m";
         Map<String, Object> row = Map.of("service_name", "checkout", "__value__", 0.2D);
         when(dataSourceService.queryPreview(eq("sql"), eq(expr), eq(TRACE_ALERT_THRESHOLD_TYPE_PERIODIC)))
                 .thenReturn(List.of(row));
@@ -235,8 +235,8 @@ class AlertDefineServiceTest {
 
     @Test
     void getDefinePreviewPreservesPeriodicLogAndTraceExecutionFailures() {
-        String logExpr = "SELECT * FROM hertzbeat_logs";
-        String traceExpr = "SELECT __value__ FROM hertzbeat_apm_red_1m";
+        String logExpr = "SELECT * FROM hertzbeat_otlp_logs";
+        String traceExpr = "SELECT __value__ FROM hertzbeat_apm_red_v2_1m";
         AlertExpressionException safeFailure = new AlertExpressionException("Preview query execution failed");
         when(dataSourceService.queryPreview("sql", logExpr, LOG_ALERT_THRESHOLD_TYPE_PERIODIC))
                 .thenThrow(safeFailure);
@@ -296,7 +296,7 @@ class AlertDefineServiceTest {
 
     @Test
     void getDefinePreviewRejectsPeriodicTraceSqlWithoutValueColumn() {
-        String expr = "SELECT service_name FROM hertzbeat_apm_red_1m";
+        String expr = "SELECT service_name FROM hertzbeat_apm_red_v2_1m";
         when(dataSourceService.queryPreview(eq("sql"), eq(expr), eq(TRACE_ALERT_THRESHOLD_TYPE_PERIODIC)))
                 .thenReturn(List.of(Map.of("service_name", "checkout")));
 

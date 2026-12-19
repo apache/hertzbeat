@@ -57,7 +57,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class TracePeriodicAlertCalculatorTest {
 
     private static final String EXPR = "SELECT service_name, operation, span_kind, 0.2 AS __value__ "
-            + "FROM hertzbeat_apm_red_1m";
+            + "FROM hertzbeat_apm_red_v2_1m";
 
     @Mock
     private DataSourceService dataSourceService;

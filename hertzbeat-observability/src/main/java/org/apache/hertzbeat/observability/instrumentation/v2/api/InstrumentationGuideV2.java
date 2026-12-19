@@ -34,6 +34,7 @@ import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApi
 import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.SignalCapabilities;
 import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationCatalogV2.SourceKind;
 import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationIntakeProfileV2.IntakeProfile;
+import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationIntakeProfileV2.OtlpTransport;
 
 /** Structured guide request and generic-renderer block response. */
 public final class InstrumentationGuideV2 {
@@ -78,7 +79,30 @@ public final class InstrumentationGuideV2 {
             Environment environment,
             Platform platform,
             String intakeProfileId,
-            ServiceIdentity service) {
+            ServiceIdentity service,
+            Setup setup) {
+    }
+
+    /** Non-secret installation choices. These never participate in a detection query. */
+    public record Setup(OtlpTransport transport, String entrypoint, HybridSetup hybrid, Launch launch, String djangoSettingsModule) {
+    }
+
+    /** The owner of the process or configuration. No user-supplied shell, flags, credentials or file contents. */
+    public record Launch(String mode, String target, String namespace, String container) {
+    }
+
+    /** Values for a fresh, separately installed Collector. The browser supplies no shell fragments. */
+    public record HybridSetup(
+            String identity,
+            String managerHost,
+            Integer managerPort,
+            String collectorIp,
+            Integer intervalSeconds,
+            String metricsUrl,
+            Integer timeoutSeconds,
+            String logPath,
+            String pathProfile,
+            String requestUrl) {
     }
 
     /** Complete guide output. */

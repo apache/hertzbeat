@@ -139,6 +139,7 @@ export function signalSelectionPatch(signal: ExploreSignal): ExploreQueryPatch {
     live: undefined,
     pageIndex: undefined,
     traceId: undefined,
+    traceSearchId: undefined,
     spanId: undefined,
     logRecordUid: undefined,
     searchSyntax: undefined,
@@ -241,18 +242,25 @@ function isPositiveSafeInteger(value: number) {
   return Number.isSafeInteger(value) && value > 0;
 }
 
-function dependentFilterCleanup(query: ExploreQuery, changes: ExploreQueryPatch) {
+function traceSelectionChanged(query: ExploreQuery, changes: ExploreQueryPatch) {
   const currentTraceId = 'traceId' in query ? query.traceId : undefined;
+  const searchId = query.signal === 'traces' ? query.traceSearchId : undefined;
+  return (
+    (Object.hasOwn(changes, 'traceId') && changes.traceId !== currentTraceId) ||
+    (Object.hasOwn(changes, 'traceSearchId') && changes.traceSearchId !== searchId)
+  );
+}
+
+function dependentFilterCleanup(query: ExploreQuery, changes: ExploreQueryPatch) {
   const currentLogRecordUid = query.signal === 'logs' ? query.logRecordUid : undefined;
   if (query.signal === 'traces' && Object.hasOwn(changes, 'sort') && changes.sort !== query.sort) {
     changes = { ...changes, pageIndex: undefined };
   }
-  const traceChanged = Object.hasOwn(changes, 'traceId') && changes.traceId !== currentTraceId;
   const selectedLogChanged = Object.hasOwn(changes, 'logRecordUid') && changes.logRecordUid !== currentLogRecordUid;
   const timeChanged = (['timeRange', 'start', 'end'] as const).some(
     field => Object.hasOwn(changes, field) && changes[field] !== query[field]
   );
-  if (!traceChanged && !selectedLogChanged && !timeChanged) return changes;
+  if (!traceSelectionChanged(query, changes) && !selectedLogChanged && !timeChanged) return changes;
   return { ...changes, ...selectionCleanup(changes, timeChanged) };
 }
 
