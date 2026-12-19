@@ -172,26 +172,45 @@ abstract class GreptimeThreeSignalE2eSupport extends GreptimeE2eSupport {
     }
 
     static ExportLogsServiceRequest logs(long timeNanos, String traceId, String spanId) {
+        return logs(timeNanos, traceId, spanId, LOG_BODY, SERVICE_NAME, SERVICE_NAMESPACE, ENVIRONMENT);
+    }
+
+    static ExportLogsServiceRequest logs(long timeNanos,
+                                         String traceId,
+                                         String spanId,
+                                         String body,
+                                         String serviceName,
+                                         String serviceNamespace,
+                                         String environment) {
         LogRecord record = LogRecord.newBuilder()
                 .setTimeUnixNano(timeNanos)
                 .setObservedTimeUnixNano(timeNanos)
                 .setSeverityText("INFO")
-                .setBody(AnyValue.newBuilder().setStringValue(LOG_BODY))
+                .setBody(AnyValue.newBuilder().setStringValue(body))
                 .setTraceId(ByteString.copyFrom(HexFormat.of().parseHex(traceId)))
                 .setSpanId(ByteString.copyFrom(HexFormat.of().parseHex(spanId)))
                 .addAttributes(attribute("http.route", ENDPOINT))
                 .build();
         return ExportLogsServiceRequest.newBuilder()
                 .addResourceLogs(ResourceLogs.newBuilder()
-                        .setResource(resource())
+                        .setResource(resource(serviceName, serviceNamespace, environment))
                         .addScopeLogs(ScopeLogs.newBuilder().addLogRecords(record)))
                 .build();
     }
 
     static ExportTraceServiceRequest traces(long timeNanos) {
+        return traces(timeNanos, TRACE_ID, SPAN_ID, SERVICE_NAME, SERVICE_NAMESPACE, ENVIRONMENT);
+    }
+
+    static ExportTraceServiceRequest traces(long timeNanos,
+                                            String traceId,
+                                            String spanId,
+                                            String serviceName,
+                                            String serviceNamespace,
+                                            String environment) {
         Span span = Span.newBuilder()
-                .setTraceId(ByteString.copyFrom(HexFormat.of().parseHex(TRACE_ID)))
-                .setSpanId(ByteString.copyFrom(HexFormat.of().parseHex(SPAN_ID)))
+                .setTraceId(ByteString.copyFrom(HexFormat.of().parseHex(traceId)))
+                .setSpanId(ByteString.copyFrom(HexFormat.of().parseHex(spanId)))
                 .setName(SPAN_NAME)
                 .setKind(Span.SpanKind.SPAN_KIND_SERVER)
                 .setStartTimeUnixNano(timeNanos)
@@ -200,7 +219,7 @@ abstract class GreptimeThreeSignalE2eSupport extends GreptimeE2eSupport {
                 .build();
         return ExportTraceServiceRequest.newBuilder()
                 .addResourceSpans(ResourceSpans.newBuilder()
-                        .setResource(resource())
+                        .setResource(resource(serviceName, serviceNamespace, environment))
                         .addScopeSpans(ScopeSpans.newBuilder().addSpans(span)))
                 .build();
     }
@@ -252,10 +271,14 @@ abstract class GreptimeThreeSignalE2eSupport extends GreptimeE2eSupport {
     }
 
     private static Resource resource() {
+        return resource(SERVICE_NAME, SERVICE_NAMESPACE, ENVIRONMENT);
+    }
+
+    private static Resource resource(String serviceName, String serviceNamespace, String environment) {
         return Resource.newBuilder().addAllAttributes(List.of(
-                attribute("service.name", SERVICE_NAME),
-                attribute("service.namespace", SERVICE_NAMESPACE),
-                attribute("deployment.environment.name", ENVIRONMENT),
+                attribute("service.name", serviceName),
+                attribute("service.namespace", serviceNamespace),
+                attribute("deployment.environment.name", environment),
                 attribute("service.instance.id", INSTANCE_ID),
                 attribute("hertzbeat.collector.id", COLLECTOR_ID))).build();
     }
