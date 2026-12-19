@@ -190,10 +190,54 @@ class GreptimeServiceRelationsPublicApiE2eTest extends GreptimeThreeSignalE2eSup
         assertThat(repeated.path("status").asText()).isEqualTo("registered");
         assertThat(repeated.path("entityId").asLong()).isEqualTo(id);
         assertThat(registration("preview", preview, token).path("entityId").asLong()).isEqualTo(id);
+        assertDependencyDecision(start, end, token, id);
+        var focused = authenticatedGet("/api/topology/service", Map.of("start", Long.toString(start), "end", Long.toString(end),
+                "centerService", CHECKOUT_SERVICE, "centerNamespace", SHOP_NAMESPACE,
+                "environment", PRODUCTION, "direction", "downstream"), token);
+        assertThat(focused.path("nodes")).anyMatch(node -> PAYMENT_SERVICE.equals(node.path("entityName").asText()));
+        assertThat(focused.path("edges")).isNotEmpty();
         JsonNode catalog = authenticatedGet("/api/entities/services/observations",
                 Map.of("start", Long.toString(start), "end", Long.toString(end), "environment", PRODUCTION), token);
         assertThat(catalog.path("services")).anyMatch(row ->
                 PAYMENT_SERVICE.equals(row.path("observation").path("name").asText()) && row.path("entityId").asLong() == id);
+    }
+
+    private void assertDependencyDecision(long start, long end, String token, long paymentId) throws Exception {
+        String path = "/api/entities/services/dependency-decisions";
+        var scope = Map.of("serviceName", CHECKOUT_SERVICE, "serviceNamespace", SHOP_NAMESPACE, "environment", PRODUCTION);
+        JsonNode checkout = registration("apply", Map.of("start", start, "end", end, "selections",
+                List.of(Map.of("service", scope, "monitorIds", List.of()))), token);
+        long checkoutId = checkout.path("entityId").asLong();
+        assertThat(checkoutId).isPositive().isNotEqualTo(paymentId);
+        var change = new LinkedHashMap<String, Object>(scope);
+        change.put("mode", "declare");
+        change.put("sourceEntityId", checkoutId);
+        change.put("targetEntityId", paymentId);
+        JsonNode decision = putDecision(path, change, token, 200);
+        assertThat(decision.path("mode").asText()).isEqualTo("declare");
+        assertThat(decision.path("targetEntityId").asLong()).isEqualTo(paymentId);
+        assertThat(authenticatedGet(path, scope, token)).hasSize(1);
+        assertThat(authenticatedGet(path,
+                Map.of("serviceName", CHECKOUT_SERVICE, "serviceNamespace", SHOP_NAMESPACE, "environment", STAGING), token)).isEmpty();
+        change.put("mode", "restore");
+        change.put("id", decision.path("id").asLong());
+        change.put("revision", decision.path("revision").asLong() + 1);
+        putDecision(path, change, token, 409);
+        assertThat(authenticatedGet(path, scope, token)).hasSize(1);
+        change.put("revision", decision.path("revision").asLong());
+        assertThat(putDecision(path, change, token, 200).path("mode").asText()).isEqualTo("restore");
+        assertThat(authenticatedGet(path, scope, token)).isEmpty();
+    }
+
+    private JsonNode putDecision(String path, Map<String, Object> change, String token, int expected) throws Exception {
+        HttpResponse<byte[]> response = send(authorize(request(path).header("Content-Type", "application/json")
+                .PUT(HttpRequest.BodyPublishers.ofByteArray(OBJECT_MAPPER.writeValueAsBytes(change))), token).build());
+        assertThat(response.statusCode()).as("PUT %s", path).isEqualTo(expected);
+        JsonNode envelope = OBJECT_MAPPER.readTree(response.body());
+        if (expected == 200) {
+            assertThat(envelope.path("code").asInt(-1)).isZero();
+        }
+        return envelope.path("data");
     }
 
     private JsonNode registration(String action, Object request, String token) throws Exception {
