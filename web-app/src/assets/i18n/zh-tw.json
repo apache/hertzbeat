@@ -5566,7 +5566,7 @@
     "invalidWindow": "請選擇有效且不超過 24 小時的調查時間窗。",
     "latestTrace": "窗口內最近觀測鏈路",
     "freshnessLimit": "觀測時間是歷史證據，無法證明服務健康或仍在執行。",
-    "entity": "開啟實體證據",
+    "entity": "開啟資源詳情",
     "red": "請求 RED · Greptime Flow",
     "redLimit": "服務整體範圍。以 60 秒桶聚合已觀測 SERVER 請求。未對齊窗口會選取完整分鐘桶。採樣完整性未確定；P95 為近似值，也可能無法取得。",
     "requests": "已觀測請求",
@@ -5857,5 +5857,38 @@
   "dashboard.v3.traceSamplesUnsupported": "目前後端不支援異常樣本查詢",
   "dashboard.v3.traceSamplesMissing": "目前視窗未取得異常樣本",
   "dashboard.v3.errorSpans": "錯誤 Span {{count}}",
-  "aiWorkspace.composer.tooLarge": "訊息超過上限（32,768 字元或 48 KiB）。草稿已保留，請縮短後再傳送。"
+  "aiWorkspace.composer.tooLarge": "訊息超過上限（32,768 字元或 48 KiB）。草稿已保留，請縮短後再傳送。",
+  "catalogIntake": {
+    "connect": "接入遙測",
+    "back": "返回資源目錄",
+    "review": "核對檔案關聯",
+    "observation": "查看已觀測服務",
+    "browse": "查看同環境服務（30 分鐘）"
+  },
+  "entityRegistration": {
+    "action": "登記觀測到的服務",
+    "confirm": "登記選取項目（{{count}}）",
+    "retry": "重試 {{count}} 項",
+    "complete": "登記完成",
+    "summary": "{{services}} 個新服務、{{monitors}} 個監控、{{conflicts}} 個衝突。",
+    "partial": "{{completed}} 項已完成；{{remaining}} 項失敗或已變更，可以重試。",
+    "completed": "已登記全部 {{completed}} 個選取的部署。",
+    "failed": "登記未能完成。",
+    "conflict": "衝突",
+    "conflictHint": "至少一個服務符合多個已登記資源。請先在資源目錄中解決重複身分，再重試。",
+    "monitorConflicts": "{{count}} 個監控衝突",
+    "detached": "已人工解除",
+    "detachedHint": "此觀測已人工解除。請開啟該服務的觀測詳情，再次登記該列。",
+    "monitors": "監控",
+    "ignoredHint": "已解除或目標已失效的身分不會自動登記。請開啟該筆實際觀測詳情，處理目標後單列登記。",
+    "states": {
+      "new": "待登記",
+      "registered": "已登記",
+      "conflict": "衝突",
+      "ignored": "已忽略",
+      "created": "已建立",
+      "missing": "已不再觀測到",
+      "unavailable": "暫不可用"
+    }
+  }
 }
