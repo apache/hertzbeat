@@ -27,8 +27,12 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.Capability;
+import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.Environment;
+import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.Platform;
+import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.Signal;
 import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.SignalCapabilities;
 import org.apache.hertzbeat.observability.instrumentation.service.InstrumentationCatalogService;
 import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationCatalogV2.CatalogResponse;
@@ -36,6 +40,7 @@ import org.apache.hertzbeat.observability.instrumentation.v2.api.Instrumentation
 import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationCatalogV2.SourceEntry;
 import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationCatalogV2.SourceGroup;
 import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationCatalogV2.Support;
+import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationGuideV2.BlockType;
 import org.apache.hertzbeat.observability.instrumentation.v2.guide.InstrumentationSourceGuideV2Registry;
 import org.apache.hertzbeat.observability.instrumentation.v2.service.InstrumentationCatalogV2Service;
 import org.junit.jupiter.api.Test;
@@ -103,19 +108,18 @@ class InstrumentationSourceCatalogV2ContractTest {
                         "applications",
                         "collectors",
                         "logs",
-                        "infrastructure",
-                        "cloud",
-                        "databases",
-                        "messaging"),
+                        "infrastructure"),
                 catalog.groups().stream().map(group -> group.id()).toList());
-        assertTrue(catalog.sources().size() >= 35);
+        assertEquals(24, catalog.sources().size());
+        assertTrue(catalog.groups().stream().allMatch(group -> catalog.sources().stream()
+                .anyMatch(source -> source.groupIds().contains(group.id()))));
         assertEquals(
                 catalog.sources().size(),
                 catalog.sources().stream().map(SourceEntry::id).distinct().count());
     }
 
     @Test
-    void publishesRequiredRenderableAndDiscoveryOnlySources() {
+    void everyVisibleSourceHasRenderableRecipes() {
         InstrumentationCatalogV2Service recipes =
                 new InstrumentationCatalogV2Service(new InstrumentationCatalogService());
         InstrumentationSourceGuideV2Registry templates = InstrumentationSourceGuideV2Registry.official();
@@ -134,8 +138,7 @@ class InstrumentationSourceCatalogV2ContractTest {
                 "elixir",
                 "swift",
                 "cpp")) {
-            assertSource(catalog.sources(), id, id.matches("ruby|rust|elixir|swift|cpp")
-                    ? Support.PREVIEW : Support.SUPPORTED, SourceKind.APPLICATION);
+            assertSource(catalog.sources(), id, Support.SUPPORTED, SourceKind.APPLICATION);
         }
         assertSource(
                 catalog.sources(), "other_languages", Support.PREVIEW, SourceKind.APPLICATION);
@@ -147,23 +150,17 @@ class InstrumentationSourceCatalogV2ContractTest {
                 "hertzbeat_file_logs")) {
             assertSource(catalog.sources(), id, Support.SUPPORTED, SourceKind.EXISTING_OPENTELEMETRY);
         }
-        assertSource(
-                catalog.sources(), "logstash", Support.PREVIEW, SourceKind.EXISTING_OPENTELEMETRY);
-        assertSource(
-                catalog.sources(), "vector", Support.PREVIEW, SourceKind.EXISTING_OPENTELEMETRY);
-
-        SourceEntry logstash = requireSource(catalog.sources(), "logstash");
-        assertEquals(Capability.UNSUPPORTED, logstash.signals().metrics());
-        assertEquals(Capability.PREVIEW, logstash.signals().logs());
-        assertEquals(Capability.UNSUPPORTED, logstash.signals().traces());
-
-        SourceEntry fluentBit = requireSource(catalog.sources(), "fluent_bit");
-        assertEquals(Support.UNSUPPORTED, fluentBit.support());
-        assertEquals(List.of(), fluentBit.recipeIds());
-        assertEquals(null, fluentBit.sourceKind());
-        assertEquals(Capability.UNSUPPORTED, fluentBit.signals().metrics());
-        assertEquals(Capability.UNSUPPORTED, fluentBit.signals().logs());
-        assertEquals(Capability.UNSUPPORTED, fluentBit.signals().traces());
+        for (String id : List.of("logstash", "vector", "fluent_bit", "fluentd", "syslog", "nginx")) {
+            assertSource(catalog.sources(), id, Support.SUPPORTED, SourceKind.EXISTING_OPENTELEMETRY);
+            assertSignals(requireSource(catalog.sources(), id), Capability.UNSUPPORTED,
+                    Capability.SUPPORTED, Capability.UNSUPPORTED);
+        }
+        for (String id : List.of("hertzbeat_hybrid_collector", "hertzbeat_file_logs", "hertzbeat_host_metrics",
+                "hertzbeat_prometheus", "nginx")) {
+            assertTrue(requireSource(catalog.sources(), id).groupIds().contains("collectors"), id);
+        }
+        assertFalse(catalog.sources().stream().anyMatch(source -> "powershell".equals(source.id())));
+        assertFalse(catalog.recipes().stream().anyMatch(recipe -> "powershell".equals(recipe.id())));
 
         Set<String> recipeIds = recipes.catalog().recipes().stream()
                 .map(recipe -> recipe.id())
@@ -171,11 +168,7 @@ class InstrumentationSourceCatalogV2ContractTest {
         for (SourceEntry source : catalog.sources()) {
             assertTrue(source.groupIds().stream().allMatch(groupId -> catalog.groups().stream()
                     .anyMatch(group -> group.id().equals(groupId))));
-            if (source.support() == Support.UNSUPPORTED) {
-                assertTrue(source.recipeIds().isEmpty());
-                assertEquals(null, source.sourceKind());
-                continue;
-            }
+            assertFalse(source.support() == Support.UNSUPPORTED);
             assertFalse(source.recipeIds().isEmpty());
             for (String recipeId : source.recipeIds()) {
                 assertTrue(recipeIds.contains(recipeId), recipeId);
@@ -186,6 +179,67 @@ class InstrumentationSourceCatalogV2ContractTest {
                     assertTrue(templates.supports(recipeId), recipeId);
                 }
             }
+        }
+    }
+
+    @Test
+    void externalLogRecipesExposeBothLinuxInstallersAndRejectContainerDeployments() {
+        var catalog = new InstrumentationCatalogV2Service(new InstrumentationCatalogService());
+        Map<String, List<String>> versions = Map.of(
+                "vector", List.of("0.64.0"),
+                "logstash", List.of("9.6.0", "0.167.0"),
+                "fluent_bit", List.of("5.2.2", "0.167.0"),
+                "fluentd", List.of("1.20.1", "0.167.0"),
+                "syslog", List.of("2.39.3", "0.167.0"));
+        for (String id : versions.keySet()) {
+            var recipe = catalog.requireRecipe(SourceKind.EXISTING_OPENTELEMETRY, id);
+            assertFalse(recipe.preview());
+            assertEquals(List.of(Environment.VM), recipe.environments());
+            assertEquals(List.of(Platform.LINUX_AMD64, Platform.LINUX_ARM64), recipe.platforms());
+            assertTrue(recipe.supportsRuntime(Environment.VM, Platform.LINUX_AMD64));
+            assertFalse(recipe.supportsRuntime(Environment.DOCKER, Platform.LINUX_ARM64));
+            assertTrue(recipe.blocksPreview().contains(BlockType.COMMAND));
+            assertTrue(recipe.components().stream().allMatch(component ->
+                    component.official() && !component.bundledWithHertzBeat()));
+            assertEquals(versions.get(id),
+                    recipe.components().stream().map(component -> component.version()).toList());
+        }
+        var vector = catalog.requireRecipe(SourceKind.EXISTING_OPENTELEMETRY, "vector");
+        assertTrue(vector.blocksPreview().contains(BlockType.DOWNLOAD));
+        assertEquals(2, vector.components().getFirst().artifacts().size());
+        assertTrue(vector.components().getFirst().artifacts().getLast().downloadUrl().contains("x86_64-unknown-linux-gnu"));
+        var installer = vector.components().getFirst().artifacts().getFirst();
+        assertEquals("sha256", installer.algorithm());
+        assertTrue(installer.downloadUrl().contains("aarch64-unknown-linux-gnu"));
+    }
+
+    @Test
+    void keepsNewHostGuidesInPreviewUntilVerifiedWithoutInventingSignals() {
+        var recipes = new InstrumentationCatalogV2Service(new InstrumentationCatalogService()).catalog().recipes();
+        var limited = List.of("logstash", "fluent_bit", "fluentd", "syslog", "vector", "nginx",
+                "ruby_sdk", "swift_sdk", "elixir_sdk", "rust_sdk", "cpp_sdk");
+        assertEquals(limited.size(), recipes.stream().filter(r -> !r.previewPlatforms().isEmpty()).count());
+        for (String id : limited) {
+            var recipe = recipes.stream().filter(r -> id.equals(r.id())).findFirst().orElseThrow();
+            assertEquals(List.of(Platform.LINUX_AMD64), recipe.previewPlatforms(), id);
+            assertEquals(recipe.signals(), recipe.signalsFor(Environment.VM, Platform.LINUX_ARM64), id);
+            var preview = recipe.signalsFor(Environment.VM, Platform.LINUX_AMD64);
+            assertEquals(preview, recipe.signalsFor(Environment.VM, null));
+            for (var signal : Signal.values()) {
+                assertEquals(recipe.signals().capability(signal) == Capability.UNSUPPORTED
+                        ? Capability.UNSUPPORTED : Capability.PREVIEW, preview.capability(signal), id);
+            }
+        }
+    }
+
+    @Test
+    void advertisesOnlyLinuxDeploymentTargetsAcrossTheEntireDirectory() {
+        var recipes = new InstrumentationCatalogV2Service(new InstrumentationCatalogService()).catalog().recipes();
+        for (var recipe : recipes) {
+            assertEquals(List.of(Platform.LINUX_AMD64, Platform.LINUX_ARM64), recipe.platforms(), recipe::id);
+            assertTrue(List.of(Platform.LINUX_AMD64, Platform.LINUX_ARM64).containsAll(recipe.platforms()), recipe::id);
+            assertTrue(List.of(Environment.VM, Environment.DOCKER, Environment.KUBERNETES)
+                    .containsAll(recipe.environments()), recipe::id);
         }
     }
 
@@ -201,13 +255,20 @@ class InstrumentationSourceCatalogV2ContractTest {
                 Capability.UNSUPPORTED, Capability.SUPPORTED);
         assertSignals(requireSource(sources, "python"), Capability.SUPPORTED,
                 Capability.PREVIEW, Capability.SUPPORTED);
-        assertSignals(requireSource(sources, "go"), Capability.SUPPORTED,
-                Capability.PREVIEW, Capability.SUPPORTED);
-        for (String id : List.of("other_languages", "ruby", "rust", "elixir", "swift", "cpp")) {
-            assertSignals(requireSource(sources, id), Capability.PREVIEW,
-                    Capability.PREVIEW, Capability.PREVIEW);
-            assertEquals(Support.PREVIEW, requireSource(sources, id).support());
+        for (String id : List.of("dotnet", "go")) {
+            assertSignals(requireSource(sources, id), Capability.SUPPORTED,
+                    Capability.SUPPORTED, Capability.SUPPORTED);
         }
+        for (String id : List.of("ruby", "rust", "swift", "cpp")) {
+            assertSignals(requireSource(sources, id), Capability.SUPPORTED, Capability.SUPPORTED, Capability.SUPPORTED);
+            assertEquals(Support.SUPPORTED, requireSource(sources, id).support());
+            assertEquals(List.of(id + "_sdk"), requireSource(sources, id).recipeIds());
+        }
+        assertSignals(requireSource(sources, "elixir"), Capability.UNSUPPORTED,
+                Capability.UNSUPPORTED, Capability.SUPPORTED);
+        assertEquals(List.of("elixir_sdk"), requireSource(sources, "elixir").recipeIds());
+        assertSignals(requireSource(sources, "other_languages"), Capability.PREVIEW, Capability.PREVIEW, Capability.PREVIEW);
+        assertEquals(Support.PREVIEW, requireSource(sources, "other_languages").support());
     }
 
     private void assertSource(

@@ -73,6 +73,21 @@ class LogSearchEvaluatorTest {
     }
 
     @Test
+    void integerEqualityDistinguishesAdjacentOrdersAndAcceptsEquivalentDecimalForms() {
+        long first = 9007199254740992L;
+        long second = first + 1;
+        assertTrue(matches("@n:9007199254740992", first));
+        assertFalse(matches("@n:9007199254740992", second));
+        assertFalse(matches("@n:9007199254740993", first));
+        assertTrue(matches("@n:9.007199254740993e15", second));
+        assertFalse(matches("@n:9007199254740992.5", first));
+        assertTrue(matches("@n:-9223372036854775808.0", Long.MIN_VALUE));
+        assertFalse(matches("@n:9223372036854775808", Long.MAX_VALUE));
+        assertFalse(matches("@n:1e-9999", 0));
+        assertFalse(matches("@n:9.007199254740993e15", "9007199254740993"));
+    }
+
+    @Test
     void liveCriteriaUsesVersionAndPreservesLegacyBodyInterpretation() {
         var criteria = new org.apache.hertzbeat.observability.logs.sse.LogSseFilterCriteria();
         criteria.setWorkspaceId("default");

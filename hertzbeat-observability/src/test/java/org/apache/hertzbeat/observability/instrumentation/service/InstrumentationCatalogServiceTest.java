@@ -22,12 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import java.io.IOException;
 import java.net.URI;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -38,6 +33,7 @@ import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApi
 import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.Language;
 import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.Method;
 import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.Platform;
+import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationCatalogV2.RecipeOption;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -54,12 +50,18 @@ class InstrumentationCatalogServiceTest {
             "pkg.go.dev",
             "opentelemetry.io");
 
-    private final InstrumentationCatalogService service = new InstrumentationCatalogService();
+    private final List<RecipeOption> recipes = new InstrumentationCatalogService().applicationRecipes();
+
+    private RecipeOption recipe(Language language, Framework framework, Method method) {
+        return recipes.stream()
+                .filter(item -> item.language() == language && item.framework() == framework && item.method() == method)
+                .findFirst().orElseThrow();
+    }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("officialSignalMatrix")
     void publishesMethodSpecificSignalMaturityFromCurrentOfficialGuidance(SignalScenario scenario) {
-        var method = service.requireMethod(scenario.language(), scenario.framework(), scenario.method());
+        var method = recipe(scenario.language(), scenario.framework(), scenario.method());
 
         assertEquals(scenario.metrics(), method.signals().metrics());
         assertEquals(scenario.logs(), method.signals().logs());
@@ -69,7 +71,7 @@ class InstrumentationCatalogServiceTest {
     @ParameterizedTest(name = "{0}")
     @MethodSource("environmentAndPlatformMatrix")
     void publishesExactEnvironmentAndPlatformMatrixForEverySelection(SupportScenario scenario) {
-        var method = service.requireMethod(scenario.language(), scenario.framework(), scenario.method());
+        var method = recipe(scenario.language(), scenario.framework(), scenario.method());
 
         assertEquals(scenario.environments(), method.environments());
         assertEquals(scenario.platforms(), method.platforms());
@@ -77,98 +79,94 @@ class InstrumentationCatalogServiceTest {
 
     @Test
     void disclosesEveryAdditionalOfficialPackageRenderedByNodeAndPythonGuides() {
-        var node = service.requireMethod(Language.NODEJS, Framework.EXPRESS, Method.ZERO_CODE);
+        var node = recipe(Language.NODEJS, Framework.EXPRESS, Method.ZERO_CODE);
         assertEquals(
-                List.of("@opentelemetry/api@1.9.1"),
-                node.component().dependencies().stream()
+                List.of("@opentelemetry/api@1.10.0"),
+                node.components().getFirst().dependencies().stream()
                         .map(dependency -> dependency.name() + "@" + dependency.version())
                         .toList());
 
-        var python = service.requireMethod(Language.PYTHON, Framework.DJANGO, Method.ZERO_CODE);
+        var python = recipe(Language.PYTHON, Framework.DJANGO, Method.ZERO_CODE);
         assertEquals(
                 List.of(
                         "opentelemetry-exporter-otlp@1.43.0",
                         "opentelemetry-instrumentation-logging@0.64b0"),
-                python.component().dependencies().stream()
+                python.components().getFirst().dependencies().stream()
                         .map(dependency -> dependency.name() + "@" + dependency.version())
                         .toList());
     }
 
     @Test
     void exposesPinnedOfficialComponentsWithoutBundlingLanguageAgents() {
-        var catalog = service.catalog();
+        assertEquals(12, recipes.size());
+        assertEquals(7, recipes.stream().map(RecipeOption::language).distinct().count());
 
-        assertEquals(1, catalog.schemaVersion());
-        assertEquals(7, catalog.languages().size());
-
-        var java = service.requireMethod(Language.JAVA, Framework.SPRING_BOOT, Method.ZERO_CODE);
-        assertEquals("OpenTelemetry Java Agent", java.component().name());
-        assertEquals("2.27.0", java.component().version());
-        assertEquals("Apache-2.0", java.component().license());
-        assertEquals(ComponentVersionPolicy.PINNED, java.component().versionPolicy());
-        assertTrue(java.component().official());
-        assertFalse(java.component().bundledWithHertzBeat());
-        assertEquals(1, java.component().artifacts().size());
-        assertEquals("sha256", java.component().artifacts().getFirst().algorithm());
+        var java = recipe(Language.JAVA, Framework.SPRING_BOOT, Method.ZERO_CODE);
+        assertEquals("OpenTelemetry Java Agent", java.components().getFirst().name());
+        assertEquals("2.34.0", java.components().getFirst().version());
+        assertEquals("Apache-2.0", java.components().getFirst().license());
+        assertEquals(ComponentVersionPolicy.PINNED, java.components().getFirst().versionPolicy());
+        assertTrue(java.components().getFirst().official());
+        assertFalse(java.components().getFirst().bundledWithHertzBeat());
+        assertEquals(1, java.components().getFirst().artifacts().size());
+        assertEquals("sha256", java.components().getFirst().artifacts().getFirst().algorithm());
         assertEquals(
-                "bd01fea1304e8c8803fff827a0bdda02b2266742a85c62548053c6761474bb5b",
-                java.component().artifacts().getFirst().digest());
-        assertTrue(java.component().artifacts().getFirst().provenanceUrl().contains("releases/tags/v2.27.0"));
+                "da44154cea128257779c8a782b9651fd7c0c6aa177cd3810f9a867ac8509555d",
+                java.components().getFirst().artifacts().getFirst().digest());
+        assertTrue(java.components().getFirst().artifacts().getFirst().provenanceUrl().contains("releases/tags/v2.34.0"));
         assertEquals(Capability.SUPPORTED, java.signals().metrics());
         assertEquals(Capability.SUPPORTED, java.signals().logs());
         assertEquals(Capability.SUPPORTED, java.signals().traces());
 
-        var dotnet = service.requireMethod(Language.DOTNET, Framework.ASPNET_CORE, Method.ZERO_CODE);
-        assertEquals("1.15.0", dotnet.component().version());
-        assertFalse(dotnet.component().bundledWithHertzBeat());
-        assertEquals(Capability.PREVIEW, dotnet.signals().logs());
+        var dotnet = recipe(Language.DOTNET, Framework.ASPNET_CORE, Method.ZERO_CODE);
+        assertEquals("1.20.0", dotnet.components().getFirst().version());
+        assertFalse(dotnet.components().getFirst().bundledWithHertzBeat());
+        assertEquals(Capability.SUPPORTED, dotnet.signals().logs());
 
-        var node = service.requireMethod(Language.NODEJS, Framework.EXPRESS, Method.ZERO_CODE);
-        assertEquals("0.78.0", node.component().version());
+        var node = recipe(Language.NODEJS, Framework.EXPRESS, Method.ZERO_CODE);
+        assertEquals("0.84.1", node.components().getFirst().version());
 
-        var python = service.requireMethod(Language.PYTHON, Framework.DJANGO, Method.ZERO_CODE);
-        assertEquals("0.64b0", python.component().version());
+        var python = recipe(Language.PYTHON, Framework.DJANGO, Method.ZERO_CODE);
+        assertEquals("0.64b0", python.components().getFirst().version());
 
-        var php = service.requireMethod(Language.PHP, Framework.PHP_GENERIC, Method.ZERO_CODE);
-        assertEquals("1.2.1", php.component().version());
+        var php = recipe(Language.PHP, Framework.PHP_GENERIC, Method.ZERO_CODE);
+        assertEquals("1.5.0", php.components().getFirst().version());
         assertEquals(
-                List.of("1.14.0", "1.4.0", "1.2.0"),
-                php.component().dependencies().stream().map(dependency -> dependency.version()).toList());
-        assertTrue(php.component().dependencies().stream()
+                List.of("1.19.0", "1.7.0", "1.86.1", "1.4.0", "1.86.1", "1.5.0"),
+                php.components().getFirst().dependencies().stream().map(dependency -> dependency.version()).toList());
+        assertTrue(php.components().getFirst().dependencies().stream()
                 .allMatch(dependency -> dependency.official() && !dependency.bundledWithHertzBeat()));
 
-        var phpLaravel = service.requireMethod(Language.PHP, Framework.LARAVEL, Method.ZERO_CODE);
-        assertTrue(phpLaravel.component().dependencies().stream()
+        var phpLaravel = recipe(Language.PHP, Framework.LARAVEL, Method.ZERO_CODE);
+        assertTrue(phpLaravel.components().getFirst().dependencies().stream()
                 .anyMatch(dependency -> dependency.name().endsWith("auto-laravel")
-                        && "1.7.0".equals(dependency.version())));
+                        && "1.12.0".equals(dependency.version())));
 
-        var goSdk = service.requireMethod(Language.GO, Framework.GO_GENERIC, Method.SDK);
-        assertEquals("1.43.0", goSdk.component().version());
+        var goSdk = recipe(Language.GO, Framework.GO_GENERIC, Method.SDK);
+        assertEquals("1.48.0", goSdk.components().getFirst().version());
         assertEquals(Capability.SUPPORTED, goSdk.signals().metrics());
-        assertEquals(Capability.PREVIEW, goSdk.signals().logs());
+        assertEquals(Capability.SUPPORTED, goSdk.signals().logs());
         assertEquals(Capability.SUPPORTED, goSdk.signals().traces());
         assertEquals(
-                List.of("1.43.0", "0.65.0", "0.19.0"),
-                goSdk.component().dependencies().stream().map(dependency -> dependency.version()).toList());
+                List.of("1.48.0", "0.73.0", "1.48.0"),
+                goSdk.components().getFirst().dependencies().stream().map(dependency -> dependency.version()).toList());
 
-        var goEbpf = service.requireMethod(Language.GO, Framework.GO_GENERIC, Method.EBPF);
+        var goEbpf = recipe(Language.GO, Framework.GO_GENERIC, Method.EBPF);
         assertEquals(Capability.UNSUPPORTED, goEbpf.signals().metrics());
         assertEquals(Capability.UNSUPPORTED, goEbpf.signals().logs());
         assertEquals(Capability.PREVIEW, goEbpf.signals().traces());
         assertTrue(goEbpf.preview());
 
-        var generic = service.requireMethod(Language.GENERIC, Framework.GENERIC, Method.SDK);
-        assertEquals(ComponentVersionPolicy.LANGUAGE_SPECIFIC, generic.component().versionPolicy());
-        assertNull(generic.component().version());
+        var generic = recipe(Language.GENERIC, Framework.GENERIC, Method.SDK);
+        assertEquals(ComponentVersionPolicy.LANGUAGE_SPECIFIC, generic.components().getFirst().versionPolicy());
+        assertNull(generic.components().getFirst().version());
     }
 
     @Test
     void publishesOfficialSourceAndLicenseWithoutBundlingForEverySelectableMethod() {
-        service.catalog().languages().stream()
-                .flatMap(language -> language.frameworks().stream())
-                .flatMap(framework -> framework.methods().stream())
+        recipes.stream()
                 .forEach(method -> {
-                    var component = method.component();
+                    var component = method.components().getFirst();
                     assertTrue(component.official(), component.name());
                     assertOfficialSource(component.sourceUrl(), component.name());
                     assertEquals("Apache-2.0", component.license(), component.name());
@@ -188,45 +186,22 @@ class InstrumentationCatalogServiceTest {
         assertTrue(OFFICIAL_SOURCE_HOSTS.contains(source.getHost()), sourceUrl);
     }
 
-    @Test
-    void documentedCompleteCatalogMatchesWireSerialization() throws IOException {
-        String document = Files.readString(findRepositoryFile(
-                "hertzbeat-observability/src/test/resources/instrumentation-api-v1-compatibility.md"));
-        int heading = document.indexOf("## Complete catalog example");
-        int jsonStart = document.indexOf("```json", heading) + "```json".length();
-        int jsonEnd = document.indexOf("```", jsonStart);
-        ObjectMapper mapper = new ObjectMapper();
-        JsonNode documented = mapper.readTree(document.substring(jsonStart, jsonEnd));
-
-        assertEquals(mapper.valueToTree(service.catalog()), documented);
-    }
-
-    private Path findRepositoryFile(String relativePath) {
-        Path directory = Path.of("").toAbsolutePath();
-        while (directory != null) {
-            Path candidate = directory.resolve(relativePath);
-            if (Files.isRegularFile(candidate)) {
-                return candidate;
-            }
-            directory = directory.getParent();
-        }
-        throw new IllegalStateException("Repository file not found: " + relativePath);
-    }
-
     private static Stream<SignalScenario> officialSignalMatrix() {
         return Stream.of(
                 signal("java", Language.JAVA, Framework.SPRING_BOOT, Method.ZERO_CODE,
                         Capability.SUPPORTED, Capability.SUPPORTED, Capability.SUPPORTED),
                 signal("dotnet", Language.DOTNET, Framework.ASPNET_CORE, Method.ZERO_CODE,
-                        Capability.SUPPORTED, Capability.PREVIEW, Capability.SUPPORTED),
+                        Capability.SUPPORTED, Capability.SUPPORTED, Capability.SUPPORTED),
                 signal("node", Language.NODEJS, Framework.EXPRESS, Method.ZERO_CODE,
                         Capability.SUPPORTED, Capability.UNSUPPORTED, Capability.SUPPORTED),
-                signal("python", Language.PYTHON, Framework.DJANGO, Method.ZERO_CODE,
+                signal("django", Language.PYTHON, Framework.DJANGO, Method.ZERO_CODE,
+                        Capability.SUPPORTED, Capability.PREVIEW, Capability.SUPPORTED),
+                signal("flask", Language.PYTHON, Framework.FLASK, Method.ZERO_CODE,
                         Capability.SUPPORTED, Capability.PREVIEW, Capability.SUPPORTED),
                 signal("php", Language.PHP, Framework.PHP_GENERIC, Method.ZERO_CODE,
                         Capability.UNSUPPORTED, Capability.UNSUPPORTED, Capability.SUPPORTED),
                 signal("go-sdk", Language.GO, Framework.GO_GENERIC, Method.SDK,
-                        Capability.SUPPORTED, Capability.PREVIEW, Capability.SUPPORTED),
+                        Capability.SUPPORTED, Capability.SUPPORTED, Capability.SUPPORTED),
                 signal("go-ebpf-wip", Language.GO, Framework.GO_GENERIC, Method.EBPF,
                         Capability.UNSUPPORTED, Capability.UNSUPPORTED, Capability.PREVIEW),
                 signal("generic-sdk-selection", Language.GENERIC, Framework.GENERIC, Method.SDK,
@@ -236,41 +211,32 @@ class InstrumentationCatalogServiceTest {
     private static Stream<SupportScenario> environmentAndPlatformMatrix() {
         List<Environment> portableEnvironments = List.of(
                 Environment.VM, Environment.DOCKER, Environment.KUBERNETES);
-        List<Environment> serviceEnvironments = List.of(
-                Environment.VM, Environment.DOCKER, Environment.KUBERNETES, Environment.WINDOWS_SERVICE);
-        List<Platform> portablePlatforms = List.of(
-                Platform.LINUX_AMD64,
-                Platform.LINUX_ARM64,
-                Platform.MACOS_AMD64,
-                Platform.MACOS_ARM64,
-                Platform.WINDOWS_AMD64);
-        List<Platform> unixPlatforms = List.of(
-                Platform.LINUX_AMD64, Platform.LINUX_ARM64, Platform.MACOS_AMD64, Platform.MACOS_ARM64);
+        List<Platform> linuxPlatforms = List.of(Platform.LINUX_AMD64, Platform.LINUX_ARM64);
         return Stream.of(
                 support("java-spring", Language.JAVA, Framework.SPRING_BOOT, Method.ZERO_CODE,
-                        serviceEnvironments, portablePlatforms),
+                        portableEnvironments, linuxPlatforms),
                 support("java-jar", Language.JAVA, Framework.JAVA_JAR, Method.ZERO_CODE,
-                        serviceEnvironments, portablePlatforms),
+                        portableEnvironments, linuxPlatforms),
                 support("dotnet", Language.DOTNET, Framework.ASPNET_CORE, Method.ZERO_CODE,
-                        serviceEnvironments, portablePlatforms),
+                        portableEnvironments, linuxPlatforms),
                 support("node", Language.NODEJS, Framework.NODEJS, Method.ZERO_CODE,
-                        portableEnvironments, portablePlatforms),
+                        portableEnvironments, linuxPlatforms),
                 support("express", Language.NODEJS, Framework.EXPRESS, Method.ZERO_CODE,
-                        portableEnvironments, portablePlatforms),
+                        portableEnvironments, linuxPlatforms),
                 support("django", Language.PYTHON, Framework.DJANGO, Method.ZERO_CODE,
-                        portableEnvironments, portablePlatforms),
+                        portableEnvironments, linuxPlatforms),
                 support("flask", Language.PYTHON, Framework.FLASK, Method.ZERO_CODE,
-                        portableEnvironments, portablePlatforms),
+                        portableEnvironments, linuxPlatforms),
                 support("php", Language.PHP, Framework.PHP_GENERIC, Method.ZERO_CODE,
-                        portableEnvironments, unixPlatforms),
+                        portableEnvironments, linuxPlatforms),
                 support("laravel", Language.PHP, Framework.LARAVEL, Method.ZERO_CODE,
-                        portableEnvironments, unixPlatforms),
+                        portableEnvironments, linuxPlatforms),
                 support("go-sdk", Language.GO, Framework.GO_GENERIC, Method.SDK,
-                        portableEnvironments, portablePlatforms),
+                        portableEnvironments, linuxPlatforms),
                 support("go-ebpf", Language.GO, Framework.GO_GENERIC, Method.EBPF,
                         portableEnvironments, List.of(Platform.LINUX_AMD64, Platform.LINUX_ARM64)),
                 support("generic", Language.GENERIC, Framework.GENERIC, Method.SDK,
-                        serviceEnvironments, List.of(Platform.ANY)));
+                        portableEnvironments, linuxPlatforms));
     }
 
     private static SignalScenario signal(

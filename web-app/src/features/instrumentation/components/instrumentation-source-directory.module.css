@@ -15,40 +15,160 @@
  * limitations under the License.
  */
 
+.hybrid {
+  display: grid;
+  min-width: 0;
+  gap: var(--hb-space-3);
+}
+.hybridHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  font-size: var(--guide-label);
+}
+
+.hybridHeader h3 {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.45;
+}
+.tasks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 196px), 1fr));
+  border: 1px solid var(--hb-border);
+  border-radius: var(--hb-radius-surface);
+  background: var(--hb-border);
+  gap: 1px;
+  overflow: hidden;
+}
+.tasks button[data-source-id] {
+  border-color: transparent;
+  border-radius: 0;
+}
+.tasks button[data-source-id]:focus-visible {
+  outline-offset: -3px;
+}
+@media (max-width: 600px) {
+  .tasks {
+    grid-template-columns: 1fr;
+  }
+}
 .agentlessEntry {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px 16px;
+  border-top: 1px solid var(--hb-border);
+  padding-top: var(--hb-space-4);
 }
-
-.capabilityDetails {
-  border-top: 1px solid var(--hb-border-subtle);
-  padding-top: 12px;
-}
-
-.capabilityDetails summary {
-  padding-block: 8px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.capabilityDetails summary:focus-visible {
-  outline: 2px solid var(--hb-focus-ring);
-  outline-offset: 2px;
-}
-
-.capabilityDetails ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.capabilityDetails li {
+.noMatches {
   display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-block: var(--hb-space-4);
+}
+.selection {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--hb-space-2) var(--hb-space-6);
+  align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding-block: 8px;
-  border-bottom: 1px solid var(--hb-border-subtle);
+  border-bottom: 1px solid var(--hb-border);
+  padding-bottom: var(--hb-space-5);
+}
+.current {
+  display: flex;
+  align-items: center;
+  gap: var(--hb-space-3);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--guide-label);
+}
+
+.current > :first-child {
+  width: 36px;
+  height: 36px;
+  font-size: 36px;
+}
+.current h2 {
+  margin: 0 0 var(--hb-space-1);
+  font-size: var(--guide-title);
+  letter-spacing: -0.02em;
+  line-height: var(--hb-page-title-line-height);
+}
+.signals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.signals :global(.ant-tag) {
+  margin: 0;
+}
+.boundary {
+  width: 100%;
+}
+
+.scope {
+  display: flex;
+  flex-wrap: wrap;
+  flex: 1 1 420px;
+  gap: 8px 24px;
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.scope dt {
+  font-size: var(--hb-font-size-body);
+  color: var(--hb-text-secondary);
+}
+.scope dd {
+  margin: 0;
+}
+.route {
+  font-size: var(--guide-body);
+  color: var(--hb-text-primary);
+}
+.sourceAction {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.sourceHint:global(.ant-tooltip) {
+  /* Keep the content inside the scrollport when the portal aligns with a viewport edge. */
+  padding-inline: var(--hb-space-4);
+  max-width: min(324px, 100vw);
+}
+.routeHint {
+  display: grid;
+  gap: var(--hb-space-2);
+  overflow-wrap: anywhere;
+}
+.routeSignals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: var(--ant-font-size-sm);
+}
+
+@media (max-width: 767px) {
+  .selection {
+    gap: 12px;
+  }
+
+  .current {
+    flex-basis: 100%;
+    align-items: flex-start;
+  }
+
+  .current > div > span {
+    display: block;
+    text-wrap: balance;
+  }
+
+  .scope {
+    flex-basis: 200px;
+  }
 }

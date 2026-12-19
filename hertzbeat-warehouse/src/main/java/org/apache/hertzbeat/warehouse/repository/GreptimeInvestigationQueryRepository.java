@@ -19,27 +19,28 @@
 
 package org.apache.hertzbeat.warehouse.repository;
 
+import org.apache.hertzbeat.warehouse.store.history.tsdb.greptime.GreptimeNativeLogs;
+import org.apache.hertzbeat.warehouse.store.history.tsdb.greptime.GreptimeNativeTraces;
+import org.apache.hertzbeat.warehouse.store.history.tsdb.greptime.GreptimeTableRetention;
+
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.time.DateTimeException;
-import java.time.OffsetDateTime;
-import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeFormatterBuilder;
-import java.time.format.ResolverStyle;
-import java.time.temporal.ChronoField;
-import java.util.Locale;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.apache.hertzbeat.common.observability.dto.investigation.InvestigationLogRecord;
 import org.apache.hertzbeat.common.observability.dto.investigation.InvestigationServiceIdentity;
 import org.apache.hertzbeat.common.observability.dto.investigation.TraceInvestigationView.SpanEvent;
 import org.apache.hertzbeat.common.observability.dto.investigation.TraceInvestigationView.SpanLink;
 import org.apache.hertzbeat.common.util.JsonUtil;
-import org.apache.hertzbeat.warehouse.constants.WarehouseConstants;
 import org.apache.hertzbeat.warehouse.db.GreptimeSqlQueryExecutor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -50,23 +51,18 @@ import org.springframework.stereotype.Repository;
 @ConditionalOnProperty(prefix = "warehouse.store.greptime", name = "enabled", havingValue = "true")
 public class GreptimeInvestigationQueryRepository implements InvestigationQueryRepository {
 
-    private static final DateTimeFormatter EVENT_TIME = new DateTimeFormatterBuilder()
-            .appendPattern("uuuu-MM-dd HH:mm:ss")
-            .optionalStart().appendFraction(ChronoField.NANO_OF_SECOND, 1, 9, true).optionalEnd()
-            .appendOffset("+HHMM", "+0000")
-            .toFormatter(Locale.ROOT).withResolverStyle(ResolverStyle.STRICT);
     private static final Pattern TRACE_ID = Pattern.compile("[0-9a-f]{32}");
     private static final Pattern SPAN_ID = Pattern.compile("[0-9a-f]{16}");
-    private static final String LOG_TABLE = WarehouseConstants.LOG_TABLE_NAME;
+    private static final String LOG_TABLE = GreptimeNativeLogs.SOURCE;
 
     private static final String TRACE_COLUMNS = "CAST(timestamp AS BIGINT) / 1000000 AS start_time, "
             + "CAST(timestamp AS BIGINT) AS start_time_unix_nano, "
             + "CAST(timestamp_end AS BIGINT) AS end_time_unix_nano, *, "
-            + "\"resource_attributes.hertzbeat.workspace_id\" AS workspace_id, "
-            + "\"resource_attributes.hertzbeat.entity_id\" AS entity_id, "
-            + "\"resource_attributes.hertzbeat.entity_type\" AS entity_type, "
-            + "\"resource_attributes.service.namespace\" AS service_namespace, "
-            + "\"resource_attributes.deployment.environment.name\" AS deployment_environment";
+            + "json_get_string(resource_attributes, '$[\"hertzbeat.workspace_id\"]') AS workspace_id, "
+            + "json_get_string(resource_attributes, '$[\"hertzbeat.entity_id\"]') AS entity_id, "
+            + "json_get_string(resource_attributes, '$[\"hertzbeat.entity_type\"]') AS entity_type, "
+            + "json_get_string(resource_attributes, '$[\"service.namespace\"]') AS service_namespace, "
+            + "json_get_string(resource_attributes, '$[\"deployment.environment.name\"]') AS deployment_environment";
     private static final String LOG_COLUMNS = "CAST(timestamp AS BIGINT) AS time_unix_nano, "
             + "trace_id, span_id, severity_number, severity_text, body, log_attributes, resource_attributes, "
             + "log_record_uid, hertzbeat_entity_id, hertzbeat_workspace_id, service_name, "
@@ -77,41 +73,29 @@ public class GreptimeInvestigationQueryRepository implements InvestigationQueryR
 
     private final ObjectProvider<GreptimeSqlQueryExecutor> executorProvider;
 
-    @Override
-    public boolean isTraceWindowExpired(long endMillis) {
-        return GreptimeTraceRetention.isWindowExpired(executorProvider, endMillis);
-    }
-
     public GreptimeInvestigationQueryRepository(ObjectProvider<GreptimeSqlQueryExecutor> executorProvider) {
         this.executorProvider = executorProvider;
     }
 
     @Override
     public RowsResult<TraceSpanRow> trace(TraceQuery query) {
-        String scope = " FROM hzb_traces WHERE trace_id = " + literal(query.traceId())
-                + " AND \"resource_attributes.hertzbeat.workspace_id\" = " + literal(query.workspaceId())
+        String scope = "trace_id = " + literal(query.traceId())
+                + " AND json_get_string(resource_attributes, '$[\"hertzbeat.workspace_id\"]') = " + literal(query.workspaceId())
                 + window("timestamp", query.start(), query.end());
-        DeploymentFilter deployment = query.deployment();
-        // Qualify the trace before paging so a child from another service remains in the waterfall.
-        String qualifyingTrace = DeploymentFilter.ALL.equals(deployment) ? "" : " AND trace_id IN (SELECT trace_id"
-                + scope + exactOptionalScope("service_name", deployment.serviceName())
-                + exactOptionalScope("\"resource_attributes.service.namespace\"", deployment.serviceNamespace())
-                + exactOptionalScope("\"resource_attributes.deployment.environment.name\"", deployment.environment())
-                + " LIMIT 1)";
-        String sql = "SELECT " + TRACE_COLUMNS + scope + qualifyingTrace + " ORDER BY timestamp ASC, span_id ASC LIMIT "
+        // Qualify the accepted trace before limiting its spans. Other services are still part of the waterfall.
+        String qualifyingTrace = DeploymentFilter.ALL.equals(query.deployment()) ? ""
+                : " WHERE trace_id IN (SELECT trace_id FROM (" + GreptimeNativeTraces.acceptedRows(scope)
+                + ") candidates WHERE trace_id = " + literal(query.traceId()) + deploymentScope(query.deployment()) + " LIMIT 1)";
+        String sql = traceRows(scope) + qualifyingTrace + " ORDER BY timestamp ASC, span_id ASC LIMIT "
                 + (MAX_TRACE_SPANS + 1);
         try {
             List<Map<String, Object>> rawRows = execute(sql);
             boolean truncated = rawRows.size() > MAX_TRACE_SPANS;
-            int baseRowCount = Math.min(rawRows.size(), MAX_TRACE_SPANS);
-            List<TraceSpanRow> rows = new ArrayList<>(baseRowCount + 1);
-            for (Map<String, Object> row : rawRows.subList(0, baseRowCount)) {
-                rows.add(traceRow(row, query));
-            }
+            List<TraceSpanRow> rows = tracePrefix(query, rawRows);
             if (truncated && query.selectedSpanId() != null && rows.stream()
                     .noneMatch(span -> query.selectedSpanId().equals(span.spanId()))) {
-                List<Map<String, Object>> selectedRows = execute("SELECT " + TRACE_COLUMNS + scope
-                        + " AND span_id = " + literal(query.selectedSpanId()) + " LIMIT 2");
+                List<Map<String, Object>> selectedRows = execute(traceRows(scope + " AND span_id = " + literal(query.selectedSpanId()))
+                        + qualifyingTrace + " LIMIT 2");
                 if (selectedRows.size() > 1) {
                     throw new MalformedRowException();
                 }
@@ -129,25 +113,6 @@ public class GreptimeInvestigationQueryRepository implements InvestigationQueryR
                 }
             }
             return RowsResult.available(rows, truncated);
-        } catch (MalformedRowException exception) {
-            return RowsResult.failed(Status.MALFORMED_DATA);
-        } catch (RuntimeException exception) {
-            return RowsResult.failed(Status.STORAGE_UNAVAILABLE);
-        }
-    }
-
-    @Override
-    public RowsResult<InvestigationLogRecord> selectedLog(LogQuery query) {
-        String sql = "SELECT " + LOG_COLUMNS + " FROM " + LOG_TABLE + " WHERE log_record_uid = "
-                + literal(query.logRecordUid()) + " AND hertzbeat_workspace_id = " + literal(query.workspaceId())
-                + window("timestamp", query.start(), query.end())
-                + " ORDER BY timestamp ASC, log_record_uid ASC LIMIT 2";
-        try {
-            List<Map<String, Object>> rawRows = execute(sql);
-            if (rawRows.size() > 1) {
-                return RowsResult.failed(Status.MALFORMED_DATA);
-            }
-            return RowsResult.available(mapLogs(rawRows, query.workspaceId()), false);
         } catch (MalformedRowException | IllegalArgumentException exception) {
             return RowsResult.failed(Status.MALFORMED_DATA);
         } catch (RuntimeException exception) {
@@ -156,15 +121,117 @@ public class GreptimeInvestigationQueryRepository implements InvestigationQueryR
     }
 
     @Override
+    public boolean isTraceWindowExpired(long endMillis) {
+        return GreptimeTableRetention.TRACES.isWindowExpired(executorProvider, endMillis);
+    }
+
+    private static String traceRows(String scope) {
+        return "SELECT " + TRACE_COLUMNS + " FROM (" + GreptimeNativeTraces.acceptedRows(scope) + ") accepted";
+    }
+
+    private List<TraceSpanRow> tracePrefix(TraceQuery query, List<Map<String, Object>> rows) {
+        int count = Math.min(rows.size(), MAX_TRACE_SPANS);
+        if (rows.size() > count) {
+            // A timestamp/span tie across the cut could return either accepted payload on the next read.
+            var last = rows.get(count - 1);
+            var next = rows.get(count);
+            if (Objects.equals(last.get("span_id"), next.get("span_id"))
+                    && Objects.equals(last.get("start_time_unix_nano"), next.get("start_time_unix_nano"))) throw new MalformedRowException();
+        }
+        var prefix = new ArrayList<TraceSpanRow>(count + 1);
+        for (var row : rows.subList(0, count)) prefix.add(traceRow(row, query));
+        return prefix;
+    }
+
+    /** Read the same bounded prefix and selected overflow spans that the waterfall will decode. */
+    Map<String, Set<String>> traceDestinations(LogQuery log, Map<String, Set<String>> requested,
+                                                GreptimeLogResourceContext.TraceAdmission admission) {
+        String traces = requested.keySet().stream().map(GreptimeInvestigationQueryRepository::literal).collect(Collectors.joining(","));
+        String selected = requested.entrySet().stream().flatMap(e -> e.getValue().stream()
+                .map(span -> "(" + literal(e.getKey()) + "," + literal(span) + ")")).collect(Collectors.joining(","));
+        String scope = GreptimeNativeTraces.resource(null, "hertzbeat.workspace_id") + "=" + literal(log.workspaceId())
+                + window("timestamp", log.start(), log.end()) + " AND trace_id IN (" + traces + ")";
+        String sql = "SELECT * FROM (SELECT spans.*,ROW_NUMBER() OVER (PARTITION BY trace_id ORDER BY timestamp,span_id) AS detail_rank,"
+                + "ROW_NUMBER() OVER (PARTITION BY trace_id,span_id ORDER BY timestamp) AS span_rank"
+                + " FROM (" + traceRows(scope) + ") spans) ranked WHERE detail_rank<=" + (MAX_TRACE_SPANS + 1)
+                + " OR (span_rank<=2 AND (trace_id,span_id) IN (" + selected + ")) ORDER BY trace_id,detail_rank";
+        var frames = execute(sql).stream().collect(Collectors.groupingBy(row -> (String) row.get("trace_id")));
+        var result = new HashMap<String, Set<String>>();
+        requested.forEach((trace, ids) -> {
+            var scopeQuery = new TraceQuery(log.workspaceId(), trace, log.start(), log.end());
+            var available = destinations(scopeQuery, ids, frames.getOrDefault(trace, List.of()), admission);
+            if (available != null) result.put(trace, available);
+        });
+        return result;
+    }
+
+    private Set<String> destinations(TraceQuery query, Set<String> requested, List<Map<String, Object>> rows,
+                                     GreptimeLogResourceContext.TraceAdmission admission) {
+        List<TraceSpanRow> prefix;
+        try {
+            prefix = tracePrefix(query, rows);
+        } catch (MalformedRowException | IllegalArgumentException malformed) {
+            return null;
+        }
+        if (!admission.accepts(query.traceId(), prefix)) return null;
+        var valid = new HashSet<String>();
+        prefix.stream().map(TraceSpanRow::spanId).filter(requested::contains).forEach(valid::add);
+        var overflow = rows.subList(prefix.size(), rows.size()).stream().filter(row -> requested.contains(row.get("span_id")))
+                .collect(Collectors.groupingBy(row -> (String) row.get("span_id")));
+        for (var entry : overflow.entrySet()) {
+            String id = entry.getKey();
+            if (valid.contains(id) || entry.getValue().size() != 1) continue;
+            // The waterfall restores just its selected span outside the prefix. Other overflow spans are independent.
+            TraceSpanRow restored;
+            try {
+                restored = traceRow(entry.getValue().getFirst(), query);
+            } catch (MalformedRowException | IllegalArgumentException malformed) {
+                continue;
+            }
+            prefix.add(restored);
+            if (admission.accepts(query.traceId(), prefix)) valid.add(id);
+            prefix.removeLast();
+        }
+        return valid;
+    }
+
+    private static String logRows(String scope) {
+        return "SELECT " + LOG_COLUMNS + " FROM (" + GreptimeNativeLogs.acceptedRows(scope) + ") accepted";
+    }
+
+    @Override
+    public RowsResult<InvestigationLogRecord> selectedLog(LogQuery query) {
+        try {
+            List<Map<String, Object>> rawRows = execute(selectedLogSql(query));
+            var status = GreptimeLogSourceEvent.verify(rawRows);
+            if (status != Status.AVAILABLE) {
+                return RowsResult.failed(status);
+            }
+            return RowsResult.available(mapLogs(rawRows.stream().limit(1).toList(), query.workspaceId()), false);
+        } catch (MalformedRowException | IllegalArgumentException exception) {
+            return RowsResult.failed(Status.MALFORMED_DATA);
+        } catch (RuntimeException exception) {
+            return RowsResult.failed(Status.STORAGE_UNAVAILABLE);
+        }
+    }
+
+    static String selectedLogSql(LogQuery query) {
+        String scope = "s.log_record_uid = " + literal(query.logRecordUid()) + " AND s.hertzbeat_workspace_id = "
+                + literal(query.workspaceId()) + window("s.timestamp", query.start(), query.end());
+        return "SELECT " + LOG_COLUMNS + ",CAST(observed_timestamp AS BIGINT) AS observed_time_unix_nano,"
+                + "last_observed_ns,envelope_rank,json_to_string(log_attributes) AS source_attributes,"
+                + "json_get_string(resource_attributes, '$[\"container.id\"]') AS container_id "
+                + "FROM (" + GreptimeNativeLogs.sourceVariants(scope) + ") variants "
+                + "ORDER BY envelope_rank DESC,observed_timestamp NULLS FIRST,hertzbeat_ingest_id NULLS FIRST,body,source_attributes "
+                + "LIMIT " + (GreptimeLogSourceEvent.VARIANT_LIMIT + 1);
+    }
+
+    @Override
     public RowsResult<InvestigationLogRecord> sameTraceLogs(TraceLogsQuery query) {
-        String sql = "SELECT " + LOG_COLUMNS + " FROM " + LOG_TABLE + " WHERE trace_id = "
-                + literal(query.traceId())
+        String scope = "trace_id = " + literal(query.traceId())
                 + " AND hertzbeat_workspace_id = " + literal(query.workspaceId())
-                + exactOptionalScope("service_name", query.deployment().serviceName())
-                + optionalJsonScope("service.namespace", query.deployment().serviceNamespace())
-                + optionalEnvironmentScope(query.deployment().environment())
-                + window("timestamp", query.start(), query.end())
-                + " ORDER BY timestamp ASC, log_record_uid ASC LIMIT " + (MAX_TRACE_LOGS + 1);
+                + window("timestamp", query.start(), query.end());
+        String sql = logRows(scope + deploymentScope(query.deployment())) + " ORDER BY timestamp ASC, log_record_uid ASC LIMIT " + (MAX_TRACE_LOGS + 1);
         try {
             List<InvestigationLogRecord> rows = mapLogs(execute(sql), query.workspaceId());
             boolean truncated = rows.size() > MAX_TRACE_LOGS;
@@ -216,13 +283,14 @@ public class GreptimeInvestigationQueryRepository implements InvestigationQueryR
 
     @Override
     public RowsResult<TraceSummaryRow> identityTraces(IdentityQuery query) {
+        String accepted = GreptimeServiceSpans.accepted(query.workspaceId(), query.start(), query.end(), null);
         String sql = "SELECT trace_id, CAST(MIN(timestamp) AS BIGINT) AS start_time_unix_nano, "
-                + "MAX(CAST(timestamp AS BIGINT) + duration_nano) - MIN(CAST(timestamp AS BIGINT)) "
-                + "AS duration_nanos, COUNT(*) AS span_count, service_name, "
+                + "MAX(CAST(timestamp AS BIGINT) + duration_nano) - CAST(MIN(timestamp) AS BIGINT) "
+                + "AS duration_nanos, COUNT(DISTINCT span_id) AS span_count, COUNT(*) AS row_count, service_name, "
                 + "SUM(CASE WHEN span_status_code = 'STATUS_CODE_ERROR' THEN 1 ELSE 0 END) AS error_count, "
                 + "SUM(CASE WHEN span_status_code = 'STATUS_CODE_OK' THEN 1 ELSE 0 END) AS ok_count, "
                 + "SUM(CASE WHEN span_status_code = 'STATUS_CODE_UNSET' THEN 1 ELSE 0 END) AS unset_count "
-                + "FROM hzb_traces" + identityWhere(query, true)
+                + "FROM " + accepted + " accepted" + identityWhere(query, true)
                 + " GROUP BY trace_id, service_name ORDER BY start_time_unix_nano DESC LIMIT "
                 + (MAX_ALERT_TRACES + 1);
         try {
@@ -253,8 +321,7 @@ public class GreptimeInvestigationQueryRepository implements InvestigationQueryR
                 : " AND COALESCE(json_get_string(resource_attributes, '$[\"host.name\"]'), "
                         + "json_get_string(resource_attributes, '$[\"host\"][\"name\"]')) = "
                         + literal(query.hostName());
-        return "SELECT " + LOG_COLUMNS + " FROM " + LOG_TABLE + " WHERE hertzbeat_workspace_id = "
-                + literal(query.workspaceId()) + " AND service_name = " + literal(query.serviceName())
+        String scope = "hertzbeat_workspace_id = " + literal(query.workspaceId()) + " AND service_name = " + literal(query.serviceName())
                 + identityScope
                 + optionalJsonScope("service.namespace", query.serviceNamespace())
                 + optionalEnvironmentScope(query.deploymentEnvironment())
@@ -262,18 +329,16 @@ public class GreptimeInvestigationQueryRepository implements InvestigationQueryR
                 + window("timestamp", query.start(), query.end())
                 + " AND (CAST(timestamp AS BIGINT) " + comparator + " " + selectedTime
                 + " OR (CAST(timestamp AS BIGINT) = " + selectedTime
-                + " AND log_record_uid " + comparator + " " + selectedUid + "))"
-                + " ORDER BY timestamp " + order + ", log_record_uid " + order
+                + " AND log_record_uid " + comparator + " " + selectedUid + "))";
+        return logRows(scope) + " ORDER BY timestamp " + order + ", log_record_uid " + order
                 + " LIMIT " + (MAX_NEARBY_LOGS + 1);
     }
 
     private String identityWhere(IdentityQuery query, boolean trace) {
-        String workspaceColumn = trace ? "\"resource_attributes.hertzbeat.workspace_id\"" : "hertzbeat_workspace_id";
-        String entityColumn = trace ? "\"resource_attributes.hertzbeat.entity_id\"" : "hertzbeat_entity_id";
-        String namespaceColumn = trace ? "\"resource_attributes.service.namespace\""
-                : "json_get_string(resource_attributes, '$[\"service.namespace\"]')";
-        String environmentColumn = trace ? "\"resource_attributes.deployment.environment.name\""
-                : "json_get_string(resource_attributes, '$[\"deployment.environment.name\"]')";
+        String workspaceColumn = trace ? "json_get_string(resource_attributes, '$[\"hertzbeat.workspace_id\"]')" : "hertzbeat_workspace_id";
+        String entityColumn = trace ? "json_get_string(resource_attributes, '$[\"hertzbeat.entity_id\"]')" : "hertzbeat_entity_id";
+        String namespaceColumn = "json_get_string(resource_attributes, '$[\"service.namespace\"]')";
+        String environmentColumn = "json_get_string(resource_attributes, '$[\"deployment.environment.name\"]')";
         return " WHERE " + workspaceColumn + " = " + literal(query.workspaceId())
                 + exactOptionalScope(entityColumn, query.entityId())
                 + " AND service_name = " + literal(query.serviceName())
@@ -287,7 +352,8 @@ public class GreptimeInvestigationQueryRepository implements InvestigationQueryR
         long startNanos = positiveLong(value(row, "start_time_unix_nano"));
         long durationNanos = nonNegativeLong(value(row, "duration_nanos"));
         long spanCount = positiveLong(value(row, "span_count"));
-        if (spanCount > MAX_TRACE_SPANS || !query.serviceName().equals(required(row, "service_name", 256))) {
+        long rowCount = positiveLong(value(row, "row_count"));
+        if (spanCount > MAX_TRACE_SPANS || spanCount > rowCount || !query.serviceName().equals(required(row, "service_name", 256))) {
             throw new MalformedRowException();
         }
         BigInteger start = BigInteger.valueOf(query.start()).multiply(BigInteger.valueOf(1_000_000L));
@@ -299,7 +365,7 @@ public class GreptimeInvestigationQueryRepository implements InvestigationQueryR
         long errors = nonNegativeLong(value(row, "error_count"));
         long ok = nonNegativeLong(value(row, "ok_count"));
         long unset = nonNegativeLong(value(row, "unset_count"));
-        String status = errors > 0L ? "error" : ok == spanCount ? "ok" : unset == spanCount ? "unset" : "unknown";
+        String status = errors > 0L ? "error" : ok == rowCount ? "ok" : unset == rowCount ? "unset" : "unknown";
         return new TraceSummaryRow(traceId, Long.toString(startNanos), Long.toString(durationNanos), status,
                 (int) spanCount, query.serviceName());
     }
@@ -320,8 +386,10 @@ public class GreptimeInvestigationQueryRepository implements InvestigationQueryR
         String traceId = requiredIdentifier(row, "trace_id", TRACE_ID);
         String spanId = requiredIdentifier(row, "span_id", SPAN_ID);
         String workspaceId = required(row, "workspace_id", 128);
+        String entityId = optional(row, "entity_id", 20);
         if (!query.traceId().equals(traceId) || !query.workspaceId().equals(workspaceId)
-                || startTime < query.start() || startTime >= query.end()) {
+                || startTime < query.start() || startTime >= query.end()
+                || entityId != null && !Long.toString(positiveLong(entityId)).equals(entityId)) {
             throw new MalformedRowException();
         }
         Map<String, String> resource = canonicalResource(row);
@@ -329,12 +397,12 @@ public class GreptimeInvestigationQueryRepository implements InvestigationQueryR
                 observedEndTime(row, durationNanos), traceId, spanId,
                 optionalIdentifier(row, "parent_span_id", SPAN_ID),
                 optional(row, "span_name", 512), optional(row, "service_name", 256),
-                optional(row, "span_status_code", 64), optional(row, "span_status_message", 4_096),
+                optional(row, "span_status_code", 64), optional(row, "span_status_message", 2_048),
                 optional(row, "span_kind", 64), optional(row, "trace_state", 512),
                 optional(row, "scope_name", 256), optional(row, "scope_version", 128), durationNanos,
-                workspaceId, optional(row, "entity_id", 20), optional(row, "entity_type", 64),
+                workspaceId, entityId, optional(row, "entity_type", 64),
                 optional(row, "service_namespace", 256), optional(row, "deployment_environment", 128),
-                resource, attributes(row, "span_attributes."), spanEvents(value(row, "span_events")),
+                resource, traceAttributes(attributes(row, "span_attributes.")), spanEvents(value(row, "span_events")),
                 spanLinks(value(row, "span_links")), null);
     }
 
@@ -386,7 +454,7 @@ public class GreptimeInvestigationQueryRepository implements InvestigationQueryR
         put(values, "service.name", optional(row, "service_name", 256));
         put(values, "service.namespace", optional(row, "service_namespace", 256));
         put(values, "deployment.environment.name", optional(row, "deployment_environment", 128));
-        return Map.copyOf(values);
+        return traceAttributes(values);
     }
 
     private long observedEndTime(Map<String, Object> row, long durationNanos) {
@@ -403,12 +471,15 @@ public class GreptimeInvestigationQueryRepository implements InvestigationQueryR
 
     private Map<String, String> attributes(Map<String, Object> row, String prefix) {
         Map<String, String> attributes = new LinkedHashMap<>();
+        structuredMap(value(row, prefix.substring(0, prefix.length() - 1))).forEach((key, item) -> {
+            if (key != null && item != null) attributes.put(key.toString(), attributeText(item));
+        });
         row.forEach((key, item) -> {
             if (key.startsWith(prefix) && key.length() > prefix.length() && item != null) {
                 attributes.put(key.substring(prefix.length()), attributeText(item));
             }
         });
-        return Map.copyOf(attributes);
+        return attributes;
     }
 
     private String attributeText(Object value) {
@@ -423,7 +494,17 @@ public class GreptimeInvestigationQueryRepository implements InvestigationQueryR
                 result.put(key.toString(), item.toString());
             }
         });
-        return Map.copyOf(result);
+        return traceAttributes(result);
+    }
+
+    private static Map<String, String> traceAttributes(Map<String, String> values) {
+        if (values.size() > InvestigationLogRecord.MAX_ATTRIBUTE_ENTRIES) throw new MalformedRowException();
+        for (var entry : values.entrySet()) {
+            if (entry.getKey().isBlank() || entry.getKey().codePoints().anyMatch(Character::isISOControl)) throw new MalformedRowException();
+            if (entry.getKey().length() > InvestigationLogRecord.MAX_ATTRIBUTE_KEY_LENGTH
+                    || entry.getValue().length() > InvestigationLogRecord.MAX_ATTRIBUTE_VALUE_LENGTH) throw new MalformedRowException();
+        }
+        return Map.copyOf(values);
     }
 
     private AttributePreview logAttributePreview(Object value) {
@@ -460,9 +541,9 @@ public class GreptimeInvestigationQueryRepository implements InvestigationQueryR
             canonical.put("service.name", serviceName);
         }
         canonical.remove("host.name");
-        String hostName = scalarHostName(raw.get("host.name"));
+        String hostName = scalarResourceIdentity(raw.get("host.name"));
         if (hostName == null && raw.get("host") instanceof Map<?, ?> host) {
-            hostName = scalarHostName(host.get("name"));
+            hostName = scalarResourceIdentity(host.get("name"));
         }
         if (hostName != null) {
             canonical.put("host.name", hostName);
@@ -470,15 +551,15 @@ public class GreptimeInvestigationQueryRepository implements InvestigationQueryR
         return Map.copyOf(canonical);
     }
 
-    private String scalarHostName(Object value) {
-        if (!(value instanceof String hostName) || hostName.isBlank() || hostName.length() > 256
-                || hostName.codePoints().anyMatch(Character::isISOControl)) {
+    static String scalarResourceIdentity(Object value) {
+        if (!(value instanceof String text) || text.isBlank() || text.length() > 256
+                || text.codePoints().anyMatch(Character::isISOControl)) {
             return null;
         }
-        return hostName;
+        return text;
     }
 
-    private Map<?, ?> structuredMap(Object value) {
+    static Map<?, ?> structuredMap(Object value) {
         if (value == null) {
             return Map.of();
         }
@@ -523,8 +604,7 @@ public class GreptimeInvestigationQueryRepository implements InvestigationQueryR
             throw new MalformedRowException();
         }
         try {
-            var instant = OffsetDateTime.parse(timestamp, EVENT_TIME).toInstant();
-            return positiveLong(Math.addExact(Math.multiplyExact(instant.getEpochSecond(), 1_000_000_000L), instant.getNano()));
+            return positiveLong(GreptimeNativeTraces.eventTimeNanos(timestamp));
         } catch (DateTimeException | ArithmeticException invalid) {
             throw new MalformedRowException();
         }
@@ -540,9 +620,11 @@ public class GreptimeInvestigationQueryRepository implements InvestigationQueryR
             if (!(value instanceof Map<?, ?> map)) {
                 throw new MalformedRowException();
             }
+            String traceState = boundedText(first(map, "trace_state", "traceState"), 512);
+            if (traceState != null && traceState.codePoints().anyMatch(Character::isISOControl)) throw new MalformedRowException();
             links.add(new SpanLink(requiredIdentifier(first(map, "trace_id", "traceId"), TRACE_ID),
                     requiredIdentifier(first(map, "span_id", "spanId"), SPAN_ID),
-                    boundedText(first(map, "trace_state", "traceState"), 512), stringMap(map.get("attributes")),
+                    traceState, stringMap(map.get("attributes")),
                     nullableInteger(first(map, "dropped_attributes_count", "droppedAttributesCount"))));
         }
         return List.copyOf(links);
@@ -575,7 +657,7 @@ public class GreptimeInvestigationQueryRepository implements InvestigationQueryR
             return null;
         }
         String text = Objects.toString(value, null);
-        if (text == null || text.isBlank() || text.length() > maxLength) {
+        if (text == null || text.isBlank() || text.length() > maxLength || text.trim().codePoints().anyMatch(Character::isISOControl)) {
             throw new MalformedRowException();
         }
         return text.trim();
@@ -613,7 +695,7 @@ public class GreptimeInvestigationQueryRepository implements InvestigationQueryR
 
     private String requiredIdentifier(Object value, Pattern pattern) {
         String identifier = Objects.toString(value, null);
-        if (identifier == null || !pattern.matcher(identifier).matches()) {
+        if (identifier == null || !pattern.matcher(identifier).matches() || identifier.chars().allMatch(ch -> ch == '0')) {
             throw new MalformedRowException();
         }
         return identifier;
@@ -691,13 +773,19 @@ public class GreptimeInvestigationQueryRepository implements InvestigationQueryR
         return (int) result;
     }
 
-    private String window(String column, long start, long end) {
+    static String window(String column, long start, long end) {
         return " AND " + column + " >= to_timestamp_millis(" + start + ") AND " + column
                 + " < to_timestamp_millis(" + end + ")";
     }
 
-    private String literal(String value) {
+    private static String literal(String value) {
         return "'" + value.replace("'", "''") + "'";
+    }
+
+    private String deploymentScope(DeploymentFilter deployment) {
+        return exactOptionalScope("service_name", deployment.serviceName())
+                + optionalJsonScope("service.namespace", deployment.serviceNamespace())
+                + optionalEnvironmentScope(deployment.environment());
     }
 
     private String optionalJsonScope(String key, String value) {

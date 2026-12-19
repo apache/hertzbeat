@@ -56,16 +56,16 @@ describe('Collector runtime config API', () => {
     await expect(loadCollectorRuntimeConfig('edge')).rejects.toBeInstanceOf(CollectorContractError);
   });
 
-  it.each([1, 2] as const)('rejects schema %s writes before transport', async schemaVersion => {
-    await expect(
-      saveCollectorRuntimeConfig('edge', {
-        ...runtimeConfig(),
-        schemaVersion,
-        environment: schemaVersion === 1 ? '' : 'production',
-        hostMetricsScrapers: ['CPU', 'DISK', 'FILESYSTEM', 'LOAD', 'MEMORY', 'NETWORK', 'PAGING', 'PROCESSES']
-      })
-    ).rejects.toBeInstanceOf(CollectorContractError);
+  it.each([1, 2, 4])('rejects schema %s on reads, writes and write receipts', async schemaVersion => {
+    const invalid = { ...runtimeConfig(), schemaVersion };
+    get.mockResolvedValueOnce(invalid);
+    await expect(loadCollectorRuntimeConfig('edge')).rejects.toBeInstanceOf(CollectorContractError);
+    await expect(saveCollectorRuntimeConfig('edge', invalid)).rejects.toBeInstanceOf(CollectorContractError);
     expect(put).not.toHaveBeenCalled();
+
+    put.mockResolvedValueOnce(invalid);
+    await expect(saveCollectorRuntimeConfig('edge', runtimeConfig())).rejects.toBeInstanceOf(CollectorContractError);
+    expect(put).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -53,7 +53,7 @@ class EmbeddedH2BaselineResourceTest {
 
         try (Connection connection = DriverManager.getConnection(jdbcUrl, "sa", "")) {
             assertThat(metadataTables(connection))
-                    .containsExactlyInAnyOrderElementsOf(TargetSchemaBaselineResourceTest.mappedTables());
+                    .containsExactlyInAnyOrderElementsOf(TargetSchemaBaselineResourceTest.currentTables());
             try (Statement statement = connection.createStatement();
                     ResultSet history = statement.executeQuery(
                             "SELECT \"version\", \"type\", \"script\" FROM \"flyway_schema_history\" "

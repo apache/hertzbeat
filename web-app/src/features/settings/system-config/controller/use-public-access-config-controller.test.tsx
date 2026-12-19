@@ -51,6 +51,62 @@ describe('usePublicAccessConfigController', () => {
     api.save.mockImplementation(config => Promise.resolve(config));
   });
 
+  it('rejects a stale intake dialog without overwriting changed public addresses', async () => {
+    const saved = vi.fn();
+    const current = { ...intended, serverOtlpGrpcEndpoint: 'https://collector.example.test:4317' };
+    api.load.mockResolvedValueOnce(emptyConfig).mockResolvedValue(current);
+    const client = queryClient();
+    const view = renderController(true, client, false, saved);
+    await waitFor(() => expect(view.result.current.state.kind).toBe('ready'));
+    act(() => view.result.current.actions.update('serverOtlpHttpEndpoint', 'https://server.example.test/api/otlp'));
+    act(() => view.result.current.actions.save());
+    await waitFor(() => expect(feedback.error).toHaveBeenCalledWith('systemConfig.publicAccess.intakeChanged'));
+    expect(api.save).not.toHaveBeenCalled();
+    expect(saved).not.toHaveBeenCalled();
+    expect(client.getQueryData(publicAccessConfigQueryKey)).toEqual(current);
+    expect(view.result.current.state).toMatchObject({
+      dirty: false,
+      current: { publicBaseUrl: current.publicBaseUrl }
+    });
+    act(() => view.result.current.actions.update('serverOtlpHttpEndpoint', 'https://server.example.test/api/otlp'));
+    act(() => view.result.current.actions.save());
+    await waitFor(() => expect(saved).toHaveBeenCalledTimes(1));
+    expect(api.save).toHaveBeenCalledWith({
+      ...current,
+      serverOtlpHttpEndpoint: 'https://server.example.test/api/otlp'
+    });
+  });
+
+  it('prevents an intake-only save of a hidden public base or removal of the last address', async () => {
+    const config = { ...intended, serverOtlpHttpEndpoint: 'https://edge.example.test' };
+    api.load.mockResolvedValue(config);
+    const view = renderController(true, queryClient(), false, vi.fn());
+    await waitFor(() => expect(view.result.current.state.kind).toBe('ready'));
+    act(() => view.result.current.actions.update('publicBaseUrl', 'https://changed.example.test'));
+    expect(view.result.current.state).toMatchObject({ dirty: false, current: { publicBaseUrl: config.publicBaseUrl } });
+    act(() => view.result.current.actions.update('serverOtlpHttpEndpoint', ''));
+    act(() => view.result.current.actions.save());
+    expect(api.save).not.toHaveBeenCalled();
+    expect(view.result.current.state).toMatchObject({ valid: false });
+  });
+
+  it('retires the intake write on loss of permission during the canonical reread', async () => {
+    const saved = vi.fn();
+    const pending = deferred<PublicAccessConfig>();
+    api.load.mockResolvedValueOnce(emptyConfig).mockReturnValueOnce(pending.promise);
+    const view = renderController(true, queryClient(), false, saved);
+    await waitFor(() => expect(view.result.current.state.kind).toBe('ready'));
+    act(() => view.result.current.actions.update('serverOtlpHttpEndpoint', 'https://server.example.test/api/otlp'));
+    act(() => view.result.current.actions.save());
+    view.rerender({ canConfigure: false });
+    await act(async () => {
+      pending.resolve(emptyConfig);
+      await pending.promise;
+    });
+    expect(api.save).not.toHaveBeenCalled();
+    expect(saved).not.toHaveBeenCalled();
+  });
+
   it('loads, edits, saves, and replaces the cache with the authoritative response', async () => {
     const client = queryClient();
     const view = renderController(true, client);
@@ -306,12 +362,12 @@ describe('usePublicAccessConfigController', () => {
   });
 });
 
-function renderController(canConfigure: boolean, client = queryClient(), strictMode = false) {
+function renderController(canConfigure: boolean, client = queryClient(), strictMode = false, onSaved?: () => void) {
   function Wrapper({ children }: PropsWithChildren) {
     const content = <QueryClientProvider client={client}>{children}</QueryClientProvider>;
     return strictMode ? <StrictMode>{content}</StrictMode> : content;
   }
-  return renderHook(({ canConfigure }) => usePublicAccessConfigController(canConfigure), {
+  return renderHook(({ canConfigure }) => usePublicAccessConfigController(canConfigure, onSaved), {
     initialProps: { canConfigure },
     wrapper: Wrapper
   });

@@ -159,7 +159,7 @@ class AgentInstrumentationReadSemanticsTest {
                         "sourceKind",
                         "existing_opentelemetry",
                         "recipeId",
-                        "existing_otlp",
+                        "opentelemetry_collector",
                         "intakeProfileId",
                         "server-test");
         var output =
@@ -172,7 +172,7 @@ class AgentInstrumentationReadSemanticsTest {
                                 "sourceKind",
                                 "existing_opentelemetry",
                                 "recipeId",
-                                "existing_otlp",
+                                "opentelemetry_collector",
                                 "intakeProfile",
                                 Map.of("id", "server-test"),
                                 "executionStatus",

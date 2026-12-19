@@ -159,7 +159,7 @@ public class SignalDashboardController {
         return user;
     }
 
-    private boolean canEditSharedAsset(SubjectSum subjectSum) {
+    static boolean canEditSharedAsset(SubjectSum subjectSum) {
         return subjectSum != null && (subjectSum.hasRole("admin") || subjectSum.hasRole("user"));
     }
 }
