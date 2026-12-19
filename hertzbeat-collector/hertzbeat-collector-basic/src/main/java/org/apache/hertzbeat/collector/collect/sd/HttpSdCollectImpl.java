@@ -118,15 +118,15 @@ public class HttpSdCollectImpl extends AbstractCollect {
 
     private void addConfig(List<ConnectionConfig> configList, String fetchedTarget) {
         for (String url : fetchedTarget.split(",")) {
-            String target = url.trim();
-            HostAndPort endpoint;
+            final String target = url.trim();
+            final HostAndPort endpoint;
             try {
                 endpoint = HostAndPort.fromString(target).requireBracketsForIPv6();
             } catch (IllegalArgumentException e) {
                 // A malformed target must not discard the other instances in the response.
                 continue;
             }
-            String host = endpoint.getHost();
+            final String host = endpoint.getHost();
             if (!endpoint.hasPort() || host.isBlank()
                     || (target.startsWith("[") && !NetworkConstants.IPV6.equals(IpDomainUtil.checkIpAddressType(host)))) {
                 continue;
