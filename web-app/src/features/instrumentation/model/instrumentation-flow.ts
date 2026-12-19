@@ -15,35 +15,43 @@
  * limitations under the License.
  */
 
-import { buildSignalHandoffPath } from '@/shared/query-context/query-context-model';
+export { buildQueryJump } from './instrumentation-handoff';
 
+import {
+  guideSetup,
+  selectedTransport,
+  setupReady,
+  hasRouteFilter,
+  hasExample,
+  sharedParameters,
+  type SetupDraft
+} from './instrumentation-setup';
+import { launchModes } from './instrumentation-launch';
+import { serviceIdentityReady, selectionFromRecipe, copySelection } from './instrumentation-guided-flow';
 import {
   canonicalServiceIdentity,
   type CatalogResponse,
   type DetectionRequest,
-  type QueryJumpContext,
   type Recipe,
+  type IntakeProfile,
+  type IntakeTransport,
   type RenderRequest,
   type Selection,
   type ServiceIdentity,
-  type Signal,
   type SourceKind
 } from './instrumentation-v2-contract';
 
-export type InstrumentationDraft = Omit<Selection, 'sourceKind'> & {
+export type InstrumentationDraft = Omit<Selection, 'sourceKind' | 'recipeId'> & {
+  recipeId?: string | undefined;
   sourceKind?: SourceKind | undefined;
   sourceId?: string | undefined;
+  parameters?: SetupDraft | undefined;
+  transport?: IntakeTransport | undefined;
   intakeProfileId: string;
   service: ServiceIdentity;
 };
 export type ApplicationQuestion = 'framework' | 'method' | 'environment' | 'platform';
 export type InstrumentationStage = 'source' | 'configure';
-const INSTRUMENTATION_STAGES: InstrumentationStage[] = ['source', 'configure'];
-
-export function previousInstrumentationStage(stage: InstrumentationStage): InstrumentationStage {
-  const index = INSTRUMENTATION_STAGES.indexOf(stage);
-  return INSTRUMENTATION_STAGES[Math.max(0, index - 1)]!;
-}
 // Platform affects generated commands, but it is configuration rather than a
 // source-discovery question. It is selected inline on the Configure screen.
 export const APPLICATION_QUESTIONS: ApplicationQuestion[] = ['framework', 'method', 'environment'];
@@ -51,22 +59,36 @@ const RECIPE_DIMENSIONS = ['language', 'framework', 'method', 'environment', 'pl
 
 export const emptyDraft = (): InstrumentationDraft => ({
   intakeProfileId: '',
-  service: { name: '', namespace: 'default', environment: 'default' }
+  service: { name: '', namespace: '', environment: '' }
 });
 
 export function selectSource(
   catalog: CatalogResponse,
   sourceId: string,
-  service: ServiceIdentity = emptyDraft().service
+  previous: InstrumentationDraft = emptyDraft()
 ): InstrumentationDraft {
   const source = catalog.sources.find(item => item.id === sourceId);
   if (!source?.sourceKind || source.support === 'unsupported') {
     throw new Error('Instrumentation source is unavailable');
   }
-  const draft = { ...emptyDraft(), service, sourceId, sourceKind: source.sourceKind };
+  const { service, platform, transport, intakeProfileId } = previous;
+  const draft: InstrumentationDraft = { service, sourceId, sourceKind: source.sourceKind, intakeProfileId };
   const recipes = sourceRecipes(catalog, draft);
-  if (source.sourceKind !== 'application') return { ...draft, ...selectionFromRecipe(recipes[0]) };
-  return hydrateApplicationDraft(draft, recipes);
+  if (platform && recipes.every(recipe => recipe.platforms.includes(platform))) draft.platform = platform;
+  if (transport) draft.transport = transport;
+  const recipeIds = recipes.map(recipe => recipe.id);
+  const parameters = sharedParameters(recipeIds, previous.parameters);
+  if (parameters) draft.parameters = parameters;
+  if (source.sourceKind === 'application') return retainServiceInputs(hydrateApplicationDraft(draft, recipes));
+  return retainServiceInputs({ ...draft, ...selectionFromRecipe(recipes[0]) });
+}
+
+export function retainServiceInputs(draft: InstrumentationDraft) {
+  const { recipeId, parameters, environment, service } = draft;
+  if (!('endpoint' in service) || hasRouteFilter(recipeId, parameters, environment)) return draft;
+  const retained = { ...service };
+  delete retained.endpoint;
+  return { ...draft, service: retained };
 }
 
 export function applicationQuestionOptions(
@@ -90,72 +112,82 @@ export function answerApplicationQuestion(
   if (!applicationQuestionOptions(catalog, draft, field).includes(value)) {
     throw new Error('Application answer is not available');
   }
-  const index = APPLICATION_QUESTIONS.indexOf(field);
   const next = { ...draft, [field]: value };
   delete next.recipeId;
-  for (const dependent of APPLICATION_QUESTIONS.slice(index + 1)) delete next[dependent];
-  return hydrateApplicationDraft(next, sourceRecipes(catalog, next));
+  delete next.platform;
+  const dependent = APPLICATION_QUESTIONS.slice(APPLICATION_QUESTIONS.indexOf(field) + 1);
+  for (const question of dependent) delete next[question];
+  const recipes = sourceRecipes(catalog, next);
+  let resolved = hydrateApplicationDraft(next, recipes);
+  for (const question of dependent) {
+    const answer = draft[question];
+    if (answer && !resolved[question] && applicationQuestionOptions(catalog, resolved, question).includes(answer)) {
+      resolved = hydrateApplicationDraft({ ...resolved, [question]: answer }, recipes);
+    }
+  }
+  return retainApplicationInputs(draft, catalog, resolved);
+}
+
+function retainApplicationInputs(
+  draft: InstrumentationDraft,
+  catalog: CatalogResponse,
+  resolved: InstrumentationDraft
+) {
+  if (draft.platform && selectedRecipePlatforms(catalog, resolved).includes(draft.platform)) {
+    resolved.platform = draft.platform;
+  }
+  if (!resolved.recipeId) return resolved;
+  if (!launchModes(resolved.recipeId, resolved.environment).length && resolved.method !== 'ebpf')
+    delete resolved.parameters;
+  else if (resolved.parameters?.example && !hasExample(resolved.recipeId, resolved.environment)) {
+    resolved.parameters = { ...resolved.parameters, example: false };
+  }
+  if (
+    resolved.parameters?.launch === 'sample' &&
+    !launchModes(resolved.recipeId, resolved.environment).includes('sample')
+  ) {
+    resolved.parameters = { ...resolved.parameters };
+    delete resolved.parameters.launch;
+  }
+  return retainServiceInputs(resolved);
 }
 
 export function previousApplicationSelection(draft: InstrumentationDraft, catalog: CatalogResponse) {
-  if (!draft.sourceId || draft.sourceKind !== 'application') return clearSourceSelection(draft);
+  if (!draft.sourceId || draft.sourceKind !== 'application') return clearSourceSelection(draft, catalog);
 
-  // The draft stores the resolved selection, not a second navigation history.
-  // Replaying only user-visible choices keeps Back deterministic when the
-  // catalog auto-fills single-option dimensions between two questions.
+  // Keep the draft immediately before the last visible choice. Single-option fields are automatic.
   let rebuilt = selectSource(catalog, draft.sourceId);
-  const answers: Array<{ field: ApplicationQuestion; value: string }> = [];
+  let previous: InstrumentationDraft | undefined;
   for (const field of APPLICATION_QUESTIONS) {
     const value = draft[field];
     const options = applicationQuestionOptions(catalog, rebuilt, field);
     if (options.length <= 1 || !value || !options.includes(value)) continue;
-    answers.push({ field, value });
+    previous = rebuilt;
     rebuilt = answerApplicationQuestion(rebuilt, catalog, field, value);
   }
-  if (answers.length === 0) return clearSourceSelection(draft);
-
-  rebuilt = selectSource(catalog, draft.sourceId);
-  for (const answer of answers.slice(0, -1)) {
-    rebuilt = answerApplicationQuestion(rebuilt, catalog, answer.field, answer.value);
-  }
-  return preserveOnboardingContext(rebuilt, draft);
+  return previous ? preserveOnboardingContext(previous, draft) : clearSourceSelection(draft, catalog);
 }
 
-export function buildRenderRequest(draft: InstrumentationDraft): RenderRequest {
+function scopedRequest(draft: InstrumentationDraft) {
   validateDraft(draft);
   return {
-    schemaVersion: 2,
+    schemaVersion: 2 as const,
     ...copySelection(draft),
     intakeProfileId: draft.intakeProfileId,
     service: canonicalServiceIdentity(draft.service)
   };
 }
 
-export function buildDetectionRequest(draft: InstrumentationDraft, startedAt: number): DetectionRequest {
-  return { ...buildRenderRequest(draft), startedAt };
+export function buildRenderRequest(draft: InstrumentationDraft, profile?: IntakeProfile): RenderRequest {
+  const request = scopedRequest(draft);
+  const transport = selectedTransport(request.recipeId, profile, draft.transport);
+  const setup = guideSetup(request.recipeId, draft.parameters, transport, draft.environment);
+  return Object.keys(setup).length ? { ...request, setup } : request;
 }
 
-export function materializeBlock(content: string, placeholders: string[], token: string) {
-  if (!placeholders.includes('authorizationToken')) return content;
-  const value = token.trim();
-  if (!/^[A-Za-z0-9._~-]{8,4096}$/.test(value)) throw new Error('Token is invalid');
-  return content.replaceAll('${HERTZBEAT_TOKEN}', value);
-}
-
-export function buildQueryJump(signal: Signal, context: QueryJumpContext) {
-  return buildSignalHandoffPath(
-    signal,
-    {
-      serviceName: context.serviceName,
-      serviceNamespace: context.serviceNamespace,
-      environment: context.environment,
-      intakeProfileId: context.intakeProfileId,
-      collectorId: context.collectorId,
-      instance: context.serviceInstanceId,
-      endpoint: context.endpoint
-    },
-    { from: context.startedAt, to: context.detectedAt }
-  );
+export function buildDetectionRequest(draft: InstrumentationDraft, startedAt?: number): DetectionRequest {
+  const scope = scopedRequest(draft);
+  return startedAt === undefined ? scope : { ...scope, startedAt };
 }
 
 export function draftReady(draft: InstrumentationDraft) {
@@ -172,9 +204,8 @@ function validateDraft(
 ): asserts draft is InstrumentationDraft & { sourceKind: SourceKind; recipeId: string } {
   if (
     !draft.intakeProfileId ||
-    !draft.service.name.trim() ||
-    !draft.service.namespace.trim() ||
-    !draft.service.environment.trim()
+    !setupReady(draft.recipeId, draft.parameters, draft.environment) ||
+    !serviceIdentityReady(draft.service, draft.sourceKind === 'application', draft.recipeId)
   ) {
     throw new Error('Instrumentation context is incomplete');
   }
@@ -185,32 +216,7 @@ function validateDraft(
 }
 
 export function selectedRecipePlatforms(catalog: CatalogResponse, draft: InstrumentationDraft) {
-  if (!draft.recipeId) return [];
-  return catalog.recipes.find(recipe => recipe.id === draft.recipeId)?.platforms ?? [];
-}
-
-function selectionFromRecipe(recipe?: Recipe): Partial<Selection> {
-  if (!recipe) return {};
-  return {
-    recipeId: recipe.id,
-    ...(recipe.language ? { language: recipe.language } : {}),
-    ...(recipe.framework ? { framework: recipe.framework } : {}),
-    ...(recipe.method ? { method: recipe.method } : {}),
-    ...(recipe.environments[0] ? { environment: recipe.environments[0] } : {}),
-    ...(recipe.platforms[0] ? { platform: recipe.platforms[0] } : {})
-  };
-}
-
-function copySelection(value: Selection): Selection {
-  return {
-    sourceKind: value.sourceKind,
-    ...(value.recipeId ? { recipeId: value.recipeId } : {}),
-    ...(value.language ? { language: value.language } : {}),
-    ...(value.framework ? { framework: value.framework } : {}),
-    ...(value.method ? { method: value.method } : {}),
-    ...(value.environment ? { environment: value.environment } : {}),
-    ...(value.platform ? { platform: value.platform } : {})
-  };
+  return catalog.recipes.find(item => item.id === draft.recipeId)?.platforms ?? [];
 }
 
 function unique(values: Array<string | undefined>) {
@@ -222,13 +228,19 @@ function sourceRecipes(catalog: CatalogResponse, draft: InstrumentationDraft) {
   return catalog.recipes.filter(recipe => recipeIds.includes(recipe.id) && recipe.kind === draft.sourceKind);
 }
 
-function clearSourceSelection(draft: InstrumentationDraft) {
-  return preserveOnboardingContext(emptyDraft(), draft);
+function clearSourceSelection(draft: InstrumentationDraft, catalog: CatalogResponse) {
+  const next = preserveOnboardingContext(emptyDraft(), draft);
+  // A platform fixed by the old source is not an operator selection for the next one.
+  if (!sourceRecipes(catalog, draft).some(recipe => recipe.platforms.length > 1)) delete next.platform;
+  return next;
 }
 
 function preserveOnboardingContext(selection: InstrumentationDraft, draft: InstrumentationDraft) {
   return {
     ...selection,
+    ...(draft.parameters ? { parameters: draft.parameters } : {}),
+    ...(draft.platform ? { platform: draft.platform } : {}),
+    ...(draft.transport ? { transport: draft.transport } : {}),
     intakeProfileId: draft.intakeProfileId,
     service: draft.service
   };

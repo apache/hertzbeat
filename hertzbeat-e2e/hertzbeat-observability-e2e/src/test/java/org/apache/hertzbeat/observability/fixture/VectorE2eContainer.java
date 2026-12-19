@@ -24,6 +24,7 @@ import java.time.Duration;
 import java.util.function.Consumer;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.output.OutputFrame;
+import org.testcontainers.containers.startupcheck.OneShotStartupCheckStrategy;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.images.builder.Transferable;
 import org.testcontainers.utility.DockerImageName;
@@ -32,6 +33,7 @@ import org.testcontainers.utility.DockerImageName;
 public final class VectorE2eContainer {
 
     private static final String IMAGE = "timberio/vector:0.57.0-alpine";
+    private static final String GUIDE_IMAGE = "timberio/vector:0.64.0-alpine";
     private static final String CONFIG_RESOURCE = "vector.yml";
     private static final String CONFIG_PATH = "/etc/vector/vector.yml";
     private static final String PORT_PLACEHOLDER = "__HERTZBEAT_PORT__";
@@ -50,6 +52,15 @@ public final class VectorE2eContainer {
                 .withLogConsumer(logConsumer)
                 .waitingFor(Wait.forListeningPort())
                 .withStartupTimeout(startupTimeout);
+    }
+
+    /** Executes Vector's configuration tests without starting a network listener. */
+    public static GenericContainer<?> configurationTest(String configuration) {
+        return new GenericContainer<>(DockerImageName.parse(GUIDE_IMAGE))
+                .withNetworkMode("none")
+                .withCopyToContainer(Transferable.of(configuration), CONFIG_PATH)
+                .withCommand("test", CONFIG_PATH)
+                .withStartupCheckStrategy(new OneShotStartupCheckStrategy());
     }
 
     private static String readConfig() {

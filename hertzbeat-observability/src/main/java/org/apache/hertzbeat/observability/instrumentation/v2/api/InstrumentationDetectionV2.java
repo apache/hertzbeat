@@ -31,6 +31,11 @@ import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApi
 import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.Signal;
 import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.DetectionErrorCode;
 import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationCatalogV2.SourceKind;
+import tools.jackson.core.JsonParser;
+import tools.jackson.core.JsonToken;
+import tools.jackson.databind.DeserializationContext;
+import tools.jackson.databind.ValueDeserializer;
+import tools.jackson.databind.annotation.JsonDeserialize;
 
 /** Safe version 2 detection wire contract. */
 public final class InstrumentationDetectionV2 {
@@ -76,7 +81,7 @@ public final class InstrumentationDetectionV2 {
         }
     }
 
-    /** One bounded onboarding detection request. */
+    /** Omit startedAt to open a window. Subsequent checks echo the start returned by the server. */
     public record DetectionRequest(
             int schemaVersion,
             SourceKind sourceKind,
@@ -88,7 +93,29 @@ public final class InstrumentationDetectionV2 {
             Platform platform,
             ServiceIdentity service,
             String intakeProfileId,
-            long startedAt) {
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @JsonDeserialize(using = WindowStartDeserializer.class) Long startedAt) {
+    }
+
+    /** Only an absent field opens a window. A malformed retry must never silently reset it. */
+    public static final class WindowStartDeserializer extends ValueDeserializer<Long> {
+        @Override
+        public Long getAbsentValue(DeserializationContext context) {
+            return null;
+        }
+
+        @Override
+        public Long getNullValue(DeserializationContext context) {
+            return context.reportInputMismatch(Long.class, "startedAt must be an integer");
+        }
+
+        @Override
+        public Long deserialize(JsonParser parser, DeserializationContext context) {
+            if (!parser.hasToken(JsonToken.VALUE_NUMBER_INT)) {
+                return context.reportInputMismatch(Long.class, "startedAt must be an integer");
+            }
+            return parser.getLongValue();
+        }
     }
 
     /** Safe echo of the complete storage query scope. */

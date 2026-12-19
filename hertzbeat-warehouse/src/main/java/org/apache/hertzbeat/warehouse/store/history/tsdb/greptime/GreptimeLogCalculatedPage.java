@@ -45,7 +45,7 @@ final class GreptimeLogCalculatedPage {
 
     static LogCalculated.PageResult read(GreptimeSqlQueryExecutor executor, LogCalculated.Query query, String where,
                                          Function<List<Map<String, Object>>, List<LogEntry>> rowMapper) {
-        String statement = sql(query, where, "hertzbeat_logs");
+        String statement = sql(query, where, GreptimeNativeLogs.SOURCE);
         try {
             return map(executor.executeStrict(statement), query, rowMapper);
         } catch (LogCalculatedFormula.ValidationException budget) {

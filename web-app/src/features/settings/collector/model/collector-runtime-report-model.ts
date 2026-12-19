@@ -45,7 +45,7 @@ export type CollectorRuntimeSourceReport = {
 
 /** Safe revision evidence projected from a Collector heartbeat report. */
 export type CollectorRuntimeReport = {
-  schemaVersion: 1 | 2;
+  schemaVersion: 3;
   enabled: boolean;
   state: CollectorRuntimeState;
   desiredRevision: number;
