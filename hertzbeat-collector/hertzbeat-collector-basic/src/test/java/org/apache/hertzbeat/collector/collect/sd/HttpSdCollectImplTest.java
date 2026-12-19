@@ -101,7 +101,8 @@ class HttpSdCollectImplTest {
         entity1.setTarget(Arrays.asList("192.168.1.10:8080", "192.168.1.11:8081"));
 
         ServiceDiscoveryResponseEntity entity2 = new ServiceDiscoveryResponseEntity();
-        entity2.setTarget(Arrays.asList("192.168.1.12:8082"));
+        entity2.setTarget(Arrays.asList("192.168.1.12:8082, [2001:db8::1]:9090", "2001:db8::1",
+                "[bad:host]:8080", "host:abc", "host:65536", "[::1]", "[::1]:8083"));
 
         responseEntities.add(entity1);
         responseEntities.add(entity2);
@@ -121,7 +122,7 @@ class HttpSdCollectImplTest {
 
             httpSdCollectImpl.collect(builder, metrics);
 
-            assertEquals(3, builder.getValuesCount());
+            assertEquals(5, builder.getValuesCount());
 
             CollectRep.ValueRow firstRow = builder.getValues(0);
             assertEquals("192.168.1.10", firstRow.getColumns(0));
@@ -134,6 +135,11 @@ class HttpSdCollectImplTest {
             CollectRep.ValueRow thirdRow = builder.getValues(2);
             assertEquals("192.168.1.12", thirdRow.getColumns(0));
             assertEquals("8082", thirdRow.getColumns(1));
+
+            assertEquals("2001:db8::1", builder.getValues(3).getColumns(0));
+            assertEquals("9090", builder.getValues(3).getColumns(1));
+            assertEquals("::1", builder.getValues(4).getColumns(0));
+            assertEquals("8083", builder.getValues(4).getColumns(1));
         }
     }
 

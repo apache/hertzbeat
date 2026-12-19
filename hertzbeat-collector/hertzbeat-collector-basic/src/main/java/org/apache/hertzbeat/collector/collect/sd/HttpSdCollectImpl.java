@@ -19,6 +19,7 @@ package org.apache.hertzbeat.collector.collect.sd;
 
 import tools.jackson.core.type.TypeReference;
 import com.google.common.collect.Lists;
+import com.google.common.net.HostAndPort;
 import java.io.IOException;
 import java.net.MalformedURLException;
 import java.net.URL;
@@ -40,6 +41,7 @@ import org.apache.hertzbeat.common.entity.sd.ConnectionConfig;
 import org.apache.hertzbeat.common.entity.sd.ServiceDiscoveryResponseEntity;
 import org.apache.hertzbeat.common.util.Base64Util;
 import org.apache.hertzbeat.common.util.CommonUtil;
+import org.apache.hertzbeat.common.util.IpDomainUtil;
 import org.apache.hertzbeat.common.util.JsonUtil;
 import org.apache.http.HttpHeaders;
 import org.apache.http.auth.AuthScope;
@@ -116,14 +118,23 @@ public class HttpSdCollectImpl extends AbstractCollect {
 
     private void addConfig(List<ConnectionConfig> configList, String fetchedTarget) {
         for (String url : fetchedTarget.split(",")) {
-            final String[] split = url.split(":");
-            if (split.length != 2) {
+            String target = url.trim();
+            HostAndPort endpoint;
+            try {
+                endpoint = HostAndPort.fromString(target).requireBracketsForIPv6();
+            } catch (IllegalArgumentException e) {
+                // A malformed target must not discard the other instances in the response.
+                continue;
+            }
+            String host = endpoint.getHost();
+            if (!endpoint.hasPort() || host.isBlank()
+                    || (target.startsWith("[") && !NetworkConstants.IPV6.equals(IpDomainUtil.checkIpAddressType(host)))) {
                 continue;
             }
 
             configList.add(ConnectionConfig.builder()
-                    .host(split[0])
-                    .port(split[1])
+                    .host(host)
+                    .port(Integer.toString(endpoint.getPort()))
                     .build());
         }
     }
