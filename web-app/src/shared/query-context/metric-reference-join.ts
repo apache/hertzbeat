@@ -17,7 +17,7 @@
 
 import { z } from 'zod';
 
-export const referenceTableName = z.string().regex(/^[a-z][a-z0-9_]{0,63}$/u);
+const referenceTableName = z.string().regex(/^[a-z][a-z0-9_]{0,63}$/u);
 const dimension = z
   .string()
   .regex(/^[a-zA-Z_][a-zA-Z0-9_]{0,127}$/u)

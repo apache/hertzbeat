@@ -20,8 +20,8 @@ import { calendarRangeMs, metricDayMs } from '@/shared/time/metric-calendar-rang
 
 export const rollupPrefix = 'rollup_v2:';
 export const metricPointsPerSeries = 1_200;
-export const rollupAggregations = ['avg', 'sum', 'min', 'max', 'count'] as const;
-export const weekDays = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'] as const;
+const rollupAggregations = ['avg', 'sum', 'min', 'max', 'count'] as const;
+const weekDays = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'] as const;
 const seconds = z.number().int().min(1).max(86_400);
 const outerAggregation = z.string().max(10);
 const layerSchema = z.discriminatedUnion('kind', [
