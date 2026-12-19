@@ -15,7 +15,31 @@
  * limitations under the License.
  */
 
-import { logAnalysisDraftSchema, type LogAnalysisState, type LogAnalysisResult } from '@/platform/perses';
+import type { ExploreQueryPatch } from './explore-query';
+import {
+  encodeLogAnalysis,
+  parseLogAnalysis,
+  logAnalysisDraftSchema,
+  type LogAnalysisState,
+  type LogAnalysisResult
+} from '@/platform/perses';
+
+export function normalizeLogView(query: ExploreQueryPatch) {
+  const raw = query.logAnalysis;
+  if (!raw) return raw;
+  try {
+    const state = parseLogAnalysis(raw);
+    if (state.representation !== 'table' && state.representation !== 'toplist') return raw;
+    if (state.additionalMeasures?.length) return raw;
+    if (state.comparison) return encodeLogAnalysis({ ...state, representation: 'timeseries' });
+    if (query.logCalculatedV2 || query.logSubquery || query.logAggregation)
+      return encodeLogAnalysis({ ...state, representation: 'logs' });
+    return raw;
+  } catch {
+    return raw;
+  }
+}
+
 export function readLogAnalysisDraft(raw: string | undefined): LogAnalysisState | undefined {
   if (!raw || raw.length > 65535) return undefined;
   try {

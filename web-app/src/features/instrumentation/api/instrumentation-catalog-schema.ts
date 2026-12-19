@@ -18,7 +18,16 @@
 import { z } from 'zod';
 
 import { BLOCK_TYPES, SOURCE_KINDS } from '../model/instrumentation-v2-contract';
-import { capability, component, explicitHttps, key, signalValues, text } from './instrumentation-v2-schema-parts';
+import {
+  capability,
+  component,
+  deployment,
+  explicitHttps,
+  key,
+  platform,
+  signalValues,
+  text
+} from './instrumentation-v2-schema-parts';
 
 const identifier = z.string().regex(/^[a-z0-9_]{1,64}$/);
 const references = z.array(identifier).min(1).max(32).refine(unique);
@@ -61,8 +70,9 @@ export const catalogSchema = z
             language: text.optional(),
             framework: text.optional(),
             method: text.optional(),
-            environments: z.array(text),
-            platforms: z.array(text),
+            environments: z.array(deployment).min(1).refine(unique),
+            platforms: z.array(platform).min(1).refine(unique),
+            previewPlatforms: z.array(platform).min(1).refine(unique).optional(),
             signals: signalValues(capability),
             components: z.array(component),
             blocksPreview: z.array(z.enum(BLOCK_TYPES))
@@ -75,6 +85,9 @@ export const catalogSchema = z
   .superRefine((value, context) => {
     const groupIds = new Set(value.groups.map(group => group.id));
     const recipes = new Map(value.recipes.map(recipe => [recipe.id, recipe]));
+    if (value.recipes.some(recipe => recipe.previewPlatforms?.some(target => !recipe.platforms.includes(target)))) {
+      context.addIssue({ code: 'custom', message: 'preview platform unavailable in this recipe' });
+    }
     if (groupIds.size !== value.groups.length)
       context.addIssue({ code: 'custom', message: 'group IDs must be unique' });
     if (value.sources.some(source => source.groupIds.some(groupId => !groupIds.has(groupId)))) {

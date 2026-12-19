@@ -113,7 +113,7 @@ function LogsTrendAndResults({
             hidden={!showFacets}
           />
         )}
-        <div className={styles.resultPane}>
+        <div className={styles.resultPane} data-explore-logs-region="result">
           {!live && !hasLogResultHeader(controller) && (
             <div className={styles.resultFallbackTools}>
               <LogFacetVisibilityButton />

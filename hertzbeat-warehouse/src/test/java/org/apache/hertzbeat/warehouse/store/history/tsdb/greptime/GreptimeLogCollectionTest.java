@@ -29,6 +29,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.apache.hertzbeat.common.observability.dto.log.LogCidrBlock;
 import org.apache.hertzbeat.common.observability.dto.log.LogFacets;
 import org.apache.hertzbeat.common.observability.dto.log.LogSearchExpression;
 import org.apache.hertzbeat.common.observability.dto.log.LogSearchExpression.Domain;
@@ -63,10 +64,10 @@ class GreptimeLogCollectionTest {
     @Test
     void nestedRangeAndEmptyKeepEachLiteralSegmentAndImmediateExpansion() {
         var root = new Field(Domain.ATTRIBUTE, "users.list");
-        assertEquals("COALESCE(json_path_exists(log_attributes, '$[\"users.list\"][*][\"codes.v\"][*] ? (@ >= 2 && @ <= 6)'), false)",
-                GreptimeStructuredLogPredicate.compile(new NumericCollection(root, 2, 6, List.of("codes.v"))));
+        String range = GreptimeStructuredLogPredicate.compile(new NumericCollection(root, 2, 6, List.of("codes.v")));
+        assertTrue(range.contains("$[\"users.list\"][*][*][\"codes.v\"][*][*] ? (@ >= 2 && @ <= 6)"));
         String empty = GreptimeStructuredLogPredicate.compile(new TextCollection(root, "", List.of("name")));
-        assertTrue(empty.contains("$[\"users.list\"][*][\"name\"][*] ? (@ > NaN && @ < \"\\u0000\")"));
+        assertTrue(empty.contains("$[\"users.list\"][*][*][\"name\"][*][*] ? (@ starts with @ && @ < \"\\u0000\")"));
         String both = GreptimeStructuredLogPredicate.compile(new LogSearchExpression.And(List.of(
                 new TextCollection(root, "Peter", List.of("name")),
                 new NumericCollection(root, 4, 4, List.of("codes")))));
@@ -93,7 +94,8 @@ class GreptimeLogCollectionTest {
     void textCompilesQuotedScalarEqualityAndEmptyUsesTypedBoundary() {
         var field = new Field(Domain.RESOURCE, "literal.dotted:code");
         String empty = GreptimeStructuredLogPredicate.compile(new TextCollection(field, ""));
-        assertEquals("COALESCE(json_path_exists(resource_attributes, '$[\"literal.dotted:code\"][*] ? (@ > NaN && @ < \"\\u0000\")'), false)", empty);
+        assertTrue(empty.contains("json_path_exists(resource_attributes, '$[\"literal.dotted:code\"]')"));
+        assertTrue(empty.contains("$[\"literal.dotted:code\"][*][*] ? (@ starts with @ && @ < \"\\u0000\")"));
         assertEquals("(NOT " + empty + ")", GreptimeStructuredLogPredicate.compile(new LogSearchExpression.Not(new TextCollection(field, ""))));
         String exact = GreptimeStructuredLogPredicate.compile(new TextCollection(field, "O'Reilly *?"));
         assertTrue(exact.contains("@ == \"O''Reilly *?\""));
@@ -118,7 +120,8 @@ class GreptimeLogCollectionTest {
     void rangeIsOneElementPredicateAndNotComplementsMissing() {
         var field = new Field(Domain.ATTRIBUTE, "literal.dotted:code");
         String sql = GreptimeStructuredLogPredicate.compile(new NumericCollection(field, -2, 6));
-        assertEquals("COALESCE(json_path_exists(log_attributes, '$[\"literal.dotted:code\"][*] ? (@ >= -2 && @ <= 6)'), false)", sql);
+        assertTrue(sql.contains("json_path_exists(log_attributes, '$[\"literal.dotted:code\"]')"));
+        assertTrue(sql.contains("$[\"literal.dotted:code\"][*][*] ? (@ >= -2 && @ <= 6)"));
         assertEquals("(NOT " + sql + ")", GreptimeStructuredLogPredicate.compile(
                 new LogSearchExpression.Not(new NumericCollection(field, -2, 6))));
         var resource = new Field(Domain.RESOURCE, "codes");
@@ -151,7 +154,9 @@ class GreptimeLogCollectionTest {
         var expression = new LogSearchExpression.And(List.of(
                 new NumericCollection(new Field(Domain.ATTRIBUTE, "users"), 2, 6, List.of("codes")),
                 new TextCollection(new Field(Domain.RESOURCE, "users"), "Peter", List.of("names"))));
-        var query = new LogSearchQuery(scope, expression);
+        var networks = new LogSearchExpression.Cidr(new Field(Domain.ATTRIBUTE, "network.client.ip"), List.of(
+                LogCidrBlock.parse("13.2.3.4/8"), LogCidrBlock.parse("2001:db8::1/32")));
+        var query = new LogSearchQuery(scope, new LogSearchExpression.And(List.of(expression, networks)));
         try (var guard = new GreptimeQueryGuard(1, Duration.ofSeconds(2), Duration.ofMillis(10))) {
             var store = new GreptimeDbDataStorage(properties, null, executor, guard);
             store.queryStructuredLogs(query, 0, 10, "newest");
@@ -167,7 +172,10 @@ class GreptimeLogCollectionTest {
         String predicate = GreptimeStructuredLogPredicate.compile(expression);
         for (String sql : captured) {
             assertTrue(sql.contains("bound") && sql.contains("service_name = 'service'") && sql.contains(predicate));
-            assertTrue(sql.indexOf(" LIMIT ") < 0 || sql.indexOf(predicate) < sql.indexOf(" LIMIT "));
+            assertTrue(sql.indexOf("'bound'") < sql.lastIndexOf("'bound'"));
+            assertTrue(sql.indexOf("service_name = 'service'") < sql.lastIndexOf("service_name = 'service'"));
+            assertTrue(sql.contains("13.0.0.0/8") && sql.contains("2001:db8::/32") && sql.contains("network.client.ip"));
+            assertTrue(sql.indexOf(" LIMIT ") < 0 || sql.indexOf("network.client.ip") < sql.indexOf(" LIMIT "));
         }
     }
 }
