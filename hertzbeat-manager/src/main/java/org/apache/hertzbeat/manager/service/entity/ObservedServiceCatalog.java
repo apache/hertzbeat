@@ -70,7 +70,7 @@ public class ObservedServiceCatalog {
 
     private Scope scope(long start, long end, String name, String namespace, String environment) {
         try {
-            return new Scope(access.currentRequestWorkspaceId(), start, end, text(environment), text(name), text(namespace));
+            return new Scope(access.currentRequestWorkspaceId(), start, end, null, text(environment), text(name), text(namespace));
         } catch (IllegalArgumentException ex) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid service observation scope", ex);
         }
