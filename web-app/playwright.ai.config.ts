@@ -23,6 +23,7 @@ const origin = 'http://127.0.0.1:4289';
 export default defineConfig({
   testDir: './tests/browser',
   testMatch: [
+    'production-visual-*.spec.ts',
     'production-ai-history.spec.ts',
     'production-session-recovery.spec.ts',
     'production-locale-catalogs.spec.ts',

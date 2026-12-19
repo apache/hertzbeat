@@ -174,8 +174,9 @@ describe('ExplorePersesLogPanel trend ownership', () => {
   });
 
   it('keeps the result identity stable while stretching toolbar actions to the right boundary', () => {
-    expect(resultFrameStyles).toMatch(/\.identity\s*\{[^}]*flex:\s*none[^}]*white-space:\s*nowrap/s);
-    expect(resultFrameStyles).toMatch(/\.headerTools\s*\{[^}]*flex:\s*1 1 auto/s);
+    expect(resultFrameStyles).toMatch(/\.identity\s*\{[^}]*flex:\s*none/s);
+    expect(resultFrameStyles).toMatch(/\.identity\s*\{[^}]*white-space:\s*nowrap/s);
+    expect(resultFrameStyles).toMatch(/\.headerTools\s*\{[^}]*flex:\s*1 1 0/s);
     expect(toolbarStyles).toMatch(/\.toolbar\s*\{[^}]*width:\s*100%[^}]*flex:\s*1 1 auto/s);
   });
   afterEach(cleanup);
@@ -188,7 +189,7 @@ describe('ExplorePersesLogPanel trend ownership', () => {
     const result = view.container.querySelector('[data-explore-log-region="result"]');
     expect(result).not.toBeNull();
     expect(result?.querySelectorAll('header')).toHaveLength(1);
-    expect(screen.queryByRole('button', { name: 'Export page' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: i18n.t('explore.logExport.action') })).toBeInTheDocument();
     expect(screen.queryByText('1 / 57')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Page: 3 / 3')).toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: /^Historical result pages/u })).toBeInTheDocument();

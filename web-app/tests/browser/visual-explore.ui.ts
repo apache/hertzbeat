@@ -1,0 +1,257 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import { readFile } from 'node:fs/promises';
+import { expect, test, type Page } from '@playwright/test';
+import tokens from '../../src/shared/theme/visual-tokens.json' with { type: 'json' };
+import { longMetric, longName } from './production-workbench-layout-fixtures';
+import { focusIssues } from './visual-focus';
+import { inspectGeometry } from './visual-geometry';
+import { expectReachable, rect, resize } from './visual-interactions';
+import { measureResults } from './visual-measurements';
+import { openVisualPage, settleVisualPage } from './visual-page';
+import { checkActionSurface, checkLegibility } from './visual-styles';
+
+test.describe.configure({ mode: 'parallel' });
+
+const toolbar = '[data-signal-result-toolbar]';
+const exportButton = 'button:has([data-result-export-label])';
+const facets = 'button:has([data-facet-toggle-label])';
+
+async function download(page: Page, format: 'CSV' | 'JSON', scope: 'page' | 'results') {
+  const trigger = page.locator(toolbar).locator(exportButton);
+  await trigger.click();
+  const choice = page.getByRole('menuitem', { name: format === 'CSV' ? /CSV/u : /Source JSON/u });
+  await expectReachable(choice);
+  await expect
+    .poll(async () => {
+      const buttonBox = await rect(trigger);
+      const menuBox = await rect(page.getByRole('menu'));
+      const gap = Math.min(Math.abs(menuBox.y - buttonBox.bottom), Math.abs(buttonBox.y - menuBox.bottom));
+      const overlap = Math.min(menuBox.right, buttonBox.right) - Math.max(menuBox.x, buttonBox.x);
+      return overlap > 0 ? gap : Infinity;
+    })
+    .toBeLessThanOrEqual(tokens.length['space-3']);
+  const [file] = await Promise.all([page.waitForEvent('download'), choice.click()]);
+  await expect(choice).toBeHidden();
+  expect(file.suggestedFilename()).toBe('hertzbeat-logs-' + scope + '.' + format.toLowerCase());
+  return readFile(await file.path(), 'utf8');
+}
+
+for (const locale of ['zh-CN', 'en-US']) {
+  test('log export and options remain adjacent when the result pane changes width in ' + locale, async ({ page }) => {
+    await openVisualPage(page, 'explore-logs', locale);
+    const bar = page.locator(toolbar);
+    const options = bar.getByRole('button', { name: /^(Options|选项)$/u });
+    const filter = bar.locator(facets);
+    for (const width of [1331, 900, 390, 1600]) {
+      await resize(page, width);
+      for (let toggle = 0; toggle < 2; toggle++) {
+        const save = await rect(bar.locator(exportButton));
+        const settings = await rect(options);
+        const stacked = settings.y >= save.bottom;
+        const gap = stacked ? settings.y - save.bottom : settings.x - save.right;
+        if (width >= 1331) expect(stacked).toBe(false);
+        if (!stacked) expect(Math.abs(save.center - settings.center)).toBeLessThanOrEqual(1);
+        expect(Math.abs(gap - tokens.length['space-2']), 'action gap at ' + String(width)).toBeLessThanOrEqual(1);
+        const expanded = await filter.getAttribute('aria-expanded');
+        await filter.press('Enter');
+        await expect(filter).toHaveAttribute('aria-expanded', expanded === 'true' ? 'false' : 'true');
+        await settleVisualPage(page);
+      }
+    }
+  });
+}
+
+test('log exports use the visible response after changing representation and reloading', async ({ page }) => {
+  await openVisualPage(page, 'explore-logs', 'en-US');
+  expect(await download(page, 'CSV', 'page')).toContain('Controlled log detail spacing evidence');
+  const buttons = page.locator('[data-log-representations]');
+  for (const name of ['Table', 'Toplist']) {
+    const choice = buttons.getByRole('button', { name, exact: true });
+    await choice.press('Enter');
+    await expect(choice).toHaveAttribute('aria-pressed', 'true');
+    const count = page.locator('tbody td[data-log-stat]').first();
+    await expect(count).toHaveText('65,415');
+    const json: unknown = JSON.parse(await download(page, 'JSON', 'results'));
+    expect(json).toMatchObject({ view: 'groups', matchingTotal: 65415, groups: [{ count: 65415 }] });
+    expect(await download(page, 'CSV', 'results')).toContain('"","all","65415"');
+    await page.reload();
+    await expect(choice).toHaveAttribute('aria-pressed', 'true');
+    await expect(count).toHaveText('65,415');
+  }
+});
+
+for (const width of [1331, 900, 390]) {
+  test('log table keeps export, facets and count aligned during keyboard use at ' + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: 901 });
+    await openVisualPage(page, 'explore-table', 'en-US');
+    const bar = page.locator(toolbar);
+    const filter = bar.locator(facets);
+    const download = bar.locator(exportButton);
+    const initial = await filter.getAttribute('aria-expanded');
+    expect(['true', 'false']).toContain(initial);
+    for (const state of [initial, initial === 'true' ? 'false' : 'true', initial]) {
+      if (state !== (await filter.getAttribute('aria-expanded'))) {
+        await filter.press(state === initial ? 'Space' : 'Enter');
+        await expect(filter).toHaveAttribute('aria-expanded', String(state));
+        await settleVisualPage(page);
+      }
+      await bar.scrollIntoViewIfNeeded();
+      await expectReachable(filter);
+      await expectReachable(download);
+      const samples = await measureResults(page, 3);
+      expect(samples).toHaveLength(3);
+      for (const sample of samples) {
+        expect(sample.together).toBe(true);
+        expect(sample.first.width).toBeLessThan(sample.available / 2);
+        expect(sample.last).not.toBeNull();
+        expect(sample.summary).not.toBeNull();
+        expect(Math.abs(sample.first.center - sample.last!.center)).toBeLessThanOrEqual(1);
+        expect(Math.abs(sample.summary!.center - sample.last!.center)).toBeLessThanOrEqual(1);
+        expect(sample.gap).not.toBeNull();
+        expect(Math.abs(sample.gap! - tokens.length['space-2'])).toBeLessThanOrEqual(1);
+      }
+    }
+    await filter.press('Tab');
+    await expect(download).toBeFocused();
+    expect(await focusIssues(download)).toEqual([]);
+    await download.press('Enter');
+    await expect(page.getByRole('menuitem', { name: /CSV/u })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menuitem', { name: /CSV/u })).toBeHidden();
+  });
+}
+
+for (const theme of ['default', 'dark'] as const) {
+  test(
+    'the three signal workspaces share a header edge and keep their results accessible in ' + theme,
+    async ({ context }) => {
+      const edges: number[] = [];
+      for (const id of [
+        'explore-metrics',
+        'explore-logs',
+        'explore-table',
+        'explore-traces',
+        'explore-spans',
+        'explore-groups'
+      ]) {
+        const page = await context.newPage();
+        try {
+          await openVisualPage(page, id, 'zh-CN', theme);
+          const header = page.locator('[data-explore-page-header]');
+          await checkActionSurface(header);
+          const bar = await rect(header);
+          const title = header.getByRole('heading', { level: 2 });
+          edges.push(bar.x);
+          expect(Math.abs((await rect(title)).x - bar.x), id).toBeLessThanOrEqual(1);
+          expect(Math.abs((await rect(header.locator('[data-signal-view-slot]'))).x - bar.x), id).toBeLessThanOrEqual(
+            1
+          );
+          await checkLegibility(title);
+          const geometry = await inspectGeometry(page);
+          expect.soft(geometry.issues, id).toEqual([]);
+          if (id !== 'explore-metrics') expect(geometry.checks.results, id).toBe(1);
+          if (id === 'explore-spans' || id === 'explore-traces') {
+            const trigger = page.locator(toolbar).getByRole('button', { name: /CSV/u });
+            const [file] = await Promise.all([page.waitForEvent('download'), trigger.click()]);
+            const data = await readFile(await file.path(), 'utf8');
+            expect(data).toContain('checkout');
+          }
+        } finally {
+          await page.close();
+        }
+      }
+      expect(Math.max(...edges) - Math.min(...edges)).toBeLessThanOrEqual(1);
+    }
+  );
+}
+
+test('metric catalog, actual label centers and advanced options survive a resize', async ({ page }) => {
+  await openVisualPage(page, 'explore-metrics', 'en-US');
+  const catalog = page.locator('[data-metric-catalog]');
+  await expect(catalog.getByRole('button', { name: longName, exact: true })).toBeVisible();
+  await expect(catalog.getByRole('button', { name: longMetric, exact: true })).toBeVisible();
+  const row = page.locator('[data-metric-query-row="a"]');
+  const toggle = row.getByRole('button', { name: 'Query a options' });
+  for (const width of [1331, 390, 900, 1331]) {
+    await resize(page, width);
+    const before = await rect(row);
+    const metric = await rect(row.locator('[data-metric-plan-ref]'));
+    const badge = await rect(row.locator('button').first());
+    expect(Math.abs(metric.center - badge.center)).toBeLessThanOrEqual(1);
+    const label = row
+      .locator('label')
+      .filter({ has: page.getByRole('combobox') })
+      .last();
+    const caption = await rect(label.locator(':scope > span').first());
+    const field = await rect(label.locator('.ant-select').first());
+    expect(Math.abs(caption.center - field.center)).toBeLessThanOrEqual(1);
+    await toggle.press('Enter');
+    const panel = page.locator('[id="' + String(await toggle.getAttribute('aria-controls')) + '"]');
+    await expect(panel).toBeVisible();
+    await settleVisualPage(page);
+    expect((await rect(panel)).y).toBeGreaterThanOrEqual((await rect(toggle)).bottom);
+    expect((await rect(panel)).right).toBeLessThanOrEqual(before.right + 1);
+    await toggle.press('Space');
+    await expect(panel).toBeHidden();
+    await settleVisualPage(page);
+    const after = await rect(row);
+    expect(Math.abs(after.x - before.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(after.height - before.height)).toBeLessThanOrEqual(1);
+  }
+});
+
+for (const locale of ['zh-CN', 'en-US']) {
+  test('trace filters keep labels and painted controls aligned across widths in ' + locale, async ({ page }) => {
+    await openVisualPage(page, 'explore-spans', locale);
+    const fields = page.locator('[data-trace-filter-rail] [data-explore-essential-filters]');
+    const status = fields.locator('.ant-select').filter({ has: page.getByRole('combobox', { name: /HTTP/u }) });
+    const duration = fields.locator('input[inputmode=numeric]').first();
+    for (const width of [390, 700, 701, 1331]) {
+      await resize(page, width);
+      const height = tokens.length[width <= 700 ? 'control-height-touch' : 'control-height-regular'];
+      const field = await rect(duration);
+      const host = await rect(status);
+      const surface = await rect(status.locator('.ant-select-selector'));
+      const statusLabel = await rect(
+        fields
+          .locator(':scope > div')
+          .filter({ has: page.getByRole('combobox', { name: /HTTP/u }) })
+          .locator(':scope > span')
+      );
+      const minimumLabel = await rect(
+        fields
+          .locator(':scope > div')
+          .filter({ has: page.locator('input[inputmode=numeric]') })
+          .first()
+          .locator(':scope > span')
+      );
+      const label = locale + ' ' + String(width);
+      const header = page.locator('[data-explore-page-header]');
+      const tools = await rect(header.locator('[data-signal-header-level=tools]'));
+      const panel = await rect(page.locator('#explore-panel-traces'));
+      expect.soft(panel.y - tools.bottom, label).toBeGreaterThanOrEqual(tokens.length['space-2'] - 1);
+      expect.soft(await header.evaluate(el => el.scrollHeight - el.clientHeight), label).toBeLessThanOrEqual(1);
+      expect.soft([host.height, surface.height, field.height], label).toEqual([height, height, height]);
+      expect.soft(Math.abs(host.center - surface.center), label).toBeLessThanOrEqual(1);
+      expect.soft(Math.abs(surface.center - field.center), label).toBeLessThanOrEqual(1);
+      expect.soft(Math.abs(statusLabel.bottom - minimumLabel.bottom), label).toBeLessThanOrEqual(1);
+      expect.soft((await inspectGeometry(page)).issues, label).toEqual([]);
+    }
+  });
+}

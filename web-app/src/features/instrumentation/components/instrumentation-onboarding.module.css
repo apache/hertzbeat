@@ -22,7 +22,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto 1fr;
-  background: var(--hb-bg-canvas);
+  background: var(--hb-bg-navigation);
 }
 
 .onboardingHeader {
@@ -69,13 +69,13 @@
 .flowRail {
   min-width: 0;
   border-right: 1px solid var(--hb-border);
-  padding: 34px 22px;
+  padding: var(--hb-space-6) var(--hb-space-4);
   background: var(--hb-bg-chrome);
 }
 
 .onboardingContent {
   min-width: 0;
-  padding: 34px 40px 28px;
+  padding: var(--hb-space-6);
 }
 
 .sourceStage {
@@ -84,41 +84,41 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr) auto;
-  gap: 24px;
+  gap: var(--hb-group-gap);
 }
 
 .sourceContinue {
   justify-self: start;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 767px) {
   .onboardingHeader {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: 1fr auto;
     gap: 8px;
     padding-inline: 12px;
   }
 
   .brand {
-    justify-self: center;
+    display: none;
   }
 
   .startOver {
-    grid-column: 1 / -1;
-    justify-self: stretch;
+    justify-self: end;
   }
 
   .onboardingBody {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: max-content 1fr;
   }
 
   .flowRail {
     overflow-x: auto;
     border-right: 0;
     border-bottom: 1px solid var(--hb-border);
-    padding: 16px;
+    padding: var(--hb-space-3) var(--hb-space-2);
   }
 
   .onboardingContent {
-    padding: 20px 16px;
+    padding: var(--hb-space-4);
   }
 }

@@ -19,6 +19,7 @@ import { Typography } from 'antd';
 import { useId } from 'react';
 import type { AriaRole, PropsWithChildren, ReactNode } from 'react';
 
+import layout from './operational-layout.module.css';
 import styles from './operational-page.module.css';
 
 export type OperationalPageMode = 'data' | 'workspace' | 'form';
@@ -26,10 +27,16 @@ export type OperationalPageMode = 'data' | 'workspace' | 'form';
 export function OperationalPage({
   children,
   mode = 'data',
-  inset
-}: PropsWithChildren<{ mode?: OperationalPageMode | undefined; inset?: 'compact' | undefined }>) {
+  inset,
+  alignControls
+}: PropsWithChildren<{
+  mode?: OperationalPageMode | undefined;
+  inset?: 'compact' | undefined;
+  alignControls?: boolean;
+}>) {
+  const className = alignControls ? `${styles.page} ${layout.aligned}` : styles.page;
   return (
-    <div className={styles.page} data-hb-operational-page="" data-mode={mode} data-inset={inset}>
+    <div className={className} data-hb-operational-page="" data-mode={mode} data-inset={inset}>
       {children}
     </div>
   );
@@ -70,18 +77,23 @@ export function OperationalPageHeader({
 export function OperationalCommandBar({
   primary,
   secondary,
+  wrap,
+  alignControls,
   role,
   ariaLabel
 }: {
   primary: ReactNode;
   secondary?: ReactNode | undefined;
+  wrap?: boolean;
+  alignControls?: boolean;
   role?: AriaRole | undefined;
   ariaLabel?: string | undefined;
 }) {
   return (
     <div
-      className={styles.commandBar}
+      className={alignControls ? `${styles.commandBar} ${layout.aligned}` : styles.commandBar}
       data-hb-operational-command-bar=""
+      data-wrap={wrap || undefined}
       {...(role === undefined ? {} : { role })}
       {...(ariaLabel === undefined ? {} : { 'aria-label': ariaLabel })}
     >

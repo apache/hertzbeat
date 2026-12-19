@@ -21,6 +21,7 @@
   gap: var(--hb-space-1);
 }
 .source {
+  container-type: inline-size;
   padding-block: var(--hb-space-1);
   min-width: 0;
 }
@@ -35,11 +36,16 @@
 }
 .reference {
   font-weight: 600;
-  min-width: 32px;
+  min-width: var(--hb-control-height);
+  padding-inline: 0;
   align-self: center;
 }
 .row > .reference {
   align-self: start;
+}
+.row > .reference[aria-pressed='true'] {
+  color: var(--ant-color-primary-text);
+  background: var(--ant-color-primary-bg);
 }
 .formula {
   display: flex;
@@ -79,7 +85,7 @@
 .advancedToggle {
   padding-inline: var(--hb-space-1);
   color: var(--hb-text-secondary);
-  font-size: var(--ant-font-size-sm);
+  font-size: var(--ant-font-size);
 }
 .advancedSummary {
   margin: 0;
@@ -155,7 +161,7 @@
 .from > span {
   white-space: nowrap;
   color: var(--hb-text-secondary);
-  font-size: var(--ant-font-size-sm);
+  font-size: var(--ant-font-size);
 }
 .from > :global(.ant-input) {
   min-width: 0;

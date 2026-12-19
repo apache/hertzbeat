@@ -16,6 +16,7 @@
  */
 
 import { Input, Typography } from 'antd';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { ServiceIdentity } from '../model/instrumentation-v2-contract';
@@ -29,11 +30,13 @@ export function InstrumentationServiceIdentityFields(props: {
   return (
     <>
       <ServiceIdentityField
+        required
         label={t('instrumentation.field.serviceName')}
         value={props.service.name}
         onChange={name => props.onService({ name })}
       />
       <ServiceIdentityField
+        required
         label={t('instrumentation.field.serviceEnvironment')}
         value={props.service.environment}
         onChange={environment => props.onService({ environment })}
@@ -42,6 +45,7 @@ export function InstrumentationServiceIdentityFields(props: {
         <summary>{t('instrumentation.action.reviewContext')}</summary>
         <div className={styles.advancedIdentityFields}>
           <ServiceIdentityField
+            required
             label={t('instrumentation.field.serviceNamespace')}
             value={props.service.namespace}
             onChange={namespace => props.onService({ namespace })}
@@ -62,11 +66,42 @@ export function InstrumentationServiceIdentityFields(props: {
   );
 }
 
-function ServiceIdentityField(props: { label: string; value: string; onChange: (value: string) => void }) {
+function ServiceIdentityField(props: {
+  label: string;
+  value: string;
+  required?: boolean;
+  onChange: (value: string) => void;
+}) {
+  const { t } = useTranslation();
+  const [touched, setTouched] = useState(false);
+  const errorId = useId();
+  const invalid = Boolean(touched && props.required && !props.value.trim());
   return (
     <label className={styles.serviceNameField}>
-      <Typography.Text strong>{props.label}</Typography.Text>
-      <Input aria-label={props.label} value={props.value} onChange={event => props.onChange(event.target.value)} />
+      <Typography.Text strong>
+        {props.label}
+        {props.required && (
+          <Typography.Text type="danger" aria-hidden>
+            {' '}
+            *
+          </Typography.Text>
+        )}
+      </Typography.Text>
+      <Input
+        aria-label={props.label}
+        required={props.required}
+        aria-invalid={invalid}
+        aria-describedby={invalid ? errorId : undefined}
+        status={invalid ? 'error' : ''}
+        onBlur={() => setTouched(true)}
+        value={props.value}
+        onChange={event => props.onChange(event.target.value)}
+      />
+      {invalid && (
+        <Typography.Text role="alert" id={errorId} type="danger">
+          {t('common.requiredField')}
+        </Typography.Text>
+      )}
     </label>
   );
 }

@@ -2,7 +2,7 @@
   "compilerOptions": {
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.node.tsbuildinfo",
     "target": "ES2023",
-    "lib": ["ES2023"],
+    "lib": ["ES2023", "DOM"],
     "module": "ESNext",
     "skipLibCheck": true,
     "moduleResolution": "Bundler",
@@ -14,8 +14,12 @@
     "types": ["node"]
   },
   "include": [
+    "playwright.ordering.config.ts",
     "vite.config.ts",
     "playwright.config.ts",
+    "playwright.visual.config.ts",
+    "playwright.ui.config.ts",
+    "playwright.preview.config.ts",
     "tests/browser/**/*.ts",
     "eslint.config.mjs",
     "scripts/locale-catalog-plugin.ts",

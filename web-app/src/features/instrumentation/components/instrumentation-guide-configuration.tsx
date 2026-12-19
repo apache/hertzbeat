@@ -40,7 +40,7 @@ export function InstrumentationGuideConfiguration(props: ConfigureStepProps) {
           onCancelExistingToken={() => setUsingExistingToken(false)}
         />
       </div>
-      <div className={configureStyles.configureActions}>
+      <div data-hb-operational-form-actions="" className={configureStyles.configureActions}>
         <Button onClick={props.onPrevious}>{t('instrumentation.action.previous')}</Button>
         <Button type="primary" disabled={!props.canRender} loading={props.rendering} onClick={props.onRender}>
           {t('instrumentation.action.next')}
