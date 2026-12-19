@@ -175,7 +175,7 @@ public class CommonDispatcher implements MetricsTaskDispatch, CollectDataDispatc
                             .setCode(CollectRep.Code.TIMEOUT)
                             .setMsg("collect timeout");
                     MetricsCollect.addExecutionContext(
-                            metricsDataBuilder, metricsTime.getStartTime(), collectorIdentity);
+                            metricsDataBuilder, metricsTime.getStartTime(), collectorIdentity, job.getCorrelationId());
                     CollectRep.MetricsData metricsData = metricsDataBuilder.build();
                     log.error("[Collect Timeout]: \n{}", metricsData);
                     // Complete every timed-out metric through the same once-only gate as a

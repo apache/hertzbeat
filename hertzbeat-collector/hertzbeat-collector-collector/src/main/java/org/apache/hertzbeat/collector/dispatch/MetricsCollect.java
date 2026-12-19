@@ -123,6 +123,8 @@ public class MetricsCollect implements Runnable, Comparable<MetricsCollect> {
 
     protected List<UnitConvert> unitConvertList;
 
+    private final String correlationId;
+
     public MetricsCollect(Metrics metrics, Timeout timeout,
                           CollectDataDispatch collectDataDispatch,
                           String collectorIdentity,
@@ -133,6 +135,7 @@ public class MetricsCollect implements Runnable, Comparable<MetricsCollect> {
         this.collectorIdentity = collectorIdentity;
         WheelTimerTask timerJob = (WheelTimerTask) timeout.task();
         Job job = timerJob.getJob();
+        this.correlationId = job.getCorrelationId();
         this.metrics = CollectUtil.replaceUuidInHttpPayload(metrics, job.getCollectionUuid());
         this.id = job.getMonitorId();
         this.tenantId = job.getTenantId();
@@ -160,7 +163,7 @@ public class MetricsCollect implements Runnable, Comparable<MetricsCollect> {
         CollectRep.MetricsData.Builder response = CollectRep.MetricsData.newBuilder();
         response.setApp(app).setId(id).setTenantId(tenantId)
                 .setLabels(labels).setAnnotations(annotations).addMetadataAll(metadata);
-        addExecutionContext(response, startTime, collectorIdentity);
+        addExecutionContext(response, startTime, collectorIdentity, correlationId);
         // for prometheus auto or proxy mode
         if (DispatchConstants.PROTOCOL_PROMETHEUS.equalsIgnoreCase(metrics.getProtocol())) {
             List<CollectRep.MetricsData> metricsData;
@@ -233,8 +236,11 @@ public class MetricsCollect implements Runnable, Comparable<MetricsCollect> {
     }
 
     static void addExecutionContext(
-            CollectRep.MetricsData.Builder response, long startedAt, String collectorIdentity) {
+            CollectRep.MetricsData.Builder response, long startedAt, String collectorIdentity, String correlationId) {
         response.addMetadata(MetricDataConstants.COLLECTION_STARTED_AT, String.valueOf(startedAt));
+        if (correlationId != null && !correlationId.isBlank()) {
+            response.addMetadata(MetricDataConstants.COLLECTION_CORRELATION_ID, correlationId);
+        }
         if (collectorIdentity != null && !collectorIdentity.isBlank()) {
             response.addMetadata(MetricDataConstants.COLLECTOR_ID, collectorIdentity);
         }

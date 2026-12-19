@@ -53,6 +53,8 @@ public class Job {
      * Task Job id.
      */
     private long id;
+    /** Per-invocation correlation key for remote one-time collection responses. */
+    private String correlationId;
     /**
      * Tenant id.
      */

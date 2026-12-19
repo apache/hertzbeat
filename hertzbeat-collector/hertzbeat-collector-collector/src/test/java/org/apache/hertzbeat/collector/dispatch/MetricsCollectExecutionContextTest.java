@@ -40,10 +40,11 @@ class MetricsCollectExecutionContextTest {
         builder.addMetadata(MetricDataConstants.ENTITY_ID, "999");
         builder.addMetadata("hertzbeat.entity.type", "spoof-type");
 
-        MetricsCollect.addExecutionContext(builder, 1_000L, "collector-arm-1");
+        MetricsCollect.addExecutionContext(builder, 1_000L, "collector-arm-1", "request-7");
 
         try (CollectRep.MetricsData metricsData = builder.build()) {
             assertEquals("1000", metricsData.getMetadataValue(MetricDataConstants.COLLECTION_STARTED_AT));
+            assertEquals("request-7", metricsData.getMetadataValue(MetricDataConstants.COLLECTION_CORRELATION_ID));
             assertEquals("collector-arm-1", metricsData.getMetadataValue(MetricDataConstants.COLLECTOR_ID));
             NativeMetricSystemContext context = NativeMetricSystemContext.from(metricsData);
             assertEquals(42L, context.monitorId());

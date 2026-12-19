@@ -212,12 +212,9 @@ public class ManageServer {
 
     public Channel getChannel(final String identity) {
         Channel channel = this.clientChannelTable.get(identity);
-        if (channel == null || !channel.isActive()) {
-            this.clientChannelTable.remove(identity);
-            this.runtimeStatusRegistry.remove(identity);
-            log.error("client {} offline now", identity);
-        }
-        return channel;
+        // Dispatch must fail so the job can be retried. Leave inactive entries for the
+        // health check, which also takes the collector offline in the scheduler.
+        return channel != null && channel.isActive() ? channel : null;
     }
 
     public void addChannel(final String identity, Channel channel) {
@@ -404,9 +401,7 @@ public class ManageServer {
     private void runChannelHealthCheck() {
         try {
             this.clientChannelTable.forEach((collector, channel) -> {
-                if (!channel.isActive()) {
-                    channel.closeFuture();
-                    this.clientChannelTable.remove(collector);
+                if (!channel.isActive() && this.clientChannelTable.remove(collector, channel)) {
                     this.runtimeStatusRegistry.remove(collector);
                     this.collectorOffline(collector, true);
                 }
