@@ -48,12 +48,21 @@ public final class LogSearchEvaluator {
         if (expression instanceof LogSearchExpression.Not not) {
             return compile(not.child()).negate();
         }
+        if (expression instanceof LogSearchExpression.Nested nested) {
+            var children = nested.children().stream().map(LogSearchEvaluator::nestedChild).toList();
+            Predicate<Object> witness = item -> item instanceof Map<?, ?> object && children.stream().allMatch(child -> child.test(object));
+            return log -> {
+                Object raw = value(log, nested.field());
+                if (raw instanceof Object[] array) { return java.util.Arrays.stream(array).anyMatch(witness); }
+                return raw instanceof Iterable<?> && matchesCollection(raw, witness);
+            };
+        }
         if (expression instanceof LogSearchExpression.TextCollection collection) {
             Predicate<Object> member = collection.value()::equals;
             return compileCollection(collection.field(), collection.children(), member);
         }
         if (expression instanceof LogSearchExpression.NumericCollection collection) {
-            Predicate<Object> member = raw -> collectionNumber(raw, collection);
+            Predicate<Object> member = raw -> collectionNumber(raw, collection.lower(), collection.upper());
             return compileCollection(collection.field(), collection.children(), member);
         }
         var term = (LogSearchExpression.Term) expression;
@@ -172,14 +181,24 @@ public final class LogSearchEvaluator {
         return glob.test(raw instanceof CharSequence ? raw.toString() : JsonUtil.toJson(raw));
     }
 
-    private static boolean collectionNumber(Object raw, LogSearchExpression.NumericCollection collection) {
+    private static Predicate<Map<?, ?>> nestedChild(LogSearchExpression.NestedChild child) {
+        String key = child.key();
+        return switch (child) {
+            case LogSearchExpression.NestedText text -> object -> text.value().equals(object.get(key));
+            case LogSearchExpression.NestedNumber number -> object -> collectionNumber(object.get(key), number.lower(), number.upper());
+            case LogSearchExpression.NestedBoolean bool -> object -> Boolean.valueOf(bool.value()).equals(object.get(key));
+            case LogSearchExpression.NestedNull ignored -> object -> object.containsKey(key) && object.get(key) == null;
+        };
+    }
+
+    private static boolean collectionNumber(Object raw, long lower, long upper) {
         if (raw instanceof Byte || raw instanceof Short || raw instanceof Integer || raw instanceof Long) {
             long number = ((Number) raw).longValue();
-            return number >= collection.lower() && number <= collection.upper();
+            return number >= lower && number <= upper;
         }
         if (raw instanceof Float || raw instanceof Double) {
             double number = ((Number) raw).doubleValue();
-            return Double.isFinite(number) && number >= collection.lower() && number <= collection.upper();
+            return Double.isFinite(number) && number >= lower && number <= upper;
         }
         return false;
     }

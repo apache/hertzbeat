@@ -9,7 +9,7 @@ keywords: [开源监控系统, 开源数据库监控, Oracle数据库监控]
 
 ## 注意, 必须添加 ORACLE jdbc 驱动 jar
 
-- 下载 ORACLE jdbc 驱动 jar 包，例如 [ojdbc8.jar](https://repo1.maven.org/maven2/com/oracle/database/jdbc/ojdbc8/23.4.0.24.05/ojdbc8-23.4.0.24.05.jar) [oracle-i18n](https://repo.mavenlibs.com/maven/com/oracle/database/nls/orai18n/21.5.0.0/orai18n-21.5.0.0.jar)
+- 下载 ORACLE jdbc 驱动 jar 包，例如 [ojdbc8.jar](https://repo1.maven.org/maven2/com/oracle/database/jdbc/ojdbc8/23.4.0.24.05/ojdbc8-23.4.0.24.05.jar) [oracle-i18n](https://repo1.maven.org/maven2/com/oracle/database/nls/orai18n/21.5.0.0/orai18n-21.5.0.0.jar)
 - 将 jar 包复制到 `hertzbeat/ext-lib` 目录下。
 - 重启 HertzBeat 服务。
 
@@ -32,7 +32,7 @@ Oracle 监控依赖 `ext-lib` 目录下的外置 JDBC 驱动加载能力。
 | 用户名    | 数据库连接用户名，可选。如果使用 sys 用户，可填写成"sys as sysdba"          |
 | 密码     | 数据库连接密码，可选                                           |
 | URL    | 数据库连接URL，可选，若配置，则URL里面的数据库名称，用户名密码等参数会覆盖上面配置的参数      |
-| 采集间隔   | 监控周期性采集数据间隔时间，单位秒，可设置的最小间隔为30秒                       |
+| 采集间隔   | 监控周期性采集数据间隔时间，单位秒，可设置的最小间隔为10秒                       |
 | 是否探测   | 新增监控前是否先探测检查监控可用性，探测成功才会继续新增修改操作                     |
 | 描述备注   | 更多标识和描述此监控的备注信息，用户可以在这里备注信息                          |
 

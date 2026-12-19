@@ -41,6 +41,7 @@ replaces:
 
 receivers:
   - gomod: go.opentelemetry.io/collector/receiver/otlpreceiver v0.165.0
+  - gomod: github.com/open-telemetry/opentelemetry-collector-contrib/receiver/datadogreceiver v0.165.0
   - gomod: github.com/open-telemetry/opentelemetry-collector-contrib/receiver/hostmetricsreceiver v0.165.0
   - gomod: github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver v0.165.0
   - gomod: github.com/open-telemetry/opentelemetry-collector-contrib/receiver/filelogreceiver v0.165.0
@@ -57,6 +58,10 @@ exporters:
   - gomod: go.opentelemetry.io/collector/exporter/otlphttpexporter v0.165.0
 
 extensions:
+  - gomod: github.com/apache/hertzbeat/hertzbeat-otel-runtime v0.0.0
+    import: github.com/apache/hertzbeat/hertzbeat-otel-runtime/ddsubmissionextension
+    name: ddsubmissionextension
+    path: .
   - gomod: github.com/open-telemetry/opentelemetry-collector-contrib/extension/healthcheckextension v0.165.0
   - gomod: github.com/open-telemetry/opentelemetry-collector-contrib/extension/storage/filestorage v0.165.0
   - gomod: github.com/open-telemetry/opentelemetry-collector-contrib/extension/bearertokenauthextension v0.165.0
