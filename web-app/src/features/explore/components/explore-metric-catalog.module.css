@@ -16,14 +16,14 @@
  */
 
 .catalog {
-  flex: 0 0 240px;
+  flex: 0 0 var(--hb-signal-rail);
   min-width: 0;
   min-height: 0;
   border-right: 1px solid var(--hb-border-subtle);
 }
 .catalog > summary,
 .heading {
-  padding: 8px 12px;
+  padding: var(--hb-space-2) var(--hb-space-3) var(--hb-space-2) 0;
   min-height: 36px;
   font-size: 14px;
   font-weight: 600;
@@ -44,12 +44,12 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  padding: 4px 12px 8px;
+  padding: var(--hb-space-1) var(--hb-space-3) var(--hb-space-2) 0;
   font-size: 12px;
 }
 .status {
   margin: 0;
-  padding: 4px 12px 8px;
+  padding: var(--hb-space-1) var(--hb-space-3) var(--hb-space-2) 0;
   color: var(--hb-text-muted);
   font-size: 12px;
 }
@@ -63,7 +63,7 @@
   display: block;
   width: 100%;
   min-height: 48px;
-  padding: 6px 12px;
+  padding: 6px var(--hb-space-3) 6px 0;
   border: 0;
   border-left: 2px solid transparent;
   text-align: left;
@@ -145,12 +145,6 @@
   margin: 0;
   overflow-wrap: anywhere;
   color: var(--hb-text-secondary);
-}
-
-@media (min-width: 1440px) {
-  .catalog {
-    flex-basis: 260px;
-  }
 }
 
 .heading {

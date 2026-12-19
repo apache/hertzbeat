@@ -110,6 +110,22 @@
   --hb-page-title-line-height: 1.25;
   --hb-section-title-size: 14px;
   --hb-workbench-control-height: 32px;
+  --hb-control-height-regular: var(--hb-workbench-control-height);
+  --hb-control-height: var(--hb-control-height-regular);
+  --hb-control-height-touch: 36px;
+  --hb-font-size-body: 13px;
+  --hb-font-size-secondary: 12px;
+  --hb-line-height-body: 20px;
+  --hb-line-height-secondary: 18px;
+  --hb-font-weight-medium: 500;
+  --hb-font-weight-strong: 600;
+  --hb-toolbar-gap: var(--hb-space-2);
+  --hb-signal-rail: clamp(220px, 18vw, 260px);
+  --hb-form-row-gap: var(--hb-space-4);
+  --hb-field-help-gap: var(--hb-space-1);
+  --hb-group-gap: var(--hb-space-6);
+  --hb-drawer-inset: var(--hb-space-6);
+  --hb-page-inset-block: var(--hb-space-3);
   --hb-workbench-header-height: 36px;
   --hb-page-bg: var(--hb-bg-canvas);
   --hb-content-bg: var(--hb-bg-canvas);
@@ -222,6 +238,13 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  /* Ant measures its portal at two temporary positions before painting.
+     Even a short transition on top or left can return the staging position. */
+  .ant-dropdown,
+  .ant-select-dropdown {
+    transition-property: opacity, transform;
+  }
+
   *,
   *::before,
   *::after {

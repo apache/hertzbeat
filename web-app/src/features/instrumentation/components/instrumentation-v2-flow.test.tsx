@@ -283,7 +283,8 @@ describe('instrumentation v2 interaction', () => {
     expect(destinationCss).toMatch(
       /\.destinationAvailability\s*\{[^}]*grid-column:\s*2[^}]*grid-row:\s*1[^}]*justify-self:\s*end/
     );
-    expect(configureCss).toMatch(/\.configureActions\s*\{[^}]*border-top:\s*1px solid var\(--hb-border\)/);
+    expect(configureCss).toMatch(/\.configureActions\s*\{[^}]*flex-wrap:\s*wrap;[^}]*gap:\s*var\(--hb-toolbar-gap\)/);
+    expect(configureCss).toMatch(/\.section\s*\{[^}]*gap:\s*var\(--hb-group-gap\)/);
     view.rerender(<InstrumentationConfigureStep profiles={availableProfiles} {...props} phase="service" />);
     const serviceName = screen.getByRole('textbox', { name: 'instrumentation.field.serviceName' });
     const serviceEnvironment = screen.getByRole('textbox', {
