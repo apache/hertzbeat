@@ -39,7 +39,8 @@ public record HistoricalLogRow(String logRecordUid,
                                Map<String, Object> resource,
                                String resourceSchemaUrl,
                                InstrumentationScope instrumentationScope,
-                               String scopeSchemaUrl) {
+                               String scopeSchemaUrl,
+                               String eventName) {
 
     private static final String UID_ATTRIBUTE = "log.record.uid";
     private static final Pattern UID = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._:-]{0,127}");
@@ -59,17 +60,21 @@ public record HistoricalLogRow(String logRecordUid,
 
     /** Maps the internal long-based model without numeric JSON precision loss. */
     public static HistoricalLogRow from(LogEntry entry) {
-        Object rawUid = entry.getAttributes() == null ? null : entry.getAttributes().get(UID_ATTRIBUTE);
-        String uid = rawUid instanceof String value && UID.matcher(value).matches() ? value : null;
         String observed = entry.getObservedTimeUnixNano() != null
                 && !entry.getObservedTimeUnixNano().equals(entry.getTimeUnixNano())
                 ? decimal(entry.getObservedTimeUnixNano()) : null;
-        return new HistoricalLogRow(uid, decimal(entry.getTimeUnixNano()), observed,
+        return new HistoricalLogRow(recordUid(entry), decimal(entry.getTimeUnixNano()), observed,
                 entry.getSeverityNumber(), entry.getSeverityText(), entry.getBody(), entry.getAttributes(),
                 entry.getDroppedAttributesCount(), validOrNull(entry.getTraceId(), TRACE_ID),
                 validOrNull(entry.getSpanId(), SPAN_ID), entry.getTraceFlags(),
                 entry.getResource(), entry.getResourceSchemaUrl(), InstrumentationScope.from(entry.getInstrumentationScope()),
-                entry.getScopeSchemaUrl());
+                entry.getScopeSchemaUrl(), entry.getEventName());
+    }
+
+    /** Returns the canonical native record UID that the selected-log reader can address. */
+    public static String recordUid(LogEntry entry) {
+        Object raw = entry.getAttributes() == null ? null : entry.getAttributes().get(UID_ATTRIBUTE);
+        return raw instanceof String value ? validOrNull(value, UID) : null;
     }
 
     private static String decimal(Long value) {

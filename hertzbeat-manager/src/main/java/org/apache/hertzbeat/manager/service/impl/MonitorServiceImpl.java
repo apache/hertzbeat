@@ -28,6 +28,7 @@ import org.apache.hertzbeat.common.entity.grafana.GrafanaDashboard;
 import org.apache.hertzbeat.common.entity.job.Job;
 import org.apache.hertzbeat.common.entity.job.Metrics;
 import org.apache.hertzbeat.common.entity.manager.Monitor;
+import org.apache.hertzbeat.common.observability.gateway.AuthTokenRequestContext;
 import org.apache.hertzbeat.common.entity.manager.Param;
 import org.apache.hertzbeat.common.entity.message.CollectRep;
 import org.apache.hertzbeat.common.support.event.MonitorDeletedEvent;
@@ -176,6 +177,10 @@ public class MonitorServiceImpl implements MonitorService {
     @Transactional(rollbackFor = Exception.class)
     public void addMonitor(Monitor monitor, List<Param> params, String collector, GrafanaDashboard grafanaDashboard)
             throws RuntimeException {
+        String requestWorkspace = AuthTokenRequestContext.monitorCreationWorkspace();
+        if (StringUtils.hasText(requestWorkspace)) {
+            monitor.setWorkspaceId(requestWorkspace);
+        }
         applyScheduleContract(monitor);
         // Apply for monitor id
         long monitorId = SnowFlakeIdGenerator.generateId();
@@ -481,6 +486,7 @@ public class MonitorServiceImpl implements MonitorService {
             throw new IllegalArgumentException("The Monitor " + monitorId + " not exists");
         }
         Monitor preMonitor = queryOption.get();
+        monitor.setWorkspaceId(preMonitor.getWorkspaceId());
         if (!preMonitor.getApp().equals(monitor.getApp())) {
             // The type of monitoring cannot be modified
             throw new IllegalArgumentException("Can not modify monitor's app type");

@@ -97,7 +97,7 @@ function TraceResultsToolbar({ view }: { view: Props['analytics']['view'] }) {
     change = view.onChange;
   const showList = selected.mode === 'list';
   return (
-    <div className={styles.toolbar}>
+    <div className={styles.toolbar} data-trace-view-toolbar>
       <Select
         aria-label={t('exploreTrace.analytics.population')}
         value={selected.population}

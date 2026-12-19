@@ -22,10 +22,12 @@ package org.apache.hertzbeat.common.observability.query;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 
 /** Bounded named-capture compiler; only Greptime executes the resulting regex. */
 public final class LogCalculatedExtraction {
     private static final String NAME = "[A-Za-z][A-Za-z0-9_]{0,63}";
+    private static final Pattern LEADING_FLAGS = Pattern.compile("(?:\\(\\?(?:s|m|sm|ms)\\))+");
 
     private LogCalculatedExtraction() { }
 
@@ -76,11 +78,13 @@ public final class LogCalculatedExtraction {
     }
 
     private static Compiled regex(String pattern) {
-        var result = new StringBuilder();
+        var flags = LEADING_FLAGS.matcher(pattern);
+        int start = flags.lookingAt() ? flags.end() : 0;
+        var result = new StringBuilder(pattern.substring(0, start));
         var groups = new ArrayList<Group>();
         int depth = 0;
         boolean inClass = false;
-        for (int index = 0; index < pattern.length(); index++) {
+        for (int index = start; index < pattern.length(); index++) {
             char character = pattern.charAt(index);
             if (character == '\\') {
                 if (++index == pattern.length() || !inClass && (Character.isDigit(pattern.charAt(index))
@@ -119,20 +123,21 @@ public final class LogCalculatedExtraction {
     }
 
     private static Compiled grok(String pattern) {
-        if (!pattern.startsWith("^") || !pattern.endsWith("$")) { throw invalid(); }
+        boolean anchored = pattern.startsWith("^") && pattern.endsWith("$");
+        int end = anchored ? pattern.length() - 1 : pattern.length();
         var result = new StringBuilder("^");
         var groups = new ArrayList<Group>();
-        for (int index = 1; index < pattern.length() - 1; index++) {
+        for (int index = anchored ? 1 : 0; index < end; index++) {
             if (pattern.startsWith("%{", index)) {
-                int end = pattern.indexOf('}', index + 2);
-                if (end < 0) { throw invalid(); }
-                String[] parts = pattern.substring(index + 2, end).split(":", -1);
+                int closing = pattern.indexOf('}', index + 2);
+                if (closing < 0 || closing >= end) { throw invalid(); }
+                String[] parts = pattern.substring(index + 2, closing).split(":", -1);
                 if (parts.length != 2) { throw invalid(); }
                 String expression = macro(parts[0]);
                 add(groups, parts[1], "number".equals(parts[0]) || "integer".equals(parts[0])
                         ? "number" : "string");
                 result.append("(?P<").append(parts[1]).append('>').append(expression).append(')');
-                index = end;
+                index = closing;
             } else {
                 char value = pattern.charAt(index);
                 if (value == '\\' || value == '{' || value == '}') { throw invalid(); }

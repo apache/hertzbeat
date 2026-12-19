@@ -45,7 +45,7 @@ final class GreptimeLogCalculatedPage {
 
     static LogCalculated.PageResult read(GreptimeSqlQueryExecutor executor, LogCalculated.Query query, String where,
                                          Function<List<Map<String, Object>>, List<LogEntry>> rowMapper) {
-        String statement = sql(query, where, "hertzbeat_logs");
+        String statement = sql(query, where, GreptimeNativeLogs.SOURCE);
         try {
             return map(executor.executeStrict(statement), query, rowMapper);
         } catch (LogCalculatedFormula.ValidationException budget) {
@@ -144,8 +144,8 @@ final class GreptimeLogCalculatedPage {
                 requestedSort.direction())) : "";
         String selected = query.selection() == null ? "" : " AND " + GreptimeLogGroupProjection.selection(query.selection());
         if (query.subquery() == null) {
-            ctes.add("filtered AS (SELECT *" + rawSort + " FROM " + source + " WHERE "
-                    + search(query.search(), columns, types) + selected + ")");
+            String predicate = GreptimeLogCalculatedAdmission.filtersScopedRows(query) ? "true" : search(query.search(), columns, types);
+            ctes.add("filtered AS (SELECT *" + rawSort + " FROM " + source + " WHERE " + predicate + selected + ")");
         } else {
             if (!query.definitions().fields().isEmpty()) {
                 throw new IllegalArgumentException("Subquery cannot include calculated fields");
