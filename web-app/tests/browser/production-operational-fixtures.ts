@@ -19,6 +19,7 @@ import type { Page } from '@playwright/test';
 
 const signals = { logs: 'supported', traces: 'supported', metrics: 'supported' };
 const recipe = 'java_spring_boot_zero_code';
+const jar = 'java_java_jar_zero_code';
 const catalog = {
   schemaVersion: 2,
   groups: [{ id: 'applications', labelKey: 'instrumentation.v2.directory.group.applications' }],
@@ -30,27 +31,25 @@ const catalog = {
       sourceKind: 'application',
       support: 'supported',
       signals,
-      recipeIds: [recipe],
+      recipeIds: [jar, recipe],
       labelKey: 'instrumentation.v2.directory.source.java',
       descriptionKey: 'instrumentation.v2.directory.source.java_description'
     }
   ],
-  recipes: [
-    {
-      id: recipe,
-      language: 'java',
-      framework: 'spring_boot',
-      method: 'zero_code',
-      labelKey: 'instrumentation.v2.recipe.java_spring_boot_zero_code',
-      environments: ['vm', 'docker'],
-      platforms: ['linux_amd64', 'linux_arm64'],
-      preview: false,
-      kind: 'application',
-      signals,
-      components: [],
-      blocksPreview: ['command']
-    }
-  ]
+  recipes: [jar, recipe].map(id => ({
+    id,
+    language: 'java',
+    framework: id === recipe ? 'spring_boot' : 'java_jar',
+    method: 'zero_code',
+    labelKey: 'instrumentation.v2.recipe.' + id,
+    environments: ['vm', 'docker'],
+    platforms: ['linux_amd64', 'linux_arm64'],
+    preview: false,
+    kind: 'application',
+    signals,
+    components: [],
+    blocksPreview: ['command']
+  }))
 };
 
 export async function installInstrumentation(page: Page) {
@@ -64,6 +63,7 @@ export async function installInstrumentation(page: Page) {
 
 export async function configureJavaService(page: Page) {
   await page.locator('[data-source-id="java"]').click();
+  await page.getByRole('button', { name: /Spring Boot/i }).click();
   await page
     .getByRole('button', { name: /主机|VM|virtual machine/i })
     .first()
