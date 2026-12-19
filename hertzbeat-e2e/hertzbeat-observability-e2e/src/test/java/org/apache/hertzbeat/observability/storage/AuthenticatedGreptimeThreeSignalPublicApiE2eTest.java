@@ -110,6 +110,7 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
         assertMismatchedDetectionScopesNotReceived(detectionBody, signalTimeNanos / 1_000_000L, adminToken);
         awaitPublicQueries(queryContext, adminToken);
         assertMetricIncident(queryContext, adminToken);
+        assertReceiptMeasurements(queryContext, adminToken, signalTimeNanos / 1_000_000L);
         JsonNode inventory = authenticatedGet("/api/ingestion/otlp/metrics/inventory", commonQueryParameters(queryContext), adminToken);
         JsonNode items = inventory.path("items");
         assertThat(items.size()).isEqualTo(1);
@@ -611,6 +612,33 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
         parameters.put("instance", context.path("serviceInstanceId").asText());
         parameters.put("endpoint", context.path("endpoint").asText());
         return parameters;
+    }
+
+    private void assertReceiptMeasurements(JsonNode context, String token, long timestamp) throws Exception {
+        String path = "/api/ingestion/otlp/metrics/";
+        var scope = commonQueryParameters(context);
+        scope.put("query", METRIC_QUERY);
+        scope.put("temporalAggregation", "rollup_samples:raw");
+        var measured = authenticatedGet(path + "console", scope, token);
+        assertThat(measured.path("queryMode").asText()).isEqualTo("observations");
+        var frames = measured.at("/results/frames");
+        assertThat(frames).hasSize(1);
+        assertThat(frames.at("/0/data")).hasSize(1);
+        assertThat(frames.at("/0/data/0/0").asLong()).isEqualTo(timestamp);
+        assertThat(frames.at("/0/data/0/1").asDouble()).isEqualTo(1.0);
+        var following = new LinkedHashMap<>(scope);
+        following.put("start", Long.toString(timestamp + 1));
+        following.put("end", Long.toString(timestamp + 30_000));
+        assertThat(authenticatedGet(path + "console", following, token).at("/stats/nonEmptySeries").asInt(-1)).isZero();
+        scope.remove("temporalAggregation");
+        scope.put("evidence", "cardinality");
+        var cardinality = authenticatedGet(path + "inventory", scope, token);
+        assertThat(cardinality.path("metric").asText()).isEqualTo(METRIC_QUERY);
+        assertThat(cardinality.path("state").asText()).isEqualTo("ready");
+        scope.put("evidence", "exemplars");
+        var exemplars = authenticatedGet(path + "console", scope, token);
+        assertThat(exemplars.path("status").asText()).isEqualTo("available");
+        assertThat(exemplars.path("exemplars")).isEmpty();
     }
 
     private void assertMetricIncident(JsonNode context, String token) throws Exception {
