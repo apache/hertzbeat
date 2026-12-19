@@ -44,14 +44,20 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -118,6 +124,82 @@ public class CollectorJobSchedulerTest {
             metricsDataList.add(CollectRep.MetricsData.newBuilder().build());
             collectorJobScheduler.collectSyncJobResponse(metricsDataList);
         });
+    }
+
+    @Test
+    void concurrentRemoteOneTimeRunsForSameMonitorReceiveTheirOwnResponses() throws Exception {
+        ConsistentHash.Node remote = new ConsistentHash.Node("collector-remote", "public", "127.0.0.1",
+                System.currentTimeMillis(), null);
+        when(consistentHash.preDispatchJob("77")).thenReturn(remote);
+        ManageServer manageServer = mock(ManageServer.class);
+        collectorJobScheduler.setManageServer(manageServer);
+        var sent = new LinkedBlockingQueue<String>();
+        doAnswer(invocation -> {
+            Job request = JsonUtil.fromJson(invocation.getArgument(1, ClusterMsg.Message.class).getMsg().toStringUtf8(),
+                    Job.class);
+            sent.add(request.getCorrelationId());
+            return true;
+        }).when(manageServer).sendMsg(eq("collector-remote"), any(ClusterMsg.Message.class));
+
+        // Both calls wait for a reply. The common pool may have only one worker.
+        var callers = Executors.newFixedThreadPool(2);
+        Job sharedJob = Job.builder().monitorId(77L).build();
+        try {
+            var first = callers.submit(() -> collectorJobScheduler.collectSyncJobData(sharedJob));
+            String firstId = sent.poll(5, TimeUnit.SECONDS);
+            assertNotNull(firstId);
+            var second = callers.submit(() -> collectorJobScheduler.collectSyncJobData(sharedJob));
+            String secondId = sent.poll(5, TimeUnit.SECONDS);
+            assertNotNull(secondId);
+            assertNotEquals(firstId, secondId);
+            org.junit.jupiter.api.Assertions.assertNull(sharedJob.getCorrelationId());
+
+            collectorJobScheduler.collectSyncJobResponse(List.of(CollectRep.MetricsData.newBuilder().setId(77L).build()));
+            collectorJobScheduler.collectSyncJobResponse(List.of(oneTimeResponse("another-request", "stale")));
+            collectorJobScheduler.collectSyncJobResponse(List.of(oneTimeResponse(secondId, "second")));
+            collectorJobScheduler.collectSyncJobResponse(List.of(oneTimeResponse(firstId, "first")));
+
+            assertEquals("first", first.get(5, TimeUnit.SECONDS).get(0).getValues().get(0).getColumns(0));
+            assertEquals("second", second.get(5, TimeUnit.SECONDS).get(0).getValues().get(0).getColumns(0));
+        } finally {
+            callers.shutdownNow();
+        }
+    }
+
+    @Test
+    void explicitCollectorCanReplyDuringSendOrDeclineTheRequest() {
+        ConsistentHash.Node remote = new ConsistentHash.Node("selected", "public", "127.0.0.1",
+                System.currentTimeMillis(), null);
+        when(consistentHash.getNode("selected")).thenReturn(remote);
+        ManageServer server = mock(ManageServer.class);
+        collectorJobScheduler.setManageServer(server);
+        when(server.sendMsg(eq("selected"), any(ClusterMsg.Message.class))).thenReturn(false).thenAnswer(invocation -> {
+            Job request = JsonUtil.fromJson(invocation.getArgument(1, ClusterMsg.Message.class).getMsg().toStringUtf8(),
+                    Job.class);
+            var responses = new ArrayList<>(List.of(oneTimeResponse(request.getCorrelationId(), "accepted")));
+            collectorJobScheduler.collectSyncJobResponse(responses);
+            responses.clear();
+            return true;
+        });
+        Job job = Job.builder().monitorId(77L).build();
+        assertTrue(collectorJobScheduler.collectSyncJobData(job, "selected").isEmpty());
+        var results = collectorJobScheduler.collectSyncJobData(job, "selected");
+        assertEquals("accepted", results.get(0).getValues().get(0).getColumns(0));
+        org.junit.jupiter.api.Assertions.assertNull(job.getCorrelationId());
+    }
+
+    private static CollectRep.MetricsData oneTimeResponse(String correlationId, String result) {
+        return CollectRep.MetricsData.newBuilder().setId(77L)
+                .addField(resultField())
+                .addMetadata("hertzbeat.collection.correlation_id", correlationId)
+                .addValueRow(new CollectRep.ValueRow(List.of(result))).build();
+    }
+
+    private static CollectRep.Field resultField() {
+        CollectRep.Field field = new CollectRep.Field();
+        field.setName("result");
+        field.setType(1);
+        return field;
     }
 
     @Test
