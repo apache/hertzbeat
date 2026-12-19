@@ -57,13 +57,18 @@ public interface MetricInventoryRepository {
     }
 
     /** Storage outcome that keeps valid empty results distinct from failures. */
-    record Result(Status status, List<String> names, String errorMessage) {
+    record Result(Status status, List<String> names, String errorMessage, Map<String, Long> lastSampleTimes) {
 
         public static final String INVENTORY_UNAVAILABLE = "metric_inventory_unavailable";
         public static final String INVENTORY_SCHEMA_INCOMPATIBLE = "metric_inventory_schema_incompatible";
 
+        public Result(Status status, List<String> names, String errorMessage) {
+            this(status, names, errorMessage, Map.of());
+        }
+
         public Result {
             status = Objects.requireNonNull(status, "status");
+            lastSampleTimes = status == Status.SUCCESS ? Map.copyOf(lastSampleTimes) : Map.of();
             switch (status) {
                 case SUCCESS -> {
                     names = names == null ? List.of() : List.copyOf(names);

@@ -18,7 +18,6 @@
 import { CheckOutlined } from '@ant-design/icons';
 import { Tag, Typography } from 'antd';
 import type { TFunction } from 'i18next';
-import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -39,21 +38,11 @@ export function InstrumentationApplicationQuestions(props: {
   const { t } = useTranslation();
   const questions = visibleQuestions(props.catalog, props.draft);
   const selectedRecipe = props.catalog.recipes.find(recipe => recipe.id === props.draft.recipeId);
-  const focusQuestion = questions.find(({ field }) => !props.draft[field]) ?? questions.at(-1);
-  const focusQuestionField = focusQuestion?.field;
-  const sectionRef = useRef<HTMLElement>(null);
-
-  // Keep progressive questions discoverable below a long source catalog, as the
-  // user otherwise sees only the selected tile and has no visible next action.
-  useEffect(() => {
-    if (focusQuestionField) sectionRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
-  }, [focusQuestionField, props.draft.sourceId]);
-
   return (
-    <section ref={sectionRef} className={styles.questionSection}>
+    <section className={styles.questionSection}>
       {questions.map(({ field, options }) => (
         <div key={field} className={styles.questionGroup}>
-          <Typography.Title level={3}>{questionLabel(t, field)}</Typography.Title>
+          <Typography.Title level={2}>{questionLabel(t, field)}</Typography.Title>
           <div className={styles.questionGrid}>
             {options.map(value => {
               const selected = props.draft[field] === value;
@@ -63,7 +52,9 @@ export function InstrumentationApplicationQuestions(props: {
                   type="button"
                   aria-pressed={selected}
                   className={`${styles.questionTile} ${selected ? styles.questionTileSelected : ''}`}
-                  onClick={() => props.onAnswer(field, value)}
+                  onClick={() => {
+                    if (!selected) props.onAnswer(field, value);
+                  }}
                 >
                   <span className={styles.questionChoice}>
                     <InstrumentationChoiceIcon value={value} />
@@ -87,15 +78,14 @@ export function InstrumentationApplicationQuestions(props: {
 }
 
 function visibleQuestions(catalog: CatalogResponse, draft: InstrumentationDraft) {
-  let lastChoice: { field: ApplicationQuestion; options: string[] } | undefined;
+  const visible: { field: ApplicationQuestion; options: string[] }[] = [];
   for (const field of APPLICATION_QUESTIONS) {
     const options = applicationQuestionOptions(catalog, draft, field);
     if (!options.length) break;
-    if (options.length <= 1) continue;
-    lastChoice = { field, options };
-    if (!draft[field]) return [lastChoice];
+    if (options.length > 1) visible.push({ field, options });
+    if (!draft[field]) break;
   }
-  return lastChoice ? [lastChoice] : [];
+  return visible;
 }
 
 function questionLabel(t: TFunction, question: ApplicationQuestion) {

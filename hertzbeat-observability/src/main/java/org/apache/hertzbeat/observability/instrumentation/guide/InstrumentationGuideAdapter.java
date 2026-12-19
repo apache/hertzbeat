@@ -17,19 +17,16 @@
 
 package org.apache.hertzbeat.observability.instrumentation.guide;
 
-import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.GuideRenderRequest;
-import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.GuideStep;
+import java.util.List;
 import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.Language;
-import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.MethodOption;
+import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationCatalogV2.RecipeOption;
+import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationGuideV2.GuideBlock;
+import org.apache.hertzbeat.observability.instrumentation.v2.guide.InstrumentationSourceGuideV2Registry.GuideContext;
 
 /** Language-specific official installation and launch steps. */
 public interface InstrumentationGuideAdapter {
 
     Language language();
 
-    LanguageGuideSteps render(GuideRenderRequest request, MethodOption method);
-
-    /** Steps surrounding the shared OTLP configuration step. */
-    record LanguageGuideSteps(GuideStep install, GuideStep start, GuideStep container, GuideStep disable) {
-    }
+    List<GuideBlock> render(RecipeOption recipe, GuideContext context, GuideBlock exporter);
 }

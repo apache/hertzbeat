@@ -50,9 +50,9 @@ export function canonicalServiceIdentity(service: ServiceIdentity): ServiceIdent
   const serviceInstanceId = service.serviceInstanceId?.trim();
   const endpoint = service.endpoint?.trim();
   return {
-    name: service.name,
-    namespace: service.namespace,
-    environment: service.environment,
+    name: service.name.trim(),
+    namespace: service.namespace.trim(),
+    environment: service.environment.trim(),
     ...(serviceInstanceId ? { serviceInstanceId } : {}),
     ...(endpoint ? { endpoint } : {})
   };
@@ -95,6 +95,7 @@ export type Recipe = {
   method?: string | undefined;
   environments: string[];
   platforms: string[];
+  previewPlatforms?: string[] | undefined;
   signals: SignalValues<'supported' | 'preview' | 'unsupported'>;
   components: OfficialComponent[];
   blocksPreview: BlockType[];
@@ -147,7 +148,7 @@ export type IntakeProfilesResponse = {
 
 export type Selection = {
   sourceKind: SourceKind;
-  recipeId?: string | undefined;
+  recipeId: string;
   language?: string | undefined;
   framework?: string | undefined;
   method?: string | undefined;
@@ -155,12 +156,43 @@ export type Selection = {
   platform?: string | undefined;
 };
 
-export type RenderRequest = Selection & {
+export type IntakeTransport = keyof IntakeProfile['endpoints'];
+
+export type HybridSetup = {
+  identity?: string;
+  managerHost?: string;
+  managerPort?: number;
+  collectorIp?: string;
+  intervalSeconds?: number;
+  timeoutSeconds?: number;
+  metricsUrl?: string;
+  requestUrl?: string;
+  logPath?: string;
+  pathProfile?: string;
+};
+
+export type LaunchTarget = {
+  mode: string;
+  target?: string;
+  namespace?: string;
+  container?: string;
+};
+
+export type GuideSetup = {
+  launch?: LaunchTarget;
+  transport?: IntakeTransport;
+  entrypoint?: string;
+  djangoSettingsModule?: string;
+  hybrid?: HybridSetup;
+};
+
+type ScopedRequest = Selection & {
   schemaVersion: 2;
   intakeProfileId: string;
   service: ServiceIdentity;
 };
-export type DetectionRequest = RenderRequest & { startedAt: number };
+export type RenderRequest = ScopedRequest & { setup?: GuideSetup };
+export type DetectionRequest = ScopedRequest & { startedAt?: number };
 
 export type GuideBlock = {
   id: string;

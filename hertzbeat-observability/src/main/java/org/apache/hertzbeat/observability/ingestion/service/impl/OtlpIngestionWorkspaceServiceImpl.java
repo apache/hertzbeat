@@ -817,7 +817,8 @@ public class OtlpIngestionWorkspaceServiceImpl implements OtlpIngestionWorkspace
                     .map(metricName -> new OtlpMetricsInventoryDto.Item(
                             metricName,
                             relatedMetricFamily(metricName),
-                            metadata.getOrDefault(metricName, OtlpMetricsInventoryDto.Metadata.unavailable())
+                            metadata.getOrDefault(metricName, OtlpMetricsInventoryDto.Metadata.unavailable()),
+                            persistent.lastSampleTimes().get(metricName)
                     ))
                     .toList();
             return new OtlpMetricsInventoryDto(context, "greptime-inventory", resolvedLimit,

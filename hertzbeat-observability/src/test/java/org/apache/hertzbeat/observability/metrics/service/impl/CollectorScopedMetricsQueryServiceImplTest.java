@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.Duration;
@@ -272,6 +273,51 @@ class CollectorScopedMetricsQueryServiceImplTest {
             assertThrows(ObservabilityQueryRequestException.class, () -> service.query(invalid));
         }
         verifyNoInteractions(workspaceService);
+    }
+
+    @Test
+    void emptyUnalignedAutomaticRawQueryChecksOnlyItsEndAndKeepsTheOriginalScope() {
+        var empty = emptyRawConsole();
+        var hit = emptyRawConsole();
+        hit.setEmptyStateReason(null);
+        hit.setStats(new OtlpMetricsConsoleDto.Stats(1, 1, 200L));
+        when(workspaceService.getBoundedMetricsConsole(
+                "team-a", null, null, 100L, 200L, "checkout", "commerce", "prod", "collector-a", null, null,
+                "duration", "span_kind=server", null, "sum", "raw", "30", "32", null)).thenReturn(empty);
+        when(workspaceService.getBoundedMetricsConsole(
+                "team-a", null, null, 200L, 200L, "checkout", "commerce", "prod", "collector-a", null, null,
+                "duration", "span_kind=server", null, "sum", "raw", "30", "32", null)).thenReturn(hit);
+
+        var result = service.query(withControls(request("collector-a", "duration"), null, null, null, null));
+        assertEquals(1, result.getStats().getNonEmptySeries());
+        assertEquals(empty.getContext(), result.getContext());
+        assertEquals("collector-a", result.getContext().getCollectorId());
+        verifyNoMoreInteractions(workspaceService);
+    }
+
+    @Test
+    void alignedAutomaticAndExplicitStepsDoNotIssueAnExtraReadForAnEmptyRange() {
+        var request = request("collector-a", "duration");
+        var empty = emptyRawConsole();
+        when(workspaceService.getBoundedMetricsConsole(
+                "team-a", null, null, 100L, 30_100L, "checkout", "commerce", "prod", "collector-a", null, null,
+                "duration", "span_kind=server", null, "sum", "raw", "30", "32", null)).thenReturn(empty);
+        when(workspaceService.getBoundedMetricsConsole(
+                "team-a", null, null, 100L, 200L, "checkout", "commerce", "prod", "collector-a", null, null,
+                "duration", "span_kind=server", null, "sum", "raw", "60", "32", null)).thenReturn(empty);
+
+        assertEquals(empty, service.query(withWindow(withControls(request, "sum", "raw", null, null), 100L, 30_100L)));
+        assertEquals(empty, service.query(request));
+        verifyNoMoreInteractions(workspaceService);
+    }
+
+    private OtlpMetricsConsoleDto emptyRawConsole() {
+        var context = new OtlpMetricsConsoleDto.Context();
+        context.setStart(100L);
+        context.setEnd(200L);
+        return new OtlpMetricsConsoleDto(context, "duration", "Greptime-promql", "promql",
+                new DatasourceQueryData("A", 200, null, List.of()), new OtlpMetricsConsoleDto.Stats(0, 0, null),
+                "no_matching_metrics", null);
     }
 
     @Test
