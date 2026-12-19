@@ -98,6 +98,11 @@ public class ManagerObservabilityWorkspaceQueryGateway implements ObservabilityW
     }
 
     @Override
+    public Map<ServiceKey, List<RegisteredService>> findRegisteredServices(String workspaceId, Set<ServiceKey> services) {
+        return entityWorkspaceQueryService.findRegisteredServices(workspaceId, services);
+    }
+
+    @Override
     public Map<Long, ObserveEntity> findEntitiesByIds(Set<Long> entityIds) {
         if (CollectionUtils.isEmpty(entityIds)) {
             return Collections.emptyMap();

@@ -30,6 +30,10 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.apache.hertzbeat.collector.collect.strategy.CollectStrategyFactory;
@@ -101,9 +105,35 @@ class SqlServerJdbcTemplateIntegrationTest {
         templateMetrics = loadTemplate().getMetrics();
 
         containers = new ArrayList<>();
-        for (String tag : SUPPORTED_VERSIONS) {
-            GenericContainer<?> c = startContainer(tag);
-            containers.add(new VersionedContainer(tag, c));
+        ExecutorService starter = Executors.newFixedThreadPool(SUPPORTED_VERSIONS.size());
+        try {
+            List<CompletableFuture<GenericContainer<?>>> starts = SUPPORTED_VERSIONS.stream()
+                    .map(tag -> CompletableFuture.<GenericContainer<?>>supplyAsync(() -> startContainerUnchecked(tag), starter))
+                    .toList();
+            CompletableFuture.allOf(starts.toArray(CompletableFuture[]::new))
+                    .handle((ignored, failure) -> null)
+                    .join();
+            CompletionException firstFailure = null;
+            for (int i = 0; i < starts.size(); i++) {
+                try {
+                    containers.add(new VersionedContainer(SUPPORTED_VERSIONS.get(i), starts.get(i).join()));
+                } catch (CompletionException e) {
+                    firstFailure = firstFailure == null ? e : firstFailure;
+                }
+            }
+            if (firstFailure != null) {
+                throw firstFailure;
+            }
+        } finally {
+            starter.shutdown();
+        }
+    }
+
+    private static GenericContainer<?> startContainerUnchecked(String versionTag) {
+        try {
+            return startContainer(versionTag);
+        } catch (Exception e) {
+            throw new CompletionException(e);
         }
     }
 
@@ -284,6 +314,17 @@ class SqlServerJdbcTemplateIntegrationTest {
                         ".*SQL Server is now ready for client connections.*",
                         1));
         container.start();
+        try {
+            prepareLogin(container, versionTag);
+        } catch (Exception e) {
+            container.stop();
+            throw e;
+        }
+        return container;
+    }
+
+    private static void prepareLogin(GenericContainer<?> container, String versionTag)
+            throws Exception {
         awaitJdbc(container, versionTag);
 
         // Create a test login with CHECK_EXPIRATION=ON
@@ -298,7 +339,6 @@ class SqlServerJdbcTemplateIntegrationTest {
                     + "] WITH PASSWORD = '" + TEST_PASSWORD
                     + "', CHECK_POLICY = ON, CHECK_EXPIRATION = ON");
         }
-        return container;
     }
 
     /**

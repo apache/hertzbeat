@@ -20,16 +20,38 @@ package org.apache.hertzbeat.manager.dao;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import org.apache.hertzbeat.common.entity.manager.EntityIdentity;
 import org.apache.hertzbeat.common.entity.manager.ObserveEntity;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 /**
  * ObserveEntity database operation.
  */
 public interface ObserveEntityDao extends JpaRepository<ObserveEntity, Long>, JpaSpecificationExecutor<ObserveEntity> {
+
+    /** A registered service and one optional OTLP identity attribute. */
+    interface ServiceIdentityRow {
+        ObserveEntity getService();
+
+        EntityIdentity getAttribute();
+    }
+
+    @Query("""
+            select e as service, i as attribute from ObserveEntity e
+            left join EntityIdentity i on i.entityId = e.id
+                and i.identityKey in ('service.name', 'service.namespace', 'deployment.environment.name')
+            where e.workspaceId = :workspaceId and e.type = 'service'
+                and (e.name in :names or exists (select a.id from EntityIdentity a
+                    where a.entityId = e.id and a.identityKey = 'service.name' and a.identityValue in :names))
+            order by e.id, i.priority desc, i.id
+            """)
+    List<ServiceIdentityRow> findServiceCandidates(@Param("workspaceId") String workspaceId,
+                                                   @Param("names") Collection<String> names);
 
     Optional<ObserveEntity> findFirstByTypeAndNamespaceAndName(String type, String namespace, String name);
 
