@@ -36,7 +36,12 @@ import ch.qos.logback.core.read.ListAppender;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import org.apache.hertzbeat.common.observability.dto.metrics.OtlpMetricsInventoryDto.Item;
+import org.apache.hertzbeat.common.observability.dto.metrics.OtlpMetricsInventoryDto.Metadata;
+import org.apache.hertzbeat.common.observability.dto.metrics.OtlpMetricsInventoryDto.TypeInfo;
+import org.apache.hertzbeat.common.support.exception.TelemetryStorageUnavailableException;
 import org.apache.hertzbeat.observability.metrics.inventory.MetricInventoryRepository;
+import org.apache.hertzbeat.observability.metrics.inventory.MetricInventoryTypes;
 import org.apache.hertzbeat.warehouse.db.GreptimeSqlQueryExecutor;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -188,8 +193,46 @@ class GreptimeMetricInventoryRepositoryTest {
     }
 
     @Test
+    void reportedDeclarationBindsWorkspaceAndPhysicalMetric() {
+        when(executorProvider.getIfAvailable()).thenReturn(executor);
+        when(executor.executeStrict(anyString())).thenAnswer(invocation -> {
+            String sql = invocation.getArgument(0);
+            assertTrue(sql.contains("t.table_name IN ('duration_bucket')"));
+            assertTrue(sql.contains("SELECT 1 FROM \"duration_bucket\" WHERE hertzbeat_workspace_id = 'team''s' LIMIT 1"));
+            return List.of(Map.of("table_name", "duration_bucket", "source", "opentelemetry", "metadata_quality", "declared",
+                    "semantic_options", "{\"metric.type\":\"histogram\",\"metric.unit\":\"ms\"}"));
+        });
+        var declaration = repository.findReportedMetadata("team's", "duration_bucket").orElseThrow();
+        assertEquals("histogram", declaration.declaredType());
+        assertEquals("ms", declaration.declaredUnit());
+    }
+
+    @Test
+    void reportedDeclarationRequiresOneMatchingSample() {
+        when(executorProvider.getIfAvailable()).thenReturn(executor);
+        when(executor.executeStrict(anyString())).thenReturn(List.of());
+        assertTrue(repository.findReportedMetadata("team-a", "duration_bucket").isEmpty());
+        verify(executor).executeStrict(org.mockito.ArgumentMatchers.contains("hertzbeat_workspace_id = 'team-a'"));
+    }
+
+    @Test
+    void scopedDeclarationDistinguishesMissingMetricFromUnavailableStore() {
+        when(executorProvider.getIfAvailable()).thenReturn(executor);
+        String body = "{\"code\":4001,\"error\":\"Failed to plan SQL: Table not found: greptime.public.duration_bucket\"}";
+        when(executor.executeStrict(anyString())).thenThrow(HttpClientErrorException.create(
+                HttpStatus.BAD_REQUEST, "Bad Request", HttpHeaders.EMPTY,
+                body.getBytes(java.nio.charset.StandardCharsets.UTF_8), java.nio.charset.StandardCharsets.UTF_8))
+                .thenThrow(new IllegalStateException("storage unavailable"));
+        assertTrue(repository.findReportedMetadata("team-a", "duration_bucket").isEmpty());
+        assertThrows(TelemetryStorageUnavailableException.class, () -> repository.findReportedMetadata("team-a", "duration_bucket"));
+    }
+
+    @Test
     void rejectsUntrustedMetadataIdentifiersWithoutStorageRead() {
         assertTrue(repository.findMetadata(List.of("metric'; SELECT secret")).isEmpty());
+        assertTrue(repository.findReportedMetadata("", "duration_bucket").isEmpty());
+        assertTrue(repository.findReportedMetadata("team-a", "bad name").isEmpty());
+        assertTrue(repository.findReportedMetadata("team-a", "greptime_physical_table").isEmpty());
         verifyNoStorageRead();
     }
 
@@ -212,7 +255,8 @@ class GreptimeMetricInventoryRepositoryTest {
     @Test
     void escapesValuesPreservesRegexAndBoundsDistinctSuggestions() {
         when(executorProvider.getIfAvailable()).thenReturn(executor);
-        when(executor.executeStrict(anyString())).thenReturn(List.of(Map.of("column_name", "http_route")),
+        when(executor.executeStrict(anyString())).thenReturn(List.of(Map.of("column_name", "hertzbeat_workspace_id"),
+                Map.of("column_name", "http_route"), Map.of("column_name", "service_name")),
                 List.of(Map.of("value", "/a"), Map.of("value", "/b")));
         var result = repository.findLabels("metric", List.of("hertzbeat_workspace_id=\"team-a\"",
                 "service_name=\"checkout's\"", "http_route=~\"/orders.*\""), 1000, 2000, "http_route", 1);
@@ -229,7 +273,8 @@ class GreptimeMetricInventoryRepositoryTest {
     void discoversLabelsWithBoundedSchemaAndExactCanonicalScope() {
         when(executorProvider.getIfAvailable()).thenReturn(executor);
         when(executor.executeStrict(anyString())).thenReturn(
-                List.of(Map.of("column_name", "http_route"), Map.of("column_name", "service_name")),
+                List.of(Map.of("column_name", "hertzbeat_workspace_id"),
+                        Map.of("column_name", "http_route"), Map.of("column_name", "service_name")),
                 List.of(Map.of("http_route", 1L, "service_name", 0L)));
         var result = repository.findLabels("duration_bucket", List.of(
                 "hertzbeat_workspace_id=\"team-a\"", "service_name=\"checkout\""), 1000, 2000, null, 100);
@@ -243,11 +288,82 @@ class GreptimeMetricInventoryRepositoryTest {
     }
 
     @Test
+    void everyAlternativeRequiresTheSameNonemptyWorkspaceBeforeReadingTags() {
+        when(executorProvider.getIfAvailable()).thenReturn(executor);
+        var home = List.of("hertzbeat_workspace_id=\"team-a\"");
+        var other = List.of("hertzbeat_workspace_id=\"team-b\"");
+        for (var alternatives : List.of(List.of(home, other), List.of(home, List.of("pod=\"web\"")),
+                List.of(List.of("hertzbeat_workspace_id=\"\"")))) {
+            assertEquals("unavailable", repository.findLabelsMatchingAny("jobs", alternatives, 1000, 2000, "pod", 10).state());
+        }
+        verify(executor, never()).executeStrict(anyString());
+    }
+
+    @Test
+    void missingTagMatchersUseTheEmptyLabelValueWithinTheWorkspace() {
+        when(executorProvider.getIfAvailable()).thenReturn(executor);
+        when(executor.executeStrict(anyString())).thenReturn(
+                List.of(Map.of("column_name", "hertzbeat_workspace_id"), Map.of("column_name", "pod")),
+                List.of(Map.of("value", "worker")));
+        var result = repository.findLabels("jobs", List.of("hertzbeat_workspace_id=\"team-a\"",
+                "absent!=\"canary\""), 1000, 2000, "pod", 10);
+        assertEquals(List.of("worker"), result.items());
+        var sql = ArgumentCaptor.forClass(String.class);
+        verify(executor, org.mockito.Mockito.times(2)).executeStrict(sql.capture());
+        String query = sql.getAllValues().get(1);
+        assertTrue(query.contains("hertzbeat_workspace_id"));
+        assertTrue(query.contains("'' <> 'canary'"));
+        assertFalse(query.contains("\"absent\""));
+    }
+
+    @Test
+    void paginatesAfterTheLastNameWithinTheSameScope() {
+        when(executorProvider.getIfAvailable()).thenReturn(executor);
+        when(executor.executeStrict(anyString())).thenReturn(List.of());
+        repository.findMetricNames(new MetricInventoryRepository.Query("tenant", "checkout", "shop", "lab",
+                null, null, null, 10L, 20L, "orders", 101, false, "orders_total"));
+        var sql = ArgumentCaptor.forClass(String.class);
+        verify(executor).executeStrict(sql.capture());
+        assertTrue(sql.getValue().contains("regexp_like(t.table_name, '^[A-Za-z_:][A-Za-z0-9_:]*$')"));
+        assertTrue(sql.getValue().contains("t.table_name > 'orders_total'"));
+        assertTrue(sql.getValue().contains("p.hertzbeat_workspace_id = 'tenant'"));
+        assertTrue(sql.getValue().contains("lower('orders')"));
+        assertTrue(sql.getValue().endsWith("ORDER BY t.table_name LIMIT 101"));
+    }
+
+    @Test
+    void scopesLastSampleToTheInventoryRows() {
+        when(executorProvider.getIfAvailable()).thenReturn(executor);
+        when(executor.executeStrict(anyString())).thenReturn(List.of(
+                Map.of("table_name", "counter_total", "last_sample_at", 2000),
+                Map.of("table_name", "old_metric")));
+        var result = repository.findMetricNames(query("checkout", "commerce", "prod", null, null, null, 20));
+        assertEquals(List.of("counter_total", "old_metric"), result.names());
+        assertEquals(Map.of("counter_total", 2000L), result.lastSampleTimes());
+        var sql = ArgumentCaptor.forClass(String.class);
+        verify(executor).executeStrict(sql.capture());
+        assertTrue(sql.getValue().contains("MAX(p.greptime_timestamp)"));
+        assertTrue(sql.getValue().contains("GROUP BY t.table_name"));
+    }
+
+    @Test
+    void readsOnlyExplicitDescriptionsOfAuthorizedTables() {
+        when(executorProvider.getIfAvailable()).thenReturn(executor);
+        when(executor.executeStrict(anyString())).thenReturn(List.of(
+                Map.of("table_name", "lag_ms", "table_comment", "Worker lag"),
+                Map.of("table_name", "other_only", "table_comment", "Other table")));
+        var metadata = repository.findMetadata(List.of("lag_ms"));
+        assertEquals(List.of("lag_ms"), List.copyOf(metadata.keySet()));
+        assertEquals("Worker lag", metadata.get("lag_ms").description());
+        assertNull(metadata.get("lag_ms").declaredUnit());
+    }
+
+    @Test
     void enrichesOnlyVisibleNamesWithNativeMetadataInOneBatch() {
         when(executorProvider.getIfAvailable()).thenReturn(executor);
         when(executor.executeStrict(anyString())).thenReturn(
                 List.of(Map.of("table_name", "duration_bucket")),
-                List.of(Map.of("table_name", "duration_bucket", "source", "opentelemetry",
+                List.of(Map.of("table_name", "duration_bucket", "table_comment", "Created on insertion", "source", "opentelemetry",
                         "metadata_quality", "declared", "semantic_options",
                         "{\"metric.type\":\"histogram\",\"metric.unit\":\"s\"}")));
         var result = repository.findMetricNames(query("checkout", "commerce", "prod", null, null, null, 20));
@@ -443,22 +559,111 @@ class GreptimeMetricInventoryRepositoryTest {
     }
 
     @Test
-    void readsTheLastSampleOfEachNameWithinTheRequestedWorkspaceAndWindow() {
+    void disclosesPointEvidenceAndMatchesOriginalNamesBeforePagination() {
         when(executorProvider.getIfAvailable()).thenReturn(executor);
-        when(executor.executeStrict(anyString())).thenReturn(List.of(
-                Map.of("table_name", "gen", "last_sample_at", 1900L),
-                Map.of("table_name", "worker", "last_sample_at", 1901),
-                Map.of("table_name", "no_timestamp")));
-
-        var result = repository.findMetricNames(query("shop", null, null, null, null, null, 20));
-        assertEquals(List.of("gen", "worker", "no_timestamp"), result.names());
-        assertEquals(Map.of("gen", 1900L, "worker", 1901L), result.lastSampleTimes());
-        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        when(executor.executeStrict(anyString())).thenReturn(List.of(Map.of(
+                "table_name", "jobs", "first_submission", "count", "last_submission", "rate", "unmarked", true,
+                "first_temporality", "delta", "last_temporality", "delta", "has_numbers", true, "has_histograms", false)));
+        var result = repository.findMetricNames(typesQuery());
+        assertEquals(new TypeInfo("mixed", "partial", "delta", "number"), result.observedTypes().get("jobs").describe("jobs", null));
+        var sql = ArgumentCaptor.forClass(String.class);
         verify(executor).executeStrict(sql.capture());
-        assertTrue(sql.getValue().contains("MAX(p.greptime_timestamp)"));
+        assertTrue(sql.getValue().contains("t.table_name > 'after'"));
+        assertTrue(sql.getValue().contains("parse_json(s.semantic_options)"));
+        assertTrue(sql.getValue().contains("OR strpos(lower(n.name)"));
+        assertTrue(sql.getValue().contains("i.name <> 'mixed'"));
+        assertTrue(sql.getValue().contains("WHERE workspace='team-a' AND kind='received'"));
+        assertTrue(sql.getValue().contains("i.instrument=k.instrument AND ends_with(i.table_name,k.suffix)"));
+        assertTrue(sql.getValue().contains("n.native_histogram AND p.greptime_native_histogram IS NOT NULL"));
+        assertTrue(sql.getValue().contains("k.kind='datadog_distribution'"));
+        assertTrue(sql.getValue().contains("p.hertzbeat_metric_submission='datadog/sketch' AND n.sketch_received=1 AND p.greptime_native_histogram IS NOT NULL"));
+        assertTrue(sql.getValue().contains("IN ('distribution','datadog/sketch') THEN NULL"));
+        assertTrue(sql.getValue().contains("COALESCE(CAST(p.otlp_aggregation_temporality AS STRING), '')"));
+        assertTrue(sql.getValue().contains(" END) < COUNT(*) AS unmarked"));
+        assertTrue(sql.getValue().contains("NOT n.native_histogram AND p.greptime_value IS NOT NULL"));
+        assertTrue(sql.getValue().contains("lower('jobs._%''')"));
         assertTrue(sql.getValue().contains("p.hertzbeat_workspace_id = 'team-a'"));
-        assertTrue(sql.getValue().contains("p.service_name = 'shop'"));
-        assertTrue(sql.getValue().contains("GROUP BY t.table_name ORDER BY t.table_name LIMIT 20"));
+        assertTrue(sql.getValue().contains("MAX(p.greptime_timestamp) AS TIMESTAMP(3)"));
+        assertTrue(sql.getValue().endsWith("GROUP BY t.table_name ORDER BY t.table_name LIMIT 5"));
+    }
+
+    @Test
+    void missingSemanticsAndSparseColumnsRetainNativeNameSearchAndScalarEvidence() {
+        when(executorProvider.getIfAvailable()).thenReturn(executor);
+        when(executor.executeStrict(anyString())).thenAnswer(invocation -> {
+            String sql = invocation.getArgument(0);
+            if (sql.contains("information_schema.table_semantics")) {
+                String error = "{\"code\":4001,\"error\":\"Failed to plan SQL: Table not found: greptime.information_schema.table_semantics\"}";
+                throw HttpClientErrorException.create(HttpStatus.BAD_REQUEST, "", HttpHeaders.EMPTY,
+                        error.getBytes(java.nio.charset.StandardCharsets.UTF_8), java.nio.charset.StandardCharsets.UTF_8);
+            }
+            if (sql.contains("information_schema.columns")) {
+                var columns = new ArrayList<>(inventoryColumns(true));
+                columns.add(Map.of("column_name", "greptime_value"));
+                return columns;
+            }
+            if (sql.contains("p.greptime_native_histogram")) {
+                throw missingColumn("greptime_native_histogram");
+            }
+            assertTrue(sql.contains("p.hertzbeat_workspace_id = 'team-a'"));
+            assertTrue(sql.contains("strpos(lower(t.table_name), lower('jobs._%'''))"));
+            return List.of(Map.of("table_name", "jobs", "unmarked", true, "has_numbers", true));
+        });
+        var result = repository.findMetricNames(typesQuery());
+        assertEquals(new TypeInfo("unknown", "unknown", "unknown", "number"), result.observedTypes().get("jobs").describe("jobs", null));
+    }
+
+    @Test
+    void discoversNewSubmissionColumnsAfterTheFirstAdmittedAgentPacket() {
+        when(executorProvider.getIfAvailable()).thenReturn(executor);
+        var available = new ArrayList<>(inventoryColumns(true));
+        var submission = Map.<String, Object>of("column_name", "hertzbeat_metric_submission");
+        when(executor.executeStrict(anyString())).thenAnswer(invocation -> {
+            String sql = invocation.getArgument(0);
+            if (sql.contains("information_schema.columns")) {
+                return List.copyOf(available);
+            }
+            if (sql.contains("p.hertzbeat_metric_submission")) {
+                if (!available.contains(submission)) {
+                    throw missingColumn("hertzbeat_metric_submission");
+                }
+                return List.of(Map.of("table_name", "events", "first_submission", "rate", "last_submission", "rate"));
+            }
+            return List.of(Map.of("table_name", "events"));
+        });
+        assertNull(repository.findMetricNames(typesQuery()).observedTypes().get("events").firstSubmission());
+        available.add(submission);
+        assertEquals("rate", repository.findMetricNames(typesQuery()).observedTypes().get("events").firstSubmission());
+    }
+
+    @Test
+    void preservesUncertainOriginsAndPartialTemporality() {
+        var declared = new Metadata("available", "opentelemetry", "declared", "calls", "counter", null, "cumulative",
+                null, "unknown", null);
+        var numeric = new MetricInventoryTypes(null, null, true, "", "", true, false, null);
+        assertEquals(new TypeInfo("sum", "instrument", "cumulative", "number"), numeric.describe("calls_total", declared));
+        assertEquals(new TypeInfo("unknown", "unknown", "cumulative", "number"), numeric.describe("calls_count", declared));
+        var conflicts = new MetricInventoryTypes("count", "unknown", true, "", "delta", true, true, null);
+        assertEquals(new TypeInfo("unknown", "partial", "partial", "mixed"), conflicts.describe("calls", declared));
+    }
+
+    @Test
+    void distinguishesConflictingOriginalNamesFromTheLiteralNativeName() {
+        var sentinel = new Metadata("available", "opentelemetry", "declared", "mixed", "gauge", null, null, null, "unknown", null);
+        var collision = new Item("same_name", null, MetricInventoryTypes.inventoryMetadata(sentinel, null), null, null, null, true);
+        assertTrue(collision.isOriginalNameAmbiguous());
+        assertNull(collision.getMetadata().originalName());
+        assertTrue(MetricReceiptKeys.table(collision).isEmpty());
+        var original = new Metadata("available", "opentelemetry", "declared", "jobs.events", "gauge", null, null, null, "unknown", null);
+        assertNull(MetricInventoryTypes.inventoryMetadata(original, null).originalName());
+        assertEquals("gauge", MetricInventoryTypes.inventoryMetadata(original, null).declaredType());
+        assertEquals(original, MetricInventoryTypes.inventoryMetadata(original, "jobs.events"));
+        assertFalse(new Item("mixed", null).isOriginalNameAmbiguous());
+    }
+
+    private MetricInventoryRepository.Query typesQuery() {
+        return new MetricInventoryRepository.Query("team-a", "api", null, null, null, null, null,
+                1000, 2000, "jobs._%'", 5, false, "after", null, true);
     }
 
     @Test
