@@ -33,6 +33,7 @@ import org.apache.hertzbeat.manager.service.PublicAccessConfigService;
 import org.apache.hertzbeat.manager.setup.config.ManagedActiveConfigurationInspector;
 import org.apache.hertzbeat.manager.setup.config.SetupInstallationPaths;
 import org.apache.hertzbeat.manager.setup.config.SetupPublicAddress;
+import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationIntakeProfileV2.OtlpTransport;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -72,9 +73,9 @@ public class PublicAccessGeneralConfigServiceImpl extends AbstractGeneralConfigS
         PublicAccessConfig config = new PublicAccessConfig(
                 SetupPublicAddress.publicBaseUrl(request.getPublicBaseUrl())
                         .map(SetupPublicAddress::value).orElse(null),
-                SetupPublicAddress.serverOtlpEndpoint(request.getServerOtlpHttpEndpoint())
+                SetupPublicAddress.serverOtlpEndpoint(request.getServerOtlpHttpEndpoint(), OtlpTransport.HTTP_PROTOBUF)
                         .map(SetupPublicAddress::value).orElse(null),
-                SetupPublicAddress.serverOtlpEndpoint(request.getServerOtlpGrpcEndpoint())
+                SetupPublicAddress.serverOtlpEndpoint(request.getServerOtlpGrpcEndpoint(), OtlpTransport.GRPC)
                         .map(SetupPublicAddress::value).orElse(null));
         generalConfigDao.findByTypeForUpdate(type());
         String content = JsonUtil.toJson(config);

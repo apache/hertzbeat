@@ -17,6 +17,35 @@
 
 import type { TFunction } from 'i18next';
 
+import { forwardingCollector } from '../model/instrumentation-setup';
+
 export function translateBackend(t: TFunction, key: string) {
   return t(key, { defaultValue: t('instrumentation.v2.unknownGuidance') });
+}
+
+export function sourceRoute(t: TFunction, id: string) {
+  const collector = forwardingCollector(id);
+  const source = t(
+    `instrumentation.v2.directory.${collector === 'hertzbeat_hybrid_collector' ? 'task' : 'source'}.${id}`
+  );
+  const via =
+    collector === 'hertzbeat_hybrid_collector'
+      ? 'HertzBeat Hybrid Collector'
+      : collector === 'opentelemetry_collector'
+        ? 'OpenTelemetry Collector Contrib'
+        : undefined;
+  const start = id === 'opentelemetry_collector' ? 'OTLP' : id === 'quick_start' ? 'telemetrygen' : source;
+  return [start, via, t('instrumentation.v2.directory.destination')].filter(Boolean).join(' → ');
+}
+
+export function intakeSender(t: TFunction, sourceId?: string, recipeId?: string) {
+  const name = (id: string) => t(`instrumentation.v2.directory.source.${id}`);
+  const collector = forwardingCollector(recipeId);
+  if (collector) {
+    if (sourceId && sourceId !== collector && (sourceId === 'nginx' || collector === 'opentelemetry_collector'))
+      return t('instrumentation.v2.guided.throughCollector', { source: name(sourceId), collector: name(collector) });
+    return name(collector);
+  }
+  if (sourceId === 'quick_start') return 'telemetrygen';
+  return sourceId && sourceId !== 'other_languages' ? name(sourceId) : t('instrumentation.v2.guided.application');
 }

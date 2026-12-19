@@ -35,14 +35,14 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 /**
- * Greptime adapter for the canonical {@code hertzbeat_apm_red_1m} Flow sink.
+ * Greptime adapter for the canonical {@code hertzbeat_apm_red_v2_1m} Flow sink.
  */
 @Slf4j
 @Component
 @ConditionalOnProperty(prefix = "warehouse.store.greptime", name = "enabled", havingValue = "true")
 public class GreptimeApmRedQueryRepository implements ApmRedQueryRepository {
 
-    private static final String FLOW_TABLE = "hertzbeat_apm_red_1m";
+    private static final String FLOW_TABLE = "hertzbeat_apm_red_v2_1m";
 
     private final ObjectProvider<GreptimeSqlQueryExecutor> executorProvider;
 
@@ -196,9 +196,13 @@ public class GreptimeApmRedQueryRepository implements ApmRedQueryRepository {
                 .append(" AND span_kind = 'SERVER'");
         if (query.serviceNamespace() != null) {
             sql.append(" AND service_namespace = ").append(sqlLiteral(query.serviceNamespace()));
+        } else if (query.exactDeployment()) {
+            sql.append(" AND COALESCE(service_namespace, '') = ''");
         }
         if (query.deploymentEnvironment() != null) {
             sql.append(" AND deployment_environment = ").append(sqlLiteral(query.deploymentEnvironment()));
+        } else if (query.exactDeployment()) {
+            sql.append(" AND COALESCE(deployment_environment, '') = ''");
         }
         return sql.toString();
     }
