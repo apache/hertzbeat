@@ -731,7 +731,8 @@
     "temporalWindowHint": "速率、增量和差值使用固定 5 分鐘回看視窗；步長控制取點間隔。",
     "countSeriesHint": "計數統計參與聚合的序列數，不是請求數或觀測次數。",
     "bucketHint": "保留桶邊界 le。桶序列不等於延遲值或分位數。",
-    "bucketHelp": "直方圖桶邊界"
+    "bucketHelp": "直方圖桶邊界",
+    "data": "資料"
   },
   "exploreLog": {
     "mode": "日誌模式",
