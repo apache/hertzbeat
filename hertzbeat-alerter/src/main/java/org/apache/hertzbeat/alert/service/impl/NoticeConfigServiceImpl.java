@@ -51,10 +51,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedList;
@@ -87,8 +87,6 @@ public class NoticeConfigServiceImpl implements NoticeConfigService {
     @Autowired
     @Lazy
     private AlertNoticeDispatch dispatcherAlarm;
-
-    private Clock clock = Clock.systemDefaultZone();
 
     @Override
     public Page<NoticeReceiver> getNoticeReceivers(String name, int pageIndex, int pageSize) {
@@ -270,15 +268,18 @@ public class NoticeConfigServiceImpl implements NoticeConfigService {
                     }
                 }
 
-                LocalDateTime nowDate = LocalDateTime.now(clock);
-                return matchesSchedule(rule, nowDate);
+                return matchesSchedule(rule, currentDateTime());
             }).collect(Collectors.toList());
     }
 
-    private boolean matchesSchedule(NoticeRule rule, LocalDateTime nowDate) {
+    protected ZonedDateTime currentDateTime() {
+        return ZonedDateTime.now(ZoneId.systemDefault());
+    }
+
+    private boolean matchesSchedule(NoticeRule rule, ZonedDateTime nowDate) {
         // filter time, compare wall-clock times in the server time zone,
         // the stored date part is meaningless (it is the day the user picked the time on the ui)
-        ZoneId zoneId = clock.getZone();
+        ZoneId zoneId = nowDate.getZone();
         LocalTime nowTime = nowDate.toLocalTime();
         LocalTime startTime = rule.getPeriodStart() == null
             ? null : rule.getPeriodStart().withZoneSameInstant(zoneId).toLocalTime();

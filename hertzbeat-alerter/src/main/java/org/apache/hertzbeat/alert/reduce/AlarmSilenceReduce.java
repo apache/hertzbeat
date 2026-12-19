@@ -21,9 +21,11 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 import org.apache.hertzbeat.alert.dao.AlertSilenceDao;
 import org.apache.hertzbeat.alert.notice.AlertNoticeDispatch;
@@ -42,17 +44,22 @@ public class AlarmSilenceReduce {
 
     private final AlertSilenceDao alertSilenceDao;
     private final AlertNoticeDispatch dispatcherAlarm;
-    private final Clock clock;
+    private final Supplier<ZonedDateTime> nowSupplier;
 
     @Autowired
     public AlarmSilenceReduce(AlertSilenceDao alertSilenceDao, AlertNoticeDispatch dispatcherAlarm) {
-        this(alertSilenceDao, dispatcherAlarm, Clock.systemDefaultZone());
+        this(alertSilenceDao, dispatcherAlarm, () -> ZonedDateTime.now(ZoneId.systemDefault()));
     }
 
     AlarmSilenceReduce(AlertSilenceDao alertSilenceDao, AlertNoticeDispatch dispatcherAlarm, Clock clock) {
+        this(alertSilenceDao, dispatcherAlarm, () -> ZonedDateTime.now(clock));
+    }
+
+    private AlarmSilenceReduce(AlertSilenceDao alertSilenceDao, AlertNoticeDispatch dispatcherAlarm,
+                               Supplier<ZonedDateTime> nowSupplier) {
         this.alertSilenceDao = alertSilenceDao;
         this.dispatcherAlarm = dispatcherAlarm;
-        this.clock = clock;
+        this.nowSupplier = nowSupplier;
     }
 
     /**
@@ -80,7 +87,7 @@ public class AlarmSilenceReduce {
             }
 
             if (match) {
-                LocalDateTime now = LocalDateTime.now(clock);
+                ZonedDateTime now = nowSupplier.get();
                 if (alertSilence.getType() == 0 || alertSilence.getType() == 1) {
                     if (checkAndSave(now, alertSilence)) {
                         continue;
@@ -102,16 +109,17 @@ public class AlarmSilenceReduce {
      * @param alertSilence Silence rule to check
      * @return true if alert should not be silenced, false if alert should be silenced
      */
-    private boolean checkAndSave(LocalDateTime now, AlertSilence alertSilence) {
+    private boolean checkAndSave(ZonedDateTime now, AlertSilence alertSilence) {
         boolean matched;
         if (alertSilence.getType() == 1) {
             matched = matchesCyclicWindow(now, alertSilence);
         } else {
-            ZoneId zoneId = clock.getZone();
+            ZoneId zoneId = now.getZone();
+            LocalDateTime nowDateTime = now.toLocalDateTime();
             boolean startMatch = alertSilence.getPeriodStart() == null
-                || now.isAfter(alertSilence.getPeriodStart().withZoneSameInstant(zoneId).toLocalDateTime());
+                || nowDateTime.isAfter(alertSilence.getPeriodStart().withZoneSameInstant(zoneId).toLocalDateTime());
             boolean endMatch = alertSilence.getPeriodEnd() == null
-                || now.isBefore(alertSilence.getPeriodEnd().withZoneSameInstant(zoneId).toLocalDateTime());
+                || nowDateTime.isBefore(alertSilence.getPeriodEnd().withZoneSameInstant(zoneId).toLocalDateTime());
             matched = startMatch && endMatch;
         }
 
@@ -124,12 +132,12 @@ public class AlarmSilenceReduce {
         return true;
     }
 
-    private boolean matchesCyclicWindow(LocalDateTime now, AlertSilence alertSilence) {
+    private boolean matchesCyclicWindow(ZonedDateTime now, AlertSilence alertSilence) {
         List<Byte> days = alertSilence.getDays();
         if (days == null || days.isEmpty()) {
             return false;
         }
-        ZoneId zoneId = clock.getZone();
+        ZoneId zoneId = now.getZone();
         LocalTime nowTime = now.toLocalTime();
         // compare wall-clock times in the server time zone, the stored offset may differ from it
         LocalTime startTime = alertSilence.getPeriodStart() == null
