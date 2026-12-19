@@ -137,6 +137,7 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
         assertScopedLogFacets(queryContext, adminToken);
         assertCatalogPolicies(signalTimeNanos / 1_000_000L, adminToken);
         assertLogConfiguration(adminToken);
+        assertQueryProposals(adminToken);
     }
 
     private void assertUnauthenticatedRequestsAreRejected(byte[] detectionBody) throws Exception {
@@ -724,6 +725,24 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
 
     private HttpResponse<byte[]> catalogPost(String path, Map<String, Object> draft, String token) throws Exception {
         return send(postJson(path, OBJECT_MAPPER.writeValueAsBytes(draft), token));
+    }
+
+    private void assertQueryProposals(String token) throws Exception {
+        for (String signal : List.of("metrics", "logs")) {
+            String path = "/api/" + signal + "/query-proposal";
+            assertThat(catalogPost(path + "?source=external", Map.of(), null).statusCode()).isEqualTo(401);
+            assertThat(catalogPost(path + "?source=external", Map.of(), token).statusCode()).isEqualTo(400);
+        }
+        // This workspace is not authorized to read the dedicated self telemetry store.
+        assertThat(catalogPost("/api/logs/query-proposal?source=self", Map.of(), token).statusCode()).isEqualTo(403);
+        var literal = catalogData("/api/logs/query-proposal?source=external",
+                Map.of("question", "count", "scope", Map.of("start", "10", "end", "100", "search", "status:error")), token);
+        assertThat(literal.path("state").asText()).isEqualTo("literal");
+        var unsupported = catalogData("/api/metrics/query-proposal?source=self", Map.of(), token);
+        assertThat(unsupported.path("state").asText()).isEqualTo("unsupported");
+        var tooWide = catalogData("/api/metrics/query-proposal?source=external",
+                Map.of("question", "count", "scope", Map.of("start", 1, "end", 86_400_002L)), token);
+        assertThat(tooWide.path("state").asText()).isEqualTo("narrow_scope");
     }
 
     private void assertLogConfiguration(String token) throws Exception {
