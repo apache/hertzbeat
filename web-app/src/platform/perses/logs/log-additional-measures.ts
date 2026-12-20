@@ -46,7 +46,7 @@ export function requestedAdditionalMeasures(value: {
   representation: string;
   additionalMeasures?: LogMeasure[] | undefined;
 }) {
-  return value.representation === 'table' ? value.additionalMeasures : undefined;
+  return value.representation === 'table' || value.representation === 'toplist' ? value.additionalMeasures : undefined;
 }
 export function sameAdditionalMeasures(a: LogMeasure[] | undefined, b: LogMeasure[] | undefined) {
   return a === undefined || b === undefined
