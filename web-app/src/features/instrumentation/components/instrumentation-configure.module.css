@@ -16,97 +16,125 @@
  */
 
 .section {
-  width: min(100%, 1060px);
-  display: grid;
+  width: 100%;
   grid-template-columns: minmax(0, 1fr);
+  display: grid;
   align-content: start;
   gap: var(--hb-group-gap);
-  container: configuration / inline-size;
 }
 
-.section h3,
-.section h5 {
+.section > footer {
+  position: static;
+  padding-block: var(--hb-space-3);
+  background: var(--hb-bg-canvas);
+  border-block-start: 1px solid var(--hb-border-subtle);
+}
+
+.section > footer :global(.ant-btn) {
+  padding-inline: var(--hb-space-4);
+}
+
+.section :global(.ant-form-item),
+.section :global(.ant-form-item-label > label),
+.section :global(.ant-input),
+.section :global(.ant-input-affix-wrapper),
+.section :global(.ant-select),
+.section :global(.ant-radio-wrapper) {
+  font-size: var(--guide-label);
+}
+
+.section :global(.ant-form-item-label > label) {
+  font-weight: var(--hb-font-weight-medium);
+}
+
+.section :global(.ant-form-item) {
+  scroll-margin-block-end: calc(var(--hb-control-height-touch) + var(--hb-space-7));
+}
+
+.section h2 {
   margin: 0;
 }
 
-.configureIntro,
-.configureGroup {
-  display: grid;
-  min-width: 0;
-  align-content: start;
-}
-
 .configureIntro {
-  gap: var(--hb-field-help-gap);
-}
-.configureIntro h3 {
-  font-size: var(--hb-page-title-size);
-  line-height: var(--hb-page-title-line-height);
-}
-
-.configureGroup,
-.advancedIdentityFields {
-  width: min(100%, 720px);
-  gap: var(--hb-form-row-gap);
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.configureGroup h5 {
-  font-size: var(--hb-section-title-size);
-  line-height: var(--hb-line-height-body);
-}
-
-.serviceNameField {
   display: grid;
-  grid-template-columns: minmax(140px, 180px) minmax(0, 1fr);
-  align-items: center;
-  gap: var(--hb-field-help-gap) var(--hb-space-4);
+  gap: var(--hb-space-1);
 }
 
-.serviceNameField > :nth-child(3) {
-  grid-column: 2;
-  font-size: var(--hb-font-size-secondary);
-  line-height: var(--hb-line-height-secondary);
-}
-
-.advancedIdentity summary {
-  width: fit-content;
-  cursor: pointer;
-  color: var(--hb-text-secondary);
-}
-.advancedIdentity summary:focus-visible {
-  outline: 2px solid var(--hb-focus-ring);
-  outline-offset: 2px;
-}
-.advancedIdentityFields {
-  display: grid;
-  padding-block-start: var(--hb-form-row-gap);
-}
-
-.configureActions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--hb-toolbar-gap);
+.configureIntro h2 {
+  font-size: var(--guide-heading);
+  line-height: var(--hb-section-title-line-height);
 }
 
 .tokenForm,
 .tokenForm label,
 .tokenForm > div {
   display: grid;
-  gap: var(--hb-space-2);
+  gap: 8px;
 }
 
 .tokenForm {
-  padding-block-start: var(--hb-space-3);
+  margin-top: 12px;
 }
 
-@container configuration (max-width: 520px) {
-  .serviceNameField {
+.routes {
+  display: grid;
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--hb-space-4);
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.routes :global(.ant-form-item) {
+  margin: 0;
+}
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  gap: var(--hb-group-gap);
+}
+.group {
+  display: grid;
+  align-content: start;
+  gap: var(--hb-space-4);
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.group h2 {
+  font-size: var(--guide-heading);
+  font-weight: var(--hb-font-weight-strong);
+  line-height: var(--hb-section-title-line-height);
+}
+.group :global(.ant-form-item-explain),
+.group :global(.ant-form-item-extra),
+.help {
+  font-size: var(--hb-font-size-secondary);
+  line-height: var(--hb-line-height-secondary);
+  min-height: 0;
+  overflow-wrap: anywhere;
+}
+.group :global(.ant-form-item-explain),
+.group :global(.ant-form-item-extra),
+.group .help {
+  margin-block-start: var(--hb-field-help-gap);
+}
+.group :global(.ant-form-item-extra .ant-btn-link) {
+  padding-inline: 0;
+  white-space: normal;
+  height: auto;
+  text-align: start;
+}
+.group code {
+  font-family: var(--hb-font-family-mono);
+  overflow-wrap: anywhere;
+}
+.help,
+.group :global(.ant-form-item-extra) {
+  color: var(--guide-copy);
+}
+@media (max-width: 980px) {
+  .columns {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .serviceNameField > :nth-child(3) {
-    grid-column: 1;
   }
 }

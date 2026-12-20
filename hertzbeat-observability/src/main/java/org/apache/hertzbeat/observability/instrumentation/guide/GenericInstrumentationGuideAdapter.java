@@ -17,16 +17,21 @@
 
 package org.apache.hertzbeat.observability.instrumentation.guide;
 
-import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.GuideRenderRequest;
+import static org.apache.hertzbeat.observability.instrumentation.guide.ApplicationGuideStep.CONTAINER;
+import static org.apache.hertzbeat.observability.instrumentation.guide.ApplicationGuideStep.DISABLE;
+import static org.apache.hertzbeat.observability.instrumentation.guide.ApplicationGuideStep.INSTALL;
+import static org.apache.hertzbeat.observability.instrumentation.guide.ApplicationGuideStep.START;
+
+import java.util.List;
 import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.Language;
-import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.MethodOption;
+import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationCatalogV2.RecipeOption;
+import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationGuideV2.GuideBlock;
+import org.apache.hertzbeat.observability.instrumentation.v2.guide.InstrumentationSourceGuideV2Registry.GuideContext;
 import org.springframework.stereotype.Component;
 
 /** Generic official SDK template that defers language-specific packages and APIs to upstream docs. */
 @Component
 public class GenericInstrumentationGuideAdapter implements InstrumentationGuideAdapter {
-
-    private static final String OFFICIAL_LANGUAGE_GUIDE = "https://opentelemetry.io/docs/languages/";
 
     @Override
     public Language language() {
@@ -34,32 +39,13 @@ public class GenericInstrumentationGuideAdapter implements InstrumentationGuideA
     }
 
     @Override
-    public LanguageGuideSteps render(GuideRenderRequest request, MethodOption method) {
-        return new LanguageGuideSteps(
-                GuideAdapterSupport.install(GuideAdapterSupport.snippet(
-                        "official-sdk-install-template",
-                        "text",
-                        "Follow " + OFFICIAL_LANGUAGE_GUIDE
-                                + " for the application language. Install the official OpenTelemetry API, SDK, "
-                                + "and OTLP exporter packages, and pin language-specific versions in the "
-                                + "application dependency manifest.")),
-                GuideAdapterSupport.start(GuideAdapterSupport.snippet(
-                        "official-sdk-start-template",
-                        "text",
-                        "Initialize the official OpenTelemetry SDK before application startup. "
-                                + "Build the Resource from OTEL_SERVICE_NAME and OTEL_RESOURCE_ATTRIBUTES; "
-                                + "configure the supported signal providers and OTLP exporters from the rendered "
-                                + "OTEL_EXPORTER_* environment; register the providers; then start the application. "
-                                + "Flush and shut down the providers during application shutdown.")),
-                GuideAdapterSupport.container(GuideAdapterSupport.snippet(
-                        "official-sdk-container-template",
-                        "text",
-                        "Install the same pinned language packages during the application image build. "
-                                + "Keep the rendered OTEL_* configuration in the runtime environment.")),
-                GuideAdapterSupport.disable(GuideAdapterSupport.snippet(
-                        "official-sdk-disable-template",
-                        "text",
-                        "Remove the official SDK initialization, rebuild if required by the language, and restart "
-                                + "the application. The application must remain independently runnable.")));
+    public List<GuideBlock> render(RecipeOption recipe, GuideContext context, GuideBlock exporter) {
+        return List.of(
+                INSTALL.note(recipe, "official_sdk_install_template"),
+                exporter,
+                START.note(recipe, "official_sdk_start_template"),
+                START.startup(context.settingsDirectory(exporter), ""),
+                CONTAINER.note(recipe, "official_sdk_container_template"),
+                DISABLE.note(recipe, "official_sdk_disable_template"));
     }
 }

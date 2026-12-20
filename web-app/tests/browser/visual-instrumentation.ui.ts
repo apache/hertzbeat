@@ -15,9 +15,9 @@
  * limitations under the License.
  */
 
-import { expect, test, type Page } from '@playwright/test';
-import tokens from '../../src/shared/theme/visual-tokens.json' with { type: 'json' };
-import { expectReachable, rect, responseGate, resize } from './visual-interactions';
+import { expect, test, type Page, type Route } from '@playwright/test';
+import { inspectGeometry } from './visual-geometry';
+import { expectReachable, rect, resize, responseGate, scrollPositions } from './visual-interactions';
 import { openVisualPage, settleVisualPage } from './visual-page';
 
 test.describe.configure({ mode: 'parallel' });
@@ -42,6 +42,7 @@ type RenderRequest = {
   recipeId: string;
   platform: string;
   service: { name: string };
+  setup: { entrypoint?: string; launch?: { mode: string; target: string } };
 };
 
 function guide(request: RenderRequest) {
@@ -61,131 +62,208 @@ function guide(request: RenderRequest) {
         titleKey: 'instrumentation.v2.block.send_metrics',
         executionLocationKey: 'instrumentation.location.application_host',
         language: 'shell',
-        content: ['service=' + request.service.name, 'arch=' + request.platform, 'token=' + marker].join(' '),
+        content: [
+          'service=' + request.service.name,
+          'entry=' + (request.setup.launch?.target ?? request.setup.entrypoint),
+          'arch=' + request.platform,
+          'token=' + marker
+        ].join(' '),
         placeholders: ['authorizationToken']
       }
     ]
   };
 }
-
-async function destination(page: Page) {
+function fields(page: Page) {
   const main = page.getByRole('main');
+  const service = main.getByRole('textbox', { name: 'Service name' }).first();
+  const file = main.getByRole('textbox', { name: 'Application entry file' });
   const next = main.getByRole('button', { name: 'Next', exact: true });
-  await next.click();
-  await main
-    .getByRole('button', { name: /HertzBeat Server/ })
-    .first()
-    .click();
+  const script = main.getByRole('textbox', { name: 'Startup script path' });
+  const submit = main.getByRole('button', { name: /Generate guide/u });
+  return { main, service, file, next, script, submit };
+}
+
+async function openForm(page: Page, render: (route: Route) => Promise<void>) {
+  await openVisualPage(page, 'instrumentation-config', 'en-US', 'default', async () => {
+    await page.route('**/api/instrumentation/intake-profiles', route =>
+      route.fulfill({ json: { code: 0, data: profiles } })
+    );
+    await page.route('**/api/instrumentation/render', render);
+  });
+  const { main, service, file } = fields(page);
+  await service.fill('checkout-one');
+  await main.getByRole('radio', { name: 'Linux ARM64' }).check();
+  await file.fill('orders.jar');
+}
+async function launcher(page: Page, name: string) {
+  await page.locator('main .ant-select').first().click();
+  await page.locator('.ant-select-item-option-content').filter({ hasText: name }).first().click();
+}
+async function destination(page: Page) {
+  const { main, next, submit } = fields(page);
   await next.click();
   const manual = main.getByRole('button', { name: 'Use an existing token' });
+  await expect(submit).toBeVisible();
   if (await manual.isVisible()) await manual.click();
-  const pass = main.locator('input[type=password]');
-  await pass.fill(canary);
+  const input = main.locator('input[type=password]');
+  if (await input.isVisible()) await input.fill(canary);
+  await expect(submit).toBeEnabled();
+  return submit;
+}
+
+async function checkPrivate(page: Page) {
+  // Only boolean flags are returned to the runner, even on a failing check.
+  const leaks = await page.evaluate(value => {
+    const surfaces = {
+      url: location.href,
+      title: document.title,
+      visible: document.body.innerText,
+      local: JSON.stringify(Object.entries(localStorage)),
+      session: JSON.stringify(Object.entries(sessionStorage)),
+      history: JSON.stringify(history.state),
+      attributes: Array.from(document.querySelectorAll('[title],[aria-label],[href]'), el =>
+        ['title', 'aria-label', 'href'].map(name => el.getAttribute(name)).join(' ')
+      ).join(' ')
+    };
+    return Object.entries(surfaces)
+      .filter(([, text]) => text?.includes(value))
+      .map(([name]) => name);
+  }, canary);
+  expect(leaks).toEqual([]);
+}
+
+test('D03 D05 invalid then corrected script keeps its scroll position above the enabled footer', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 580 });
+  await openForm(page, route => route.abort());
+  const { script, main, next } = fields(page);
+  await launcher(page, 'Existing startup script');
+  await script.scrollIntoViewIfNeeded();
+  await script.click();
+  await script.fill('bin/start.sh');
+  await settleVisualPage(page);
+  const before = await scrollPositions(script);
+  expect(Math.max(...before)).toBeGreaterThan(0);
+  const top = (await rect(script)).y;
+  await script.fill('../invalid path');
+  await expect(script).toHaveAttribute('aria-invalid', 'true');
+  await expect(next).toBeDisabled();
+  const feedback = main.locator('.ant-form-item-explain-error').last();
+  await expect(feedback).toBeVisible();
+  await settleVisualPage(page);
+  expect((await rect(feedback)).bottom).toBeLessThanOrEqual((await rect(next)).y);
+  expect(Math.abs((await rect(script)).y - top)).toBeLessThanOrEqual(2);
+  expect(await scrollPositions(script)).toEqual(before);
+  await script.fill('bin/start.sh');
   await expect(next).toBeEnabled();
-  return next;
-}
+  await expect(feedback).toHaveCount(0);
+  await settleVisualPage(page);
+  expect(await scrollPositions(script)).toEqual(before);
+  await script.press('Tab');
+  const previous = main.getByRole('button', { name: 'Previous' });
+  await expect(previous).toBeFocused();
+  await expectReachable(previous);
+  await page.keyboard.press('Tab');
+  await expect(next).toBeFocused();
+  await expectReachable(next);
+});
 
-for (const locale of ['zh-CN', 'en-US']) {
-  test('horizontal progress hugs its steps before the configuration form in ' + locale, async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await openVisualPage(page, 'instrumentation-config', locale);
-    const rail = page.getByRole('complementary');
-    const title = page.getByRole('main').getByRole('heading', { level: 3 });
-    for (const [width, height] of [
-      [390, 844],
-      [767, 1024],
-      [390, 690]
-    ] as const) {
-      await resize(page, width, height);
-      const nav = await rect(rail);
-      const steps = await rect(rail.locator('.ant-steps-horizontal'));
-      const padding = tokens.length['space-3'];
-      expect(Math.abs(steps.y - nav.y - padding)).toBeLessThanOrEqual(1);
-      expect(Math.abs(nav.bottom - steps.bottom - padding)).toBeLessThanOrEqual(1);
-      expect(Math.abs((await rect(title)).y - nav.bottom - tokens.length['space-4'])).toBeLessThanOrEqual(1);
+test('F05 F08 G07 re-generating a Java guide replaces setup values and protects the token', async ({ page }) => {
+  const gate = responseGate();
+  const sent: RenderRequest[] = [];
+  const leaked: boolean[] = [];
+  await openForm(page, async route => {
+    const request = route.request();
+    leaked.push((request.postData() ?? '').includes(canary));
+    const payload = request.postDataJSON() as RenderRequest;
+    sent.push(payload);
+    await gate.pending;
+    await route.fulfill({ json: { code: 0, data: guide(payload) } });
+  });
+  const { main, service, file, script } = fields(page);
+  await launcher(page, 'Existing startup script');
+  await script.fill('bin/previous.sh');
+  const submit = await destination(page);
+  try {
+    await submit.press('Enter');
+    await expect.poll(() => sent.length).toBe(1);
+    await expect(submit).toHaveClass(/ant-btn-loading/u);
+    await expect(main.getByRole('button', { name: 'Previous' })).toBeDisabled();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Space');
+    await settleVisualPage(page);
+    expect(sent).toHaveLength(1);
+    await checkPrivate(page);
+  } finally {
+    gate.release();
+  }
+  const block = main.locator('[data-guide-block="send"]');
+  await expect(block).toContainText('checkout-one');
+  await expect(block).toContainText('bin/previous.sh');
+  expect(sent[0].setup.entrypoint).toBeUndefined();
+  await checkPrivate(page);
+  await main.getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(block).toHaveCount(0);
+  await service.fill('checkout-two');
+  await launcher(page, 'Try in this terminal');
+  await expect(script).toHaveCount(0);
+  await main.getByRole('radio', { name: 'Linux AMD64' }).check();
+  await file.fill('billing.jar');
+  await (await destination(page)).click();
+  await expect(block).toContainText('checkout-two');
+  await expect(block).toContainText('billing.jar');
+  await expect(block).toContainText('linux_amd64');
+  await expect(block).not.toContainText(/orders\.jar|checkout-one|previous\.sh|linux_arm64/u);
+  expect(leaked).toEqual([false, false]);
+  expect(sent.map(request => request.service.name)).toEqual(['checkout-one', 'checkout-two']);
+  expect(JSON.stringify(sent[0]).includes('previous.sh')).toBe(true);
+  expect(/orders\.jar|checkout-one|previous\.sh|linux_arm64/u.test(JSON.stringify(sent[1]))).toBe(false);
+  await checkPrivate(page);
+});
+
+test('F05 G07 a failed render does not echo a synthetic marker on reflow and allows one retry', async ({ page }) => {
+  const leaked: boolean[] = [];
+  await openForm(page, async route => {
+    const request = route.request();
+    leaked.push((request.postData() ?? '').includes(canary));
+    if (leaked.length === 1) {
+      await route.fulfill({ status: 503, json: { code: 503, msg: canary, data: null } });
+    } else {
+      await route.fulfill({ json: { code: 0, data: guide(request.postDataJSON() as RenderRequest) } });
     }
   });
-}
+  const button = await destination(page);
+  await button.click();
+  await expect.poll(() => leaked.length).toBe(1);
+  await expect(page.locator('main [role=alert],main .ant-alert-error').first()).toBeVisible();
+  await checkPrivate(page);
+  await resize(page, 390, 844);
+  await checkPrivate(page);
+  await resize(page, 1331);
+  await expect(button).toBeEnabled();
+  await button.press('Enter');
+  await expect(page.locator('[data-guide-block="send"]')).toContainText('checkout-one');
+  await checkPrivate(page);
+  expect(leaked).toEqual([false, false]);
+});
 
-for (const width of [1331, 390]) {
-  test('validate, generate, edit and replace the Java guide at ' + width, async ({ page }) => {
-    const gate = responseGate();
-    const submitted: string[] = [];
-    let exposed = false;
-    await page.setViewportSize({ width, height: 844 });
-    await openVisualPage(page, 'instrumentation-config', 'en-US', 'default', async () => {
-      await page.route('**/api/instrumentation/intake-profiles', route =>
-        route.fulfill({ json: { code: 0, data: profiles } })
-      );
-      await page.route('**/api/instrumentation/render', async route => {
-        const request = route.request().postDataJSON() as RenderRequest;
-        exposed ||= JSON.stringify(request).includes(canary);
-        submitted.push(request.service.name);
-        await gate.pending;
-        await route.fulfill({ json: { code: 0, data: guide(request) } });
-      });
-    });
-    const main = page.getByRole('main');
-    const name = main.getByRole('textbox', { name: 'Service name', exact: true });
-    const next = main.getByRole('button', { name: 'Next', exact: true });
-    const platform = main.getByRole('combobox', { name: 'Platform' });
-    const title = main.getByRole('heading', { level: 3 });
-    const actions = main.locator('[data-hb-operational-form-actions]');
-    await expect(next).toBeDisabled();
-    await name.focus();
-    await name.press('Tab');
-    await expect(name).toHaveAttribute('aria-invalid', 'true');
-    const warning = main.getByRole('alert');
-    await expect(warning).toBeVisible();
-    await expect(name).toHaveAttribute('aria-describedby', String(await warning.getAttribute('id')));
-    await resize(page, width, 844);
-    const field = await rect(name);
-    const label = await rect(name.locator('..'));
-    expect(
-      Math.abs(field.x - (await rect(main.getByRole('textbox', { name: 'Service environment' }))).x)
-    ).toBeLessThanOrEqual(1);
-    expect(Math.abs(label.x - (await rect(title)).x)).toBeLessThanOrEqual(1);
-    expect(Math.abs(label.x - (await rect(actions)).x)).toBeLessThanOrEqual(1);
-    expect((await rect(warning)).y).toBeGreaterThanOrEqual(field.bottom - 1);
-    expect((await rect(warning)).bottom).toBeLessThan((await rect(actions)).y);
-    await name.fill('orders-one');
-    await expect(warning).toBeHidden();
-    await platform.focus();
-    await platform.press('ArrowDown');
-    await platform.press('ArrowDown');
-    await platform.press('Enter');
-    const render = await destination(page);
-    try {
-      await settleVisualPage(page);
-      await render.scrollIntoViewIfNeeded();
-      await expectReachable(render);
-      await render.press('Enter');
-      await expect.poll(() => submitted.length).toBe(1);
-      await page.keyboard.press('Enter');
-    } finally {
-      gate.release();
-    }
-    const blocks = main.locator('code');
-    await expect(blocks.filter({ hasText: 'orders-one' }).first()).toBeVisible();
-    await main.getByRole('button', { name: 'Edit', exact: true }).click();
-    await name.fill('orders-two');
-    await (await destination(page)).click();
-    await expect(blocks.filter({ hasText: 'orders-two' }).first()).toBeVisible();
-    await expect(blocks.filter({ hasText: 'orders-one' })).toHaveCount(0);
-    expect(submitted).toEqual(['orders-one', 'orders-two']);
-    expect(exposed).toBe(false);
-    expect(
-      await page.evaluate(
-        secret =>
-          [
-            location.href,
-            document.title,
-            JSON.stringify(localStorage),
-            JSON.stringify(sessionStorage),
-            JSON.stringify(history.state)
-          ].some(v => v.includes(secret)),
-        canary
-      )
-    ).toBe(false);
+test('B03 measure after form help expands but report persistent clipping', async ({ page }) => {
+  await openVisualPage(page, 'instrumentation-config', 'zh-CN');
+  await page.evaluate(() => {
+    const help = document.createElement('div');
+    help.className = 'ant-form-item-explain';
+    help.textContent = '示例 Help';
+    help.style.cssText = 'position:fixed;top:0;left:0;overflow:hidden;height:28px;line-height:28px';
+    document.body.append(help);
+    help.animate([{ height: '8px' }, { height: '28px' }], { duration: 350, easing: 'steps(1, end)' });
+    help.animate([{ color: 'black' }, { color: 'navy' }], { duration: 800, iterations: Infinity });
   });
-}
+  const clipped = async () =>
+    (await inspectGeometry(page)).issues.filter(
+      issue => issue.target === '示例 Help' && issue.rule === 'glyph-clipped'
+    );
+  await settleVisualPage(page);
+  expect(await clipped()).toEqual([]);
+  await page.getByText('示例 Help', { exact: true }).evaluate(el => (el.style.height = '12px'));
+  await settleVisualPage(page);
+  expect(await clipped()).toHaveLength(1);
+});

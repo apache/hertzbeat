@@ -17,8 +17,6 @@
 
 package org.apache.hertzbeat.observability.instrumentation.v2.service;
 
-import static org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.DETECTION_POLL_AFTER_MS;
-
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -28,13 +26,13 @@ import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApi
 import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.DetectionErrorCode;
 import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.ServiceIdentity;
 import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.Signal;
-import org.apache.hertzbeat.observability.instrumentation.store.InstrumentationCollectorReadinessStore;
 import org.apache.hertzbeat.observability.instrumentation.store.InstrumentationCollectorReadinessStore.CollectorReadiness;
 import org.apache.hertzbeat.observability.instrumentation.store.InstrumentationCollectorReadinessStore.ReadinessState;
-import org.apache.hertzbeat.observability.instrumentation.store.InstrumentationSignalDetectionStore;
+import org.apache.hertzbeat.observability.instrumentation.store.InstrumentationCollectorReadinessStore;
 import org.apache.hertzbeat.observability.instrumentation.store.InstrumentationSignalDetectionStore.DetectionCriteria;
 import org.apache.hertzbeat.observability.instrumentation.store.InstrumentationSignalDetectionStore.DetectionSnapshot;
 import org.apache.hertzbeat.observability.instrumentation.store.InstrumentationSignalDetectionStore.SignalObservation;
+import org.apache.hertzbeat.observability.instrumentation.store.InstrumentationSignalDetectionStore;
 import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationCatalogV2.RecipeOption;
 import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationCatalogV2.SourceKind;
 import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationDetectionV2.DetectionContext;
@@ -48,8 +46,8 @@ import org.apache.hertzbeat.observability.instrumentation.v2.api.Instrumentation
 import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationDetectionV2.SignalDetection;
 import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationIntakeProfileV2.IntakeKind;
 import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationIntakeProfileV2.IntakeProfile;
-import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationV2RequestException;
 import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationV2RequestException.ErrorCode;
+import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationV2RequestException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -57,6 +55,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class InstrumentationDetectionV2Service {
 
+    private static final long DETECTION_POLL_AFTER_MS = 3_000L;
     private static final long WINDOW_MS = 120_000L;
     private static final Pattern RESOURCE_VALUE = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._/-]{0,127}");
     private final InstrumentationCatalogV2Service catalogService;
@@ -97,13 +96,16 @@ public class InstrumentationDetectionV2Service {
 
     public DetectionResponse detect(DetectionRequest request) {
         requireRequest(request);
-        RecipeOption recipe = requireRecipe(request);
+        RecipeOption recipe = catalogService.requireRecipe(request.sourceKind(), request.recipeId());
+        requireRuntimeSelection(request, recipe);
         IntakeProfile profile = profileService.requireAvailable(request.intakeProfileId());
+        GuideSetupValidator.validateIntake(recipe.id(), profile);
         ServiceIdentity service = request.service();
         String collectorId = profile.kind() == IntakeKind.HERTZBEAT_COLLECTOR ? profile.collectorId() : null;
         long detectedAt = clock.getAsLong();
-        long windowEndAt = windowEnd(request.startedAt(), detectedAt);
-        DetectionCriteria criteria = criteria(service, collectorId, request.startedAt(), detectedAt, windowEndAt);
+        long startedAt = request.startedAt() == null ? detectedAt : request.startedAt();
+        long windowEndAt = windowEnd(startedAt, detectedAt);
+        DetectionCriteria criteria = criteria(request, collectorId, startedAt, Math.min(detectedAt, windowEndAt));
         DetectionSnapshot snapshot = safeDetect(criteria);
         CollectorReadiness readiness = profile.kind() == IntakeKind.HERTZBEAT_COLLECTOR
                 ? safeReadiness(collectorId)
@@ -117,7 +119,7 @@ public class InstrumentationDetectionV2Service {
                 collectorId,
                 service.serviceInstanceId(),
                 service.endpoint(),
-                request.startedAt(),
+                startedAt,
                 detectedAt);
         return new DetectionResponse(
                 2,
@@ -133,7 +135,7 @@ public class InstrumentationDetectionV2Service {
                         service,
                         profile.id(),
                         collectorId,
-                        request.startedAt(),
+                        startedAt,
                         windowEndAt),
                 signals,
                 polling(signals, windowEndAt, detectedAt),
@@ -156,7 +158,8 @@ public class InstrumentationDetectionV2Service {
     }
 
     private DetectionCriteria criteria(
-            ServiceIdentity service, String collectorId, long startedAt, long detectedAt, long windowEndAt) {
+            DetectionRequest request, String collectorId, long startedAt, long detectedAt) {
+        ServiceIdentity service = request.service();
         return new DetectionCriteria(
                 service.name(),
                 service.namespace(),
@@ -165,7 +168,8 @@ public class InstrumentationDetectionV2Service {
                 service.serviceInstanceId(),
                 service.endpoint(),
                 startedAt,
-                Math.min(detectedAt, windowEndAt));
+                detectedAt,
+                "hertzbeat_prometheus".equals(request.recipeId()));
     }
 
     private EnumMap<Signal, SignalDetection> signals(
@@ -305,38 +309,12 @@ public class InstrumentationDetectionV2Service {
                 : null;
     }
 
-    private RecipeOption requireRecipe(DetectionRequest request) {
-        if (request.recipeId() != null) {
-            RecipeOption recipe = catalogService.requireRecipe(request.sourceKind(), request.recipeId());
-            requireRuntimeSelection(request, recipe);
-            return recipe;
-        }
-        if (request.sourceKind() != SourceKind.APPLICATION) {
-            throw new InstrumentationV2RequestException(ErrorCode.SELECTION_INVALID);
-        }
-        RecipeOption recipe = catalogService.catalog().recipes().stream()
-                .filter(candidate -> candidate.kind() == SourceKind.APPLICATION
-                        && candidate.language() == request.language()
-                        && candidate.framework() == request.framework()
-                        && candidate.method() == request.method())
-                .findFirst()
-                .orElseThrow(() -> new InstrumentationV2RequestException(ErrorCode.SELECTION_INVALID));
-        requireRuntimeSelection(request, recipe);
-        return recipe;
-    }
-
     private void requireRuntimeSelection(DetectionRequest request, RecipeOption recipe) {
-        if (request.environment() != null && !recipe.environments().contains(request.environment())
-                || request.platform() != null && !recipe.platforms().contains(request.platform())
-                && !recipe.platforms().contains(
-                        org.apache.hertzbeat.observability.instrumentation.api
-                                .InstrumentationApiContract.Platform.ANY)
+        if (!recipe.supportsRuntime(request.environment(), request.platform())
                 || request.sourceKind() == SourceKind.APPLICATION
                 && (request.language() != recipe.language()
                 || request.framework() != recipe.framework()
-                || request.method() != recipe.method()
-                || request.environment() == null
-                || request.platform() == null)) {
+                || request.method() != recipe.method())) {
             throw new InstrumentationV2RequestException(ErrorCode.SELECTION_INVALID);
         }
     }
@@ -346,8 +324,8 @@ public class InstrumentationDetectionV2Service {
             throw new InstrumentationV2RequestException(ErrorCode.SCHEMA_UNSUPPORTED);
         }
         if (request.sourceKind() == null || request.service() == null
-                || !safeResource(request.service().name()) || !safeResource(request.service().namespace())
-                || !safeResource(request.service().environment())) {
+                || !safeResource(request.service().name()) || (request.service().namespace() != null && !safeResource(request.service().namespace()))
+                || (request.service().environment() != null && !safeResource(request.service().environment()))) {
             throw new InstrumentationV2RequestException(ErrorCode.CONTEXT_INVALID);
         }
     }

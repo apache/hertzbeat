@@ -61,7 +61,7 @@ const renderedContent: Record<string, string> = {
   'explore-toplist': '[data-explore-region=results] tbody td[data-log-stat]',
   'explore-timeseries': '[data-explore-region=results] [data-perses-primitive=metric-time-series] canvas',
   'explore-groups': '#explore-panel-traces table tbody tr',
-  instrumentation: 'button[title="Java"]',
+  instrumentation: '[data-source-id="java"]',
   monitors: 'tr[data-row-key="7"]',
   lock: 'input[type=password]'
 };
@@ -121,6 +121,9 @@ export async function settleVisualPage(page: Page, result?: string) {
           animation.playState === 'running' &&
           animation.playbackRate !== 0 &&
           typeof duration === 'number' &&
+          // WebKit can leave the shell's 0.01 ms reduced-motion transitions running at time zero.
+          // Sub-millisecond effects still have to pass the four stable layout samples below.
+          duration >= 1 &&
           duration <= 1000
         );
       });

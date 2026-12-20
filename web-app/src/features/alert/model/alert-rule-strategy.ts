@@ -20,7 +20,7 @@ import { createMetricAlertEditorDraft } from './alert-rule-metric-draft';
 import type { AlertRuleDataType, AlertRuleKind } from './alert-rule-types';
 
 export const periodicLogStarterExpression =
-  "SELECT count(*) AS errorCount FROM hertzbeat_logs WHERE time_unix_nano >= NOW() - INTERVAL '30 second' AND severity_text = 'ERROR' HAVING count(*) > 2";
+  "SELECT count(*) AS errorCount FROM hertzbeat_otlp_logs WHERE timestamp >= NOW() - INTERVAL '30 second' AND severity_text = 'ERROR' HAVING count(*) > 2";
 
 /**
  * Retires expressions when the operator crosses evaluation grammars. The

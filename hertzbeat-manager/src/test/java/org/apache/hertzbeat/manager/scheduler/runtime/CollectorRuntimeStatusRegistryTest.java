@@ -50,11 +50,15 @@ class CollectorRuntimeStatusRegistryTest {
                 ManagedOtelRuntimeStatus.RuntimeState.RUNNING,
                 2,
                 2,
+                -1,
                 ManagedOtelRuntimeStatus.IntakeCredentialState.CONFIGURED,
                 0,
                 Instant.parse("2026-07-15T06:00:00Z"),
-                ""
-        );
+                "",
+                ManagedOtelRuntimeStatus.FailureCode.NONE,
+                ManagedOtelRuntimeStatus.RuntimeTelemetry.unavailable(false),
+                java.util.List.of(),
+                ManagedOtelRuntimeStatus.OtlpGatewayStatus.disabled());
     }
 
     private static final class MutableClock extends Clock {
