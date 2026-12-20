@@ -15,13 +15,12 @@
  * limitations under the License.
  */
 
-import { useRef, useState } from 'react';
-import { Button, Modal, Space } from 'antd';
+import { useState } from 'react';
+import { Button, Space } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { buildExplorePath } from '@/features/explore';
 import type { DashboardActions, RowRequest } from '../model/dashboard-http-action';
-import type { ActionReceipt, ActionPreview } from '../api/dashboard-actions-api';
-import { previewDashboardAction, sendDashboardAction } from '../api/dashboard-actions-api';
+import { RequestDialog } from './dashboard-action-dialog';
 import type { DashboardPanelRuntimeProps } from '../model/dashboard-panel-runtime-model';
 
 type Props = { props: DashboardPanelRuntimeProps; selection: unknown[] };
@@ -110,98 +109,6 @@ function RowLinks({ row, props }: { row: RowRequest['row']; props: DashboardPane
       )}
       {typeof trace === 'string' && trace && (
         <a href={buildExplorePath({ ...time, signal: 'traces', traceId: trace })}>{t('signalDashboard.openTrace')}</a>
-      )}
-    </>
-  );
-}
-function RequestDialog({
-  request,
-  close,
-  confirmMessage
-}: {
-  request: RowRequest;
-  close: () => void;
-  confirmMessage?: string | undefined;
-}) {
-  const { t } = useTranslation();
-  const [open, setOpen] = useState(true);
-  const dismiss = () => setOpen(false);
-  const [preview, setPreview] = useState<ActionPreview>();
-  const [receipt, setReceipt] = useState<ActionReceipt>();
-  const [failure, setFailure] = useState('');
-  const [pending, setPending] = useState(false);
-  const busy = useRef(false);
-  const test = 'action' in request;
-  const run = async () => {
-    if (busy.current || receipt) return;
-    busy.current = true;
-    setPending(true);
-    setFailure('');
-    try {
-      if (preview) setReceipt(await sendDashboardAction(request));
-      else setPreview(await previewDashboardAction(request));
-    } catch {
-      setFailure(t(preview ? 'signalDashboard.sendFailed' : 'signalDashboard.previewFailed'));
-    } finally {
-      busy.current = false;
-      setPending(false);
-    }
-  };
-  return (
-    <Modal
-      open={open}
-      afterClose={close}
-      title={t('signalDashboard.httpAction')}
-      onCancel={dismiss}
-      footer={
-        <Space>
-          <Button onClick={dismiss}>{t('common.close')}</Button>
-          {!receipt && (
-            <Button type="primary" loading={pending} onClick={() => void run()}>
-              {t(
-                preview
-                  ? test
-                    ? 'signalDashboard.sendTest'
-                    : 'signalDashboard.executeAction'
-                  : 'signalDashboard.previewRequest'
-              )}
-            </Button>
-          )}
-        </Space>
-      }
-    >
-      {preview && !receipt && confirmMessage && <p>{confirmMessage}</p>}
-      <RequestDetails {...{ preview, receipt, request }} />
-      {failure && <p role="alert">{failure}</p>}
-    </Modal>
-  );
-}
-
-function RequestDetails({
-  preview,
-  receipt,
-  request
-}: {
-  preview: ActionPreview | undefined;
-  receipt: ActionReceipt | undefined;
-  request: RowRequest;
-}) {
-  return (
-    <>
-      {preview ? (
-        <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
-          {[preview.method + ' ' + preview.url, JSON.stringify(preview.headers, null, 2), preview.body]
-            .filter(Boolean)
-            .join('\n')}
-        </pre>
-      ) : (
-        <pre style={{ whiteSpace: 'pre-wrap' }}>{JSON.stringify(request.row, null, 2)}</pre>
-      )}
-      {receipt && (
-        <div role="status">
-          <strong>{'HTTP ' + receipt.status + ' · ' + receipt.elapsedMs + ' ms'}</strong>
-          <pre>{JSON.stringify(receipt.result, null, 2)}</pre>
-        </div>
       )}
     </>
   );

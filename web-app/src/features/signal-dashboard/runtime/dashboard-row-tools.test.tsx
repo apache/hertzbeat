@@ -84,6 +84,7 @@ it.each([false, true])('previews only safe scalar fields and waits for confirmat
   fireEvent.click(submit);
   fireEvent.click(submit);
   await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('accepted'));
+  expect(screen.getByRole('status')).toHaveFocus();
   expect(sendDashboardAction).toHaveBeenCalledExactlyOnceWith(payload);
   expect(screen.queryByRole('button', { name })).toBeNull();
 });
