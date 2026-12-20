@@ -17,6 +17,9 @@
 
 export { queryHertzBeatData, HERTZBEAT_QUERY_LIMITS } from './datasource/hertzbeat-query-client';
 export { orderHertzBeatLogRowsForPerses } from './runtime/perses-signal-data';
+export { DashboardAnnotationsContext } from './runtime/dashboard-annotations-context';
+export type { AnnotationSpec } from '@perses-dev/spec';
+
 export type {
   HertzBeatQuery,
   HertzBeatLogTableQuery,
@@ -218,6 +221,3 @@ export { LogAnalysisEvidenceView } from './runtime/log-analysis/log-analysis-evi
 
 export { metricAxisBoundsValid, metricAxisDataExtent, type MetricAxisDomain } from './metrics/metric-axis-domain';
 export { metricAxisScaleValid } from './metrics/metric-axis-scale';
-
-export { DashboardAnnotationsContext } from './runtime/dashboard-annotations-context';
-export type { AnnotationSpec } from '@perses-dev/spec';
