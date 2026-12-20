@@ -55,15 +55,7 @@ type Props = {
   results: ReactNode;
 };
 
-export function ExploreLogsWorkspace({
-  controller,
-  t,
-  savedQueries,
-  editor,
-  suggestions,
-  inspectorAnalysis,
-  results
-}: Props) {
+export function ExploreLogsWorkspace({ controller, t, savedQueries, editor, ...panel }: Props) {
   const { query, submission } = controller;
   const history = useRecentLogSearches();
   const searchSuggestions = useLogSearchSuggestions(query, controller.result);
@@ -91,17 +83,8 @@ export function ExploreLogsWorkspace({
             <div className={styles.workArea}>
               <ExploreLogsViewsRail model={savedQueries} />
               <ExploreLogsPanel
-                {...{
-                  controller,
-                  t,
-                  editor,
-                  suggestions,
-                  inspectorAnalysis,
-                  results,
-                  history,
-                  searchSuggestions,
-                  command
-                }}
+                {...panel}
+                {...{ controller, t, editor, history, searchSuggestions, command }}
                 queryActions={<LogQueryFindingActions />}
               />
             </div>
