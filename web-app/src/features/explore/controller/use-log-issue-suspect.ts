@@ -18,7 +18,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
 import { apiMessageGet } from '@/core/http/api-message';
-import { issueQueryKey, type IssueRequest } from './use-log-error-issues';
+import { issueQueryKey } from './use-log-error-issues';
+import type { IssueRequest } from './log-issue-request';
 
 const hash = z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/);
 const result = z.discriminatedUnion('state', [
