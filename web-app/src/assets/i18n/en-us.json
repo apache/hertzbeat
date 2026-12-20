@@ -5733,6 +5733,7 @@
     "noTargets": "No HTTP destinations configured for this workspace",
     "httpAction": "HTTP action",
     "addAction": "Add HTTP action",
+    "actionName": "Action name",
     "actionTarget": "Allowed destination",
     "bodyType": "Body format",
     "requestBody": "Request body",

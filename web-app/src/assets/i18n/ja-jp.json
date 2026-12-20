@@ -5733,6 +5733,7 @@
     "noTargets": "許可された HTTP 送信先がありません",
     "httpAction": "HTTP アクション",
     "addAction": "HTTP アクションを追加",
+    "actionName": "アクション名",
     "actionTarget": "許可された送信先",
     "bodyType": "本文の形式",
     "requestBody": "リクエスト本文",

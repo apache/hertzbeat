@@ -5733,6 +5733,7 @@
     "noTargets": "Nenhum destino HTTP configurado neste espaço",
     "httpAction": "Ação HTTP",
     "addAction": "Adicionar ação HTTP",
+    "actionName": "Nome da ação",
     "actionTarget": "Destino permitido",
     "bodyType": "Formato do corpo",
     "requestBody": "Corpo da requisição",

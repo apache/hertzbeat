@@ -16,7 +16,7 @@
  */
 
 export { queryHertzBeatData, HERTZBEAT_QUERY_LIMITS } from './datasource/hertzbeat-query-client';
-export { orderHertzBeatLogRowsForPerses } from './runtime/perses-signal-data';
+export { orderHertzBeatLogRowsForPerses, toPersesLogData, toPersesTraceSearchData } from './runtime/perses-signal-data';
 export { DashboardAnnotationsContext } from './runtime/dashboard-annotations-context';
 export type { AnnotationSpec } from '@perses-dev/spec';
 
@@ -42,6 +42,8 @@ export {
   type HertzBeatPersesPrimitiveMessages
 } from './runtime/hertzbeat-perses-primitives';
 
+export { toPersesTimeSeriesData } from './runtime/perses-time-series-model';
+export const loadDashboardSnapshot = () => import('./runtime/perses-dashboard-snapshot');
 export { parseHertzBeatDashboardDocument, type HertzBeatDashboardDocument } from './model/hertzbeat-dashboard-document';
 
 export { hertzBeatQuerySchema } from './datasource/hertzbeat-query-contract';
@@ -221,7 +223,3 @@ export { LogAnalysisEvidenceView } from './runtime/log-analysis/log-analysis-evi
 
 export { metricAxisBoundsValid, metricAxisDataExtent, type MetricAxisDomain } from './metrics/metric-axis-domain';
 export { metricAxisScaleValid } from './metrics/metric-axis-scale';
-
-export { toPersesLogData, toPersesTraceSearchData } from './runtime/perses-signal-data';
-export { toPersesTimeSeriesData } from './runtime/perses-time-series-model';
-export const loadDashboardSnapshot = () => import('./runtime/perses-dashboard-snapshot');

@@ -36,7 +36,7 @@ export function ActionFields({ action, targets, disabled, change, remove }: Prop
   return (
     <fieldset disabled={disabled} className={styles.fields}>
       <label>
-        {t('signalDashboard.name')}
+        {t('signalDashboard.actionName')}
         <Input value={action.name} maxLength={128} onChange={e => patch({ name: e.target.value })} />
       </label>
       <label>
@@ -63,6 +63,7 @@ export function ActionFields({ action, targets, disabled, change, remove }: Prop
         {t('signalDashboard.httpMethod')}
         <Select
           disabled={disabled}
+          aria-label={t('signalDashboard.httpMethod')}
           value={action.method}
           options={opts(target?.methods ?? [])}
           onChange={method => patch({ method })}
@@ -113,6 +114,7 @@ function PayloadFields({
         {t('signalDashboard.bodyType')}
         <Select
           disabled={disabled}
+          aria-label={t('signalDashboard.bodyType')}
           value={action.contentType}
           options={opts(['none', 'json', 'text'])}
           onChange={contentType => {
@@ -151,6 +153,7 @@ function CredentialField({
           <Select
             disabled={disabled}
             allowClear
+            aria-label={t('signalDashboard.credentialRef')}
             value={action.credentialRef ?? null}
             options={opts(target.credentialRefs)}
             onChange={value => {

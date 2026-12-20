@@ -40,6 +40,9 @@ function rowFields(selected: unknown): RowRequest['row'] {
     )
   );
 }
+function maySend(policy: DashboardPanelRuntimeProps['rowAccess']) {
+  return policy?.canWrite && (policy.editing || policy.revision != null);
+}
 export function DashboardRowTools({ props, selection }: Props) {
   const { t } = useTranslation();
   const [request, setRequest] = useState<RowRequest>();
@@ -68,8 +71,7 @@ export function DashboardRowTools({ props, selection }: Props) {
           <pre>{JSON.stringify(row, null, 2)}</pre>
         </details>
         <RowLinks row={row} props={props} />
-        {policy?.canWrite &&
-          (policy.editing || policy.revision != null) &&
+        {maySend(policy) &&
           actions.map(
             (action, i) =>
               action.enabled !== false && (

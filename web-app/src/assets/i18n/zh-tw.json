@@ -5733,6 +5733,7 @@
     "noTargets": "此工作區尚未設定 HTTP 目標",
     "httpAction": "HTTP 動作",
     "addAction": "新增 HTTP 動作",
+    "actionName": "操作名稱",
     "actionTarget": "允許的目標",
     "bodyType": "內文格式",
     "requestBody": "請求內文",
