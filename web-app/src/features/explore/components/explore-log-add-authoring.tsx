@@ -89,7 +89,9 @@ export function ExploreLogAddMenu(props: Props) {
   return (
     <span className={styles.actions} data-log-add-actions>
       {comparison && !querySet && <VisibilityButton source="a" comparison={comparison} change={change} t={t} />}
+      {/* The opening scale can collapse the pressed menu item before pointerup in WebKit. */}
       <Dropdown
+        transitionName=""
         disabled={raw !== undefined && !analysis}
         trigger={['click']}
         menu={{
