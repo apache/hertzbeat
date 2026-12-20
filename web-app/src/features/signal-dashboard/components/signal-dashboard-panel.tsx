@@ -32,6 +32,7 @@ import { dashboardLinkValues, dashboardVariableScopes } from '../model/dashboard
 import styles from './signal-dashboard-panel.module.css';
 
 type Props = DashboardViewProps & {
+  restoreFocus?: ((id: string, button: HTMLButtonElement | null) => void) | undefined;
   repeatLabel?: string | undefined;
   panelId: string;
   select: (id: string) => void;
@@ -62,7 +63,8 @@ export function SignalDashboardPanel(props: Props) {
   );
 }
 
-function PanelInstance({ state, panelId, select, selected, variableLabel }: Props & { variableLabel: string }) {
+function PanelInstance(props: Props & { variableLabel: string }) {
+  const { state, panelId, select, selected, variableLabel, restoreFocus } = props;
   const { t } = useTranslation();
   const panel = state.document!.spec.panels[panelId]!;
   const input = appliedPanelInput(state, panelId);
@@ -82,6 +84,7 @@ function PanelInstance({ state, panelId, select, selected, variableLabel }: Prop
   return (
     <div className={styles.instance}>
       <DashboardPanelHeader
+        restoreFocus={restoreFocus}
         variableLabel={variableLabel}
         variables={dashboardLinkValues(state.document!, state.variables)}
         panel={panel}
@@ -157,6 +160,7 @@ function panelMessages(t: TFunction, cancelled: boolean) {
 }
 
 function DashboardPanelHeader({
+  restoreFocus,
   variableLabel,
   variables,
   panel,
@@ -166,6 +170,7 @@ function DashboardPanelHeader({
   select,
   link
 }: {
+  restoreFocus: Props['restoreFocus'];
   variableLabel: string;
   variables: DashboardViewProps['state']['variables'];
   panel: NonNullable<DashboardViewProps['state']['document']>['spec']['panels'][string];
@@ -180,6 +185,7 @@ function DashboardPanelHeader({
     <header className={styles.panelHeader} data-dashboard-drag-handle>
       {editing ? (
         <button
+          ref={button => restoreFocus?.(panelId, button)}
           data-dashboard-edit-panel
           className={styles.selectPanel}
           type="button"

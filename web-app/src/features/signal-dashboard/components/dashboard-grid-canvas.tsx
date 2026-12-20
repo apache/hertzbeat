@@ -21,12 +21,13 @@ import { useRef, useState, type RefObject } from 'react';
 import { Typography } from 'antd';
 import { useTranslation } from 'react-i18next';
 import type { DashboardViewProps } from '../model/signal-dashboard-view-model';
-import { moveDashboardPanel, projectDashboardItems, updateDashboardLayout } from '../model/signal-dashboard-authoring';
+import { moveDashboardPanel, updateDashboardLayout } from '../model/signal-dashboard-authoring';
 import { dashboardDisplayItems } from '../model/dashboard-repeat-layout';
 import { SignalDashboardPanel } from './signal-dashboard-panel';
 import styles from './signal-dashboard.module.css';
 
 export type DashboardGridProps = DashboardViewProps & {
+  restoreFocus: (id: string, button: HTMLButtonElement | null) => void;
   group: number;
   select: (id: string) => void;
   selected: string | undefined;
@@ -49,8 +50,8 @@ export function DashboardGridCanvas(props: CanvasProps) {
   const { state, group, editable, host, setDragHeight } = props;
   const doc = state.document!;
   const interactive = editable && width >= 640;
-  const items = projectDashboardItems(dashboardGrids(doc.spec.layouts)[group]!.items, width < 640);
-  const panels = dashboardDisplayItems(items, doc, state.variables, !!state.editor);
+  const items = dashboardGrids(doc.spec.layouts)[group]!.items;
+  const panels = dashboardDisplayItems(items, doc, state.variables, !!state.editor, width < 640);
   const apply = (next: Layout, to?: number, id?: string) => {
     moving.current = false;
     setInvalidLayout(!applyGridLayout(props, next, to, id));

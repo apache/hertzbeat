@@ -29,13 +29,15 @@ import { useDashboardPanelRemoval } from './use-dashboard-panel-removal';
 import { useDashboardLayoutSelection } from './use-dashboard-layout-selection';
 import styles from './signal-dashboard.module.css';
 
-type Tools = ReturnType<typeof useDashboardLayoutSelection>;
+type Tools = ReturnType<typeof useDashboardLayoutSelection> &
+  Pick<ReturnType<typeof useDashboardPanelRemoval>, 'restoreFocus'>;
 export function SignalDashboardWorkspace({ state, actions: source }: DashboardViewProps) {
   const { t } = useTranslation();
   const document = state.document!;
-  const tools = useDashboardLayoutSelection(document, source.update);
-  const actions = { ...source, update: tools.update };
+  const selection = useDashboardLayoutSelection(document, source.update);
+  const actions = { ...source, update: selection.update };
   const removal = useDashboardPanelRemoval({ state, actions });
+  const tools = { ...selection, restoreFocus: removal.restoreFocus };
   const panelId = tools.panelId;
   const ids = Object.keys(document.spec.panels);
   return (
@@ -124,6 +126,7 @@ function DashboardLayouts({ state, actions, tools }: DashboardViewProps & { tool
                 state={scope.labels.length ? { ...state, variables: scope.values } : state}
                 actions={actions}
                 select={select}
+                restoreFocus={tools.restoreFocus}
                 selected={panelId}
               />
             </div>

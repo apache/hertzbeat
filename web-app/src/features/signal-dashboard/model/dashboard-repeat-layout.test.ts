@@ -42,6 +42,10 @@ it('projects repeated panels into rows or columns without changing saved geometr
   const display = () => dashboardDisplayItems([item], doc, {}, false);
   expect(display().map(p => p.label)).toEqual(values);
   expect(display().map(p => p.y)).toEqual([0, 0, item.height, item.height, 2 * item.height]);
+  const save = structuredClone(item);
+  const narrow = dashboardDisplayItems([item], doc, {}, false, true);
+  expect(narrow.map(p => [p.x, p.y, p.w])).toEqual(values.map((_, i) => [0, item.height * i, 24]));
+  expect(item).toEqual(save);
   item.repeatVariable.alignment = 'vertical';
   expect(display().map(p => p.y)).toEqual([0, item.height, 0, item.height, 0]);
   expect(dashboardDisplayItems([item], doc, {}, true)).toHaveLength(1);

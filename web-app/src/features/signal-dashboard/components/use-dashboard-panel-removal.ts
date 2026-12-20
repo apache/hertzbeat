@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { useCallback, useRef } from 'react';
 import { useSourceScopedValue } from '@/shared/query-context';
 import type { HertzBeatDashboardDocument } from '@/platform/perses';
 import { removeDashboardPanel, restoreRemovedDashboardPanel } from '../model/signal-dashboard-authoring';
@@ -31,6 +32,12 @@ export function useDashboardPanelRemoval({ state, actions }: DashboardViewProps)
     state.active?.revision
   ]);
   const { value: removed, setValue } = useSourceScopedValue<Removal | undefined>(scope, undefined);
+  const pendingFocus = useRef<string | undefined>(undefined);
+  const restoreFocus = useCallback((id: string, button: HTMLButtonElement | null) => {
+    if (!button || pendingFocus.current !== id) return;
+    pendingFocus.current = undefined;
+    button.focus();
+  }, []);
   const editable = state.canWrite && !!state.editor && state.editor.mode !== 'upgrade' && !state.busy;
   const remove = (id: string) => {
     if (!Object.hasOwn(document.spec.panels, id)) return;
@@ -46,13 +53,9 @@ export function useDashboardPanelRemoval({ state, actions }: DashboardViewProps)
     if (!removed) return;
     const updated = restoreRemovedDashboardPanel(document, removed.before, removed.id);
     if (updated === document) return;
+    pendingFocus.current = removed.id;
     actions.update(updated);
     setValue(undefined);
-    requestAnimationFrame(() => {
-      window.document
-        .querySelector<HTMLElement>(`[data-panel-id="${CSS.escape(removed.id)}"] [data-dashboard-edit-panel]`)
-        ?.focus({ preventScroll: true });
-    });
   };
-  return { remove: editable ? remove : undefined, removed, undo: canUndo ? undo : undefined };
+  return { restoreFocus, remove: editable ? remove : undefined, undo: canUndo ? undo : undefined };
 }

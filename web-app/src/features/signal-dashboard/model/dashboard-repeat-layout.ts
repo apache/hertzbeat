@@ -18,12 +18,14 @@
 import type { DashboardGridItems, HertzBeatDashboardDocument } from '@/platform/perses';
 import type { DashboardVariables } from './signal-dashboard-view-query';
 import { dashboardVariableScopes } from './dashboard-variable-values';
+import { projectDashboardItems } from './signal-dashboard-authoring';
 
 export function dashboardDisplayItems(
   items: DashboardGridItems,
   doc: HertzBeatDashboardDocument,
   variables: DashboardVariables,
-  editing: boolean
+  editing: boolean,
+  narrow = false
 ) {
   const rows: {
     key: string;
@@ -35,19 +37,15 @@ export function dashboardDisplayItems(
     variables: DashboardVariables;
     label?: string | undefined;
   }[] = [];
-  for (const item of [...items].sort((a, b) => a.y - b.y || a.x - b.x)) {
-    const repeat = !editing && item.repeatVariable;
+  const projection = projectDashboardItems(items, narrow);
+  for (const item of [...projection].sort((a, b) => a.y - b.y || a.x - b.x)) {
+    const repeat = editing ? undefined : item.repeatVariable;
     const id = item.content.$ref.slice('#/spec/panels/'.length);
     const scopes = repeat
       ? dashboardVariableScopes(doc, variables, new Set([repeat.value]))
       : [{ values: variables, labels: [] }];
     const count = scopes.length;
-    const per = Math.max(
-      1,
-      Math.min(count, (repeat && repeat.maxPer) || (repeat && repeat.alignment === 'vertical' ? count : item.width))
-    );
-    const vertical = repeat && repeat.alignment === 'vertical';
-    const cols = Math.min(item.width, vertical ? Math.ceil(count / per) : per) || 1;
+    const { vertical, cols } = repeatColumns(item.width, repeat, count, narrow);
     const height = Math.ceil(count / cols);
     const top = rows.reduce(
       (y, row) =>
@@ -73,4 +71,16 @@ export function dashboardDisplayItems(
     });
   }
   return rows;
+}
+
+function repeatColumns(
+  width: number,
+  repeat: DashboardGridItems[number]['repeatVariable'],
+  count: number,
+  narrow: boolean
+) {
+  const vertical = repeat?.alignment === 'vertical';
+  const per = Math.max(1, Math.min(count, repeat?.maxPer ?? (vertical ? count : width)));
+  const cols = narrow ? 1 : Math.max(1, Math.min(width, vertical ? Math.ceil(count / per) : per));
+  return { vertical, cols };
 }
