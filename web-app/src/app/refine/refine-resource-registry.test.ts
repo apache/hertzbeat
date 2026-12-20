@@ -134,7 +134,9 @@ describe('Refine shell resource registry', () => {
       'collectors',
       'tokens',
       'labels',
-      'object-store'
+      'object-store',
+      'log-archives',
+      'log-pipelines'
     ]);
   });
 

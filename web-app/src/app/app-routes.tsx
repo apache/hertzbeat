@@ -31,6 +31,7 @@ import {
 } from './administrative-route-pages';
 import { AuthenticatedRouteFailure } from './authenticated-route-failure';
 import { RefineRuntime } from './refine/refine-runtime';
+import { logSettingsRoute } from './log-settings-routes';
 import { ResourceRouteAccess } from './resource-route-access';
 import { LegacyRouteRedirect } from './legacy-route-redirect';
 import { applicationRootPath, getAppRoute, getAppRouteIdentity, legacyRouteCatalog } from './route-registry';
@@ -408,6 +409,8 @@ export const appRoutes: RouteObject[] = [
                   return { Component: ObjectStorePage };
                 }
               },
+              logSettingsRoute('log-archives'),
+              logSettingsRoute('log-pipelines'),
               {
                 ...getAppRouteIdentity('status-management'),
                 lazy: async () => {
