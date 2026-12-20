@@ -6599,5 +6599,10 @@
     "changed": "O gráfico ou a declaração mudou. Reabra o gráfico e confira as medições.",
     "limit": "O gráfico excede o limite de armazenamento. Reduza o período ou os grupos.",
     "failed": "Não foi possível concluir a solicitação de incidente."
+  },
+  "catalogMonitor": {
+    "unverified": "Não foi possível confirmar o vínculo com o serviço. Volte ao registro do serviço para conferi-lo.",
+    "create": "Criar monitor",
+    "probeAddress": "Os rótulos vinculam o monitor ao serviço. Informe o endereço que deseja verificar."
   }
 }

@@ -64,3 +64,17 @@ export function catalogServiceIdentity(
     environment
   };
 }
+
+export function registeredMonitorService(entity: EntityRecord, identities: EntityIdentity[]) {
+  const rows =
+    entity.source === 'otel_resource' ? identities.filter(row => row.identityType !== 'derived') : identities;
+  const values = (key: string) => [
+    ...new Set(rows.filter(row => row.identityKey === key && row.identityValue.trim()).map(row => row.identityValue))
+  ];
+  const names = values('service.name');
+  const namespaces = values('service.namespace');
+  const environments = values('deployment.environment.name');
+  const [serviceName] = names;
+  if (!serviceName || names.length > 1 || namespaces.length > 1 || environments.length > 1) return;
+  return { serviceName, serviceNamespace: namespaces[0], environment: environments[0] };
+}

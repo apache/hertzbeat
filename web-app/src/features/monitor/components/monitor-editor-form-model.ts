@@ -26,7 +26,8 @@ import type {
 
 export type MonitorEditorFormController = {
   state: {
-    evidence: { kind: 'loading' | 'missing' | 'invalid' | 'unavailable' | 'error' | 'ready' };
+    fromCatalogService?: boolean;
+    evidence: { kind: 'loading' | 'missing' | 'invalid' | 'unavailable' | 'unverified' | 'error' | 'ready' };
     draft: MonitorEditorDraft | undefined;
     defines: MonitorParamDefine[];
     apps: MonitorApp[];

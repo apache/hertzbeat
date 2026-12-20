@@ -81,6 +81,7 @@ export type EntityMonitorEvidence =
   | { kind: 'error' }
   | { kind: 'ready'; records: EntityMonitor[]; total: number };
 export type EntityMonitorViewState = {
+  createPath?: string | undefined;
   query: EntityMonitorQuery;
   evidence: EntityMonitorEvidence;
   refreshing: boolean;

@@ -17,8 +17,7 @@
 
 import type { EntityMonitorQuery } from './entity-contract';
 
-export const defaultEntityMonitorQuery: EntityMonitorQuery = { pageIndex: 0, pageSize: 50 };
-export const entityMonitorStatuses = [0, 1, 2] as const;
+export const entityMonitorStatuses = [0, 1, 2, 3] as const;
 
 type EntityMonitorQueryInput = {
   status?: number | undefined;
@@ -37,4 +36,23 @@ export function normalizeEntityMonitorQuery(input: EntityMonitorQueryInput): Ent
     pageIndex: pageIndex ?? 0,
     pageSize: 50
   };
+}
+
+export function readEntityMonitorQuery(params: URLSearchParams) {
+  return normalizeEntityMonitorQuery({
+    app: params.get('monitorApp') ?? undefined,
+    status: entityMonitorStatuses.find(value => String(value) === params.get('monitorStatus')),
+    pageIndex: Number(params.get('monitorPage'))
+  });
+}
+
+export function writeEntityMonitorQuery(search: string, query: EntityMonitorQuery) {
+  const params = new URLSearchParams(search);
+  if (query.app) params.set('monitorApp', query.app);
+  else params.delete('monitorApp');
+  if (query.status !== undefined) params.set('monitorStatus', String(query.status));
+  else params.delete('monitorStatus');
+  if (query.pageIndex) params.set('monitorPage', String(query.pageIndex));
+  else params.delete('monitorPage');
+  return params.toString();
 }
