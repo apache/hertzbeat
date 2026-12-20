@@ -56,11 +56,7 @@ export function LogFacetDefinitionForm(props: FormProps) {
           placeholder="@http.status_code"
           onChange={e => update({ field: e.target.value })}
         />
-        <datalist id={id + 'paths'}>
-          {props.observed.map(field => (
-            <option key={field} value={catalogPath(field)} />
-          ))}
-        </datalist>
+        <ObservedPaths id={id + 'paths'} observed={props.observed} />
       </Form.Item>
       <Form.Item label={t('explore.logFacetCatalog.label')} htmlFor={id + 'label'} required>
         <Input
@@ -136,5 +132,15 @@ function FacetTypeSelect({
         />
       </Form.Item>
     </>
+  );
+}
+
+function ObservedPaths({ id, observed }: { id: string; observed: string[] }) {
+  return (
+    <datalist id={id}>
+      {observed.map(field => (
+        <option key={field} value={catalogPath(field)} />
+      ))}
+    </datalist>
   );
 }
