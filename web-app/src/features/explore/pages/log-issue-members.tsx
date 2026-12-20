@@ -26,7 +26,8 @@ import {
   type LogIssue,
   type IssueSample
 } from '../model/log-error-issues';
-import { useLogIssueMembers, type IssueRequest } from '../controller/use-log-error-issues';
+import { useLogIssueMembers } from '../controller/use-log-error-issues';
+import type { IssueRequest } from '../controller/log-issue-request';
 import { buildExplorePath } from '../model/explore-url-model';
 import type { LogExploreQuery } from '../model/explore-query';
 import { PatternPager } from '../components/log-pattern-controls';

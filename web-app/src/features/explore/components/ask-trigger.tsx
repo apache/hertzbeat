@@ -16,29 +16,27 @@
  */
 
 import { Button } from 'antd';
-import { Suspense, useRef, useState, type ReactNode } from 'react';
+import { Suspense, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 export function AskTrigger({ children }: { children: (close: () => void) => ReactNode }) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
+  const [trigger, setTrigger] = useState<HTMLElement | null>(null);
   const close = () => {
-    setOpen(false);
-    trigger.current?.focus();
+    setTrigger(null);
+    trigger?.focus();
   };
   return (
     <>
       <Button
-        ref={trigger}
         type="text"
         aria-haspopup="dialog"
         data-log-command-skip-submit
-        onClick={() => setOpen(true)}
+        onClick={event => setTrigger(event.currentTarget)}
       >
         {t('explore.metricAsk.ask')}
       </Button>
-      {open && <Suspense fallback={<span role="status">{t('common.loading')}</span>}>{children(close)}</Suspense>}
+      {trigger && <Suspense fallback={<span role="status">{t('common.loading')}</span>}>{children(close)}</Suspense>}
     </>
   );
 }
