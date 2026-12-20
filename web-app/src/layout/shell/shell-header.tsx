@@ -36,7 +36,7 @@ import {
   materializeAgentInvestigation
 } from '@/features/ai-workspace/model/agent-workspace-context';
 import {
-  formatShortLocalTimeRange,
+  formatZonedTimeRange,
   globalAutoRefreshValues,
   globalTimeRanges,
   type GlobalTimeRange,
@@ -199,5 +199,5 @@ function globalTimeLabel(time: SharedTimeValue, t: TFunction) {
 
 function formatExactWindow(window: { from: number; to: number }, locale: string | undefined) {
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  return `${formatShortLocalTimeRange(window.from, window.to, { ...(locale ? { locale } : {}), timeZone })} · ${timeZone}`;
+  return formatZonedTimeRange(window.from, window.to, { ...(locale ? { locale } : {}), timeZone });
 }

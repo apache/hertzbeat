@@ -42,3 +42,6 @@
 .group:has(> .groupHeader) [data-dashboard-canvas]:empty {
   min-height: 30px;
 }
+.groupHeader [aria-expanded='true'] [data-hb-disclosure-chevron] {
+  transform: rotate(90deg);
+}

@@ -27,7 +27,7 @@ import {
 
 type GridItems = DashboardGridItems;
 
-export function placeDashboardPanel(items: GridItems, id: string, width: number, height: number): GridItems[number] {
+function placeDashboardPanel(items: GridItems, id: string, width: number, height: number): GridItems[number] {
   let position = { x: 0, y: Math.max(0, ...items.map(item => item.y + item.height)) };
   if (width < 24) {
     const byRow = [...items].sort((a, b) => a.y - b.y);

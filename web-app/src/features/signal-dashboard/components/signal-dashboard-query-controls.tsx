@@ -15,12 +15,11 @@
  * limitations under the License.
  */
 
-import { dashboardListSelection } from '../model/dashboard-variable-values';
 import { DashboardLinks } from './dashboard-links';
-import { dashboardLinkValues } from '../model/dashboard-variable-values';
+import { dashboardLinkValues, dashboardListSelection } from '../model/dashboard-variable-values';
 import { Button, Input, Select, Space, Typography } from 'antd';
 import { useTranslation } from 'react-i18next';
-import { formatShortLocalTimeRange, globalTimeRanges, type GlobalTimeRange } from '@/shared/time';
+import { formatZonedTimeRange, globalTimeRanges, type GlobalTimeRange } from '@/shared/time';
 import type { DashboardViewProps } from '../model/signal-dashboard-view-model';
 import styles from './signal-dashboard.module.css';
 
@@ -65,9 +64,7 @@ export function SignalDashboardQueryControls({ state, actions }: DashboardViewPr
       </div>
       <Typography.Text type="secondary">
         {state.timeWindow
-          ? formatShortLocalTimeRange(state.timeWindow.from, state.timeWindow.to, { timeZone: state.timeZone }) +
-            ' · ' +
-            state.timeZone
+          ? formatZonedTimeRange(state.timeWindow.from, state.timeWindow.to, { timeZone: state.timeZone })
           : t('signalDashboard.invalidTime')}
       </Typography.Text>
     </section>
@@ -78,7 +75,7 @@ function DashboardVariableInputs({ state, actions }: DashboardViewProps) {
   const { t } = useTranslation();
   if (!state.document?.spec.variables.length) return null;
   return (
-    <div className={styles.controls} data-hb-action-toolbar="compact">
+    <>
       {state.document?.spec.variables.map(variable => {
         const name = variable.spec.name;
         const value =
@@ -111,6 +108,6 @@ function DashboardVariableInputs({ state, actions }: DashboardViewProps) {
           </label>
         );
       })}
-    </div>
+    </>
   );
 }

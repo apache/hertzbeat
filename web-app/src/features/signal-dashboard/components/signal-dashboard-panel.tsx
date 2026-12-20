@@ -27,10 +27,10 @@ import { buildDashboardPanelExploreLink, resolveDashboardPanelQuery } from '../m
 import { DashboardAnnotationsContext } from '@/platform/perses';
 import { chartAnnotations } from '../model/dashboard-chart-annotations';
 import { DashboardPanelRuntime } from '../runtime/dashboard-panel-runtime';
-import styles from './signal-dashboard.module.css';
-
 import { DashboardLinks } from './dashboard-links';
 import { dashboardLinkValues, dashboardVariableScopes } from '../model/dashboard-variable-values';
+import styles from './signal-dashboard-panel.module.css';
+
 type Props = DashboardViewProps & {
   repeatLabel?: string | undefined;
   panelId: string;
@@ -80,7 +80,7 @@ function PanelInstance({ state, panelId, select, selected, variableLabel }: Prop
     setRevision(value => value + 1);
   };
   return (
-    <>
+    <div className={styles.instance}>
       <DashboardPanelHeader
         variableLabel={variableLabel}
         variables={dashboardLinkValues(state.document!, state.variables)}
@@ -91,9 +91,6 @@ function PanelInstance({ state, panelId, select, selected, variableLabel }: Prop
         select={select}
         link={link}
       />
-      {panel.spec.plugin.kind === 'TracingGanttChart' && (
-        <Typography.Text type="secondary">{t('signalDashboard.addFixedTrace')}</Typography.Text>
-      )}
       {input ? (
         <DashboardAnnotationsContext.Provider
           value={
@@ -116,7 +113,7 @@ function PanelInstance({ state, panelId, select, selected, variableLabel }: Prop
       ) : (
         <Typography.Paragraph role="status">{messages.inactive}</Typography.Paragraph>
       )}
-    </>
+    </div>
   );
 }
 
@@ -199,6 +196,9 @@ function DashboardPanelHeader({
         <DashboardLinks links={panel.spec.links} variables={variables} />
         {link?.state === 'ready' && <Link to={link.path}>{t('signalDashboard.openExplore')}</Link>}
       </Space>
+      {panel.spec.plugin.kind === 'TracingGanttChart' && (
+        <Typography.Text type="secondary">{t('signalDashboard.addFixedTrace')}</Typography.Text>
+      )}
     </header>
   );
 }

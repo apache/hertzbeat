@@ -35,6 +35,7 @@ function tableDashboard() {
   const layouts = structuredClone(dashboard.spec.layouts);
   const item = layouts[0].spec.items[0];
   layouts[0].spec.items = [{ ...item, width: 24, height: 12 }];
+  Object.assign(layouts[0].spec, { display: { title: 'Database capacity', collapse: { open: true } } });
   return { ...dashboard, spec: { ...dashboard.spec, panels: { jvm: panel }, layouts, variables: [] } };
 }
 
@@ -164,4 +165,39 @@ test('Only a single selected dashboard row can be previewed and explicitly confi
     await expect(trigger).toBeFocused();
   }
   expect(requests).toEqual(['saved-preview', 'saved-preview', 'execute']);
+});
+
+test('Group state, dashboard time and panel actions stay aligned across viewport sizes', async ({ page }) => {
+  const { main, table } = await openTable(page);
+  const button = table.getByRole('button', { name: 'Database capacity', exact: true });
+  const refresh = table.getByRole('button', { name: 'Refresh', exact: true });
+  const header = table.getByRole('heading', { level: 3 });
+  const link = table.getByRole('link', { name: 'Open Explore' });
+  const arrow = button.locator('[data-hb-disclosure-chevron]');
+  const panel = table.locator('[data-panel-id=jvm]');
+  await expect(button).toHaveAttribute('aria-expanded', 'true');
+  await expect(main).not.toContainText('UTC · UTC');
+  const expanded = await arrow.evaluate(el => getComputedStyle(el).transform);
+  await button.press('Enter');
+  await expect(button).toHaveAttribute('aria-expanded', 'false');
+  await expect(refresh).toBeHidden();
+  await expect(button).toBeFocused();
+  await expect.poll(() => arrow.evaluate(el => getComputedStyle(el).transform)).not.toEqual(expanded);
+  await button.press('Space');
+  await expect(table.getByText('west', { exact: true })).toBeVisible();
+  for (const width of [1331, 820, 390]) {
+    await resize(page, width);
+    const [title, explore, action, body] = await Promise.all([
+      rect(header),
+      rect(link),
+      rect(refresh),
+      rect(table.getByRole('table').first())
+    ]);
+    if (width > 390) {
+      expect(Math.abs(title.center - action.center)).toBeLessThanOrEqual(1);
+      expect(Math.abs(explore.center - action.center)).toBeLessThanOrEqual(1);
+    }
+    expect(await panel.evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+    expect(body.y - action.y - action.height).toBeGreaterThanOrEqual(7);
+  }
 });
