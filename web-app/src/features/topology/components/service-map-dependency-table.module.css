@@ -199,6 +199,15 @@
   .investigationCharts {
     grid-template-columns: minmax(0, 1fr);
   }
+  .resources[data-wide='true'] {
+    min-width: 620px;
+  }
+  .resources[data-wide='true'] :is(th, td):first-child {
+    width: 136px;
+    position: sticky;
+    inset-inline-start: 0;
+    background: var(--ant-color-bg-container);
+  }
   .resourceTools > :last-child {
     max-width: none;
   }

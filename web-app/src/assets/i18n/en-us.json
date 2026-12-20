@@ -185,7 +185,7 @@
     "noSamples": "No matching samples in this window",
     "receiverP95": "Receiver P95",
     "requestsErrors": "Requests and errors",
-    "resourceCount": "{{count}} groups",
+    "resourceCount": "Groups: {{count}}",
     "searchResources": "Search resources or operations",
     "senderP95": "Sender P95",
     "sampleSpan": "Sample span",
