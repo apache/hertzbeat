@@ -18,6 +18,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import alignmentStyles from '@/shared/horizontal-field/horizontal-field-alignment.module.css';
 import { createAlertRuleDraft, periodicLogStarterExpression } from '../model/alert-rule-model';
 import editorStyles from '../shared/alert-rule-editor.module.css?raw';
 import { AlertRuleFields } from './alert-rule-fields';
@@ -59,6 +60,18 @@ describe('Alert Rule strategy fields', () => {
 
     fireEvent.click(screen.getByRole('radio', { name: 'alertRules.dataType.log' }));
     expect(actions.changeDataType).toHaveBeenCalledWith('log');
+  });
+
+  it('applies the shared alignment classes to the rule name label and its input container', () => {
+    renderFields(
+      { kind: 'ready', status: { hasPromqlExecutor: true, hasSqlExecutor: true } },
+      { kind: 'realtime', dataType: 'log' }
+    );
+    const label = screen.getByText('alertRules.name').closest('[data-alert-rule-label]');
+    expect(label).toHaveClass(alignmentStyles.label!);
+    const control = label?.nextElementSibling;
+    expect(control).toHaveClass(alignmentStyles.control!);
+    expect(control).toContainElement(screen.getByLabelText('alertRules.name'));
   });
 
   it('supports scoped periodic PromQL expressions and delegates inline preview', () => {
