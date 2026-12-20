@@ -19,6 +19,10 @@ import { Button } from 'antd';
 import { useTranslation } from 'react-i18next';
 import styles from './normalization-rules.module.css';
 
+function focusResult(result: HTMLSpanElement | null) {
+  if (document.activeElement === document.body) result?.focus({ preventScroll: true });
+}
+
 export function NormalizationSaveActions({
   saved,
   busy,
@@ -41,8 +45,16 @@ export function NormalizationSaveActions({
   const { t } = useTranslation();
   return (
     <div className={styles.commands}>
-      {saved && <span role="status">{t('otlpNormalization.saved')}</span>}
-      {failure && <span role="alert">{t('otlpNormalization.' + failure)}</span>}
+      {saved && (
+        <span role="status" tabIndex={-1} ref={focusResult}>
+          {t('otlpNormalization.saved')}
+        </span>
+      )}
+      {failure && (
+        <span role="alert" tabIndex={-1} ref={focusResult}>
+          {t('otlpNormalization.' + failure)}
+        </span>
+      )}
       {conflicted && <Button onClick={reload}>{t('otlpNormalization.reload')}</Button>}
       <Button disabled={busy} onClick={close}>
         {t('common.close')}

@@ -19,12 +19,12 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
   align-items: start;
-  gap: 12px;
+  gap: var(--hb-space-3);
 }
 
 .field {
   display: grid;
-  gap: 4px;
+  gap: var(--hb-space-1);
   min-width: 0;
 }
 
@@ -43,7 +43,7 @@
 
 .editor {
   border-block: 1px solid var(--hb-border-subtle);
-  padding-block: 12px;
+  padding-block: var(--hb-space-3);
 }
 
 .editorActions,
@@ -53,12 +53,11 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--hb-space-2);
 }
 
-.editorActions,
-.previewControls {
-  margin-block-start: 12px;
+.editorActions {
+  padding-block-start: var(--hb-space-3);
 }
 
 .commands {
@@ -66,11 +65,18 @@
 }
 
 .section {
-  margin-block: 18px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--hb-space-2);
+  padding-block: var(--hb-space-4);
+}
+
+.section > :is(h3, p) {
+  margin: 0;
 }
 
 .section > h3 {
-  margin-block: 0 8px;
   font-size: var(--hb-font-size-body);
 }
 
@@ -90,7 +96,8 @@
 }
 
 .previewControls :global(.ant-input-affix-wrapper) {
-  width: min(100%, 24rem);
+  flex: 1 1 14rem;
+  min-width: min(100%, 14rem);
 }
 
 .previewResult :is(td, th) {
