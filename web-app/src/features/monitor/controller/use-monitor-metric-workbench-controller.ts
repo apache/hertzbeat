@@ -67,22 +67,9 @@ function useMonitorMetricContext(
   const { t } = useTranslation();
   const { message: appMessage } = App.useApp();
   const queryClient = useQueryClient();
-  const {
-    catalog,
-    history,
-    metric,
-    metricKey,
-    urlActions,
-    realtimeSelection,
-    historySelection,
-    historyOverview,
-    queries
-  } = useMonitorMetricSources({ monitor, embedded, refreshSeconds: options.refreshControl.refreshSeconds });
-  const { favorite, favoriteCollection, historical, historySupported, realtime } = monitorMetricWorkbenchEvidence(
-    queries,
-    metric,
-    catalog
-  );
+  const sources = useMonitorMetricSources({ monitor, embedded, refreshSeconds: options.refreshControl.refreshSeconds });
+  const { catalog, history, metric, realtimeSelection, historySelection, queries } = sources;
+  const evidence = monitorMetricWorkbenchEvidence(queries, metric, catalog);
   const favoriteMutation = useMonitorFavoriteMutation({
     monitorId: monitor?.id,
     canonicalFavorites: queries.favorites.data,
@@ -99,7 +86,7 @@ function useMonitorMetricContext(
   const actions = buildWorkbenchActions({
     monitor,
     metric,
-    favorite,
+    favorite: evidence.favorite,
     realtimeGroups,
     queries,
     favoriteMutation,
@@ -108,11 +95,8 @@ function useMonitorMetricContext(
     refreshDetail: options.refreshDetail,
     investigation
   });
-  const sources = { catalog, history, metric, metricKey, urlActions, queries, realtimeSelection, historySelection };
-  const evidence = { favorite, favoriteCollection, historical, historySupported, realtime };
   return {
     ...sources,
-    historyOverview,
     ...evidence,
     monitor,
     favoriteMutation,
