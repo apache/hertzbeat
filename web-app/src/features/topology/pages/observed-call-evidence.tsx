@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { ObservedServiceContext } from './observed-service-context';
 import type { CallEvidence } from '../components/topology-inspector-elements';
 import { serviceCallSource } from '../model/topology-service-source';
 import { ServiceMapTrendPanel } from './service-map-trend-panel';
@@ -32,7 +33,9 @@ export const renderCallEvidence: CallEvidence = (selected, query) => {
   return (
     <>
       <ServiceMapTrendPanel {...scope} source={selected.node} />
-      <ObservedCalls selected={selected} query={query} />
+      <ObservedServiceContext key={selected.node.id} source={selected.node} {...scope}>
+        <ObservedCalls selected={selected} query={query} />
+      </ObservedServiceContext>
     </>
   );
 };
