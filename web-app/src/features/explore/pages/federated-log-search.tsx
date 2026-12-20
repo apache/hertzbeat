@@ -16,18 +16,14 @@
  */
 
 import { Button, Drawer } from 'antd';
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLogAdministratorIdentity } from '../controller/use-log-preference-scope';
 import type { ExactTimeWindow } from '@/shared/query-context';
 import type { LogExploreQuery } from '../model/explore-query';
-import type { ExternalLogQuery } from '../model/federated-log';
-import { useFederatedLogSearch } from '../controller/use-federated-log-search';
-import { FederatedLogRecords } from '../components/federated-log-records';
-import { FederatedLogSearchFields } from '../components/federated-log-search';
-import styles from '../components/federated-log-search.module.css';
-
 type Bounds = { start: number; end: number };
+
+const SearchForm = lazy(() => import('./federated-log-search-form').then(m => ({ default: m.SearchForm })));
 
 export function FederatedLogSearch({
   query,
@@ -47,56 +43,11 @@ export function FederatedLogSearch({
       <Button onClick={() => setWindow({ start, end })}>{t('logFederation.title')}</Button>
       {window && (
         <Drawer title={t('logFederation.title')} open onClose={() => setWindow(undefined)} size="large">
-          <SearchForm key={identity} bounds={window} identity={identity} />
+          <Suspense fallback={<span role="status">{t('common.loading')}</span>}>
+            <SearchForm key={identity} bounds={window} identity={identity} />
+          </Suspense>
         </Drawer>
       )}
     </>
   );
-}
-
-function SearchForm({ bounds, identity }: { bounds: Bounds; identity: string }) {
-  const { t } = useTranslation();
-  const [request, setRequest] = useState<ExternalLogQuery>();
-  const { sources, result, errorCode } = useFederatedLogSearch(identity, request);
-  const busy = result.isFetching;
-  return (
-    <div className={styles.search}>
-      <p>
-        {t('logFederation.window', {
-          from: new Date(bounds.start).toISOString(),
-          to: new Date(bounds.end).toISOString()
-        })}
-      </p>
-      {sources.isError ? (
-        <div role="alert">
-          {t('logFederation.loadError')}{' '}
-          <Button size="small" onClick={() => void sources.refetch()}>
-            {t('common.retry')}
-          </Button>
-        </div>
-      ) : sources.isPending ? (
-        <p role="status">{t('common.loading')}</p>
-      ) : sources.data.length === 0 ? (
-        <p role="status">{t('logFederation.noSources')}</p>
-      ) : (
-        <FederatedLogSearchFields
-          sources={sources.data}
-          busy={busy}
-          reset={() => setRequest(undefined)}
-          submit={filters => {
-            if (request) void result.refetch();
-            else setRequest({ ...bounds, ...filters });
-          }}
-        />
-      )}
-      {request && !busy && result.isError && <p role="alert">{issueText(t, errorCode)}</p>}
-      {request && !busy && result.isSuccess && <FederatedLogRecords result={result.data} t={t} />}
-    </div>
-  );
-}
-
-function issueText(t: ReturnType<typeof useTranslation>['t'], message: string) {
-  const match = /^(source_unavailable|source_denied|source_malformed|source_limit):([\w.-]+)$/.exec(message);
-  if (match) return t('logFederation.' + match[1], { source: match[2] });
-  return t('logFederation.queryError');
 }
