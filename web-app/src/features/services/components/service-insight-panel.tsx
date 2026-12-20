@@ -66,6 +66,7 @@ export function ServiceInsightPanel({ result, logs, query, extraSources = [] }: 
       </summary>
       {sources.length > 1 && (
         <Segmented<InsightSource['value']>
+          className={section.views}
           size="small"
           aria-label={t('services.insights.source')}
           value={active.value}
