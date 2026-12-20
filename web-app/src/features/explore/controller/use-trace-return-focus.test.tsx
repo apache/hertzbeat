@@ -15,9 +15,9 @@
  * limitations under the License.
  */
 
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useTraceReturnFocus } from './use-trace-return-focus';
 
 afterEach(cleanup);
@@ -80,4 +80,43 @@ describe('trace return focus', () => {
     await act(async () => Promise.resolve());
     expect(document.activeElement).not.toBe(trigger);
   });
+});
+
+describe('dependency investigation return', () => {
+  const path = '/topology?depth=1&edgeId=edge%3A1';
+  const dependencyResources = { identity: 'call-a', expanded: true, search: 'checkout', sort: 'p99', page: 2 };
+
+  it('restores the originating resource drawer only on the same edge', () => {
+    const navigate = vi.fn();
+    const state = { serviceMapReturn: { path, dependencyResources }, unrelated: 'data' };
+    const { result } = renderHook(() => useTraceReturnFocus(detail, navigate, state));
+    act(() => result.current(path));
+    expect(navigate).toHaveBeenLastCalledWith(path, { state: { dependencyResources } });
+    const other = '/topology?depth=1&edgeId=edge%3A2';
+    act(() => result.current(other));
+    expect(navigate).toHaveBeenLastCalledWith(other);
+  });
+
+  it('keeps the service version pair on its originating node only', () => {
+    const node = '/topology?depth=1&nodeId=shop';
+    const serviceVersionComparison = { scope: 'shop', baseline: '1.0', comparison: '2.0' };
+    const state = { serviceMapReturn: { path: node, serviceVersionComparison }, unrelated: 'drop' };
+    const navigate = vi.fn();
+    const { result } = renderHook(() => useTraceReturnFocus(detail, navigate, state));
+    act(() => result.current(node));
+    expect(navigate).toHaveBeenLastCalledWith(node, { state: { serviceVersionComparison } });
+    act(() => result.current(path));
+    expect(navigate).toHaveBeenLastCalledWith(path);
+  });
+
+  it.each(['/explore?signal=logs', '/topology?depth=1&unknown=value'])(
+    'does not forward drawer state to a non-canonical destination %s',
+    next => {
+      const navigate = vi.fn();
+      const state = { serviceMapReturn: { path: next, dependencyResources } };
+      const { result } = renderHook(() => useTraceReturnFocus(detail, navigate, state));
+      act(() => result.current(next));
+      expect(navigate).toHaveBeenCalledWith(next);
+    }
+  );
 });
