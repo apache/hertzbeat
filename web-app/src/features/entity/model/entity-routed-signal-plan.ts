@@ -17,6 +17,7 @@
 
 import { readCatalogDeployment } from '@/shared/navigation/catalog-deployment';
 import { normalizeInvestigationTimeZone } from '@/shared/query-context';
+import { hasExactTimeWindowFields, parseExactTimeWindow } from '@/shared/time';
 import type { EntityDetail, EntityRecord } from './entity-contract';
 import { createEntitySignalPlan } from './entity-signal-view-model';
 
@@ -30,7 +31,10 @@ export function safeSignalPlan(
 ) {
   if (!source || !window) return undefined;
   try {
-    const route = routedSignalParameters(window, timeZone, params);
+    const interval = evidenceWindow(window, params);
+    if (!interval) return undefined;
+    const route = routedSignalParameters(interval, timeZone, params);
+    if (!route) return undefined;
     return createEntitySignalPlan(
       source,
       route.window,
@@ -45,11 +49,18 @@ export function safeSignalPlan(
   }
 }
 
+function evidenceWindow(window: { from: number; to: number }, params: URLSearchParams) {
+  if (!hasExactTimeWindowFields(params)) return window;
+  if (params.getAll('start').length !== 1 || params.getAll('end').length !== 1) return undefined;
+  return parseExactTimeWindow(params);
+}
+
 function routedSignalParameters(window: { from: number; to: number }, timeZone: string, params: URLSearchParams) {
   const sources = params.getAll('source');
   const deployment = readCatalogDeployment(params);
+  if (params.get('deployment') === 'observed' && !deployment) return undefined;
   return {
-    window: deployment ? { from: deployment.start, to: deployment.end } : window,
+    window,
     timeZone: deployment?.timeZone ?? timeZone,
     traceId: params.get('traceId') ?? undefined,
     spanId: params.get('spanId') ?? undefined,
