@@ -17,7 +17,7 @@
 
 import { expect, test, type Locator } from '@playwright/test';
 import { expectReachable, rect, resize } from './visual-interactions';
-import { openVisualPage } from './visual-page';
+import { openVisualPage, settleVisualPage } from './visual-page';
 
 async function expectTracks(grid: Locator) {
   const headers = grid.getByRole('columnheader');
@@ -69,5 +69,28 @@ for (const width of [1331, 390]) {
     await resize(page, width === 390 ? 1331 : 390);
     await expectTracks(grid);
     await expect(page.getByRole('dialog')).toHaveCount(0);
+    const options = page.locator('[data-signal-result-toolbar]').getByRole('button', { name: 'Options', exact: true });
+    await options.click();
+    const inputs = page.getByRole('spinbutton');
+    await expect(inputs).toHaveCount(await headers.count());
+    await settleVisualPage(page, '[data-columns="true"]');
+    await inputs.last().scrollIntoViewIfNeeded();
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth))
+      .toBeLessThanOrEqual(1);
+    const x = (await rect(inputs.first())).x;
+    for (const input of await inputs.all()) {
+      expect(Math.abs((await rect(input)).x - x), 'width inputs should share a left edge').toBeLessThanOrEqual(1);
+      await input.scrollIntoViewIfNeeded();
+      await expectReachable(input);
+    }
+    const saved = inputs.nth(1);
+    await expect(saved).toHaveValue(String(initial.width + 56));
+    await saved.fill('128');
+    await saved.press('Enter');
+    await expect.poll(async () => (await rect(time)).width).toBe(128);
+    await expect(saved).toBeFocused();
+    await saved.press('Escape');
+    await expect(options).toBeFocused();
   });
 }
