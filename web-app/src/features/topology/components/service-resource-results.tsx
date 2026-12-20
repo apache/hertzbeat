@@ -58,7 +58,7 @@ function ResourceTable({ scope, view, rows, wide }: Props & { rows: Row[] }) {
   const columns = wide ? wideColumns : compactColumns;
   return (
     <div className={styles.tableViewport}>
-      <table className={styles.resources} data-wide={wide === true}>
+      <table className={`${styles.measurements} ${styles.resources}`} data-wide={wide === true}>
         <thead>
           <tr>
             <th scope="col">

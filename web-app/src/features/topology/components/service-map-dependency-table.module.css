@@ -74,24 +74,29 @@
 .resourceSection {
   min-width: 0;
 }
-.resources {
+.measurements {
   width: 100%;
   margin-block-start: var(--hb-space-2);
   border-collapse: collapse;
   font-size: var(--hb-font-size-secondary);
   font-variant-numeric: tabular-nums;
 }
-.resources th,
-.resources td {
+.measurements th,
+.measurements td {
   padding: 5px 3px;
   text-align: end;
   vertical-align: baseline;
+}
+.measurements :is(th, td):first-child {
+  text-align: start;
+}
+.resources th,
+.resources td {
   white-space: nowrap;
 }
 .resources th:first-child,
 .resources td:first-child {
   width: 100%;
-  text-align: start;
   white-space: normal;
   overflow-wrap: anywhere;
 }
@@ -99,7 +104,7 @@
   display: block;
   color: var(--hb-text-secondary);
 }
-.resources th {
+.measurements th {
   color: var(--hb-text-secondary);
   font-weight: var(--hb-font-weight-medium);
   border-bottom: 1px solid var(--hb-border-subtle);

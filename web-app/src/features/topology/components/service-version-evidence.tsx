@@ -51,7 +51,7 @@ function ComparisonTable({
     <section className={styles.section} aria-label={heading}>
       <h3>{heading}</h3>
       {rows.length ? (
-        <table className={table.resources}>
+        <table className={table.measurements}>
           <thead>
             <tr>
               <th scope="col">{dimension}</th>

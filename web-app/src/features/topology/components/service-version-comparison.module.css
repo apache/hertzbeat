@@ -45,7 +45,7 @@
 }
 
 .section {
-  margin-block: 16px;
+  margin-block: var(--hb-space-4);
 }
 
 .section > h3 {
@@ -85,7 +85,7 @@
 @media (max-width: 620px) {
   .versions,
   .traffic {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 8px;
   }
 }
