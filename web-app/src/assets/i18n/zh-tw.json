@@ -33,7 +33,8 @@
     "delete": "刪除",
     "back": "返回",
     "retry": "重試",
-    "unavailable": "服務暫時無法使用，請檢查後端連線後重試。"
+    "unavailable": "服務暫時無法使用，請檢查後端連線後重試。",
+    "close": "關閉"
   },
   "menu": {
     "operatorConsole": "維運控制台",

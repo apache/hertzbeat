@@ -33,7 +33,8 @@
     "delete": "Delete",
     "back": "Back",
     "retry": "Retry",
-    "unavailable": "The service is unavailable. Check the backend connection and try again."
+    "unavailable": "The service is unavailable. Check the backend connection and try again.",
+    "close": "Close"
   },
   "menu": {
     "operatorConsole": "Operator console",

@@ -33,7 +33,8 @@
     "delete": "删除",
     "back": "返回",
     "retry": "重试",
-    "unavailable": "服务暂不可用，请检查后端连接后重试。"
+    "unavailable": "服务暂不可用，请检查后端连接后重试。",
+    "close": "关闭"
   },
   "menu": {
     "operatorConsole": "运维控制台",

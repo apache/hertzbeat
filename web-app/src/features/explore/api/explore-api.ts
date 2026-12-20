@@ -23,7 +23,7 @@ import { loadMetricComposition } from './explore-metric-composition-api';
 import { apiMessageGet } from '@/core/http/api-message';
 import type { LogExploreQuery, MetricExploreQuery, TraceExploreQuery } from '../model/explore-query';
 import { ExploreSignalContractError } from '../model/explore-signal-contract';
-import { METRIC_INVENTORY_LIMIT } from '../model/explore-metric-inventory';
+import { METRIC_INVENTORY_LIMIT, type QueryActivity } from '../model/explore-metric-inventory';
 import { parseLogOverview, parseLogPage, parseLogTrend } from './explore-log-schema';
 import { parseMetricConsole, parseMetricInventory } from './explore-metric-schema';
 import { parseTracePage } from './explore-trace-schema';
@@ -124,14 +124,36 @@ function requireTrendWindow<T extends { start: number; end: number }>(
   return trend;
 }
 
-export async function loadMetricInventory(query: MetricExploreQuery, search: string, signal?: AbortSignal) {
+export async function loadMetricInventory(
+  query: MetricExploreQuery,
+  search: string,
+  signal?: AbortSignal,
+  options?: {
+    activity?: QueryActivity | undefined;
+    runtimeOnly?: boolean;
+    after?: string;
+    workspaceId?: string | null | undefined;
+    window?: { from: number; to: number };
+  }
+) {
   requireQueryableScope(query);
   const params = sharedSignalParams(query, Date.now());
   params.set('limit', String(METRIC_INVENTORY_LIMIT));
   setValue(params, 'search', search.trim());
-  return parseMetricInventory(
+  setValue(params, 'workspaceId', options?.workspaceId ?? undefined);
+  const activity = options?.activity;
+  setValue(params, 'activity', activity);
+  if (options?.runtimeOnly) params.set('runtimeOnly', 'true');
+  if (options?.after) params.set('after', options.after);
+  if (options?.window) {
+    params.set('start', String(options.window.from));
+    params.set('end', String(options.window.to));
+  }
+  const inventory = parseMetricInventory(
     await apiMessageGet(`/api/ingestion/otlp/metrics/inventory?${params.toString()}`, requestSignal(signal))
   );
+  if (activity && !inventory.activityState) throw new ExploreSignalContractError();
+  return inventory;
 }
 
 function requestSignal(signal?: AbortSignal) {

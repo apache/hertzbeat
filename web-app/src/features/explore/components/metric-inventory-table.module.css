@@ -1,0 +1,222 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements. See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License. You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+.dialog {
+  width: min(1080px, calc(100vw - 32px));
+  max-height: 85vh;
+  box-sizing: border-box;
+  border: 1px solid var(--hb-border-subtle);
+  border-radius: var(--ant-border-radius-lg);
+  padding: var(--hb-space-4);
+  color: var(--hb-text-primary);
+  background: var(--hb-bg-raised);
+  font: var(--hb-font-size-body) / 1.5 var(--ant-font-family);
+}
+.dialog::backdrop {
+  background: var(--ant-color-bg-mask);
+}
+.dialog header,
+.controls {
+  display: flex;
+  align-items: center;
+  gap: var(--hb-space-2);
+}
+.dialog header {
+  justify-content: space-between;
+  margin-bottom: var(--hb-space-3);
+}
+.dialog h2 {
+  margin: 0;
+  font-size: var(--hb-section-title-size);
+}
+.controls {
+  flex-wrap: wrap;
+  margin-bottom: var(--hb-space-2);
+}
+.controls > input {
+  flex: 1 1 180px;
+}
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--hb-space-1) var(--hb-space-3);
+  padding-block: var(--hb-space-2);
+  border-block-start: 1px solid var(--hb-border-subtle);
+}
+.choices label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--hb-space-1);
+}
+.scroll {
+  max-height: 58vh;
+  overflow: auto;
+}
+.scroll table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: start;
+}
+.scroll th,
+.scroll td {
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--hb-border-subtle);
+  text-align: start;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.scroll th {
+  position: sticky;
+  top: 0;
+  background: var(--hb-bg-raised);
+}
+.name {
+  padding: 0;
+  border: 0;
+  color: var(--hb-brand-accent);
+  background: transparent;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.inspectionLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 32%);
+  align-items: start;
+  gap: var(--hb-space-3);
+}
+.inventoryList {
+  min-width: 0;
+}
+.details {
+  border-inline-start: 1px solid var(--hb-border-subtle);
+  padding-inline-start: var(--hb-space-3);
+  max-height: 65vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.details h3 {
+  margin: 0;
+  font-size: var(--hb-section-title-size);
+}
+.details dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px var(--hb-space-2);
+}
+.details dd {
+  margin: 0;
+  white-space: pre-line;
+}
+.details dt {
+  color: var(--hb-text-muted);
+}
+.details select {
+  max-width: 100%;
+}
+@media (max-width: 760px) {
+  .inspectionLayout {
+    display: flex;
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+  .details {
+    border-inline-start: 0;
+    padding-inline-start: 0;
+  }
+}
+
+.cardinality {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.cardinality th,
+.cardinality td {
+  padding: var(--hb-space-1);
+  border-bottom: 1px solid var(--hb-border-subtle);
+  text-align: end;
+}
+.cardinality thead th {
+  overflow-wrap: normal;
+}
+.cardinality caption {
+  caption-side: top;
+}
+.cardinality th:first-child,
+.cardinality caption {
+  text-align: start;
+}
+
+.tagMetrics {
+  width: 100%;
+  max-width: 42rem;
+  margin-inline-start: var(--hb-space-2);
+}
+.tagFields {
+  border: 0;
+  padding: var(--hb-space-2) 0;
+  margin: 0;
+}
+.tagFields select {
+  min-height: var(--hb-control-height-sm);
+  background: var(--hb-bg-chrome);
+  color: var(--hb-text-primary);
+  border: 1px solid var(--hb-border-subtle);
+  border-radius: var(--ant-border-radius-sm);
+  font: inherit;
+}
+.cardinality .tagEvidence {
+  text-align: start;
+}
+.tagEvidence dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--hb-space-1) var(--hb-space-2);
+}
+.tagEvidence dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.inventoryList > label {
+  display: flex;
+  gap: var(--hb-space-2);
+  flex-wrap: wrap;
+  align-items: center;
+  padding-block-end: var(--hb-space-2);
+}
+.inventoryList > label > select {
+  min-height: var(--hb-control-height-regular);
+  max-width: 100%;
+  padding-inline: var(--hb-space-2);
+  color: var(--hb-text-primary);
+  background: var(--hb-bg-raised);
+  border: 1px solid var(--hb-border-subtle);
+  border-radius: var(--hb-radius-control);
+  font: inherit;
+}
+.inventoryList > p {
+  margin: 0;
+  padding-block-end: var(--hb-space-2);
+  color: var(--hb-text-secondary);
+}
+.controls:empty {
+  display: none;
+}
