@@ -137,6 +137,14 @@
       "missing": "排除条件仍包含缺失值。有界覆盖范围描述的是已观测候选行。",
       "spanMeaning": "条件匹配同一个已观测 Span。排除操作后，同一链路的其他 Span 仍可能匹配。",
       "rawLabel": "高级"
+    },
+    "searchBar": {
+      "findValues": "查找值",
+      "hideFacet": "隐藏筛选字段",
+      "restoreFacets": "显示已隐藏字段（{{count}}）",
+      "findFacets": "搜索筛选字段",
+      "noFields": "没有匹配的字段",
+      "noValues": "没有匹配的值"
     }
   },
   "exploreInvestigation": {

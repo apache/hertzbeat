@@ -137,6 +137,14 @@
       "missing": "Exclusões continuam incluindo valores ausentes. A cobertura limitada descreve as linhas candidatas observadas.",
       "spanMeaning": "Os filtros correspondem ao mesmo span observado. Outros spans do mesmo trace ainda podem corresponder após excluir uma operação.",
       "rawLabel": "Avançado"
+    },
+    "searchBar": {
+      "findValues": "Buscar valor",
+      "hideFacet": "Ocultar faceta",
+      "restoreFacets": "Restaurar campos ocultos ({{count}})",
+      "findFacets": "Buscar campos",
+      "noFields": "Nenhum campo correspondente",
+      "noValues": "Nenhum valor correspondente"
     }
   },
   "exploreInvestigation": {
