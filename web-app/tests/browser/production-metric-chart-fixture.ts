@@ -18,8 +18,8 @@
 import { expect, type Page } from '@playwright/test';
 import { installBackendContract } from './production-browser-support';
 
-type Histogram = { count: string; sum: string; buckets: [number, string, string, string][] };
-export async function openMetric(page: Page, paged = false, unit = 'm', samples?: [Histogram, Histogram]) {
+export type Histogram = { count: string; sum: string; buckets: [number, string, string, string][] };
+export async function installMetricConsole(page: Page, paged = false, unit = 'm', samples?: [Histogram, Histogram]) {
   const start = 1_750_000_000_000;
   const end = start + 60_000;
   const metric = 'test_water_level';
@@ -39,6 +39,9 @@ export async function openMetric(page: Page, paged = false, unit = 'm', samples?
             serviceName: null,
             serviceNamespace: null,
             environment: null,
+            collectorId: null,
+            instance: null,
+            endpoint: null,
             operationName: null
           },
           query: metric,
@@ -86,6 +89,11 @@ export async function openMetric(page: Page, paged = false, unit = 'm', samples?
       }
     })
   );
+  return { start, end, metric };
+}
+
+export async function openMetric(page: Page, paged = false, unit = 'm', samples?: [Histogram, Histogram]) {
+  const { start, end, metric } = await installMetricConsole(page, paged, unit, samples);
   const params = new URLSearchParams({
     signal: 'metrics',
     query: metric,

@@ -17,28 +17,31 @@
 
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { openMetric } from './production-metric-chart-fixture';
+import dashboard from '../../src/platform/perses/model/fixtures/supported-dashboard.json' with { type: 'json' };
+import { installMetricConsole, openMetric, type Histogram } from './production-metric-chart-fixture';
 import { rect } from './visual-interactions';
 import tokens from '../../src/shared/theme/visual-tokens.json' with { type: 'json' };
+
+const samples: [Histogram, Histogram] = [
+  { count: '0', sum: '0', buckets: [] },
+  {
+    count: '13',
+    sum: '21',
+    buckets: [
+      [3, '-0', '0', '2'],
+      [0, '0.5', '1', '3'],
+      [0, '1', '2', '6'],
+      [0, '2', '4', '2']
+    ]
+  }
+];
 
 for (const width of [1331, 390]) {
   test(
     'native histograms keep their bucket values, keyboard navigation and selected view at ' + String(width),
     async ({ page }) => {
       await page.setViewportSize({ width, height: 901 });
-      const chart = await openMetric(page, false, 'ms', [
-        { count: '0', sum: '0', buckets: [] },
-        {
-          count: '13',
-          sum: '21',
-          buckets: [
-            [3, '-0', '0', '2'],
-            [0, '0.5', '1', '3'],
-            [0, '1', '2', '6'],
-            [0, '2', '4', '2']
-          ]
-        }
-      ]);
+      const chart = await openMetric(page, false, 'ms', samples);
       const box = (name: string) => rect(page.getByRole('button', { name, exact: true }));
       const [settings, actions, download] = await Promise.all([
         box('Display settings'),
@@ -81,3 +84,52 @@ for (const width of [1331, 390]) {
     }
   );
 }
+
+test('dashboard keeps space for the trend when native bucket controls are present', async ({ page }) => {
+  const { start, end, metric } = await installMetricConsole(page, false, 'ms', samples);
+  const document = structuredClone(dashboard);
+  const { layouts, panels } = document.spec;
+  const query = panels.jvm.spec.queries[0].spec.plugin.spec.query;
+  query.metric.name = metric;
+  Object.assign(query, { context: {} });
+  Object.assign(document.spec, { panels: { jvm: panels.jvm }, variables: [] });
+  const item = layouts[0].spec.items[0];
+  layouts[0].spec.items = [{ ...item, width: 24, height: 8 }];
+  const dashboardKey = document.metadata.name;
+  const row = {
+    dashboardKey,
+    title: document.spec.display.name,
+    version: 'hertzbeat-perses-v1',
+    document,
+    revision: 0
+  };
+  await page.route('**/api/signal/dashboard', route => route.fulfill({ json: { code: 0, data: [row] } }));
+  const params = new URLSearchParams({
+    dashboard: dashboardKey,
+    start: String(start),
+    end: String(end),
+    timeZone: 'UTC'
+  });
+  await page.goto('/observability/dashboards?' + params.toString());
+
+  const trend = page.getByRole('radio', { name: 'Metric trend', exact: true });
+  await expect(trend).toBeAttached();
+  const plot = page.getByRole('img', { name: panels.jvm.spec.display.name }).locator('canvas').first();
+  const checkTrend = async () => {
+    await expect(plot).toBeVisible();
+    const bounds = await rect(plot);
+    expect(bounds.height).toBeGreaterThan(100);
+    await expect(plot).toBeInViewport({ ratio: 0.95 });
+  };
+  await checkTrend();
+  const label = page.getByText('Metric trend', { exact: true });
+  const before = await rect(label);
+  await trend.focus();
+  await trend.press('ArrowRight');
+  await expect(page.locator('[data-distribution="histogram"] canvas').first()).toBeVisible();
+  const after = await rect(label);
+  expect(Math.abs(after.y - before.y)).toBeLessThanOrEqual(1);
+  await page.getByRole('radio', { name: 'Histogram', exact: true }).press('ArrowLeft');
+  await expect(page.locator('[data-distribution]')).toHaveCount(0);
+  await checkTrend();
+});

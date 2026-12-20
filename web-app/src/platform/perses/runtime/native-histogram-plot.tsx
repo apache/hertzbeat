@@ -77,7 +77,7 @@ export default function NativeHistogramPlot({
           {formatWithUserTimeZone(new Date(last.timestamp), 'yyyy-MM-dd HH:mm:ss.SSS')}
         </time>
       </div>
-      <EChart option={option} style={{ height: 190, width: '100%' }} />
+      <EChart option={option} style={{ flex: '1 0 190px', minHeight: 190, width: '100%' }} />
     </>
   );
 }

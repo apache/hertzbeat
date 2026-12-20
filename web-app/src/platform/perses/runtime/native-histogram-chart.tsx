@@ -53,7 +53,7 @@ function BucketView({ series, mode, onChange, children }: Props) {
   const display = (onChange ? mode : localMode) ?? 'trend';
   if (!current?.histograms) return <p role="status">{t('explore.metricComposition.noOutputs')}</p>;
   return (
-    <>
+    <div className={styles.view}>
       <div className={styles.controls}>
         <Segmented<typeof display>
           aria-label={t('exploreMetric.distribution')}
@@ -87,7 +87,7 @@ function BucketView({ series, mode, onChange, children }: Props) {
           </Suspense>
         </section>
       )}
-    </>
+    </div>
   );
 }
 
