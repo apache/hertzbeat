@@ -5,6 +5,9 @@ settings:
   excludeLinksFromLockfile: false
 
 patchedDependencies:
+  '@antv/g6@5.1.1':
+    hash: 79b875b6c3b9f78e00b1daf89aea6906782a6ef28cb23ac571f5f646a1dab27a
+    path: patches/@antv__g6@5.1.1.patch
   '@perses-dev/canvas-plugin@0.2.0-beta.3':
     hash: 9f2d543111667c630714c38fcfecb39c0d7970480d34fc13e74e492ce2d7025b
     path: patches/@perses-dev__canvas-plugin@0.2.0-beta.3.patch
@@ -39,7 +42,7 @@ importers:
         version: 6.3.1
       '@antv/g6':
         specifier: 5.1.1
-        version: 5.1.1
+        version: 5.1.1(patch_hash=79b875b6c3b9f78e00b1daf89aea6906782a6ef28cb23ac571f5f646a1dab27a)
       '@codemirror/autocomplete':
         specifier: 6.20.0
         version: 6.20.0
@@ -5032,7 +5035,7 @@ snapshots:
       '@babel/runtime': 7.29.7
       tslib: 2.8.1
 
-  '@antv/g6@5.1.1':
+  '@antv/g6@5.1.1(patch_hash=79b875b6c3b9f78e00b1daf89aea6906782a6ef28cb23ac571f5f646a1dab27a)':
     dependencies:
       '@antv/algorithm': 0.1.26
       '@antv/component': 2.1.11
