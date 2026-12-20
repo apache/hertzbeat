@@ -100,7 +100,11 @@ function MonitorMetricViews({ state, actions, historyOverview }: MonitorMetricWo
       activeKey={historyOverview.open ? 'history' : 'current'}
       onChange={key => historyOverview.setOpen(key === 'history')}
       items={[
-        { key: 'current', label: t('monitorMetrics.realtime'), children: current },
+        {
+          key: 'current',
+          label: t('monitorMetrics.realtime'),
+          children: <div className={styles.metricView}>{current}</div>
+        },
         {
           key: 'history',
           label: t('monitorMetrics.historyOverview'),

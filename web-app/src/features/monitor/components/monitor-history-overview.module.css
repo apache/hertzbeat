@@ -17,16 +17,8 @@
 
 .overview {
   display: grid;
-  gap: var(--hb-space-3);
+  gap: var(--hb-space-2);
   min-width: 0;
-}
-
-.controls {
-  justify-content: flex-end;
-}
-
-.controls > :first-child {
-  margin-inline-end: auto;
 }
 
 .grid {

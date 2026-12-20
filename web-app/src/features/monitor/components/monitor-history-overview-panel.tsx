@@ -20,6 +20,7 @@ import { ReloadOutlined } from '@ant-design/icons';
 import { Button, Flex, Select, Typography } from 'antd';
 import { useTranslation } from 'react-i18next';
 
+import { OperationalCommandBar } from '@/shared/operational-page';
 import { formatShortLocalTimeRange } from '@/shared/time';
 import {
   monitorMetricHistoryRanges,
@@ -79,32 +80,42 @@ function OverviewControls({
     range => monitorHistoryDuration[range] <= monitorHistoryDuration['24h']
   );
   return (
-    <Flex className={styles.controls} align="center" gap="small" wrap data-hb-action-toolbar>
-      <Typography.Text type="secondary">
-        {t('monitorMetrics.historyOverviewCount', { count: overview.charts.length })}
-      </Typography.Text>
-      <Typography.Text type="secondary">
-        {formatShortLocalTimeRange(overview.window.from, overview.window.to, { timeZone })}
-      </Typography.Text>
-      <Select
-        size="small"
-        aria-label={t('monitorMetrics.historyRange')}
-        value={overview.history}
-        options={ranges.map(value => ({ value, label: value }))}
-        onChange={overview.setHistory}
-      />
-      <Button size="small" data-hb-action="toolbar" icon={<ReloadOutlined aria-hidden />} onClick={overview.refresh}>
-        {t('common.refresh')}
-      </Button>
-      {state.dashboardMonitor && overview.window.to > 0 && (
-        <MonitorDashboardAction
-          monitor={state.dashboardMonitor}
-          window={{ ...overview.window, timeZone }}
-          options={overview.charts.map(chart => chart.metric)}
-          labels={state.metricLabels}
-        />
-      )}
-    </Flex>
+    <OperationalCommandBar
+      wrap
+      alignControls
+      ariaLabel={t('monitorMetrics.historyOverview')}
+      primary={
+        <Flex align="center" wrap gap="small">
+          <Typography.Text type="secondary">
+            {t('monitorMetrics.historyOverviewCount', { count: overview.charts.length })}
+          </Typography.Text>
+          <Typography.Text type="secondary">
+            {formatShortLocalTimeRange(overview.window.from, overview.window.to, { timeZone })}
+          </Typography.Text>
+        </Flex>
+      }
+      secondary={
+        <Flex align="center" gap="small" wrap>
+          <Select
+            aria-label={t('monitorMetrics.historyRange')}
+            value={overview.history}
+            options={ranges.map(value => ({ value, label: value }))}
+            onChange={overview.setHistory}
+          />
+          <Button icon={<ReloadOutlined aria-hidden />} onClick={overview.refresh}>
+            {t('common.refresh')}
+          </Button>
+          {state.dashboardMonitor && overview.window.to > 0 && (
+            <MonitorDashboardAction
+              monitor={state.dashboardMonitor}
+              window={{ ...overview.window, timeZone }}
+              options={overview.charts.map(chart => chart.metric)}
+              labels={state.metricLabels}
+            />
+          )}
+        </Flex>
+      }
+    />
   );
 }
 

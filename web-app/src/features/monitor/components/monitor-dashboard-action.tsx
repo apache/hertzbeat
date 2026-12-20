@@ -70,7 +70,7 @@ export function MonitorDashboardAction({ monitor, window, chart, options, labels
     <>
       <Button
         ref={trigger}
-        size="small"
+        size={chart ? 'small' : 'middle'}
         disabled={longRange || !metrics.length}
         title={longRange ? t('signalDashboard.native.windowLimit') : undefined}
         onClick={() => setOpen(true)}

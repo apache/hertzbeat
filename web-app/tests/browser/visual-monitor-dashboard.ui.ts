@@ -17,6 +17,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 import { expectReachable, rect, resize } from './visual-interactions';
+import { inspectGeometry } from './visual-geometry';
 import { openVisualPage } from './visual-page';
 
 function observeHistory(page: Page) {
@@ -53,6 +54,7 @@ async function nativeSamples(page: Page) {
 
 test('the first dashboard sample uses the exact history window for every selected metric', async ({ page }) => {
   await openVisualPage(page, 'monitor-detail', 'en-US');
+  expect((await inspectGeometry(page)).issues).toEqual([]);
   await page.clock.setFixedTime(new Date('2026-12-07T10:31:00Z'));
   const reads = observeHistory(page);
   const calls = await nativeSamples(page);
@@ -69,6 +71,7 @@ test('the first dashboard sample uses the exact history window for every selecte
     expect(q.get('start')).toBe(start);
     expect(q.get('end')).toBe(end);
   }
+  expect((await inspectGeometry(page)).issues).toEqual([]);
   const add = main.getByRole('button', { name: 'Add to dashboard', exact: true });
   const refresh = main.getByRole('button', { name: 'Refresh', exact: true }).first();
   expect(Math.abs((await rect(add)).center - (await rect(refresh)).center)).toBeLessThanOrEqual(1);
