@@ -57,11 +57,8 @@ export function useExploreSubmission(
   };
 
   const submit = () => {
-    const result = buildSubmissionPatch(currentDraft.current);
-    if (!result.valid) {
-      setErrors(Object.fromEntries(result.errors.map(error => [error.field, error.code])));
-      return;
-    }
+    const result = validatedSubmission(currentDraft.current, setErrors);
+    if (!result) return;
     const proposedWindow = currentDraft.current.signal === 'logs' ? currentDraft.current.logAskWindow : undefined;
     publishDraft(draftFromQuery(mergeExploreQuery(query, result.patch)));
     setErrors({});
@@ -76,11 +73,8 @@ export function useExploreSubmission(
     if (query.signal !== 'logs' || draft.signal !== 'logs' || committed.signal !== 'logs') return false;
     const next = draftFromQuery(mergeExploreQuery(query, patch));
     if (next.signal !== 'logs') return false;
-    const result = buildSubmissionPatch(next);
-    if (!result.valid) {
-      setErrors(Object.fromEntries(result.errors.map(error => [error.field, error.code])));
-      return false;
-    }
+    const result = validatedSubmission(next, setErrors);
+    if (!result) return false;
     preserveSearchRef.current = (['query', 'searchSyntax'] as const).filter(
       field => draft[field] !== committed[field] && next[field] !== committed[field]
     );
@@ -111,6 +105,13 @@ export function useExploreSubmission(
     removeFilter,
     removeFilters
   };
+}
+
+function validatedSubmission(draft: ExploreSubmissionDraft, setErrors: (errors: ExploreSubmissionErrors) => void) {
+  const result = buildSubmissionPatch(draft);
+  if (result.valid) return result;
+  setErrors(Object.fromEntries(result.errors.map(error => [error.field, error.code])));
+  return undefined;
 }
 
 function scopedDraftFields(

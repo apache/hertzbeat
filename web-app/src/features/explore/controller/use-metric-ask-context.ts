@@ -15,12 +15,16 @@
  * limitations under the License.
  */
 
-import { generateMetricProposal } from '../api/metric-ask-api';
 import { useSession } from '@/core/auth/session-context';
 import type { ExactTimeWindow } from '@/shared/query-context';
 import { exploreHandoffState, type ExploreQuery } from '../model/explore-query';
 import type { SharedExploreSubmissionDraft } from '../model/explore-submission-types';
 import { sharedSubmissionPatch } from '../model/explore-submission-shared';
+
+const requestProposal: typeof import('../api/metric-ask-api').generateMetricProposal = async (...args) => {
+  const { generateMetricProposal } = await import('../api/metric-ask-api');
+  return generateMetricProposal(...args);
+};
 
 export function useMetricAskContext(
   query: ExploreQuery,
@@ -51,7 +55,7 @@ export function useMetricAskContext(
   };
   return {
     scope,
-    requestProposal: generateMetricProposal,
+    requestProposal,
     identity: JSON.stringify([session?.username, session?.workspaceId, session?.roles])
   };
 }
