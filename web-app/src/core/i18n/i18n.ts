@@ -93,6 +93,7 @@ function publishLocaleMessages(
     {
       ...messages,
       ...shellMessages,
+      logFederation: messageGroup(exploreMessages.logFederation),
       exploreSource: {
         ...messageGroup(messages.exploreSource),
         ...messageGroup(exploreMessages.exploreSource)

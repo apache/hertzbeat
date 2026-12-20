@@ -23,7 +23,7 @@ import type { ExactTimeWindow } from '@/shared/query-context';
 import type { LogExploreQuery } from '../model/explore-query';
 type Bounds = { start: number; end: number };
 
-const SearchForm = lazy(() => import('./federated-log-search-form').then(m => ({ default: m.SearchForm })));
+const SearchForm = lazy(async () => ({ default: (await import('./federated-log-search-form')).SearchForm }));
 
 export function FederatedLogSearch({
   query,
