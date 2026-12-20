@@ -123,7 +123,7 @@ function LogResultRows(props: LogResultsProps & { copyLabels: ReturnType<typeof 
     />
   ) : (
     <SelectablePersesLogTable
-      renderLogContext={row => <ExploreLogContext {...{ row, query, timeWindow, evidenceCurrent }} />}
+      renderLogContext={row => <ExploreLogContext {...{ row, query, timeWindow, evidenceCurrent, openPath }} />}
       logOrder={props.logOrder}
       rows={data.content}
       page={data}

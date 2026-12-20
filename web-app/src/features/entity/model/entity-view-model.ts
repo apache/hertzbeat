@@ -15,6 +15,8 @@
  * limitations under the License.
  */
 
+import { isLogRecordUid } from '@/shared/query-context/log-record-uid';
+import { safeDashboardExploreReturnPath } from '@/shared/navigation/signal-dashboard-paths';
 import {
   alertRoutePaths,
   applicationRoutePaths,
@@ -120,6 +122,10 @@ export function safeEntityReturnTo(value: string | null) {
   if (value?.startsWith(entityRoutePaths.discovery)) return safeEntityDiscoveryPath(value);
   if (value?.startsWith('/')) {
     const url = new URL(value, 'https://hertzbeat.local');
+    if (url.searchParams.get('signal') === 'logs' && isLogRecordUid(url.searchParams.get('logRecordUid'))) {
+      const logPath = safeDashboardExploreReturnPath(value);
+      if (logPath) return logPath;
+    }
     if (url.pathname === applicationRoutePaths.topology) return safeTopologyReturnTo(value);
   }
   return safeEntityListPath(value);

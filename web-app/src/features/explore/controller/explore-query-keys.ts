@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import type { ExploreLogPreferenceScope } from '../model/explore-log-display-preferences';
 import { scopedQueryKey, queryContextScopeKey, type ExactTimeWindow, type QueryContext } from '@/shared/query-context';
 
 import { exploreQueryContext, exploreUsesExactWindow, type ExploreQuery } from '../model/explore-model';
@@ -79,6 +80,13 @@ export const exploreQueryKeys = {
       ...scopedQueryKey(['explore-investigation', 'trace'], context, window, refreshRevision),
       { traceId, spanId, source: source ?? 'external' }
     ] as const,
+  logResourceContext: (
+    actor: ExploreLogPreferenceScope | undefined,
+    uid: string,
+    source: string | undefined,
+    window: ExactTimeWindow,
+    revision: number
+  ) => ['explore-log-resource-context', actor, source ?? 'external', uid, window.from, window.to, revision] as const,
   logInvestigation: (
     context: QueryContext,
     window: ExactTimeWindow,
