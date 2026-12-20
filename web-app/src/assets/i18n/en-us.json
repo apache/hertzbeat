@@ -656,11 +656,10 @@
     },
     "editor": {
       "addTitle": "Add resource",
+      "manualTitle": "Register resource manually",
       "editTitle": "Edit resource",
-      "identityHint": "Choose a type and name. HertzBeat automatically recognizes and links the resource.",
+      "identityHint": "Use the name your application reports to match its telemetry.",
       "suggestionsUnavailable": "Suggestions are unavailable. You can still enter values.",
-      "showAdvanced": "Advanced details",
-      "hideAdvanced": "Hide advanced details",
       "fields": {
         "type": "Resource type",
         "name": "Name",
@@ -674,8 +673,8 @@
         "criticality": "Criticality",
         "runbook": "Runbook",
         "description": "Description",
-        "labels": "Labels (one key=value per line)",
-        "tags": "Tags (comma separated)"
+        "labels": "Labels",
+        "tags": "Tags"
       },
       "types": {
         "service": "Service",
@@ -717,7 +716,33 @@
         "error": "The resource could not be saved. Try again."
       },
       "discardConfirm": "Discard your unsaved changes?",
-      "discardAction": "Discard changes"
+      "discardAction": "Discard changes",
+      "register": "Register",
+      "serviceNamespace": "Service namespace",
+      "catalogName": "Catalog name",
+      "catalogNamespace": "Catalog namespace",
+      "namespacePlaceholder": "Optional, e.g. opentelemetry-demo",
+      "linkedHint": "To correct this link, open the observed service deployment and choose “{{action}}”.",
+      "notReported": "Not reported",
+      "tagFormat": "Separate tags with commas.",
+      "labelFormat": "Enter one key=value per line.",
+      "groups": {
+        "deployment": "Deployment",
+        "management": "Catalog management",
+        "classification": "Tags and labels"
+      },
+      "names": {
+        "service": "Service name",
+        "host": "Host name",
+        "system": "System name",
+        "database": "Database name",
+        "queue": "Queue name",
+        "middleware": "Middleware name",
+        "device": "Device name",
+        "api": "API name",
+        "endpoint": "Endpoint URL",
+        "k8s_workload": "Workload name"
+      }
     }
   },
   "exploreMetric": {

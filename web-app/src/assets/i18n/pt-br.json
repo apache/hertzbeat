@@ -656,11 +656,10 @@
     },
     "editor": {
       "addTitle": "Adicionar recurso",
+      "manualTitle": "Registrar recurso manualmente",
       "editTitle": "Editar recurso",
-      "identityHint": "Escolha o tipo e o nome. O HertzBeat reconhece e associa o recurso automaticamente.",
+      "identityHint": "Use o nome informado pela aplicação para associar a telemetria.",
       "suggestionsUnavailable": "As sugestões estão indisponíveis. Você ainda pode inserir os valores.",
-      "showAdvanced": "Detalhes avançados",
-      "hideAdvanced": "Ocultar detalhes avançados",
       "fields": {
         "type": "Tipo de recurso",
         "name": "Nome",
@@ -674,8 +673,8 @@
         "criticality": "Criticidade",
         "runbook": "Runbook",
         "description": "Descrição",
-        "labels": "Rótulos (um key=value por linha)",
-        "tags": "Tags (separadas por vírgula)"
+        "labels": "Rótulos",
+        "tags": "Tags"
       },
       "types": {
         "service": "Serviço",
@@ -717,7 +716,33 @@
         "error": "Não foi possível salvar o recurso. Tente novamente."
       },
       "discardConfirm": "Descartar as alterações não salvas?",
-      "discardAction": "Descartar alterações"
+      "discardAction": "Descartar alterações",
+      "register": "Registrar",
+      "serviceNamespace": "Namespace do serviço",
+      "catalogName": "Nome no catálogo",
+      "catalogNamespace": "Namespace no catálogo",
+      "namespacePlaceholder": "Opcional, por exemplo opentelemetry-demo",
+      "linkedHint": "Para corrigir o vínculo, abra a implantação do serviço observado e selecione “{{action}}”.",
+      "notReported": "Não informado",
+      "tagFormat": "Separe as tags por vírgulas.",
+      "labelFormat": "Insira um par chave=valor por linha.",
+      "groups": {
+        "deployment": "Implantação",
+        "management": "Gestão do catálogo",
+        "classification": "Tags e rótulos"
+      },
+      "names": {
+        "service": "Nome do serviço",
+        "host": "Nome do host",
+        "system": "Nome do sistema",
+        "database": "Nome do banco de dados",
+        "queue": "Nome da fila",
+        "middleware": "Nome do middleware",
+        "device": "Nome do dispositivo",
+        "api": "Nome da API",
+        "endpoint": "URL do endpoint",
+        "k8s_workload": "Nome do workload"
+      }
     }
   },
   "exploreMetric": {

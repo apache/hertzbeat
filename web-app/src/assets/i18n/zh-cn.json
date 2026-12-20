@@ -656,11 +656,10 @@
     },
     "editor": {
       "addTitle": "添加资源",
+      "manualTitle": "手工登记资源",
       "editTitle": "编辑资源",
-      "identityHint": "选择资源类型并填写名称，HertzBeat 会自动识别并关联该资源。",
+      "identityHint": "填写应用实际上报的名称，用于匹配遥测数据。",
       "suggestionsUnavailable": "暂时无法加载建议值，你仍可手动填写。",
-      "showAdvanced": "高级信息",
-      "hideAdvanced": "收起高级信息",
       "fields": {
         "type": "资源类型",
         "name": "名称",
@@ -669,25 +668,25 @@
         "environment": "环境",
         "owner": "负责人",
         "system": "所属系统",
-        "lifecycle": "生命周期",
-        "tier": "等级",
-        "criticality": "重要性",
-        "runbook": "运维手册",
+        "lifecycle": "生命周期 · Lifecycle",
+        "tier": "服务等级 · Tier",
+        "criticality": "重要性 · Criticality",
+        "runbook": "运维手册 · Runbook",
         "description": "描述",
-        "labels": "标签（每行一个 key=value）",
-        "tags": "分类标签（逗号分隔）"
+        "labels": "键值属性 · Labels",
+        "tags": "分类标签 · Tags"
       },
       "types": {
-        "service": "服务",
-        "host": "主机",
-        "system": "系统",
-        "database": "数据库",
-        "queue": "队列",
-        "middleware": "中间件",
-        "device": "设备",
+        "service": "服务 · Service",
+        "host": "主机 · Host",
+        "system": "系统 · System",
+        "database": "数据库 · Database",
+        "queue": "队列 · Queue",
+        "middleware": "中间件 · Middleware",
+        "device": "设备 · Device",
         "api": "API",
-        "endpoint": "端点",
-        "k8s_workload": "Kubernetes 工作负载"
+        "endpoint": "端点 · Endpoint",
+        "k8s_workload": "Kubernetes 工作负载 · Workload"
       },
       "criticalities": {
         "low": "低",
@@ -717,7 +716,33 @@
         "error": "资源保存失败，请重试。"
       },
       "discardConfirm": "放弃尚未保存的更改吗？",
-      "discardAction": "放弃更改"
+      "discardAction": "放弃更改",
+      "register": "登记",
+      "serviceNamespace": "服务命名空间",
+      "catalogName": "目录名称",
+      "catalogNamespace": "目录命名空间",
+      "namespacePlaceholder": "选填，例如 opentelemetry-demo",
+      "linkedHint": "如需纠正关联，打开已观测服务的部署详情，选择「{{action}}」。",
+      "notReported": "未上报",
+      "tagFormat": "多个标签用英文逗号分隔。",
+      "labelFormat": "每行填写一个 key=value。",
+      "groups": {
+        "deployment": "部署信息",
+        "management": "管理信息",
+        "classification": "标签与属性"
+      },
+      "names": {
+        "service": "服务名称",
+        "host": "主机名称",
+        "system": "系统名称",
+        "database": "数据库名称",
+        "queue": "队列名称",
+        "middleware": "中间件名称",
+        "device": "设备名称",
+        "api": "API 名称",
+        "endpoint": "端点 URL",
+        "k8s_workload": "工作负载名称"
+      }
     }
   },
   "exploreMetric": {
