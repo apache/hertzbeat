@@ -16,7 +16,7 @@
  */
 
 import { Button } from 'antd';
-import { useState, type ComponentProps } from 'react';
+import { useRef, useState, type ComponentProps } from 'react';
 import { DEFAULT_LOG_ANALYSIS, validLogAnalysis } from '@/platform/perses';
 import { TransactionEditor } from '../components/explore-log-transaction-editor';
 import type { ExploreSubmissionViewModel, LogExploreSubmissionDraft } from '../model/explore-submission-model';
@@ -28,6 +28,7 @@ type GroupActionsProps = Pick<ComponentProps<typeof TransactionEditor>, 'fields'
 
 export function LogGroupActions({ submission, draft, fields, t }: GroupActionsProps) {
   const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
   const current = draft.logAnalysis === undefined ? DEFAULT_LOG_ANALYSIS : readLogAnalysisDraft(draft.logAnalysis);
   if (!available(draft) || current?.representation !== 'logs' || current.querySet || current.comparison) return null;
   const raw = draft.logTransactions;
@@ -37,6 +38,7 @@ export function LogGroupActions({ submission, draft, fields, t }: GroupActionsPr
         {t('explore.logPatterns.mode')}
       </Button>
       <Button
+        ref={trigger}
         aria-label={t('explore.logTransactions.transactions')}
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
@@ -48,7 +50,10 @@ export function LogGroupActions({ submission, draft, fields, t }: GroupActionsPr
           raw={raw}
           fields={fields}
           t={t}
-          onClose={() => setOpen(false)}
+          onClose={() => {
+            setOpen(false);
+            requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }));
+          }}
           onApply={value => {
             setOpen(false);
             submission.updateField({ field: 'logTransactions', value });

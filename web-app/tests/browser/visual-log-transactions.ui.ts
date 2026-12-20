@@ -16,7 +16,7 @@
  */
 
 import { expect, test } from '@playwright/test';
-import { prepareVisualPage } from './visual-page';
+import { openVisualPage, prepareVisualPage, settleVisualPage } from './visual-page';
 import { rect, resize } from './visual-interactions';
 const field = { id: 'attribute:order', source: 'attribute', key: 'order' };
 const config = {
@@ -130,3 +130,34 @@ for (const width of [1331, 390])
       expect(request.get('transactionVersion')).toBe('2');
     }
   });
+
+for (const locale of ['en-US', 'zh-CN']) {
+  test('restores the transaction entry after leaving Patterns in ' + locale, async ({ page }) => {
+    const zh = locale === 'zh-CN';
+    await page.setViewportSize({ width: zh ? 390 : 1331, height: 901 });
+    await openVisualPage(page, 'explore-logs', locale);
+    const workspace = page.getByRole('main');
+    const transactions = workspace.getByRole('button', { name: zh ? '事务' : 'Transactions', exact: true });
+    const patterns = workspace.getByRole('button', { name: zh ? /^模\s*式$/ : 'Patterns', exact: true });
+    const fields = workspace.getByRole('button', { name: zh ? /^字\s*段$/ : 'Fields', exact: true });
+    const submit = workspace.getByRole('button', { name: zh ? /^查\s*询$/ : 'Query', exact: true });
+    await expect(transactions).toBeVisible();
+    await patterns.click();
+    await expect(patterns).toHaveAttribute('aria-pressed', 'true');
+    await submit.click();
+    await page.waitForURL(url => url.searchParams.get('logAggregation') === 'patterns');
+    await settleVisualPage(page);
+    await expect(transactions).toHaveCount(0);
+    await fields.click();
+    await expect(fields).toHaveAttribute('aria-pressed', 'true');
+    await submit.click();
+    await page.waitForURL(url => url.searchParams.get('logAggregation') === 'fields');
+    await settleVisualPage(page);
+    await transactions.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).not.toBeVisible();
+    await expect(transactions).toBeFocused();
+  });
+}
