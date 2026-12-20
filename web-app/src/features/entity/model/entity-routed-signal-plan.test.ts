@@ -29,3 +29,27 @@ it.each(['source=self&source=external', 'source=other', 'source='])(
     expect(plan(value)).toBeUndefined();
   }
 );
+
+const entity = { id: 7, type: 'host' } as EntityRecord;
+const globalWindow = { from: 1000, to: 2000 };
+const planFromRoute = (search: string) => safeSignalPlan(entity, globalWindow, 'UTC', new URLSearchParams(search));
+
+it('uses the linked evidence interval for all three signals even when the global clock differs', () => {
+  const plan = planFromRoute('start=3000&end=4000&source=external&timeRange=last-30m');
+  const explicit = { from: 3000, to: 4000 };
+  expect(plan?.anchor.window).toEqual({ ...explicit, timeZone: 'UTC' });
+  expect(plan?.logsQuery.timeWindow).toEqual(explicit);
+  expect(plan?.tracesQuery.timeWindow).toEqual(explicit);
+  expect(planFromRoute('source=external')?.logsQuery.timeWindow).toEqual(globalWindow);
+});
+
+it.each([
+  'start=3000',
+  'end=4000',
+  'start=3000&end=2000',
+  'start=1000&start=3000&end=4000',
+  'start=1000&end=2000&end=4000',
+  'deployment=observed&start=1000&end=2000'
+])('does not broaden invalid evidence into the global entity signal query for %s', search =>
+  expect(planFromRoute(search)).toBeUndefined()
+);
