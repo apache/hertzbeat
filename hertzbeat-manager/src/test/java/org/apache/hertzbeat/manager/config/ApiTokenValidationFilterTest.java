@@ -111,6 +111,28 @@ class ApiTokenValidationFilterTest {
     }
 
     @Test
+    void entityRedRejectsSelfWithoutExplicitAdminScope() throws Exception {
+        when(request.getRequestURI()).thenReturn("/api/entities/901/signals/red");
+        when(request.getMethod()).thenReturn("GET");
+        when(request.getParameter("source")).thenReturn("self");
+        mockErrorWriter();
+
+        assertFalse(preHandle(mockSubject()));
+        verify(response).setStatus(403);
+    }
+
+    @Test
+    void entityRedRejectsAmbiguousSources() throws Exception {
+        when(request.getRequestURI()).thenReturn("/api/entities/901/signals/red");
+        when(request.getMethod()).thenReturn("GET");
+        when(request.getParameterValues("source")).thenReturn(new String[]{"self", "external"});
+        mockErrorWriter();
+
+        assertFalse(preHandle(mockSubject()));
+        verify(response).setStatus(400);
+    }
+
+    @Test
     void unboundLegacyPreviewCannotSilentlyReadExternalWhenSelfIsRequested() throws Exception {
         when(request.getRequestURI()).thenReturn("/api/alert/define/preview/promql");
         when(request.getMethod()).thenReturn("GET");

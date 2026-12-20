@@ -20,8 +20,15 @@ import type { ExactTimeWindow } from '@/shared/query-context';
 
 import type { EntityRedPoint, EntityRedReadySignal } from './entity-signal-contract';
 
+/** Flow selects whole intervals whose starting timestamp is in the requested half-open window. */
+export function redBucketWindow(red: EntityRedReadySignal) {
+  const interval = red.resolutionSeconds * 1000;
+  const boundary = (timestamp: number) => Math.ceil(timestamp / interval) * interval;
+  return { from: boundary(red.window.start), to: boundary(red.window.end) };
+}
+
 export function redMetricOutcomes(red: EntityRedReadySignal) {
-  const window = { from: red.window.start, to: red.window.end };
+  const window = redBucketWindow(red);
   return {
     requestRate: metricOutcome(
       red,
@@ -30,7 +37,7 @@ export function redMetricOutcomes(red: EntityRedReadySignal) {
       'requests/s',
       point => point.requestRatePerSecond
     ),
-    errorRate: metricOutcome(red, window, 'error_rate', 'ratio', point => point.errorRate),
+    errorRate: metricOutcome(red, window, 'error_rate', 'percent', point => point.errorRate * 100),
     latencyP95: metricOutcome(red, window, 'latency_p95_ms', 'milliseconds', point => point.latencyP95Ms)
   };
 }
