@@ -221,3 +221,7 @@ export { LogAnalysisEvidenceView } from './runtime/log-analysis/log-analysis-evi
 
 export { metricAxisBoundsValid, metricAxisDataExtent, type MetricAxisDomain } from './metrics/metric-axis-domain';
 export { metricAxisScaleValid } from './metrics/metric-axis-scale';
+
+export { toPersesLogData, toPersesTraceSearchData } from './runtime/perses-signal-data';
+export { toPersesTimeSeriesData } from './runtime/perses-time-series-model';
+export const loadDashboardSnapshot = () => import('./runtime/perses-dashboard-snapshot');
