@@ -66,8 +66,22 @@ for (const locale of ['zh-CN', 'en-US']) {
     for (const width of [1331, 900, 390, 1600]) {
       await resize(page, width);
       for (let toggle = 0; toggle < 2; toggle++) {
-        const save = await rect(bar.locator(exportButton));
-        const settings = await rect(options);
+        const download = bar.locator(exportButton);
+        await expect(download).toBeVisible();
+        await expect(options).toBeVisible();
+        // Keyboard focus can scroll the viewport between two Playwright calls.
+        // Read both actions in the same frame, including when they wrap.
+        const { save, settings } = await download.or(options).evaluateAll((buttons, selector) => {
+          function box(button: Element | undefined) {
+            if (!button) throw new Error('Missing result action');
+            const { x, y, right, bottom, height } = button.getBoundingClientRect();
+            return { x, y, right, bottom, center: y + height / 2 };
+          }
+          return {
+            save: box(buttons.find(el => el.matches(selector))),
+            settings: box(buttons.find(el => !el.matches(selector)))
+          };
+        }, exportButton);
         const stacked = settings.y >= save.bottom;
         const gap = stacked ? settings.y - save.bottom : settings.x - save.right;
         if (width >= 1331) expect(stacked).toBe(false);
