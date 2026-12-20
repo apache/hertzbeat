@@ -23,7 +23,7 @@
 }
 .table :global(.ant-table-thead > tr > th) {
   position: relative;
-  padding-inline: 8px;
+  padding-inline: var(--hb-space-2);
 }
 .table :global(.ant-table.ant-table-small th.ant-table-cell[data-field-title]) {
   padding-inline-start: var(--hb-space-1);

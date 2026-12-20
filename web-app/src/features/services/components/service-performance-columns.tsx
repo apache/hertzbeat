@@ -43,7 +43,7 @@ export function performanceColumns(
     {
       title: t('services.requests'),
       key: 'requests',
-      width: 144,
+      width: 168,
       align: 'right',
       render: (_, row) => performanceValue(row.summary?.requestCount, t)
     },
