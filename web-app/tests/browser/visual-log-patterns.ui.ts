@@ -55,7 +55,7 @@ test('pattern exports distinguish this page, all filtered groups and no matches'
   await expect(result.getByText('Page 2 of 2')).toBeVisible();
   const single = sample.parse(JSON.parse(await download(page, 'Current page · Source JSON')));
   expect(single.patterns).toHaveLength(1);
-  expect(single.patterns[0]!.members).toEqual([
+  expect(single.patterns[0].members).toEqual([
     { logRecordUid: 'controlled-pattern-0', timeUnixNano: expect.stringMatching(/^\d{19}$/u) }
   ]);
   await search.fill('checkout1');
