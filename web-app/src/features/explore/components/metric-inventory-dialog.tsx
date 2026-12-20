@@ -33,7 +33,6 @@ export function MetricInventoryDialog({ children }: Props) {
     <>
       <Button
         type="text"
-        size="small"
         icon={<TableOutlined aria-hidden />}
         aria-haspopup="dialog"
         onClick={() => {

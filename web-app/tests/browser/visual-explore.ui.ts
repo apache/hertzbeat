@@ -225,6 +225,16 @@ test('metric catalog, actual label centers and advanced options survive a resize
   const toggle = row.getByRole('button', { name: 'Query a options' });
   for (const width of [1331, 390, 900, 1331]) {
     await resize(page, width);
+    if (width === 390) await catalog.locator('summary').first().click();
+    const search = await rect(catalog.getByRole('textbox'));
+    const inventory = await rect(catalog.getByRole('button', { name: 'View metric inventory' }));
+    expect(Math.abs(search.height - inventory.height)).toBeLessThanOrEqual(1);
+    expect(search.width).toBeGreaterThanOrEqual(144);
+    if (inventory.y >= search.bottom) {
+      expect(Math.abs(inventory.x - search.x)).toBeLessThanOrEqual(1);
+      expect(inventory.y - search.bottom).toBeGreaterThanOrEqual(7);
+    }
+    if (width === 390) await catalog.locator('summary').first().click();
     const before = await rect(row);
     const metric = await rect(row.locator('[data-metric-plan-ref]'));
     const badge = await rect(row.locator('button').first());
