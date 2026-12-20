@@ -15,28 +15,29 @@
  * limitations under the License.
  */
 
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ServiceContextSection } from '../components/service-context';
 import { ServiceFailureEvidence } from '../components/service-failure-evidence';
 import { ServiceContextSettings } from '../components/service-context-settings';
 import { ServiceVersionComparisonDrawer } from '../components/service-version-comparison';
-import { useServiceContext } from '../controller/use-service-context';
+import { useServiceContext, useServiceSettings } from '../controller/use-service-context';
 import { useServiceVersionComparison } from '../controller/use-service-version-comparison';
 import type { ReactNode } from 'react';
 import type { ServiceTrendScope } from '../model/service-trend';
 import type { MapSettings } from '../model/service-context';
 import { comparableVersions } from '../model/service-version-comparison';
 
+export type ServiceSettingsRequest = { scope: ServiceTrendScope; initial: MapSettings };
+type Props = ServiceTrendScope & { children: ReactNode; edit: (request: ServiceSettingsRequest) => void };
+
 /**
  * One service-context read for the selected node: failed calls, the dependency table passed as children,
  * then the supplementary context. The read status appears once, and the dependency table stays visible either way.
  */
-export function ObservedServiceContext({ children, ...scope }: ServiceTrendScope & { children: ReactNode }) {
+export function ObservedServiceContext({ children, edit, ...scope }: Props) {
   const { t } = useTranslation();
-  const [draft, setDraft] = useState<MapSettings>();
-  const { data, components, save, failure, conflict, monitorChoices } = useServiceContext(scope, draft !== undefined);
-  const context = failure ? undefined : data.data;
+  const { data, failure } = useServiceContext(scope);
+  const context = failure ? undefined : data;
   const versions = comparableVersions(context?.versions.map(({ version }) => version) ?? []);
   const comparison = useServiceVersionComparison(scope, versions);
   return (
@@ -52,25 +53,7 @@ export function ObservedServiceContext({ children, ...scope }: ServiceTrendScope
           data={context}
           scope={scope}
           compare={versions.length >= 2 ? comparison.open : undefined}
-          edit={() => {
-            save.reset();
-            monitorChoices.search('');
-            setDraft(context.settings);
-          }}
-        />
-      )}
-      {draft && (
-        <ServiceContextSettings
-          initial={draft}
-          monitorChoices={monitorChoices}
-          options={components.isError ? [] : (components.data ?? [])}
-          optionsFailed={components.isError}
-          loading={components.isLoading}
-          failure={save.isError}
-          conflict={conflict}
-          saving={save.isPending}
-          close={() => setDraft(undefined)}
-          save={settings => save.mutate(settings, { onSuccess: () => setDraft(undefined) })}
+          edit={() => edit({ scope, initial: context.settings })}
         />
       )}
       {comparison.pair && (
@@ -86,5 +69,23 @@ export function ObservedServiceContext({ children, ...scope }: ServiceTrendScope
         />
       )}
     </>
+  );
+}
+
+export function ServiceSettingsEditor({ scope, initial, close }: ServiceSettingsRequest & { close: () => void }) {
+  const { components, save, conflict, monitorChoices } = useServiceSettings(scope);
+  return (
+    <ServiceContextSettings
+      initial={initial}
+      monitorChoices={monitorChoices}
+      options={components.isError ? [] : (components.data ?? [])}
+      optionsFailed={components.isError}
+      loading={components.isLoading}
+      failure={save.isError}
+      conflict={conflict}
+      saving={save.isPending}
+      close={close}
+      save={settings => save.mutate(settings, { onSuccess: close })}
+    />
   );
 }

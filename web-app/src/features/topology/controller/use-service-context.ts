@@ -32,18 +32,24 @@ import type { MapSettings } from '../model/service-context';
 import { useCallViewer } from './use-call-viewer';
 import { topologyQueryKeys } from './topology-query-keys';
 
-export function useServiceContext({ window, source }: ServiceTrendScope, editing: boolean) {
+export function useServiceContext({ window, source }: ServiceTrendScope) {
   const scope = serviceTrendParams(window, source).toString();
   const viewer = useCallViewer();
   const key = topologyQueryKeys.context(scope, viewer);
-  const client = useQueryClient();
   const data = useQuery({ queryKey: key, queryFn: ({ signal }) => loadServiceContext(scope, signal), retry: false });
+  return { data: data.data, failure: data.error ? classifyTopologyError(data.error).kind : undefined };
+}
+
+export function useServiceSettings({ window, source }: ServiceTrendScope) {
+  const client = useQueryClient();
+  const scope = serviceTrendParams(window, source).toString();
+  const viewer = useCallViewer();
+  const key = topologyQueryKeys.context(scope, viewer);
   const components = useQuery({
     queryKey: topologyQueryKeys.components(viewer),
-    queryFn: ({ signal }) => loadStatusComponents(signal),
-    enabled: editing
+    queryFn: ({ signal }) => loadStatusComponents(signal)
   });
-  const monitorChoices = useObjectiveMonitors(scope, editing);
+  const monitorChoices = useObjectiveMonitors(scope);
   const save = useMutation({
     mutationFn: (settings: MapSettings) => saveMapSettings(scope, settings),
     onSuccess: () =>
@@ -55,25 +61,21 @@ export function useServiceContext({ window, source }: ServiceTrendScope, editing
       if (error instanceof ApiMessageError && error.status === 409) void client.invalidateQueries({ queryKey: key });
     }
   });
-  const failure = data.error ? classifyTopologyError(data.error).kind : undefined;
   return {
     monitorChoices,
-    data,
     components,
     save,
-    failure,
     conflict: save.error instanceof ApiMessageError && save.error.status === 409
   };
 }
 
-function useObjectiveMonitors(scope: string, editing: boolean) {
+function useObjectiveMonitors(scope: string) {
   const viewer = useCallViewer();
   const [search, setSearch] = useState('');
   const deferred = useDeferredValue(search.trim().slice(0, 128));
   const query = useQuery({
     queryKey: topologyQueryKeys.objectiveMonitors(scope, deferred, viewer),
     queryFn: ({ signal }) => loadObjectiveMonitors(scope, deferred, signal),
-    enabled: editing,
     retry: false
   });
   return { options: query.data ?? [], failed: query.isError, loading: query.isFetching, search: setSearch };
