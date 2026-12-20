@@ -21,7 +21,7 @@ import { Link } from 'react-router-dom';
 import type { ServicesQuery } from '@/shared/navigation/services-path';
 import type { FrontendSample, ServiceFrontendImpact } from '../model/service-frontend-impact';
 import { buildResourceSamplePath } from '../model/services-navigation';
-import { FrontendAffectedIdentities, FrontendImpactMetrics } from './frontend-impact-metrics';
+import { FrontendActivityTable, FrontendAffectedIdentities, FrontendImpactMetrics } from './frontend-impact-metrics';
 import styles from './frontend-activity.module.css';
 
 type Props = { data: ServiceFrontendImpact; query: ServicesQuery };
@@ -145,8 +145,7 @@ function GroupTable({
   if (!rows.length) return null;
   return (
     <>
-      <table className={styles.table}>
-        <caption>{t(prefix + title)}</caption>
+      <FrontendActivityTable caption={t(prefix + title)}>
         <thead>
           <tr>
             {headings.map(key => (
@@ -159,7 +158,7 @@ function GroupTable({
         <tbody>
           {rows.map(row => (
             <tr key={row.name}>
-              <th scope="row">
+              <th className={styles.dimension} scope="row">
                 {row.sample ? (
                   <SampleLink query={query} sample={row.sample} name={row.name}>
                     {row.name}
@@ -174,7 +173,7 @@ function GroupTable({
             </tr>
           ))}
         </tbody>
-      </table>
+      </FrontendActivityTable>
       {rows.length < total && <p>{t('services.insights.shown', { shown: rows.length, total })}</p>}
     </>
   );

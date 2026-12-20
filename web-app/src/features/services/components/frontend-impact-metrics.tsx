@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import type { PropsWithChildren } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import type { FrontendMetrics, ServiceFrontendImpact } from '../model/service-frontend-impact';
@@ -43,14 +44,24 @@ function format(value: number | null, unit: Unit, delta: boolean, locale: string
   return new Intl.NumberFormat(locale, { ...options, ...precision }).format(value);
 }
 
+export function FrontendActivityTable({ caption, children }: PropsWithChildren<{ caption: string }>) {
+  return (
+    <div className={styles.tableViewport}>
+      <table className={styles.table}>
+        <caption>{caption}</caption>
+        {children}
+      </table>
+    </div>
+  );
+}
+
 export function FrontendImpactMetrics({ data }: { data: ServiceFrontendImpact }) {
   const { t, i18n } = useTranslation();
   const compare = data.previous && data.previous.status !== 'NO_BACKEND_DATA' ? data.previous : null;
   const headings = compare ? ['metric', 'current', 'previous', 'change'] : ['metric', 'current'];
   return (
     <>
-      <table className={styles.table}>
-        <caption>{t('services.frontendActivity.summary')}</caption>
+      <FrontendActivityTable caption={t('services.frontendActivity.summary')}>
         <thead>
           <tr>
             {headings.map(key => (
@@ -79,7 +90,7 @@ export function FrontendImpactMetrics({ data }: { data: ServiceFrontendImpact })
             );
           })}
         </tbody>
-      </table>
+      </FrontendActivityTable>
       {!compare && <p className={styles.coverage}>{t('services.frontendActivity.noComparison')}</p>}
     </>
   );
@@ -90,8 +101,7 @@ export function FrontendAffectedIdentities({ data }: { data: ServiceFrontendImpa
   const format = new Intl.NumberFormat(i18n.language);
   const coverage = (known: number, total: number) => format.format(known) + ' / ' + format.format(total);
   return (
-    <table className={styles.table}>
-      <caption>{t('services.frontendActivity.audience')}</caption>
+    <FrontendActivityTable caption={t('services.frontendActivity.audience')}>
       <thead>
         <tr>
           {['identity', 'affected', 'identified', 'affectedIdentified'].map(key => (
@@ -114,6 +124,6 @@ export function FrontendAffectedIdentities({ data }: { data: ServiceFrontendImpa
           );
         })}
       </tbody>
-    </table>
+    </FrontendActivityTable>
   );
 }

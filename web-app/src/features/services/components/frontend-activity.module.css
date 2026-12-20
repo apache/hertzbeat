@@ -37,10 +37,14 @@
   overflow-wrap: anywhere;
 }
 
+.tableViewport {
+  overflow-x: auto;
+  margin-block: var(--hb-space-3);
+}
+
 .table {
   width: 100%;
   border-collapse: collapse;
-  margin-block: var(--hb-space-3);
   font-variant-numeric: tabular-nums;
 }
 
@@ -55,12 +59,17 @@
 .table td {
   padding: var(--hb-space-1) var(--hb-space-1);
   text-align: end;
-  overflow-wrap: anywhere;
+  overflow-wrap: normal;
   border-bottom: 1px solid var(--hb-border-subtle);
 }
 
 .table th {
   font-weight: var(--hb-font-weight-medium);
+}
+
+.table .dimension {
+  min-width: 9ch;
+  overflow-wrap: anywhere;
 }
 
 .table th:first-child {
