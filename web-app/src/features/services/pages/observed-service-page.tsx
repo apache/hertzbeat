@@ -22,6 +22,7 @@ import { buildObservedRecordPath } from '@/shared/navigation/catalog-deployment'
 import { buildServicesPath, servicesExactWindow, type ServicesQuery } from '@/shared/navigation/services-path';
 import { OperationalPage, OperationalPageHeader, OperationalStatePanel } from '@/shared/operational-page';
 import { formatShortLocalTimeRange } from '@/shared/time';
+import { ServiceAssignmentAction } from './service-assignment';
 import { useObservedService } from '../controller/use-observed-service';
 import type { ServiceObservationRow } from '../model/service-observation';
 import styles from '../components/services-view.module.css';
@@ -75,6 +76,17 @@ function Observation({ row, query }: { row: ServiceObservationRow; query: Servic
       </Descriptions>
       {registrationConflict && <Alert type="warning" showIcon message={t('entityRegistration.conflictHint')} />}
       {registrationDetached && <Alert type="info" showIcon message={t('entityRegistration.detached')} />}
+      <ServiceAssignmentAction
+        scope={{
+          serviceName: identity.serviceName,
+          serviceNamespace: identity.serviceNamespace,
+          environment: identity.deploymentEnvironment,
+          start: window.from,
+          end: window.to
+        }}
+        current={entity?.displayName || entity?.name}
+        conflict={registrationConflict}
+      />
       {entity && (
         <Link
           to={buildObservedRecordPath(entity.id, {

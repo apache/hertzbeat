@@ -208,6 +208,28 @@
       "unavailable": "Unavailable"
     }
   },
+  "catalogDependency": {
+    "correct": "Correct inferred dependency",
+    "manage": "Manage dependencies",
+    "action": "Correction",
+    "ignore": "Ignore inferred dependency",
+    "retarget": "Associate with a catalog service",
+    "add": "Add dependency",
+    "decisions": "Saved decisions",
+    "restore": "Restore inference",
+    "remove": "Remove declaration",
+    "unspecified": "Unspecified",
+    "failed": "Could not read or save this decision. Refresh to review the current state.",
+    "empty": "No decisions for this deployment.",
+    "state": {
+      "ignore": "Ignored",
+      "retarget": "Reassigned",
+      "declare": "Declared"
+    },
+    "declared": "Manually declared dependency",
+    "reassigned": "Inferred target reassigned",
+    "declaredCount": "{{count}} declared"
+  },
   "entity": {
     "results": {
       "total": "Resources: {{count}}"
@@ -5930,6 +5952,17 @@
       "LOGS": "Logs",
       "METRICS": "Metrics"
     }
+  },
+  "serviceAssignment": {
+    "action": "Change catalog assignment",
+    "scope": "This decision applies to {{service}} in every environment.",
+    "mode": "Catalog assignment",
+    "automatic": "Match automatically",
+    "assigned": "Choose a catalog service",
+    "detached": "Keep detached",
+    "missing": "The assigned resource was deleted. Choose how to match this service.",
+    "target": "Catalog service",
+    "failed": "Could not update the assignment. Reopen it to review the current selection."
   },
   "exploreSaved": {
     "queryActions": "Query actions",
