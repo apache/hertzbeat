@@ -187,3 +187,15 @@
   min-width: 0;
   max-width: 420px;
 }
+
+.panel[data-selected] {
+  outline: 1px solid var(--ant-color-primary);
+  outline-offset: -1px;
+}
+.panelHeader[data-dashboard-drag-handle] {
+  cursor: grab;
+}
+.panelHeader h3 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

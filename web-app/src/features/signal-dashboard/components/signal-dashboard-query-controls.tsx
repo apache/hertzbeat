@@ -15,6 +15,9 @@
  * limitations under the License.
  */
 
+import { dashboardListSelection } from '../model/dashboard-variable-values';
+import { DashboardLinks } from './dashboard-links';
+import { dashboardLinkValues } from '../model/dashboard-variable-values';
 import { Button, Input, Select, Space, Typography } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { formatShortLocalTimeRange, globalTimeRanges, type GlobalTimeRange } from '@/shared/time';
@@ -41,6 +44,12 @@ export function SignalDashboardQueryControls({ state, actions }: DashboardViewPr
           />
         </label>
         <DashboardVariableInputs state={state} actions={actions} />
+        {state.document && (
+          <DashboardLinks
+            links={state.document.spec.links}
+            variables={dashboardLinkValues(state.document, state.variables)}
+          />
+        )}
         <Space>
           <Button
             type="primary"
@@ -67,15 +76,15 @@ export function SignalDashboardQueryControls({ state, actions }: DashboardViewPr
 
 function DashboardVariableInputs({ state, actions }: DashboardViewProps) {
   const { t } = useTranslation();
+  if (!state.document?.spec.variables.length) return null;
   return (
-    <>
-      {' '}
+    <div className={styles.controls} data-hb-action-toolbar="compact">
       {state.document?.spec.variables.map(variable => {
         const name = variable.spec.name;
         const value =
           state.controls.variables[name] ??
           (variable.kind === 'TextVariable' ? variable.spec.value : variable.spec.defaultValue);
-        const changed = (next: string) =>
+        const changed = (next: string | string[]) =>
           actions.controls({ ...state.controls, variables: { ...state.controls.variables, [name]: next } });
         return (
           <label key={name}>
@@ -83,14 +92,18 @@ function DashboardVariableInputs({ state, actions }: DashboardViewProps) {
             {variable.kind === 'ListVariable' ? (
               <Select
                 aria-label={t('signalDashboard.' + name)}
-                value={value}
-                options={variable.spec.plugin.spec.values.map(option => ({ value: option, label: option }))}
-                onChange={changed}
+                {...(variable.spec.allowMultiple ? { mode: 'multiple' as const } : {})}
+                value={variable.spec.allowMultiple && !Array.isArray(value) ? [value] : value}
+                options={[
+                  ...(variable.spec.allowAllValue ? [{ value: '$__all', label: t('signalDashboard.allValues') }] : []),
+                  ...variable.spec.plugin.spec.values.map(option => ({ value: option, label: option }))
+                ]}
+                onChange={next => changed(dashboardListSelection(next, value))}
               />
             ) : (
               <Input
                 aria-label={t('signalDashboard.' + name)}
-                value={value}
+                value={typeof value === 'string' ? value : ''}
                 maxLength={256}
                 onChange={event => changed(event.target.value)}
               />
@@ -98,6 +111,6 @@ function DashboardVariableInputs({ state, actions }: DashboardViewProps) {
           </label>
         );
       })}
-    </>
+    </div>
   );
 }

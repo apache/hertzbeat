@@ -29,8 +29,40 @@ import { chartAnnotations } from '../model/dashboard-chart-annotations';
 import { DashboardPanelRuntime } from '../runtime/dashboard-panel-runtime';
 import styles from './signal-dashboard.module.css';
 
-type Props = DashboardViewProps & { panelId: string; select: (id: string) => void; selected: string | undefined };
-export function SignalDashboardPanel({ state, panelId, select, selected }: Props) {
+import { DashboardLinks } from './dashboard-links';
+import { dashboardLinkValues, dashboardVariableScopes } from '../model/dashboard-variable-values';
+type Props = DashboardViewProps & {
+  repeatLabel?: string | undefined;
+  panelId: string;
+  select: (id: string) => void;
+  selected: string | undefined;
+};
+export function SignalDashboardPanel(props: Props) {
+  const { t } = useTranslation();
+  const doc = props.state.document!;
+  const panel = doc.spec.panels[props.panelId]!;
+  const referenced = new Set<string>();
+  for (const entry of panel.spec.queries)
+    for (const [name, value] of Object.entries(entry.spec.plugin.spec.query.context ?? {})) {
+      if (value === '$' + '{' + name + '}') referenced.add(name);
+    }
+  const scopes = dashboardVariableScopes(doc, props.state.variables, referenced);
+  if (!scopes.length) return <p role="alert">{t('signalDashboard.queryFailures.invalid')}</p>;
+  return (
+    <>
+      {scopes.map(scope => (
+        <PanelInstance
+          key={JSON.stringify(scope.labels)}
+          {...props}
+          state={{ ...props.state, variables: scope.values }}
+          variableLabel={scopes.length > 1 ? scope.labels.join(' · ') : (props.repeatLabel ?? '')}
+        />
+      ))}
+    </>
+  );
+}
+
+function PanelInstance({ state, panelId, select, selected, variableLabel }: Props & { variableLabel: string }) {
   const { t } = useTranslation();
   const panel = state.document!.spec.panels[panelId]!;
   const input = appliedPanelInput(state, panelId);
@@ -50,6 +82,8 @@ export function SignalDashboardPanel({ state, panelId, select, selected }: Props
   return (
     <>
       <DashboardPanelHeader
+        variableLabel={variableLabel}
+        variables={dashboardLinkValues(state.document!, state.variables)}
         panel={panel}
         panelId={panelId}
         editing={!!state.editor}
@@ -67,14 +101,7 @@ export function SignalDashboardPanel({ state, panelId, select, selected }: Props
           }
         >
           <DashboardPanelRuntime
-            rowAccess={{
-              key: state.document!.metadata.name,
-              revision: state.active?.revision,
-              editing: !!state.editor,
-              canWrite: state.canWrite
-            }}
-            key={state.runtimeIdentity}
-            {...input}
+            rowAccess={rowAccess(state)}
             panelId={panelId}
             timeZone={state.timeZone}
             refreshRevision={state.refreshRevision + revision}
@@ -116,7 +143,8 @@ function panelMessages(t: TFunction, cancelled: boolean) {
     empty: t('signalDashboard.emptyPanel'),
     truncated: t('signalDashboard.truncated'),
     truncationUnknown: t('signalDashboard.unknownCoverage'),
-    bounded: (rowLimit: number | null) => t('signalDashboard.bounded', { limit: rowLimit ?? t('common.unknown') }),
+    bounded: (rowLimit: number | null) =>
+      t('signalDashboard.bounded', { limit: rowLimit ?? t('signalDashboard.unknownValue') }),
     runtimeError: t('signalDashboard.runtimeError'),
     inactive: t(cancelled ? 'signalDashboard.cancelled' : 'signalDashboard.applyFirst'),
     failures: {
@@ -130,6 +158,8 @@ function panelMessages(t: TFunction, cancelled: boolean) {
 }
 
 function DashboardPanelHeader({
+  variableLabel,
+  variables,
   panel,
   panelId,
   editing,
@@ -137,6 +167,8 @@ function DashboardPanelHeader({
   select,
   link
 }: {
+  variableLabel: string;
+  variables: DashboardViewProps['state']['variables'];
   panel: NonNullable<DashboardViewProps['state']['document']>['spec']['panels'][string];
   panelId: string;
   editing: boolean;
@@ -149,6 +181,7 @@ function DashboardPanelHeader({
     <header className={styles.panelHeader} data-dashboard-drag-handle>
       {editing ? (
         <button
+          data-dashboard-edit-panel
           className={styles.selectPanel}
           type="button"
           aria-pressed={selected === panelId}
@@ -159,9 +192,20 @@ function DashboardPanelHeader({
       ) : (
         <h3>{panel.spec.display.name}</h3>
       )}
+      {variableLabel && <span>{variableLabel}</span>}
       <Space size="small" wrap>
+        <DashboardLinks links={panel.spec.links} variables={variables} />
         {link?.state === 'ready' && <Link to={link.path}>{t('signalDashboard.openExplore')}</Link>}
       </Space>
     </header>
   );
+}
+
+function rowAccess(state: DashboardViewProps['state']) {
+  return {
+    key: state.document!.metadata.name,
+    revision: state.active?.revision,
+    editing: !!state.editor,
+    canWrite: state.canWrite
+  };
 }

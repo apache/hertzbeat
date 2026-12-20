@@ -17,6 +17,14 @@
 
 export { queryHertzBeatData, HERTZBEAT_QUERY_LIMITS } from './datasource/hertzbeat-query-client';
 export { orderHertzBeatLogRowsForPerses, toPersesLogData, toPersesTraceSearchData } from './runtime/perses-signal-data';
+export {
+  dashboardGrids,
+  dashboardLayoutSchema,
+  validDashboardLayout,
+  type DashboardGridItems
+} from './model/hertzbeat-dashboard-layout';
+export { validDashboardLink } from './model/hertzbeat-dashboard-text';
+export type { Link as PersesLink } from '@perses-dev/spec';
 export { DashboardAnnotationsContext } from './runtime/dashboard-annotations-context';
 export type { AnnotationSpec } from '@perses-dev/spec';
 

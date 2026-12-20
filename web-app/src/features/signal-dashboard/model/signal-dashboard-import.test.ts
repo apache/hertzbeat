@@ -16,7 +16,7 @@
  */
 
 import { expect, it } from 'vitest';
-import { parseHertzBeatDashboardDocument } from '@/platform/perses';
+import { dashboardGrids, parseHertzBeatDashboardDocument } from '@/platform/perses';
 import fixture from '@/platform/perses/model/fixtures/supported-dashboard.json';
 import { readDashboardImportFile, validateDashboardImport } from './signal-dashboard-import';
 
@@ -29,7 +29,7 @@ function byteBoundaryDocument() {
   document.spec.layouts[0] = { kind: 'Grid', spec: { items: [] } };
   for (let index = 0; index < 24; index++) {
     document.spec.panels['p' + index] = structuredClone(panel);
-    document.spec.layouts[0].spec.items.push({
+    dashboardGrids(document.spec.layouts)[0]!.items.push({
       x: 0,
       y: index * 8,
       width: 24,

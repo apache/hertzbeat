@@ -21,7 +21,7 @@ import { z } from 'zod';
 import { dashboardLayoutSchema, dashboardPanelIdSchema, validDashboardLayout } from './hertzbeat-dashboard-layout';
 import { dashboardDisplaySchema, dashboardPanelSchema } from './hertzbeat-dashboard-panel';
 import { validQueryVariables } from './hertzbeat-dashboard-query';
-import { dashboardPlainTextSchema } from './hertzbeat-dashboard-text';
+import { dashboardLinksSchema, dashboardPlainTextSchema } from './hertzbeat-dashboard-text';
 import { dashboardVariablesSchema } from './hertzbeat-dashboard-variables';
 
 const tagsSchema = z
@@ -59,6 +59,7 @@ const documentSchema = z
     spec: z
       .object({
         display: dashboardDisplaySchema,
+        links: dashboardLinksSchema.optional(),
         annotations: z
           .array(
             z
@@ -95,13 +96,18 @@ const documentSchema = z
             z.record(dashboardPanelIdSchema, dashboardPanelSchema)
           )
           .refine(panels => Object.keys(panels).length <= 24),
-        layouts: z.tuple([dashboardLayoutSchema])
+        layouts: z.tuple([dashboardLayoutSchema], dashboardLayoutSchema).refine(layouts => layouts.length <= 24)
       })
       .strict()
   })
   .strict()
   .refine(
-    document => validDashboardLayout(document.spec.layouts[0], Object.keys(document.spec.panels)),
+    document =>
+      validDashboardLayout(
+        document.spec.layouts,
+        Object.keys(document.spec.panels),
+        new Set(document.spec.variables.map(v => v.spec.name))
+      ),
     'Layout must contain every panel exactly once without overlap'
   )
   .refine(document => {
