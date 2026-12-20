@@ -708,6 +708,16 @@
       "increase": "增量",
       "delta": "差值"
     },
+    "windowModes": {
+      "fixed": "固定时间桶",
+      "moving": "滑动窗口",
+      "calendar": "日历对齐"
+    },
+    "calendarUnits": {
+      "day": "日",
+      "week": "周",
+      "month": "月"
+    },
     "step": "步长（秒）",
     "copyQuery": "复制查询",
     "queryCopied": "查询已复制",

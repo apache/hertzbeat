@@ -16,7 +16,7 @@
  */
 import { useRef, useState, type ComponentRef } from 'react';
 import { BellOutlined, FlagOutlined, MoreOutlined } from '@ant-design/icons';
-import { Button, Popover } from 'antd';
+import { Button, Flex, Grid, Popover } from 'antd';
 import { useTranslation } from 'react-i18next';
 
 type Commands = {
@@ -26,6 +26,7 @@ type Commands = {
 
 export function MetricChartActions({ onDeclare, onAlert }: Commands) {
   const { t } = useTranslation();
+  const narrow = Grid.useBreakpoint().xs;
   const [open, setOpen] = useState(false);
   const trigger = useRef<ComponentRef<typeof Button>>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -36,7 +37,7 @@ export function MetricChartActions({ onDeclare, onAlert }: Commands) {
   return (
     <Popover
       trigger="click"
-      placement="bottomRight"
+      placement={narrow ? 'bottom' : 'bottomRight'}
       open={open}
       onOpenChange={setOpen}
       destroyOnHidden
@@ -44,7 +45,9 @@ export function MetricChartActions({ onDeclare, onAlert }: Commands) {
         if (visible) panel.current?.querySelector('button')?.focus();
       }}
       content={
-        <div
+        <Flex
+          vertical
+          gap="small"
           ref={panel}
           onKeyDown={e => {
             if (e.key === 'Escape') {
@@ -56,7 +59,7 @@ export function MetricChartActions({ onDeclare, onAlert }: Commands) {
           aria-label={t('explore.metricComposition.chartActions')}
         >
           <MetricCommands onAlert={onAlert} onDeclare={onDeclare} dismiss={dismiss} />
-        </div>
+        </Flex>
       }
     >
       <Button
@@ -75,7 +78,6 @@ function MetricCommands({ onDeclare, onAlert, dismiss }: Commands & { dismiss: (
   const { t } = useTranslation();
   return (
     <>
-      {' '}
       {onAlert && (
         <Button
           type="text"

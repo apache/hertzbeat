@@ -708,6 +708,16 @@
       "increase": "増加量",
       "delta": "差分"
     },
+    "windowModes": {
+      "fixed": "固定バケット",
+      "moving": "移動ウィンドウ",
+      "calendar": "カレンダー"
+    },
+    "calendarUnits": {
+      "day": "日",
+      "week": "週",
+      "month": "月"
+    },
     "step": "ステップ（秒）",
     "copyQuery": "クエリをコピー",
     "queryCopied": "クエリをコピーしました",

@@ -708,6 +708,16 @@
       "increase": "Aumento",
       "delta": "Delta"
     },
+    "windowModes": {
+      "fixed": "Intervalos fixos",
+      "moving": "Janela móvel",
+      "calendar": "Calendário"
+    },
+    "calendarUnits": {
+      "day": "Dia",
+      "week": "Semana",
+      "month": "Mês"
+    },
     "step": "Passo (segundos)",
     "copyQuery": "Copiar consulta",
     "queryCopied": "Consulta copiada",

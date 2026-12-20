@@ -708,6 +708,16 @@
       "increase": "Increase",
       "delta": "Delta"
     },
+    "windowModes": {
+      "fixed": "Fixed buckets",
+      "moving": "Moving window",
+      "calendar": "Calendar"
+    },
+    "calendarUnits": {
+      "day": "Day",
+      "week": "Week",
+      "month": "Month"
+    },
     "step": "Step (seconds)",
     "copyQuery": "Copy query",
     "queryCopied": "Query copied",

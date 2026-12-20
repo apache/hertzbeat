@@ -708,6 +708,16 @@
       "increase": "增量",
       "delta": "差值"
     },
+    "windowModes": {
+      "fixed": "固定時間桶",
+      "moving": "滑動視窗",
+      "calendar": "日曆對齊"
+    },
+    "calendarUnits": {
+      "day": "日",
+      "week": "週",
+      "month": "月"
+    },
     "step": "步長（秒）",
     "copyQuery": "複製查詢",
     "queryCopied": "查詢已複製",
