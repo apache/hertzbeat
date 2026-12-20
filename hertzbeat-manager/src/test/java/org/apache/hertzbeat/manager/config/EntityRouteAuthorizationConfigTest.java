@@ -58,6 +58,8 @@ class EntityRouteAuthorizationConfigTest {
             "  - /api/entities===put===[admin,user]",
             "  - /api/entities/**===put===[admin,user]",
             "  - /api/entities===delete===[admin]",
+            "  - /api/entities/services/observations/register/preview===post===[admin]",
+            "  - /api/entities/services/observations/register/apply===post===[admin]",
             "  - /api/entities/**===delete===[admin]");
     private static final List<String> SURENESS_CONFIGS = List.of(
             "hertzbeat-startup/src/main/resources/sureness.yml",
@@ -110,6 +112,18 @@ class EntityRouteAuthorizationConfigTest {
                 () -> assertRoleAllowed("admin", POST_ENTITY),
                 () -> assertRoleAllowed("admin", PUT_DEFINITION),
                 () -> assertRoleAllowed("admin", DELETE_ENTITY));
+    }
+
+    @Test
+    void onlyAdministratorsCanPreviewOrApplyServiceRegistrations() {
+        for (String action : List.of("preview", "apply")) {
+            String resource = "/api/entities/services/observations/register/" + action + "===post";
+            assertAll(
+                    () -> assertAnonymousDenied(resource),
+                    () -> assertRoleForbidden("guest", resource),
+                    () -> assertRoleForbidden("user", resource),
+                    () -> assertRoleAllowed("admin", resource));
+        }
     }
 
     private void assertAnonymousDenied(String resource) {
