@@ -18,6 +18,8 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { openMetric } from './production-metric-chart-fixture';
+import { rect } from './visual-interactions';
+import tokens from '../../src/shared/theme/visual-tokens.json' with { type: 'json' };
 
 for (const width of [1331, 390]) {
   test(
@@ -37,6 +39,18 @@ for (const width of [1331, 390]) {
           ]
         }
       ]);
+      const box = (name: string) => rect(page.getByRole('button', { name, exact: true }));
+      const [settings, actions, download] = await Promise.all([
+        box('Display settings'),
+        box('Chart actions'),
+        box('Download CSV')
+      ]);
+      expect(actions.height).toBeGreaterThanOrEqual(tokens.length['control-height-regular']);
+      expect(Math.abs(download.height - settings.height)).toBeLessThanOrEqual(1);
+      expect(Math.abs(download.height - actions.height)).toBeLessThanOrEqual(1);
+      expect(Math.abs(download.center - actions.center)).toBeLessThanOrEqual(1);
+      expect(Math.abs(download.x - actions.right - tokens.length['space-2'])).toBeLessThanOrEqual(1);
+      if (width === 1331) expect(Math.abs(settings.center - actions.center)).toBeLessThanOrEqual(1);
       const plot = page.locator('[data-metric-plot]');
       const trend = plot.getByRole('radio', { name: 'Metric trend', exact: true });
       await trend.focus();
