@@ -881,6 +881,7 @@
     "logExport": {
       "action": "エクスポート",
       "page": "現在のページ",
+      "returnedSample": "現在のサンプル",
       "results": "取得済みの結果",
       "source": "元の JSON",
       "all": "一致するすべての結果",
