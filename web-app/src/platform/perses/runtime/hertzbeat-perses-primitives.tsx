@@ -53,11 +53,12 @@ export function HertzBeatMetricTimeSeriesResult(
     outcome: HertzBeatQueryOutcome<HertzBeatMetricData>;
   }
 ) {
+  const collectionTimes = props.query.queryKind === 'time-series' && !!props.query.metric.monitor && !props.metricPanel;
   return renderPrimitive(props, resolvedState(props.query, props.outcome, props.runtimeIdentity), outcome => ({
     kind: 'metric-time-series' as const,
     title: props.title,
     timeWindow: props.query.timeWindow,
-    data: toPersesTimeSeriesData(outcome.data.series, props.query.timeWindow),
+    data: toPersesTimeSeriesData(outcome.data.series, props.query.timeWindow, collectionTimes),
     display: props.timeSeriesDisplay,
     legend: props.timeSeriesLegend,
     compact: props.timeSeriesCompact,
