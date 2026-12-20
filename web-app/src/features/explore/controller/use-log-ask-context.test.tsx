@@ -21,7 +21,7 @@ import { expect, it, vi } from 'vitest';
 
 import { useLogAskContext } from './use-log-ask-context';
 import { useExploreSubmission } from './use-explore-submission';
-import { logAskWindowPatch } from '../model/log-ask';
+import { logAskWindowPatch } from '../model/log-ask-window';
 import { exploreQueryNavigation } from './update-explore-search';
 import {
   exploreQueryContext,

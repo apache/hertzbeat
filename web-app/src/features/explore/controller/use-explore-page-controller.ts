@@ -50,7 +50,7 @@ import { useExploreRefresh } from './use-explore-refresh';
 import { traceBackgroundQuery } from '../model/explore-detail-workspace-model';
 import { useTracePageCorrection } from './use-trace-page-correction';
 import { useTraceReturnFocus } from './use-trace-return-focus';
-import { logAskWindowPatch, type LogAskTimePatch } from '../model/log-ask';
+import { logAskWindowPatch, type LogAskTimePatch } from '../model/log-ask-window';
 import { exploreQueryNavigation, updateExploreSearch } from './update-explore-search';
 
 export function useExplorePageController() {

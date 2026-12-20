@@ -16,7 +16,7 @@
  */
 
 import type { Location, NavigateFunction, SetURLSearchParams } from 'react-router-dom';
-import type { LogAskTimePatch } from '../model/log-ask';
+import type { LogAskTimePatch } from '../model/log-ask-window';
 import type { ExactTimeWindow, QueryContext } from '@/shared/query-context';
 import {
   buildExplorePath,

@@ -18,7 +18,6 @@
 import { z } from 'zod';
 
 import { EXPLORE_TIME_RANGES, timeRangeMilliseconds } from './explore-time-range';
-import type { ExploreQueryPatch } from './explore-query-patch';
 
 const proposal = { search: z.string().min(1).max(8192), matchedCount: z.number().int().positive() };
 const window = z
@@ -48,14 +47,6 @@ export const logAskResponse = z.discriminatedUnion('state', [
 export type LogAskWindow = z.infer<typeof window>;
 export type LogAskResult = z.infer<typeof logAskResponse>;
 export type LogAskProposal = Extract<LogAskResult, { search: string }>;
-
-export type LogAskTimePatch = Pick<ExploreQueryPatch, 'timeRange' | 'start' | 'end'>;
-
-export function logAskWindowPatch(value: LogAskWindow, relativeEnd?: number): LogAskTimePatch {
-  const timeRange = value.preset;
-  if (relativeEnd === value.end) return { timeRange, start: undefined, end: undefined };
-  return { timeRange, start: value.start, end: value.end };
-}
 
 export type LogAskContext = {
   scope: Record<string, string>;

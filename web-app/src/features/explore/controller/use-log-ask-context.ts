@@ -18,7 +18,6 @@
 import { useSession } from '@/core/auth/session-context';
 import { useQueryContextOptional, type QueryContext, type ExactTimeWindow } from '@/shared/query-context';
 import { buildLogStatsApiPath } from '../api/explore-signal-paths';
-import { generateLogProposal } from '../api/log-ask-api';
 import {
   exploreHandoffState,
   exploreUsesExactWindow,
@@ -33,6 +32,11 @@ import {
   type LogExploreSubmissionDraft
 } from '../model/explore-submission-model';
 import type { LogAskContext } from '../model/log-ask';
+
+const request: LogAskContext['request'] = async (...args) => {
+  const { generateLogProposal } = await import('../api/log-ask-api');
+  return generateLogProposal(...args);
+};
 
 export function useLogAskContext(
   query: ExploreQuery,
@@ -60,7 +64,7 @@ export function useLogAskContext(
     literal: Boolean(draft.query.trim() && draft.searchSyntax !== 'structured-v1'),
     timeZone: query.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
     pendingWindow: draft.logAskWindow,
-    request: generateLogProposal,
+    request,
     apply(search, proposedWindow) {
       if (proposedWindow) submission.updateField({ field: 'logAskWindow', value: proposedWindow });
       submission.updateField({ field: 'searchSyntax', value: 'structured-v1' });
