@@ -16,12 +16,16 @@
  */
 
 import { applicationRoutePaths } from './app-paths';
+import { readFrontendActivity, writeFrontendActivity, type ServiceFrontendActivity } from './service-frontend-activity';
 import {
   parseQueryContext,
   writeQueryContext,
   normalizeInvestigationTimeZone,
   type QueryContext
 } from '@/shared/query-context';
+
+const insightSignals = ['apm', 'logs', 'profiling', 'infrastructure'] as const;
+export type ServiceInsightSignal = (typeof insightSignals)[number];
 
 export type ServiceEndpointSelection = {
   traceId: string;
@@ -35,6 +39,8 @@ export type ServiceSelection = 'logical' | 'deployment';
 
 export type ServicesQuery = QueryContext & {
   observed?: boolean | undefined;
+  frontendActivity?: ServiceFrontendActivity | undefined;
+  insightSource?: ServiceInsightSignal | undefined;
   resourcePage?: number | undefined;
   resourceView?: 'database' | undefined;
   endpointSelection?: ServiceEndpointSelection | undefined;
@@ -57,13 +63,20 @@ const directoryEnums = { view: ['performance', 'registered'], sort: serviceSortK
 
 function parseObservedResources(
   params: URLSearchParams
-): Pick<ServicesQuery, 'observed' | 'resourcePage' | 'resourceView' | 'endpointSelection'> {
+): Pick<
+  ServicesQuery,
+  'observed' | 'resourcePage' | 'resourceView' | 'endpointSelection' | 'frontendActivity' | 'insightSource'
+> {
   if (params.get('observed') !== 'true' || !params.get('serviceName')) return {};
   const resourcePage = params.get('resourcePage');
   const database = params.get('resourceView') === 'database';
+  const frontendActivity = readFrontendActivity(params);
+  const insightSource = insightSignals.find(signal => signal === params.get('insightSource'));
   const endpointSelection = database ? undefined : parseEndpointSelection(params);
   return {
     observed: true,
+    ...(frontendActivity ? { frontendActivity } : {}),
+    ...(insightSource ? { insightSource } : {}),
     ...(database ? { resourceView: 'database' } : {}),
     ...(endpointSelection ? { endpointSelection } : {}),
     ...(resourcePage && /^[1-9]\d*$/u.test(resourcePage) && Number(resourcePage) <= 2_147_483_647
@@ -128,6 +141,8 @@ export function buildServicesPath(query: ServicesQuery = {}) {
 function writeObservedResources(params: URLSearchParams, query: ServicesQuery) {
   if (query.observed && query.serviceName) {
     params.set('observed', 'true');
+    if (query.frontendActivity) writeFrontendActivity(params, query.frontendActivity);
+    if (query.insightSource) params.set('insightSource', query.insightSource);
     if (query.resourcePage) params.set('resourcePage', String(query.resourcePage));
     if (query.resourceView) params.set('resourceView', query.resourceView);
     if (!query.resourceView && query.endpointSelection) writeEndpointSelection(params, query.endpointSelection);

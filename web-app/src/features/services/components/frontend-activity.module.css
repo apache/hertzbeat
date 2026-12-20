@@ -1,0 +1,73 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+.filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: var(--hb-space-2);
+  margin-block: var(--hb-space-2);
+}
+
+.filter {
+  display: grid;
+  min-width: 0;
+  gap: var(--hb-space-1);
+}
+
+.options {
+  max-width: min(40rem, calc(100vw - 32px));
+}
+
+.options :global(.ant-select-item-option-content) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-block: var(--hb-space-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.table caption {
+  caption-side: top;
+  text-align: start;
+  color: var(--hb-text);
+  font-weight: var(--hb-font-weight-strong);
+}
+
+.table th,
+.table td {
+  padding: var(--hb-space-1) var(--hb-space-1);
+  text-align: end;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--hb-border-subtle);
+}
+
+.table th {
+  font-weight: var(--hb-font-weight-medium);
+}
+
+.table th:first-child {
+  text-align: start;
+}
+
+.coverage {
+  color: var(--hb-text-secondary);
+  margin-block: var(--hb-space-1);
+}
