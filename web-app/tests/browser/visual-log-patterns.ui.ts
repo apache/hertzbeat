@@ -19,6 +19,7 @@ import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import { z } from 'zod';
 import { liveLogRow } from './production-browser-support';
+import { inspectGeometry } from './visual-geometry';
 import { expectReachable, rect, resize } from './visual-interactions';
 import { openVisualPage } from './visual-page';
 
@@ -44,6 +45,7 @@ test('pattern exports distinguish this page, all filtered groups and no matches'
   const result = region(page);
   await expect(result.locator('[data-facet-toggle-label]')).toHaveCount(1);
   const rare = result.getByRole('button', { name: 'Rarest first' });
+  expect((await inspectGeometry(page)).issues).toEqual([]);
   const search = result.getByRole('textbox', { name: 'Find a pattern' });
   await rare.press('Enter');
   await expect(rare).toHaveAttribute('aria-pressed', 'true');

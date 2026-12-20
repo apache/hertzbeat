@@ -71,7 +71,7 @@ export function ExploreLogPatterns({ rows, total, timeZone, t }: Props) {
   const { filter } = filters;
   const { source, groupBy } = settings;
   return (
-    <section className={styles.result}>
+    <section className={styles.patternResults}>
       <LogGroupToolbar actions={<PatternExport {...{ matches, groupBy, source, total, sampled, filter, page, t }} />}>
         <h2>{t('explore.logPatterns.title')}</h2>
         <span>{t('explore.logPatterns.summary', { count: groups.length, sampled, total })}</span>
