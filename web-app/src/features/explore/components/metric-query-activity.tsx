@@ -18,6 +18,8 @@
 import { useTranslation } from 'react-i18next';
 import { queryActivityOptions, type QueryActivity } from '../model/explore-metric-inventory';
 
+import styles from './metric-query-activity.module.css';
+
 type Props = {
   value: QueryActivity;
   change: (next: QueryActivity) => void;
@@ -29,7 +31,7 @@ export function MetricQueryActivity({ value, change, since, unavailable }: Props
   const { t } = useTranslation();
   return (
     <>
-      <label>
+      <label className={styles.filter}>
         {t('explore.metricInventory.queryActivity')}{' '}
         <select value={value} onChange={event => change(queryActivityOptions[event.target.selectedIndex]!)}>
           {queryActivityOptions.map(days => (
@@ -41,9 +43,13 @@ export function MetricQueryActivity({ value, change, since, unavailable }: Props
           ))}
         </select>
       </label>
-      {unavailable && <p role="status">{t('explore.metricInventory.activityUnavailable')}</p>}
+      {unavailable && (
+        <p className={styles.context} role="status">
+          {t('explore.metricInventory.activityUnavailable')}
+        </p>
+      )}
       {!unavailable && since !== undefined && (
-        <p>
+        <p className={styles.context}>
           {since === null
             ? t('explore.metricInventory.noHistory')
             : t('explore.metricInventory.activitySince', { time: new Date(since).toISOString() })}

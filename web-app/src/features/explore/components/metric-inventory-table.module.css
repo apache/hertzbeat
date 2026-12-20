@@ -195,28 +195,6 @@
   overflow-wrap: anywhere;
 }
 
-.inventoryList > label {
-  display: flex;
-  gap: var(--hb-space-2);
-  flex-wrap: wrap;
-  align-items: center;
-  padding-block-end: var(--hb-space-2);
-}
-.inventoryList > label > select {
-  min-height: var(--hb-control-height-regular);
-  max-width: 100%;
-  padding-inline: var(--hb-space-2);
-  color: var(--hb-text-primary);
-  background: var(--hb-bg-raised);
-  border: 1px solid var(--hb-border-subtle);
-  border-radius: var(--hb-radius-control);
-  font: inherit;
-}
-.inventoryList > p {
-  margin: 0;
-  padding-block-end: var(--hb-space-2);
-  color: var(--hb-text-secondary);
-}
 .controls:empty {
   display: none;
 }
