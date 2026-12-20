@@ -74,11 +74,7 @@ function normalizeOptionalText(value: string | null | undefined) {
   return normalized || undefined;
 }
 
-export const LOG_RECORD_UID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
-
-export function isLogRecordUid(value: unknown): value is string {
-  return typeof value === 'string' && LOG_RECORD_UID_PATTERN.test(value);
-}
+export { LOG_RECORD_UID_PATTERN, isLogRecordUid } from '@/shared/query-context/log-record-uid';
 
 export function validExploreTimeZone(value: string | undefined) {
   if (!value) return false;

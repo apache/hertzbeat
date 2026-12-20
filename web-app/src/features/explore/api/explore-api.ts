@@ -27,6 +27,7 @@ import { METRIC_INVENTORY_LIMIT, type QueryActivity } from '../model/explore-met
 import { parseLogOverview, parseLogPage, parseLogTrend } from './explore-log-schema';
 import { parseMetricConsole, parseMetricInventory } from './explore-metric-schema';
 import { parseTracePage } from './explore-trace-schema';
+import { readLogRecordPage } from './log-record-page-api';
 import {
   buildSignalApiPath,
   buildLogStatsApiPath,
@@ -56,25 +57,14 @@ export async function loadMetricSignal(query: MetricExploreQuery, signal?: Abort
   return { ...data, incidentReads: uniqueIncidentReads(reads) };
 }
 
-export async function loadLogSignal(query: LogExploreQuery, signal?: AbortSignal) {
-  const pageIndex = query.pageIndex ?? 0;
-  return parseLogPage(
-    await apiMessageGet(buildSignalApiPath(query), { ...requestSignal(signal), preserveErrorEnvelope: true }),
-    pageIndex,
-    20
-  );
+export async function loadLogSignal(query: LogExploreQuery, signal?: AbortSignal, observedAt = Date.now()) {
+  const { data, recordSources } = await readLogRecordPage(buildSignalApiPath(query, observedAt), signal);
+  return { ...parseLogPage(data, query.pageIndex ?? 0, 20), ...(recordSources.length ? { recordSources } : {}) };
 }
 
 export async function loadLogHistoryEvidence(query: LogExploreQuery, signal?: AbortSignal) {
   const observedAt = Date.now();
-  const page = parseLogPage(
-    await apiMessageGet(buildSignalApiPath(query, observedAt), {
-      ...requestSignal(signal),
-      preserveErrorEnvelope: true
-    }),
-    query.pageIndex ?? 0,
-    20
-  );
+  const page = await loadLogSignal(query, signal, observedAt);
   const statistics = await loadLogStatistics(query, signal, observedAt);
   return { page, ...statistics };
 }

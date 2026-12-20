@@ -6,6 +6,9 @@
       "title": "页面不存在",
       "description": "请求的 HertzBeat 页面不存在。"
     },
+    "previousPage": "上一页",
+    "nextPage": "下一页",
+    "close": "关闭",
     "loading": "正在加载页面…",
     "routeError": {
       "title": "页面暂不可用",
@@ -33,8 +36,7 @@
     "delete": "删除",
     "back": "返回",
     "retry": "重试",
-    "unavailable": "服务暂不可用，请检查后端连接后重试。",
-    "close": "关闭"
+    "unavailable": "服务暂不可用，请检查后端连接后重试。"
   },
   "menu": {
     "operatorConsole": "运维控制台",
@@ -882,6 +884,25 @@
       }
     }
   },
+  "exploreFinding": {
+    "openLog": "在日志探索中打开",
+    "openLogQuery": "打开原查询",
+    "askAi": "询问 AI",
+    "attached": "已附加的调查发现（{{count}}）",
+    "detach": "移除附件",
+    "aiLimit": "请减少所选调查发现后再询问 AI。",
+    "title": "调查发现",
+    "add": "保存为调查发现",
+    "addQuery": "保存当前查询为调查发现",
+    "saved": "已保存调查发现",
+    "empty": "尚未保存调查发现。",
+    "unavailable": "当前版本无法打开这条调查发现。",
+    "name": "调查发现标题",
+    "note": "调查笔记",
+    "tooLarge": "这条调查发现超过大小上限。",
+    "conflict": "这条调查发现已更新，请重新打开后再编辑。",
+    "failed": "未能完成调查发现请求。"
+  },
   "exploreMetric": {
     "series": "序列",
     "value": "数值",
@@ -896,6 +917,16 @@
       "rate": "每秒速率",
       "increase": "增量",
       "delta": "差值"
+    },
+    "windowModes": {
+      "fixed": "固定时间桶",
+      "moving": "滑动窗口",
+      "calendar": "日历对齐"
+    },
+    "calendarUnits": {
+      "day": "日",
+      "week": "周",
+      "month": "月"
     },
     "step": "步长（秒）",
     "copyQuery": "复制查询",
@@ -4491,6 +4522,7 @@
     "previewInputInvalid": "预览表达式无效或超出输入限制。",
     "previewFailed": "表达式计算失败。",
     "datasource": {
+      "missingProvider": "指标数据源 {{provider}} 当前不可用。",
       "checking": "正在检查周期计算能力。",
       "none": "当前没有可用的周期计算执行器，仍可创建实时规则。",
       "promqlOnly": "PromQL 计算可用，周期日志和链路规则已禁用。",

@@ -6,6 +6,9 @@
       "title": "ページが見つかりません",
       "description": "要求された HertzBeat ページは存在しません。"
     },
+    "previousPage": "前のページ",
+    "nextPage": "次のページ",
+    "close": "閉じる",
     "loading": "ページを読み込んでいます…",
     "routeError": {
       "title": "ページを利用できません",
@@ -33,8 +36,7 @@
     "delete": "削除",
     "back": "戻る",
     "retry": "再試行",
-    "unavailable": "サービスを利用できません。バックエンド接続を確認して再試行してください。",
-    "close": "閉じる"
+    "unavailable": "サービスを利用できません。バックエンド接続を確認して再試行してください。"
   },
   "menu": {
     "operatorConsole": "運用コンソール",
@@ -882,6 +884,25 @@
       }
     }
   },
+  "exploreFinding": {
+    "openLog": "ログをエクスプローラーで開く",
+    "openLogQuery": "元のクエリを開く",
+    "askAi": "AI に質問",
+    "attached": "添付した調査結果（{{count}}）",
+    "detach": "添付を解除",
+    "aiLimit": "AI に質問する調査結果の数を減らしてください。",
+    "title": "調査結果",
+    "add": "調査結果に追加",
+    "addQuery": "クエリを調査結果に保存",
+    "saved": "調査結果を保存しました",
+    "empty": "保存済みの調査結果はありません。",
+    "unavailable": "このバージョンでは利用できません。",
+    "name": "調査結果のタイトル",
+    "note": "調査メモ",
+    "tooLarge": "調査結果のサイズが上限を超えています。",
+    "conflict": "この調査結果は更新されています。再度開いて編集してください。",
+    "failed": "調査結果のリクエストを処理できませんでした。"
+  },
   "exploreMetric": {
     "series": "系列",
     "value": "値",
@@ -896,6 +917,16 @@
       "rate": "1 秒あたりのレート",
       "increase": "増加量",
       "delta": "差分"
+    },
+    "windowModes": {
+      "fixed": "固定バケット",
+      "moving": "移動ウィンドウ",
+      "calendar": "カレンダー"
+    },
+    "calendarUnits": {
+      "day": "日",
+      "week": "週",
+      "month": "月"
     },
     "step": "ステップ（秒）",
     "copyQuery": "クエリをコピー",
@@ -4491,6 +4522,7 @@
     "previewInputInvalid": "プレビュー式が無効か、入力制限を超えています。",
     "previewFailed": "式を評価できませんでした。",
     "datasource": {
+      "missingProvider": "メトリクスのデータソース {{provider}} を利用できません。",
       "checking": "周期評価機能を確認しています。",
       "none": "周期評価エグゼキューターは利用できません。リアルタイムルールは引き続き利用できます。",
       "promqlOnly": "PromQL 評価を利用できます。周期ログとトレースのルールは無効です。",

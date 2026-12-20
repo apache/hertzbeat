@@ -6,6 +6,9 @@
       "title": "Página não encontrada",
       "description": "A página HertzBeat solicitada não existe."
     },
+    "previousPage": "Página anterior",
+    "nextPage": "Próxima página",
+    "close": "Fechar",
     "loading": "Carregando página…",
     "routeError": {
       "title": "Página indisponível",
@@ -33,8 +36,7 @@
     "delete": "Excluir",
     "back": "Voltar",
     "retry": "Tentar novamente",
-    "unavailable": "O serviço está indisponível. Verifique a conexão com o backend e tente novamente.",
-    "close": "Fechar"
+    "unavailable": "O serviço está indisponível. Verifique a conexão com o backend e tente novamente."
   },
   "menu": {
     "operatorConsole": "Console operacional",
@@ -882,6 +884,25 @@
       }
     }
   },
+  "exploreFinding": {
+    "openLog": "Abrir log no explorador",
+    "openLogQuery": "Abrir consulta original",
+    "askAi": "Perguntar à IA",
+    "attached": "Descobertas anexadas ({{count}})",
+    "detach": "Remover anexos",
+    "aiLimit": "Selecione menos descobertas para perguntar à IA.",
+    "title": "Achados",
+    "add": "Adicionar achado",
+    "addQuery": "Salvar consulta como achado",
+    "saved": "Achado salvo",
+    "empty": "Nenhum achado salvo.",
+    "unavailable": "Indisponível nesta versão.",
+    "name": "Título do achado",
+    "note": "Nota da investigação",
+    "tooLarge": "Esta descoberta excede o limite de tamanho.",
+    "conflict": "Este achado mudou. Abra-o novamente antes de salvar suas alterações.",
+    "failed": "Não foi possível concluir a solicitação do achado."
+  },
   "exploreMetric": {
     "series": "Séries",
     "value": "Valor",
@@ -896,6 +917,16 @@
       "rate": "Taxa por segundo",
       "increase": "Aumento",
       "delta": "Delta"
+    },
+    "windowModes": {
+      "fixed": "Intervalos fixos",
+      "moving": "Janela móvel",
+      "calendar": "Calendário"
+    },
+    "calendarUnits": {
+      "day": "Dia",
+      "week": "Semana",
+      "month": "Mês"
     },
     "step": "Passo (segundos)",
     "copyQuery": "Copiar consulta",
@@ -4491,6 +4522,7 @@
     "previewInputInvalid": "A expressão da prévia é inválida ou excede o limite de entrada.",
     "previewFailed": "Não foi possível avaliar a expressão.",
     "datasource": {
+      "missingProvider": "A fonte de métricas {{provider}} está indisponível.",
       "checking": "Verificando os recursos de avaliação periódica.",
       "none": "Nenhum executor de avaliação periódica está disponível. As regras em tempo real continuam disponíveis.",
       "promqlOnly": "A avaliação PromQL está disponível. Regras periódicas de logs e traces estão desativadas.",

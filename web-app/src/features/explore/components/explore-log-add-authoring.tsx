@@ -31,6 +31,7 @@ import { CalculatedAddEditor } from './explore-log-calculated-add-editor';
 import type { ValidateCalculatedFields } from '../model/explore-calculated-validation-contract';
 import { addMenuItems } from './explore-log-add-menu-items';
 import type { LogFacetField } from '../model/explore-log-facets';
+import { defaultLogReference } from '../model/explore-log-reference-filter';
 import { defaultLogSubquery } from '../model/explore-log-subquery';
 import { writeQuerySet } from './explore-log-add-query-set';
 import styles from './explore-log-add-authoring.module.css';
@@ -88,7 +89,9 @@ export function ExploreLogAddMenu(props: Props) {
   return (
     <span className={styles.actions} data-log-add-actions>
       {comparison && !querySet && <VisibilityButton source="a" comparison={comparison} change={change} t={t} />}
+      {/* The opening scale can collapse the pressed menu item before pointerup in WebKit. */}
       <Dropdown
+        transitionName=""
         disabled={raw !== undefined && !analysis}
         trigger={['click']}
         menu={{
@@ -154,6 +157,7 @@ function handleAddMenuClick(
 ) {
   if (key === 'query' || key === 'formula') changeV2(key);
   if (key === 'calculated') setCalculatedOpen(true);
+  if (key === 'reference' && props.subqueryAvailable) props.onSubqueryChange?.(JSON.stringify(defaultLogReference()));
   if (key === 'subquery' && props.subqueryAvailable) props.onSubqueryChange?.(JSON.stringify(defaultLogSubquery()));
 }
 

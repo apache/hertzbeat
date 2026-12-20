@@ -16,9 +16,9 @@
  */
 
 import { Button } from 'antd';
-import { LogFacetVisibilityButton } from './explore-log-facet-visibility';
-import { LogExportMenu } from './explore-log-export-menu';
-import { analysisCsv } from '../model/explore-log-export';
+import { LogGroupToolbar } from './log-group-toolbar';
+import { LogGroupExport } from './explore-log-group-export';
+import { analysisCsv, resolveAllGroupExport, type LoadAllLogGroups } from '../model/explore-log-group-export';
 import { ExploreLogIntervalFailure, ExploreLogIntervalSummary } from './explore-log-interval-controls';
 import { logMeasureHintKey, type LogAnalysisResult, type LogAnalysisState } from '@/platform/perses';
 import { logAnalysisGroupLabel, logGroupingFieldLabel } from '../model/explore-log-grouping';
@@ -34,6 +34,7 @@ type TimeSelection = {
   onTimeWindowChange?: ((window: ExactTimeWindow) => void) | undefined;
 };
 export function ExploreLogAnalysisResult({
+  loadAll,
   load,
   representation,
   t,
@@ -43,6 +44,7 @@ export function ExploreLogAnalysisResult({
   ...actions
 }: GroupActions &
   TimeSelection & {
+    loadAll?: LoadAllLogGroups | undefined;
     onUseAuto?: (() => void) | undefined;
     load: LogAnalysisLoad;
     representation: LogAnalysisState['representation'];
@@ -54,7 +56,21 @@ export function ExploreLogAnalysisResult({
   const data = load.data;
   return (
     <section className={styles.result} aria-label={t('explore.logAnalysis.label')}>
-      <AnalysisSummary data={data} t={t} />
+      <LogGroupToolbar
+        actions={
+          data.groups.length > 0 && (
+            <LogGroupExport
+              data={data}
+              t={t}
+              kind="results"
+              csv={analysisCsv}
+              all={resolveAllGroupExport(data, loadAll)}
+            />
+          )
+        }
+      >
+        <AnalysisSummary data={data} t={t} />
+      </LogGroupToolbar>
       {data.transform && <p className={styles.measureHint}>{t('explore.logAnalysis.rawSummary')}</p>}
       {data.grouping && <p className={styles.measureHint}>{t('explore.logAnalysis.scalarGrouping')}</p>}
       {data.measure && <p className={styles.measureHint}>{t(logMeasureHintKey(data.measure))}</p>}
@@ -104,23 +120,19 @@ function AnalysisStatus({ load, t }: { load: LogAnalysisLoad; t: TFunction }) {
 
 function AnalysisSummary({ data, t }: { data: LogAnalysisResult; t: TFunction }) {
   return (
-    <header data-signal-result-toolbar>
-      <LogFacetVisibilityButton />
-      <div className={styles.summary} data-signal-result-summary>
-        <span>{t('explore.logAnalysis.matching', { count: data.matchingTotal })}</span>
-        <span title={data.grouping?.dimensions.map(item => item.field).join(' / ') ?? data.field?.id}>
-          {data.grouping
-            ? data.grouping.dimensions.map(item => logGroupingFieldLabel(item.field, t)).join(' / ')
-            : data.field
-              ? data.field.source === 'builtin'
-                ? t(`explore.logFacets.builtin.${data.field.key}`)
-                : data.field.id
-              : t('explore.logAnalysis.everything')}
-        </span>
-        <ExploreLogIntervalSummary intervalMs={data.intervalMs} t={t} />
-        {data.truncated && <span>{t('explore.logAnalysis.truncated')}</span>}
-      </div>
-      {data.groups.length > 0 && <LogExportMenu t={t} source={data} scope="results" csv={() => analysisCsv(data)} />}
-    </header>
+    <>
+      <span>{t('explore.logAnalysis.matching', { count: data.matchingTotal })}</span>
+      <span title={data.grouping?.dimensions.map(item => item.field).join(' / ') ?? data.field?.id}>
+        {data.grouping
+          ? data.grouping.dimensions.map(item => logGroupingFieldLabel(item.field, t)).join(' / ')
+          : data.field
+            ? data.field.source === 'builtin'
+              ? t(`explore.logFacets.builtin.${data.field.key}`)
+              : data.field.id
+            : t('explore.logAnalysis.everything')}
+      </span>
+      <ExploreLogIntervalSummary intervalMs={data.intervalMs} t={t} />
+      {data.truncated && <span>{t('explore.logAnalysis.truncated')}</span>}
+    </>
   );
 }

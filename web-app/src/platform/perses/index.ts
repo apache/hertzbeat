@@ -74,6 +74,8 @@ export { loadHertzBeatTraceAnalytics, type TraceAnalyticsRequest } from './datas
 export { HertzBeatResponseContractError } from './datasource/hertzbeat-response-errors';
 export { TraceSpanRows } from './runtime/trace-span-rows';
 export { TraceGroupRows } from './runtime/trace-group-rows';
+export { metricDisplayScale, metricDisplayUnits } from './metrics/metric-display-unit';
+export { readRollupControl } from './metrics/metric-rollup-plan';
 export { visibleMetricSeries, parseMetricView, encodeMetricView, type MetricView } from './metrics/metric-view';
 export {
   EXPLORE_METRIC_AGGREGATIONS,
@@ -183,6 +185,7 @@ export type { HertzBeatLogAnalysisQuery } from './datasource/hertzbeat-query-con
 export { logAnalysisPath, loadLogAnalysis } from './logs/log-analysis-client';
 export { logComparisonRequest, loadLogComparison } from './logs/log-comparison-client';
 export { logQuerySetRequest, loadLogQuerySet } from './logs/log-query-set-client';
+export { logQuerySetValues } from './logs/log-query-set-values';
 export {
   addLogFormula,
   addLogSource,

@@ -15,9 +15,13 @@
  * limitations under the License.
  */
 
-import type { MetricPlan } from '@/platform/perses';
+import type { ComponentType, ReactNode } from 'react';
+import type { ReferenceDialogProps } from './metric-reference-control';
+import type { MetricPlan, MetricQueryRow } from '@/platform/perses';
 import type { MetricDiscoveryProps } from './metric-label-discovery';
 export type MetricPlanEditorProps = MetricDiscoveryProps & {
+  ask?: ((row: MetricQueryRow) => ReactNode) | undefined;
+  referenceDialog?: ComponentType<ReferenceDialogProps> | undefined;
   percentileMenu?: {
     values: readonly string[];
     loading: boolean;

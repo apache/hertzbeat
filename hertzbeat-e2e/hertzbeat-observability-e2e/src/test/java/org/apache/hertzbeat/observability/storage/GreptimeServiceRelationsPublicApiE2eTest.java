@@ -191,6 +191,7 @@ class GreptimeServiceRelationsPublicApiE2eTest extends GreptimeThreeSignalE2eSup
         assertThat(repeated.path("entityId").asLong()).isEqualTo(id);
         assertThat(registration("preview", preview, token).path("entityId").asLong()).isEqualTo(id);
         assertDependencyDecision(start, end, token, id);
+        assertEntityRedScope(start, end, token, id);
         assertServiceProfiles(start, end, token, id);
         assertServiceDrillDown(start, end, token);
         assertServiceObjective(start, end, token);
@@ -203,6 +204,19 @@ class GreptimeServiceRelationsPublicApiE2eTest extends GreptimeThreeSignalE2eSup
                 Map.of("start", Long.toString(start), "end", Long.toString(end), "environment", PRODUCTION), token);
         assertThat(catalog.path("services")).anyMatch(row ->
                 PAYMENT_SERVICE.equals(row.path("observation").path("name").asText()) && row.path("entityId").asLong() == id);
+    }
+
+    private void assertEntityRedScope(long start, long end, String token, long id) throws Exception {
+        String path = "/api/entities/" + id + "/signals/red";
+        var scope = Map.of("start", Long.toString(start), "end", Long.toString(end), "source", "external",
+                "environment", PRODUCTION, "serviceName", PAYMENT_SERVICE, "serviceNamespace", SHOP_NAMESPACE);
+        var identity = authenticatedGet(path, scope, token).path("identity");
+        assertThat(identity.path("entityId").asText()).isEqualTo(Long.toString(id));
+        assertThat(identity.path("serviceName").asText()).isEqualTo(PAYMENT_SERVICE);
+        assertThat(identity.path("serviceNamespace").asText()).isEqualTo(SHOP_NAMESPACE);
+        assertThat(identity.path("deploymentEnvironment").asText()).isEqualTo(PRODUCTION);
+        var repeatedSource = send(get(path + queryString(scope) + "&source=self", token));
+        assertThat(repeatedSource.statusCode()).isEqualTo(400);
     }
 
     private void assertServiceProfiles(long start, long end, String token, long id) throws Exception {

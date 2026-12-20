@@ -23,6 +23,7 @@ import type { LogInspectorFilterControls } from '../model/explore-log-inspector-
 import type { LogRow } from '../model/explore-signal-contract';
 import { useEvidenceCopy } from './explore-evidence-copy';
 import { InspectorContent, type InspectorMode } from './explore-log-inspector-content';
+import { prettyJsonSource } from '@/core/json-source';
 import { InspectorHeader } from './explore-log-inspector-header';
 import { logInspectorFields } from './explore-log-inspector-model';
 import styles from './explore-log-inspector.module.css';
@@ -36,6 +37,8 @@ const copyStatusKeys = {
 type Props = LogInspectorFilterControls &
   LogInspectorAnalysisControls & {
     context?: ReactNode;
+    findingActions?: ReactNode;
+    recordSource?: string | undefined;
     scopeHint?: string | undefined;
     logColumns?: LogColumnControls | undefined;
     id: string;
@@ -59,7 +62,10 @@ export function ExploreLogInspector(props: Props) {
   useEffect(() => inspectorRef.current?.focus(), []);
   const [mode, setMode] = useState<InspectorMode>('fields');
   const activeMode = mode === 'context' && props.context == null ? 'fields' : mode;
-  const json = useMemo(() => JSON.stringify(props.row, null, 2), [props.row]);
+  const json = useMemo(
+    () => (props.recordSource ? prettyJsonSource(props.recordSource) : JSON.stringify(props.row, null, 2)),
+    [props.row, props.recordSource]
+  );
   const fields = useMemo(() => logInspectorFields(props.row), [props.row]);
   const { copy, status, sequence } = useEvidenceCopy(json);
   return (
@@ -89,6 +95,7 @@ export function ExploreLogInspector(props: Props) {
         traceReason={traceActionReason(props.row.traceId, props.evidenceCurrent, Boolean(props.onOpenTrace))}
         onCopy={() => void copy()}
       />
+      {props.findingActions}
       {props.scopeHint && <p className={styles.scopeHint}>{props.scopeHint}</p>}
       <CalculatedInspectorValues values={props.calculatedValues} />
       <InspectorEvidenceContent {...{ props, activeMode, setMode, json, fields }} />
@@ -149,6 +156,7 @@ function InspectorEvidenceContent({
       json={json}
       fields={fields}
       row={props.row}
+      recordSource={props.recordSource}
       allowCalculatedField={props.evidenceCurrent}
       onAnalyzeLogField={props.onAnalyzeLogField}
       logAnalysisDisabledReason={props.evidenceCurrent ? props.logAnalysisDisabledReason : 'unavailable'}

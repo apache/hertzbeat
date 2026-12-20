@@ -6,6 +6,9 @@
       "title": "Page not found",
       "description": "The requested HertzBeat page does not exist."
     },
+    "previousPage": "Previous page",
+    "nextPage": "Next page",
+    "close": "Close",
     "loading": "Loading page…",
     "routeError": {
       "title": "Page unavailable",
@@ -33,8 +36,7 @@
     "delete": "Delete",
     "back": "Back",
     "retry": "Retry",
-    "unavailable": "The service is unavailable. Check the backend connection and try again.",
-    "close": "Close"
+    "unavailable": "The service is unavailable. Check the backend connection and try again."
   },
   "menu": {
     "operatorConsole": "Operator console",
@@ -882,6 +884,25 @@
       }
     }
   },
+  "exploreFinding": {
+    "openLog": "Open log in Explorer",
+    "openLogQuery": "Open original query",
+    "askAi": "Ask AI",
+    "attached": "Attached findings ({{count}})",
+    "detach": "Remove findings",
+    "aiLimit": "Select fewer findings to ask AI.",
+    "title": "Findings",
+    "add": "Add finding",
+    "addQuery": "Save query as finding",
+    "saved": "Finding saved",
+    "empty": "No findings saved yet.",
+    "unavailable": "Unavailable in this version.",
+    "name": "Finding title",
+    "note": "Investigation note",
+    "tooLarge": "This finding exceeds the size limit.",
+    "conflict": "This finding changed. Reopen it before saving your edits.",
+    "failed": "Could not complete the finding request."
+  },
   "exploreMetric": {
     "series": "Series",
     "value": "Value",
@@ -896,6 +917,16 @@
       "rate": "Rate per second",
       "increase": "Increase",
       "delta": "Delta"
+    },
+    "windowModes": {
+      "fixed": "Fixed buckets",
+      "moving": "Moving window",
+      "calendar": "Calendar"
+    },
+    "calendarUnits": {
+      "day": "Day",
+      "week": "Week",
+      "month": "Month"
     },
     "step": "Step (seconds)",
     "copyQuery": "Copy query",
@@ -4491,6 +4522,7 @@
     "previewInputInvalid": "The preview expression is invalid or exceeds the input limit.",
     "previewFailed": "The expression could not be evaluated.",
     "datasource": {
+      "missingProvider": "The metric source {{provider}} is unavailable.",
       "checking": "Checking periodic evaluation capabilities.",
       "none": "No periodic evaluation executor is available. Realtime rules remain available.",
       "promqlOnly": "PromQL evaluation is available. Periodic log and trace rules are disabled.",

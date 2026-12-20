@@ -72,8 +72,11 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiConsumer;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.LongSupplier;
+import java.util.function.Supplier;
 import java.util.zip.GZIPInputStream;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -91,6 +94,10 @@ import org.apache.hertzbeat.observability.ingestion.governance.OtlpIngestionGove
 import org.apache.hertzbeat.observability.ingestion.normalization.OtlpNormalization;
 import org.apache.hertzbeat.observability.ingestion.quota.OtlpIngestionQuotaService;
 import org.apache.hertzbeat.observability.ingestion.redaction.OtlpIngestionRedactionService;
+import org.apache.hertzbeat.observability.logs.archive.LogArchiveService;
+import org.apache.hertzbeat.observability.logs.metrics.LogMetricIntake;
+import org.apache.hertzbeat.observability.logs.pipeline.LogPipelineService;
+import org.apache.hertzbeat.observability.logs.catalog.LogFacetAliases;
 import org.apache.hertzbeat.observability.ingestion.retry.OtlpIngestionRetryService;
 import org.apache.hertzbeat.observability.ingestion.semantic.OtlpResourceSemanticAttributes;
 import org.apache.hertzbeat.observability.ingestion.security.OtlpIngestionRequestContextResolver;
@@ -200,6 +207,32 @@ public class OtlpGrpcIngestionServiceImpl implements OtlpGrpcIngestionService {
     private LongSupplier retentionNanos = () -> Long.MAX_VALUE;
     private MetricGovernance metricGovernance = (workspace, kind, keys) -> Map.of();
 
+    private LogFacetAliases facetAliases = workspace -> List.of();
+    private BiFunction<String, ExportLogsServiceRequest, ExportLogsServiceRequest> logPipelines = (workspace, request) -> request;
+    private BiConsumer<String, ExportLogsServiceRequest> archiveLogs = (workspace, request) -> { };
+
+    private BiConsumer<String, ExportLogsServiceRequest> generatedMetrics = (workspace, request) -> { };
+
+    @Autowired
+    void setLogMetricIntake(LogMetricIntake intake) {
+        generatedMetrics = intake::receive;
+    }
+
+    @Autowired
+    void setLogPipelines(LogPipelineService pipelines) {
+        logPipelines = pipelines::apply;
+    }
+
+    @Autowired
+    void setLogArchiveService(LogArchiveService archives) {
+        this.archiveLogs = archives::archive;
+    }
+
+    @Autowired
+    void setFacetAliases(LogFacetAliases facetAliases) {
+        this.facetAliases = facetAliases;
+    }
+
     @Autowired
     void setMetricRetention(GreptimeMetricRetention retention) {
         this.retentionNanos = retention::nanos;
@@ -209,6 +242,7 @@ public class OtlpGrpcIngestionServiceImpl implements OtlpGrpcIngestionService {
     void setMetricGovernance(MetricGovernance governance) {
         this.metricGovernance = governance;
     }
+
 
     @Autowired
     void setMetricWriters(GreptimeExemplarWriter writer, GreptimeMetricActivity activity, GreptimeCounterEpochWriter epochs) {
@@ -353,12 +387,9 @@ public class OtlpGrpcIngestionServiceImpl implements OtlpGrpcIngestionService {
                         governanceDecision.reason(), durationMillis(startedAtNanos));
                 return emptyLogsHttpSuccess(contentType, safeRequestHeaders.getAccept());
             }
-            ExportLogsServiceRequest resolvedRequest = otlpEntityIdentityResolver.enrichLogs(
-                    applyNormalization(correlationContext, policy -> policy.apply(reported)), correlationContext.workspaceId());
-            ExportLogsServiceRequest redactedRequest = redactLogRequest(resolvedRequest);
-            byte[] redactedContent = redactedRequest.toByteArray();
-            ResponseEntity<byte[]> forwardResponse = admissionService.execute(
-                    "logs", () -> greptimeOtlpForwarder.forwardLogsProtobuf(redactedContent));
+            ExportLogsServiceRequest prepared = prepareLogRequest(reported, correlationContext);
+            ResponseEntity<byte[]> forwardResponse = forwardLogs(correlationContext, prepared,
+                    () -> greptimeOtlpForwarder.forwardLogsProtobuf(prepared.toByteArray()));
             if (forwardResponse == null) {
                 throw io.grpc.Status.UNAVAILABLE.withDescription("OTLP backend returned no response.")
                         .asRuntimeException();
@@ -368,7 +399,7 @@ public class OtlpGrpcIngestionServiceImpl implements OtlpGrpcIngestionService {
             }
             ResponseEntity<byte[]> successResponse =
                     logsHttpSuccess(contentType, safeRequestHeaders.getAccept(), forwardResponse.getBody());
-            publishRealtimeSignalsBestEffort(redactedRequest);
+            publishRealtimeSignalsBestEffort(prepared);
             auditService.recordAccepted("logs", "http", correlationContext, requestBytes, signalItems,
                     durationMillis(startedAtNanos));
             return successResponse;
@@ -484,12 +515,9 @@ public class OtlpGrpcIngestionServiceImpl implements OtlpGrpcIngestionService {
                         governanceDecision.reason(), durationMillis(startedAtNanos));
                 return ExportLogsServiceResponse.getDefaultInstance();
             }
-            ExportLogsServiceRequest reported = otlpCorrelationEnricher.enrichLogs(request, correlationContext);
-            ExportLogsServiceRequest resolvedRequest = otlpEntityIdentityResolver.enrichLogs(
-                    applyNormalization(correlationContext, policy -> policy.apply(reported)), correlationContext.workspaceId());
-            ExportLogsServiceRequest redactedRequest = redactLogRequest(resolvedRequest);
-            byte[] response = admissionService.execute(
-                    "logs", () -> greptimeOtlpForwarder.forwardLogsGrpc(redactedRequest));
+            ExportLogsServiceRequest prepared = prepareLogRequest(
+                    otlpCorrelationEnricher.enrichLogs(request, correlationContext), correlationContext);
+            byte[] response = forwardLogs(correlationContext, prepared, () -> greptimeOtlpForwarder.forwardLogsGrpc(prepared));
             if (response == null) {
                 throw io.grpc.Status.UNAVAILABLE.withDescription("OTLP backend returned no response.")
                         .asRuntimeException();
@@ -497,7 +525,7 @@ public class OtlpGrpcIngestionServiceImpl implements OtlpGrpcIngestionService {
             ExportLogsServiceResponse parsedResponse = response.length == 0
                     ? ExportLogsServiceResponse.getDefaultInstance()
                     : ExportLogsServiceResponse.parseFrom(response);
-            publishRealtimeSignalsBestEffort(redactedRequest);
+            publishRealtimeSignalsBestEffort(prepared);
             auditService.recordAccepted("logs", "grpc", correlationContext, requestBytes, signalItems,
                     durationMillis(startedAtNanos));
             return parsedResponse;
@@ -956,6 +984,38 @@ public class OtlpGrpcIngestionServiceImpl implements OtlpGrpcIngestionService {
         ExportTraceServiceRequest resolved =
                 otlpEntityIdentityResolver.enrichTraces(normalizeTraceRequest(normalized), safeContext.workspaceId());
         return redactTraceRequest(otlpCorrelationEnricher.enrichTraces(resolved, safeContext));
+    }
+
+    private <T> T forwardLogs(OtlpCorrelationContext context, ExportLogsServiceRequest prepared, Supplier<T> online) {
+        return admissionService.execute("logs", () -> {
+            archiveLogs.accept(context.workspaceId(), prepared);
+            try {
+                generatedMetrics.accept(context.workspaceId(), prepared);
+            } catch (RuntimeException ex) {
+                throw io.grpc.Status.UNAVAILABLE.withDescription("Log metric staging unavailable").withCause(ex).asRuntimeException();
+            }
+            return online.get();
+        });
+    }
+
+    private ExportLogsServiceRequest prepareLogRequest(ExportLogsServiceRequest request, OtlpCorrelationContext context) {
+        return logPipelines.apply(context.workspaceId(), governedLogRequest(request, context));
+    }
+
+    @Override
+    public ExportLogsServiceRequest prepareLogPipelineSample(ExportLogsServiceRequest input) {
+        var context = requestContextResolver.currentCorrelationContext();
+        return governedLogRequest(otlpCorrelationEnricher.enrichLogs(input, context), context);
+    }
+
+    private ExportLogsServiceRequest governedLogRequest(ExportLogsServiceRequest request, OtlpCorrelationContext context) {
+        var prepared = redactLogRequest(otlpEntityIdentityResolver.enrichLogs(
+                applyNormalization(context, policy -> policy.apply(request)), context.workspaceId()));
+        try {
+            return facetAliases.apply(context.workspaceId(), prepared);
+        } catch (RuntimeException ex) {
+            throw io.grpc.Status.UNAVAILABLE.withDescription("Workspace log facet catalog unavailable").withCause(ex).asRuntimeException();
+        }
     }
 
     private <T> T applyNormalization(OtlpCorrelationContext context, Function<OtlpNormalization, T> apply) {

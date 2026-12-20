@@ -47,6 +47,8 @@ public interface SingleAlertDao extends JpaRepository<SingleAlert, Long>, JpaSpe
      * @return alerts
      */
     List<SingleAlert> findSingleAlertsByWorkspaceIdAndFingerprintIn(String workspaceId, List<String> fingerprints);
+
+    boolean existsByWorkspaceIdAndStatusAndFingerprintIn(String workspaceId, String status, List<String> fingerprints);
     
     /**
      * Query alerts by status 
@@ -63,6 +65,18 @@ public interface SingleAlertDao extends JpaRepository<SingleAlert, Long>, JpaSpe
     @Query("select alert from SingleAlert alert where alert.workspaceId = :workspaceId and alert.id in :ids")
     List<SingleAlert> findAllByWorkspaceIdAndIdInForUpdate(@Param("workspaceId") String workspaceId,
                                                            @Param("ids") List<Long> ids);
+
+    /** Projection for dashboard time annotations. */
+    interface TimelineEvent {
+        long getStartAt();
+
+        String getContent();
+
+        Long getId();
+    }
+
+    List<TimelineEvent> findTop201ByWorkspaceIdAndStartAtBetweenOrderByStartAtAscIdAsc(
+            String workspaceId, long start, long end);
 
     long countByWorkspaceId(String workspaceId);
 

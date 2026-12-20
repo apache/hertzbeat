@@ -37,6 +37,7 @@ type ContentProps = LogInspectorFilterControls &
     json: string;
     fields: ReturnType<typeof logInspectorFields>;
     row: LogRow;
+    recordSource?: string | undefined;
     allowCalculatedField?: boolean | undefined;
   };
 type PanelProps = Omit<ContentProps, 'onModeChange'> & {
@@ -54,6 +55,7 @@ export function InspectorContent({
   json,
   fields,
   row,
+  recordSource,
   allowCalculatedField,
   logFilterDraft,
   onAddLogFilter,
@@ -85,6 +87,7 @@ export function InspectorContent({
             json={json}
             fields={fields}
             row={row}
+            recordSource={recordSource}
             allowCalculatedField={allowCalculatedField}
             search={search}
             setSearch={setSearch}
@@ -109,6 +112,7 @@ function InspectorPanel({
   json,
   fields,
   row,
+  recordSource,
   allowCalculatedField,
   search,
   setSearch,
@@ -127,7 +131,7 @@ function InspectorPanel({
       {mode === 'context' ? (
         context
       ) : mode === 'json' ? (
-        <pre className={styles.json}>
+        <pre data-log-finding-text className={styles.json}>
           <code>{json}</code>
         </pre>
       ) : (
@@ -135,6 +139,7 @@ function InspectorPanel({
           logColumns={logColumns}
           fields={fields}
           row={row}
+          recordSource={recordSource}
           allowCalculatedField={allowCalculatedField}
           search={search}
           setSearch={setSearch}

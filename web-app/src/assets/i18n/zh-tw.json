@@ -6,6 +6,9 @@
       "title": "頁面不存在",
       "description": "請求的 HertzBeat 頁面不存在。"
     },
+    "previousPage": "上一頁",
+    "nextPage": "下一頁",
+    "close": "關閉",
     "loading": "正在載入頁面…",
     "routeError": {
       "title": "頁面暫時無法使用",
@@ -33,8 +36,7 @@
     "delete": "刪除",
     "back": "返回",
     "retry": "重試",
-    "unavailable": "服務暫時無法使用，請檢查後端連線後重試。",
-    "close": "關閉"
+    "unavailable": "服務暫時無法使用，請檢查後端連線後重試。"
   },
   "menu": {
     "operatorConsole": "維運控制台",
@@ -882,6 +884,25 @@
       }
     }
   },
+  "exploreFinding": {
+    "openLog": "在日誌探索中開啟",
+    "openLogQuery": "開啟原始查詢",
+    "askAi": "詢問 AI",
+    "attached": "已附加的調查發現（{{count}}）",
+    "detach": "移除附件",
+    "aiLimit": "請減少所選調查發現後再詢問 AI。",
+    "title": "調查發現",
+    "add": "儲存為調查發現",
+    "addQuery": "將目前查詢儲存為調查發現",
+    "saved": "已儲存調查發現",
+    "empty": "尚未儲存調查發現。",
+    "unavailable": "目前版本無法開啟這項調查發現。",
+    "name": "調查發現標題",
+    "note": "調查筆記",
+    "tooLarge": "這筆調查發現超過大小上限。",
+    "conflict": "這項調查發現已更新，請重新開啟後再編輯。",
+    "failed": "無法完成調查發現請求。"
+  },
   "exploreMetric": {
     "series": "序列",
     "value": "數值",
@@ -896,6 +917,16 @@
       "rate": "每秒速率",
       "increase": "增量",
       "delta": "差值"
+    },
+    "windowModes": {
+      "fixed": "固定時間桶",
+      "moving": "滑動視窗",
+      "calendar": "日曆對齊"
+    },
+    "calendarUnits": {
+      "day": "日",
+      "week": "週",
+      "month": "月"
     },
     "step": "步長（秒）",
     "copyQuery": "複製查詢",
@@ -4491,6 +4522,7 @@
     "previewInputInvalid": "預覽運算式無效或超出輸入限制。",
     "previewFailed": "運算式計算失敗。",
     "datasource": {
+      "missingProvider": "指標資料來源 {{provider}} 目前無法使用。",
       "checking": "正在檢查週期計算能力。",
       "none": "目前沒有可用的週期計算執行器，仍可建立即時規則。",
       "promqlOnly": "PromQL 計算可用，週期日誌和鏈路規則已停用。",

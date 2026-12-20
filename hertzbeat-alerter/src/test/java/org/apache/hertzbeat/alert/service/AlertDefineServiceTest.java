@@ -26,11 +26,14 @@ import org.apache.hertzbeat.base.service.LabelService;
 import org.apache.hertzbeat.common.cache.CacheFactory;
 import org.apache.hertzbeat.common.entity.alerter.AlertDefine;
 import org.apache.hertzbeat.common.entity.log.LogEntry;
+import org.apache.hertzbeat.common.observability.gateway.AuthTokenRequestContext;
 import org.apache.hertzbeat.common.support.exception.AlertExpressionException;
 import org.apache.hertzbeat.warehouse.store.history.tsdb.HistoryDataReader;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
@@ -41,11 +44,12 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.time.LocalDateTime;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.apache.hertzbeat.common.constants.CommonConstants.LOG_ALERT_THRESHOLD_TYPE_PERIODIC;
 import static org.apache.hertzbeat.common.constants.CommonConstants.LOG_ALERT_THRESHOLD_TYPE_REALTIME;
@@ -60,7 +64,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.anySet;
-import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -95,6 +98,14 @@ class AlertDefineServiceTest {
     @InjectMocks
     private AlertDefineServiceImpl alertDefineService;
 
+    @Test
+    void selfMetricWriteMustMatchTheAuthorizedSource() {
+        alertDefine.setAnnotations(Map.of("hertzbeat_metric_source", "self", "hertzbeat_metric_datasource", "Greptime-promql"));
+        alertDefine.setType(METRIC_ALERT_THRESHOLD_TYPE_PERIODIC);
+        alertDefine.setDatasource("promql");
+        assertThrows(IllegalArgumentException.class, () -> alertDefineService.validate(alertDefine, false));
+    }
+
     @BeforeEach
     void setUp() {
         ReflectionTestUtils.setField(this.alertDefineService, "alertDefineDao", alertDefineDao);
@@ -120,6 +131,8 @@ class AlertDefineServiceTest {
 
     @Test
     void addAlertDefine() {
+        assertThrows(IllegalArgumentException.class, () -> alertDefineService.addAlertDefine(alertDefine));
+        alertDefine.setId(null);
         assertDoesNotThrow(() -> this.alertDefineService.addAlertDefine(alertDefine));
         when(alertDefineDao.saveAndFlush(alertDefine)).thenThrow(new RuntimeException());
         assertThrows(RuntimeException.class, () -> this.alertDefineService.addAlertDefine(alertDefine));
@@ -128,6 +141,7 @@ class AlertDefineServiceTest {
     @Test
     void modifyAlertDefine() {
         AlertDefine alertDefine = AlertDefine.builder().id(1L).build();
+        when(alertDefineDao.findOne(any(Specification.class))).thenReturn(Optional.of(alertDefine));
         when(alertDefineDao.saveAndFlush(alertDefine)).thenReturn(alertDefine);
         assertDoesNotThrow(() -> this.alertDefineService.modifyAlertDefine(alertDefine));
         reset();
@@ -135,26 +149,91 @@ class AlertDefineServiceTest {
         assertThrows(RuntimeException.class, () -> this.alertDefineService.modifyAlertDefine(alertDefine));
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void editPreservesStoredCreationAudit(boolean legacy) {
+        var created = LocalDateTime.of(2026, 1, 1, 12, 0);
+        var stored = AlertDefine.builder().id(1L).workspaceId("default")
+                .creator(legacy ? null : "author").gmtCreate(legacy ? null : created).build();
+        var edit = AlertDefine.builder().id(1L).name("Updated rule")
+                .creator(legacy ? "editor" : null).gmtCreate(legacy ? created : null).build();
+        when(alertDefineDao.findOne(any(Specification.class))).thenReturn(Optional.of(stored));
+
+        alertDefineService.modifyAlertDefine(edit);
+
+        verify(alertDefineDao).saveAndFlush(edit);
+        assertEquals(stored.getCreator(), edit.getCreator());
+        assertEquals(stored.getGmtCreate(), edit.getGmtCreate());
+        assertEquals("default", edit.getWorkspaceId());
+    }
+
     @Test
     void deleteAlertDefine() {
         long id = 1L;
-        doNothing().doThrow(new RuntimeException()).when(alertDefineDao).deleteById(id);
-        assertDoesNotThrow(() -> alertDefineService.deleteAlertDefine(id));
-        assertThrows(RuntimeException.class, () -> alertDefineService.deleteAlertDefine(id));
+        when(alertDefineDao.findBy(any(Specification.class), any())).thenReturn(Set.of(id));
+        alertDefineService.deleteAlertDefine(id);
+        verify(alertDefineDao).deleteAlertDefinesByIdIn(Set.of(id));
+        verify(periodicAlertRuleScheduler).cancelSchedule(id);
+    }
+
+    @Test
+    void disableUsesOnlyTheSavedDefinitionInTheCurrentWorkspace() {
+        alertDefine.setEnable(true);
+        when(alertDefineDao.findOne(any(Specification.class))).thenReturn(Optional.of(alertDefine), Optional.empty());
+        alertDefineService.disableAlertDefine(alertDefine.getId());
+        assertEquals(false, alertDefine.isEnable());
+        verify(periodicAlertRuleScheduler).cancelSchedule(alertDefine.getId());
+        assertThrows(IllegalArgumentException.class, () -> alertDefineService.disableAlertDefine(alertDefine.getId()));
+        Mockito.verifyNoInteractions(dataSourceService);
+    }
+
+    @Test
+    void existingSelfRuleCannotLoseItsStorageBindingOnEdit() {
+        var stored = AlertDefine.builder().id(alertDefine.getId()).workspaceId("owner")
+                .annotations(Map.of("hertzbeat_metric_source", "self")).build();
+        when(alertDefineDao.findOne(any(Specification.class))).thenReturn(Optional.of(stored));
+        assertThrows(IllegalArgumentException.class, () -> alertDefineService.modifyAlertDefine(alertDefine));
+        verify(alertDefineDao, Mockito.never()).saveAndFlush(any());
+        Mockito.verifyNoInteractions(periodicAlertRuleScheduler);
+    }
+
+    @Test
+    void legacyDefinitionRejectsNativeWindowWithoutItsImmutableOwner() {
+        var stored = AlertDefine.builder().id(alertDefine.getId()).datasource("promql").build();
+        alertDefine.setType(METRIC_ALERT_THRESHOLD_TYPE_PERIODIC);
+        alertDefine.setDatasource("metric_window");
+        alertDefine.setAnnotations(Map.of("hertzbeat_metric_datasource", "greptime-sql"));
+        when(alertDefineDao.findOne(any(Specification.class))).thenReturn(Optional.of(stored));
+        AuthTokenRequestContext.bindAuthenticatedWorkspaceId("default");
+        try {
+            assertThrows(IllegalArgumentException.class, () -> alertDefineService.modifyAlertDefine(alertDefine));
+            verify(alertDefineDao, Mockito.never()).saveAndFlush(any());
+            Mockito.verifyNoInteractions(periodicAlertRuleScheduler);
+        } finally {
+            AuthTokenRequestContext.clear();
+        }
+    }
+
+    @Test
+    void unavailableRuleCannotBeEditedOrScheduled() {
+        when(alertDefineDao.findOne(any(Specification.class))).thenReturn(Optional.empty());
+        assertThrows(IllegalArgumentException.class, () -> alertDefineService.modifyAlertDefine(alertDefine));
+        Mockito.verifyNoInteractions(labelService, periodicAlertRuleScheduler);
+        verify(alertDefineDao, Mockito.never()).saveAndFlush(any());
     }
 
     @Test
     void getAlertDefine() {
-        long id = 1L;
-        AlertDefine alertDefine = AlertDefine.builder().id(id).build();
-        when(alertDefineDao.findById(id)).thenReturn(Optional.of(alertDefine));
-        assertDoesNotThrow(() -> alertDefineService.getAlertDefine(id));
+        when(alertDefineDao.findOne(any(Specification.class))).thenReturn(Optional.of(alertDefine));
+        assertEquals(alertDefine, alertDefineService.getAlertDefine(alertDefine.getId()));
     }
 
     @Test
     void deleteAlertDefines() {
-        doNothing().when(alertDefineDao).deleteAlertDefinesByIdIn(anySet());
-        assertDoesNotThrow(() -> alertDefineService.deleteAlertDefines(new HashSet<>(1)));
+        when(alertDefineDao.findBy(any(Specification.class), any())).thenReturn(Set.of());
+        alertDefineService.deleteAlertDefines(Set.of(1L));
+        verify(alertDefineDao, Mockito.never()).deleteAlertDefinesByIdIn(anySet());
+        Mockito.verifyNoInteractions(periodicAlertRuleScheduler);
     }
 
     @Test
@@ -235,7 +314,7 @@ class AlertDefineServiceTest {
 
     @Test
     void getDefinePreviewPreservesPeriodicLogAndTraceExecutionFailures() {
-        String logExpr = "SELECT * FROM hertzbeat_otlp_logs";
+        String logExpr = "SELECT * FROM hertzbeat_logs";
         String traceExpr = "SELECT __value__ FROM hertzbeat_apm_red_v2_1m";
         AlertExpressionException safeFailure = new AlertExpressionException("Preview query execution failed");
         when(dataSourceService.queryPreview("sql", logExpr, LOG_ALERT_THRESHOLD_TYPE_PERIODIC))
@@ -471,6 +550,23 @@ class AlertDefineServiceTest {
 
         // Test invalid type
         assertThrows(IllegalArgumentException.class, () -> alertDefineService.getAlertDefinesByType("invalid_type"));
+    }
+
+
+    @Test
+    void periodicRuleWritesValidateTheSameBudgetAndSyntaxWithoutReadingSamples() {
+        ReflectionTestUtils.setField(alertDefineService, "dataSourceService",
+                new org.apache.hertzbeat.alert.service.impl.DataSourceServiceImpl(List.of()));
+        alertDefine.setType(METRIC_ALERT_THRESHOLD_TYPE_PERIODIC);
+        String prefix = "promql('load') >= -0";
+        alertDefine.setExpr(prefix + " ".repeat(8192 - prefix.length()));
+        assertDoesNotThrow(() -> alertDefineService.validate(alertDefine, false));
+        for (String expr : List.of(alertDefine.getExpr() + " ", "promql('load[25h]') > 0", "promql('load') > --1",
+                "promql('load') > 1e999", " ")) {
+            alertDefine.setExpr(expr);
+            assertThrows(IllegalArgumentException.class, () -> alertDefineService.validate(alertDefine, false));
+            assertThrows(IllegalArgumentException.class, () -> alertDefineService.validate(alertDefine, true));
+        }
     }
 
 }

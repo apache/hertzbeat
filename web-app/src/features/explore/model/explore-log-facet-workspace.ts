@@ -20,8 +20,11 @@ import type { LogFacetField } from './explore-log-facets';
 export type LogFacetWorkspace = {
   visible: boolean;
   toggle: () => void;
+  coreOpen: boolean;
+  setCoreOpen: (open: boolean) => void;
   availableFacetIds: string[];
   displayedFacetIds: string[];
+  fieldVisibility?: { hidden: string[]; hide: (id: string) => void; show: (id: string) => void };
   addedFacetIds: string[];
   expandedFacetIds: string[];
   setAvailableFacetIds: (ids: readonly string[]) => void;

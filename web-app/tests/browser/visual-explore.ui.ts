@@ -18,6 +18,7 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import tokens from '../../src/shared/theme/visual-tokens.json' with { type: 'json' };
+import { openMetric } from './production-metric-chart-fixture';
 import { longMetric, longName } from './production-workbench-layout-fixtures';
 import { focusIssues } from './visual-focus';
 import { inspectGeometry } from './visual-geometry';
@@ -32,10 +33,14 @@ const toolbar = '[data-signal-result-toolbar]';
 const exportButton = 'button:has([data-result-export-label])';
 const facets = 'button:has([data-facet-toggle-label])';
 
-async function download(page: Page, format: 'CSV' | 'JSON', scope: 'page' | 'results') {
+async function download(page: Page, format: 'CSV' | 'JSON', scope: 'page' | 'results' | 'all-matches' | 'results-all') {
   const trigger = page.locator(toolbar).locator(exportButton);
   await trigger.click();
-  const choice = page.getByRole('menuitem', { name: format === 'CSV' ? /CSV/u : /Source JSON/u });
+  const label = scope === 'page' ? 'Current page' : scope === 'results' ? 'Returned results' : 'All matches';
+  const choice = page.getByRole('menuitem', {
+    name: label + ' · ' + (format === 'CSV' ? 'CSV' : 'Source JSON'),
+    exact: true
+  });
   await expectReachable(choice);
   await expect
     .poll(async () => {
@@ -77,9 +82,35 @@ for (const locale of ['zh-CN', 'en-US']) {
   });
 }
 
+test('log add menu accepts the first press without moving the selected reference action', async ({ page }) => {
+  await openVisualPage(page, 'explore-logs', 'en-US');
+  const title = 'Join with reference table';
+  const trigger = page.locator('[data-log-add-actions]').getByRole('button', { name: 'Add', exact: true });
+  const action = page.getByRole('menuitem', { name: title });
+  const heights = page.evaluate(async name => {
+    const samples: number[] = [];
+    const start = performance.now();
+    do {
+      await new Promise(requestAnimationFrame);
+      const item = Array.from(document.querySelectorAll('[role="menuitem"]')).find(el => el.textContent === name);
+      if (item) samples.push(item.getBoundingClientRect().height);
+    } while (performance.now() - start < 500 || (!samples.length && performance.now() - start < 3000));
+    return samples;
+  }, title);
+  await trigger.press('Enter');
+  await expect(action).toBeVisible();
+  const painted = await heights;
+  expect(painted.length).toBeGreaterThan(0);
+  expect(Math.max(...painted) - Math.min(...painted)).toBeLessThanOrEqual(1);
+  await action.click();
+  await expect(page.getByRole('group', { name: title })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Remove join' })).toBeEnabled();
+});
+
 test('log exports use the visible response after changing representation and reloading', async ({ page }) => {
   await openVisualPage(page, 'explore-logs', 'en-US');
   expect(await download(page, 'CSV', 'page')).toContain('Controlled log detail spacing evidence');
+  expect(await download(page, 'CSV', 'all-matches')).toContain('Controlled log detail spacing evidence');
   const buttons = page.locator('[data-log-representations]');
   for (const name of ['Table', 'Toplist']) {
     const choice = buttons.getByRole('button', { name, exact: true });
@@ -89,6 +120,7 @@ test('log exports use the visible response after changing representation and rel
     await expect(count).toHaveText('65,415');
     const json: unknown = JSON.parse(await download(page, 'JSON', 'results'));
     expect(json).toMatchObject({ view: 'groups', matchingTotal: 65415, groups: [{ count: 65415 }] });
+    expect(JSON.parse(await download(page, 'JSON', 'results-all'))).toEqual(json);
     expect(await download(page, 'CSV', 'results')).toContain('"","all","65415"');
     await page.reload();
     await expect(choice).toHaveAttribute('aria-pressed', 'true');
@@ -131,9 +163,13 @@ for (const width of [1331, 900, 390]) {
     await expect(download).toBeFocused();
     expect(await focusIssues(download)).toEqual([]);
     await download.press('Enter');
-    await expect(page.getByRole('menuitem', { name: /CSV/u })).toBeVisible();
+    for (const label of ['Returned results · CSV', 'All matches · CSV']) {
+      await expect(page.getByRole('menuitem', { name: label, exact: true })).toBeVisible();
+    }
     await page.keyboard.press('Escape');
-    await expect(page.getByRole('menuitem', { name: /CSV/u })).toBeHidden();
+    for (const label of ['Returned results · CSV', 'All matches · CSV']) {
+      await expect(page.getByRole('menuitem', { name: label, exact: true })).toBeHidden();
+    }
   });
 }
 
@@ -265,3 +301,38 @@ for (const locale of ['zh-CN', 'en-US']) {
     }
   });
 }
+
+test('metric unit and action popovers stay reachable with reduced motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 1331, height: 901 });
+  await openMetric(page, false, 'ms');
+  const settings = page.getByRole('button', { name: 'Display settings', exact: true });
+  const unit = page.getByRole('combobox', { name: 'Graph unit' });
+  const popover = page.locator('.ant-popover').filter({ has: unit });
+  for (const width of [1331, 390]) {
+    await resize(page, width);
+    await settings.click();
+    await settleVisualPage(page);
+    await expectReachable(popover);
+    await unit.focus();
+    await unit.press('ArrowDown');
+    const seconds = page.getByRole('option', { name: 's', exact: true });
+    await settleVisualPage(page);
+    await expectReachable(seconds);
+    await seconds.click();
+    await expect.poll(() => new URL(page.url()).searchParams.get('metricView')).toContain('"displayUnit":"s"');
+    await settings.click();
+    const actions = page.getByRole('button', { name: 'Chart actions', exact: true });
+    const trigger = await rect(actions);
+    expect(Math.abs(trigger.width - trigger.height)).toBeLessThanOrEqual(1);
+    expect(trigger.width).toBeGreaterThanOrEqual(32);
+    await expectReachable(actions);
+    await actions.press('Enter');
+    const create = page.getByRole('button', { name: 'Create alert rule', exact: true });
+    await settleVisualPage(page);
+    await expectReachable(create);
+    await expect(create).toBeFocused();
+    await create.press('Escape');
+    await expect(actions).toBeFocused();
+  }
+});

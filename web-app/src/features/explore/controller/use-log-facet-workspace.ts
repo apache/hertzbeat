@@ -22,31 +22,38 @@ import type { LogFacetField } from '../model/explore-log-facets';
 import { exploreLogPreferenceKey, type ExploreLogPreferenceScope } from '../model/explore-log-display-preferences';
 
 const CORE_FACET_IDS = ['resource:host.name', 'builtin:serviceName', 'builtin:severityCategory'];
-type StoredFacetState = { key: string | undefined; addedFacetIds: string[]; expandedFacetIds: string[] };
+type StoredFacetState = {
+  key: string | undefined;
+  hiddenFacetIds: string[];
+  addedFacetIds: string[];
+  expandedFacetIds: string[];
+};
 
 function readFacetState(key: string | undefined): StoredFacetState {
-  if (!key) return { key, addedFacetIds: [], expandedFacetIds: ['builtin:severityCategory'] };
+  const initial = { key, hiddenFacetIds: [], addedFacetIds: [], expandedFacetIds: ['builtin:severityCategory'] };
+  if (!key) return initial;
   try {
     const raw = window.localStorage.getItem(key);
-    if (!raw || raw.length > 65_536) return { key, addedFacetIds: [], expandedFacetIds: ['builtin:severityCategory'] };
+    if (!raw || raw.length > 512 * 1024) return initial;
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object') throw new Error('invalid facet preferences');
-    const value = parsed as { addedFacetIds?: unknown; expandedFacetIds?: unknown };
+    const value = parsed as { hiddenFacetIds?: unknown; addedFacetIds?: unknown; expandedFacetIds?: unknown };
     return {
       key,
-      addedFacetIds: validFacetIds(value.addedFacetIds),
-      expandedFacetIds: validFacetIds(value.expandedFacetIds, ['builtin:severityCategory'])
+      hiddenFacetIds: validFacetIds(value.hiddenFacetIds),
+      addedFacetIds: validFacetIds(value.addedFacetIds, [], 100),
+      expandedFacetIds: validFacetIds(value.expandedFacetIds, ['builtin:severityCategory'], 100)
     };
   } catch {
-    return { key, addedFacetIds: [], expandedFacetIds: ['builtin:severityCategory'] };
+    return initial;
   }
 }
 
-function validFacetIds(value: unknown, fallback: string[] = []): string[] {
+function validFacetIds(value: unknown, fallback: string[] = [], limit?: number): string[] {
   if (!Array.isArray(value)) return fallback;
   return [
     ...new Set(value.filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 512))
-  ].slice(0, 100);
+  ].slice(0, limit);
 }
 
 function writeFacetState(state: StoredFacetState) {
@@ -55,6 +62,7 @@ function writeFacetState(state: StoredFacetState) {
     window.localStorage.setItem(
       state.key,
       JSON.stringify({
+        hiddenFacetIds: state.hiddenFacetIds,
         addedFacetIds: state.addedFacetIds,
         expandedFacetIds: state.expandedFacetIds
       })
@@ -69,9 +77,12 @@ function preferenceScope(scope: ExploreLogPreferenceScope | undefined) {
 }
 
 export function useLogFacetWorkspace(): LogFacetWorkspace {
-  const scope = useLogPreferenceScope();
-  const key = preferenceScope(scope);
+  return useLogFacetSelection(preferenceScope(useLogPreferenceScope()));
+}
+
+export function useLogFacetSelection(key?: string): LogFacetWorkspace {
   const [visible, setVisible] = useState(true);
+  const [coreOpen, setCoreOpen] = useState(true);
   const [availableFacetIds, setAvailable] = useState<string[]>([]);
   const [stored, setStored] = useState(() => readFacetState(key));
   if (stored.key !== key) setStored(readFacetState(key));
@@ -90,17 +101,22 @@ export function useLogFacetWorkspace(): LogFacetWorkspace {
     if (!availableFacetIds.includes(field.id)) return false;
     save({
       ...active,
+      hiddenFacetIds: active.hiddenFacetIds.filter(id => id !== field.id),
       addedFacetIds: addedFacetIds.includes(field.id) ? addedFacetIds : [...addedFacetIds, field.id],
       expandedFacetIds: expandedFacetIds.includes(field.id) ? expandedFacetIds : [...expandedFacetIds, field.id]
     });
     setVisible(true);
+    setCoreOpen(true);
     return true;
   };
   return {
     visible,
     toggle: () => setVisible(current => !current),
+    coreOpen,
+    setCoreOpen,
     availableFacetIds,
-    displayedFacetIds: [...CORE_FACET_IDS, ...addedFacetIds],
+    displayedFacetIds: [...CORE_FACET_IDS, ...addedFacetIds].filter(id => !active.hiddenFacetIds.includes(id)),
+    fieldVisibility: personalVisibility(active, save),
     addedFacetIds,
     expandedFacetIds,
     setAvailableFacetIds,
@@ -121,5 +137,13 @@ export function useLogFacetWorkspace(): LogFacetWorkspace {
           ? expandedFacetIds.filter(item => item !== id)
           : [...expandedFacetIds, id]
       })
+  };
+}
+
+function personalVisibility(active: StoredFacetState, save: (value: StoredFacetState) => void) {
+  return {
+    hidden: active.hiddenFacetIds,
+    hide: (id: string) => save({ ...active, hiddenFacetIds: [...new Set([...active.hiddenFacetIds, id])] }),
+    show: (id: string) => save({ ...active, hiddenFacetIds: active.hiddenFacetIds.filter(item => item !== id) })
   };
 }
