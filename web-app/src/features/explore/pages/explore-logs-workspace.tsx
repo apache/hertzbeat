@@ -18,6 +18,7 @@
 import type { TFunction } from 'i18next';
 import type { ReactNode } from 'react';
 
+import { FederatedLogSearch } from './federated-log-search';
 import { ExploreSourceControl } from './explore-source-control';
 import { OperationalPage } from '@/shared/operational-page';
 import { Button } from 'antd';
@@ -39,7 +40,6 @@ import type { SavedQueriesViewModel } from '../model/explore-saved-query-view-mo
 import { ExploreLogsViewTrigger, ExploreLogsViewsRail } from '../components/explore-logs-saved-views';
 import { ExploreLogsPanel } from './explore-logs-panel';
 import { LogFindingsWorkspace } from './log-findings-workspace';
-import { FederatedLogSearch } from './federated-log-search';
 import { LogFindingsTrigger, LogQueryFindingActions } from '../components/log-finding-actions';
 import styles from './explore-logs-workspace.module.css';
 import { LogCalculatedFromFieldProvider } from '../components/explore-log-calculated-from-field-provider';
