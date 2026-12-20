@@ -76,6 +76,16 @@
       "errors": "Errors"
     },
     "sampleError": "Error",
+    "callerOperation": "Caller operation",
+    "expandInvestigation": "Expand dependency investigation",
+    "invokedResources": "Invoked resources",
+    "noCalls": "No observed calls",
+    "noSamples": "No matching samples in this window",
+    "receiverP95": "Receiver P95",
+    "requestsErrors": "Requests and errors",
+    "resourceCount": "{{count}} groups",
+    "searchResources": "Search resources or operations",
+    "senderP95": "Sender P95",
     "sampleSpan": "Sample span",
     "timingSamples": "{{count}} measured",
     "upstream": "Upstream"

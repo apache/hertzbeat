@@ -1,0 +1,205 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+.relations {
+  width: 100%;
+  border-collapse: collapse;
+  margin-block-start: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.relations th,
+.relations td {
+  font-size: var(--hb-font-size-secondary);
+  text-align: end;
+  padding: 5px 2px;
+  color: var(--hb-text-primary);
+}
+.relations th {
+  color: var(--hb-text-secondary);
+  font-weight: var(--hb-font-weight-medium);
+}
+.relations th:first-child,
+.relations td:first-child {
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.relations td:first-child {
+  width: 51%;
+}
+.relations th {
+  white-space: nowrap;
+}
+.relations thead {
+  border-bottom: 1px solid var(--hb-border-subtle);
+}
+.relations tr:hover td {
+  background: var(--ant-color-fill-quaternary);
+}
+.relations td[data-error='true'] {
+  color: var(--ant-color-error-text);
+}
+.rowTrend {
+  width: 100%;
+  height: 13px;
+  margin-block-start: 1px;
+  color: var(--hb-text-secondary);
+}
+.rowTrend svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: var(--ant-color-primary);
+}
+.rowTrend svg[data-measure='errors'] {
+  fill: var(--ant-color-error);
+}
+.rowTrend rect[data-zero='true'] {
+  fill: var(--hb-text-secondary);
+}
+
+.resourceSection {
+  margin-block: 16px;
+}
+.resources {
+  width: 100%;
+  margin-top: 6px;
+  border-collapse: collapse;
+  font-size: var(--hb-font-size-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.resources th,
+.resources td {
+  padding: 5px 3px;
+  text-align: end;
+  vertical-align: baseline;
+  white-space: nowrap;
+}
+.resources th:first-child,
+.resources td:first-child {
+  width: 100%;
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.resources small {
+  display: block;
+  color: var(--hb-text-secondary);
+}
+.resources th {
+  color: var(--hb-text-secondary);
+  font-weight: var(--hb-font-weight-medium);
+  border-bottom: 1px solid var(--hb-border-subtle);
+}
+.resources th button {
+  padding: 0;
+  border: none;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+}
+.resources td[data-error='true'] {
+  color: var(--ant-color-error-text);
+}
+.pager {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+}
+
+.resourceHead,
+.investigationScope,
+.resourceTools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.resourceHead {
+  gap: var(--hb-toolbar-gap);
+}
+.investigationScope span,
+.pager small {
+  color: var(--hb-text-secondary);
+  font-size: var(--hb-font-size-secondary);
+}
+.investigation {
+  container-type: inline-size;
+  min-width: 0;
+}
+.investigationScope,
+.resourceTools,
+.pager {
+  flex-wrap: wrap;
+}
+.tableViewport {
+  min-width: 0;
+  overflow-x: auto;
+}
+.investigationCharts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--hb-space-4);
+  margin-block: 8px 12px;
+}
+.investigationCharts figure {
+  display: grid;
+  grid-template-rows: auto auto auto minmax(20px, auto);
+  align-content: start;
+}
+.investigationCharts svg {
+  grid-row: 2;
+}
+.investigationCharts figure > div {
+  grid-row: 3;
+  padding-inline-start: 11.7%;
+}
+.investigationCharts figure > ul {
+  grid-row: 4;
+}
+.resourceTools {
+  border-top: 1px solid var(--hb-border-subtle);
+  padding-block: 16px 4px;
+}
+.resourceTools > :last-child {
+  max-width: 300px;
+}
+.resources[data-wide='true'] {
+  font-size: var(--hb-font-size-body);
+  min-width: 740px;
+}
+.resources[data-wide='true'] th,
+.resources[data-wide='true'] td {
+  padding: 8px 6px;
+}
+.resources[data-wide='true'] th:first-child,
+.resources[data-wide='true'] td:first-child {
+  width: 38%;
+}
+.pager small {
+  margin-inline-end: auto;
+}
+
+@container (max-width: 720px) {
+  .investigationCharts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .resourceTools > :last-child {
+    max-width: none;
+  }
+}

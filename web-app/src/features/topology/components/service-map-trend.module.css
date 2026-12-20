@@ -1,0 +1,96 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+.chart {
+  margin: 16px 0;
+}
+.chart figcaption,
+.chart > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.chart figcaption {
+  font-weight: var(--hb-font-weight-strong);
+}
+.chart svg {
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+  overflow: visible;
+}
+.axis {
+  stroke: var(--hb-border-subtle);
+}
+.tick {
+  fill: var(--hb-text-secondary);
+  font-size: var(--hb-font-size-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.zero {
+  stroke: var(--hb-text-secondary);
+}
+.requests {
+  fill: var(--ant-color-primary-border-hover);
+}
+.errors {
+  fill: var(--ant-color-error);
+}
+.latency {
+  stroke: var(--ant-color-primary);
+  stroke-width: 1.6;
+}
+.point {
+  fill: var(--ant-color-primary);
+}
+
+.chart figcaption span,
+.chart time {
+  color: var(--hb-text-secondary);
+  font-size: var(--hb-font-size-secondary);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--hb-text-secondary);
+  font-size: var(--hb-font-size-secondary);
+}
+.legend li::before {
+  display: inline-block;
+  width: 12px;
+  margin-inline-end: 4px;
+  vertical-align: middle;
+  border-top: 2px solid var(--ant-color-primary);
+  content: '';
+}
+.legend li[data-side='sender']::before {
+  border-top: 2px dashed var(--ant-color-text-secondary);
+}
+.chart g[data-side='sender'] .latency {
+  stroke: var(--ant-color-text-secondary);
+  stroke-dasharray: 3 2;
+}
+.chart g[data-side='sender'] .point {
+  fill: var(--ant-color-bg-container);
+  stroke: var(--ant-color-text-secondary);
+}

@@ -76,6 +76,16 @@
       "errors": "错误"
     },
     "sampleError": "错误",
+    "callerOperation": "调用方操作",
+    "expandInvestigation": "展开依赖调查",
+    "invokedResources": "调用的资源",
+    "noCalls": "时段内没有观测到调用",
+    "noSamples": "所选时段内无匹配样本",
+    "receiverP95": "接收端 P95",
+    "requestsErrors": "请求与错误",
+    "resourceCount": "共 {{count}} 组",
+    "searchResources": "搜索资源或操作",
+    "senderP95": "发送端 P95",
     "sampleSpan": "示例 Span",
     "timingSamples": "{{count}} 个耗时样本",
     "upstream": "上游"
