@@ -81,7 +81,13 @@ function MetricSourceFields(props: Props & { update: (patch: Partial<MetricQuery
         <Select
           aria-label={`${row.refId} ${t('exploreMetric.aggregation')}`}
           value={row.aggregation || 'sum'}
-          options={EXPLORE_METRIC_AGGREGATIONS.map(value => ({ value, label: value }))}
+          loading={activeRef === row.refId && Boolean(props.percentileMenu?.loading)}
+          onOpenChange={open => props.percentileMenu?.open(open)}
+          options={(props.percentileMenu?.values ?? EXPLORE_METRIC_AGGREGATIONS).map(value => ({
+            value,
+            label: value
+          }))}
+
           onChange={aggregation => update({ aggregation })}
         />
       </label>
@@ -95,7 +101,7 @@ function MetricSourceFields(props: Props & { update: (patch: Partial<MetricQuery
           onChange={groupBy => update({ groupBy })}
         />
       </label>
-      <MetricRowAdvanced row={row} update={update} />
+      <MetricRowAdvanced row={row} update={update} referenceDialog={props.referenceDialog} />
     </div>
   );
 }

@@ -23,6 +23,7 @@ import styles from './explore-metric-catalog.module.css';
 import announcementStyles from './explore-result-announcer.module.css';
 
 type Props = {
+  tools?: React.ReactNode;
   model: MetricInventoryViewModel;
   draftMetric: string;
   committedMetric: string | undefined;
@@ -42,6 +43,7 @@ export function ExploreMetricCatalog(props: Props) {
           aria-label={t('exploreMetric.searchMetrics')}
           placeholder={t('exploreMetric.searchExample')}
         />
+        {props.tools}
         <SelectedMetadata model={model} name={draftMetric} t={t} />
       </div>
       <CatalogStatus model={model} t={t} />

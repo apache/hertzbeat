@@ -20,10 +20,12 @@ import type { MetricView } from '@/platform/perses';
 
 import { useTranslation } from 'react-i18next';
 import type { ExactTimeWindow } from '@/shared/query-context';
-import { MetricResult } from '../components/metric-result';
+import { DeclaringMetricResult } from './declare-metric-incident';
 import { buildCrossSignalPath, mergeExploreQuery, querySubmissionTimePatch } from '../model/explore-model';
 import type { MetricExploreQuery } from '../model/explore-query';
 import type { ExploreCurrentResultState } from '../model/explore-result-model';
+
+import { MetricExemplarEvidence } from './metric-exemplar-evidence';
 
 type Props = {
   query: MetricExploreQuery;
@@ -31,6 +33,7 @@ type Props = {
   retry: () => Promise<void>;
   openPath: (path: string) => void;
   evidenceCurrent: boolean;
+  canDeclareIncident?: boolean | undefined;
   onViewChange?: ((view: MetricView) => void) | undefined;
   onTimeWindowChange?: ((window: ExactTimeWindow) => void) | undefined;
 };
@@ -41,6 +44,7 @@ export function ExploreMetricResult({
   retry,
   openPath,
   evidenceCurrent,
+  canDeclareIncident,
   onTimeWindowChange,
   onViewChange
 }: Props) {
@@ -51,17 +55,23 @@ export function ExploreMetricResult({
       buildCrossSignalPath(mergeExploreQuery(query, querySubmissionTimePatch(query, result.window)), 'logs', {})
     );
   return (
-    <MetricResult
-      data={result.data}
-      state={result.state}
-      retry={retry}
-      t={t}
-      query={query}
-      timeWindow={result.window}
-      revision={result.revision}
-      onTimeWindowChange={evidenceCurrent ? onTimeWindowChange : undefined}
-      onOpenLogs={canOpenLogs ? openLogs : undefined}
-      onViewChange={onViewChange}
-    />
+    <>
+      <DeclaringMetricResult
+        canDeclare={Boolean(canDeclareIncident && evidenceCurrent && result.state.kind === 'ready')}
+        data={result.data}
+        state={result.state}
+        retry={retry}
+        t={t}
+        query={query}
+        timeWindow={result.window}
+        revision={result.revision}
+        onTimeWindowChange={evidenceCurrent ? onTimeWindowChange : undefined}
+        onOpenLogs={canOpenLogs ? openLogs : undefined}
+        onViewChange={onViewChange}
+      />
+      {evidenceCurrent && (result.state.kind === 'ready' || result.state.kind === 'empty') && (
+        <MetricExemplarEvidence query={query} window={result.window} revision={result.revision} />
+      )}
+    </>
   );
 }
