@@ -71,8 +71,6 @@
   width: max-content;
   min-width: 144px;
   flex: none;
-}
-.viewSlot:has(> :nth-child(2)) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
