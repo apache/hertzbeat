@@ -194,6 +194,31 @@ describe('explore API paths', () => {
     expect(tracePath).toContain('maxDurationMs=200');
   });
 
+  it('reads physical samples in a receipt window even when a previous scrape is within the lookback', () => {
+    const receipt = {
+      signal: 'metrics' as const,
+      timeRange: 'last-15m' as const,
+      intakeProfileId: 'server-direct',
+      serviceName: 'orders',
+      serviceNamespace: 'shop',
+      instance: '127.0.0.1:9464',
+      environment: 'test',
+      metricFilter: 'hertzbeat_collector_id=~"^$"',
+      start: 1_797_330_443_040,
+      end: 1_797_330_461_376,
+      query: 'orders_pending'
+    };
+    const params = new URL(buildSignalApiPath(receipt), 'https://test.invalid').searchParams;
+    expect(params.get('temporalAggregation')).toBe('rollup_samples:raw');
+    expect(params.get('start')).toBe(String(receipt.start));
+    expect(params.get('end')).toBe(String(receipt.end));
+    expect(params.get('filter')).toBe(receipt.metricFilter);
+    expect(buildSignalApiPath({ ...receipt, intakeProfileId: undefined })).not.toContain('rollup_samples');
+    expect(buildSignalApiPath({ ...receipt, step: '15' })).not.toContain('rollup_samples');
+    expect(buildSignalApiPath({ ...receipt, temporalAggregation: 'rate' })).toContain('temporalAggregation=rate');
+    expect(buildSignalApiPath({ ...receipt, metricFilter: 'region=us' })).not.toContain('rollup_samples');
+  });
+
   it('uses the exact valid onboarding scope and refuses partial or reversed instrumentation context', () => {
     const scoped = {
       signal: 'logs' as const,

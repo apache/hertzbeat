@@ -78,6 +78,11 @@
   flex: 0 0 auto;
 }
 
+.quickGraphModal {
+  top: var(--hb-space-4);
+  padding-bottom: var(--hb-space-4);
+}
+
 .headerActions {
   display: flex;
   align-items: center;

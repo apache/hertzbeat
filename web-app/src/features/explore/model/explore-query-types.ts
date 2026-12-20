@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import type { MetricReferenceJoin } from '@/shared/query-context/metric-reference-join';
 import type { LogSubqueryContext } from './explore-log-subquery';
 
 // Domain query contract shared by URL state and transport adapters.
@@ -22,6 +23,9 @@ export type ExploreSignal = 'metrics' | 'logs' | 'traces';
 
 export type { ExploreTimeRange } from './explore-time-range';
 import type { ExploreTimeRange } from './explore-time-range';
+import type { MetricOutliers } from '@/shared/query-context/metric-outlier-function';
+import type { MetricTelemetryMode } from '@/shared/query-context/metric-telemetry-source';
+import type { MetricRank } from '@/shared/query-context/metric-rank-function';
 export type MetricTemporalAggregation = 'raw' | 'rate' | 'increase' | 'delta';
 export type MetricRollupControl = `rollup_${string}` | `nested_${string}`;
 export type TraceSort = 'newest' | 'duration_desc';
@@ -53,6 +57,10 @@ type SharedExploreQuery = {
 
 export type MetricExploreQuery = SharedExploreQuery & {
   signal: 'metrics';
+  seriesRank?: MetricRank | undefined;
+  seriesOutliers?: MetricOutliers | undefined;
+  semantic_mode?: MetricTelemetryMode | undefined;
+  referenceJoin?: MetricReferenceJoin | undefined;
   operationName?: string | undefined;
   metricPlan?: string | undefined;
   metricView?: string | undefined;

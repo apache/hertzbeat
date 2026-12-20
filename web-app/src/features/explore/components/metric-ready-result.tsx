@@ -15,8 +15,9 @@
  * limitations under the License.
  */
 
+import { MetricChartActions } from './metric-chart-actions';
 import { MetricResultVisualization } from './metric-result-visualization';
-import { useMemo } from 'react';
+import { useId, useMemo } from 'react';
 import { visibleMetricSeries, metricPoints, metricAxisDataExtent } from '@/platform/perses';
 import { parseMetricView, type MetricView } from '@/platform/perses';
 import { MetricViewSelector, MetricInvalidView } from './metric-composition-result';
@@ -34,6 +35,7 @@ import { MetricExecutedQuery, MetricResultToolbar } from './metric-result-toolba
 import { MetricResultExport } from './metric-result-export';
 import { MetricOutputCanvas, BucketBoundaryHelp } from './metric-output-status';
 import { SignalResultFrame } from './signal-result-frame';
+import { MetricPlotPanel } from './metric-plot-panel';
 import styles from './metric-ready-result.module.css';
 
 type Props = {
@@ -45,24 +47,19 @@ type Props = {
   revision: number;
   t: TFunction;
   onOpenLogs?: (() => void) | undefined;
+  openIncident?: (() => void) | undefined;
   onTimeWindowChange?: ((window: ExactTimeWindow) => void) | undefined;
 };
 
-export function MetricReadyResult({
-  data,
-  series: allSeries,
-  query,
-  timeWindow,
-  revision,
-  t,
-  onTimeWindowChange,
-  onOpenLogs,
-  onViewChange
-}: Props) {
+export function MetricReadyResult(props: Props) {
+  const { data, series: allSeries, query, timeWindow, revision, t } = props;
+  const { onTimeWindowChange, onOpenLogs, openIncident, onViewChange } = props;
   const [legacyDisplay, setDisplay] = useMetricResultDisplay();
   const view = readMetricView(query.metricView);
   const series = view ? visibleMetricSeries(allSeries, view) : allSeries;
   const display = onViewChange && view ? view.mode : legacyDisplay;
+  const panelId = useId();
+  const tabId = onViewChange ? panelId + '-' + display : undefined;
   const snapshot = useMemo(() => buildMetricSampleSnapshot(series), [series]);
   const result = useMemo(
     () => (series.length ? createExploreMetricPersesResult(query, data, timeWindow, revision, series) : undefined),
@@ -79,7 +76,12 @@ export function MetricReadyResult({
         actions={
           <>
             {onViewChange ? (
-              <MetricViewSelector view={view} onChange={onViewChange} dataExtent={metricSeriesExtent(series)} />
+              <MetricViewSelector
+                panelId={panelId}
+                view={view}
+                onChange={onViewChange}
+                dataExtent={metricSeriesExtent(series)}
+              />
             ) : (
               <MetricResultToolbar
                 received={snapshot.received}
@@ -88,24 +90,25 @@ export function MetricReadyResult({
                 t={t}
               />
             )}
+            {openIncident && <MetricChartActions onDeclare={openIncident} />}
             <MetricResultExport
               key={`${revision}:${query.metricView ?? ''}`}
-              series={series}
+              {...{ series, timeWindow, t }}
               received={snapshot.received}
-              timeWindow={timeWindow}
               executedQuery={data.query}
-              t={t}
             />
           </>
         }
       >
         <MetricUnitNotice series={series} t={t} />
         <MetricOutputCanvas {...{ data, series, view, onViewChange, query, t }} />
-        <MetricResultVisualization
-          {...resultContext}
-          {...{ display, series, allSeries, view, t, result, snapshot }}
-          {...{ onViewChange, onTimeWindowChange, onOpenLogs }}
-        />
+        <MetricPlotPanel panelId={panelId} tabId={tabId}>
+          <MetricResultVisualization
+            {...resultContext}
+            {...{ display, series, allSeries, view, t, result, snapshot }}
+            {...{ onViewChange, onTimeWindowChange, onOpenLogs }}
+          />
+        </MetricPlotPanel>
         <MetricResultDetails {...{ query, data, t }} hasSeries={series.length > 0} />
       </SignalResultFrame>
     </div>

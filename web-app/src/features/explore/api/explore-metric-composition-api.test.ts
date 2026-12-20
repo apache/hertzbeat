@@ -16,6 +16,7 @@
  */
 
 import { expect, it, vi } from 'vitest';
+import { compositionSeries, metricLegendNames } from '@/platform/perses';
 import { ApiMessageError } from '@/core/http/api-message';
 import { loadMetricComposition } from './explore-metric-composition-api';
 import type { MetricExploreQuery } from '../model/explore-query';
@@ -48,6 +49,97 @@ const evidence: MetricConsole = {
   emptyStateReason: null,
   errorMessage: null
 };
+it('requires the requested reference join and its revision on each grouped source', async () => {
+  const referenceJoin = { table: 'stations', type: 'left' as const, field: 'host', column: 'id', columns: ['city'] };
+  const join = { refId: 'a', metric: 'height', groupBy: 'host', referenceJoin };
+  const query = {
+    signal: 'metrics' as const,
+    timeRange: 'last-30m' as const,
+    metricPlan: JSON.stringify({ version: 1, queries: [join], formulas: [] })
+  };
+  const revision = '4394943f-0cf9-41cb-b2c0-9d5df921ebb4';
+  const context = {
+    entityId: null,
+    entityType: null,
+    entityName: null,
+    serviceName: null,
+    serviceNamespace: null,
+    environment: null,
+    operationName: null,
+    start: 1000,
+    end: 2000,
+    referenceJoin,
+    referenceRevision: revision
+  };
+  const loader = vi.fn<(q: MetricExploreQuery) => Promise<MetricConsole>>();
+  const read = () => loadMetricComposition(query, { from: 1000, to: 2000 }, loader);
+  for (const response of [
+    evidence,
+    { ...evidence, context: { ...context, referenceRevision: undefined } },
+    { ...evidence, context: { ...context, referenceJoin: { ...referenceJoin, table: 'other' } } }
+  ]) {
+    loader.mockResolvedValue(response);
+    expect((await read()).composition?.sources[0]?.state).toBe('contract_error');
+  }
+  loader.mockResolvedValue({ ...evidence, context });
+  expect((await read()).composition?.sources[0]).toMatchObject({
+    state: 'ready',
+    provenance: { query: evidence.query, referenceTable: { name: 'stations', revision } }
+  });
+  expect(loader.mock.calls.every(([input]) => input.referenceJoin?.table === 'stations')).toBe(true);
+});
+it('preserves the selected telemetry per source and rejects a native response to a combined query', async () => {
+  const plan = {
+    version: 1,
+    queries: [
+      { refId: 'a', metric: 'system_load_15', autoWeight: true, semantic_mode: 'combined' },
+      { refId: 'b', metric: 'system_load_15' }
+    ],
+    formulas: []
+  };
+  const loader = vi.fn<(query: MetricExploreQuery) => Promise<MetricConsole>>().mockResolvedValue(evidence);
+  const result = await loadMetricComposition(
+    { signal: 'metrics', timeRange: 'last-30m', metricPlan: JSON.stringify(plan) },
+    { from: 1000, to: 2000 },
+    loader
+  );
+  expect(loader.mock.calls.map(([q]) => [q.semantic_mode, q.temporalAggregation])).toEqual([
+    ['combined', undefined],
+    [undefined, undefined]
+  ]);
+  expect(result.composition?.sources.map(source => source.state)).toEqual(['contract_error', 'ready']);
+});
+it('can clamp a Greptime frame containing only reported NaNs without populating an empty frame', async () => {
+  const read = (data: unknown[][]) =>
+    loadMetricComposition(
+      {
+        signal: 'metrics',
+        timeRange: 'last-30m',
+        metricPlan: JSON.stringify({
+          version: 1,
+          queries: [{ refId: 'a', metric: 'cpu' }],
+          formulas: [{ id: 'f1', expression: 'clamp_max(a, -4)' }]
+        })
+      },
+      { from: 1000, to: 2000 },
+      vi.fn().mockResolvedValue({
+        ...evidence,
+        datasource: 'Greptime-promql',
+        results: { ...evidence.results, frames: [{ ...evidence.results?.frames?.[0], data }] }
+      })
+    );
+  expect((await read([[1000, 'NaN']])).composition?.formulas[0]).toMatchObject({
+    state: 'ready',
+    series: [{ points: [[1000, -4]] }]
+  });
+  expect((await read([])).composition?.formulas[0]?.series).toEqual([]);
+  const mixed = await read([
+    [1000, 'NaN'],
+    [2000, null]
+  ]);
+  expect(mixed.composition?.formulas[0]?.series).toEqual([]);
+  expect(mixed.composition?.sources[0]?.state).toBe('contract_error');
+});
 it('captures one window and protected scope for all sources while retaining partial failure', async () => {
   const loader = vi
     .fn<(query: MetricExploreQuery, signal?: AbortSignal) => Promise<MetricConsole>>()
@@ -240,4 +332,127 @@ it('sends both nested time stages with the outer resolution and unchanged servic
     }),
     undefined
   );
+});
+
+it('keeps response expressions and legend aliases for separately scoped samples of the same metric', async () => {
+  const plan = {
+    version: 1,
+    queries: [
+      { refId: 'a', metric: 'queue', metricFilter: 'service_name="orders"', alias: 'Checkout orders' },
+      { refId: 'b', metric: 'queue', metricFilter: 'service_name="cart"', alias: 'Customer cart' }
+    ],
+    formulas: [{ id: 'f1', expression: 'a + b', alias: 'Total queue' }]
+  };
+  const read = (query: MetricExploreQuery) =>
+    Promise.resolve({ ...evidence, query: `sum(queue{${query.metricFilter}})` });
+  const result = await loadMetricComposition(
+    { signal: 'metrics', timeRange: 'last-30m', metricPlan: JSON.stringify(plan) },
+    { from: 1000, to: 2000 },
+    read
+  );
+  const series = compositionSeries(result.composition!);
+  expect(metricLegendNames(series)).toEqual(['A · Checkout orders', 'B · Customer cart', 'F1 · Total queue']);
+  expect(series[2]?.points).toEqual([[1000, 8]]);
+  expect(result.query).toContain('sum(queue{service_name="orders"})');
+  expect(result.query).toContain('sum(queue{service_name="cart"})');
+  expect(result.query).toContain('a + b');
+  expect(result.query).not.toContain('"version"');
+});
+
+it('reads value-first native calendar frames once when calculating throughput', async () => {
+  const from = Date.UTC(2026, 10, 1, 4),
+    next = from + 90_000_000,
+    to = next + 86_400_000;
+  const plan = {
+    version: 1,
+    queries: [
+      {
+        refId: 'a',
+        metric: 'traffic',
+        rollupPlan: {
+          mode: 'calendar',
+          unit: 'day',
+          timeZone: 'America/New_York',
+          alignment: '00:00',
+          aggregation: 'sum'
+        }
+      }
+    ],
+    formulas: [{ id: 'f1', expression: 'throughput(a)' }]
+  };
+  const console: MetricConsole = {
+    ...evidence,
+    datasource: 'greptime-sql',
+    queryMode: 'rollup',
+    results: {
+      ...evidence.results!,
+      frames: [
+        {
+          schema: {
+            labels: {},
+            fields: [
+              { name: 'traffic', type: 'number', unit: 'By' },
+              { name: '__ts__', type: 'time', unit: null }
+            ],
+            meta: { bucketEdges: [from, next, to].join(',') }
+          },
+          data: [
+            [90000, from],
+            [172800, next]
+          ]
+        }
+      ]
+    }
+  };
+  const result = await loadMetricComposition(
+    { signal: 'metrics', timeRange: 'last-30m', metricPlan: JSON.stringify(plan) },
+    { from, to: to - 1 },
+    () => Promise.resolve(console)
+  );
+  expect(result.composition?.formulas[0]?.series[0]).toMatchObject({
+    unit: 'By/s',
+    points: [
+      [from, 1],
+      [next, 2]
+    ]
+  });
+});
+
+it('keeps an incomplete ranked matrix unavailable while its ordinary source stays readable', async () => {
+  const result = await loadMetricComposition(
+    {
+      signal: 'metrics',
+      timeRange: 'last-30m',
+      metricPlan: JSON.stringify({
+        version: 1,
+        queries: [{ refId: 'a', metric: 'cpu' }],
+        formulas: [{ id: 'f1', expression: 'top5_max(a)' }]
+      })
+    },
+    { from: 1000, to: 2000 },
+    query =>
+      Promise.resolve(
+        query.seriesRank
+          ? {
+              ...evidence,
+              context: {
+                entityId: null,
+                entityType: null,
+                entityName: null,
+                serviceName: null,
+                serviceNamespace: null,
+                environment: null,
+                operationName: null,
+                start: 1000,
+                end: 2000
+              },
+              queryMode: 'rank',
+              datasource: 'Greptime-promql',
+              stats: { totalSeries: 2, nonEmptySeries: 2, latestObservedAt: 1000 }
+            }
+          : evidence
+      )
+  );
+  expect(result.composition?.sources[0]?.state).toBe('ready');
+  expect(result.composition?.formulas[0]).toMatchObject({ state: 'unavailable', reason: 'population', series: [] });
 });
