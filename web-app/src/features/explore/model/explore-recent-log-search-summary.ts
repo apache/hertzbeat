@@ -23,7 +23,7 @@ import { readLogAnalysisDraft } from './explore-log-analysis';
 import { logOrderLabel } from './explore-log-order';
 import { logGroupingFieldLabel } from './explore-log-grouping';
 import { parseLogCalculatedV2 } from './explore-log-calculated-v2';
-import { parseLogSubquery } from './explore-log-subquery';
+import { parseLogSubquery, type LogSetFilter } from './explore-log-subquery';
 export function recentLogSearchSummary(entry: RecentLogSearch, t: TFunction) {
   const filters = Object.entries(entry)
     .filter(
@@ -41,6 +41,7 @@ export function recentLogSearchSummary(entry: RecentLogSearch, t: TFunction) {
         ].includes(key) && Boolean(value)
     )
     .map(([key, value]) => {
+      if (typeof value === 'object') return '';
       if (key === 'logNumericRange') {
         const range = readLogNumericRange(String(value));
         return range ? `${t('explore.logNumericRange.title')}: ${range.field} [${range.min}, ${range.max}]` : '';
@@ -58,14 +59,20 @@ export function recentLogSearchSummary(entry: RecentLogSearch, t: TFunction) {
       `${t('explore.logCalculated.mode')}: ${calculated.fields.flatMap(field => (field.kind === 'formula' ? [field.name] : field.captures.map(capture => capture.name))).join(', ')}`
     );
   const subquery = parseLogSubquery(entry.logSubquery);
-  if (subquery)
-    filters.push(
-      `${t('explore.logSubquery.label')}: ${subquery.mainField} ${subquery.operator === 'in' ? t('explore.logSubquery.in') : t('explore.logSubquery.notIn')} ${t(`explore.logSubquery.${subquery.rank.direction}`)} ${subquery.rank.limit}`
-    );
+  if (subquery) filters.push(subquerySummary(subquery, t));
   if (entry.logReferenceJoin !== undefined) filters.push(t('explore.retiredReferenceJoin'));
   if (entry.sort || entry.logSort)
     filters.push(`${t('explore.logColumns.sort')}: ${logOrderLabel(entry.logSort, entry.sort, t)}`);
   return filters.filter(Boolean).join(' · ');
+}
+function subquerySummary(value: LogSetFilter, t: TFunction) {
+  const label = t(value.version === 2 ? 'explore.referenceTables.join' : 'explore.logSubquery.label');
+  const operator = t(value.operator === 'in' ? 'explore.logSubquery.in' : 'explore.logSubquery.notIn');
+  const target =
+    value.version === 2
+      ? `${value.reference.table}.${value.reference.column}`
+      : `${t(`explore.logSubquery.${value.rank.direction}`)} ${value.rank.limit}`;
+  return `${label}: ${value.mainField} ${operator} ${target}`;
 }
 function analysisSummary(raw: string, t: TFunction) {
   const analysis = readLogAnalysisDraft(raw);

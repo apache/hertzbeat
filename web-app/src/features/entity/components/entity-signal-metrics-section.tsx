@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { redBucketWindow } from '../model/entity-red-metric-model';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -54,7 +55,7 @@ function RedSummary({ red }: { red: Extract<NonNullable<ReadyState['red']>, { st
   const { t } = useTranslation();
   return (
     <div className={styles.redSummary}>
-      <SummaryValue label={t('entity.signals.red.requestRate')} value={formatRate(red.summary.requestRatePerSecond)} />
+      <SummaryValue label={t('entity.signals.red.requestRate')} value={rateForBuckets(red)} />
       <SummaryValue label={t('entity.signals.red.errorRate')} value={formatPercent(red.summary.errorRate)} />
       <SummaryValue label={t('entity.signals.red.latencyP95')} value={formatLatency(red.summary.latencyP95Ms)} />
       <SummaryValue label={t('entity.signals.red.requests')} value={formatNumber(red.summary.requestCount)} />
@@ -64,7 +65,6 @@ function RedSummary({ red }: { red: Extract<NonNullable<ReadyState['red']>, { st
 
 function RedMetricGrid({ state, messages }: { state: ReadyState; messages: HertzBeatPersesPrimitiveMessages }) {
   if (!state.redMetrics) return null;
-  const window = state.plan.logsQuery.timeWindow;
   const panels = [
     { key: 'requestRate' as const, metric: 'request_rate_per_second', label: 'requestRate' },
     { key: 'errorRate' as const, metric: 'error_rate', label: 'errorRate' },
@@ -79,7 +79,6 @@ function RedMetricGrid({ state, messages }: { state: ReadyState; messages: Hertz
           messages={messages}
           metric={panel.metric}
           outcome={state.redMetrics![panel.key]}
-          window={window}
         />
       ))}
     </div>
@@ -90,14 +89,12 @@ function RedMetricPanel({
   label,
   messages,
   metric,
-  outcome,
-  window
+  outcome
 }: {
   label: string;
   messages: HertzBeatPersesPrimitiveMessages;
   metric: string;
   outcome: HertzBeatMetricQueryOutcome;
-  window: ReadyState['plan']['logsQuery']['timeWindow'];
 }) {
   const { t } = useTranslation();
   if (outcome.state !== 'ready') return null;
@@ -106,10 +103,20 @@ function RedMetricPanel({
       title={t(`entity.signals.red.${label}`)}
       ariaLabel={t(`entity.signals.aria.${label}`)}
       messages={messages}
-      query={{ signal: 'metrics', queryKind: 'time-series', timeWindow: window, metric: { name: metric } }}
+      query={{
+        signal: 'metrics',
+        queryKind: 'time-series',
+        timeWindow: outcome.data.timeWindow,
+        metric: { name: metric }
+      }}
       outcome={outcome}
     />
   );
+}
+
+function rateForBuckets(red: Extract<NonNullable<ReadyState['red']>, { state: 'ready' }>) {
+  const { from, to } = redBucketWindow(red);
+  return to > from ? formatRate((red.summary.requestCount * 1000) / (to - from)) : '—';
 }
 
 function formatRate(value: number) {

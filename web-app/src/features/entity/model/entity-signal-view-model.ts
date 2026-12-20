@@ -35,6 +35,7 @@ import {
 import {
   buildInvestigationSignalHandoffPath,
   normalizeInvestigationTimeZone,
+  type QueryContext,
   type ExactTimeWindow,
   type SignalKind
 } from '@/shared/query-context';
@@ -47,6 +48,7 @@ const MAX_WINDOW_MS = HERTZBEAT_QUERY_LIMITS.maximumWindowMs;
 
 export type EntitySignalPlan = {
   anchor: InvestigationAnchor;
+  telemetrySource?: string | undefined;
   logsQuery: HertzBeatLogTableQuery;
   tracesQuery: HertzBeatTraceTableQuery | HertzBeatTraceGanttQuery;
 };
@@ -84,21 +86,29 @@ export type EntitySignalViewState =
       refreshing?: boolean | undefined;
     };
 
+function validateSource(telemetrySource: string | undefined) {
+  if (telemetrySource !== undefined && telemetrySource !== 'self' && telemetrySource !== 'external')
+    throw new Error('Invalid entity telemetry source');
+}
+
 export function createEntitySignalPlan(
   source: EntityDetail | EntityRecord,
   window: ExactTimeWindow,
   timeZone: string,
   traceId?: string,
-  spanId?: string
+  spanId?: string,
+  telemetrySource?: string,
+  deployment?: Pick<QueryContext, 'serviceName' | 'serviceNamespace' | 'environment'>
 ): EntitySignalPlan {
   requireWindow(window);
+  validateSource(telemetrySource);
   const normalizedTimeZone = normalizeInvestigationTimeZone(timeZone);
   if (!normalizedTimeZone) throw new Error('Entity signal time zone is invalid');
   const entity = entityFromSignalSource(source);
   const normalizedTraceId = normalizeOpaqueId(traceId);
   const normalizedSpanId = normalizedTraceId ? normalizeOpaqueId(spanId) : undefined;
-  const anchorContext = { entityId: String(entity.id) };
-  const queryContext = { ...anchorContext, entityType: entity.type };
+  const anchorContext = deployment ?? { entityId: String(entity.id) };
+  const queryContext = deployment ?? { ...anchorContext, entityType: entity.type };
   const anchor = createInvestigationAnchor({
     source: 'entity',
     context: anchorContext,
@@ -111,7 +121,7 @@ export function createEntitySignalPlan(
     queryKind: 'table',
     timeWindow: window,
     context: queryContext,
-    hideInternal: true,
+    hideInternal: telemetrySource !== 'self',
     hideNoise: true,
     limit: SIGNAL_TABLE_LIMIT,
     ...(normalizedTraceId ? { traceId: normalizedTraceId } : {}),
@@ -132,18 +142,41 @@ export function createEntitySignalPlan(
         timeWindow: window,
         context: queryContext,
         spanScope: 'entrypoint',
-        hideInternal: true,
+        hideInternal: telemetrySource !== 'self',
         limit: SIGNAL_TABLE_LIMIT
       };
-  return { anchor, logsQuery, tracesQuery };
+  return { anchor, telemetrySource, logsQuery, tracesQuery };
+}
+
+function applyEntityTableFilters(
+  params: URLSearchParams,
+  query: EntitySignalPlan['logsQuery'] | EntitySignalPlan['tracesQuery']
+) {
+  // An entity ID alone can also resolve telemetry observed before registration.
+  // Keep the table's exact resource constraints in the editable Explore filters.
+  const type = query.context?.entityType;
+  if (type && /^[A-Za-z0-9_.:-]+$/.test(type)) {
+    params.set('resourceFilter', 'hertzbeat.entity_type="' + type + '"');
+  }
+  if (query.queryKind === 'table') {
+    if (query.hideInternal) params.set('hideInternal', 'true');
+    if (query.signal === 'logs' && query.hideNoise) params.set('hideNoise', 'true');
+    if (query.signal === 'traces' && query.spanScope) params.set('spanScope', query.spanScope);
+  }
 }
 
 export function buildEntitySignalHandoffPath(plan: EntitySignalPlan, signal: SignalKind) {
   const path = buildInvestigationSignalHandoffPath(signal, plan.anchor.context, plan.anchor.window);
-  if ((signal !== 'logs' && signal !== 'traces') || !plan.anchor.traceId) return path;
   const url = new URL(path, 'https://hertzbeat.local');
-  url.searchParams.set('traceId', plan.anchor.traceId);
-  if (plan.anchor.spanId) url.searchParams.set('spanId', plan.anchor.spanId);
+  if (plan.telemetrySource !== undefined) url.searchParams.set('source', plan.telemetrySource);
+  if (!plan.anchor.traceId && signal !== 'metrics') {
+    const query = signal === 'traces' ? plan.tracesQuery : plan.logsQuery;
+    applyEntityTableFilters(url.searchParams, query);
+  }
+  if ((signal === 'logs' || signal === 'traces') && plan.anchor.traceId) {
+    url.searchParams.set('traceId', plan.anchor.traceId);
+    if (plan.anchor.spanId) url.searchParams.set('spanId', plan.anchor.spanId);
+  }
   return `${url.pathname}?${url.searchParams.toString()}`;
 }
 

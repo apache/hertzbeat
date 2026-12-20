@@ -53,6 +53,10 @@
     "bulletin": "監控看板",
     "status": "狀態頁"
   },
+  "serviceMap": {
+    "relationBatch": "此時段還有呼叫關係可載入。",
+    "missingProfiles": "部分服務資料暫時無法取得，地圖顯示已查到的呼叫。"
+  },
   "topology": {
     "title": "拓撲",
     "context": {
@@ -704,6 +708,16 @@
       "increase": "增量",
       "delta": "差值"
     },
+    "windowModes": {
+      "fixed": "固定時間桶",
+      "moving": "滑動視窗",
+      "calendar": "日曆對齊"
+    },
+    "calendarUnits": {
+      "day": "日",
+      "week": "週",
+      "month": "月"
+    },
     "step": "步長（秒）",
     "copyQuery": "複製查詢",
     "queryCopied": "查詢已複製",
@@ -753,7 +767,8 @@
     "temporalWindowHint": "速率、增量和差值使用固定 5 分鐘回看視窗；步長控制取點間隔。",
     "countSeriesHint": "計數統計參與聚合的序列數，不是請求數或觀測次數。",
     "bucketHint": "保留桶邊界 le。桶序列不等於延遲值或分位數。",
-    "bucketHelp": "直方圖桶邊界"
+    "bucketHelp": "直方圖桶邊界",
+    "data": "資料"
   },
   "exploreLog": {
     "mode": "日誌模式",
@@ -4290,6 +4305,7 @@
     "previewInputInvalid": "預覽運算式無效或超出輸入限制。",
     "previewFailed": "運算式計算失敗。",
     "datasource": {
+      "missingProvider": "指標資料來源 {{provider}} 目前無法使用。",
       "checking": "正在檢查週期計算能力。",
       "none": "目前沒有可用的週期計算執行器，仍可建立即時規則。",
       "promqlOnly": "PromQL 計算可用，週期日誌和鏈路規則已停用。",
@@ -6050,5 +6066,19 @@
   "dashboard.v3.traceSamplesUnsupported": "目前後端不支援異常樣本查詢",
   "dashboard.v3.traceSamplesMissing": "目前視窗未取得異常樣本",
   "dashboard.v3.errorSpans": "錯誤 Span {{count}}",
-  "aiWorkspace.composer.tooLarge": "訊息超過上限（32,768 字元或 48 KiB）。草稿已保留，請縮短後再傳送。"
+  "aiWorkspace.composer.tooLarge": "訊息超過上限（32,768 字元或 48 KiB）。草稿已保留，請縮短後再傳送。",
+  "incident": {
+    "directory": "工作區事件",
+    "declare": "宣告事件",
+    "name": "事件標題",
+    "severity": "嚴重性",
+    "unknown": "嚴重性未定",
+    "firstSignal": "首筆訊號 · 已保留圖表",
+    "openGraph": "返回即時查詢圖表",
+    "empty": "此工作區沒有事件。",
+    "missing": "找不到事件。",
+    "changed": "圖表或宣告已變更。請重新開啟圖表並核對觀測值。",
+    "limit": "圖表超出保留大小限制。請縮短時間範圍或減少群組。",
+    "failed": "無法完成事件請求。"
+  }
 }

@@ -53,6 +53,10 @@
     "bulletin": "監視ボード",
     "status": "ステータス"
   },
+  "serviceMap": {
+    "relationBatch": "この期間にはさらに呼び出し関係があります。",
+    "missingProfiles": "一部のサービス情報を取得できません。マップには観測された呼び出しを表示しています。"
+  },
   "topology": {
     "title": "トポロジー",
     "context": {
@@ -704,6 +708,16 @@
       "increase": "増加量",
       "delta": "差分"
     },
+    "windowModes": {
+      "fixed": "固定バケット",
+      "moving": "移動ウィンドウ",
+      "calendar": "カレンダー"
+    },
+    "calendarUnits": {
+      "day": "日",
+      "week": "週",
+      "month": "月"
+    },
     "step": "ステップ（秒）",
     "copyQuery": "クエリをコピー",
     "queryCopied": "クエリをコピーしました",
@@ -753,7 +767,8 @@
     "temporalWindowHint": "レート・増分・差分の参照期間は5分固定です。ステップは評価間隔です。",
     "countSeriesHint": "Countは集約対象の系列数です。リクエスト数や観測数ではありません。",
     "bucketHint": "バケット境界 le を保持します。バケット系列は遅延値や分位値ではありません。",
-    "bucketHelp": "ヒストグラムのバケット境界"
+    "bucketHelp": "ヒストグラムのバケット境界",
+    "data": "データ"
   },
   "exploreLog": {
     "mode": "ログモード",
@@ -4290,6 +4305,7 @@
     "previewInputInvalid": "プレビュー式が無効か、入力制限を超えています。",
     "previewFailed": "式を評価できませんでした。",
     "datasource": {
+      "missingProvider": "メトリクスのデータソース {{provider}} を利用できません。",
       "checking": "周期評価機能を確認しています。",
       "none": "周期評価エグゼキューターは利用できません。リアルタイムルールは引き続き利用できます。",
       "promqlOnly": "PromQL 評価を利用できます。周期ログとトレースのルールは無効です。",
@@ -6050,5 +6066,19 @@
   "dashboard.v3.traceSamplesUnsupported": "このバックエンドは異常トレースの検索に対応していません",
   "dashboard.v3.traceSamplesMissing": "この時間範囲では異常サンプルを取得できませんでした",
   "dashboard.v3.errorSpans": "エラースパン {{count}}",
-  "aiWorkspace.composer.tooLarge": "メッセージの上限は32,768文字または48 KiBです。下書きは保持されています。短くしてから送信してください。"
+  "aiWorkspace.composer.tooLarge": "メッセージの上限は32,768文字または48 KiBです。下書きは保持されています。短くしてから送信してください。",
+  "incident": {
+    "directory": "ワークスペースのインシデント",
+    "declare": "インシデントを宣言",
+    "name": "インシデント名",
+    "severity": "重大度",
+    "unknown": "重大度未定",
+    "firstSignal": "最初のシグナル · 保存済みグラフ",
+    "openGraph": "ライブグラフに戻る",
+    "empty": "このワークスペースにはインシデントがありません。",
+    "missing": "インシデントが見つかりません。",
+    "changed": "グラフまたは宣言が変更されました。グラフを開き直して測定値を確認してください。",
+    "limit": "グラフが保存容量を超えています。期間を短くするか、グループを減らしてください。",
+    "failed": "インシデントのリクエストを完了できませんでした。"
+  }
 }

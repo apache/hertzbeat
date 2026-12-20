@@ -15,6 +15,10 @@
  * limitations under the License.
  */
 
+import type { MetricQueryRow } from '@/platform/perses';
+import { useMetricAskContext } from '../controller/use-metric-ask-context';
+import { MetricAsk } from '../components/metric-ask';
+import { MetricReferenceDialog } from './metric-reference-dialog';
 import { useLogSearchSuggestions } from '../controller/use-log-search-suggestions';
 import { useRecentLogSearches } from '../controller/use-recent-log-searches';
 import type { useTraceAnalytics } from '../controller/use-trace-analytics';
@@ -70,6 +74,7 @@ export function ExploreWorkspaceQuery({
   results,
   inspectorAnalysis
 }: Props) {
+  const ask = useMetricAskContext(controller.query, controller.submission.draft, controller.time?.window);
   const history = useRecentLogSearches();
   const searchSuggestions = useLogSearchSuggestions(controller.query, controller.result);
   return metricEditor?.invalid ? (
@@ -86,7 +91,15 @@ export function ExploreWorkspaceQuery({
       time={controller.time}
       submission={controller.submission}
       editor={editor}
-      metricEditor={metricEditor && !metricEditor.invalid ? metricEditor : undefined}
+      metricEditor={
+        metricEditor && !metricEditor.invalid
+          ? {
+              ...metricEditor,
+              referenceDialog: MetricReferenceDialog,
+              ask: metricQuestion(controller, metricEditor, ask)
+            }
+          : undefined
+      }
       suggestions={suggestions}
       logAuthoring={
         controller.query.signal === 'logs' ? (
@@ -105,4 +118,17 @@ export function ExploreWorkspaceQuery({
       results={results}
     />
   );
+}
+
+function metricQuestion(
+  controller: Props['controller'],
+  editor: Extract<Props['metricEditor'], { invalid: false }>,
+  ask: ReturnType<typeof useMetricAskContext>
+) {
+  if (!ask || controller.query.signal !== 'metrics') return;
+  const semantic = controller.query.semantic_mode;
+  return (row: MetricQueryRow) =>
+    (row.semantic_mode ?? semantic) === 'combined' ? null : (
+      <MetricAsk {...ask} row={row} plan={editor.plan} onChange={editor.onChange} />
+    );
 }
