@@ -16,7 +16,7 @@
  */
 
 import { Button, Drawer } from 'antd';
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLogAdministratorIdentity } from '../controller/use-log-preference-scope';
 import type { ExactTimeWindow } from '@/shared/query-context';
@@ -34,15 +34,26 @@ export function FederatedLogSearch({
 }) {
   const start = query.start ?? applied?.from;
   const end = query.end ?? applied?.to;
+  const trigger = useRef<HTMLButtonElement | HTMLAnchorElement>(null);
   const [window, setWindow] = useState<Bounds>();
   const identity = useLogAdministratorIdentity();
   const { t } = useTranslation();
   if (!identity || start == null || end == null) return null;
   return (
     <>
-      <Button onClick={() => setWindow({ start, end })}>{t('logFederation.title')}</Button>
+      <Button ref={trigger} onClick={() => setWindow({ start, end })}>
+        {t('logFederation.title')}
+      </Button>
       {window && (
-        <Drawer title={t('logFederation.title')} open onClose={() => setWindow(undefined)} size="large">
+        <Drawer
+          title={t('logFederation.title')}
+          open
+          onClose={() => {
+            setWindow(undefined);
+            requestAnimationFrame(() => trigger.current?.focus());
+          }}
+          size="large"
+        >
           <Suspense fallback={<span role="status">{t('common.loading')}</span>}>
             <SearchForm key={identity} bounds={window} identity={identity} />
           </Suspense>
