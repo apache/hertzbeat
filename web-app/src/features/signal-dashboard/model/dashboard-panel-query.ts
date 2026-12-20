@@ -34,6 +34,7 @@ export type DashboardPanelQueryInput = {
   panel: HertzBeatDashboardDocument['spec']['panels'][string];
   variables: HertzBeatDashboardDocument['spec']['variables'];
   variableValues: DashboardVariableValues;
+  monitorId?: number | undefined;
   timeWindow: ExactTimeWindow;
 };
 export type DashboardPanelQueryResolution = { state: 'ready'; query: HertzBeatQuery } | { state: 'invalid' };
@@ -47,12 +48,40 @@ export function resolveDashboardPanelQuery(input: DashboardPanelQueryInput): Das
   if (template.queryKind === 'gantt' && template.context !== undefined) return { state: 'invalid' };
   const context = resolvePanelContext(template.context, values);
   if (!context) return { state: 'invalid' };
-  const query = { ...template, ...(template.context ? { context } : {}), timeWindow };
+  return validateResolvedQuery(template, input.monitorId, context, timeWindow);
+}
+
+function validateResolvedQuery(
+  template: DashboardPanelQueryInput['panel']['spec']['queries'][number]['spec']['plugin']['spec']['query'],
+  monitorId: number | undefined,
+  context: NonNullable<HertzBeatQuery['context']>,
+  timeWindow: ExactTimeWindow
+): DashboardPanelQueryResolution {
+  const resolved = resolveMonitorSource(template, monitorId);
+  if (!resolved) return { state: 'invalid' };
+  const query = { ...resolved, ...(template.context ? { context } : {}), timeWindow };
   // Analytical payloads are literal data; only context supports variable substitution.
   const serialized = JSON.stringify(query.signal === 'logs' && query.queryKind === 'analysis' ? context : query);
   if (/\$\{|\$__/u.test(serialized)) return { state: 'invalid' };
   const parsed = hertzBeatQuerySchema.safeParse(query);
   return parsed.success && isEqual(parsed.data, query) ? { state: 'ready', query: parsed.data } : { state: 'invalid' };
+}
+
+function resolveMonitorSource(
+  template: DashboardPanelQueryInput['panel']['spec']['queries'][0]['spec']['plugin']['spec']['query'],
+  monitorId?: number
+) {
+  if (
+    template.signal !== 'metrics' ||
+    template.queryKind !== 'time-series' ||
+    template.metric.monitor?.mode !== 'follow'
+  )
+    return template;
+  if (!monitorId) return undefined;
+  return {
+    ...template,
+    metric: { ...template.metric, monitor: { ...template.metric.monitor, mode: 'fixed' as const, ids: [monitorId] } }
+  };
 }
 
 function resolvePanelContext(contextTemplate: HertzBeatQuery['context'], values: Map<string, string>) {

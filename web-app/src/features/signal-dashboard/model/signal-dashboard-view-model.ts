@@ -23,6 +23,7 @@ import type { DashboardQueryControls, DashboardVariables } from './signal-dashbo
 import type { IncomingDashboardPanel } from './signal-dashboard-handoff';
 
 type DashboardViewState = {
+  monitorId?: number | undefined;
   runtimeIdentity: string;
   records: SignalDashboardRecord[];
   listState: 'loading' | 'error' | 'ready';

@@ -16,6 +16,7 @@
  */
 
 import type { DashboardResource } from '@perses-dev/client';
+import { dashboardMonitorSelectorSchema } from '../datasource/hertzbeat-query-contract';
 import { z } from 'zod';
 
 import { dashboardLayoutSchema, dashboardPanelIdSchema, validDashboardLayout } from './hertzbeat-dashboard-layout';
@@ -85,6 +86,7 @@ const documentSchema = z
         refreshInterval: z.enum(['0s', '30s', '1m']).optional(),
         timezone: timezoneSchema.optional(),
         variables: dashboardVariablesSchema,
+        monitorSelector: dashboardMonitorSelectorSchema.optional(),
         panels: z
           .preprocess(
             (value, context) => {
@@ -113,9 +115,25 @@ const documentSchema = z
   .refine(document => {
     const names = new Set<string>(document.spec.variables.map(variable => variable.spec.name));
     return Object.values(document.spec.panels).every(panel =>
-      validQueryVariables(panel.spec.queries[0].spec.plugin.spec.query, names)
+      panel.spec.queries.every(
+        ({ spec: { plugin } }) =>
+          validQueryVariables(plugin.spec.query, names) &&
+          followsCompatibleMonitor(plugin.spec.query, document.spec.monitorSelector?.app)
+      )
     );
   }, 'Unsupported or unresolved variable reference');
+
+function followsCompatibleMonitor(
+  query: z.infer<typeof import('./hertzbeat-dashboard-query').dashboardQuerySchema>,
+  app?: string
+) {
+  return (
+    query.signal !== 'metrics' ||
+    query.queryKind !== 'time-series' ||
+    query.metric.monitor?.mode !== 'follow' ||
+    query.metric.monitor.app === app
+  );
+}
 
 export type HertzBeatDashboardDocument = z.infer<typeof documentSchema> & DashboardResource;
 

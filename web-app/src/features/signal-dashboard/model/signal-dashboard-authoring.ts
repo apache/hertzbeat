@@ -213,6 +213,13 @@ export function projectDashboardItems(items: GridItems, narrow: boolean): GridIt
     });
 }
 
+export function followsDashboardMonitor(panel: HertzBeatDashboardDocument['spec']['panels'][string]) {
+  return panel.spec.queries.some(entry => {
+    const query = entry.spec.plugin.spec.query;
+    return query.signal === 'metrics' && query.queryKind === 'time-series' && query.metric.monitor?.mode === 'follow';
+  });
+}
+
 export function isNativeMonitorPanel(panel: HertzBeatDashboardDocument['spec']['panels'][string]) {
   return panel.spec.queries.some(entry => {
     const query = entry.spec.plugin.spec.query;

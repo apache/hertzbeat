@@ -251,7 +251,7 @@
       "rule": "function-size",
       "path": "features/signal-dashboard/components/signal-dashboard-panel-editor.tsx",
       "identity": "function:SignalDashboardPanelEditor",
-      "allowedMax": 81
+      "allowedMax": 73
     }
   ]
 }
