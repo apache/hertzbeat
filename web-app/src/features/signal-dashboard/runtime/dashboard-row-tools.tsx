@@ -124,6 +124,8 @@ function RequestDialog({
   confirmMessage?: string | undefined;
 }) {
   const { t } = useTranslation();
+  const [open, setOpen] = useState(true);
+  const dismiss = () => setOpen(false);
   const [preview, setPreview] = useState<ActionPreview>();
   const [receipt, setReceipt] = useState<ActionReceipt>();
   const [failure, setFailure] = useState('');
@@ -147,12 +149,13 @@ function RequestDialog({
   };
   return (
     <Modal
-      open
+      open={open}
+      afterClose={close}
       title={t('signalDashboard.httpAction')}
-      onCancel={close}
+      onCancel={dismiss}
       footer={
         <Space>
-          <Button onClick={close}>{t('common.close')}</Button>
+          <Button onClick={dismiss}>{t('common.close')}</Button>
           {!receipt && (
             <Button type="primary" loading={pending} onClick={() => void run()}>
               {t(
