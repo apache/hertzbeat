@@ -16,7 +16,7 @@
  */
 
 import { Button, Select } from 'antd';
-import { useState } from 'react';
+import { useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLogIssueLifecycle, type IssueRequest } from '../controller/use-log-error-issues';
 import { formatIssueTime, type IssueAction, type IssueTimeline } from '../model/log-error-issues';
@@ -133,14 +133,7 @@ function TriageControls({
             onChange={value => {
               if (!busy) submit(value);
             }}
-            onKeyDown={event => {
-              if (
-                event.key === 'Escape' &&
-                event.target instanceof HTMLElement &&
-                event.target.getAttribute('aria-expanded') === 'true'
-              )
-                event.stopPropagation();
-            }}
+            onKeyDown={keepPopupEscape}
             options={(['open', 'reviewed', 'resolved', 'excluded'] as const).map(value => ({
               value,
               label: t('explore.logIssues.lifecycle.' + value)
@@ -165,4 +158,13 @@ function TriageControls({
       )}
     </div>
   );
+}
+
+function keepPopupEscape(event: KeyboardEvent) {
+  if (
+    event.key === 'Escape' &&
+    event.target instanceof HTMLElement &&
+    event.target.getAttribute('aria-expanded') === 'true'
+  )
+    event.stopPropagation();
 }
