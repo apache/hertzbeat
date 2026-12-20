@@ -73,7 +73,8 @@ export function FederatedLogSearchFields({
           htmlType="submit"
           aria-label={t('logFederation.search')}
           aria-busy={busy}
-          disabled={!filters.ids.length || busy}
+          disabled={!filters.ids.length}
+          aria-disabled={busy || undefined}
           loading={busy}
         >
           {t('logFederation.search')}

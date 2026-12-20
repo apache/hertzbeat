@@ -26,11 +26,16 @@ it('keeps the search action accessible while the provider is reading and after i
   const props = { sources: ['east'], reset: vi.fn(), submit: vi.fn() };
   const { rerender } = render(<FederatedLogSearchFields {...props} busy={false} />);
   const search = () => screen.getByRole('button', { name: 'logFederation.search' });
+  expect(search()).toBeDisabled();
   fireEvent.click(screen.getByRole('checkbox', { name: 'east' }));
   expect(search()).toBeEnabled();
+  search().focus();
   rerender(<FederatedLogSearchFields {...props} busy />);
   expect(search()).toHaveAttribute('aria-busy', 'true');
-  expect(search()).toBeDisabled();
+  expect(search()).toHaveFocus();
+  expect(search()).toHaveAttribute('aria-disabled', 'true');
+  fireEvent.click(search());
+  expect(props.submit).not.toHaveBeenCalled();
   rerender(<FederatedLogSearchFields {...props} busy={false} />);
   fireEvent.click(search());
   expect(props.submit).toHaveBeenCalledWith({ ids: ['east'], service: '', status: '' });
