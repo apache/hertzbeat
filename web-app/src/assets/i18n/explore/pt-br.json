@@ -1511,6 +1511,10 @@
     },
     "logCalculatedV2": {
       "formula": "Fórmula",
+      "extractSelection": "Extrair seleção",
+      "selectionHint": "Selecione parte da amostra para extraí-la. Selecione outra parte para adicionar uma captura.",
+      "tapToParse": "Selecionar para extrair",
+      "selectionUnavailable": "Não foi possível isolar a seleção dentro dos limites da regra. Altere a seleção ou edite o padrão.",
       "extraction": "Extração",
       "engine": "Método",
       "source": "Campo de origem",
@@ -1555,6 +1559,7 @@
       },
       "functionDescriptions": {
         "abs": "Valor absoluto",
+        "ceil": "Arredondar para cima",
         "ceiling": "Arredondar para cima",
         "floor": "Arredondar para baixo",
         "min": "Menor valor numérico",

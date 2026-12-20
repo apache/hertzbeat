@@ -51,6 +51,7 @@
 .navigation,
 .findingActions,
 .actions {
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   gap: var(--hb-space-1);

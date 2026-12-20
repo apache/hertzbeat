@@ -1511,6 +1511,10 @@
     },
     "logCalculatedV2": {
       "formula": "数式",
+      "extractSelection": "選択範囲を抽出",
+      "selectionHint": "サンプルの一部を選択して抽出します。別の範囲を選ぶと抽出項目を追加できます。",
+      "tapToParse": "選択して抽出",
+      "selectionUnavailable": "ルールの制限内でこの範囲を特定できません。選択範囲またはパターンを変更してください。",
       "extraction": "抽出",
       "engine": "方式",
       "source": "元フィールド",
@@ -1555,6 +1559,7 @@
       },
       "functionDescriptions": {
         "abs": "絶対値",
+        "ceil": "整数に切り上げ",
         "ceiling": "整数に切り上げ",
         "floor": "整数に切り捨て",
         "min": "最小の数値",

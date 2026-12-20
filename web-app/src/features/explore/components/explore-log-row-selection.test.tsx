@@ -93,7 +93,15 @@ describe('log row column actions', () => {
     expect(selection.columns[2]?.actions?.showCalculate).toBe(false);
     selection.columns[0]?.actions?.onAction('calculate-field');
     selection.columns[1]?.actions?.onAction('calculate-field');
-    expect(onCalculateField).toHaveBeenNthCalledWith(1, 'resource("host.name")');
-    expect(onCalculateField).toHaveBeenNthCalledWith(2, '@event.name');
+    expect(onCalculateField).toHaveBeenNthCalledWith(1, {
+      source: 'resource',
+      key: 'host.name',
+      id: 'resource:host.name'
+    });
+    expect(onCalculateField).toHaveBeenNthCalledWith(2, {
+      source: 'attribute',
+      key: 'event.name',
+      id: 'attribute:event.name'
+    });
   });
 });

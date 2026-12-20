@@ -1511,6 +1511,10 @@
     },
     "logCalculatedV2": {
       "formula": "公式",
+      "extractSelection": "擷取所選文字",
+      "selectionHint": "選取部分樣本文字以擷取，再選一處可新增另一個欄位。",
+      "tapToParse": "點選擷取",
+      "selectionUnavailable": "無法在規則限制內單獨擷取所選內容。請調整選取範圍或編輯模式。",
       "extraction": "擷取",
       "engine": "方式",
       "source": "來源欄位",
@@ -1555,6 +1559,7 @@
       },
       "functionDescriptions": {
         "abs": "絕對值",
+        "ceil": "向上取整",
         "ceiling": "向上取整",
         "floor": "向下取整",
         "min": "取最小數值",

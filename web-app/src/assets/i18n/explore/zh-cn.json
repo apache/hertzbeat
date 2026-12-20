@@ -1511,6 +1511,10 @@
     },
     "logCalculatedV2": {
       "formula": "公式",
+      "extractSelection": "提取选中文本",
+      "selectionHint": "选中部分样本文本以提取，再选一处可添加另一个字段。",
+      "tapToParse": "点选提取",
+      "selectionUnavailable": "无法在规则限制内单独提取所选内容。请调整选区或编辑模式。",
       "extraction": "提取",
       "engine": "方式",
       "source": "源字段",
@@ -1555,6 +1559,7 @@
       },
       "functionDescriptions": {
         "abs": "绝对值",
+        "ceil": "向上取整",
         "ceiling": "向上取整",
         "floor": "向下取整",
         "min": "取最小数值",

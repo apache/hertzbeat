@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import type { LogFacetField } from '../model/explore-log-facets';
 import { logArrival } from '@/shared/log-arrival';
 import type { TFunction } from 'i18next';
 import { resolveLogRowHeight } from '@/platform/perses';
@@ -49,7 +50,7 @@ export function logRowSelection(
   logColumns?: LogColumnControls,
   logOrder?: LogSortControls,
   calculated?: CalculatedPageResponse,
-  onCalculateField?: (expression: string) => void
+  onCalculateField?: (source: LogFacetField) => void
 ) {
   return {
     timeZone: query.timeZone,
@@ -88,7 +89,7 @@ function mappedColumns(
   t: TFunction,
   order: LogSortControls | undefined,
   display: LogDisplaySelection | undefined,
-  onCalculateField: ((expression: string) => void) | undefined
+  onCalculateField: ((source: LogFacetField) => void) | undefined
 ): HertzBeatLogColumn[] {
   const available = availableLogColumns(rows);
   return (controls?.columns ?? []).map((column, index, columns) =>
@@ -131,7 +132,7 @@ function mappedLogColumn(
   t: TFunction,
   logOrder: LogSortControls | undefined,
   display: LogDisplaySelection | undefined,
-  onCalculateField: ((expression: string) => void) | undefined
+  onCalculateField: ((source: LogFacetField) => void) | undefined
 ): HertzBeatLogColumn {
   const label = logColumnLabel(column, t, display?.standardizeHeaders ?? true);
   const actions = controls

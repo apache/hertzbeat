@@ -1511,6 +1511,10 @@
     },
     "logCalculatedV2": {
       "formula": "Formula",
+      "extractSelection": "Extract selection",
+      "selectionHint": "Select part of the sample to capture it. Select another part to add a capture.",
+      "tapToParse": "Tap to Parse",
+      "selectionUnavailable": "A bounded rule could not isolate this selection. Change the selection or edit the pattern.",
       "extraction": "Extraction",
       "engine": "Method",
       "source": "Source field",
@@ -1555,6 +1559,7 @@
       },
       "functionDescriptions": {
         "abs": "Absolute value",
+        "ceil": "Round up to an integer",
         "ceiling": "Round up to an integer",
         "floor": "Round down to an integer",
         "min": "Smallest numeric argument",
