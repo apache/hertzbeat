@@ -70,7 +70,12 @@ export function TopologyPageView({
   return (
     <OperationalPage mode="workspace">
       {evidence.kind === 'ready' ? (
-        <TopologyContextBand presentation={evidence.presentation} query={state.query} />
+        <TopologyContextBand
+          canSaveDashboard={Boolean(state.canSaveDashboard)}
+          presentation={evidence.presentation}
+          query={state.query}
+          selected={interaction.selected}
+        />
       ) : (
         <OperationalPageHeader title={t('topology.title')} description={t('topology.context.subtitle')} />
       )}

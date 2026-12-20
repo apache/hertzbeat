@@ -15,7 +15,8 @@
  * limitations under the License.
  */
 
-type RuntimeHealth = keyof typeof healthTokens;
+export const runtimeHealthStates = ['healthy', 'degraded', 'critical', 'paused', 'unknown'] as const;
+type RuntimeHealth = (typeof runtimeHealthStates)[number];
 
 const healthTokens = {
   healthy: 'colorSuccess',

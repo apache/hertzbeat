@@ -15,8 +15,15 @@
  * limitations under the License.
  */
 
+.mapGroups {
+  width: min(100%, 13rem);
+}
+
 .contextFacts {
   display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  row-gap: var(--hb-space-2);
   min-width: 0;
 }
 
@@ -94,12 +101,22 @@
   background: var(--ant-color-bg-container);
 }
 
+.panelControls,
 .canvasControls {
   position: absolute;
   z-index: 2;
   top: 12px;
   right: 12px;
   box-shadow: var(--ant-box-shadow-tertiary);
+}
+
+@container (max-width: 36rem) {
+  .panelControls {
+    position: static;
+    order: -1;
+    align-self: flex-end;
+    flex: none;
+  }
 }
 
 .canvasScale {

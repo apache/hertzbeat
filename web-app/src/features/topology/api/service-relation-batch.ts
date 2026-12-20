@@ -25,13 +25,22 @@ const response = z.object({
   nextCursor: z.string().min(1).max(110).nullable(),
   sampleTimes: z.record(z.string(), z.number().int().nonnegative())
 });
-export async function loadRelationBatch(params: URLSearchParams, signal?: AbortSignal): Promise<TopologyGraph> {
+export async function loadRelationBatch(
+  params: URLSearchParams,
+  signal?: AbortSignal,
+  view: 'page' | 'map' = 'page'
+): Promise<TopologyGraph> {
   const query = new URLSearchParams(params);
   for (const field of ['sourceKind', 'pageIndex', 'pageSize', 'timeZone']) query.delete(field);
   const result = response.parse(
     await apiMessageGet('/api/topology/relations?' + query.toString(), signal ? { signal } : undefined)
   );
   const graph = parseTopologyGraph(result.graph);
+  if (view === 'map') return fullMapBatch(graph, result);
+  return relationPage(graph, result, params);
+}
+
+function relationPage(graph: TopologyGraph, result: z.infer<typeof response>, params: URLSearchParams): TopologyGraph {
   const pageSize = Number(params.get('pageSize') ?? 25);
   const pageIndex = Number(params.get('pageIndex') ?? 0);
   const totalElements = graph.edges.length;
@@ -48,5 +57,18 @@ export async function loadRelationBatch(params: URLSearchParams, signal?: AbortS
     partial: pageIndex > 0 || hasNext || result.nextCursor !== null,
     partialReasons: pageIndex > 0 || hasNext || result.nextCursor !== null ? ['edge_page'] : [],
     edgePage: { pageIndex, pageSize, totalElements, hasNext }
+  };
+}
+
+function fullMapBatch(graph: TopologyGraph, result: z.infer<typeof response>): TopologyGraph {
+  const nextCursor = result.nextCursor ?? undefined;
+  return {
+    ...graph,
+    nextCursor,
+    edges: graph.edges.map(edge => ({ ...edge, sampleTime: result.sampleTimes[edge.id] })),
+    partial: graph.partial || Boolean(nextCursor),
+    partialReasons: nextCursor
+      ? [...new Set([...graph.partialReasons, 'relation_batch' as const])]
+      : graph.partialReasons
   };
 }

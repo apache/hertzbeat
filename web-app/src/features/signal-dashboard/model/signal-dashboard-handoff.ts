@@ -24,6 +24,7 @@ import {
 import type { ExactTimeWindow } from '@/shared/query-context';
 
 import { appendDashboardPanel, isNativeMonitorPanel } from './signal-dashboard-authoring';
+import { readMapDashboardHandoff } from './service-map-dashboard-handoff';
 import { endpointHandoffSchema, readEndpointDashboardHandoff } from './endpoint-dashboard-handoff';
 import { monitorDashboardPanelLimit } from './monitor-dashboard-handoff';
 
@@ -36,19 +37,26 @@ const handoffSchema = z
   .object({
     version: z.literal(1),
     document: z.unknown().optional(),
+    serviceMapTitle: z.string().trim().min(1).max(255).optional(),
     endpointChart: endpointHandoffSchema.optional(),
     timeWindow: z
       .object({ from: z.number().int().positive().safe(), to: z.number().int().positive().safe() })
       .strict()
-      .refine(window => window.to > window.from && window.to - window.from <= 86400000),
+      .refine(window => window.to > window.from),
     returnTo: z.string()
   })
   .strict()
-  .refine(input => (input.document !== undefined) !== (input.endpointChart !== undefined));
+  .refine(
+    input =>
+      [input.document, input.serviceMapTitle, input.endpointChart].filter(value => value !== undefined).length === 1
+  );
 
 export function readDashboardPanelHandoff(value: unknown): IncomingDashboardPanel | undefined {
   const parsed = handoffSchema.safeParse(value);
   if (!parsed.success) return undefined;
+  if (parsed.data.serviceMapTitle)
+    return readMapDashboardHandoff(parsed.data.serviceMapTitle, parsed.data.timeWindow, parsed.data.returnTo);
+  if (parsed.data.timeWindow.to - parsed.data.timeWindow.from > 86400000) return;
   if (parsed.data.endpointChart) {
     try {
       return readEndpointDashboardHandoff(parsed.data.endpointChart, parsed.data.timeWindow, parsed.data.returnTo);
@@ -73,7 +81,12 @@ function readSignalHandoff(input: z.infer<typeof handoffSchema>): IncomingDashbo
       if (!isMonitorBatch(panels, monitorReturn) || document.spec.timezone !== params.get('timeZone')) return;
     } else if (
       panels.length !== 1 ||
-      panels.some(panel => isNativeMonitorPanel(panel) || panel.spec.plugin.kind === 'HertzBeatEndpointChart')
+      panels.some(
+        panel =>
+          isNativeMonitorPanel(panel) ||
+          panel.spec.plugin.kind === 'HertzBeatEndpointChart' ||
+          panel.spec.plugin.kind === 'HertzBeatServiceMap'
+      )
     )
       return;
     return { document, timeWindow: input.timeWindow, returnTo };
