@@ -39,6 +39,7 @@ import type { SavedQueriesViewModel } from '../model/explore-saved-query-view-mo
 import { ExploreLogsViewTrigger, ExploreLogsViewsRail } from '../components/explore-logs-saved-views';
 import { ExploreLogsPanel } from './explore-logs-panel';
 import { LogFindingsWorkspace } from './log-findings-workspace';
+import { LogGeneratedMetricsAction } from './log-generated-metrics';
 import { LogFindingsTrigger, LogQueryFindingActions } from '../components/log-finding-actions';
 import styles from './explore-logs-workspace.module.css';
 import { LogCalculatedFromFieldProvider } from '../components/explore-log-calculated-from-field-provider';
@@ -102,7 +103,12 @@ export function ExploreLogsWorkspace({
                   searchSuggestions,
                   command
                 }}
-                queryActions={<LogQueryFindingActions />}
+                queryActions={
+                  <>
+                    <LogQueryFindingActions />
+                    <LogGeneratedMetricsAction canWrite={savedQueries.canWrite} source={query.source} />
+                  </>
+                }
               />
             </div>
           </div>

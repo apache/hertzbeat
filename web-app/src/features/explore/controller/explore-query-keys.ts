@@ -44,6 +44,7 @@ export const exploreQueryKeys = {
   logQuerySet: (request: unknown) => ['explore', 'log-query-set', request] as const,
   logAnalysis: (path: string) => ['explore-log-analysis', path] as const,
   traceAnalytics: (path: string) => ['explore-trace-analytics', path] as const,
+  logFacetCatalog: (workspace: string, username: string) => ['explore-log-facet-catalog', workspace, username] as const,
   logFacets: (path: string) => ['explore-log-facets', path] as const,
   logFacetValues: (source: 'a' | 'b', path: string) => ['explore-log-facet-values', source, path] as const,
   logCalculatedFacet: (request: unknown) => ['explore-log-calculated-facet', request] as const,

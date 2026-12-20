@@ -31,6 +31,7 @@ import { CalculatedAddEditor } from './explore-log-calculated-add-editor';
 import type { ValidateCalculatedFields } from '../model/explore-calculated-validation-contract';
 import { addMenuItems } from './explore-log-add-menu-items';
 import type { LogFacetField } from '../model/explore-log-facets';
+import { defaultLogReference } from '../model/explore-log-reference-filter';
 import { defaultLogSubquery } from '../model/explore-log-subquery';
 import { writeQuerySet } from './explore-log-add-query-set';
 import styles from './explore-log-add-authoring.module.css';
@@ -154,6 +155,7 @@ function handleAddMenuClick(
 ) {
   if (key === 'query' || key === 'formula') changeV2(key);
   if (key === 'calculated') setCalculatedOpen(true);
+  if (key === 'reference' && props.subqueryAvailable) props.onSubqueryChange?.(JSON.stringify(defaultLogReference()));
   if (key === 'subquery' && props.subqueryAvailable) props.onSubqueryChange?.(JSON.stringify(defaultLogSubquery()));
 }
 

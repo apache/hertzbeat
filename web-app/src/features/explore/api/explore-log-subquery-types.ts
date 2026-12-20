@@ -15,12 +15,12 @@
  * limitations under the License.
  */
 
-import type { LogSubquery } from '../model/explore-log-subquery';
+import type { LogSetFilter } from '../model/explore-log-subquery';
 
 type Request<Operation> = {
   version: 1;
   parameters: Record<string, string>;
-  subquery: LogSubquery;
+  subquery: LogSetFilter;
   operation: Operation;
 };
 export type SubqueryPageRequest = Request<{
