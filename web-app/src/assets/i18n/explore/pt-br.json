@@ -883,6 +883,14 @@
       "page": "Página atual",
       "results": "Resultados retornados",
       "source": "JSON de origem",
+      "all": "Todas as correspondências",
+      "sample": "Todos os padrões correspondentes na amostra",
+      "changed": "Os resultados mudaram ou não puderam ser verificados. Execute a consulta novamente.",
+      "recordLimit": "Cada exportação inclui até 100.000 registros de log. Restrinja a consulta ou baixe a página atual.",
+      "limit": "O resultado excede o limite de 500 transações ou 100 grupos classificados. Restrinja a consulta ou baixe os resultados retornados.",
+      "bounded": "Os limites dos grupos ou a contagem mínima excluem parte dos resultados. Restrinja a consulta ou baixe os grupos retornados.",
+      "size": "O download excede 64 MiB. Restrinja a consulta.",
+      "precision": "Este navegador não consegue exportar esses inteiros com precisão. Baixe o JSON de origem.",
       "failed": "Falha ao baixar os resultados. Tente novamente."
     },
     "logAnalysis": {
