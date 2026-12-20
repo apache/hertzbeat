@@ -42,6 +42,7 @@ vi.mock('../api/monitor-api', async importOriginal => ({
 }));
 vi.mock('@/features/runtime-status', () => runtimeStatus);
 
+import { monitorQueryKeys } from './monitor-query-keys';
 import { useMonitorMetricWorkbenchController } from './use-monitor-metric-workbench-controller';
 
 const monitor = (id = 7): Monitor => ({ id, name: `monitor-${id}`, app: 'website', instance: `host-${id}`, status: 1 });
@@ -74,6 +75,29 @@ describe('useMonitorMetricWorkbenchController', () => {
     api.updateFavoriteMetric.mockResolvedValue(undefined);
   });
   afterEach(() => cleanup());
+
+  it('pauses the relative history tray while an exact overview is active and resumes on return', async () => {
+    const value = monitor();
+    const view = renderController(value, [], '/monitors/7?metric=summary.value&history=30m');
+    const current = () => view.result.current.controller;
+    await waitFor(() => expect(current().state.catalog.kind).toBe('ready'), routeConvergenceWait);
+    act(() => current().actions.activateHistoryChart('summary.value'));
+    await waitFor(() => expect(api.loadHistoryMetric).toHaveBeenCalledTimes(1));
+    const queryKey = monitorQueryKeys.history(value, 'summary.value', '30m', false);
+    const active = () => view.client.getQueryCache().find({ queryKey })?.isActive();
+    expect(active()).toBe(true);
+    act(() => current().historyOverview?.setOpen(true));
+    expect(active()).toBe(false);
+    api.loadRealtimeMetric.mockClear();
+    await act(async () => {
+      await view.client.invalidateQueries();
+    });
+    expect(api.loadRealtimeMetric).not.toHaveBeenCalled();
+    expect(api.loadHistoryMetric).toHaveBeenCalledTimes(1);
+    act(() => current().historyOverview?.setOpen(false));
+    await waitFor(() => expect(api.loadHistoryMetric).toHaveBeenCalledTimes(2));
+    expect(active()).toBe(true);
+  });
 
   it('lists all chartable history fields but requests only revealed cards with an identical window', async () => {
     api.loadMonitorMetricCatalog.mockResolvedValue({
@@ -922,7 +946,7 @@ function renderController(
       )
     }
   );
-  return { ...rendered, refreshDetail };
+  return { ...rendered, refreshDetail, client };
 }
 
 function expectMetricReadsNotCalled() {

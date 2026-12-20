@@ -401,7 +401,7 @@ it('preserves structured search syntax when returning a Dashboard panel to Explo
 
 it('does not reinterpret native monitor samples as an Explore metric', () => {
   const panel = structuredClone(document.spec.panels.jvm!);
-  const query = panel.spec.queries[0]!.spec.plugin.spec.query;
+  const query = panel.spec.queries[0].spec.plugin.spec.query;
   if (query.signal !== 'metrics' || query.queryKind !== 'time-series') throw new Error('Metric fixture');
   delete query.context;
   delete query.limit;
