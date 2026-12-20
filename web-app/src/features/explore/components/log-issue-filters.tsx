@@ -52,7 +52,7 @@ export function LogIssueFilters({ filters, onApply }: { filters: IssueFilters; o
         {t('explore.logIssues.lifecycle.visibility')}{' '}
         <Select
           aria-label={t('explore.logIssues.lifecycle.visibility')}
-          className={styles.issueSelect}
+          className={styles.issueSelect ?? ''}
           value={filters.excluded ? 'excluded' : 'included'}
           onChange={value => onApply({ ...filters, excluded: value === 'excluded' })}
           options={['included', 'excluded'].map(value => ({ value, label: t('explore.logIssues.lifecycle.' + value) }))}
@@ -62,7 +62,7 @@ export function LogIssueFilters({ filters, onApply }: { filters: IssueFilters; o
         {t('explore.logIssues.sort')}{' '}
         <Select<IssueOrder>
           aria-label={t('explore.logIssues.sort')}
-          className={styles.orderSelect}
+          className={styles.orderSelect ?? ''}
           value={filters.order}
           onChange={order => onApply({ ...filters, order })}
           options={(['users', 'sessions', 'count', 'first', 'last'] as const).map(value => ({
