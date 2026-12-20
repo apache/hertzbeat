@@ -49,6 +49,7 @@ class EntityRouteAuthorizationConfigTest {
     private static final String GET_DISCOVERY = "/api/entities/discovery===get";
     private static final String POST_ENTITY = "/api/entities===post";
     private static final String PUT_DEFINITION = "/api/entities/42/definition===put";
+    private static final String PUT_MANAGEMENT = "/api/entities/42/management===put";
     private static final String DELETE_ENTITY = "/api/entities/42===delete";
     private static final List<String> ENTITY_RULES = List.of(
             "  - /api/entities===get===[admin]",
@@ -58,6 +59,8 @@ class EntityRouteAuthorizationConfigTest {
             "  - /api/entities===put===[admin]",
             "  - /api/entities/**===put===[admin]",
             "  - /api/entities===delete===[admin]",
+            "  - /api/entities/services/observations/register/preview===post===[admin]",
+            "  - /api/entities/services/observations/register/apply===post===[admin]",
             "  - /api/entities/**===delete===[admin]");
     private static final List<String> SURENESS_CONFIGS = List.of(
             "hertzbeat-startup/src/main/resources/sureness.yml",
@@ -97,19 +100,35 @@ class EntityRouteAuthorizationConfigTest {
                 () -> assertAnonymousDenied(GET_DISCOVERY),
                 () -> assertAnonymousDenied(POST_ENTITY),
                 () -> assertAnonymousDenied(PUT_DEFINITION),
+                () -> assertAnonymousDenied(PUT_MANAGEMENT),
                 () -> assertAnonymousDenied(DELETE_ENTITY),
                 () -> assertRoleForbidden("guest", GET_DISCOVERY),
                 () -> assertRoleForbidden("guest", POST_ENTITY),
                 () -> assertRoleForbidden("guest", PUT_DEFINITION),
+                () -> assertRoleForbidden("guest", PUT_MANAGEMENT),
                 () -> assertRoleForbidden("guest", DELETE_ENTITY),
                 () -> assertRoleForbidden("user", GET_DISCOVERY),
                 () -> assertRoleForbidden("user", POST_ENTITY),
                 () -> assertRoleForbidden("user", PUT_DEFINITION),
+                () -> assertRoleForbidden("user", PUT_MANAGEMENT),
                 () -> assertRoleForbidden("user", DELETE_ENTITY),
                 () -> assertRoleAllowed("admin", GET_DISCOVERY),
                 () -> assertRoleAllowed("admin", POST_ENTITY),
                 () -> assertRoleAllowed("admin", PUT_DEFINITION),
+                () -> assertRoleAllowed("admin", PUT_MANAGEMENT),
                 () -> assertRoleAllowed("admin", DELETE_ENTITY));
+    }
+
+    @Test
+    void onlyAdministratorsCanPreviewOrApplyServiceRegistrations() {
+        for (String action : List.of("preview", "apply")) {
+            String resource = "/api/entities/services/observations/register/" + action + "===post";
+            assertAll(
+                    () -> assertAnonymousDenied(resource),
+                    () -> assertRoleForbidden("guest", resource),
+                    () -> assertRoleForbidden("user", resource),
+                    () -> assertRoleAllowed("admin", resource));
+        }
     }
 
     private void assertAnonymousDenied(String resource) {

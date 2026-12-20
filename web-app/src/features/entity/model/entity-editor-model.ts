@@ -22,7 +22,9 @@ import {
   type EditableEntityInfo,
   type EntityEditorDraft,
   type EntityEditorErrors,
-  type EntityEditorField
+  type EntityEditorField,
+  type EntityManagementPatch,
+  type EntityManagementUpdate
 } from './entity-editor-contract';
 
 export const emptyEntityEditorDraft: EntityEditorDraft = {
@@ -55,6 +57,13 @@ const optionalFields = [
   'description'
 ] as const;
 
+export function entityEditorIncludesField(type: string, field: EntityEditorField, stored?: EntityEditorDraft) {
+  if (stored?.type === type && stored[field]) return true;
+  if (field === 'namespace' || field === 'tier') return type === 'service';
+  if (field === 'lifecycle') return type === 'service' || type === 'api';
+  return true;
+}
+
 export function entityEditorDraftFrom(info: EditableEntityInfo): EntityEditorDraft {
   return {
     ...emptyEntityEditorDraft,
@@ -80,7 +89,14 @@ export function validateEntityEditorDraft(draft: EntityEditorDraft): EntityEdito
 }
 
 export function buildEntityCreatePayload(draft: EntityEditorDraft, sourceMonitorId?: number): EditableEntityDto {
-  const entity = writeEditedFields({ type: draft.type.trim(), name: draft.name.trim() }, draft, false);
+  const entity: EditableEntityInfo = { type: draft.type.trim(), name: draft.name.trim() };
+  for (const field of optionalFields) {
+    const value = draft[field].trim();
+    if (value && entityEditorIncludesField(entity.type, field)) entity[field] = value;
+  }
+  if (draft.labels.trim()) entity.labels = parseLabels(draft.labels) ?? {};
+  const tags = parseTags(draft.tags);
+  if (tags.length) entity.tags = tags;
   // Ordinary creation delegates identity derivation to the server. Discovery
   // adds only its verified source monitor; expert evidence stays out of the form.
   const monitorBinds =
@@ -90,38 +106,36 @@ export function buildEntityCreatePayload(draft: EntityEditorDraft, sourceMonitor
   return { entity, identities: [], monitorBinds, relations: [] };
 }
 
-export function buildEntityUpdatePayload(original: EditableEntityDto, draft: EntityEditorDraft): EditableEntityDto {
-  // Preserve expert-owned identity, binding, relation, and EntityInfo fields hidden by this basic form.
-  return { ...original, entity: writeEditedFields({ ...original.entity }, draft, true) };
+export function buildEntityUpdatePayload(
+  original: EditableEntityDto,
+  initial: EntityEditorDraft,
+  draft: EntityEditorDraft
+): EntityManagementUpdate | undefined {
+  const entityId = original.entity.id;
+  if (!entityId) return undefined;
+  const patch: EntityManagementPatch = {};
+  if (initial.type !== draft.type) patch.type = draft.type.trim();
+  if (initial.name !== draft.name) patch.name = draft.name.trim();
+  optionalFields.forEach(key => {
+    if (initial[key] !== draft[key] && entityEditorIncludesField(draft.type, key, initial))
+      patch[key] = draft[key].trim() || null;
+  });
+  if (initial.labels !== draft.labels) patch.labels = parseLabels(draft.labels) ?? {};
+  if (initial.tags !== draft.tags) patch.tags = parseTags(draft.tags);
+  return Object.keys(patch).length ? { entityId, patch } : undefined;
 }
 
 export function isEntityEditorDirty(initial: EntityEditorDraft, current: EntityEditorDraft) {
-  return (Object.keys(initial) as EntityEditorField[]).some(key => initial[key] !== current[key]);
+  return (Object.keys(initial) as EntityEditorField[]).some(
+    key => initial[key] !== current[key] && entityEditorIncludesField(current.type, key, initial)
+  );
 }
 
-function writeEditedFields(entity: EditableEntityInfo, draft: EntityEditorDraft, clearing: boolean) {
-  entity.type = draft.type.trim();
-  entity.name = draft.name.trim();
-  optionalFields.forEach(key => assignOptional(entity, key, draft[key], clearing));
-  const labels = parseLabels(draft.labels);
-  if (draft.labels.trim() || (clearing && entity.labels !== undefined)) entity.labels = labels ?? {};
-  const tags = draft.tags
+function parseTags(value: string) {
+  return value
     .split(',')
-    .map(value => value.trim())
+    .map(tag => tag.trim())
     .filter(Boolean);
-  if (tags.length || (clearing && entity.tags !== undefined)) entity.tags = tags;
-  return entity;
-}
-
-function assignOptional(
-  entity: EditableEntityInfo,
-  key: (typeof optionalFields)[number],
-  value: string,
-  clearing: boolean
-) {
-  const normalized = value.trim();
-  if (normalized) entity[key] = normalized;
-  else if (clearing && entity[key] !== undefined) entity[key] = null;
 }
 
 function parseLabels(value: string): Record<string, string> | undefined {

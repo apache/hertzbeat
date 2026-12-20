@@ -21,6 +21,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -30,6 +31,9 @@ import org.apache.hertzbeat.common.entity.manager.EntityIdentity;
 import org.apache.hertzbeat.common.entity.manager.ObserveEntity;
 import org.apache.hertzbeat.manager.pojo.dto.EntityDefinitionRequest;
 import org.apache.hertzbeat.manager.pojo.dto.EntityDto;
+import org.apache.hertzbeat.manager.pojo.dto.EntityInfo;
+import org.apache.hertzbeat.manager.pojo.dto.EntityManagementPatch;
+import org.apache.hertzbeat.manager.setup.installation.InstallationRecordRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -57,6 +61,7 @@ public class EntityMutationWorkflowService {
     private final EntityDefinitionDraftService entityDefinitionDraftService;
     private final EntityValidationService entityValidationService;
     private final EntityWorkspaceAccessService entityWorkspaceAccessService;
+    private final InstallationRecordRepository installationRecordRepository;
 
     public EntityMutationWorkflowService(EntityCoreWriteModelService entityCoreWriteModelService,
                                          EntityIdentityWriteModelService entityIdentityWriteModelService,
@@ -66,7 +71,8 @@ public class EntityMutationWorkflowService {
                                          EntityActivityWriteModelService entityActivityWriteModelService,
                                          EntityDefinitionDraftService entityDefinitionDraftService,
                                          EntityValidationService entityValidationService,
-                                         EntityWorkspaceAccessService entityWorkspaceAccessService) {
+                                         EntityWorkspaceAccessService entityWorkspaceAccessService,
+                                         InstallationRecordRepository installationRecordRepository) {
         this.entityCoreWriteModelService = entityCoreWriteModelService;
         this.entityIdentityWriteModelService = entityIdentityWriteModelService;
         this.entityMonitorBindService = entityMonitorBindService;
@@ -76,6 +82,7 @@ public class EntityMutationWorkflowService {
         this.entityDefinitionDraftService = entityDefinitionDraftService;
         this.entityValidationService = entityValidationService;
         this.entityWorkspaceAccessService = entityWorkspaceAccessService;
+        this.installationRecordRepository = installationRecordRepository;
     }
 
     public long addEntity(EntityDto entityDto) {
@@ -88,6 +95,47 @@ public class EntityMutationWorkflowService {
 
     public void modifyEntity(EntityDto entityDto) {
         modifyEntity(entityDto, true);
+    }
+
+    public void modifyEntityManagement(long entityId, EntityManagementPatch patch) {
+        if (patch == null || patch.isEmpty()) {
+            entityWorkspaceAccessService.requireAccessibleEntityForMutation(entityId);
+            return;
+        }
+        lockInstallation();
+        ObserveEntity current = entityWorkspaceAccessService.requireAccessibleEntityForMutation(entityId);
+        ObserveEntity update = EntityInfo.fromEntity(current).toEntity();
+        // EntityInfo normalizes endpoint types for presentation, so preserve the stored type unless patched.
+        update.setType(current.getType());
+        entityCoreWriteModelService.applyEntityManagement(update, patch);
+        EntityDto validationDto = new EntityDto();
+        validationDto.setEntity(update);
+        entityValidationService.validate(validationDto, true);
+        if (patch.hasReferenceFields()) {
+            withMutationReferenceLocks(List.of(validationDto), () -> {
+                if (patch.has("name")) {
+                    requireAvailableName(update.getName(), entityId);
+                }
+                requireAvailableReference(update, entityId);
+                saveManagementChanges(current, update, patch);
+                return null;
+            });
+        } else {
+            saveManagementChanges(current, update, patch);
+        }
+    }
+
+    private void saveManagementChanges(ObserveEntity current, ObserveEntity update, EntityManagementPatch patch) {
+        Long entityId = current.getId();
+        String lifecycleActivityType = entityActivityWriteModelService
+                .resolveModifyLifecycleActivityType(current, update, null);
+        entityCoreWriteModelService.saveEntityManagement(current, patch);
+        if (patch.hasReferenceFields()) {
+            entityIdentityWriteModelService.refreshDerivedIdentities(update);
+        }
+        entityStatusRefreshService.refreshEntityStatus(current);
+        entityActivityWriteModelService.recordEntityLifecycleActivity(
+                entityId, lifecycleActivityType, current);
     }
 
     public long addEntityByDefinition(EntityDefinitionRequest definitionRequest) {
@@ -236,21 +284,41 @@ public class EntityMutationWorkflowService {
             if (!submittedNames.add(nameKey)) {
                 throw new IllegalArgumentException("Entity already exists in definition bundle: " + entityName + ".");
             }
-            if (entityWorkspaceAccessService.findAccessibleEntityByNameForRequestWorkspace(entityName).isPresent()) {
-                throw new IllegalArgumentException("Entity already exists: " + entityName + ".");
-            }
+            requireAvailableName(entityName, null);
             String referenceKey = referenceKey(entity);
             if (!submittedReferences.add(referenceKey)) {
                 throw new IllegalArgumentException("Entity already exists in definition bundle: " + displayReference(entity) + ".");
             }
-            boolean exists = StringUtils.hasText(entity.getNamespace())
-                    ? entityWorkspaceAccessService.findAccessibleEntityByReferenceForRequestWorkspace(
-                            entity.getType(), entity.getNamespace(), entity.getName()).isPresent()
-                    : entityWorkspaceAccessService.findAccessibleEntityByReferenceForRequestWorkspace(
-                            entity.getType(), entity.getName()).isPresent();
-            if (exists) {
-                throw new IllegalArgumentException("Entity already exists: " + displayReference(entity) + ".");
-            }
+            requireAvailableReference(entity, null);
+        }
+    }
+
+    private void requireAvailableName(String entityName, Long editableEntityId) {
+        if (entityWorkspaceAccessService.findAccessibleEntityByNameForRequestWorkspace(entityName)
+                .filter(candidate -> editableEntityId == null || !editableEntityId.equals(candidate.getId()))
+                .isPresent()) {
+            throw new IllegalArgumentException("Entity already exists: " + entityName + ".");
+        }
+    }
+
+    private void requireAvailableReference(ObserveEntity entity, Long editableEntityId) {
+        boolean exists = StringUtils.hasText(entity.getNamespace())
+                ? entityWorkspaceAccessService.findAccessibleEntityByReferenceForRequestWorkspace(
+                        entity.getType(), entity.getNamespace(), entity.getName())
+                        .filter(candidate -> !Objects.equals(candidate.getId(), editableEntityId))
+                        .isPresent()
+                : entityWorkspaceAccessService.findAccessibleEntityByReferenceForRequestWorkspace(
+                        entity.getType(), entity.getName())
+                        .filter(candidate -> !Objects.equals(candidate.getId(), editableEntityId))
+                        .isPresent();
+        if (exists) {
+            throw new IllegalArgumentException("Entity already exists: " + displayReference(entity) + ".");
+        }
+    }
+
+    private void lockInstallation() {
+        if (installationRecordRepository.lockInstallation() == null) {
+            throw new IllegalStateException("Installation not ready");
         }
     }
 

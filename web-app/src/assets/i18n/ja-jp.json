@@ -793,11 +793,10 @@
     },
     "editor": {
       "addTitle": "リソースを追加",
+      "manualTitle": "リソースを手動登録",
       "editTitle": "リソースを編集",
-      "identityHint": "リソース種別と名前を指定すると、HertzBeat がリソースを自動的に認識して関連付けます。",
+      "identityHint": "テレメトリーと照合するため、アプリケーションが報告する名前を入力してください。",
       "suggestionsUnavailable": "候補を読み込めません。値は手動で入力できます。",
-      "showAdvanced": "詳細設定",
-      "hideAdvanced": "詳細設定を閉じる",
       "fields": {
         "type": "リソース種別",
         "name": "名前",
@@ -811,8 +810,8 @@
         "criticality": "重要度",
         "runbook": "ランブック",
         "description": "説明",
-        "labels": "ラベル（1 行に key=value）",
-        "tags": "タグ（カンマ区切り）"
+        "labels": "ラベル",
+        "tags": "タグ"
       },
       "types": {
         "service": "サービス",
@@ -854,7 +853,33 @@
         "error": "保存できませんでした。もう一度お試しください。"
       },
       "discardConfirm": "保存していない変更を破棄しますか？",
-      "discardAction": "変更を破棄"
+      "discardAction": "変更を破棄",
+      "register": "登録",
+      "serviceNamespace": "サービスの名前空間",
+      "catalogName": "カタログ名",
+      "catalogNamespace": "カタログの名前空間",
+      "namespacePlaceholder": "任意（例：opentelemetry-demo）",
+      "linkedHint": "関連付けを修正するには、観測したサービスのデプロイ詳細で「{{action}}」を選びます。",
+      "notReported": "未報告",
+      "tagFormat": "タグは半角カンマで区切ります。",
+      "labelFormat": "1 行に 1 つずつ key=value を入力します。",
+      "groups": {
+        "deployment": "デプロイ情報",
+        "management": "管理情報",
+        "classification": "タグとラベル"
+      },
+      "names": {
+        "service": "サービス名",
+        "host": "ホスト名",
+        "system": "システム名",
+        "database": "データベース名",
+        "queue": "キュー名",
+        "middleware": "ミドルウェア名",
+        "device": "デバイス名",
+        "api": "API 名",
+        "endpoint": "エンドポイント URL",
+        "k8s_workload": "ワークロード名"
+      }
     }
   },
   "exploreMetric": {
