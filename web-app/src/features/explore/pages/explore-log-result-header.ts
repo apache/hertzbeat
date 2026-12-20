@@ -17,6 +17,7 @@
 
 import { validLogAnalysis } from '@/platform/perses';
 
+import { logQueryEvidence } from '../model/explore-result-model';
 import type { useExplorePageController } from '../controller/use-explore-page-controller';
 
 type Controller = ReturnType<typeof useExplorePageController>;
@@ -29,10 +30,5 @@ export function hasLogResultHeader(controller: Controller) {
     if (transactions?.active) return transactions.state === 'ready' && Boolean(transactions.data);
     if (!validLogAnalysis(query.logAnalysis)) return false;
   }
-  return hasHistoryHeader(result);
-}
-
-function hasHistoryHeader(result: Controller['result']) {
-  const evidence = result.kind === 'refreshing' || result.kind === 'stale_error' ? result.evidence : result;
-  return (evidence.kind === 'ready' || evidence.kind === 'empty') && evidence.signal === 'logs';
+  return logQueryEvidence(result) !== undefined;
 }
