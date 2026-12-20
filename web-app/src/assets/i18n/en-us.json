@@ -694,6 +694,10 @@
     "failed": "Could not complete the finding request."
   },
   "exploreMetric": {
+    "distribution": "Distribution",
+    "histogram": "Histogram",
+    "heatmap": "Heatmap",
+    "observations": "Observations · {{count}}",
     "series": "Series",
     "value": "Value",
     "trend": "Metric trend",

@@ -16,7 +16,7 @@
  */
 
 import { useTranslation } from 'react-i18next';
-import { HertzBeatMetricTimeSeriesResult } from '@/platform/perses';
+import { HertzBeatMetricTimeSeriesResult, NativeHistogramChart } from '@/platform/perses';
 import type { HertzBeatMetricCompositionQuery, HertzBeatMetricQuery, HertzBeatQueryOutcome } from '@/platform/perses';
 import { compositionSeries, type MetricComposition } from '@/platform/perses';
 import { visibleMetricSeries, type MetricView } from '@/platform/perses';
@@ -98,24 +98,29 @@ function CompositionChart(
   props: Props & { series: MetricSeries[]; domain?: { min: number; max: number } | undefined }
 ) {
   return (
-    <div className={styles.chart}>
-      <HertzBeatMetricTimeSeriesResult
-        title={props.title}
-        ariaLabel={props.title}
-        query={props.query}
-        outcome={{
-          state: 'ready',
-          data: metricDisplayData(props.series, props.query.timeWindow),
-          truncated: 'unknown'
-        }}
-        messages={props.messages}
-        runtimeIdentity={props.runtimeIdentity}
-        variant="fill"
-        timeSeriesYDomain={props.domain}
-        metricPanel={props.metricPanel}
-        timeWindowChangeEnabled={false}
-      />
-    </div>
+    <NativeHistogramChart
+      series={props.view.mode === 'chart' && !props.metricPanel ? props.series : []}
+      mode={props.view.distribution}
+    >
+      <div className={styles.chart}>
+        <HertzBeatMetricTimeSeriesResult
+          title={props.title}
+          ariaLabel={props.title}
+          query={props.query}
+          outcome={{
+            state: 'ready',
+            data: metricDisplayData(props.series, props.query.timeWindow),
+            truncated: 'unknown'
+          }}
+          messages={props.messages}
+          runtimeIdentity={props.runtimeIdentity}
+          variant="fill"
+          timeSeriesYDomain={props.domain}
+          metricPanel={props.metricPanel}
+          timeWindowChangeEnabled={false}
+        />
+      </div>
+    </NativeHistogramChart>
   );
 }
 function CompositionSamples({ series, timeZone }: { series: MetricSeries[]; timeZone?: string | undefined }) {

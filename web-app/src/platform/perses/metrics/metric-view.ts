@@ -32,6 +32,7 @@ export const metricViewSchema = z
       .strict()
       .refine(metricAxisBoundsValid)
       .optional(),
+    distribution: z.enum(['histogram', 'heatmap']).optional(),
     mode: z.enum(['chart', 'split', 'table', 'number']),
     numberCalculation: z.enum(['latest', 'min', 'max', 'avg', 'sum', 'count']).optional(),
     hidden: z.array(z.string().regex(/^(?:[a-z]|f[1-4])$/u)).max(8),

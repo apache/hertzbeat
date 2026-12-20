@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import { metricPoints, type MetricSeries } from '@/platform/perses';
+import { metricPoints, nativeHistogramJson, type MetricSeries } from '@/platform/perses';
 import { serializeCsv } from '@/shared/browser-download';
 import type { ExactTimeWindow } from '@/shared/query-context';
 
@@ -38,7 +38,9 @@ export function metricResultCsv(
   window: ExactTimeWindow,
   executedQuery: string | null
 ) {
-  const chunks = [serializeCsv([headers])];
+  const distributions = series.some(item => item.histograms?.length);
+  const columns = distributions ? [...headers, 'histogram_unit', 'histogram_json'] : headers;
+  const chunks = [serializeCsv([columns])];
   const encoder = new TextEncoder();
   let bytes = 3 + encoder.encode(chunks[0]).length; // The browser download adds a UTF-8 BOM.
   const start = new Date(window.from).toISOString();
@@ -47,7 +49,7 @@ export function metricResultCsv(
     const labels = JSON.stringify(
       Object.fromEntries(Object.entries(item.labels).sort(([a], [b]) => a.localeCompare(b)))
     );
-    for (const point of metricPoints(item)) {
+    for (const point of exportSamples(item)) {
       const chunk =
         '\r\n' +
         serializeCsv([
@@ -60,7 +62,8 @@ export function metricResultCsv(
             labels,
             start,
             end,
-            executedQuery ?? ''
+            executedQuery ?? '',
+            ...(distributions ? [item.histogramUnit, point.histogram] : [])
           ]
         ]);
       bytes += encoder.encode(chunk).length;
@@ -69,4 +72,17 @@ export function metricResultCsv(
     }
   }
   return chunks.join('');
+}
+
+function* exportSamples(series: MetricSeries) {
+  if (!series.histograms?.length) {
+    for (const point of metricPoints(series)) yield { ...point, histogram: '' };
+    return;
+  }
+  for (const { timestamp, histogram } of series.histograms) {
+    // Keep the reported digits when a spreadsheet or a JS number would round them.
+    const { reportedCount, count } = histogram;
+    const value = reportedCount ? "'" + reportedCount.replace(/^\+/u, '') : count >= 1e15 ? "'" + String(count) : count;
+    yield { timestamp, value, histogram: nativeHistogramJson(histogram) };
+  }
 }
