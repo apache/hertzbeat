@@ -17,7 +17,7 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { SessionContext } from '@/core/auth/session-context';
 import { anonymousSession, uiSessionSchema } from '@/core/auth/session-contract';
 import { ApiMessageError } from '@/core/http/api-message';
@@ -48,6 +48,11 @@ const station = {
 const row = { refId: 'b', metric: 'water_level', groupBy: 'station' };
 const join = { table: station.name, type: 'left' as const, field: 'station', column: 'id', columns: ['city'] };
 const key = (suffix: string) => 'explore.referenceTables.' + suffix;
+// Compile the lazy editor outside the DOM assertion timeout. The component still opens it on demand.
+beforeAll(async () => {
+  await import('../pages/metric-reference-editor');
+});
+
 const button = (suffix: string) => screen.getByRole('button', { name: key(suffix) });
 
 function mount(role: string, source: MetricQueryRow = row) {
