@@ -16,6 +16,7 @@
  */
 
 import { compositionSeries } from '@/platform/perses';
+import { jsonSourceAtPath } from '@/core/json-source';
 import { logSummary } from '@/shared/log-summary';
 import type { LiveLogRow, LogRow, MetricConsole } from './explore-signal-contract';
 
@@ -79,7 +80,8 @@ export function logServiceName(row: LogRow | LiveLogRow) {
   return typeof value === 'string' ? value : undefined;
 }
 
-export function logBody(row: LogRow | LiveLogRow) {
+export function logBody(row: LogRow | LiveLogRow, recordSource?: string) {
+  if (recordSource && row.body != null && typeof row.body !== 'string') return jsonSourceAtPath(recordSource, ['body']);
   return logSummary(row.body);
 }
 

@@ -6,6 +6,9 @@
       "title": "Página não encontrada",
       "description": "A página HertzBeat solicitada não existe."
     },
+    "previousPage": "Página anterior",
+    "nextPage": "Próxima página",
+    "close": "Fechar",
     "loading": "Carregando página…",
     "routeError": {
       "title": "Página indisponível",
@@ -666,6 +669,25 @@
       "discardConfirm": "Descartar as alterações não salvas?",
       "discardAction": "Descartar alterações"
     }
+  },
+  "exploreFinding": {
+    "openLog": "Abrir log no explorador",
+    "openLogQuery": "Abrir consulta original",
+    "askAi": "Perguntar à IA",
+    "attached": "Descobertas anexadas ({{count}})",
+    "detach": "Remover anexos",
+    "aiLimit": "Selecione menos descobertas para perguntar à IA.",
+    "title": "Achados",
+    "add": "Adicionar achado",
+    "addQuery": "Salvar consulta como achado",
+    "saved": "Achado salvo",
+    "empty": "Nenhum achado salvo.",
+    "unavailable": "Indisponível nesta versão.",
+    "name": "Título do achado",
+    "note": "Nota da investigação",
+    "tooLarge": "Esta descoberta excede o limite de tamanho.",
+    "conflict": "Este achado mudou. Abra-o novamente antes de salvar suas alterações.",
+    "failed": "Não foi possível concluir a solicitação do achado."
   },
   "exploreMetric": {
     "series": "Séries",

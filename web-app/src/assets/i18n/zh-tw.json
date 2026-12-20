@@ -6,6 +6,9 @@
       "title": "頁面不存在",
       "description": "請求的 HertzBeat 頁面不存在。"
     },
+    "previousPage": "上一頁",
+    "nextPage": "下一頁",
+    "close": "關閉",
     "loading": "正在載入頁面…",
     "routeError": {
       "title": "頁面暫時無法使用",
@@ -666,6 +669,25 @@
       "discardConfirm": "放棄尚未儲存的變更嗎？",
       "discardAction": "放棄變更"
     }
+  },
+  "exploreFinding": {
+    "openLog": "在日誌探索中開啟",
+    "openLogQuery": "開啟原始查詢",
+    "askAi": "詢問 AI",
+    "attached": "已附加的調查發現（{{count}}）",
+    "detach": "移除附件",
+    "aiLimit": "請減少所選調查發現後再詢問 AI。",
+    "title": "調查發現",
+    "add": "儲存為調查發現",
+    "addQuery": "將目前查詢儲存為調查發現",
+    "saved": "已儲存調查發現",
+    "empty": "尚未儲存調查發現。",
+    "unavailable": "目前版本無法開啟這項調查發現。",
+    "name": "調查發現標題",
+    "note": "調查筆記",
+    "tooLarge": "這筆調查發現超過大小上限。",
+    "conflict": "這項調查發現已更新，請重新開啟後再編輯。",
+    "failed": "無法完成調查發現請求。"
   },
   "exploreMetric": {
     "series": "序列",
