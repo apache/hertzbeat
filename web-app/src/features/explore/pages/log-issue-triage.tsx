@@ -127,7 +127,7 @@ function TriageControls({
           <Select<IssueTimeline['status']>
             aria-label={t('explore.logIssues.lifecycle.status')}
             value={status}
-            className={styles.issueSelect}
+            className={styles.issueSelect ?? ''}
             aria-disabled={busy || undefined}
             loading={busy}
             onChange={value => {
