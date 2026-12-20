@@ -16,7 +16,7 @@
  */
 
 import { Button } from 'antd';
-import type { ColumnsType } from 'antd/es/table';
+import type { ServiceColumn } from './service-directory-table';
 import type { TFunction } from 'i18next';
 import type { ServicePerformanceRow } from '../model/service-performance-model';
 import type { ServicesActions } from '../model/services-model';
@@ -26,51 +26,70 @@ export function performanceColumns(
   actions: ServicesActions,
   compact = false,
   sort = 'errorCount'
-): ColumnsType<ServicePerformanceRow> {
-  const columns: ColumnsType<ServicePerformanceRow> = [
+): ServiceColumn<ServicePerformanceRow>[] {
+  const columns: ServiceColumn<ServicePerformanceRow>[] = [
     {
       title: t('services.service'),
       key: 'service',
-      ...(compact ? { width: '62%' } : { fixed: 'left' as const, width: 230 }),
+      ...(compact ? { width: '62%' } : { fixed: 'left' as const }),
       render: (_, row) => performanceIdentity(row, t, actions, compact)
     },
     {
       title: t('services.environment'),
       key: 'env',
+      width: 126,
       render: (_, row) => row.identity?.deploymentEnvironment ?? row.entity.environment ?? t('services.unknown')
     },
     {
       title: t('services.requests'),
       key: 'requests',
+      width: 144,
       align: 'right',
       render: (_, row) => performanceValue(row.summary?.requestCount, t)
     },
     {
       title: t('services.errorRequests'),
       key: 'errors',
+      width: 128,
       align: 'right',
       render: (_, row) => performanceValue(row.summary?.errorCount, t)
     },
     {
       title: t('services.errorRate'),
       key: 'rate',
+      width: 108,
       align: 'right',
       render: (_, row) => performanceValue(row.summary ? row.summary.errorRate * 100 : null, t, '%')
     },
     {
       title: t('services.latencyP95'),
       key: 'latency',
+      width: 112,
       align: 'right',
       render: (_, row) => performanceValue(row.summary?.latencyP95Ms, t, ' ms')
     },
-    { title: t('services.dataState'), key: 'state', render: (_, row) => t(`services.observation.${row.state}`) }
+    {
+      title: t('services.dataState'),
+      key: 'state',
+      width: 166,
+      render: (_, row) => t(`services.observation.${row.state}`)
+    }
   ];
   if (!compact) return columns;
+  return compactRanking(columns, sort);
+}
+
+function compactRanking(
+  columns: ServiceColumn<ServicePerformanceRow>[],
+  sort: string
+): ServiceColumn<ServicePerformanceRow>[] {
   const selected =
     { errorCount: 'errors', errorRate: 'rate', requestCount: 'requests', latencyP95Ms: 'latency', name: 'errors' }[
       sort
     ] ?? 'errors';
-  return columns.filter(column => column.key === 'service' || column.key === selected);
+  return columns
+    .filter(column => column.key === 'service' || column.key === selected)
+    .map(column => (column.key === 'service' ? column : { ...column, width: '38%' }));
 }
 
 const performanceValue = (number: number | null | undefined, t: TFunction, suffix = '') =>

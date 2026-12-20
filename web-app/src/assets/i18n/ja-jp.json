@@ -1,5 +1,11 @@
 {
   "common": {
+    "columns": {
+      "moveLeft": "{{field}} を左へ移動",
+      "moveRight": "{{field}} を右へ移動",
+      "reset": "列をリセット",
+      "reorderHint": "列見出しをドラッグして列を並べ替えます。"
+    },
     "requiredField": "この項目は必須です。",
     "resizeColumn": "{{field}} の列幅を変更。境界をドラッグするか左右キーを使用し、Shift で大きく変更します。",
     "notFound": {
@@ -5775,6 +5781,8 @@
     }
   },
   "services": {
+    "showAllColumns": "すべての列",
+    "compactColumns": "列を絞る",
     "title": "サービス",
     "description": "登録済みサービス、リクエスト RED、観測されたトレース操作を調査します。",
     "search": "サービスを検索",

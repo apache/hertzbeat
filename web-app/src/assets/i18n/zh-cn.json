@@ -1,5 +1,11 @@
 {
   "common": {
+    "columns": {
+      "moveLeft": "将 {{field}} 左移",
+      "moveRight": "将 {{field}} 右移",
+      "reset": "重置列",
+      "reorderHint": "拖动列标题可调整列顺序。"
+    },
     "requiredField": "请填写此必填项。",
     "resizeColumn": "调整 {{field}} 列宽。拖动边缘或使用左右键，Shift 加大步长。",
     "notFound": {
@@ -5775,6 +5781,8 @@
     }
   },
   "services": {
+    "showAllColumns": "全部列",
+    "compactColumns": "精简列",
     "title": "服务",
     "description": "检查已登记服务、请求 RED 和已观测链路操作。",
     "search": "查找服务",
