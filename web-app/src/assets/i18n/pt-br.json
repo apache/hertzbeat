@@ -83,7 +83,7 @@
     "noSamples": "Nenhuma amostra correspondente neste período",
     "receiverP95": "P95 do receptor",
     "requestsErrors": "Requisições e erros",
-    "resourceCount": "{{count}} grupos",
+    "resourceCount": "Grupos: {{count}}",
     "searchResources": "Buscar recursos ou operações",
     "senderP95": "P95 do emissor",
     "sampleSpan": "Span de exemplo",
