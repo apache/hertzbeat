@@ -20,7 +20,8 @@ import { installBackendContract } from './production-browser-support';
 import { receiptScenario } from './visual-receipt-fixtures';
 
 const scope = { serviceName: 'checkout-one', environment: 'staging', start: '1800000000000', end: '1800000001500' };
-const url = '/observability/services?' + new URLSearchParams({ ...scope, observed: 'true', timeZone: 'UTC' });
+const url =
+  '/observability/services?' + new URLSearchParams({ ...scope, observed: 'true', timeZone: 'UTC' }).toString();
 const inventory = '**/api/ingestion/otlp/metrics/inventory?*';
 const initial = 'jvm_memory_used_bytes';
 const other = 'process_cpu_utilization';
@@ -54,7 +55,7 @@ for (const width of [1331, 390]) {
     await page.route('**/api/ingestion/otlp/metrics/console?*', route => {
       const params = Object.fromEntries(new URL(route.request().url()).searchParams);
       expect(params).toMatchObject({ ...scope, filter: 'service_namespace=""' });
-      reads.push(params['query']!);
+      reads.push(params['query']);
       return route.fulfill({ status: 403, json: { code: 403, msg: 'Denied' } });
     });
     await page.goto(url);
