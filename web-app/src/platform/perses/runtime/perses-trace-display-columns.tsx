@@ -30,8 +30,10 @@ export function traceDisplayColumns(
   host: TraceTableHost,
   display: HertzBeatTraceDisplay,
   t: TFunction,
-  preview: { column: HertzBeatTraceColumn; width: number } | undefined,
-  onPreview: (column: HertzBeatTraceColumn, width: number | undefined) => void
+  resize?: {
+    preview: { column: HertzBeatTraceColumn; width: number } | undefined;
+    onPreview: (column: HertzBeatTraceColumn, width: number | undefined) => void;
+  }
 ): GridColDef<TraceTableRow>[] {
   const overrides = traceTableColumns(host, t);
   const rows = traceLookup(host.rows);
@@ -64,7 +66,8 @@ export function traceDisplayColumns(
     const definition = definitions[key];
     const label = t(`explore.traceColumns.fields.${key}`);
     const controls = display.columnControls;
-    if (!controls) return { ...definition, headerName: label };
+    if (!controls || !resize) return { ...definition, headerName: label };
+    const { preview, onPreview } = resize;
     const width = preview?.column === key ? preview.width : controls.widths[key];
     return {
       ...definition,
