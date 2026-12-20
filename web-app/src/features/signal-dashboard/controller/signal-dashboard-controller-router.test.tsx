@@ -42,7 +42,7 @@ const original = {
   document: fixture
 };
 const imported = parseHertzBeatDashboardDocument(fixture);
-imported.spec.panels.logs!.spec.queries[0].spec.plugin.spec.query = {
+imported.spec.panels.logs!.spec.queries[0]!.spec.plugin.spec.query = {
   signal: 'logs',
   queryKind: 'table',
   search: 'Changed'

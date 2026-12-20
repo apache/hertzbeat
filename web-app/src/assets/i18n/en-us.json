@@ -34,8 +34,7 @@
     "delete": "Delete",
     "back": "Back",
     "retry": "Retry",
-    "unavailable": "The service is unavailable. Check the backend connection and try again.",
-    "close": "Close"
+    "unavailable": "The service is unavailable. Check the backend connection and try again."
   },
   "menu": {
     "operatorConsole": "Operator console",
@@ -6314,6 +6313,7 @@
       "environment": "Environment"
     },
     "kinds": {
+      "HertzBeatEndpointChart": "Endpoint chart",
       "TimeSeriesChart": "Metric time series",
       "StatChart": "Metric stat",
       "GaugeChart": "Metric gauge",

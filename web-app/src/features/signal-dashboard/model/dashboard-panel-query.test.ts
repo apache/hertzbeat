@@ -58,7 +58,7 @@ describe('Dashboard panel query resolution', () => {
       expect(returned.signal === 'logs' && returned.logCalculatedV2).toBe(logCalculatedV2);
     }
     const corrupted = structuredClone(panel);
-    const query = corrupted.spec.queries[0].spec.plugin.spec.query;
+    const query = corrupted.spec.queries[0]!.spec.plugin.spec.query;
     if (query.signal !== 'logs') throw new Error('Expected logs panel');
     query.logCalculatedV2 = logCalculatedV2.replace('"version":2', '"version":1');
     expect(resolveDashboardPanelQuery({ panel: corrupted, variables: [], variableValues: {}, timeWindow })).toEqual({
@@ -99,7 +99,7 @@ describe('Dashboard panel query resolution', () => {
   });
   it('rejects unresolved placeholders outside the allowed context fields', () => {
     const panel = structuredClone(document.spec.panels.logs!);
-    const query = panel.spec.queries[0].spec.plugin.spec.query;
+    const query = panel.spec.queries[0]!.spec.plugin.spec.query;
     if (query.signal !== 'logs') throw new Error('Fixture invalid');
     query.search = '${serviceName}';
     expect(
@@ -112,7 +112,7 @@ describe('Dashboard panel query resolution', () => {
     expect(result.state).toBe('ready');
     if (result.state === 'ready') expect(result.query.context).toBeUndefined();
     const panel = structuredClone(document.spec.panels.trace!);
-    panel.spec.queries[0].spec.plugin.spec.query.context = { serviceName: 'checkout' };
+    panel.spec.queries[0]!.spec.plugin.spec.query.context = { serviceName: 'checkout' };
     expect(
       resolveDashboardPanelQuery({ panel, variables: document.spec.variables, variableValues: {}, timeWindow })
     ).toEqual({ state: 'invalid' });
@@ -401,7 +401,7 @@ it('preserves structured search syntax when returning a Dashboard panel to Explo
 
 it('does not reinterpret native monitor samples as an Explore metric', () => {
   const panel = structuredClone(document.spec.panels.jvm!);
-  const query = panel.spec.queries[0].spec.plugin.spec.query;
+  const query = panel.spec.queries[0]!.spec.plugin.spec.query;
   if (query.signal !== 'metrics' || query.queryKind !== 'time-series') throw new Error('Metric fixture');
   delete query.context;
   delete query.limit;
@@ -414,7 +414,7 @@ it('does not reinterpret native monitor samples as an Explore metric', () => {
 
 it('resolves only following monitor sources and preserves the saved selection', () => {
   const panel = structuredClone(document.spec.panels.jvm!);
-  const query = panel.spec.queries[0].spec.plugin.spec.query;
+  const query = panel.spec.queries[0]!.spec.plugin.spec.query;
   if (query.signal !== 'metrics' || query.queryKind !== 'time-series') throw new Error('Metric fixture');
   delete query.context;
   delete query.limit;
@@ -433,7 +433,7 @@ it('resolves only following monitor sources and preserves the saved selection', 
 
 it('requires a compatible selector for a following panel without changing fixed sources', () => {
   const candidate = structuredClone(document);
-  const query = candidate.spec.panels.jvm!.spec.queries[0].spec.plugin.spec.query;
+  const query = candidate.spec.panels.jvm!.spec.queries[0]!.spec.plugin.spec.query;
   if (query.signal !== 'metrics' || query.queryKind !== 'time-series') throw new Error('Metric fixture');
   delete query.context;
   delete query.limit;

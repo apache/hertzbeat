@@ -51,13 +51,13 @@ function MetricSourceChoice({
 
 export function PanelMetricSourceChoice({ document, panelId, update, disabled }: PanelEditorProps) {
   const panel = document.spec.panels[panelId]!.spec;
-  const query = panel.queries[0].spec.plugin.spec.query;
+  const query = panel.queries[0]?.spec.plugin.spec.query;
   const drafts = useRef<Partial<Record<DashboardMetricSource, typeof query>>>({});
-  if (query.signal !== 'metrics' || query.queryKind !== 'time-series') return null;
+  if (query?.signal !== 'metrics' || query.queryKind !== 'time-series') return null;
   const source = query.metric.monitor ? 'monitor' : 'telemetry';
   const choose = (target: DashboardMetricSource) => {
     const next = structuredClone(document);
-    const definition = next.spec.panels[panelId]!.spec.queries[0].spec.plugin.spec;
+    const definition = next.spec.panels[panelId]!.spec.queries[0]!.spec.plugin.spec;
     const context = Object.fromEntries(document.spec.variables.map(v => [v.spec.name, '${' + v.spec.name + '}']));
     definition.query =
       drafts.current[target] ??

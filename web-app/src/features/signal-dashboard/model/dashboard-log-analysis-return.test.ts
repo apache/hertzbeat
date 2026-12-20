@@ -104,6 +104,6 @@ it.each(['cost ${literal}', '$__literal'])(
       state: 'ready',
       query: { search: literal, logGroupSelection: selection, context: { serviceName: 'resolved' } }
     });
-    expect(input.panel.spec.queries[0].spec.plugin.spec.query.context?.serviceName).toBe('${serviceName}');
+    expect(input.panel.spec.queries[0]!.spec.plugin.spec.query.context?.serviceName).toBe('${serviceName}');
   }
 );

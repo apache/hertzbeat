@@ -34,8 +34,7 @@
     "delete": "削除",
     "back": "戻る",
     "retry": "再試行",
-    "unavailable": "サービスを利用できません。バックエンド接続を確認して再試行してください。",
-    "close": "閉じる"
+    "unavailable": "サービスを利用できません。バックエンド接続を確認して再試行してください。"
   },
   "menu": {
     "operatorConsole": "運用コンソール",
@@ -6314,6 +6313,7 @@
       "environment": "環境"
     },
     "kinds": {
+      "HertzBeatEndpointChart": "エンドポイントのグラフ",
       "TimeSeriesChart": "メトリクス時系列",
       "StatChart": "メトリクス統計",
       "GaugeChart": "メトリクスゲージ",

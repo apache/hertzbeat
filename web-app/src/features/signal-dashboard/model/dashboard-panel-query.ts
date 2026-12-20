@@ -44,7 +44,8 @@ export function resolveDashboardPanelQuery(input: DashboardPanelQueryInput): Das
   const { panel, variables, variableValues, timeWindow } = input;
   const values = resolveVariableValues(variables, variableValues);
   if (!values) return { state: 'invalid' };
-  const template = panel.spec.queries[0].spec.plugin.spec.query;
+  const template = panel.spec.queries[0]?.spec.plugin.spec.query;
+  if (!template) return { state: 'invalid' };
   if (template.queryKind === 'gantt' && template.context !== undefined) return { state: 'invalid' };
   const context = resolvePanelContext(template.context, values);
   if (!context) return { state: 'invalid' };

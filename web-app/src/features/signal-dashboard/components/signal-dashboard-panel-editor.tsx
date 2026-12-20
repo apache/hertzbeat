@@ -15,11 +15,10 @@
  * limitations under the License.
  */
 
-import { Input, InputNumber, Select } from 'antd';
+import { Input, InputNumber } from 'antd';
 import { useTranslation } from 'react-i18next';
-import type { TFunction } from 'i18next';
 import type { HertzBeatDashboardDocument } from '@/platform/perses';
-import { dashboardPanelKinds, newDashboardPanel } from '../model/signal-dashboard-panels';
+import { DashboardPanelDefinition } from './dashboard-panel-definition';
 import { DashboardMetricViewEditor } from './dashboard-metric-view-editor';
 import { DashboardCompositionEditor } from './signal-dashboard-composition-editor';
 import { DashboardLogAnalysisSummary } from './dashboard-log-analysis-summary';
@@ -33,10 +32,16 @@ export function SignalDashboardPanelEditor(props: Props) {
   const { document, panelId, update, disabled } = props;
   const { t } = useTranslation();
   const panel = document.spec.panels[panelId]!;
-  const query = panel.spec.queries[0].spec.plugin.spec.query;
+  const query = panel.spec.queries[0]?.spec.plugin.spec.query;
+  if (!query)
+    return (
+      <section className={styles.fields}>
+        <DashboardPanelDefinition {...props} />
+      </section>
+    );
   const change = (patch: Record<string, unknown>, section?: 'metric' | 'context') => {
     const next = structuredClone(document);
-    const definition = next.spec.panels[panelId]!.spec.queries[0].spec.plugin.spec;
+    const definition = next.spec.panels[panelId]!.spec.queries[0]!.spec.plugin.spec;
     const object = definition.query as unknown as Record<string, unknown>;
     const target = section ? { ...(object[section] as Record<string, unknown> | undefined) } : object;
     for (const [key, value] of Object.entries(patch)) {
@@ -49,36 +54,7 @@ export function SignalDashboardPanelEditor(props: Props) {
   return (
     <section className={styles.fields}>
       <h3>{t('signalDashboard.panelDefinition')}</h3>
-      <label>
-        {t('signalDashboard.panelTitle')}
-        <Input
-          aria-label={t('signalDashboard.panelTitle')}
-          value={panel.spec.display.name}
-          maxLength={255}
-          onChange={event => {
-            const next = structuredClone(document);
-            next.spec.panels[panelId]!.spec.display.name = event.target.value;
-            update(next);
-          }}
-        />
-      </label>
-      <label>
-        {t('signalDashboard.panelType')}
-        <Select
-          disabled={disabled || query.queryKind === 'analysis'}
-          value={panel.spec.plugin.kind}
-          options={panelTypeOptions(panel, t)}
-          onChange={kind => {
-            const next = structuredClone(document);
-            const replacement = newDashboardPanel(kind, panel.spec.display.name, query.context);
-            if (query.signal === 'metrics' && ['TimeSeriesChart', 'StatChart', 'GaugeChart', 'Table'].includes(kind)) {
-              replacement.spec.queries[0] = structuredClone(panel.spec.queries[0]);
-            }
-            next.spec.panels[panelId] = replacement;
-            update(next);
-          }}
-        />
-      </label>
+      <DashboardPanelDefinition {...props} />
       {query.signal === 'logs' && query.queryKind === 'analysis' ? (
         <DashboardLogAnalysisSummary analysis={query.analysis} />
       ) : query.signal === 'metrics' && query.queryKind === 'composition' ? (
@@ -169,8 +145,8 @@ function CompositionFields({
 }: Props & { change: (patch: Record<string, unknown>) => void }) {
   const { t } = useTranslation();
   const panel = document.spec.panels[panelId]!;
-  const query = panel.spec.queries[0].spec.plugin.spec.query;
-  if (query.signal !== 'metrics' || query.queryKind !== 'composition') return null;
+  const query = panel.spec.queries[0]?.spec.plugin.spec.query;
+  if (query?.signal !== 'metrics' || query.queryKind !== 'composition') return null;
   return (
     <>
       <DashboardCompositionEditor plan={query.plan} onChange={plan => change({ plan })} disabled={disabled} />
@@ -198,11 +174,4 @@ function CompositionFields({
       )}
     </>
   );
-}
-
-function panelTypeOptions(panel: HertzBeatDashboardDocument['spec']['panels'][string], t: TFunction) {
-  const query = panel.spec.queries[0].spec.plugin.spec.query;
-  return query.queryKind === 'analysis'
-    ? [{ value: panel.spec.plugin.kind, label: t('explore.logAnalysis.' + query.analysis.representation) }]
-    : dashboardPanelKinds.map(value => ({ value, label: t('signalDashboard.kinds.' + value) }));
 }

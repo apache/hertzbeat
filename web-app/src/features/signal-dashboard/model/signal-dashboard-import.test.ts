@@ -39,7 +39,7 @@ function byteBoundaryDocument() {
   }
   const bytes = () => new TextEncoder().encode(JSON.stringify(document)).length;
   for (const panel of Object.values(document.spec.panels)) {
-    const query = panel.spec.queries[0].spec.plugin.spec.query;
+    const query = panel.spec.queries[0]!.spec.plugin.spec.query;
     if (query.signal !== 'logs') throw new Error('Log fixture');
     query.search = 'a';
     const remaining = 65535 - bytes();

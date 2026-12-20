@@ -246,12 +246,6 @@
       "path": "features/signal-dashboard/components/signal-dashboard-composition-editor.tsx",
       "identity": "function:DashboardRollupFields",
       "allowedMax": 91
-    },
-    {
-      "rule": "function-size",
-      "path": "features/signal-dashboard/components/signal-dashboard-panel-editor.tsx",
-      "identity": "function:SignalDashboardPanelEditor",
-      "allowedMax": 73
     }
   ]
 }

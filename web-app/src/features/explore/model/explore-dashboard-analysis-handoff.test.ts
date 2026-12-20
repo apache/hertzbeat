@@ -66,9 +66,9 @@ it.each(['table', 'toplist', 'timeseries'] as const)(
       dashboardGrids(parseHertzBeatDashboardDocument(result.handoff.document).spec.layouts)[0]!.items[0]?.height
     ).toBe(series ? 16 : representation === 'table' ? 12 : 8);
     expect(panel.spec.plugin.kind).toBe(series ? 'TimeSeriesChart' : 'LogsTable');
-    expect(panel.spec.queries[0].kind).toBe(series ? 'TimeSeriesQuery' : 'LogQuery');
-    expect(panel.spec.queries[0].spec.plugin.kind).toBe(series ? 'HertzBeatTimeSeriesQuery' : 'HertzBeatLogQuery');
-    expect(panel.spec.queries[0].spec.plugin.spec.query).toMatchObject({
+    expect(panel.spec.queries[0]!.kind).toBe(series ? 'TimeSeriesQuery' : 'LogQuery');
+    expect(panel.spec.queries[0]!.spec.plugin.kind).toBe(series ? 'HertzBeatTimeSeriesQuery' : 'HertzBeatLogQuery');
+    expect(panel.spec.queries[0]!.spec.plugin.spec.query).toMatchObject({
       signal: 'logs',
       queryKind: 'analysis',
       search: '  warning  ',
@@ -110,7 +110,7 @@ it('preserves exact group selection without inventing a raw return view', () => 
   );
   expect(result.state).toBe('ready');
   if (result.state !== 'ready') throw new Error('Expected exact analytical handoff');
-  const query = parseHertzBeatDashboardDocument(result.handoff.document).spec.panels.explore!.spec.queries[0].spec
+  const query = parseHertzBeatDashboardDocument(result.handoff.document).spec.panels.explore!.spec.queries[0]!.spec
     .plugin.spec.query;
   expect(query).toMatchObject({ queryKind: 'analysis', search: '$__literal', logGroupSelection: selection });
   expect(query).not.toHaveProperty('returnView');

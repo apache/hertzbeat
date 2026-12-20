@@ -108,6 +108,7 @@ export function committedServiceQuery(
 
 export type EndpointViewProps = {
   state: Pick<ServicesViewModel, 'query' | 'timeLabel' | 'validWindow'> & {
+    canExportCharts?: boolean;
     resources: ServiceRead<ServiceResourcePage>;
   };
   actions: Pick<ServicesActions, 'open' | 'page'> & {

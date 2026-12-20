@@ -21,7 +21,7 @@ import { DashboardLogAnalysis } from './dashboard-log-analysis';
 import { DashboardPanelActions } from './dashboard-panel-actions';
 import { useTranslation } from 'react-i18next';
 import { dashboardLogDisplay, dashboardTraceDisplay } from '../model/dashboard-table-display';
-import type { ReactNode } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 import { DashboardTraceAnalytics } from './dashboard-trace-analytics';
 import { DashboardMetricPanel } from './dashboard-metric-panel';
 import { classifyExploreSignalError } from '@/features/explore';
@@ -34,8 +34,33 @@ import {
 import type { DashboardPanelRuntimeProps } from '../model/dashboard-panel-runtime-model';
 import { useDashboardPanelQuery } from './use-dashboard-panel-query';
 
-/** Query actions follow runtime state; the dashboard owns headings and the containing surface. */
+const EmbeddedEndpointChart = lazy(async () => ({
+  default: (await import('@/features/services')).EmbeddedEndpointChart
+}));
+
 export function DashboardPanelRuntime(props: DashboardPanelRuntimeProps) {
+  const plugin = props.panel.spec.plugin;
+  if (plugin.kind !== 'HertzBeatEndpointChart') return <QueryPanelRuntime {...props} />;
+  return (
+    <div className={props.className}>
+      {props.enabled ? (
+        <Suspense fallback={props.messages.loading}>
+          <EmbeddedEndpointChart
+            scope={plugin.spec}
+            window={props.timeWindow}
+            timeZone={props.timeZone ?? 'UTC'}
+            revision={props.refreshRevision}
+          />
+        </Suspense>
+      ) : (
+        props.messages.inactive
+      )}
+    </div>
+  );
+}
+
+/** Query actions follow runtime state; the dashboard owns headings and the containing surface. */
+function QueryPanelRuntime(props: DashboardPanelRuntimeProps) {
   const { result, resolution, runtimeIdentity } = useDashboardPanelQuery(props);
   const title = props.panel.spec.display.name;
   const state = (content: ReactNode, alert = false) => (

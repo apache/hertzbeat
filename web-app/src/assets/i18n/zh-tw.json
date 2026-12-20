@@ -34,8 +34,7 @@
     "delete": "刪除",
     "back": "返回",
     "retry": "重試",
-    "unavailable": "服務暫時無法使用，請檢查後端連線後重試。",
-    "close": "關閉"
+    "unavailable": "服務暫時無法使用，請檢查後端連線後重試。"
   },
   "menu": {
     "operatorConsole": "維運控制台",
@@ -6314,6 +6313,7 @@
       "environment": "環境"
     },
     "kinds": {
+      "HertzBeatEndpointChart": "端點圖",
       "TimeSeriesChart": "指標時間序列",
       "StatChart": "指標數值",
       "GaugeChart": "指標儀表",

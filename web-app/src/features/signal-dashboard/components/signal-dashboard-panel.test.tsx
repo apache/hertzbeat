@@ -111,7 +111,7 @@ it('retries a single panel directly, re-enables it and leaves sibling revisions 
 it('does not render an applied query under a changed draft definition until Query', () => {
   const input = props();
   input.state.document = structuredClone(document);
-  input.state.document.spec.panels.logs!.spec.queries[0].spec.plugin.spec.query = {
+  input.state.document.spec.panels.logs!.spec.queries[0]!.spec.plugin.spec.query = {
     signal: 'logs',
     queryKind: 'table',
     search: 'Changed'

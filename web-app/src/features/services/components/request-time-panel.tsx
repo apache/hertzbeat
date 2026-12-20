@@ -16,7 +16,8 @@
  */
 
 import { Select, Space, Table } from 'antd';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
+import type { EndpointTimeView } from '@/shared/navigation/endpoint-chart';
 import { useTranslation } from 'react-i18next';
 import { HertzBeatMetricTimeSeriesResult, HertzBeatTimeZoneProvider } from '@/platform/perses';
 import type { ExactTimeWindow } from '@/shared/query-context';
@@ -27,26 +28,29 @@ import styles from './request-time-panel.module.css';
 import shared from './observed-service.module.css';
 
 type Period = { window: ExactTimeWindow; timeZone: string };
-type TimeChoices = { mode: RequestTimeMode; group: RequestTimeGroup };
+type TimeChoices = Pick<EndpointTimeView, 'mode' | 'group'>;
 type Controls = {
   setMode: (value: RequestTimeMode) => void;
   setGroup: (value: RequestTimeGroup) => void;
+  action?: ReactNode;
 };
 
 export function RequestTimePanel({
   data,
   open,
   setOpen,
+  dashboardLink,
   ...period
 }: Period & {
   data: ServiceRead<RequestTime>;
   open: boolean;
   setOpen: (value: boolean) => void;
+  dashboardLink?: ((view: EndpointTimeView) => ReactNode) | undefined;
 }) {
   const { t } = useTranslation();
   const [mode, setMode] = useState<RequestTimeMode>('average');
   const [group, setGroup] = useState<RequestTimeGroup>('service');
-  const controls = { setMode, setGroup };
+  const controls = { setMode, setGroup, action: dashboardLink?.({ kind: 'request-time', mode, group }) };
   return (
     <details className={shared.evidenceSection} open={open} onToggle={event => setOpen(event.currentTarget.open)}>
       <summary>{t('services.requestTime.title')}</summary>
@@ -55,10 +59,10 @@ export function RequestTimePanel({
   );
 }
 
-function RequestTimeEvidence({
+export function RequestTimeEvidence({
   result,
   ...display
-}: Period & TimeChoices & { result: ServiceRead<RequestTime>; controls: Controls }) {
+}: Period & TimeChoices & { result: ServiceRead<RequestTime>; controls?: Controls }) {
   const { t } = useTranslation();
   if (result.kind !== 'ready') {
     return <p role="status">{t('services.state.' + (result.kind === 'idle' ? 'loading' : result.kind))}</p>;
@@ -86,7 +90,7 @@ function TimeBreakdown({
   controls,
   mode,
   group
-}: Period & TimeChoices & { data: RequestTime; controls: Controls }) {
+}: Period & TimeChoices & { data: RequestTime; controls?: Controls }) {
   const { t, i18n } = useTranslation();
   const view = useMemo(
     () =>
@@ -102,7 +106,11 @@ function TimeBreakdown({
     v === null ? '—' : v.toLocaleString(i18n.language, { maximumSignificantDigits: 5 }) + unit;
   return (
     <>
-      <RequestTimeControls {...controls} mode={mode} group={group} total={format(view.total)} />
+      {controls ? (
+        <RequestTimeControls {...controls} mode={mode} group={group} total={format(view.total)} />
+      ) : (
+        <strong>{format(view.total)}</strong>
+      )}
       {view.series.length > 1 && view.total !== null && (
         <RequestTimeChart series={view.series} window={window} timeZone={timeZone} title={title} />
       )}
@@ -131,7 +139,14 @@ function TimeBreakdown({
   );
 }
 
-function RequestTimeControls({ mode, group, setMode, setGroup, total }: TimeChoices & Controls & { total: string }) {
+function RequestTimeControls({
+  mode,
+  group,
+  setMode,
+  setGroup,
+  total,
+  action
+}: TimeChoices & Controls & { total: string }) {
   const { t } = useTranslation();
   return (
     <Space wrap className={styles.controls ?? ''}>
@@ -158,6 +173,7 @@ function RequestTimeControls({ mode, group, setMode, setGroup, total }: TimeChoi
         ]}
       />
       <strong>{total}</strong>
+      {action}
     </Space>
   );
 }
@@ -180,10 +196,8 @@ function RequestTimeChart({
           ariaLabel={title}
           messages={serviceChartMessages(t)}
           variant="compact"
-          timeSeriesCompact
           timeSeriesDisplay="bar"
           timeSeriesLegend
-          stackBars
           query={{
             signal: 'metrics',
             queryKind: 'time-series',

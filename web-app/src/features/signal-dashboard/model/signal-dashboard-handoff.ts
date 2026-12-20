@@ -24,6 +24,7 @@ import {
 import type { ExactTimeWindow } from '@/shared/query-context';
 
 import { appendDashboardPanel, isNativeMonitorPanel } from './signal-dashboard-authoring';
+import { endpointHandoffSchema, readEndpointDashboardHandoff } from './endpoint-dashboard-handoff';
 import { monitorDashboardPanelLimit } from './monitor-dashboard-handoff';
 
 export type IncomingDashboardPanel = {
@@ -34,34 +35,48 @@ export type IncomingDashboardPanel = {
 const handoffSchema = z
   .object({
     version: z.literal(1),
-    document: z.unknown(),
+    document: z.unknown().optional(),
+    endpointChart: endpointHandoffSchema.optional(),
     timeWindow: z
       .object({ from: z.number().int().positive().safe(), to: z.number().int().positive().safe() })
       .strict()
       .refine(window => window.to > window.from && window.to - window.from <= 86400000),
     returnTo: z.string()
   })
-  .strict();
+  .strict()
+  .refine(input => (input.document !== undefined) !== (input.endpointChart !== undefined));
 
 export function readDashboardPanelHandoff(value: unknown): IncomingDashboardPanel | undefined {
   const parsed = handoffSchema.safeParse(value);
   if (!parsed.success) return undefined;
-  const monitorReturn = safeMonitorDashboardReturnPath(parsed.data.returnTo);
-  const returnTo = monitorReturn ?? safeDashboardExploreReturnPath(parsed.data.returnTo);
+  if (parsed.data.endpointChart) {
+    try {
+      return readEndpointDashboardHandoff(parsed.data.endpointChart, parsed.data.timeWindow, parsed.data.returnTo);
+    } catch {
+      return undefined;
+    }
+  }
+  return readSignalHandoff(parsed.data);
+}
+
+function readSignalHandoff(input: z.infer<typeof handoffSchema>): IncomingDashboardPanel | undefined {
+  const monitorReturn = safeMonitorDashboardReturnPath(input.returnTo);
+  const returnTo = monitorReturn ?? safeDashboardExploreReturnPath(input.returnTo);
   if (!returnTo) return undefined;
   const params = new URLSearchParams(returnTo.split('?')[1]);
-  if (
-    Number(params.get('start')) !== parsed.data.timeWindow.from ||
-    Number(params.get('end')) !== parsed.data.timeWindow.to
-  )
+  if (Number(params.get('start')) !== input.timeWindow.from || Number(params.get('end')) !== input.timeWindow.to)
     return undefined;
   try {
-    const document = parseHertzBeatDashboardDocument(parsed.data.document);
+    const document = parseHertzBeatDashboardDocument(input.document);
     const panels = Object.values(document.spec.panels);
     if (monitorReturn) {
       if (!isMonitorBatch(panels, monitorReturn) || document.spec.timezone !== params.get('timeZone')) return;
-    } else if (panels.length !== 1 || panels.some(isNativeMonitorPanel)) return;
-    return { document, timeWindow: parsed.data.timeWindow, returnTo };
+    } else if (
+      panels.length !== 1 ||
+      panels.some(panel => isNativeMonitorPanel(panel) || panel.spec.plugin.kind === 'HertzBeatEndpointChart')
+    )
+      return;
+    return { document, timeWindow: input.timeWindow, returnTo };
   } catch {
     return undefined;
   }

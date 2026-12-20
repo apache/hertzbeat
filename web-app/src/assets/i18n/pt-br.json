@@ -34,8 +34,7 @@
     "delete": "Excluir",
     "back": "Voltar",
     "retry": "Tentar novamente",
-    "unavailable": "O serviço está indisponível. Verifique a conexão com o backend e tente novamente.",
-    "close": "Fechar"
+    "unavailable": "O serviço está indisponível. Verifique a conexão com o backend e tente novamente."
   },
   "menu": {
     "operatorConsole": "Console operacional",
@@ -6314,6 +6313,7 @@
       "environment": "Ambiente"
     },
     "kinds": {
+      "HertzBeatEndpointChart": "Gráfico de endpoint",
       "TimeSeriesChart": "Série temporal de métricas",
       "StatChart": "Estatística de métricas",
       "GaugeChart": "Medidor de métricas",

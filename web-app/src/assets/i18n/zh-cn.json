@@ -34,8 +34,7 @@
     "delete": "删除",
     "back": "返回",
     "retry": "重试",
-    "unavailable": "服务暂不可用，请检查后端连接后重试。",
-    "close": "关闭"
+    "unavailable": "服务暂不可用，请检查后端连接后重试。"
   },
   "menu": {
     "operatorConsole": "运维控制台",
@@ -6314,6 +6313,7 @@
       "environment": "环境"
     },
     "kinds": {
+      "HertzBeatEndpointChart": "端点图",
       "TimeSeriesChart": "指标时序",
       "StatChart": "指标数值",
       "GaugeChart": "指标仪表",

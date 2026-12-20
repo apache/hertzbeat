@@ -47,7 +47,7 @@ afterEach(cleanup);
 
 function editor(panelId: string) {
   const original = parseHertzBeatDashboardDocument(fixture);
-  if (panelId !== 'trace') original.spec.panels[panelId]!.spec.queries[0].spec.plugin.spec.query.context = context;
+  if (panelId !== 'trace') original.spec.panels[panelId]!.spec.queries[0]!.spec.plugin.spec.query.context = context;
   let current = original;
   function Harness() {
     const [document, setDocument] = useState(original);
@@ -90,17 +90,17 @@ it.each([
       });
     }
     const panel = view.current().spec.panels[id]!;
-    const query = panel.spec.queries[0].spec.plugin.spec.query;
+    const query = panel.spec.queries[0]!.spec.plugin.spec.query;
     const fields =
       kind === 'TimeSeriesChart'
         ? { signal: 'metrics', queryKind: 'time-series', metric: { name: 'jvm_memory_used_bytes' } }
         : { signal: kind === 'LogsTable' ? 'logs' : 'traces', queryKind: 'table', limit: 100 };
     expect(query).toEqual({ ...fields, context });
     expect(query.context).not.toBe(context);
-    expect(view.original.spec.panels[id]!.spec.queries[0].spec.plugin.spec.query.context).toEqual(context);
+    expect(view.original.spec.panels[id]!.spec.queries[0]!.spec.plugin.spec.query.context).toEqual(context);
     if (kind === 'TraceTable') {
       fireEvent.click(screen.getByRole('checkbox', { name: i18n.t('signalDashboard.fields.errorOnly') }));
-      expect(view.current().spec.panels[id]!.spec.queries[0].spec.plugin.spec.query).toEqual({
+      expect(view.current().spec.panels[id]!.spec.queries[0]!.spec.plugin.spec.query).toEqual({
         ...fields,
         context,
         errorOnly: true
@@ -130,7 +130,7 @@ it.each(['jvm', 'logs', 'traces'])('omits unsupported scope when switching %s to
     target: { value: '0123456789abcdef0123456789abcdef' }
   });
   const panel = view.current().spec.panels[id]!;
-  expect(panel.spec.queries[0].spec.plugin.spec.query).toEqual({
+  expect(panel.spec.queries[0]!.spec.plugin.spec.query).toEqual({
     signal: 'traces',
     queryKind: 'gantt',
     traceId: '0123456789abcdef0123456789abcdef'
@@ -146,7 +146,7 @@ it.each(['LogsTable', 'TraceTable', 'TimeSeriesChart'] as const)(
   async kind => {
     const view = editor('trace');
     await selectKind(kind);
-    const query = view.current().spec.panels.trace!.spec.queries[0].spec.plugin.spec.query;
+    const query = view.current().spec.panels.trace!.spec.queries[0]!.spec.plugin.spec.query;
     expect(query).not.toHaveProperty('context');
     expect(query).not.toHaveProperty('traceId');
     expect(query).not.toHaveProperty('spanId');
@@ -157,17 +157,17 @@ it.each(['StatChart', 'GaugeChart', 'Table'] as const)(
   'retains the applied metric query and variable context when switching to %s',
   async kind => {
     const view = editor('jvm');
-    const originalQuery = structuredClone(view.original.spec.panels.jvm!.spec.queries[0].spec.plugin.spec.query);
+    const originalQuery = structuredClone(view.original.spec.panels.jvm!.spec.queries[0]!.spec.plugin.spec.query);
     await selectKind(kind);
     const panel = view.current().spec.panels.jvm!;
-    expect(panel.spec.queries[0].spec.plugin.spec.query).toEqual(originalQuery);
+    expect(panel.spec.queries[0]!.spec.plugin.spec.query).toEqual(originalQuery);
     expect(parseHertzBeatDashboardDocument(view.current())).toEqual(view.current());
   }
 );
 
 it('lets a composition gauge set its explicit maximum before saving', async () => {
   const document = parseHertzBeatDashboardDocument(fixture);
-  document.spec.panels.jvm!.spec.queries[0].spec.plugin.spec.query = {
+  document.spec.panels.jvm!.spec.queries[0]!.spec.plugin.spec.query = {
     signal: 'metrics',
     queryKind: 'composition',
     plan: { version: 1, queries: [{ refId: 'a', metric: 'jvm_memory_used_bytes' }], formulas: [] },
@@ -212,7 +212,7 @@ it('preserves analytical query and return display on title changes without raw-q
     search: ' @literal.key:4 ',
     searchSyntax: 'structured-v1'
   };
-  Object.assign(original.spec.panels.logs!.spec.queries[0].spec.plugin.spec, { query });
+  Object.assign(original.spec.panels.logs!.spec.queries[0]!.spec.plugin.spec, { query });
   original.spec.panels.logs!.spec.plugin.spec = {};
   let changed = original;
   render(
@@ -233,21 +233,21 @@ it('preserves analytical query and return display on title changes without raw-q
   fireEvent.change(screen.getByRole('textbox', { name: i18n.t('signalDashboard.panelTitle') }), {
     target: { value: 'Renamed analysis' }
   });
-  expect(changed.spec.panels.logs!.spec.queries[0].spec.plugin.spec.query).toEqual(query);
+  expect(changed.spec.panels.logs!.spec.queries[0]!.spec.plugin.spec.query).toEqual(query);
   expect(changed.spec.panels.logs!.spec.display.name).toBe('Renamed analysis');
-  expect(parseHertzBeatDashboardDocument(changed).spec.panels.logs!.spec.queries[0].spec.plugin.spec.query).toEqual(
+  expect(parseHertzBeatDashboardDocument(changed).spec.panels.logs!.spec.queries[0]!.spec.plugin.spec.query).toEqual(
     query
   );
   const items = structuredClone(dashboardGrids(changed.spec.layouts)[0]!.items);
   items[0]!.height -= 1;
   const resized = updateDashboardLayout(changed, items);
-  expect(resized.spec.panels.logs!.spec.queries[0].spec.plugin.spec.query).toEqual(query);
+  expect(resized.spec.panels.logs!.spec.queries[0]!.spec.plugin.spec.query).toEqual(query);
   expect(resized.spec.panels.logs!.spec.display.name).toBe('Renamed analysis');
 });
 
 it('labels a log analytical time series by its representation rather than as metrics', () => {
   const document = parseHertzBeatDashboardDocument(fixture);
-  Object.assign(document.spec.panels.jvm!.spec.queries[0].spec.plugin.spec, {
+  Object.assign(document.spec.panels.jvm!.spec.queries[0]!.spec.plugin.spec, {
     query: {
       signal: 'logs',
       queryKind: 'analysis',

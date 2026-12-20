@@ -95,7 +95,9 @@ export function appendDashboardPanel(
   }
   next.spec.panels[id] = source.spec.panels[sourceId]!;
   const items = dashboardGrids(next.spec.layouts)[0]!.items;
-  const width = isNativeMonitorPanel(next.spec.panels[id]) ? sourceItem.width : 24;
+  const panel = next.spec.panels[id];
+  const width =
+    isNativeMonitorPanel(panel) || panel.spec.plugin.kind === 'HertzBeatEndpointChart' ? sourceItem.width : 24;
   items.push(placeDashboardPanel(items, id, width, sourceItem.height));
   return parseHertzBeatDashboardDocument(next);
 }
