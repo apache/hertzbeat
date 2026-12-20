@@ -17,7 +17,7 @@
 
 import { expect, test } from '@playwright/test';
 import { openVisualPage, prepareVisualPage, settleVisualPage } from './visual-page';
-import { rect, resize } from './visual-interactions';
+import { rect, resize, responseGate } from './visual-interactions';
 const field = { id: 'attribute:order', source: 'attribute', key: 'order' };
 const config = {
   version: 2,
@@ -160,4 +160,50 @@ for (const locale of ['en-US', 'zh-CN']) {
     await expect(page.getByRole('dialog')).not.toBeVisible();
     await expect(transactions).toBeFocused();
   });
+}
+
+for (const width of [1331, 390]) {
+  test(
+    'keeps Transactions under the pointer during a source availability response at ' + width + 'px',
+    async ({ page }) => {
+      await prepareVisualPage(page, 'explore-logs', 'en-US');
+      await page.setViewportSize({ width, height: 901 });
+      const gate = responseGate();
+      await page.route(
+        url => url.pathname === '/api/telemetry/sources',
+        async route => {
+          await gate.pending;
+          await route.fallback();
+        }
+      );
+      const trigger = page.getByRole('button', { name: 'Transactions', exact: true });
+      const hint = 'Self telemetry is not configured. Configure its database and workspace first.';
+      try {
+        await page.goto('/explore?signal=logs&searchSyntax=structured-v1&timeRange=last-30m');
+        await page.evaluate(() => document.fonts.ready);
+        await trigger.hover();
+        const before = await rect(trigger);
+        await page.mouse.move(before.x + before.width / 2, before.center);
+        await page.mouse.down();
+        gate.release();
+        await page.getByText(hint, { exact: true }).first().waitFor({ state: 'attached' });
+        await settleVisualPage(page);
+        const after = await rect(trigger);
+        expect(Math.abs(after.center - before.center)).toBeLessThanOrEqual(1);
+        expect(Math.abs(after.x - before.x)).toBeLessThanOrEqual(1);
+      } finally {
+        gate.release();
+        await page.mouse.up();
+      }
+      await expect(page.getByRole('dialog').getByPlaceholder('attribute:requestId')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(trigger).toBeFocused();
+      const source = page.getByRole('combobox', { name: 'Telemetry source' });
+      await expect(source).toHaveAccessibleDescription(hint);
+      await source.focus();
+      await page.keyboard.press('ArrowDown');
+      await expect(page.getByRole('status').filter({ hasText: hint })).toBeVisible();
+      await resize(page, width);
+    }
+  );
 }
