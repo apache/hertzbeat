@@ -15,6 +15,8 @@
  * limitations under the License.
  */
 
+import { sampleWindow } from '@/features/topology/navigation';
+import type { ServiceResourcePage } from '@/shared/service-catalog/service-resource-api';
 import { buildServicesPath, servicesExactWindow, type ServicesQuery } from '@/shared/navigation/services-path';
 import { buildInvestigationSignalHandoffPath, parseQueryContext, type SignalKind } from '@/shared/query-context';
 
@@ -33,4 +35,33 @@ export function buildServiceSignalPath(source: ServicesQuery, signal: SignalKind
     if (source.errorsOnly) url.searchParams.set('errorOnly', 'true');
   }
   return `${url.pathname}?${url.searchParams}`;
+}
+
+export function buildObservedDeploymentPath(query: ServicesQuery) {
+  const window = servicesExactWindow(query);
+  if (!query.serviceName?.trim() || !window) return;
+  return buildServicesPath({
+    observed: true,
+    serviceName: query.serviceName,
+    serviceNamespace: query.serviceNamespace,
+    environment: query.environment,
+    start: window.from,
+    end: window.to,
+    timeZone: query.timeZone ?? 'UTC'
+  });
+}
+
+export function buildResourceSamplePath(
+  source: ServicesQuery,
+  row: Pick<ServiceResourcePage['rows'][number], 'traceId' | 'spanId' | 'sampleTime'>,
+  scope: 'endpoint' | 'related' = 'endpoint'
+) {
+  const window = servicesExactWindow(source);
+  if (!window || (scope === 'endpoint' && (row.sampleTime < window.from || row.sampleTime > window.to))) return;
+  const traceWindow = { ...sampleWindow(window, row.sampleTime), timeZone: source.timeZone ?? 'UTC' };
+  const target = new URL(buildInvestigationSignalHandoffPath('traces', {}, traceWindow), 'https://hertzbeat.local');
+  target.searchParams.set('traceId', row.traceId);
+  target.searchParams.set('spanId', row.spanId);
+  target.searchParams.set('servicesReturnTo', buildServicesPath({ ...source, timeZone: traceWindow.timeZone }));
+  return target.pathname + target.search;
 }

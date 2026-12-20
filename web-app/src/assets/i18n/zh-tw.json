@@ -53,7 +53,32 @@
   },
   "serviceMap": {
     "relationBatch": "此時段還有呼叫關係可載入。",
-    "missingProfiles": "部分服務資料暫時無法取得，地圖顯示已查到的呼叫。"
+    "missingProfiles": "部分服務資料暫時無法取得，地圖顯示已查到的呼叫。",
+    "collapseGroups": "收起群組",
+    "downstream": "下游",
+    "errorsOnEdge": "{{count}} 次錯誤",
+    "expandGroups": "展開群組",
+    "groupBy": "分組",
+    "healthValues": {
+      "unknown": "未知",
+      "healthy": "健康",
+      "degraded": "降級",
+      "critical": "嚴重",
+      "paused": "已暫停"
+    },
+    "inferred": "推斷依賴",
+    "nextResources": "下一頁",
+    "otherServices": "其他服務",
+    "previousResources": "上一頁",
+    "resource": "資源",
+    "resourceMeasures": {
+      "requests": "次數",
+      "errors": "錯誤"
+    },
+    "sampleError": "錯誤",
+    "sampleSpan": "範例 Span",
+    "timingSamples": "{{count}} 個耗時樣本",
+    "upstream": "上游"
   },
   "topology": {
     "title": "拓撲",
@@ -5861,7 +5886,56 @@
       "requestCount": "已觀測請求",
       "latencyP95Ms": "P95 延遲",
       "name": "服務"
-    }
+    },
+    "databaseCalls": "資料庫呼叫",
+    "databaseOperation": "上報的操作",
+    "databaseSampling": "根據觀測到的資料庫用戶端 Span 計算，P95 為估算值。",
+    "databaseTarget": "資料庫",
+    "endpointFlow": {
+      "title": "相依圖",
+      "coverage": "顯示 {{shown}} 條可用請求路徑中的 {{matched}} 條。時段內共 {{total}} 個請求，已抽樣 {{sampled}} 個。",
+      "setStart": "設為起點",
+      "setEnd": "設為終點",
+      "clearStart": "清除起點 · {{name}}",
+      "clearEnd": "清除終點 · {{name}}",
+      "edgeRequests": "樣本請求數 · {{count}}"
+    },
+    "endpointLatency": {
+      "title": "延遲分布",
+      "empty": "此端點在所選時段沒有已量測的耗時。",
+      "below": "小於 {{max}} ms",
+      "between": "{{min}}–<{{max}} ms",
+      "atLeast": "{{min}} ms 及以上"
+    },
+    "endpointRequests": {
+      "back": "返回端點清單",
+      "view": "端點證據",
+      "evidence": "來源",
+      "parentSpans": "Span 父子關係",
+      "noCallers": "未觀測到此端點的上游呼叫。",
+      "noDownstream": "未觀測到此端點的下游相依項。",
+      "empty": "沒有符合所選條件的請求。",
+      "duration": "耗時"
+    },
+    "endpoints": "端點",
+    "noDatabaseCalls": "所選時段沒有資料庫 Span",
+    "noObservedResources": "此時間範圍內沒有伺服器端 Span 證據",
+    "observedResources": "服務操作與端點",
+    "requestTime": {
+      "title": "請求耗時分解",
+      "average": "平均每請求耗時",
+      "total": "累計耗時",
+      "share": "耗時占比",
+      "measure": "耗時指標",
+      "empty": "此時間範圍內未觀測到伺服器端請求。",
+      "coverage": "共觀測到 {{requests}} 個請求，其中 {{measured}} 個可計算耗時。",
+      "sampled": "已在各時段抽取 {{sampled}} 個請求。",
+      "incomplete": "{{skipped}} 個請求的時間資訊缺失或不一致。",
+      "limited": "{{skipped}} 個請求超出追蹤大小上限。",
+      "overlap": "每段時間歸入當時仍在執行的最深層呼叫。多個呼叫並行時，重疊時間由它們均分。",
+      "other": "其他項目"
+    },
+    "resourceSampling": "依已觀測的伺服器端 Span 統計。分位數為近似值。"
   },
   "otlpNormalization": {
     "integrations": {

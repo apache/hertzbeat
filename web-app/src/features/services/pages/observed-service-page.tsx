@@ -15,17 +15,19 @@
  * limitations under the License.
  */
 
-import { Alert, Button, Descriptions, Space } from 'antd';
+import { Alert, Button, Descriptions } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { buildObservedRecordPath } from '@/shared/navigation/catalog-deployment';
 import { buildServicesPath, servicesExactWindow, type ServicesQuery } from '@/shared/navigation/services-path';
 import { OperationalPage, OperationalPageHeader, OperationalStatePanel } from '@/shared/operational-page';
 import { formatShortLocalTimeRange } from '@/shared/time';
+import { ObservedEndpoints } from './observed-endpoints';
 import { ServiceAssignmentAction } from './service-assignment';
 import { useObservedService } from '../controller/use-observed-service';
 import type { ServiceObservationRow } from '../model/service-observation';
 import styles from '../components/services-view.module.css';
+import observed from '../components/observed-service.module.css';
 
 export function ObservedServicePage({ query }: { query: ServicesQuery }) {
   const { t } = useTranslation();
@@ -68,7 +70,7 @@ function Observation({ row, query }: { row: ServiceObservationRow; query: Servic
   const window = servicesExactWindow(query);
   if (!identity || !window) return null;
   return (
-    <Space direction="vertical">
+    <div className={observed.observedBody}>
       <Descriptions size="small" column={{ xs: 1, sm: 2, lg: 3 }}>
         <Descriptions.Item label={t('services.service')}>{identity.serviceName}</Descriptions.Item>
         <Descriptions.Item label={t('services.namespace')}>{identity.serviceNamespace ?? '—'}</Descriptions.Item>
@@ -101,6 +103,7 @@ function Observation({ row, query }: { row: ServiceObservationRow; query: Servic
           {t('services.entity')}
         </Link>
       )}
-    </Space>
+      <ObservedEndpoints query={query} />
+    </div>
   );
 }
