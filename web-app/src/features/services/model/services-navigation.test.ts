@@ -16,6 +16,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { serviceReturnState } from '@/shared/navigation/service-return-state';
 import { appRouteCatalog } from '@/app/route-registry';
 import { buildServicesPath, parseServicesQuery, canonicalServicesReturnPath } from '@/shared/navigation/services-path';
 import { buildServiceSignalPath, buildResourceSamplePath, buildObservedDeploymentPath } from './services-navigation';
@@ -60,6 +61,18 @@ describe('service endpoint navigation', () => {
     expect(buildObservedDeploymentPath(source)).toBe(buildServicesPath(observed));
     expect(buildObservedDeploymentPath({ ...source, serviceName: undefined })).toBeUndefined();
     expect(buildObservedDeploymentPath({ ...source, end: source.start - 1 })).toBeUndefined();
+  });
+
+  it('restores map position only on the exact service return and excludes unrelated history state', () => {
+    const path = buildServicesPath(observed);
+    const endpointFlow = { expanded: true, identity: 'user-scope' };
+    const state = {
+      serviceMapReturn: { path, endpointFlow, catalog: { extra: 'ignore', serviceListSearch: '?page=1' } }
+    };
+    expect(serviceReturnState(path, state)).toEqual({ endpointFlow, serviceListSearch: '?page=1' });
+    expect(serviceReturnState(buildServicesPath({ ...observed, serviceName: 'other' }), state)).toBeUndefined();
+    const unsafe = 'https://external.invalid/' + path;
+    expect(serviceReturnState(unsafe, { serviceMapReturn: { path: unsafe, endpointFlow } })).toBeUndefined();
   });
 
   it('round-trips the endpoint, request filter and page through the focused span', () => {

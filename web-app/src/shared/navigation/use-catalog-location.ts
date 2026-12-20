@@ -20,7 +20,7 @@ import { useLocation } from 'react-router-dom';
 import { z } from 'zod';
 import { entityRoutePaths } from './app-paths';
 
-const catalogStateSchema = z.object({
+export const catalogStateSchema = z.object({
   serviceMapSearch: z
     .string()
     .max(8192)

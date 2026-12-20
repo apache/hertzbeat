@@ -41,6 +41,11 @@
     row-gap: var(--hb-space-1);
   }
 
+  .views :global(.ant-segmented-item) {
+    width: 100%;
+    min-width: 0;
+  }
+
   .views :global(.ant-segmented-item-label) {
     white-space: normal;
     overflow-wrap: anywhere;

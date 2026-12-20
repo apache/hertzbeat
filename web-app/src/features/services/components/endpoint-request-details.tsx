@@ -106,14 +106,16 @@ export function EndpointDisclosure({ title, children, expanded, onExpandedChange
   const [localOpen, setLocalOpen] = useState(false);
   const open = expanded ?? localOpen;
   return (
-    <details
-      open={open}
-      onToggle={event => {
-        if (open !== event.currentTarget.open) (onExpandedChange ?? setLocalOpen)(event.currentTarget.open);
-      }}
-      className={styles.evidenceSection}
-    >
-      <summary>{title}</summary>
+    <details open={open} className={styles.evidenceSection}>
+      <summary
+        onClick={event => {
+          // A native toggle can arrive after the next navigation and replace its history entry.
+          event.preventDefault();
+          (onExpandedChange ?? setLocalOpen)(!open);
+        }}
+      >
+        {title}
+      </summary>
       {open && children}
     </details>
   );
