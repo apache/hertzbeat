@@ -44,7 +44,11 @@ export {
 
 export { toPersesTimeSeriesData } from './runtime/perses-time-series-model';
 export const loadDashboardSnapshot = () => import('./runtime/perses-dashboard-snapshot');
-export { parseHertzBeatDashboardDocument, type HertzBeatDashboardDocument } from './model/hertzbeat-dashboard-document';
+export {
+  hertzBeatDashboardProblem,
+  parseHertzBeatDashboardDocument,
+  type HertzBeatDashboardDocument
+} from './model/hertzbeat-dashboard-document';
 
 export { hertzBeatQuerySchema } from './datasource/hertzbeat-query-contract';
 

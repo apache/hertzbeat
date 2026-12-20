@@ -113,11 +113,34 @@ const documentSchema = z
 
 export type HertzBeatDashboardDocument = z.infer<typeof documentSchema> & DashboardResource;
 
+class HertzBeatDashboardSizeError extends Error {
+  constructor() {
+    super('Dashboard document exceeds the UTF-8 storage limit');
+  }
+}
+
 export function parseHertzBeatDashboardDocument(value: unknown): HertzBeatDashboardDocument {
   z.json().parse(value);
   if (new TextEncoder().encode(JSON.stringify(value)).length > 65_535) {
-    throw new Error('Dashboard document exceeds the UTF-8 storage limit');
+    throw new HertzBeatDashboardSizeError();
   }
   // JSON validation excludes undefined optional values permitted by Zod inference.
   return documentSchema.parse(value) as HertzBeatDashboardDocument;
+}
+
+export function hertzBeatDashboardProblem(value: unknown): {
+  code: 'structure' | 'field' | 'layout' | 'references' | 'documentSize';
+  path?: string;
+} | null {
+  try {
+    parseHertzBeatDashboardDocument(value);
+    return null;
+  } catch (error) {
+    if (error instanceof HertzBeatDashboardSizeError) return { code: 'documentSize' };
+    const issue = error instanceof z.ZodError ? error.issues[0] : undefined;
+    if (issue?.message === 'Layout must contain every panel exactly once without overlap') return { code: 'layout' };
+    if (issue?.message === 'Unsupported or unresolved variable reference') return { code: 'references' };
+    const path = issue?.path.map(String).join('.').slice(0, 120);
+    return path ? { code: 'field', path } : { code: 'structure' };
+  }
 }

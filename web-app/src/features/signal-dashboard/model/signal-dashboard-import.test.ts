@@ -18,7 +18,7 @@
 import { expect, it } from 'vitest';
 import { parseHertzBeatDashboardDocument } from '@/platform/perses';
 import fixture from '@/platform/perses/model/fixtures/supported-dashboard.json';
-import { readDashboardImportFile } from './signal-dashboard-import';
+import { readDashboardImportFile, validateDashboardImport } from './signal-dashboard-import';
 
 function byteBoundaryDocument() {
   const document = parseHertzBeatDashboardDocument(fixture);
@@ -26,7 +26,7 @@ function byteBoundaryDocument() {
   panel.spec.display.name = 'é'.repeat(255);
   panel.spec.display.description = 'é'.repeat(512);
   document.spec.panels = {};
-  document.spec.layouts[0].spec.items = [];
+  document.spec.layouts[0] = { kind: 'Grid', spec: { items: [] } };
   for (let index = 0; index < 24; index++) {
     document.spec.panels['p' + index] = structuredClone(panel);
     document.spec.layouts[0].spec.items.push({
@@ -63,14 +63,39 @@ it('retains the compact storage limit even though readable upload whitespace is 
   const file = browserFile(JSON.stringify(document, null, 2));
   const uploaded = await readDashboardImportFile(file);
   expect(() => parseHertzBeatDashboardDocument(JSON.parse(uploaded))).toThrow('UTF-8');
+  expect(validateDashboardImport(uploaded)).toEqual({ code: 'documentSize' });
 });
 it('rejects oversized upload text before reading it', async () => {
   const file = browserFile(' '.repeat(256 * 1024 + 1));
   await expect(readDashboardImportFile(file)).rejects.toThrow('too large');
 });
 
-function browserFile(text: string): File {
-  const file = new File([text], 'dashboard.json', { type: 'application/json' });
+it('applies the 256 KiB upload limit to UTF-8 bytes for pasted documents and files', async () => {
+  const text = 'é'.repeat(128 * 1024);
+  expect(validateDashboardImport(text)).toEqual({ code: 'syntax' });
+  await expect(readDashboardImportFile(browserFile(text))).resolves.toBe(text);
+  expect(validateDashboardImport(text + ' ')).toEqual({ code: 'fileSize' });
+  await expect(readDashboardImportFile(browserFile(text + ' '))).rejects.toMatchObject({ code: 'fileSize' });
+});
+
+it('accepts an uppercase JSON extension and strips a UTF-8 BOM', async () => {
+  const json = JSON.stringify(fixture);
+  const file = browserFile(String.fromCharCode(0xfeff) + json, 'DASHBOARD.JSON');
+  expect(await readDashboardImportFile(file)).toBe(json);
+});
+
+it('rejects a renamed non-JSON file and reports the wrong field or layout', async () => {
+  await expect(readDashboardImportFile(browserFile('{}', 'dashboard.txt'))).rejects.toMatchObject({ code: 'fileType' });
+  const doc = structuredClone(fixture);
+  doc.metadata.project = 'other';
+  expect(validateDashboardImport(JSON.stringify(doc))).toEqual({ code: 'field', path: 'metadata.project' });
+  doc.metadata.project = 'hertzbeat';
+  doc.spec.layouts[0]!.spec.items = [];
+  expect(validateDashboardImport(JSON.stringify(doc))).toEqual({ code: 'layout' });
+});
+
+function browserFile(text: string, name = 'dashboard.json'): File {
+  const file = new File([text], name, { type: 'application/json' });
   Object.defineProperty(file, 'text', { value: () => Promise.resolve(text) });
   return file;
 }
