@@ -29,13 +29,17 @@ import { useLogScopeSuggestions } from '../controller/use-log-scope-suggestions'
 import { useLogQueryBuilder } from '../controller/use-log-query-builder';
 import { useLogInspectorAnalysis } from '../controller/use-log-inspector-analysis';
 import { traceViewPatch } from '../model/explore-trace-view';
-import { ExploreFocusedLogPage } from './explore-focused-investigation';
+import { lazy, Suspense } from 'react';
 import { ExploreTraceDrawer } from './explore-trace-drawer';
 import { ExploreWorkspaceResults } from './explore-workspace-results';
 import { ExploreLogsWorkspace } from './explore-logs-workspace';
 import { ExploreOtherSignalsWorkspace } from './explore-other-signals-workspace';
 import { useExploreSavedQueries } from '../controller/use-explore-saved-queries';
 import type { SavedQueriesViewModel } from '../model/explore-saved-query-view-model';
+
+const ExploreFocusedLogPage = lazy(async () => ({
+  default: (await import('./explore-focused-investigation')).ExploreFocusedLogPage
+}));
 
 export function ExplorePage() {
   const { t } = useTranslation();
@@ -53,14 +57,16 @@ export function ExplorePage() {
         }
       >
         <OperationalPage mode="workspace">
-          <ExploreFocusedLogPage
-            query={controller.query}
-            t={t}
-            updateQuery={controller.updateQuery}
-            time={controller.time}
-            openPath={controller.openPath}
-            savedQueries={savedQueries}
-          />
+          <Suspense fallback={<span role="status">{t('common.loading')}</span>}>
+            <ExploreFocusedLogPage
+              query={controller.query}
+              t={t}
+              updateQuery={controller.updateQuery}
+              time={controller.time}
+              openPath={controller.openPath}
+              savedQueries={savedQueries}
+            />
+          </Suspense>
         </OperationalPage>
       </HertzBeatTimeZoneProvider>
     );
