@@ -27,6 +27,9 @@
 .pager {
   margin-block: var(--hb-space-2);
 }
+.fields {
+  padding-block-start: var(--hb-toolbar-gap);
+}
 .fields label,
 .pager {
   font-size: var(--hb-font-size-secondary);
@@ -49,7 +52,8 @@ h2.template {
 }
 
 .patternFilters {
-  composes: resultToolbar from './signal-result-frame.module.css';
+  composes: groupToolbar from './signal-result-frame.module.css';
+  padding-block-end: var(--hb-toolbar-gap);
 }
 
 .patternFilters input {
