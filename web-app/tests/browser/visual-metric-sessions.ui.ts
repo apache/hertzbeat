@@ -79,6 +79,18 @@ test('query sessions keep independent IDs, exact shares and keyboard access when
     expect(Math.abs(start.height - field.height)).toBeLessThanOrEqual(1);
     expect(Math.abs(start.x - field.x)).toBeLessThanOrEqual(1);
     expect(field.y - start.bottom).toBeGreaterThanOrEqual(7);
+    const toggleBox = await rect(button(history, 'Collapse query sessions'));
+    const submit = await rect(page.getByRole('button', { name: 'Query', exact: true }));
+    expect(Math.abs(start.height - submit.height)).toBeLessThanOrEqual(1);
+    if (width > 768) {
+      const heading = await rect(page.locator('[data-metric-global-scope]'));
+      expect(Math.abs(toggleBox.center - heading.center)).toBeLessThanOrEqual(1);
+      if (width === 1331) {
+        const scope = await rect(page.locator('[data-signal-query-row] input:visible').first());
+        expect(Math.abs(toggleBox.center - scope.center)).toBeLessThanOrEqual(1);
+        expect(Math.abs(toggleBox.center - submit.center)).toBeLessThanOrEqual(1);
+      }
+    }
     expect(await history.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
     await button(history, 'Collapse query sessions').press('Enter');

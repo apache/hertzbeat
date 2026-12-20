@@ -16,16 +16,16 @@
  */
 
 .workspace {
+  --session-control-height: var(--hb-workbench-control-height);
   display: grid;
   grid-template-columns: clamp(184px, 21%, 240px) minmax(0, 1fr);
   column-gap: var(--hb-space-3);
   min-width: 0;
   min-height: 0;
   flex: 1 0 auto;
-  padding-block-start: var(--hb-toolbar-gap);
 }
 .workspace:has(.rail[data-collapsed='true']) {
-  grid-template-columns: calc(var(--hb-workbench-control-height) + var(--hb-space-2)) minmax(0, 1fr);
+  grid-template-columns: calc(var(--session-control-height) + var(--hb-space-2)) minmax(0, 1fr);
 }
 .main {
   display: flex;
@@ -38,7 +38,7 @@
   overflow: auto;
   overscroll-behavior: contain;
   border-inline-end: 1px solid var(--hb-border-subtle);
-  padding-block-end: var(--hb-space-2);
+  padding-block: var(--hb-space-2);
   padding-inline-end: var(--hb-space-3);
   font-size: var(--hb-font-size-body);
 }
@@ -80,10 +80,10 @@
 .rail header :global(.ant-btn),
 .railContent > :global(.ant-btn),
 .railContent > :global(.ant-input-affix-wrapper) {
-  height: var(--hb-workbench-control-height);
+  height: var(--session-control-height);
 }
 .rail header :global(.ant-btn) {
-  width: var(--hb-workbench-control-height);
+  width: var(--session-control-height);
   color: var(--hb-text-muted);
 }
 .railContent > :global(.ant-input-affix-wrapper input) {
@@ -98,7 +98,7 @@
   color: var(--hb-text-secondary);
 }
 .entry {
-  min-height: var(--hb-workbench-control-height);
+  min-height: var(--session-control-height);
   border-radius: var(--hb-radius-control);
 }
 .entry:hover {
@@ -123,7 +123,7 @@
   min-width: 0;
   padding: 0 var(--hb-space-1);
   text-align: start;
-  min-height: var(--hb-workbench-control-height);
+  min-height: var(--session-control-height);
 }
 .name > span:last-child {
   overflow: hidden;
@@ -135,7 +135,7 @@
   display: inline-grid;
   align-items: center;
   justify-items: end;
-  min-width: var(--hb-control-height-regular);
+  min-width: var(--session-control-height);
   height: 100%;
   padding-inline-end: var(--hb-space-1);
 }
@@ -147,7 +147,7 @@
 .entryActions {
   position: absolute;
   inset-inline-end: 0;
-  width: var(--hb-control-height-regular);
+  width: var(--session-control-height);
   height: 100%;
   opacity: 0;
 }
@@ -159,7 +159,7 @@
 }
 .rename {
   width: 100%;
-  height: var(--hb-workbench-control-height);
+  height: var(--session-control-height);
   font: inherit;
   padding-inline: var(--hb-space-1);
 }
@@ -176,6 +176,12 @@
     display: none;
   }
 }
+@media (width <= 700px) {
+  .workspace {
+    --session-control-height: var(--hb-control-height-touch);
+  }
+}
+
 @media (width <= 768px) {
   .workspace {
     display: flex;
