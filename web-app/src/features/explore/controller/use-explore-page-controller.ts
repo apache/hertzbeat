@@ -29,12 +29,8 @@ import { useSharedTimeOptional } from '@/shared/time';
 import { pageFailureKind } from './explore-page-failure';
 import { useExploreSubmission } from './use-explore-submission';
 import {
-  buildExplorePath,
   exploreHandoffState,
-  mergeExploreContextChanges,
-  mergeManualExploreQuery,
   exploreQueryContext,
-  mergeExploreQuery,
   querySubmissionTimePatch,
   timeRangeMilliseconds,
   type ExploreQuery,
@@ -54,42 +50,34 @@ import { useExploreRefresh } from './use-explore-refresh';
 import { traceBackgroundQuery } from '../model/explore-detail-workspace-model';
 import { useTracePageCorrection } from './use-trace-page-correction';
 import { useTraceReturnFocus } from './use-trace-return-focus';
-import { updateExploreSearch } from './update-explore-search';
+import { logAskWindowPatch, type LogAskTimePatch } from '../model/log-ask-window';
+import { exploreQueryNavigation, updateExploreSearch } from './update-explore-search';
 
 export function useExplorePageController() {
   const navigate = useNavigate();
   const location = useLocation();
   const openPath = useTraceReturnFocus(location.pathname + location.search, path => void navigate(path));
   const { query: parsedQuery, setSearchParams } = useExploreLocationQuery();
-  const sharedContext = useQueryContextOptional();
   const sharedTime = useSharedTimeOptional();
   const query = useMemo(() => traceBackgroundQuery(parsedQuery), [parsedQuery]);
   const fixedWindow = exactWindow(query);
   const handoff = exploreHandoffState(query);
   const investigationRoute = exploreInvestigationRoute(parsedQuery);
-  const context = sharedContext?.context ?? exploreQueryContext(query);
+  const context = useExploreContext(query);
+  const sharedWindow = sharedTime?.window;
   const savedViewPending = isSavedViewReference(location.search);
   const historical = !savedViewPending && canLoadHistory(query, handoff);
   const { queryResult, evidence, transactions } = useExploreSignalSources(
     query,
-    fixedWindow ?? relativeHistoryWindow(query, sharedTime?.window),
+    fixedWindow ?? relativeHistoryWindow(query, sharedWindow),
     sharedTime?.refreshRevision ?? 0,
     historical,
     investigationRoute.kind === 'trace'
   );
   const updateSearch = (path: string) => updateExploreSearch(path, query.signal, location, navigate, setSearchParams);
-  const updateQuery = (changes: ExploreQueryPatch) => {
-    const timePatch =
-      changes.signal && changes.signal !== query.signal ? querySubmissionTimePatch(query, evidence?.window) : {};
-    const next = mergeExploreQuery(query, mergeExploreContextChanges(context, { ...changes, ...timePatch }));
-    updateSearch(buildExplorePath(next));
-  };
-  const updateManualQuery = (changes: ExploreQueryPatch) => {
-    const next = mergeManualExploreQuery(query, context, changes);
-    updateSearch(buildExplorePath(next));
-  };
+  const { updateQuery, updateManualQuery } = exploreQueryNavigation(query, context, evidence?.window, updateSearch);
   const time = useExploreRouteTime(query, sharedTime, updateQuery);
-  const submission = useWindowedSubmission(query, fixedWindow, updateManualQuery);
+  const submission = useWindowedSubmission(query, fixedWindow, sharedWindow, updateManualQuery);
   const refresh = useExploreRefresh(
     query,
     historical,
@@ -115,6 +103,10 @@ export function useExplorePageController() {
     refresh,
     openPath
   };
+}
+
+function useExploreContext(query: ExploreQuery) {
+  return useQueryContextOptional()?.context ?? exploreQueryContext(query);
 }
 
 function exactWindow(query: ExploreQuery) {
@@ -207,11 +199,13 @@ function relativeHistoryWindow(query: ExploreQuery, sharedWindow: { from: number
 function useWindowedSubmission(
   query: ExploreQuery,
   window: ReturnType<typeof exactWindow>,
-  update: (patch: ExploreQueryPatch) => void
+  sharedWindow: ReturnType<typeof exactWindow>,
+  update: (patch: ExploreQueryPatch, proposedTime?: LogAskTimePatch) => void
 ) {
-  return useExploreSubmission(query, patch =>
-    update({ ...patch, ...querySubmissionTimePatch(query, window), pageIndex: undefined })
-  );
+  return useExploreSubmission(query, (patch, proposedWindow) => {
+    const proposedTime = proposedWindow && logAskWindowPatch(proposedWindow, window ? undefined : sharedWindow?.to);
+    update({ ...patch, ...querySubmissionTimePatch(query, window), pageIndex: undefined }, proposedTime);
+  });
 }
 
 function canLoadHistory(query: ExploreQuery, handoff: ReturnType<typeof exploreHandoffState>) {

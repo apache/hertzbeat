@@ -59,6 +59,14 @@ function NodeInspector({ selected, window, actions }: TopologyInspectorProps & {
       <InspectorActions
         openLabel={t('topology.detail.openEntity')}
         queryLabel={t('topology.detail.querySignals')}
+        alternatives={
+          node.entityType === 'service' && window
+            ? (['logs', 'traces'] as const).map(signal => ({
+                label: t(signal === 'logs' ? 'entity.explore.logs' : 'entity.explore.traces'),
+                open: () => actions.querySignals(node, window, signal)
+              }))
+            : []
+        }
         canQuery={Boolean(window && node.entityType === 'service')}
         onOpen={node.entityId === null ? undefined : () => actions.openEntity(node.entityId!)}
         onQuery={() => {

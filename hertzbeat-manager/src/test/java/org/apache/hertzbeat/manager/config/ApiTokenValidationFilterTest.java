@@ -294,9 +294,11 @@ class ApiTokenValidationFilterTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"/api/logs/analysis/compare", "/api/logs/analysis/compare/other", "/api/monitors/manage",
+            "/api/logs/query-proposal", "/api/metrics/query-proposal", "/api/alert/define/preview/log_window",
             "/api/alert/define/preview/promql", "/api/alert/define/preview/Greptime-promql/nested", "/api/alert/define"})
     void onlyNamedQueryPostRoutesUseReadOnlyScope(String uri) throws Exception {
-        String required = List.of("/api/logs/analysis/compare", "/api/alert/define/preview/promql").contains(uri)
+        String required = List.of("/api/logs/analysis/compare", "/api/alert/define/preview/promql",
+                "/api/alert/define/preview/log_window").contains(uri)
                 ? AuthTokenScopes.READONLY_QUERY : AuthTokenScopes.API_ADMIN;
         when(request.getHeader(NetworkConstants.AUTHORIZATION)).thenReturn("Bearer " + managedToken);
         when(request.getMethod()).thenReturn("POST");

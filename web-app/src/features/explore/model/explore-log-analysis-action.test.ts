@@ -33,7 +33,7 @@ it('selects numeric, whitespace and empty groups independently of legacy or stru
       });
       expect(action.available).toBe(true);
       expect(action.update?.field).toBe('logGroupSelection');
-      expect(readLogGroupSelection(String(action.update?.value))?.groups).toEqual([
+      expect(readLogGroupSelection(action.update?.value)?.groups).toEqual([
         { field: field.id, kind: 'value', value: text }
       ]);
       expect(draft.query).toBe('a OR b');
@@ -44,7 +44,7 @@ it('selects missing, null and containers without inventing literal values', () =
   for (const kind of ['missing', 'null', 'non_scalar'] as const) {
     const action = logAnalysisGroupAction(draft, field, { kind, value: null, count: 2, buckets: [] });
     expect(action.available).toBe(true);
-    expect(readLogGroupSelection(String(action.update?.value))?.groups[0]).toEqual({
+    expect(readLogGroupSelection(action.update?.value)?.groups[0]).toEqual({
       field: field.id,
       kind,
       value: null
@@ -111,7 +111,7 @@ it('adds all four exact tuple keys atomically and rejects a conflicting existing
   const group = { kind: null, value: null, keys, count: 2, buckets: [] };
   const action = logAnalysisGroupAction(draft, null, group);
   expect(action.available).toBe(true);
-  expect(readLogGroupSelection(String(action.update?.value))?.groups).toEqual(keys);
+  expect(readLogGroupSelection(action.update?.value)?.groups).toEqual(keys);
   const logGroupSelection = JSON.stringify({ version: 1, groups: [{ ...keys[3], value: 'different' }] });
   expect(logAnalysisGroupAction({ ...draft, logGroupSelection }, null, group)).toEqual({ available: false });
 });

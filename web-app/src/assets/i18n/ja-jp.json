@@ -53,6 +53,10 @@
     "bulletin": "監視ボード",
     "status": "ステータス"
   },
+  "serviceMap": {
+    "relationBatch": "この期間にはさらに呼び出し関係があります。",
+    "missingProfiles": "一部のサービス情報を取得できません。マップには観測された呼び出しを表示しています。"
+  },
   "topology": {
     "title": "トポロジー",
     "context": {
