@@ -18,7 +18,7 @@
 import { useTranslation } from 'react-i18next';
 import type { ExactTimeWindow } from '@/shared/query-context';
 import { LogExportMenu } from '../components/explore-log-export-menu';
-import { pageCsv } from '../model/explore-log-export';
+import { recordDownload } from '../controller/log-record-download';
 import { ExploreLogContext } from './explore-log-context';
 import { ExploreLogResultToolbar } from '../components/explore-log-result-toolbar';
 import { SelectablePersesLogTable } from '../components/explore-selectable-log-table';
@@ -49,7 +49,26 @@ export function LogResults(props: LogResultsProps) {
       exportAction={
         evidenceCurrent &&
         data.content.length > 0 && (
-          <LogExportMenu t={t} source={data.content} scope="page" csv={() => pageCsv(data.content)} />
+          <LogExportMenu
+            t={t}
+            owner={data}
+            current="page"
+            download={(scope, format, signal) =>
+              recordDownload(
+                {
+                  page: data,
+                  query,
+                  window: timeWindow,
+                  columns: display.logColumns.columns,
+                  standardize: display.preferences.standardizeHeaders ?? true,
+                  t
+                },
+                scope,
+                format,
+                signal
+              )
+            }
+          />
         )
       }
       actions={

@@ -19,6 +19,49 @@
   min-width: 0;
 }
 
+.groupToolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--hb-toolbar-gap);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.groupToolbar:empty {
+  display: none;
+}
+
+.groupSummary {
+  display: flex;
+  flex: 1 1 min(10rem, 100%);
+  flex-wrap: wrap;
+  min-width: 0;
+  align-items: center;
+  gap: var(--hb-space-1) var(--hb-toolbar-gap);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--hb-workbench-text-size);
+  line-height: var(--hb-workbench-text-line-height);
+}
+
+.groupSummary > span:first-child {
+  font-weight: var(--hb-font-weight-strong);
+}
+
+.groupSummary > span:not(:first-child) {
+  color: var(--hb-text-secondary);
+}
+
+.groupToolbar > :global(.ant-btn) {
+  flex: none;
+}
+
+.groupToolbar > [role='alert'] {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+  color: var(--ant-color-error);
+}
+
 .header {
   display: flex;
   align-items: center;
