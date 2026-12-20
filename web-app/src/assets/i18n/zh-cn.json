@@ -2404,6 +2404,8 @@
     "loading": "正在加载指标数据…",
     "loadMore": "加载更多指标组",
     "loadMoreHistory": "加载更多历史图表",
+    "historyOverview": "历史图表",
+    "historyOverviewCount": "{{count}} 个可绘图指标",
     "realtime": "实时",
     "history": "历史",
     "historyUnsupported": "此仅实时指标组不支持历史数据。",
@@ -5914,7 +5916,17 @@
       "unavailable": "信号存储不可用。",
       "contract": "证据不完整，无法渲染。"
     },
-    "addTransactionsUnsupported": "暂不支持将事务添加到仪表盘。可保存查询，以便重新打开调查。"
+    "addTransactionsUnsupported": "暂不支持将事务添加到仪表盘。可保存查询，以便重新打开调查。",
+    "native": {
+      "bulkAll": "全选所有可绘图指标",
+      "bulkGroup": "全选 {{name}}",
+      "bulkCount": "已选 {{count}} / {{total}} 项",
+      "bulkCapacity": "目标仪表盘空间不足，最多可放 24 张面板。请选择其他仪表盘或新建。",
+      "bulkLimit": "已选 {{count}} 项。每张仪表盘最多 {{limit}} 张面板，请先取消部分选择。",
+      "bulkContinue": "继续选择仪表盘",
+      "bulkTitle": "主动监控指标",
+      "windowLimit": "请选择 24 小时以内的时间范围再加入仪表盘。"
+    }
   },
   "dashboard.v3.rotationCountdown": "距离自动切换",
   "dashboard.v3.traceSamplesLoading": "异常样本加载中",

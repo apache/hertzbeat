@@ -1,0 +1,61 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+.overview {
+  display: grid;
+  gap: var(--hb-space-3);
+  min-width: 0;
+}
+
+.controls {
+  justify-content: flex-end;
+}
+
+.controls > :first-child {
+  margin-inline-end: auto;
+}
+
+.grid {
+  display: grid;
+  overflow-anchor: none;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
+  gap: var(--hb-space-3);
+}
+
+.card {
+  min-width: 0;
+  background: var(--hb-bg-raised);
+  border: 1px solid var(--hb-border-subtle);
+  border-radius: var(--hb-radius-control);
+  padding: var(--hb-space-3);
+}
+
+.card h3 {
+  margin: 0 0 var(--hb-space-2);
+  color: var(--hb-text-primary);
+  font-size: var(--hb-section-title-size);
+  line-height: var(--hb-section-title-line-height);
+  font-weight: var(--hb-font-weight-strong);
+  overflow-wrap: anywhere;
+}
+
+.plotSlot {
+  height: 190px;
+  min-width: 0;
+  overflow: clip;
+  contain: size;
+}

@@ -2404,6 +2404,8 @@
     "loading": "Loading metric data…",
     "loadMore": "Load more metric groups",
     "loadMoreHistory": "Load more history charts",
+    "historyOverview": "History charts",
+    "historyOverviewCount": "{{count}} chartable metrics",
     "realtime": "Realtime",
     "history": "History",
     "historyUnsupported": "History is not available for this realtime-only metric group.",
@@ -5914,7 +5916,17 @@
       "unavailable": "Signal storage is unavailable.",
       "contract": "The evidence could not be rendered because it was incomplete."
     },
-    "addTransactionsUnsupported": "Transactions cannot be added to a dashboard yet. Save this query to reopen the investigation."
+    "addTransactionsUnsupported": "Transactions cannot be added to a dashboard yet. Save this query to reopen the investigation.",
+    "native": {
+      "bulkAll": "Select all chartable metrics",
+      "bulkGroup": "Select all in {{name}}",
+      "bulkCount": "{{count}} of {{total}} selected",
+      "bulkCapacity": "This dashboard has no room for all the panels (limit: 24). Choose another dashboard or create one.",
+      "bulkLimit": "{{count}} selected. A dashboard supports up to {{limit}} panels. Clear some selections to continue.",
+      "bulkContinue": "Choose a dashboard",
+      "bulkTitle": "Active monitor metrics",
+      "windowLimit": "Choose a range of 24 hours or less to add this metric."
+    }
   },
   "dashboard.v3.rotationCountdown": "Time until automatic rotation",
   "dashboard.v3.traceSamplesLoading": "Loading anomalous traces",

@@ -21,7 +21,7 @@ import type { TFunction } from 'i18next';
 import { parseHertzBeatDashboardDocument, type HertzBeatDashboardDocument } from '@/platform/perses';
 import { buildSignalDashboardPath } from '@/shared/navigation/signal-dashboard-paths';
 import type { useSourceScopedValue } from '@/shared/query-context';
-import { appendDashboardPanel, blankDashboard, copyDashboard } from '../model/signal-dashboard-authoring';
+import { blankDashboard, copyDashboard } from '../model/signal-dashboard-authoring';
 import { readSignalDashboard } from '../model/signal-dashboard-record';
 import {
   buildDashboardViewPath,
@@ -32,6 +32,7 @@ import type { DashboardViewActions } from '../model/signal-dashboard-view-model'
 import type { useSignalDashboardCatalog } from './use-signal-dashboard-catalog';
 import type { useSignalDashboardEditor } from './use-signal-dashboard-editor';
 import type { useSignalDashboardTime } from './use-signal-dashboard-time';
+import { appendDashboardHandoff } from '../model/signal-dashboard-handoff';
 import type { useSignalDashboardHandoff } from './use-signal-dashboard-handoff';
 
 type Options = {
@@ -157,6 +158,15 @@ function newIncomingTarget(source: HertzBeatDashboardDocument) {
   return target;
 }
 
+function incomingTarget(options: Options, key: string | undefined, source: HertzBeatDashboardDocument) {
+  if (!key) return { original: undefined, target: newIncomingTarget(source) };
+  const original = options.catalog.query.data?.find(record => record.dashboardKey === key);
+  if (!original) throw new Error('Missing target');
+  const read = readSignalDashboard(original);
+  if (read.kind !== 'document') throw new Error('Unsupported target');
+  return { original, target: read.document };
+}
+
 function receivePanel(options: Options, key: string | undefined, navigate: NavigateFunction) {
   const { editor, preview, localError, handoff } = options;
 
@@ -164,16 +174,10 @@ function receivePanel(options: Options, key: string | undefined, navigate: Navig
   try {
     const incoming = handoff.incoming;
     if (!incoming) return;
-    const original = options.catalog.query.data?.find(record => record.dashboardKey === key);
-    const read = original ? readSignalDashboard(original) : undefined;
-    if (original && read?.kind !== 'document') throw new Error('Unsupported target');
-    const target = read?.kind === 'document' ? read.document : newIncomingTarget(incoming.document);
-    const document = appendDashboardPanel(
-      target,
-      incoming.document,
-      crypto.randomUUID(),
-      Object.keys(incoming.document.spec.panels)[0]!
-    );
+    const { original, target } = incomingTarget(options, key, incoming.document);
+    const document = appendDashboardHandoff(target, incoming.document);
+    if (!document) return localError.setValue('native.bulkCapacity');
+    localError.setValue(undefined);
     editor.begin({ mode: 'append', document, original });
     preview.setValue(document);
     handoff.dismiss();

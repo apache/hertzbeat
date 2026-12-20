@@ -2404,6 +2404,8 @@
     "loading": "正在載入指標資料…",
     "loadMore": "載入更多指標群組",
     "loadMoreHistory": "載入更多歷史圖表",
+    "historyOverview": "歷史圖表",
+    "historyOverviewCount": "{{count}} 個可繪圖指標",
     "realtime": "即時",
     "history": "歷史",
     "historyUnsupported": "此僅即時指標群組不支援歷史資料。",
@@ -5914,7 +5916,17 @@
       "unavailable": "訊號儲存不可用。",
       "contract": "證據不完整，無法呈現。"
     },
-    "addTransactionsUnsupported": "目前不支援將交易新增至儀表板。可儲存查詢，以便重新開啟調查。"
+    "addTransactionsUnsupported": "目前不支援將交易新增至儀表板。可儲存查詢，以便重新開啟調查。",
+    "native": {
+      "bulkAll": "全選所有可繪圖指標",
+      "bulkGroup": "全選 {{name}}",
+      "bulkCount": "已選 {{count}} / {{total}} 項",
+      "bulkCapacity": "目標儀表板空間不足，最多可放 24 張面板。請選擇其他儀表板或新增。",
+      "bulkLimit": "已選 {{count}} 項。每張儀表板最多 {{limit}} 張面板，請先取消部分選擇。",
+      "bulkContinue": "繼續選擇儀表板",
+      "bulkTitle": "主動監控指標",
+      "windowLimit": "請選擇 24 小時以內的時段再加入儀表板。"
+    }
   },
   "dashboard.v3.rotationCountdown": "距離自動切換",
   "dashboard.v3.traceSamplesLoading": "異常樣本載入中",

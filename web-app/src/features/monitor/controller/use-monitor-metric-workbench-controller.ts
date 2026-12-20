@@ -38,6 +38,8 @@ import { useMonitorMetricData } from './use-monitor-metric-data';
 import { useMonitorMetricLayoutController } from './use-monitor-metric-layout-controller';
 import { useMonitorMetricSources } from './use-monitor-metric-sources';
 import { useMonitorInvestigation } from './use-monitor-investigation';
+import { useMonitorCapabilities } from './use-monitor-capabilities';
+import { useMonitorHistoryOverview } from './use-monitor-history-overview';
 import { useMonitorMetricLabels } from './use-monitor-metric-labels';
 
 type MonitorMetricWorkbenchOptions = {
@@ -51,7 +53,16 @@ export function useMonitorMetricWorkbenchController(
   embedded: MonitorDetailMetric[],
   options: MonitorMetricWorkbenchOptions
 ): MonitorMetricWorkbenchController {
-  return composeMonitorMetricWorkbench(useMonitorMetricContext(monitor, embedded, options), options.refreshControl);
+  const { canWrite } = useMonitorCapabilities();
+  const context = useMonitorMetricContext(monitor, embedded, options);
+  const historyOverview = useMonitorHistoryOverview(
+    monitor,
+    context.catalog.options,
+    context.historySelection.availability
+  );
+  const workbench = composeMonitorMetricWorkbench(context, options.refreshControl);
+  const dashboardMonitor = canWrite && monitor ? { id: monitor.id, app: monitor.app } : undefined;
+  return { ...workbench, state: { ...workbench.state, dashboardMonitor }, historyOverview };
 }
 
 function useMonitorMetricContext(

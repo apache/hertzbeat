@@ -61,6 +61,7 @@ export function useMonitorMetricData(input: {
   const historyCharts = historyRequests.map((request, index) => ({ ...request, query: historyQueries[index]! }));
   return {
     favorites,
+    monitor,
     realtime,
     realtimeGroups: realtimeGroups.map((group, index) => ({ group: group.group, query: realtimeGroupQueries[index]! })),
     historyCharts,

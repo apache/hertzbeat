@@ -15,6 +15,8 @@
  * limitations under the License.
  */
 
+import { monitorDashboardBatchHandoff } from './monitor-dashboard-handoff';
+import { readDashboardPanelHandoff, appendDashboardHandoff } from './signal-dashboard-handoff';
 import { expect, it } from 'vitest';
 import fixture from '@/platform/perses/model/fixtures/supported-dashboard.json';
 import { dashboardGrids, parseHertzBeatDashboardDocument } from '@/platform/perses';
@@ -79,6 +81,76 @@ it('projects mixed-height panels cumulatively on narrow screens without changing
   expect(projected[1]!.y).toBe(12);
   expect(projected[2]!.y).toBe(16);
   expect(original).toEqual(snapshot);
+});
+
+it('places a monitor-detail handoff beside an existing native trend', () => {
+  const handoff = monitorDashboardBatchHandoff(
+    { id: 42, app: 'website' },
+    [{ group: 'summary', field: 'responseTime', title: 'Response time' }],
+    'Response time',
+    { from: 1000, to: 3000, timeZone: 'UTC' }
+  );
+  expect(readDashboardPanelHandoff(handoff)).toMatchObject({
+    timeWindow: { from: 1000, to: 3000 },
+    returnTo: '/monitors/42?start=1000&end=3000&timeZone=UTC'
+  });
+  const document = parseHertzBeatDashboardDocument(handoff.document);
+  const next = appendDashboardPanel(document, document, 'second', 'monitor');
+  expect(dashboardGrids(next.spec.layouts)[0]!.items[1]).toMatchObject({ x: 12, y: 0, width: 12, height: 6 });
+  expect(next.spec.panels.second).toEqual(document.spec.panels.monitor);
+});
+
+it('accepts multiple chartable fields from the same monitor and rejects a mixed-monitor batch', () => {
+  const monitor = { id: 7, app: 'linux' };
+  const specs = [
+    { group: 'cpu', field: 'usage', title: 'CPU' },
+    { group: 'disk', field: 'read', dimension: 'device', title: 'Disk' }
+  ];
+  const window = { from: 1788631200000, to: 1788633000000, timeZone: 'UTC' };
+  const handoff = monitorDashboardBatchHandoff(monitor, specs, 'Host', window);
+  const incoming = readDashboardPanelHandoff(handoff);
+  expect(Object.keys(incoming!.document.spec.panels)).toEqual(['monitor', 'monitor-1']);
+  const changed = { ...handoff, document: structuredClone(incoming!.document) };
+  const query = changed.document.spec.panels['monitor-1']!.spec.queries[0].spec.plugin.spec.query;
+  if (query.signal !== 'metrics' || query.queryKind !== 'time-series' || query.metric.monitor?.mode !== 'fixed')
+    throw new Error('Fixture');
+  query.metric.monitor.ids = [8];
+  expect(readDashboardPanelHandoff(changed)).toBeUndefined();
+  expect(() =>
+    monitorDashboardBatchHandoff(
+      monitor,
+      Array.from({ length: 25 }, () => specs[0]!),
+      'Host',
+      window
+    )
+  ).toThrow();
+});
+
+it('appends a whole monitor batch once, without modifying a full destination or the source', () => {
+  const metric = { group: 'summary', field: 'latency', title: 'Time' };
+  const batch = (length: number) =>
+    monitorDashboardBatchHandoff(
+      { id: 7, app: 'website' },
+      Array.from({ length }, (_, index) => ({ ...metric, field: 'field' + index })),
+      'Website',
+      { from: 1000, to: 2000, timeZone: 'UTC' }
+    );
+  const source = readDashboardPanelHandoff(batch(2))!.document;
+  const target = readDashboardPanelHandoff(batch(22))!.document;
+  const full = appendDashboardHandoff(target, source)!;
+  expect(Object.keys(full.spec.panels)).toHaveLength(24);
+  expect(Object.keys(target.spec.panels)).toHaveLength(22);
+  expect(Object.keys(source.spec.panels)).toHaveLength(2);
+  expect(appendDashboardHandoff(full, source)).toBeUndefined();
+  expect(Object.keys(full.spec.panels)).toHaveLength(24);
+  for (const returnTo of [
+    '/monitors/8?start=1000&end=2000&timeZone=UTC',
+    '/monitors/7?start=1000&end=2001&timeZone=UTC',
+    '/monitors/7?start=1000&end=2000&timeZone=Asia%2FShanghai',
+    '/monitors/7?start=1000&end=2000&timeZone=UTC&start=1000',
+    '/explore?signal=metrics&start=1000&end=2000&timeZone=UTC'
+  ])
+    expect(readDashboardPanelHandoff({ ...batch(1), returnTo })).toBeUndefined();
 });
 
 it('copies a maximum-length valid name without throwing or changing its source', () => {
