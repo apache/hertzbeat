@@ -43,7 +43,7 @@ function ReferenceEditor({
   const { draft, groups, change, imported } = useReferenceDraft(row);
   const catalog = useMetricReferenceTables(draft.table, access, imported);
   const { list, selected, form } = catalog;
-  const joined = { ...draft, column: draft.column || selected.data?.primaryKey || '' };
+  const joined = withDefaultColumn(draft, selected.data);
   const valid = !form && !selected.isError && validDraft(selected.data, joined, row.groupBy);
   function commit(referenceJoin: MetricReferenceJoin | undefined) {
     update({ referenceJoin });
@@ -95,6 +95,10 @@ function useReferenceDraft(row: ReferenceDialogProps['row']) {
     }
   );
   return { groups, draft, change, imported: (table: ReferenceTable) => change(value => importedDraft(value, table)) };
+}
+
+function withDefaultColumn(draft: MetricReferenceJoin, table: ReferenceTable | undefined) {
+  return { ...draft, column: draft.column || table?.primaryKey || '' };
 }
 
 function importedDraft(draft: MetricReferenceJoin, table: ReferenceTable): MetricReferenceJoin {
