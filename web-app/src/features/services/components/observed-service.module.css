@@ -16,6 +16,7 @@
  */
 
 .observedBody {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -25,8 +26,25 @@
 .observedBody > * {
   min-width: 0;
 }
-.observedBody > :global(.ant-btn) {
-  align-self: flex-start;
+.actions {
+  gap: var(--hb-toolbar-gap);
+}
+
+@container (max-width: 600px) {
+  .views {
+    width: 100%;
+  }
+
+  .views :global(.ant-segmented-group) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: var(--hb-space-1);
+  }
+
+  .views :global(.ant-segmented-item-label) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }
 
 .evidenceSection {

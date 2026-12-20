@@ -15,7 +15,9 @@
  * limitations under the License.
  */
 
-import { Button } from 'antd';
+import { Button, Flex } from 'antd';
+import type { PropsWithChildren } from 'react';
+import { OperationalCommandBar } from '@/shared/operational-page';
 import { useTranslation } from 'react-i18next';
 import type { ServicesQuery } from '@/shared/navigation/services-path';
 import { ObservedServiceResources } from '../components/observed-service-resources';
@@ -23,15 +25,28 @@ import { useObservedEndpoints } from '../controller/use-observed-endpoints';
 import { ServiceEndpointLatency } from './service-endpoint-latency';
 import { ServiceEndpointRequests } from './service-endpoint-requests';
 import { ServiceRequestTime } from './service-request-time';
-export function ObservedEndpoints({ query }: { query: ServicesQuery }) {
+import styles from '../components/observed-service.module.css';
+
+export function ObservedEndpoints({ query, children }: PropsWithChildren<{ query: ServicesQuery }>) {
   const { t } = useTranslation();
   const { state, actions, revision, refresh } = useObservedEndpoints(query);
   const selection = query.endpointSelection;
   return (
     <>
-      <Button onClick={refresh} loading={state.resources.kind === 'loading'}>
-        {t('common.refresh')}
-      </Button>
+      <OperationalCommandBar
+        wrap
+        alignControls
+        primary={
+          <Flex className={styles.actions} align="center" wrap>
+            {children}
+          </Flex>
+        }
+        secondary={
+          <Button onClick={refresh} loading={state.resources.kind === 'loading'}>
+            {t('common.refresh')}
+          </Button>
+        }
+      />
       {selection ? (
         <ServiceEndpointRequests {...{ state, actions, revision, selection }} />
       ) : (

@@ -20,7 +20,7 @@ import type { ColumnsType } from 'antd/es/table';
 import type { TFunction } from 'i18next';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { OperationalSection } from '@/shared/operational-page';
+import { OperationalCommandBar, OperationalSection } from '@/shared/operational-page';
 import { formatShortLocalTime } from '@/shared/time';
 import type { EndpointDependencyPage, EndpointRequest, EndpointRequestPage } from '../model/endpoint-requests';
 import type { EndpointRequestsProps, ServiceRead } from '../model/services-model';
@@ -54,12 +54,12 @@ export function EndpointRequestDetails(props: RequestDetailsProps) {
       }
       description={scope}
       actions={
-        <Button type="text" onClick={() => actions.selectEndpoint?.(undefined)}>
+        <Button type="text" onClick={() => actions.selectEndpoint(undefined)}>
           {t('services.endpointRequests.back')}
         </Button>
       }
     >
-      <EndpointViews selection={selection} actions={actions} />
+      <OperationalCommandBar wrap primary={<EndpointViews selection={selection} actions={actions} />} />
       <EndpointEvidence {...props} />
       <EndpointPageButtons
         selection={selection}
@@ -137,6 +137,7 @@ function requestColumns(
     {
       title: t('services.endpointRequests.duration'),
       dataIndex: 'durationMs',
+      align: 'right',
       render: (value: EndpointRequest['durationMs']) =>
         value === null ? t('services.unknown') : `${value.toLocaleString(undefined, { maximumFractionDigits: 2 })} ms`
     },

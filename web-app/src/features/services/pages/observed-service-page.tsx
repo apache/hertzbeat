@@ -78,32 +78,33 @@ function Observation({ row, query }: { row: ServiceObservationRow; query: Servic
       </Descriptions>
       {registrationConflict && <Alert type="warning" showIcon message={t('entityRegistration.conflictHint')} />}
       {registrationDetached && <Alert type="info" showIcon message={t('entityRegistration.detached')} />}
-      <ServiceAssignmentAction
-        scope={{
-          serviceName: identity.serviceName,
-          serviceNamespace: identity.serviceNamespace,
-          environment: identity.deploymentEnvironment,
-          start: window.from,
-          end: window.to
-        }}
-        current={entity?.displayName || entity?.name}
-        conflict={registrationConflict}
-      />
-      {entity && (
-        <Link
-          to={buildObservedRecordPath(entity.id, {
+      <ObservedEndpoints query={query}>
+        <ServiceAssignmentAction
+          scope={{
             serviceName: identity.serviceName,
             serviceNamespace: identity.serviceNamespace,
             environment: identity.deploymentEnvironment,
             start: window.from,
-            end: window.to,
-            timeZone: query.timeZone ?? 'UTC'
-          })}
-        >
-          {t('services.entity')}
-        </Link>
-      )}
-      <ObservedEndpoints query={query} />
+            end: window.to
+          }}
+          current={entity?.displayName || entity?.name}
+          conflict={registrationConflict}
+        />
+        {entity && (
+          <Link
+            to={buildObservedRecordPath(entity.id, {
+              serviceName: identity.serviceName,
+              serviceNamespace: identity.serviceNamespace,
+              environment: identity.deploymentEnvironment,
+              start: window.from,
+              end: window.to,
+              timeZone: query.timeZone ?? 'UTC'
+            })}
+          >
+            {t('services.entity')}
+          </Link>
+        )}
+      </ObservedEndpoints>
     </div>
   );
 }

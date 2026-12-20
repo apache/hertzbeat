@@ -22,6 +22,7 @@ import type { EndpointRequestsProps } from '../model/services-model';
 import type { EndpointRequest } from '../model/endpoint-requests';
 import { buildResourceSamplePath } from '../model/services-navigation';
 import styles from './services-view.module.css';
+import observed from './observed-service.module.css';
 
 type Controls = Pick<EndpointRequestsProps, 'actions' | 'selection'>;
 type View = NonNullable<Controls['selection']['direction']> | 'all' | 'errors';
@@ -30,6 +31,7 @@ export function EndpointViews({ selection, actions }: Controls) {
   const { t } = useTranslation();
   return (
     <Segmented<View>
+      className={observed.views ?? ''}
       aria-label={t('services.endpointRequests.view')}
       value={selection.direction ?? (selection.errorsOnly ? 'errors' : 'all')}
       options={[
@@ -39,7 +41,7 @@ export function EndpointViews({ selection, actions }: Controls) {
         { value: 'downstream', label: t('serviceMap.downstream') }
       ]}
       onChange={view =>
-        actions.selectEndpoint?.({
+        actions.selectEndpoint({
           ...selection,
           direction: view === 'upstream' || view === 'downstream' ? view : undefined,
           errorsOnly: view === 'errors',
@@ -54,7 +56,7 @@ export function EndpointPageButtons({ selection, actions, hasNext }: Controls & 
   const { t } = useTranslation();
   const { page } = selection;
   if (page === 0 && !hasNext) return null;
-  const change = (next: number) => actions.selectEndpoint?.({ ...selection, page: next });
+  const change = (next: number) => actions.selectEndpoint({ ...selection, page: next });
   return (
     <Space>
       <Button type="text" size="small" disabled={page === 0} onClick={() => change(page - 1)}>

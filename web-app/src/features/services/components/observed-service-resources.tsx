@@ -146,16 +146,19 @@ function resourceColumns(
     {
       title: t('services.requests'),
       dataIndex: 'requests',
+      align: 'right',
       render: (count: number, row) => requestCountLink(t, count, row, false, openEndpoint)
     },
     {
       title: t('services.errorRequests'),
       dataIndex: 'errors',
+      align: 'right',
       render: (count: number, row) => requestCountLink(t, count, row, true, openEndpoint)
     },
     {
       title: t('services.latencyP95'),
       dataIndex: 'latencyP95Ms',
+      align: 'right',
       render: (value: number | null, row) => latencyCell(value, row, t, latency)
     }
   ];
