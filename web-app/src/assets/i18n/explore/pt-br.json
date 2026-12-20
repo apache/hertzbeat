@@ -118,7 +118,10 @@
       },
       "empty": "Nenhuma correspondência. Limpe os filtros ou amplie a janela de tempo.",
       "traceBucketHint": "Cada trace é contado no primeiro span correspondente nesta janela. Uma janela menor pode corresponder ao trace novamente por outro span.",
-      "pageSubset": "Exibindo {{shown}} de {{total}} spans correspondentes."
+      "pageSubset": "Exibindo {{shown}} de {{total}} spans correspondentes.",
+      "errorCount_zero": "{{count}} erros",
+      "errorCount_one": "{{count}} erro",
+      "errorCount_other": "{{count}} erros"
     },
     "errorSpansOnly": "Somente spans com erro",
     "errorTracesOnly": "Somente traces com erro",

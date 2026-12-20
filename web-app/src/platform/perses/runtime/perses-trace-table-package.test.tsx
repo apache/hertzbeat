@@ -23,6 +23,7 @@ import en from '@/assets/i18n/explore/en-us.json';
 import { traceEvidenceFixture } from '@/test/trace-evidence-fixtures';
 import { HertzBeatTraceTableAdapter } from './hertzbeat-trace-table-adapter';
 import { toPersesTraceSearchData } from './perses-signal-data';
+import { TraceCounts } from './perses-trace-table-cells';
 import { traceTableColumns } from './perses-trace-table-columns';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -44,6 +45,21 @@ vi.mock('@perses-dev/dashboards', async original => ({
 
 describe('installed official TraceTable host extension', () => {
   afterEach(cleanup);
+
+  it('renders a count and localized errors together for traces with failed spans', async () => {
+    const i18n = i18next.createInstance();
+    await i18n.init({ lng: 'en', resources: { en: { translation: en } } });
+    const counts = (errorSpanCount: number) => (
+      <TraceCounts row={traceEvidenceFixture({ spanCount: 3, errorSpanCount })} t={i18n.t} />
+    );
+    const view = render(counts(1));
+    expect(screen.getByText('3')).toBeVisible();
+    expect(screen.getByTitle('1 error')).toHaveTextContent('1 error');
+    view.rerender(counts(2));
+    expect(screen.getByTitle('2 errors')).toHaveTextContent('2 errors');
+    view.rerender(counts(0));
+    expect(screen.queryByText(/error/i)).toBeNull();
+  });
 
   it('keeps the compact dashboard header and rows at their original density without resize controls', async () => {
     const i18n = i18next.createInstance();

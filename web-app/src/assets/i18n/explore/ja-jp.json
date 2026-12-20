@@ -118,7 +118,10 @@
       },
       "empty": "一致する結果がありません。フィルターを解除するか時間範囲を広げてください。",
       "traceBucketHint": "各トレースは、この時間範囲内で最初に一致した Span の時刻で計数されます。範囲を狭めると、別の Span を通じて再び一致する場合があります。",
-      "pageSubset": "一致した {{total}} 件の Span のうち {{shown}} 件を表示。"
+      "pageSubset": "一致した {{total}} 件の Span のうち {{shown}} 件を表示。",
+      "errorCount_zero": "{{count}} 件エラー",
+      "errorCount_one": "{{count}} 件エラー",
+      "errorCount_other": "{{count}} 件エラー"
     },
     "errorSpansOnly": "エラー Span のみ",
     "errorTracesOnly": "エラートレースのみ",

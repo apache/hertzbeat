@@ -118,7 +118,10 @@
       },
       "empty": "沒有符合的結果。請清除篩選或擴大時間範圍。",
       "traceBucketHint": "每條鏈路按目前時間窗內首個匹配 Span 的時間計數。縮小時間窗後，該鏈路可能透過其他 Span 再次匹配。",
-      "pageSubset": "顯示 {{total}} 個符合條件的 Span 中的 {{shown}} 個。"
+      "pageSubset": "顯示 {{total}} 個符合條件的 Span 中的 {{shown}} 個。",
+      "errorCount_zero": "{{count}} 筆錯誤",
+      "errorCount_one": "{{count}} 筆錯誤",
+      "errorCount_other": "{{count}} 筆錯誤"
     },
     "errorSpansOnly": "僅錯誤 Span",
     "errorTracesOnly": "僅錯誤鏈路",
