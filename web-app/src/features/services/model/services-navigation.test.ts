@@ -19,11 +19,17 @@ import { describe, expect, it } from 'vitest';
 import { serviceReturnState } from '@/shared/navigation/service-return-state';
 import { appRouteCatalog } from '@/app/route-registry';
 import { buildServicesPath, parseServicesQuery, canonicalServicesReturnPath } from '@/shared/navigation/services-path';
-import { buildServiceSignalPath, buildResourceSamplePath, buildObservedDeploymentPath } from './services-navigation';
+import {
+  buildServiceRuntimeQuery,
+  buildServiceSignalPath,
+  buildResourceSamplePath,
+  buildObservedDeploymentPath
+} from './services-navigation';
 import { parseExploreQuery, buildExplorePath } from '../../explore/model/explore-url-model';
 import { exploreHandoffState } from '../../explore/model/explore-query';
 import { buildLogInvestigationPath } from '../../explore/model/explore-investigation-model';
 import { createTraceNavigation } from '../../explore/model/explore-trace-navigation';
+import { buildRuntimeSeriesQuery } from '../../explore/model/service-runtime-metric-query';
 import { buildSignalApiPath } from '../../explore/api/explore-api';
 import { traceEvidenceFixture } from '@/test/trace-evidence-fixtures';
 
@@ -46,6 +52,52 @@ const source = {
   instance: 'instance-1'
 };
 describe('service endpoint navigation', () => {
+  it('uses an exact runtime scope and reopens the selected metric after exploring it', () => {
+    const investigation = {
+      ...source,
+      entityId: undefined,
+      observed: true,
+      serviceNamespace: undefined,
+      timeZone: undefined
+    };
+    const scope = buildServiceRuntimeQuery(
+      investigation,
+      {
+        serviceName: 'checkout',
+        serviceNamespace: null,
+        deploymentEnvironment: 'prod'
+      },
+      { from: source.start, to: source.end }
+    );
+    const metric = { metricName: 'jvm_memory_used_bytes', family: 'memory' };
+    const query = buildRuntimeSeriesQuery(scope, investigation, metric);
+    const reopened = parseExploreQuery(new URL(buildExplorePath(query), 'https://hertzbeat.local').searchParams);
+    const path = new URL(buildSignalApiPath(reopened), 'https://hertzbeat.local');
+    expect(Object.fromEntries(path.searchParams)).toMatchObject({
+      serviceName: 'checkout',
+      environment: 'prod',
+      instance: 'instance-1',
+      filter: 'service_namespace=""',
+      query: metric.metricName,
+      start: String(source.start),
+      end: String(source.end)
+    });
+    expect(path.searchParams.has('serviceNamespace')).toBe(false);
+    expect(canonicalServicesReturnPath(reopened.servicesReturnTo)).toBe(
+      buildServicesPath({ ...investigation, runtimeMetric: metric.metricName, timeZone: 'UTC' })
+    );
+  });
+
+  it('keeps a runtime metric only on an observed service and rejects duplicate or malformed selectors', () => {
+    const selection = { observed: true, serviceName: 'checkout', start: source.start, end: source.end };
+    const read = (suffix: string) => parseServicesQuery(new URLSearchParams(suffix)).runtimeMetric;
+    const path = buildServicesPath({ ...selection, runtimeMetric: 'jvm_threads_live' });
+    expect(path).toContain('runtimeMetric=jvm_threads_live');
+    expect(read(path.split('?')[1]!)).toBe('jvm_threads_live');
+    expect(read('serviceName=checkout&runtimeMetric=jvm_threads_live')).toBeUndefined();
+    expect(read('observed=true&serviceName=checkout&runtimeMetric=x&runtimeMetric=y')).toBeUndefined();
+    expect(buildServicesPath({ ...selection, runtimeMetric: 'sum(foo)' })).toEqual(buildServicesPath(selection));
+  });
   const sample = { traceId: '1'.repeat(32), spanId: 'a'.repeat(16), sampleTime: source.start + 1 };
   const observed = {
     observed: true,

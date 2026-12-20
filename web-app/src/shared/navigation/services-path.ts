@@ -39,6 +39,7 @@ export type ServiceSelection = 'logical' | 'deployment';
 
 export type ServicesQuery = QueryContext & {
   observed?: boolean | undefined;
+  runtimeMetric?: string | undefined;
   frontendActivity?: ServiceFrontendActivity | undefined;
   insightSource?: ServiceInsightSignal | undefined;
   resourcePage?: number | undefined;
@@ -61,20 +62,35 @@ const textFields = ['search', 'environmentFilter', 'operation', 'view', 'sort', 
 export const serviceSortKeys = ['errorCount', 'errorRate', 'requestCount', 'latencyP95Ms', 'name'] as const;
 const directoryEnums = { view: ['performance', 'registered'], sort: serviceSortKeys, order: ['asc', 'desc'] } as const;
 
+const runtimeMetricName = /^[A-Za-z_:][A-Za-z0-9_:]*$/u;
+
+function readRuntimeMetric(params: URLSearchParams) {
+  const [name, ...rest] = params.getAll('runtimeMetric');
+  return !rest.length && name && runtimeMetricName.test(name) ? name : undefined;
+}
+
 function parseObservedResources(
   params: URLSearchParams
 ): Pick<
   ServicesQuery,
-  'observed' | 'resourcePage' | 'resourceView' | 'endpointSelection' | 'frontendActivity' | 'insightSource'
+  | 'observed'
+  | 'runtimeMetric'
+  | 'resourcePage'
+  | 'resourceView'
+  | 'endpointSelection'
+  | 'frontendActivity'
+  | 'insightSource'
 > {
   if (params.get('observed') !== 'true' || !params.get('serviceName')) return {};
   const resourcePage = params.get('resourcePage');
   const database = params.get('resourceView') === 'database';
   const frontendActivity = readFrontendActivity(params);
+  const runtimeMetric = readRuntimeMetric(params);
   const insightSource = insightSignals.find(signal => signal === params.get('insightSource'));
   const endpointSelection = database ? undefined : parseEndpointSelection(params);
   return {
     observed: true,
+    ...(runtimeMetric ? { runtimeMetric } : {}),
     ...(frontendActivity ? { frontendActivity } : {}),
     ...(insightSource ? { insightSource } : {}),
     ...(database ? { resourceView: 'database' } : {}),
@@ -141,6 +157,8 @@ export function buildServicesPath(query: ServicesQuery = {}) {
 function writeObservedResources(params: URLSearchParams, query: ServicesQuery) {
   if (query.observed && query.serviceName) {
     params.set('observed', 'true');
+    if (query.runtimeMetric && runtimeMetricName.test(query.runtimeMetric))
+      params.set('runtimeMetric', query.runtimeMetric);
     if (query.frontendActivity) writeFrontendActivity(params, query.frontendActivity);
     if (query.insightSource) params.set('insightSource', query.insightSource);
     if (query.resourcePage) params.set('resourcePage', String(query.resourcePage));

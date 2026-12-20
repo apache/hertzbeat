@@ -5967,6 +5967,13 @@
     "requestRate": "请求 / 秒",
     "errorRate": "错误率",
     "latencyP95": "P95 延迟",
+    "runtime": {
+      "title": "运行时指标",
+      "metric": "指标",
+      "empty": "此时间范围内没有上报运行时指标。",
+      "window": "选择不超过 24 小时的时间范围以查看运行时指标。",
+      "truncated": "仅显示前 {{count}} 个指标。"
+    },
     "operations": "已观测根链路操作",
     "operationLimit": "最多 20 组，按错误链路数量排序。这是根链路观测证据，并非完整请求清单；下游服务可能有 RED 而没有根操作。",
     "operation": "操作",

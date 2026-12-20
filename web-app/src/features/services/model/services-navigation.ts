@@ -57,6 +57,33 @@ export function buildObservedDeploymentPath(query: ServicesQuery) {
   });
 }
 
+export function buildServiceRuntimeQuery(
+  source: ServicesQuery,
+  identity: {
+    serviceName: string;
+    serviceNamespace?: string | null | undefined;
+    deploymentEnvironment?: string | null | undefined;
+  },
+  window: ExactTimeWindow
+) {
+  const missing = [
+    !identity.serviceNamespace && 'service_namespace=""',
+    !identity.deploymentEnvironment && 'deployment_environment_name=""'
+  ].filter(Boolean);
+  return {
+    signal: 'metrics' as const,
+    timeRange: 'last-30m' as const,
+    serviceName: identity.serviceName,
+    serviceNamespace: identity.serviceNamespace || undefined,
+    environment: identity.deploymentEnvironment || undefined,
+    instance: source.instance,
+    start: window.from,
+    end: window.to,
+    timeZone: source.timeZone ?? 'UTC',
+    metricFilter: missing.length ? missing.join(', ') : undefined
+  };
+}
+
 export function buildResourceSamplePath(
   source: ServicesQuery,
   row: Pick<ServiceResourcePage['rows'][number], 'traceId' | 'spanId' | 'sampleTime'>,

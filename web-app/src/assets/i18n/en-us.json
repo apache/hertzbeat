@@ -5967,6 +5967,13 @@
     "requestRate": "Requests / second",
     "errorRate": "Error rate",
     "latencyP95": "P95 latency",
+    "runtime": {
+      "title": "Runtime metrics",
+      "metric": "Metric",
+      "empty": "No runtime metrics were reported in this window.",
+      "window": "Choose a window of 24 hours or less to read runtime metrics.",
+      "truncated": "Only the first {{count}} metrics are shown."
+    },
     "operations": "Observed root trace operations",
     "operationLimit": "Up to 20 groups ordered by error traces. This is observed root trace evidence, not an exhaustive request inventory; downstream services may have RED without root operations.",
     "operation": "Operation",

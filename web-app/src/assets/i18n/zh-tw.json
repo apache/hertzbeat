@@ -5967,6 +5967,13 @@
     "requestRate": "請求 / 秒",
     "errorRate": "錯誤率",
     "latencyP95": "P95 延遲",
+    "runtime": {
+      "title": "執行階段指標",
+      "metric": "指標",
+      "empty": "此時間範圍內沒有回報執行階段指標。",
+      "window": "選擇不超過 24 小時的時間範圍以查看執行階段指標。",
+      "truncated": "僅顯示前 {{count}} 個指標。"
+    },
     "operations": "已觀測根鏈路操作",
     "operationLimit": "最多 20 組，依錯誤鏈路數量排序。這是根鏈路觀測證據，並非完整請求清單；下游服務可能有 RED 而沒有根操作。",
     "operation": "操作",

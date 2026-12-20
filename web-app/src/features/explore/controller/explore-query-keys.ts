@@ -32,6 +32,8 @@ export const exploreQueryKeys = {
   telemetrySources: (identity: string) => ['explore-telemetry-sources', identity] as const,
   logSourceTrend: (query: ExploreQuery, window: ExactTimeWindow | undefined, refreshRevision: number) =>
     ['explore-log-source-trend', exploreQueryKeys.history(query, window, refreshRevision), refreshRevision] as const,
+  serviceRuntime: (kind: 'inventory' | 'series', identity: string, query: ExploreQuery, revision: number) =>
+    ['explore-service-runtime', kind, identity, query, revision] as const,
   referenceTables: (owner: string) => ['explore-metric-reference-tables', owner] as const,
   referenceTable: (owner: string, name: string) => [...exploreQueryKeys.referenceTables(owner), name] as const,
   logPatterns: (path: string, revision: number) => ['explore-log-patterns', path, revision] as const,

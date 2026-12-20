@@ -5967,6 +5967,13 @@
     "requestRate": "Solicitações / segundo",
     "errorRate": "Taxa de erros",
     "latencyP95": "Latência P95",
+    "runtime": {
+      "title": "Métricas de runtime",
+      "metric": "Métrica",
+      "empty": "Nenhuma métrica de runtime foi informada neste intervalo.",
+      "window": "Escolha um intervalo de até 24 horas para consultar as métricas de runtime.",
+      "truncated": "Exibindo somente as primeiras {{count}} métricas."
+    },
     "operations": "Operações de traces raiz observadas",
     "operationLimit": "Até 20 grupos ordenados por traces com erro. São evidências de traces raiz observados, não um inventário completo de solicitações; serviços dependentes podem ter RED sem operações raiz.",
     "operation": "Operação",
