@@ -157,3 +157,81 @@ it('classifies malformed transaction evidence as a contract failure', async () =
   get.mockResolvedValue({ ...empty, seedLogCount: -1 });
   await expect(loadLogTransactions('path', window, state)).rejects.toBeInstanceOf(ExploreSignalContractError);
 });
+
+it('binds a conditional detail to the reviewed instance, boundary expressions and window', async () => {
+  const config = { ...state, version: 2 as const, startQuery: '@stage:begin', endQuery: '@stage:end' };
+  const detail = { identity: "same'id", instanceId: 'a'.repeat(64), pageIndex: 0, sort: 'oldest' as const, search: '' };
+  const url = new URL(buildLogTransactionDetailPath(query, window, config, detail), 'http://local');
+  expect(url.searchParams.get('transactionInstanceId')).toBe(detail.instanceId);
+  expect(url.searchParams.get('transactionStartQuery')).toBe(config.startQuery);
+  expect(url.searchParams.get('transactionEndQuery')).toBe(config.endQuery);
+  expect(() => buildLogTransactionDetailPath(query, window, config, { ...detail, instanceId: undefined })).toThrow();
+  get.mockResolvedValueOnce({
+    ...empty,
+    request: { ...request, version: 2, endQuery: config.endQuery },
+    unboundedSeedLogCount: 0
+  });
+  await expect(loadLogTransactions('list', window, config)).rejects.toThrow();
+  get.mockResolvedValueOnce({
+    field: request.field,
+    window: empty.window,
+    identity: detail.identity,
+    qualified: false,
+    total: null,
+    rows: [],
+    sort: detail.sort,
+    limit: 20,
+    offset: 0,
+    instanceId: 'b'.repeat(64)
+  });
+  await expect(loadLogTransactionDetail('detail', window, config, detail)).rejects.toThrow();
+});
+
+it('accepts separate occurrences of the same identity and rejects missing, repeated or impossible boundary evidence', async () => {
+  const config = { ...state, version: 2 as const, startQuery: '@phase:begin' };
+  const first = { id: 'a'.repeat(64), startObserved: true, endObserved: false };
+  const row = {
+    identity: 'order',
+    seedCount: 1,
+    relatedCount: 1,
+    firstTimeUnixNano: '1000000001',
+    lastTimeUnixNano: '1000000001',
+    durationNanos: '0',
+    maximumSeverity: 'INFO',
+    instance: first
+  };
+  const other = {
+    ...row,
+    instance: { ...first, id: 'b'.repeat(64) },
+    firstTimeUnixNano: '1000000002',
+    lastTimeUnixNano: '1000000002'
+  };
+  const data = {
+    ...empty,
+    request: { ...config, field: request.field },
+    seedLogCount: 3,
+    usableSeedLogCount: 3,
+    unboundedSeedLogCount: 1,
+    oversizedSeedLogCount: 0,
+    otherExcludedSeedLogCount: 0,
+    transactionCount: 2,
+    relatedLogCount: 2,
+    items: [row, other]
+  };
+  get.mockResolvedValueOnce(data);
+  expect((await loadLogTransactions('path', window, config)).items).toHaveLength(2);
+  for (const instance of [
+    undefined,
+    first,
+    { ...first, id: 'short' },
+    { ...other.instance, startObserved: false },
+    { ...other.instance, endObserved: true }
+  ]) {
+    get.mockResolvedValueOnce({ ...data, items: [row, { ...other, instance }] });
+    await expect(loadLogTransactions('path', window, config)).rejects.toThrow();
+  }
+  for (const unboundedSeedLogCount of [undefined, 0, 2, 4]) {
+    get.mockResolvedValueOnce({ ...data, unboundedSeedLogCount });
+    await expect(loadLogTransactions('path', window, config)).rejects.toThrow();
+  }
+});
