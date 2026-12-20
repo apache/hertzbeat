@@ -19,6 +19,14 @@ import { servicesExactWindow, type ServicesQuery } from '@/shared/navigation/ser
 import { scopedQueryKey } from '@/shared/query-context';
 const root = ['services'] as const;
 export const servicesQueryKeys = {
+  all: root,
+  assignment: (owner: string) => [...root, 'assignment', owner] as const,
+  normalization: (instance: string, generation: number) => ['services', 'normalization', instance, generation] as const,
+  integrationNames: (instance: string, scope: string | undefined, page: number) =>
+    [...root, 'integration-names', instance, scope, page] as const,
+  integrationAssets: (instance: string, base: string, alias: string) =>
+    [...root, 'integration-assets', instance, base, alias] as const,
+  observation: (workspaceId: string, scope: ServicesQuery) => [...root, 'observation', workspaceId, scope] as const,
   list: (query: ServicesQuery) =>
     [...root, 'list', query.search, query.environmentFilter, query.pageIndex ?? 0] as const,
   detail: (id: number) => [...root, 'detail', id] as const,

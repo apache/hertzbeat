@@ -52,7 +52,9 @@ export function appendSignalParams(params: URLSearchParams, query: ExploreQuery)
     setEnabled(params, 'hideNoise', query.hideNoise);
     return;
   }
+  setOpaqueRouteValue(params, 'traceOperation', query.traceOperation);
   setValue(params, 'traceView', query.traceView);
+  setOpaqueRouteValue(params, 'traceSearchId', query.traceSearchId);
   setOpaqueRouteValue(params, 'traceStructure', query.traceStructure);
   setValue(params, 'traceStructureView', query.traceStructureView);
   if (query.endExclusive) params.set('endExclusive', 'true');

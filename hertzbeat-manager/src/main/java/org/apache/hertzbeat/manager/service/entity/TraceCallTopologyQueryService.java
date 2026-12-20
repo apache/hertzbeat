@@ -33,13 +33,15 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Function;
+import java.util.function.Supplier;
 import org.apache.hertzbeat.common.entity.manager.EntityIdentity;
 import org.apache.hertzbeat.common.entity.manager.ObserveEntity;
 import org.apache.hertzbeat.common.observability.gateway.AuthTokenScopes;
 import org.apache.hertzbeat.common.support.exception.CommonException;
+import org.apache.hertzbeat.warehouse.repository.ServiceCallMeasurements;
 import org.apache.hertzbeat.warehouse.repository.TraceQueryRepository;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
@@ -64,19 +66,23 @@ public class TraceCallTopologyQueryService {
     private final EntityIdentityQueryService entityIdentityQueryService;
     private final EntityWorkspaceAccessService entityWorkspaceAccessService;
     private final Duration serviceGraphQueryTimeout;
+    private final ObservedServiceRegistry registry;
+    private ServiceDependencyDecisionProjectionService decisionProjection;
 
     @Autowired
     public TraceCallTopologyQueryService(TraceQueryRepository traceQueryRepository,
                                          EntityIdentityQueryService entityIdentityQueryService,
-                                         EntityWorkspaceAccessService entityWorkspaceAccessService) {
+                                         EntityWorkspaceAccessService entityWorkspaceAccessService,
+                                         ObservedServiceRegistry registry) {
         this(traceQueryRepository, entityIdentityQueryService, entityWorkspaceAccessService,
-                SERVICE_GRAPH_QUERY_TIMEOUT);
+                registry, SERVICE_GRAPH_QUERY_TIMEOUT);
     }
 
     TraceCallTopologyQueryService(TraceQueryRepository traceQueryRepository,
                                   EntityIdentityQueryService entityIdentityQueryService,
                                   EntityWorkspaceAccessService entityWorkspaceAccessService,
-                                  Duration serviceGraphQueryTimeout) {
+                                  ObservedServiceRegistry registry, Duration serviceGraphQueryTimeout) {
+        this.registry = registry;
         this.traceQueryRepository = traceQueryRepository;
         this.entityIdentityQueryService = entityIdentityQueryService;
         this.entityWorkspaceAccessService = entityWorkspaceAccessService;
@@ -84,6 +90,11 @@ public class TraceCallTopologyQueryService {
                 || serviceGraphQueryTimeout.isNegative()
                 ? SERVICE_GRAPH_QUERY_TIMEOUT
                 : serviceGraphQueryTimeout;
+    }
+
+    @Autowired(required = false)
+    void setDecisionProjection(ServiceDependencyDecisionProjectionService decisionProjection) {
+        this.decisionProjection = decisionProjection;
     }
 
     public TraceCallTopologyReadModel findTraceCallEdges(Collection<ObserveEntity> seedEntities,
@@ -155,36 +166,41 @@ public class TraceCallTopologyQueryService {
         QueryResult<TraceCallTopologyReadModel> serviceGraphQuery =
                 findServiceGraphReadModel(workspaceId, seedEntities, environment, start, end, shouldHideInternal,
                         scopeToSeedEntities);
-        TraceCallTopologyReadModel serviceGraphReadModel = serviceGraphQuery.value();
-        if (!serviceGraphReadModel.edges().isEmpty()) {
-            return serviceGraphReadModel;
+        // A declared dependency alone must not turn a failed query into a complete graph.
+        if (serviceGraphQuery.succeeded()) {
+            TraceCallTopologyReadModel serviceGraphReadModel = applyDecisions(
+                    workspaceId, environment, start, end, serviceGraphQuery.value(), seedEntities);
+            if (serviceGraphReadModel.partial() || !serviceGraphReadModel.edges().isEmpty()) {
+                return serviceGraphReadModel;
+            }
         }
         QueryResult<List<Map<String, Object>>> rawTraceQuery =
                 queryRecentTraceRows(workspaceId, start, end, environment, shouldHideInternal);
         if (!serviceGraphQuery.succeeded() && !rawTraceQuery.succeeded()) {
             throw new CommonException(TRACE_TOPOLOGY_UNAVAILABLE);
         }
+        boolean partial = !serviceGraphQuery.succeeded() || rawTraceQuery.value().size() > TRACE_ROW_LIMIT;
         List<TraceSpanRow> spans = rawTraceQuery.value()
-                .stream()
-                .map(this::toTraceSpanRow)
+                .stream().limit(TRACE_ROW_LIMIT)
+                .map(row -> toTraceSpanRow(workspaceId, row))
                 .filter(Objects::nonNull)
                 .toList();
         if (spans.isEmpty()) {
-            return TraceCallTopologyReadModel.empty();
+            return applyDecisions(workspaceId, environment, start, end,
+                    new TraceCallTopologyReadModel(Map.of(), List.of(), partial), seedEntities);
         }
 
-        Set<String> observedServices = spans.stream()
-                .map(TraceSpanRow::serviceName)
-                .map(this::normalize)
-                .filter(StringUtils::hasText)
+        Set<ObservedService> observedServices = spans.stream()
+                .map(TraceSpanRow::service)
                 .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
-        Map<String, ObserveEntity> entityByService = resolveEntityByService(workspaceId, seedEntities, observedServices,
+        Map<ObservedService, ObserveEntity> entityByService = resolveEntityByService(workspaceId, seedEntities, observedServices,
                 environment);
         Map<Long, ObserveEntity> entityById = new LinkedHashMap<>();
-        entityByService.values().forEach(entity -> entityById.putIfAbsent(entity.getId(), entity));
+        entityByService.values().stream().filter(Objects::nonNull).forEach(entity -> entityById.putIfAbsent(entity.getId(), entity));
         List<TraceCallTopologyEdgeInfo> edges = buildTraceCallEdgesFromSpans(
                 spans, entityByService, seedEntities, start, end, scopeToSeedEntities);
-        return new TraceCallTopologyReadModel(entityById, edges);
+        return applyDecisions(workspaceId, environment, start, end,
+                new TraceCallTopologyReadModel(entityById, edges, partial), seedEntities);
     }
 
     private QueryResult<TraceCallTopologyReadModel> findServiceGraphReadModel(
@@ -197,25 +213,137 @@ public class TraceCallTopologyQueryService {
             boolean scopeToSeedEntities) {
         Set<String> seedServiceNames = scopeToSeedEntities
                 ? seedServiceNames(workspaceId, seedEntities) : Collections.emptySet();
-        QueryResult<List<TraceServiceGraphRow>> serviceGraphQuery = queryServiceGraphRows(
-                workspaceId, start, end, environment, seedServiceNames, hideInternal);
-        List<TraceServiceGraphRow> serviceGraphRows = serviceGraphQuery.value();
-        if (serviceGraphRows.isEmpty()) {
-            return new QueryResult<>(TraceCallTopologyReadModel.empty(), serviceGraphQuery.succeeded());
+        var query = queryWithTimeout(() -> safeList(traceQueryRepository.queryTraceServiceGraphRows(
+                TRACE_ROW_LIMIT + 1, start, end, environment, workspaceId, seedServiceNames, hideInternal)));
+        var model = mapServiceGraph(workspaceId, start, end, seedEntities, scopeToSeedEntities, query.value(),
+                services -> resolveEntityByService(workspaceId, seedEntities, services, null));
+        return new QueryResult<>(model, query.succeeded());
+    }
+
+    TraceCallTopologyReadModel dependencies(String workspaceId, String environment, long start, long end,
+                                             TraceQueryRepository.ServiceGraphFocus focus, boolean hideInternal) {
+        return applyDecisions(workspaceId, environment, start, end,
+                dependenciesEvidence(workspaceId, environment, start, end, focus, hideInternal), focus, true);
+    }
+
+    TraceCallTopologyReadModel dependenciesEvidence(String workspaceId, String environment, long start, long end,
+                                                     TraceQueryRepository.ServiceGraphFocus focus,
+                                                     boolean hideInternal) {
+        var rows = readServiceMap(() -> traceQueryRepository.queryServiceDependencies(
+                TRACE_ROW_LIMIT + 1, start, end, environment, workspaceId, focus, hideInternal));
+        return mapServiceGraph(workspaceId, start, end, List.of(), false, rows, services -> registry.resolve(workspaceId, services));
+    }
+
+    /** One bounded relation batch with its continuation in the warehouse scan. */
+    record Batch(TraceCallTopologyReadModel model, String next) {
+    }
+
+    Batch batch(String workspace, String environment, long start, long end, TraceQueryRepository.ServiceGraphFocus focus,
+                boolean hideInternal, String after) {
+        var page = readServiceMap(() -> traceQueryRepository.serviceGraphPage(start, end, environment, workspace,
+                focus, hideInternal, after));
+        var model = applyDecisions(workspace, environment, start, end,
+                mapServiceGraph(workspace, start, end, List.of(), false, page.rows(),
+                        services -> registry.resolve(workspace, services)),
+                focus, after == null || after.isEmpty());
+        return new Batch(model, page.nextKey());
+    }
+
+    private TraceCallTopologyReadModel applyDecisions(String workspace,
+                                                      String environment,
+                                                      Long start,
+                                                      Long end,
+                                                      TraceCallTopologyReadModel model,
+                                                      Collection<ObserveEntity> seedEntities) {
+        if (decisionProjection == null) {
+            return model;
         }
-        Set<String> observedServices = serviceGraphRows.stream()
-                .flatMap(row -> java.util.stream.Stream.of(row.sourceServiceName(), row.targetServiceName()))
-                .map(this::normalize)
-                .filter(StringUtils::hasText)
+        Set<Long> visibleEntityIds = new LinkedHashSet<>();
+        safeList(seedEntities).stream()
+                .filter(Objects::nonNull)
+                .map(ObserveEntity::getId)
+                .filter(Objects::nonNull)
+                .forEach(visibleEntityIds::add);
+        visibleEntityIds.addAll(model.entityById().keySet());
+        model.edges().stream().map(TraceCallTopologyEdgeInfo::sourceEntityId)
+                .filter(Objects::nonNull).forEach(visibleEntityIds::add);
+        model.edges().stream().map(TraceCallTopologyEdgeInfo::targetEntityId)
+                .filter(Objects::nonNull).forEach(visibleEntityIds::add);
+        Set<ObservedService> visibleServices = visibleServices(workspace, environment, seedEntities, model, null);
+        return decisionProjection.apply(workspace, environment, start, end, model,
+                visibleEntityIds, visibleServices, null, true);
+    }
+
+    private TraceCallTopologyReadModel applyDecisions(String workspace,
+                                                      String environment,
+                                                      long start,
+                                                      long end,
+                                                      TraceCallTopologyReadModel model,
+                                                      TraceQueryRepository.ServiceGraphFocus focus,
+                                                      boolean includeDeclarations) {
+        if (decisionProjection == null) {
+            return model;
+        }
+        Set<Long> visibleEntityIds = new LinkedHashSet<>(model.entityById().keySet());
+        model.edges().stream().map(TraceCallTopologyEdgeInfo::sourceEntityId)
+                .filter(Objects::nonNull).forEach(visibleEntityIds::add);
+        model.edges().stream().map(TraceCallTopologyEdgeInfo::targetEntityId)
+                .filter(Objects::nonNull).forEach(visibleEntityIds::add);
+        Set<ObservedService> visibleServices = visibleServices(workspace, environment, List.of(), model, focus);
+        return decisionProjection.apply(workspace, environment, start, end, model,
+                visibleEntityIds, visibleServices, focus, includeDeclarations);
+    }
+
+    private Set<ObservedService> visibleServices(String workspace,
+                                                 String environment,
+                                                 Collection<ObserveEntity> seedEntities,
+                                                 TraceCallTopologyReadModel model,
+                                                 TraceQueryRepository.ServiceGraphFocus focus) {
+        Set<ObservedService> services = new LinkedHashSet<>();
+        safeList(seedEntities).stream()
+                .filter(Objects::nonNull)
+                .map(entity -> new ObservedService(workspace,
+                        entity.getEnvironment(), entity.getNamespace(), entity.getName()))
+                .forEach(services::add);
+        model.edges().stream().map(TraceCallTopologyEdgeInfo::sourceService)
+                .filter(Objects::nonNull).forEach(services::add);
+        model.edges().stream().map(TraceCallTopologyEdgeInfo::targetService)
+                .filter(Objects::nonNull).forEach(services::add);
+        if (focus != null) {
+            services.add(new ObservedService(workspace, environment, focus.namespace(), focus.service()));
+        }
+        return services;
+    }
+
+    // These endpoints run two bounded warehouse statements and have no raw-span fallback.
+    // The fallback cutoff below would otherwise cancel a healthy second statement.
+    private <T> T readServiceMap(Supplier<T> query) {
+        try {
+            return Objects.requireNonNull(query.get());
+        } catch (RuntimeException ex) {
+            throw new CommonException(TRACE_TOPOLOGY_UNAVAILABLE);
+        }
+    }
+
+    private TraceCallTopologyReadModel mapServiceGraph(String workspaceId, Long start, Long end,
+            Collection<ObserveEntity> seedEntities, boolean scopeToSeedEntities, List<Map<String, Object>> rawRows,
+            Function<Set<ObservedService>, Map<ObservedService, ObserveEntity>> resolve) {
+        if (rawRows.isEmpty()) {
+            return TraceCallTopologyReadModel.empty();
+        }
+        var serviceGraphRows = rawRows.stream().limit(TRACE_ROW_LIMIT)
+                .map(row -> toTraceServiceGraphRow(workspaceId, row)).filter(Objects::nonNull).toList();
+        Set<ObservedService> observedServices = serviceGraphRows.stream()
+                .flatMap(row -> java.util.stream.Stream.of(row.source(), row.target()))
+                .filter(service -> service.peerTechnology() == null)
                 .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
-        Map<String, ObserveEntity> entityByService = resolveEntityByService(workspaceId, seedEntities, observedServices,
-                environment);
+        Map<ObservedService, ObserveEntity> entityByService = resolve.apply(observedServices);
         List<TraceCallTopologyEdgeInfo> edges = buildTraceCallEdgesFromServiceGraphRows(
                 serviceGraphRows, entityByService, seedEntities, start, end, scopeToSeedEntities);
         Map<Long, ObserveEntity> entityById = new LinkedHashMap<>();
         for (TraceCallTopologyEdgeInfo edge : edges) {
-            ObserveEntity source = findEntityById(entityByService.values(), edge.sourceEntityId());
-            ObserveEntity target = findEntityById(entityByService.values(), edge.targetEntityId());
+            ObserveEntity source = entityByService.get(edge.sourceService());
+            ObserveEntity target = entityByService.get(edge.targetService());
             if (source != null) {
                 entityById.putIfAbsent(source.getId(), source);
             }
@@ -223,24 +351,7 @@ public class TraceCallTopologyQueryService {
                 entityById.putIfAbsent(target.getId(), target);
             }
         }
-        return new QueryResult<>(
-                new TraceCallTopologyReadModel(entityById, edges), serviceGraphQuery.succeeded());
-    }
-
-    private QueryResult<List<TraceServiceGraphRow>> queryServiceGraphRows(String workspaceId,
-                                                                          Long start,
-                                                                          Long end,
-                                                                          String environment,
-                                                                          Set<String> seedServiceNames,
-                                                                          Boolean hideInternal) {
-        QueryResult<List<Map<String, Object>>> query = queryWithTimeout(() -> safeList(
-                traceQueryRepository.queryTraceServiceGraphRows(
-                        TRACE_ROW_LIMIT, start, end, environment, workspaceId, seedServiceNames, hideInternal)));
-        List<TraceServiceGraphRow> rows = query.value().stream()
-                .map(this::toTraceServiceGraphRow)
-                .filter(Objects::nonNull)
-                .toList();
-        return new QueryResult<>(rows, query.succeeded());
+        return new TraceCallTopologyReadModel(entityById, edges, rawRows.size() > TRACE_ROW_LIMIT);
     }
 
     private QueryResult<List<Map<String, Object>>> queryRecentTraceRows(String workspaceId,
@@ -249,7 +360,7 @@ public class TraceCallTopologyQueryService {
                                                                         String environment,
                                                                         Boolean hideInternal) {
         return queryWithTimeout(() -> safeList(traceQueryRepository.queryRecentTraceRows(
-                TRACE_ROW_LIMIT, start, end, null, null, environment,
+                TRACE_ROW_LIMIT + 1, start, end, null, null, environment,
                 workspaceId, Map.of(), hideInternal)));
     }
 
@@ -262,12 +373,12 @@ public class TraceCallTopologyQueryService {
         } catch (InterruptedException ex) {
             future.cancel(true);
             Thread.currentThread().interrupt();
-            return new QueryResult<>(Collections.emptyList(), false);
+            return new QueryResult<>(List.of(), false);
         } catch (TimeoutException ex) {
             future.cancel(true);
-            return new QueryResult<>(Collections.emptyList(), false);
+            return new QueryResult<>(List.of(), false);
         } catch (ExecutionException | RuntimeException ex) {
-            return new QueryResult<>(Collections.emptyList(), false);
+            return new QueryResult<>(List.of(), false);
         }
     }
 
@@ -294,11 +405,16 @@ public class TraceCallTopologyQueryService {
         }
     }
 
-    private Map<String, ObserveEntity> resolveEntityByService(String workspaceId,
+    private Map<ObservedService, ObserveEntity> resolveEntityByService(String workspaceId,
                                                               Collection<ObserveEntity> seedEntities,
-                                                              Set<String> observedServices,
+                                                              Set<ObservedService> observations,
                                                               String environment) {
-        Map<String, ObserveEntity> entityByService = new LinkedHashMap<>();
+        if (seedEntities.isEmpty()) {
+            return registry.resolve(workspaceId, observations);
+        }
+        Set<String> observedServices = observations.stream().map(service -> normalize(service.name()))
+                .collect(java.util.stream.Collectors.toSet());
+        Map<ObservedService, ObserveEntity> entityByService = new LinkedHashMap<>();
         for (ObserveEntity entity : seedEntities) {
             if (entity == null || entity.getId() == null || !matchesEnvironment(entity, environment)) {
                 continue;
@@ -309,8 +425,11 @@ public class TraceCallTopologyQueryService {
         if (observedServices.isEmpty()) {
             return entityByService;
         }
+        // Identity records preserve punctuation; older human-label aliases use the folded spelling.
+        Set<String> identityValues = new LinkedHashSet<>(observedServices);
+        observations.forEach(service -> identityValues.add(service.name().trim().toLowerCase(Locale.ROOT)));
         List<EntityIdentity> matchingIdentities = safeList(entityIdentityQueryService.findMatchingIdentities(
-                workspaceId, SERVICE_IDENTITY_KEYS, observedServices));
+                workspaceId, SERVICE_IDENTITY_KEYS, identityValues));
         Set<Long> matchingEntityIds = matchingIdentities.stream()
                 .map(EntityIdentity::getEntityId)
                 .filter(Objects::nonNull)
@@ -328,54 +447,40 @@ public class TraceCallTopologyQueryService {
             if (entity == null) {
                 continue;
             }
-            addServiceAlias(entityByService, entity, identity.getNormalizedValue());
             addServiceAlias(entityByService, entity, identity.getIdentityValue());
         }
         addAccessibleEntityNameFallbacks(
-                workspaceId, entityByService, seedEntities, observedServices, environment);
-        return entityByService;
+                workspaceId, entityByService, observedServices, environment);
+        var resolved = resolveObservedAliases(observations, entityByService);
+        var catalog = registry.matches(workspaceId, observations.stream().map(ObservedService::name).distinct().toList());
+        for (var observation : observations) {
+            var candidates = catalog.get(observation.assignmentKey());
+            if (candidates != null) {
+                if (candidates.size() == 1) {
+                    resolved.put(observation, candidates.getFirst());
+                } else {
+                    resolved.remove(observation);
+                }
+            }
+        }
+        return resolved;
     }
 
     private void addAccessibleEntityNameFallbacks(String workspaceId,
-                                                  Map<String, ObserveEntity> entityByService,
-                                                  Collection<ObserveEntity> seedEntities,
+                                                  Map<ObservedService, ObserveEntity> entityByService,
                                                   Set<String> observedServices,
                                                   String environment) {
-        Set<String> unresolvedServices = observedServices.stream()
-                .filter(StringUtils::hasText)
-                .filter(serviceName -> !entityByService.containsKey(serviceName))
-                .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
-        if (unresolvedServices.isEmpty()) {
-            return;
-        }
-        Set<String> preferredNamespaces = seedEntities.stream()
-                .filter(Objects::nonNull)
-                .map(ObserveEntity::getNamespace)
-                .map(this::normalize)
-                .filter(StringUtils::hasText)
-                .filter(namespace -> !"unknown".equals(namespace))
-                .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
-        Sort sort = Sort.by(Sort.Order.desc("gmtUpdate"), Sort.Order.desc("id"));
-        List<ObserveEntity> nameMatchedEntities = safeList(
-                        entityWorkspaceAccessService.findAccessibleEntities(workspaceId, sort))
-                .stream()
-                .filter(entity -> entity != null && entity.getId() != null)
-                .filter(entity -> matchesEnvironment(entity, environment))
-                .filter(entity -> unresolvedServices.contains(normalize(entity.getName())))
-                .toList();
-        nameMatchedEntities.stream()
-                .filter(entity -> preferredNamespaces.isEmpty()
-                        || preferredNamespaces.contains(normalize(entity.getNamespace())))
+        safeList(entityWorkspaceAccessService.findServiceNameCandidates(workspaceId, observedServices)).stream()
+                .filter(entity -> entity != null && entity.getId() != null && matchesEnvironment(entity, environment))
+                .filter(entity -> observedServices.contains(normalize(entity.getName())))
                 .forEach(entity -> addServiceAlias(entityByService, entity, entity.getName()));
-        nameMatchedEntities.forEach(entity -> addServiceAlias(entityByService, entity, entity.getName()));
     }
 
-    private void addEntityServiceAliases(Map<String, ObserveEntity> entityByService,
+    private void addEntityServiceAliases(Map<ObservedService, ObserveEntity> entityByService,
                                          ObserveEntity entity,
                                          Collection<EntityIdentity> identities) {
         for (EntityIdentity identity : safeList(identities)) {
             if (SERVICE_NAME_KEY.equals(identity.getIdentityKey())) {
-                addServiceAlias(entityByService, entity, identity.getNormalizedValue());
                 addServiceAlias(entityByService, entity, identity.getIdentityValue());
             }
         }
@@ -389,7 +494,7 @@ public class TraceCallTopologyQueryService {
     }
 
     private List<TraceCallTopologyEdgeInfo> buildTraceCallEdgesFromSpans(List<TraceSpanRow> spans,
-                                                                         Map<String, ObserveEntity> entityByService,
+                                                                         Map<ObservedService, ObserveEntity> entityByService,
                                                                          Collection<ObserveEntity> seedEntities,
                                                                          Long start,
                                                                          Long end,
@@ -404,27 +509,24 @@ public class TraceCallTopologyQueryService {
                 .filter(Objects::nonNull)
                 .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
         Map<String, TraceCallEdgeAccumulator> edgeByKey = new LinkedHashMap<>();
-        for (TraceSpanRow span : spans) {
-            if (!StringUtils.hasText(span.parentSpanId())) {
+        for (TraceSpanRow span : spanByTraceAndSpan.values()) {
+            if (!span.receiver() || !StringUtils.hasText(span.parentSpanId())) {
                 continue;
             }
             TraceSpanRow parent = spanByTraceAndSpan.get(spanKey(span.traceId(), span.parentSpanId()));
-            if (parent == null || sameService(parent.serviceName(), span.serviceName())) {
+            if (parent == null || parent.service().equals(span.service())) {
                 continue;
             }
-            ObserveEntity source = entityByService.get(normalize(parent.serviceName()));
-            ObserveEntity target = entityByService.get(normalize(span.serviceName()));
-            if (source == null || target == null || Objects.equals(source.getId(), target.getId())) {
+            Long source = resolvedId(entityByService, parent.service());
+            Long target = resolvedId(entityByService, span.service());
+            if ((source != null && source.equals(target))
+                    || (scopeToSeedEntities && !seedEntityIds.contains(source) && !seedEntityIds.contains(target))) {
                 continue;
             }
-            if (scopeToSeedEntities
-                    && !seedEntityIds.contains(source.getId())
-                    && !seedEntityIds.contains(target.getId())) {
-                continue;
-            }
-            String edgeKey = source.getId() + ":" + target.getId();
-            edgeByKey.computeIfAbsent(edgeKey, key -> new TraceCallEdgeAccumulator(source.getId(), target.getId()))
-                    .add(span);
+            String edgeKey = parent.service().edgeIdTo(span.service());
+            edgeByKey.computeIfAbsent(edgeKey, key -> new TraceCallEdgeAccumulator(
+                    source, target, parent.service(), span.service()))
+                    .add(span, parent);
         }
         return edgeByKey.values().stream()
                 .map(accumulator -> accumulator.toEdge(start, end))
@@ -433,7 +535,7 @@ public class TraceCallTopologyQueryService {
 
     private List<TraceCallTopologyEdgeInfo> buildTraceCallEdgesFromServiceGraphRows(
             List<TraceServiceGraphRow> rows,
-            Map<String, ObserveEntity> entityByService,
+            Map<ObservedService, ObserveEntity> entityByService,
             Collection<ObserveEntity> seedEntities,
             Long start,
             Long end,
@@ -445,17 +547,13 @@ public class TraceCallTopologyQueryService {
                 .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
         List<TraceCallTopologyEdgeInfo> edges = new ArrayList<>();
         for (TraceServiceGraphRow row : rows) {
-            ObserveEntity source = entityByService.get(normalize(row.sourceServiceName()));
-            ObserveEntity target = entityByService.get(normalize(row.targetServiceName()));
-            if (source == null || target == null || Objects.equals(source.getId(), target.getId())) {
+            Long source = resolvedId(entityByService, row.source());
+            Long target = resolvedId(entityByService, row.target());
+            if ((source != null && source.equals(target))
+                    || (scopeToSeedEntities && !seedEntityIds.contains(source) && !seedEntityIds.contains(target))) {
                 continue;
             }
-            if (scopeToSeedEntities
-                    && !seedEntityIds.contains(source.getId())
-                    && !seedEntityIds.contains(target.getId())) {
-                continue;
-            }
-            edges.add(toServiceGraphEdge(row, source.getId(), target.getId(), start, end));
+            edges.add(toServiceGraphEdge(row, source, target, start, end));
         }
         return edges;
     }
@@ -475,10 +573,10 @@ public class TraceCallTopologyQueryService {
                 errorRate,
                 errorCount,
                 row.latencyP95Ms(),
-                row.latencyAvgMs());
-        String traceId = defaultText(row.traceId(), "aggregate");
+                row.latencyAvgMs(), row.measurements());
+        String traceId = row.traceId();
         return new TraceCallTopologyEdgeInfo(
-                "trace-call:" + sourceEntityId + ":" + targetEntityId + ":" + traceId,
+                row.source().edgeIdTo(row.target()),
                 sourceEntityId,
                 targetEntityId,
                 traceId,
@@ -488,10 +586,10 @@ public class TraceCallTopologyQueryService {
                 row.lastSeen(),
                 status,
                 scoreForStatus(status),
-                redMetrics);
+                redMetrics, row.source(), row.target(), row.sampleNanos() == null ? null : row.sampleNanos() / 1_000_000L);
     }
 
-    private TraceSpanRow toTraceSpanRow(Map<String, Object> row) {
+    private TraceSpanRow toTraceSpanRow(String workspaceId, Map<String, Object> row) {
         if (CollectionUtils.isEmpty(row)) {
             return null;
         }
@@ -507,22 +605,27 @@ public class TraceCallTopologyQueryService {
                 traceId,
                 spanId,
                 readText(row, "parent_span_id"),
+                readText(row, "span_kind"),
                 defaultText(readText(row, "span_name"), readText(row, "name")),
-                serviceName,
+                new ObservedService(workspaceId, readObjectText(resourceAttributes, "deployment.environment.name"),
+                        readObjectText(resourceAttributes, "service.namespace"), serviceName),
                 normalizeTraceStatus(readText(row, "span_status_code")),
                 readDurationMs(row),
                 readText(row, "timestamp")
         );
     }
 
-    private TraceServiceGraphRow toTraceServiceGraphRow(Map<String, Object> row) {
+    private TraceServiceGraphRow toTraceServiceGraphRow(String workspaceId, Map<String, Object> row) {
         if (CollectionUtils.isEmpty(row)) {
             return null;
         }
         String sourceService = readText(row, "source_service_name");
         String targetService = readText(row, "target_service_name");
-        if (!StringUtils.hasText(sourceService) || !StringUtils.hasText(targetService)
-                || sameService(sourceService, targetService)) {
+        ObservedService source = new ObservedService(workspaceId, readText(row, "source_environment"),
+                readText(row, "source_namespace"), sourceService);
+        ObservedService target = new ObservedService(workspaceId, readText(row, "target_environment"),
+                readText(row, "target_namespace"), targetService, readText(row, "peer_technology"), readText(row, "peer_basis"));
+        if (!StringUtils.hasText(sourceService) || !StringUtils.hasText(targetService) || source.equals(target)) {
             return null;
         }
         Long requestCount = readLong(row, "request_count");
@@ -531,12 +634,14 @@ public class TraceCallTopologyQueryService {
             return null;
         }
         return new TraceServiceGraphRow(
-                sourceService,
-                targetService,
+                source,
+                target,
                 requestCount,
                 defaultLong(errorCount, 0L),
                 readNumber(row, "latency_p95_ms"),
                 readNumber(row, "latency_avg_ms"),
+                ServiceCallMeasurements.fromRow(row),
+                readLong(row, "sample_time_ns"),
                 defaultText(readText(row, "sample_trace_id"), readText(row, "trace_id")),
                 defaultText(readText(row, "sample_span_id"), readText(row, "span_id")),
                 defaultText(readText(row, "sample_span_name"), readText(row, "span_name")),
@@ -581,8 +686,15 @@ public class TraceCallTopologyQueryService {
     }
 
     private Long readLong(Map<String, Object> row, String key) {
-        Double number = readNumber(row, key);
-        return number == null ? null : number.longValue();
+        Object value = row.get(key);
+        if (value instanceof Number number) {
+            return number.longValue();
+        }
+        try {
+            return new java.math.BigDecimal(Objects.toString(value, "").trim()).longValueExact();
+        } catch (NumberFormatException | ArithmeticException ex) {
+            return null;
+        }
     }
 
     private Map<String, Object> parseObjectMap(Object rawValue) {
@@ -606,13 +718,54 @@ public class TraceCallTopologyQueryService {
         }
     }
 
-    private void addServiceAlias(Map<String, ObserveEntity> entityByService,
+    private void addServiceAlias(Map<ObservedService, ObserveEntity> entityByService,
                                  ObserveEntity entity,
                                  String serviceName) {
-        String normalized = normalize(serviceName);
-        if (StringUtils.hasText(normalized)) {
-            entityByService.putIfAbsent(normalized, entity);
+        String normalized = serviceName == null ? null : serviceName.trim();
+        if (!StringUtils.hasText(normalized) || !"service".equalsIgnoreCase(entity.getType())) {
+            return;
         }
+        ObservedService key = new ObservedService(null, entity.getEnvironment(), entity.getNamespace(), normalized);
+        if (!entityByService.containsKey(key)) {
+            entityByService.put(key, entity);
+        } else if (!Objects.equals(entityByService.get(key), entity)) {
+            entityByService.put(key, null);
+        }
+    }
+
+    private Map<ObservedService, ObserveEntity> resolveObservedAliases(Set<ObservedService> observations,
+                                                                       Map<ObservedService, ObserveEntity> exact) {
+        Map<ObservedService, ObserveEntity> normalized = new LinkedHashMap<>();
+        exact.forEach((key, entity) -> {
+            var group = normalizedKey(key);
+            if (!normalized.containsKey(group) || Objects.equals(normalized.get(group), entity)) {
+                normalized.put(group, entity);
+            } else {
+                normalized.put(group, null);
+            }
+        });
+        var counts = observations.stream().collect(java.util.stream.Collectors.groupingBy(
+                this::normalizedKey, java.util.stream.Collectors.counting()));
+        Map<ObservedService, ObserveEntity> resolved = new LinkedHashMap<>();
+        for (var service : observations) {
+            var key = new ObservedService(null, service.environment(), service.namespace(), service.name());
+            var group = normalizedKey(service);
+            if (exact.containsKey(key)) {
+                resolved.put(service, exact.get(key));
+            } else if (counts.get(group) == 1L) {
+                resolved.put(service, normalized.get(group));
+            }
+        }
+        return resolved;
+    }
+
+    private ObservedService normalizedKey(ObservedService service) {
+        return new ObservedService(null, service.environment(), service.namespace(), normalize(service.name()));
+    }
+
+    private Long resolvedId(Map<ObservedService, ObserveEntity> entities, ObservedService service) {
+        ObserveEntity match = entities.get(service);
+        return match == null ? null : match.getId();
     }
 
     private boolean matchesEnvironment(ObserveEntity entity, String environment) {
@@ -620,10 +773,6 @@ public class TraceCallTopologyQueryService {
             return true;
         }
         return entity != null && environment.trim().equalsIgnoreCase(entity.getEnvironment());
-    }
-
-    private boolean sameService(String left, String right) {
-        return Objects.equals(normalize(left), normalize(right));
     }
 
     private String spanKey(String traceId, String spanId) {
@@ -694,17 +843,6 @@ public class TraceCallTopologyQueryService {
         return values.stream().mapToDouble(Double::doubleValue).average().orElse(0D);
     }
 
-    private ObserveEntity findEntityById(Collection<ObserveEntity> entities, Long entityId) {
-        if (entityId == null) {
-            return null;
-        }
-        return entities.stream()
-                .filter(Objects::nonNull)
-                .filter(entity -> Objects.equals(entityId, entity.getId()))
-                .findFirst()
-                .orElse(null);
-    }
-
     private Long defaultLong(Long value, Long fallback) {
         return value == null ? fallback : value;
     }
@@ -724,14 +862,21 @@ public class TraceCallTopologyQueryService {
         private String status;
         private Integer score;
 
-        private TraceCallEdgeAccumulator(Long sourceEntityId, Long targetEntityId) {
+        private final ObservedService sourceService;
+        private final ObservedService targetService;
+
+        private TraceCallEdgeAccumulator(Long sourceEntityId, Long targetEntityId,
+                                         ObservedService sourceService, ObservedService targetService) {
+            this.sourceService = sourceService;
+            this.targetService = targetService;
             this.sourceEntityId = sourceEntityId;
             this.targetEntityId = targetEntityId;
         }
 
-        private void add(TraceSpanRow span) {
+        private void add(TraceSpanRow span, TraceSpanRow parent) {
+            TraceSpanRow sample = parent.sender() && "error".equals(parent.status()) && !"error".equals(span.status()) ? parent : span;
             requestCount++;
-            if ("error".equals(span.status())) {
+            if ("error".equals(sample.status())) {
                 errorCount++;
             }
             if (span.durationMs() != null) {
@@ -743,17 +888,16 @@ public class TraceCallTopologyQueryService {
             if (span.timestamp() != null && (lastSeen == null || span.timestamp().compareTo(lastSeen) > 0)) {
                 lastSeen = span.timestamp();
             }
-            if (traceId == null || ("error".equals(span.status()) && !"error".equals(status))) {
-                traceId = span.traceId();
-                sampleSpanId = span.spanId();
-                spanName = span.spanName();
-                status = span.status();
-                score = scoreForStatus(span.status());
+            if (traceId == null || ("error".equals(sample.status()) && !"error".equals(status))) {
+                traceId = sample.traceId();
+                sampleSpanId = sample.spanId();
+                spanName = sample.spanName();
+                status = sample.status();
+                score = scoreForStatus(sample.status());
             }
         }
 
         private TraceCallTopologyEdgeInfo toEdge(Long start, Long end) {
-            String edgeKey = sourceEntityId + ":" + targetEntityId;
             Long metricErrorCount = errorCount;
             Long metricRequestCount = requestCount;
             Double errorRate = metricRequestCount == 0L ? null : (double) metricErrorCount / metricRequestCount;
@@ -765,7 +909,7 @@ public class TraceCallTopologyQueryService {
                     percentile95(durationMs),
                     average(durationMs));
             return new TraceCallTopologyEdgeInfo(
-                    "trace-call:" + edgeKey + ":" + traceId,
+                    sourceService.edgeIdTo(targetService),
                     sourceEntityId,
                     targetEntityId,
                     traceId,
@@ -775,7 +919,7 @@ public class TraceCallTopologyQueryService {
                     lastSeen,
                     status,
                     score,
-                    redMetrics);
+                    redMetrics, sourceService, targetService);
         }
     }
 
@@ -795,19 +939,29 @@ public class TraceCallTopologyQueryService {
     private record TraceSpanRow(String traceId,
                                 String spanId,
                                 String parentSpanId,
+                                String kind,
                                 String spanName,
-                                String serviceName,
+                                ObservedService service,
                                 String status,
                                 Double durationMs,
                                 String timestamp) {
+        boolean sender() {
+            return "CLIENT".equals(kind) || "SPAN_KIND_CLIENT".equals(kind) || "PRODUCER".equals(kind) || "SPAN_KIND_PRODUCER".equals(kind);
+        }
+
+        boolean receiver() {
+            return "SERVER".equals(kind) || "SPAN_KIND_SERVER".equals(kind) || "CONSUMER".equals(kind) || "SPAN_KIND_CONSUMER".equals(kind);
+        }
     }
 
-    private record TraceServiceGraphRow(String sourceServiceName,
-                                        String targetServiceName,
+    private record TraceServiceGraphRow(ObservedService source,
+                                        ObservedService target,
                                         Long requestCount,
                                         Long errorCount,
                                         Double latencyP95Ms,
                                         Double latencyAvgMs,
+                                        ServiceCallMeasurements measurements,
+                                        Long sampleNanos,
                                         String traceId,
                                         String sampleSpanId,
                                         String spanName,

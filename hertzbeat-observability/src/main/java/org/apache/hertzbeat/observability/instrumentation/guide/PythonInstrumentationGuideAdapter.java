@@ -17,10 +17,17 @@
 
 package org.apache.hertzbeat.observability.instrumentation.guide;
 
-import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.GuideRenderRequest;
+import static org.apache.hertzbeat.observability.instrumentation.guide.ApplicationGuideStep.CONTAINER;
+import static org.apache.hertzbeat.observability.instrumentation.guide.ApplicationGuideStep.DISABLE;
+import static org.apache.hertzbeat.observability.instrumentation.guide.ApplicationGuideStep.INSTALL;
+import static org.apache.hertzbeat.observability.instrumentation.guide.ApplicationGuideStep.START;
+
+import java.util.List;
+import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.Framework;
 import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.Language;
-import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.MethodOption;
-import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.Platform;
+import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationCatalogV2.RecipeOption;
+import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationGuideV2.GuideBlock;
+import org.apache.hertzbeat.observability.instrumentation.v2.guide.InstrumentationSourceGuideV2Registry.GuideContext;
 import org.springframework.stereotype.Component;
 
 /** Official OpenTelemetry Python distro guidance. */
@@ -33,31 +40,28 @@ public class PythonInstrumentationGuideAdapter implements InstrumentationGuideAd
     }
 
     @Override
-    public LanguageGuideSteps render(GuideRenderRequest request, MethodOption method) {
-        String packages = packages(method);
-        String scriptLanguage = request.platform() == Platform.WINDOWS_AMD64 ? "powershell" : "bash";
-        return new LanguageGuideSteps(
-                GuideAdapterSupport.install(GuideAdapterSupport.snippet(
-                        "install-command",
-                        scriptLanguage,
-                        "python -m pip install " + packages + "\nopentelemetry-bootstrap -a install")),
-                GuideAdapterSupport.start(GuideAdapterSupport.snippet(
-                        "start-command",
-                        scriptLanguage,
-                        "opentelemetry-instrument --logs_exporter otlp python app.py")),
-                GuideAdapterSupport.container(GuideAdapterSupport.snippet(
-                        "container-config",
-                        "dockerfile",
-                        "RUN python -m pip install " + packages + " && opentelemetry-bootstrap -a install")),
-                GuideAdapterSupport.disable(GuideAdapterSupport.snippet(
-                        "disable-command", scriptLanguage, "# Start python directly without opentelemetry-instrument")));
-    }
-
-    private String packages(MethodOption method) {
-        return "opentelemetry-distro==" + method.component().version()
-                + " opentelemetry-exporter-otlp=="
-                + GuideAdapterSupport.dependencyVersion(method, "opentelemetry-exporter-otlp")
-                + " opentelemetry-instrumentation-logging=="
-                + GuideAdapterSupport.dependencyVersion(method, "opentelemetry-instrumentation-logging");
+    public List<GuideBlock> render(RecipeOption recipe, GuideContext context, GuideBlock exporter) {
+        var component = recipe.components().getFirst();
+        String packages = "opentelemetry-distro==" + component.version()
+                + " opentelemetry-exporter-otlp==" + component.dependencyVersion("opentelemetry-exporter-otlp")
+                + " opentelemetry-instrumentation-logging==" + component.dependencyVersion("opentelemetry-instrumentation-logging");
+        String entrypoint = context.entrypoint(recipe.framework() == Framework.DJANGO ? "manage.py" : "app.py");
+        boolean manage = recipe.framework() == Framework.DJANGO
+                && ("manage.py".equals(entrypoint) || entrypoint.endsWith("/manage.py"));
+        // opentelemetry-instrument adds the working directory to the import path before Django starts.
+        String project = manage && entrypoint.contains("/") ? entrypoint.substring(0, entrypoint.lastIndexOf('/')) : null;
+        String start = (context.host() && project != null ? "cd " + project + " && " : "")
+                + "opentelemetry-instrument --logs_exporter otlp python "
+                + (manage ? "manage.py runserver --noreload" : entrypoint);
+        return List.of(
+                INSTALL.command("install_command",
+                        "python -m pip install " + packages + "\nopentelemetry-bootstrap -a install"),
+                exporter,
+                START.command("start_command", start),
+                START.startup(context.settingsDirectory(exporter), ""),
+                CONTAINER.code("container_config", "dockerfile",
+                        "RUN python -m pip install " + packages + " && opentelemetry-bootstrap -a install"
+                                + (project == null ? "" : "\nWORKDIR " + project)),
+                DISABLE.note(recipe, "disable_command"));
     }
 }

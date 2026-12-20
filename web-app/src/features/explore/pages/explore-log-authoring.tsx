@@ -100,6 +100,7 @@ function LogAuthoringContent(props: Props & { fields: LogFacetField[]; searchSug
         raw={query.logAnalysis}
         draftRaw={draft.logAnalysis}
         fields={fields}
+        groupedViews={draft.logCalculatedV2 === undefined && draft.logSubquery === undefined && !draft.logAggregation}
         extraFields={calculatedFieldIds(draft.logCalculatedV2)}
         onRepresentationChange={representation => {
           applyLogRepresentationChange(query.logAnalysis, representation, patch => submission.applyLogPatch(patch));

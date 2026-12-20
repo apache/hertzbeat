@@ -85,7 +85,7 @@ function TopologyMetricTableBody({ rows, interaction, edgePage, actions }: Props
         })}
         pagination={false}
       />
-      <Space {...(styles.pagination ? { className: styles.pagination } : {})}>
+      <Space wrap {...(styles.pagination ? { className: styles.pagination } : {})}>
         <Button disabled={pageIndex === 0} onClick={() => actions.changePage(pageIndex - 1, pageSize)}>
           {t('topology.pagination.previous')}
         </Button>

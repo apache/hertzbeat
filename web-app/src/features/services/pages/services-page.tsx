@@ -15,8 +15,35 @@
  * limitations under the License.
  */
 
+import { lazy, Suspense } from 'react';
+import { useNormalizationAccess } from '../controller/use-normalization-access';
+import { useSearchParams } from 'react-router-dom';
+import { parseServicesQuery } from '@/shared/navigation/services-path';
+import { ObservedServicePage } from './observed-service-page';
 import { ServicesView } from '../components/services-view';
 import { useServicesController } from '../controller/use-services-controller';
+
+const NormalizationRuleDrawer = lazy(async () => ({
+  default: (await import('./normalization-rule-drawer')).NormalizationRuleDrawer
+}));
+
 export function ServicesPage() {
-  return <ServicesView {...useServicesController()} />;
+  const [params] = useSearchParams();
+  const query = parseServicesQuery(params);
+  return query.observed && !query.entityId ? <ObservedServicePage query={query} /> : <ServiceDirectoryPage />;
+}
+
+function ServiceDirectoryPage() {
+  const { state, actions } = useServicesController();
+  const { owner, editing, edit } = useNormalizationAccess();
+  return (
+    <>
+      <ServicesView state={state} actions={owner ? { ...actions, manageNormalization: () => edit(owner) } : actions} />
+      {owner && editing === owner && (
+        <Suspense fallback={null}>
+          <NormalizationRuleDrawer key={owner} query={state.query} close={() => edit(undefined)} />
+        </Suspense>
+      )}
+    </>
+  );
 }

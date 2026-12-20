@@ -149,9 +149,17 @@
 
 .pagination {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
+  column-gap: 8px;
+  row-gap: 8px;
   width: 100%;
   padding: 10px 12px;
+}
+
+.pagination > *,
+.pagination :global(.ant-space-item) {
+  white-space: nowrap;
 }
 
 @media (max-width: 720px) {

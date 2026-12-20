@@ -25,3 +25,9 @@ export type { EntityRedSignal } from '../model/entity-signal-contract';
 
 export { parseEntitySummary } from '../api/entity-schema';
 export { redValuesSchema, redIdentitySchema } from '../api/entity-signal-schema';
+
+export { useEntityRegistration } from '../controller/use-entity-registration';
+export type { EntityRegistrationView } from '../model/entity-registration-model';
+
+export { useCatalogServiceOptions } from '../controller/use-catalog-service-options';
+export { entityQueryKeys } from '../controller/entity-query-keys';

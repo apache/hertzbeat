@@ -15,9 +15,12 @@
  * limitations under the License.
  */
 
+import { buildTraceOperationRequest, type TraceOperationRequest } from './explore-trace-operation-request';
+import { loadTraceOperationAnalytics } from './explore-trace-operation-api';
 import type { ExactTimeWindow } from '@/shared/query-context';
 import type { TraceExploreQuery } from '../model/explore-query';
 import { ExploreSignalContractError } from '../model/explore-signal-contract';
+import { readTraceView } from '../model/explore-trace-view';
 import { buildSignalApiPath } from './explore-api';
 import { loadHertzBeatTraceAnalytics, type TraceAnalyticsRequest } from '@/platform/perses';
 import { HertzBeatResponseContractError } from '@/platform/perses';
@@ -27,11 +30,15 @@ export function buildTraceAnalyticsPath(
   window: ExactTimeWindow,
   request: TraceAnalyticsRequest
 ) {
+  if (query.traceOperation !== undefined) return JSON.stringify(buildTraceOperationRequest(query, window, request));
   const params = new URLSearchParams(
     buildSignalApiPath({ ...query, start: window.from, end: window.to, windowMode: undefined }).split('?')[1]
   );
   params.set('population', request.population);
-  if (request.kind === 'spans') return `/api/traces/spans?${params}`;
+  if (request.kind === 'spans') {
+    params.set('pageSize', String(readTraceView(query.traceView)?.spanPageSize ?? 20));
+    return `/api/traces/spans?${params}`;
+  }
   for (const key of ['sort', 'pageIndex', 'pageSize']) params.delete(key);
   if (request.kind === 'histogram') {
     params.set('bucketCount', '30');
@@ -49,6 +56,8 @@ export async function loadTraceAnalytics<K extends TraceAnalyticsRequest['kind']
   signal?: AbortSignal
 ) {
   try {
+    if (path.startsWith('{'))
+      return await loadTraceOperationAnalytics<K>(JSON.parse(path) as TraceOperationRequest & { shape: K }, signal);
     return await loadHertzBeatTraceAnalytics(path, request, signal);
   } catch (error) {
     if (error instanceof HertzBeatResponseContractError) throw new ExploreSignalContractError();

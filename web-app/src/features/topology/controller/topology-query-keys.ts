@@ -22,12 +22,17 @@ import { parseTopologyQuery, writeTopologyQuery, type TopologyQuery } from '../m
 const topologyRootKey = ['topology'] as const;
 
 export const topologyQueryKeys = {
+  all: topologyRootKey,
   graph: (query: TopologyQuery, refreshRevision = 0) => {
     const canonical = parseTopologyQuery(writeTopologyQuery(query));
     return [
       ...scopedQueryKey(topologyRootKey, { environment: canonical.environment }, canonical.window, refreshRevision),
       {
         focusEntityId: canonical.focusEntityId,
+        centerService: canonical.centerService,
+        centerNamespace: canonical.centerNamespace,
+        direction: canonical.direction,
+        after: canonical.after,
         depth: canonical.depth,
         sourceKind: canonical.sourceKind,
         relationType: canonical.relationType,

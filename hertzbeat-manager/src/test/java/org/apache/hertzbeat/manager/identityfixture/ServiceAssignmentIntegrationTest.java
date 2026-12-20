@@ -39,6 +39,7 @@ import org.apache.hertzbeat.manager.dao.ServiceAssignmentDao;
 import org.apache.hertzbeat.manager.service.entity.EntityIdentityQueryService;
 import org.apache.hertzbeat.manager.service.entity.EntityWorkspaceAccessService;
 import org.apache.hertzbeat.manager.service.entity.EntityWorkspaceQueryService;
+import org.apache.hertzbeat.manager.service.entity.EntityMutationWorkflowService;
 import org.apache.hertzbeat.manager.service.entity.ObservedServiceCatalog;
 import org.apache.hertzbeat.manager.service.entity.ObservedServiceRegistry;
 import org.apache.hertzbeat.manager.service.entity.ServiceAssignmentService;
@@ -80,17 +81,18 @@ class ServiceAssignmentIntegrationTest {
         register(4, "other", "service", "store", "cart");
         register(5, "shop", "host", "store", "cart");
         var observations = mock(GreptimeServiceObservationRepository.class);
-        var store = new Row("cart", "store", "prod", List.of("logs"));
-        var ops = new Row("cart", "ops", "prod", List.of("traces"));
-        var dev = new Row("cart", "store", "dev", List.of("metrics"));
+        var store = new Row("cart", "store", "prod", List.of("logs"), 0, 0, null, null);
+        var ops = new Row("cart", "ops", "prod", List.of("traces"), 0, 0, null, null);
+        var dev = new Row("cart", "store", "dev", List.of("metrics"), 0, 0, null, null);
         when(observations.find(any(), anyInt(), anyInt())).thenReturn(List.of());
-        when(observations.find(new Scope("shop", 10, 20, null, null, null), 4, 0)).thenReturn(List.of(ops, dev, store));
-        when(observations.find(new Scope("shop", 10, 20, "prod", "cart", "store"), 1, 0)).thenReturn(List.of(store));
+        when(observations.find(new Scope("shop", 10, 20, null, null, null, null), 4, 0)).thenReturn(List.of(ops, dev, store));
+        when(observations.find(new Scope("shop", 10, 20, null, "prod", "cart", "store"), 1, 0)).thenReturn(List.of(store));
         var beans = new DefaultListableBeanFactory();
         beans.registerSingleton("observations", observations);
         var registry = new ObservedServiceRegistry(entities, new EntityIdentityQueryService(identities), assignments);
         var catalog = new ObservedServiceCatalog(new EntityWorkspaceAccessService(new EntityWorkspaceQueryService(entities)),
-                beans.getBeanProvider(GreptimeServiceObservationRepository.class), registry, installation);
+                beans.getBeanProvider(GreptimeServiceObservationRepository.class), null, registry, null,
+                mock(EntityMutationWorkflowService.class), installation, null, null);
         api = new ServiceAssignmentController(new ServiceAssignmentService(catalog, assignments, entities), catalog);
     }
 
