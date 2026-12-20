@@ -185,6 +185,9 @@
   cursor: default;
 }
 .help {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--hb-space-1);
   border: 0;
   background: transparent;
   color: var(--hb-text-secondary);

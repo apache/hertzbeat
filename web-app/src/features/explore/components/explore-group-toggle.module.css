@@ -59,6 +59,9 @@
   font-size: 10px;
   line-height: 1;
 }
+.toggle[aria-expanded='true'] .chevron {
+  transform: rotate(90deg);
+}
 .toggle:focus-visible {
   outline: 2px solid var(--hb-focus-ring);
   outline-offset: -2px;

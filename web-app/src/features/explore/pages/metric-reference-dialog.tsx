@@ -19,7 +19,7 @@ import { lazy, Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ReferenceDialogProps } from '../components/metric-reference-control';
 
-const Editor = lazy(() => import('./metric-reference-editor').then(m => ({ default: m.MetricReferenceEditor })));
+const Editor = lazy(async () => ({ default: (await import('./metric-reference-editor')).MetricReferenceEditor }));
 
 export function MetricReferenceDialog(props: ReferenceDialogProps) {
   const { t } = useTranslation();

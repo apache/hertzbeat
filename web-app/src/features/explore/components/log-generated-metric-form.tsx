@@ -51,10 +51,10 @@ export function LogGeneratedMetricForm({ metric, busy, save, cancel }: Props) {
           { required: true, pattern: /^logs_[a-z][a-z0-9]*(_[a-z0-9]+)*$/, message: t('explore.logGenerated.naming') }
         ]}
       >
-        <Input disabled={Boolean(metric)} maxLength={100} placeholder="logs_invoice_requests" />
+        <Input autoFocus={!metric} disabled={Boolean(metric)} maxLength={100} placeholder="logs_invoice_requests" />
       </Form.Item>
       <Form.Item name="query" label={t('explore.logGenerated.filter')} rules={[{ required: true, whitespace: true }]}>
-        <Input maxLength={1024} placeholder="service:invoice" />
+        <Input autoFocus={Boolean(metric)} maxLength={1024} placeholder="service:invoice" />
       </Form.Item>
       <Form.Item name="measure" label={t('explore.logGenerated.measure')} extra={t('explore.logGenerated.outputs')}>
         <Input disabled={Boolean(metric)} placeholder="@duration" />

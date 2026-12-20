@@ -25,6 +25,7 @@ afterEach(cleanup);
 it('saves an event count without a numeric field or implicit groups', async () => {
   const save = vi.fn();
   render(<LogGeneratedMetricForm busy={false} save={save} cancel={vi.fn()} />);
+  expect(screen.getByLabelText('explore.logGenerated.name')).toHaveFocus();
   fireEvent.change(screen.getByLabelText('explore.logGenerated.name'), { target: { value: 'logs_orders' } });
   fireEvent.change(screen.getByLabelText('explore.logGenerated.filter'), { target: { value: 'service:orders' } });
   fireEvent.click(screen.getByText('common.save'));
@@ -51,6 +52,7 @@ it('preserves metric name and numeric source through a filter edit', async () =>
     percentiles: true
   };
   render(<LogGeneratedMetricForm metric={metric} busy={false} save={save} cancel={vi.fn()} />);
+  expect(screen.getByLabelText('explore.logGenerated.filter')).toHaveFocus();
   expect(screen.getByLabelText('explore.logGenerated.name')).toBeDisabled();
   expect(screen.getByLabelText('explore.logGenerated.measure')).toBeDisabled();
   fireEvent.change(screen.getByLabelText('explore.logGenerated.filter'), { target: { value: 'service:billing' } });

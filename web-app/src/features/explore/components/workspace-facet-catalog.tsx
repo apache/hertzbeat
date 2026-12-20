@@ -93,7 +93,11 @@ function FacetDirectory({ data, begin }: { data: WorkspaceFacetCatalog; begin: (
   const { t } = useTranslation();
   return (
     <>
-      {data.editable && <Button onClick={() => begin()}>{t('explore.logFacetCatalog.create')}</Button>}
+      {data.editable && (
+        <Button autoFocus onClick={() => begin()}>
+          {t('explore.logFacetCatalog.create')}
+        </Button>
+      )}
       <List
         dataSource={data.definitions}
         locale={{ emptyText: t('explore.logFacetCatalog.empty') }}

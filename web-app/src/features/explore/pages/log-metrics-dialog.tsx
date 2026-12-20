@@ -46,7 +46,9 @@ export function LogMetricsDialog({ close }: { close: () => void }) {
       )}
       {!model.edit && model.rules && (
         <>
-          <Button onClick={() => model.begin()}>{t('explore.logGenerated.create')}</Button>
+          <Button autoFocus onClick={() => model.begin()}>
+            {t('explore.logGenerated.create')}
+          </Button>
           <List
             dataSource={model.rules}
             locale={{ emptyText: t('explore.logGenerated.empty') }}

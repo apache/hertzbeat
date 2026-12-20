@@ -47,6 +47,7 @@ export function LogFacetDefinitionForm(props: FormProps) {
     <Form layout="vertical" onFinish={() => definition && !duplicate && props.onSave(definition)}>
       <Form.Item label={t('explore.logFacetCatalog.field')} htmlFor={id + 'field'} required>
         <Input
+          autoFocus={!props.original}
           id={id + 'field'}
           list={id + 'paths'}
           value={draft.field}
@@ -62,7 +63,13 @@ export function LogFacetDefinitionForm(props: FormProps) {
         </datalist>
       </Form.Item>
       <Form.Item label={t('explore.logFacetCatalog.label')} htmlFor={id + 'label'} required>
-        <Input id={id + 'label'} maxLength={80} value={draft.label} onChange={e => update({ label: e.target.value })} />
+        <Input
+          autoFocus={Boolean(props.original)}
+          id={id + 'label'}
+          maxLength={80}
+          value={draft.label}
+          onChange={e => update({ label: e.target.value })}
+        />
       </Form.Item>
       <Form.Item label={t('explore.logFacetCatalog.group')} htmlFor={id + 'group'} required>
         <Input id={id + 'group'} maxLength={80} value={draft.group} onChange={e => update({ group: e.target.value })} />

@@ -19,7 +19,7 @@ import { Button } from 'antd';
 import { lazy, Suspense, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-const LogMetricsDialog = lazy(() => import('./log-metrics-dialog').then(m => ({ default: m.LogMetricsDialog })));
+const LogMetricsDialog = lazy(async () => ({ default: (await import('./log-metrics-dialog')).LogMetricsDialog }));
 
 export function LogGeneratedMetricsAction({ canWrite, source }: { canWrite: boolean; source?: string | undefined }) {
   const [open, setOpen] = useState(false);
