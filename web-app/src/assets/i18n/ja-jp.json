@@ -33,7 +33,8 @@
     "delete": "削除",
     "back": "戻る",
     "retry": "再試行",
-    "unavailable": "サービスを利用できません。バックエンド接続を確認して再試行してください。"
+    "unavailable": "サービスを利用できません。バックエンド接続を確認して再試行してください。",
+    "close": "閉じる"
   },
   "menu": {
     "operatorConsole": "運用コンソール",
@@ -5838,6 +5839,96 @@
       "requestCount": "観測リクエスト",
       "latencyP95Ms": "P95 レイテンシ",
       "name": "サービス"
+    }
+  },
+  "otlpNormalization": {
+    "integrations": {
+      "title": "インテグレーションのサービス名",
+      "all": "現在と今後のすべての上書きを移行",
+      "intake": "保存すると、このワークスペースで新たに受信するスパンに適用されます。手動で設定したサービス名は保持されます。",
+      "selected": "個別に選択済み（{{count}}）",
+      "undoName": "{{base}} の {{alias}} を選択から外す",
+      "empty": "この期間に報告された上書きはありません。",
+      "alias": "報告された上書き名",
+      "base": "ベースサービス",
+      "counts": "移行済み / 観測スパン",
+      "migrate": "移行",
+      "toggleName": "{{alias}} を {{base}} に移行",
+      "review": "参照を確認",
+      "previous": "前へ",
+      "next": "次へ",
+      "related": "{{alias}} → {{base}} の参照",
+      "noAssets": "関連するダッシュボードや紐付けられた監視はありません。",
+      "spanFilter": "ダッシュボード · スパンのサービス名フィルター",
+      "scopedPanel": "ダッシュボード · サービス範囲",
+      "boundMonitor": "監視 · エンティティの紐付け"
+    },
+    "title": "テレメトリー正規化",
+    "intakeHelp": "ルールは新しい OTLP データに適用されます。各項目には最初に一致した書き換えを適用します。タグルールは欠けている値を補います。",
+    "renames": "名前変更ルール",
+    "tags": "タグの補完",
+    "add": "ルールを追加",
+    "remove": "削除",
+    "rule": "ルール",
+    "field": "項目",
+    "pattern": "RE2 パターン",
+    "replacement": "置換値",
+    "tag": "タグ名",
+    "valueSource": "値の取得元",
+    "signals": "シグナル",
+    "scope": {
+      "service": "対象サービス",
+      "namespace": "対象名前空間",
+      "environment": "対象環境"
+    },
+    "any": "すべて",
+    "conditions": "対象リソースタグ",
+    "conditionExample": "team.name=payments",
+    "conditionInvalid": "条件は「名前=値」の形式で入力してください。",
+    "enabled": "新しいテレメトリーに適用",
+    "disabled": "無効",
+    "applyEdit": "ルールの編集を適用",
+    "moveUp": "ルールを上へ移動",
+    "moveDown": "ルールを下へ移動",
+    "preview": "影響のプレビュー",
+    "previewService": "サンプルのサービスを絞り込む",
+    "previewEnvironment": "サンプルの環境を絞り込む",
+    "missingWindow": "サービス一覧で期間を選択すると、実際のテレメトリーをプレビューできます。",
+    "runPreview": "影響をプレビュー",
+    "sampleCounts": "サンプルのサービス ID {{services}} → {{nextServices}}。サンプルのリソース {{resources}} → {{nextResources}}。",
+    "sampleSignalScope": "タグの変更はトレースとログのサンプルに基づきます。メトリクス一覧からはサービスの識別情報を取得します。",
+    "sampleLimit": "プレビューは選択した期間内の一部のサンプルを対象とします。",
+    "changedOnly": "変更項目のみ表示",
+    "before": "報告値",
+    "after": "下書き適用後",
+    "evidence": "シグナルとルール",
+    "unreported": "未報告",
+    "saved": "ルールを保存しました。",
+    "conflict": "保存済みポリシーが更新されています。再読み込みしてから保存してください。",
+    "reload": "保存済みルールを再読み込み",
+    "invalid": "ルールの項目と対象範囲を確認してください。",
+    "invalidPattern": "有効な RE2 パターンを入力してください。",
+    "permission": "管理者権限が必要です。",
+    "unavailable": "テレメトリー正規化を利用できません。",
+    "kind": {
+      "SERVICE": "サービス名",
+      "ENVIRONMENT": "環境名",
+      "RESOURCE": "エンドポイントのリソース"
+    },
+    "source": {
+      "CATALOG": "カタログメタデータ",
+      "ATTRIBUTE": "テレメトリー属性",
+      "FIXED": "固定値"
+    },
+    "sourceValue": {
+      "CATALOG": "カタログ項目またはラベル",
+      "ATTRIBUTE": "取得元の属性名",
+      "FIXED": "タグ値"
+    },
+    "signal": {
+      "TRACES": "トレース",
+      "LOGS": "ログ",
+      "METRICS": "メトリクス"
     }
   },
   "exploreSaved": {

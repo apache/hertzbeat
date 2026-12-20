@@ -1,0 +1,106 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  align-items: start;
+  gap: 12px;
+}
+
+.field {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.field > :global(.ant-select) {
+  width: 100%;
+}
+
+.menu {
+  max-width: calc(100vw - 24px);
+}
+
+.menu :global(.ant-select-item-option-content) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.editor {
+  border-block: 1px solid var(--hb-border-subtle);
+  padding-block: 12px;
+}
+
+.editorActions,
+.previewControls,
+.commands {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.editorActions,
+.previewControls {
+  margin-block-start: 12px;
+}
+
+.commands {
+  justify-content: flex-end;
+}
+
+.section {
+  margin-block: 18px;
+}
+
+.section > h3 {
+  margin-block: 0 8px;
+  font-size: var(--hb-font-size-body);
+}
+
+.ruleSummary,
+.endpoint,
+.provenance {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.dimensions,
+.provenance small {
+  color: var(--hb-text-secondary);
+}
+
+.previewControls :global(.ant-input-affix-wrapper) {
+  width: min(100%, 24rem);
+}
+
+.previewResult :is(td, th) {
+  overflow-wrap: anywhere;
+}
+
+.previewResult :global(.ant-table-cell) {
+  vertical-align: top;
+}
+
+.ruleList {
+  width: 100%;
+}
