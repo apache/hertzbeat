@@ -20,6 +20,9 @@ import type { ReactNode } from 'react';
 
 import { ExploreSourceControl } from './explore-source-control';
 import { OperationalPage } from '@/shared/operational-page';
+import { Button } from 'antd';
+import { useHref, useLinkClickHandler } from 'react-router-dom';
+import { useLogArchiveSearchPath } from '../controller/use-log-archive-search-path';
 import { useLogSearchSuggestions } from '../controller/use-log-search-suggestions';
 import { useRecentLogSearches } from '../controller/use-recent-log-searches';
 import type { useExplorePageController } from '../controller/use-explore-page-controller';
@@ -108,12 +111,18 @@ export function ExploreLogsHeader({
   savedQueries
 }: Pick<Props, 'controller' | 't'> & { savedQueries?: SavedQueriesViewModel }) {
   const { query, submission } = controller;
+  const archivePath = useLogArchiveSearchPath(controller);
   if (query.signal !== 'logs') return null;
   return (
     <ExploreWorkbench
       query={query}
       t={t}
-      actions={savedQueries ? <ExploreLogsViewTrigger model={savedQueries} /> : undefined}
+      actions={
+        <>
+          {savedQueries && <ExploreLogsViewTrigger model={savedQueries} />}
+          {archivePath && <ArchiveSearchButton path={archivePath} t={t} />}
+        </>
+      }
       sourceControl={<ExploreSourceControl query={controller.query} updateQuery={controller.updateQuery} />}
       updateQuery={controller.updateQuery}
       openPath={controller.openPath}
@@ -142,5 +151,15 @@ function canAddCalculatedField(
     calculatedAddMounted &&
     (draft.logAnalysis === undefined || Boolean(draftAnalysis)) &&
     !calculatedDisabled(draftAnalysis?.querySet, draftAnalysis?.comparison, draft.logCalculatedV2, calculatedAddMounted)
+  );
+}
+
+function ArchiveSearchButton({ path, t }: { path: string; t: Props['t'] }) {
+  const href = useHref(path);
+  const onClick = useLinkClickHandler(path);
+  return (
+    <Button href={href} onClick={onClick}>
+      {t('archiveHistory.title')}
+    </Button>
   );
 }

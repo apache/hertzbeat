@@ -82,6 +82,9 @@ function ServiceSignalActions({ state, actions }: ServicesViewProps) {
   return (
     <div className={styles.signalActions}>
       <Space wrap>
+        {state.paths.endpoints && (
+          <Button onClick={() => actions.open(state.paths.endpoints!)}>{t('services.endpoints')}</Button>
+        )}
         <Button disabled={!state.validWindow || !state.paths.traces} onClick={() => actions.open(state.paths.traces)}>
           {t('services.openTraces')}
         </Button>

@@ -40,6 +40,7 @@ export type EntityQuery = {
 };
 
 export type EntityRecord = {
+  namespace?: string;
   id: number;
   type: string;
   name: string;

@@ -23,6 +23,7 @@ import { validLogSort } from './explore-log-order';
 import { isLogRecordUid, validExploreTimeZone, traceLookupError } from './explore-field-contract';
 import { parseTraceStructure } from './explore-trace-structure';
 
+import { validTraceQueryMode } from './explore-trace-operation';
 import type { ExploreQuery, LogExploreQuery, TraceExploreQuery } from './explore-query-types';
 export type * from './explore-query-types';
 export { timeRangeMilliseconds } from './explore-time-range';
@@ -44,6 +45,7 @@ export function validTraceStructureQuery(query: TraceExploreQuery): boolean {
       query.environment,
       query.query,
       query.traceId,
+      query.traceSearchId,
       query.spanId,
       query.resourceFilter,
       query.attributeFilter,
@@ -65,13 +67,21 @@ export type { ExploreQueryPatch } from './explore-query-patch';
 
 export function exploreHandoffState(query: ExploreQuery): 'none' | 'scoped' | 'invalid' {
   if (!validTelemetrySelection(query)) return 'invalid';
-  if (query.signal === 'traces' && (traceLookupError(query.traceId, query.spanId) || !validTraceStructureQuery(query)))
-    return 'invalid';
+  if (query.signal === 'traces' && !validTraceScope(query)) return 'invalid';
   if (query.signal === 'logs' && !validLogHandoff(query)) return 'invalid';
   const focused = focusedInvestigationHandoffState(query) ?? entityInvestigationHandoffState(query);
   if (focused) return focused;
   const entityOrMonitor = entityOrMonitorHandoffState(query);
   return entityOrMonitor ?? onboardingHandoffState(query);
+}
+
+export function traceListId(query: TraceExploreQuery) {
+  return query.traceSearchId ?? query.traceId;
+}
+
+function validTraceScope(query: TraceExploreQuery) {
+  if (query.traceSearchId !== undefined && traceLookupError(query.traceSearchId, undefined)) return false;
+  return !traceLookupError(query.traceId, query.spanId) && validTraceQueryMode(query, validTraceStructureQuery(query));
 }
 
 function entityOrMonitorHandoffState(query: ExploreQuery): 'scoped' | 'invalid' | undefined {
