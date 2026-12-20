@@ -72,11 +72,11 @@
 }
 
 .resourceSection {
-  margin-block: 16px;
+  min-width: 0;
 }
 .resources {
   width: 100%;
-  margin-top: 6px;
+  margin-block-start: var(--hb-space-2);
   border-collapse: collapse;
   font-size: var(--hb-font-size-secondary);
   font-variant-numeric: tabular-nums;
@@ -119,7 +119,7 @@
   display: flex;
   justify-content: flex-end;
   align-items: center;
-  gap: 6px;
+  gap: var(--hb-space-2);
 }
 
 .resourceHead,
@@ -128,7 +128,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--hb-space-3);
 }
 .resourceHead {
   gap: var(--hb-toolbar-gap);
@@ -155,7 +155,7 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--hb-space-4);
-  margin-block: 8px 12px;
+  margin-block: var(--hb-space-2) var(--hb-space-3);
 }
 .investigationCharts figure {
   display: grid;

@@ -16,7 +16,8 @@
  */
 
 .chart {
-  margin: 16px 0;
+  min-width: 0;
+  margin: 0;
 }
 .chart figcaption,
 .chart > div {
