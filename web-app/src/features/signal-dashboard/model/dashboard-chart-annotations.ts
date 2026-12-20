@@ -18,7 +18,12 @@
 import type { AnnotationSpec } from '@/platform/perses';
 import type { DashboardViewProps } from './signal-dashboard-view-model';
 
-export function chartAnnotations(kind: string, state: DashboardViewProps['state']): AnnotationSpec[] {
+export function chartAnnotations(
+  kind: string,
+  state: DashboardViewProps['state'],
+  panelId: string,
+  localRevision: number
+): AnnotationSpec[] {
   return kind === 'TimeSeriesChart'
     ? (state.document?.spec.annotations ?? [])
         .filter(a => !a.display.hidden)
@@ -30,7 +35,11 @@ export function chartAnnotations(kind: string, state: DashboardViewProps['state'
           },
           plugin: {
             kind: a.plugin.kind,
-            spec: { scope: state.runtimeIdentity, revision: state.refreshRevision }
+            spec: {
+              scope: state.runtimeIdentity,
+              revision: state.refreshRevision,
+              ...(localRevision ? { panelId, localRevision } : {})
+            }
           }
         }))
     : [];

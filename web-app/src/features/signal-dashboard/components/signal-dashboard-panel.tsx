@@ -62,7 +62,9 @@ export function SignalDashboardPanel({ state, panelId, select, selected }: Props
       )}
       {input ? (
         <DashboardAnnotationsContext.Provider
-          value={state.validView && !cancelled ? chartAnnotations(panel.spec.plugin.kind, state) : []}
+          value={
+            state.validView && !cancelled ? chartAnnotations(panel.spec.plugin.kind, state, panelId, revision) : []
+          }
         >
           <DashboardPanelRuntime
             key={state.runtimeIdentity}
