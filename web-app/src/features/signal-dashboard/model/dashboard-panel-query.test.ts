@@ -398,3 +398,16 @@ it('preserves structured search syntax when returning a Dashboard panel to Explo
     query: 'status:error OR status:warn'
   });
 });
+
+it('does not reinterpret native monitor samples as an Explore metric', () => {
+  const panel = structuredClone(document.spec.panels.jvm!);
+  const query = panel.spec.queries[0]!.spec.plugin.spec.query;
+  if (query.signal !== 'metrics' || query.queryKind !== 'time-series') throw new Error('Metric fixture');
+  delete query.context;
+  delete query.limit;
+  query.metric = { name: 'keyword', monitor: { mode: 'fixed', app: 'website', group: 'summary', ids: [9] } };
+  const resolved = resolveDashboardPanelQuery({ panel, variables: [], variableValues: {}, timeWindow });
+  expect(resolved.state).toBe('ready');
+  if (resolved.state === 'ready')
+    expect(buildDashboardPanelExploreLink(resolved.query, 'UTC')).toEqual({ state: 'unsupported', reason: 'query' });
+});

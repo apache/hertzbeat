@@ -219,6 +219,7 @@ function unsupportedExploreReason(
 ): Extract<DashboardPanelExploreLink, { state: 'unsupported' }>['reason'] | undefined {
   const parsed = hertzBeatQuerySchema.safeParse(query);
   if (!parsed.success || !isEqual(parsed.data, query)) return 'query';
+  if (query.signal === 'metrics' && query.queryKind === 'time-series' && query.metric.monitor) return 'query';
   if (query.queryKind === 'groups' && query.orderBy === 'error-count-desc') return 'query';
   if (normalizeInvestigationTimeZone(timeZone) !== timeZone) return 'time-zone';
   if (!exploreSupportsContext(query)) return 'context';

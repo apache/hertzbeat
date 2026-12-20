@@ -339,6 +339,30 @@ describe('MonitorMetricWorkbench', () => {
     expect(screen.getByRole('radiogroup', { name: i18n.t('monitorMetrics.historyMode') })).toHaveClass('ant-segmented');
   });
 
+  it('keeps a keyboard control for on-demand history without IntersectionObserver', () => {
+    vi.stubGlobal('IntersectionObserver', undefined);
+    const activate = vi.fn();
+    const value = controller();
+    value.historyOverview = {
+      open: true,
+      setOpen: vi.fn(),
+      history: '30m',
+      setHistory: vi.fn(),
+      window: { from: 1_700_000_000_000, to: 1_700_001_800_000 },
+      refresh: vi.fn(),
+      activate,
+      charts: [historyChart('summary.value', { kind: 'loading', rows: [] })]
+    };
+    renderWorkbench(value);
+    const trigger = within(screen.getByRole('article')).getByRole('button', { expanded: false });
+    expect(activate).not.toHaveBeenCalled();
+    fireEvent.click(trigger);
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    expect(activate).toHaveBeenCalledWith('summary.value', true);
+    fireEvent.click(trigger);
+    expect(activate).toHaveBeenLastCalledWith('summary.value', false);
+  });
+
   it('loads the next realtime group batch when the fallback control enters the viewport', () => {
     let notifyIntersection: IntersectionObserverCallback | undefined;
     const observeMock = vi.fn();

@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button, Checkbox, Flex, Modal, Typography } from 'antd';
 import { useTranslation } from 'react-i18next';
@@ -45,6 +45,7 @@ export function MonitorDashboardAction({ monitor, window, chart, options, labels
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
   const longRange = (chart?.history.endsWith('W') ?? false) || window.to - window.from > 86_400_000;
   const metrics = [
     ...new Map(
@@ -68,6 +69,7 @@ export function MonitorDashboardAction({ monitor, window, chart, options, labels
   return (
     <>
       <Button
+        ref={trigger}
         size="small"
         disabled={longRange || !metrics.length}
         title={longRange ? t('signalDashboard.native.windowLimit') : undefined}
@@ -81,7 +83,10 @@ export function MonitorDashboardAction({ monitor, window, chart, options, labels
           metrics={metrics}
           labels={labels}
           current={chart?.metric.key}
-          onCancel={() => setOpen(false)}
+          onCancel={() => {
+            setOpen(false);
+            trigger.current?.focus();
+          }}
           onAdd={add}
         />
       )}

@@ -122,7 +122,8 @@ function OverviewCard({
   const ref = useRef<HTMLElement>(null);
   const [visible, setVisible] = useState(false);
   const [focused, setFocused] = useState(false);
-  const active = visible || focused;
+  const automatic = typeof IntersectionObserver !== 'undefined';
+  const active = visible || (automatic && focused);
   const key = chart.metric.key;
   useEffect(() => {
     const element = ref.current;
@@ -147,8 +148,18 @@ function OverviewCard({
         if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
       }}
     >
-      <h3 title={title}>{title}</h3>
-      <div className={styles.plotSlot}>{active && <HistoryChartEvidence chart={chart} title={title} />}</div>
+      <h3 title={title}>
+        {automatic ? (
+          title
+        ) : (
+          <Button type="link" aria-expanded={visible} onClick={() => setVisible(open => !open)}>
+            {title}
+          </Button>
+        )}
+      </h3>
+      {(automatic || visible) && (
+        <div className={styles.plotSlot}>{active && <HistoryChartEvidence chart={chart} title={title} />}</div>
+      )}
     </article>
   );
 }

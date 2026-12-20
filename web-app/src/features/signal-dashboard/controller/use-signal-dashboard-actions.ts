@@ -188,7 +188,8 @@ function receivePanel(options: Options, key: string | undefined, navigate: Navig
         new URLSearchParams(incoming.returnTo.split('?')[1]).get('timeZone')!,
         { window: incoming.timeWindow }
       ),
-      { replace: true }
+      // Apply the incoming time window before mounting any dashboard query.
+      { replace: true, flushSync: true }
     );
   } catch {
     localError.setValue('invalidHandoff');
