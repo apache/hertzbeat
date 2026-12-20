@@ -1,0 +1,143 @@
+# Licensed to the Apache Software Foundation (ASF) under one or more
+# contributor license agreements.  See the NOTICE file distributed with
+# this work for additional information regarding copyright ownership.
+# The ASF licenses this file to You under the Apache License, Version 2.0
+# (the "License"); you may not use this file except in compliance with
+# the License.  You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# The monitoring type category: bigdata
+category: bigdata
+# The monitoring type
+app: superset
+# The monitoring i18n name
+name:
+  zh-CN: Apache Superset
+  en-US: Apache Superset
+  ja-JP: Apache Superset
+# The description and help of this monitoring type
+help:
+  zh-CN: HertzBeat 通过 Superset 内置的 HTTP 接口采集服务健康状态和版本信息。<br>您可以点击“<i>新建 Apache Superset</i>”并进行配置，或者选择“<i>更多操作</i>”，导入已有配置。
+  en-US: HertzBeat collects Apache Superset service health and version information through its built-in HTTP endpoints. You can click "<i>New Apache Superset</i>" to configure the monitor or import an existing configuration through "<i>More Actions</i>".
+  ja-JP: HertzBeat は Apache Superset の組み込み HTTP エンドポイントからサービスの健全状態とバージョン情報を収集します。<br>「<i>新規 Apache Superset</i>」をクリックして設定するか、「<i>その他の操作</i>」から既存の設定をインポートできます。
+helpLink:
+  zh-CN: https://hertzbeat.apache.org/zh-cn/docs/help/superset/
+  en-US: https://hertzbeat.apache.org/docs/help/superset/
+# Input params define for monitoring (render web UI by the definition)
+params:
+  - field: host
+    name:
+      zh-CN: 目标Host
+      en-US: Target Host
+      ja-JP: 目標ホスト
+    type: host
+    required: true
+  - field: port
+    name:
+      zh-CN: HTTP端口
+      en-US: HTTP Port
+      ja-JP: HTTPポート
+    type: number
+    range: '[0,65535]'
+    required: true
+    defaultValue: 8088
+  - field: ssl
+    name:
+      zh-CN: 启用HTTPS
+      en-US: HTTPS
+      ja-JP: HTTPS
+    type: boolean
+    required: true
+    defaultValue: false
+  - field: timeout
+    name:
+      zh-CN: 超时时间(ms)
+      en-US: Timeout(ms)
+      ja-JP: タイムアウト（ms）
+    type: number
+    range: '[0,100000]'
+    required: false
+    hide: true
+    defaultValue: 6000
+
+# Collect metrics config list
+metrics:
+  - name: superset_health
+    i18n:
+      zh-CN: Superset 健康状态
+      en-US: Superset Health
+      ja-JP: Superset 健全状態
+    priority: 0
+    fields:
+      - field: responseTime
+        type: 0
+        unit: ms
+        i18n:
+          zh-CN: 响应时间
+          en-US: Response Time
+          ja-JP: 応答時間
+      - field: keyword
+        type: 0
+        i18n:
+          zh-CN: 健康检查关键字匹配数
+          en-US: Health Keyword Matches
+          ja-JP: ヘルスチェックキーワード一致数
+      - field: statusCode
+        type: 0
+        i18n:
+          zh-CN: HTTP状态码
+          en-US: HTTP Status Code
+          ja-JP: HTTPステータスコード
+    protocol: http
+    http:
+      host: ^_^host^_^
+      port: ^_^port^_^
+      url: /health
+      timeout: ^_^timeout^_^
+      method: GET
+      ssl: ^_^ssl^_^
+      parseType: website
+      keyword: OK
+
+  - name: superset_version
+    i18n:
+      zh-CN: Superset 版本信息
+      en-US: Superset Version
+      ja-JP: Superset バージョン情報
+    priority: 1
+    fields:
+      - field: version_string
+        type: 1
+        i18n:
+          zh-CN: 发布版本号
+          en-US: Release Version
+          ja-JP: リリースバージョン
+      - field: version_sha
+        type: 1
+        i18n:
+          zh-CN: Git提交SHA
+          en-US: Git Commit SHA
+          ja-JP: GitコミットSHA
+      - field: build_number
+        type: 1
+        i18n:
+          zh-CN: 构建号
+          en-US: Build Number
+          ja-JP: ビルド番号
+    protocol: http
+    http:
+      host: ^_^host^_^
+      port: ^_^port^_^
+      url: /version
+      timeout: ^_^timeout^_^
+      method: GET
+      ssl: ^_^ssl^_^
+      parseType: jsonPath
+      parseScript: '$'
