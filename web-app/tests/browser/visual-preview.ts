@@ -56,7 +56,10 @@ async function frame(page: Page, name: string) {
 async function preview(page: Page, id: string, name: string) {
   await frame(page, name);
   if (id === 'explore-timeseries') {
-    await page.locator('[data-log-representations] button:not([aria-pressed])').press('Enter');
+    await page
+      .locator('[data-log-representations]')
+      .getByRole('button', { name: /^(日志分析|Log analysis)$/u })
+      .press('Enter');
     await expect(page.getByRole('dialog').getByRole('combobox').first()).toBeVisible();
     await settleVisualPage(page);
     await frame(page, name + '-settings');
