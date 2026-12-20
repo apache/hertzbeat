@@ -23,12 +23,11 @@ const historyRootKey = ['explore-history'] as const;
 const metricInventoryRootKey = ['explore-metric-inventory'] as const;
 
 export const exploreQueryKeys = {
-  logFindings: (workspace: string, reader: string) => ['log-findings', workspace, reader] as const,
-  logFindingsPage: (workspace: string, reader: string, page: number) =>
-    [...exploreQueryKeys.logFindings(workspace, reader), page] as const,
   telemetrySources: (identity: string) => ['explore-telemetry-sources', identity] as const,
   logSourceTrend: (query: ExploreQuery, window: ExactTimeWindow | undefined, refreshRevision: number) =>
     ['explore-log-source-trend', exploreQueryKeys.history(query, window, refreshRevision), refreshRevision] as const,
+  referenceTables: (owner: string) => ['explore-metric-reference-tables', owner] as const,
+  referenceTable: (owner: string, name: string) => [...exploreQueryKeys.referenceTables(owner), name] as const,
   logPatterns: (path: string, revision: number) => ['explore-log-patterns', path, revision] as const,
   logCalculated: (path: string, revision: number) => ['explore-log-calculated', path, revision] as const,
   traceStructureAnalysis: (path: string, revision: number) =>
@@ -91,6 +90,9 @@ export const exploreQueryKeys = {
       ...scopedQueryKey(['explore-investigation', 'log'], context, window, refreshRevision),
       { logRecordUid, source: source ?? 'external' }
     ] as const,
+  logFindings: (workspace: string, reader: string) => ['log-findings', workspace, reader] as const,
+  logFindingsPage: (workspace: string, reader: string, page: number) =>
+    [...exploreQueryKeys.logFindings(workspace, reader), page] as const,
   history: (query: ExploreQuery, window: ExactTimeWindow | undefined, refreshRevision: number) =>
     [
       ...scopedQueryKey(historyRootKey, exploreQueryContext(query), window, refreshRevision),

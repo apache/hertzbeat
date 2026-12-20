@@ -22,10 +22,10 @@ import { apiMessageGet } from '@/core/http/api-message';
 import type { LogExploreQuery, MetricExploreQuery, TraceExploreQuery } from '../model/explore-query';
 import { ExploreSignalContractError } from '../model/explore-signal-contract';
 import { METRIC_INVENTORY_LIMIT } from '../model/explore-metric-inventory';
-import { readLogRecordPage } from './log-record-page-api';
 import { parseLogOverview, parseLogPage, parseLogTrend } from './explore-log-schema';
 import { parseMetricConsole, parseMetricInventory } from './explore-metric-schema';
 import { parseTracePage } from './explore-trace-schema';
+import { readLogRecordPage } from './log-record-page-api';
 import {
   buildSignalApiPath,
   buildLogStatsApiPath,

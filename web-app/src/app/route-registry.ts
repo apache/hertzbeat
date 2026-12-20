@@ -145,6 +145,12 @@ export const appRouteCatalog = {
   'object-store': pageRoute('object-store', settingsPaths.objectStore, {
     resource: { labelKey: 'settingsNavigation.objectStore' }
   }),
+  'log-archives': pageRoute('log-archives', settingsPaths.logArchives, {
+    resource: { labelKey: 'logArchives.title', requiredRoles: ['ADMIN'] }
+  }),
+  'log-pipelines': pageRoute('log-pipelines', settingsPaths.logPipelines, {
+    resource: { labelKey: 'logPipelines.title', requiredRoles: ['ADMIN'] }
+  }),
   'status-management': pageRoute('status-management', settingsPaths.statusPage, {
     resource: { labelKey: 'settingsNavigation.statusPage' }
   }),

@@ -16,7 +16,6 @@
  */
 
 import { compositionSeries } from '@/platform/perses';
-import { jsonSourceAtPath } from '@/core/json-source';
 import { logSummary } from '@/shared/log-summary';
 import type { LiveLogRow, LogRow, MetricConsole } from './explore-signal-contract';
 
@@ -33,6 +32,7 @@ export type LiveLogStatus =
 export type { MetricSeries, MetricResultState } from '@/platform/perses';
 import { metricNumber } from '@/platform/perses';
 import type { MetricSeries, MetricResultState } from '@/platform/perses';
+import { jsonSourceAtPath } from '@/core/json-source';
 
 export function metricResultState(console: MetricConsole): MetricResultState {
   if (console.composition) return { kind: 'ready', series: compositionSeries(console.composition) };

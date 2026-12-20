@@ -32,6 +32,21 @@ import {
 describe('api message errors', () => {
   beforeEach(() => vi.clearAllMocks());
 
+  it('keeps a revision conflict only when the PUT caller asks for the error envelope', async () => {
+    const path = '/api/logs/pipelines';
+    const change = { revision: 1, pipelines: [] };
+    const conflict = () =>
+      new Response(JSON.stringify({ code: 1, msg: 'pipeline_revision_changed', data: null }), { status: 409 });
+    apiFetch.mockResolvedValueOnce(conflict()).mockResolvedValueOnce(conflict());
+    await expect(apiMessagePut(path, change)).rejects.toMatchObject({ status: 409, code: undefined });
+    await expect(apiMessagePut(path, change, { preserveErrorEnvelope: true })).rejects.toMatchObject({
+      status: 409,
+      code: 1,
+      message: 'pipeline_revision_changed'
+    });
+    expect(apiFetch.mock.calls[1]?.[1]).not.toHaveProperty('preserveErrorEnvelope');
+  });
+
   it('exposes the original successful envelope only to opted-in readers and writers', async () => {
     const source = '{"code":0,"data":{"order":9007199254740993}}';
     const onResponseText = vi.fn();

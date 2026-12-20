@@ -150,10 +150,13 @@ describe('application data router', () => {
     expect(appRoutes[0]?.errorElement).toBeDefined();
   });
 
-  it.each(['tokens', 'plugins'])('places the %s page behind the resource boundary', routeId => {
-    const route = flattenRoutes(appRoutes).find(candidate => candidate.id === routeId);
-    expectResourceBoundary(route, routeId);
-  });
+  it.each(['tokens', 'plugins', 'log-archives', 'log-pipelines'])(
+    'places the %s page behind the resource boundary',
+    routeId => {
+      const route = flattenRoutes(appRoutes).find(candidate => candidate.id === routeId);
+      expectResourceBoundary(route, routeId);
+    }
+  );
 });
 
 function expectResourceBoundary(route: RouteObject | undefined, routeId: string) {
