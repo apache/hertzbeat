@@ -50,6 +50,10 @@
     "bulletin": "Bulletin",
     "status": "Status"
   },
+  "serviceMap": {
+    "relationBatch": "More relationships are available in this window.",
+    "missingProfiles": "Some service details could not be loaded. The map shows observed calls."
+  },
   "topology": {
     "title": "Topology",
     "context": {
@@ -175,6 +179,32 @@
     "values": {
       "node": "Node",
       "edge": "Edge"
+    }
+  },
+  "entityRegistration": {
+    "action": "Register observed services",
+    "confirm": "Register selection ({{count}})",
+    "retry": "Retry {{count}}",
+    "complete": "Registration complete",
+    "summary": "New services ({{services}}) · Monitors ({{monitors}}) · Conflicts ({{conflicts}})",
+    "partial": "{{completed}} completed. {{remaining}} failed or changed and can be retried.",
+    "completed": "Registration complete for all selected deployments ({{completed}}).",
+    "failed": "Registration could not be completed.",
+    "conflict": "Conflict",
+    "conflictHint": "Multiple registered resources match at least one service. Resolve duplicate identities in the resource catalog before retrying.",
+    "monitorConflicts": "{{count}} monitor conflicts",
+    "detached": "Manually detached",
+    "detachedHint": "This observation was manually detached. Open the observed service to register this row again.",
+    "monitors": "Monitors",
+    "ignoredHint": "Ignored identities are not registered automatically. Open the observed service to resolve the target and register that row.",
+    "states": {
+      "new": "New",
+      "registered": "Registered",
+      "conflict": "Conflict",
+      "ignored": "Ignored",
+      "created": "Created",
+      "missing": "No longer observed",
+      "unavailable": "Unavailable"
     }
   },
   "entity": {
@@ -883,6 +913,13 @@
       "unavailable": "This column cannot be sorted.",
       "pendingShort": "Sort pending"
     }
+  },
+  "catalogIntake": {
+    "connect": "Connect telemetry",
+    "back": "Return to catalog",
+    "review": "Review catalog assignment",
+    "observation": "View observed service",
+    "browse": "Browse services in this environment (30 min)"
   },
   "instrumentation": {
     "title": "Instrument an application",
@@ -5563,7 +5600,7 @@
     "invalidWindow": "Choose a valid investigation window of at most 24 hours.",
     "latestTrace": "Last observed trace in window",
     "freshnessLimit": "Observation time is historical evidence, not a service health or liveness guarantee.",
-    "entity": "Open entity evidence",
+    "entity": "Open resource details",
     "red": "Request RED · Greptime Flow",
     "redLimit": "Service-wide. Observed SERVER requests in 60-second buckets. Unaligned windows select whole buckets. Sampling completeness is unknown; P95 is approximate and may be unavailable.",
     "requests": "Observed requests",

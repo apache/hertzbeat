@@ -50,6 +50,10 @@
     "bulletin": "監視ボード",
     "status": "ステータス"
   },
+  "serviceMap": {
+    "relationBatch": "この期間にはさらに呼び出し関係があります。",
+    "missingProfiles": "一部のサービス情報を取得できません。マップには観測された呼び出しを表示しています。"
+  },
   "topology": {
     "title": "トポロジー",
     "context": {
@@ -175,6 +179,32 @@
     "values": {
       "node": "ノード",
       "edge": "エッジ"
+    }
+  },
+  "entityRegistration": {
+    "action": "観測サービスを登録",
+    "confirm": "選択した {{count}} 件を登録",
+    "retry": "{{count}} 件を再試行",
+    "complete": "登録完了",
+    "summary": "新規サービス {{services}} 件、モニター {{monitors}} 件、競合 {{conflicts}} 件。",
+    "partial": "{{completed}} 件が完了しました。{{remaining}} 件は失敗または変更され、再試行できます。",
+    "completed": "選択したデプロイ {{completed}} 件をすべて登録しました。",
+    "failed": "登録を完了できませんでした。",
+    "conflict": "競合",
+    "conflictHint": "少なくとも 1 つのサービスが複数の登録済みリソースに一致します。リソースカタログで重複 ID を解消してから再試行してください。",
+    "monitorConflicts": "モニター競合 {{count}} 件",
+    "detached": "手動解除済み",
+    "detachedHint": "この観測は手動で解除されました。観測サービスを開き、この行を再度登録してください。",
+    "monitors": "モニター",
+    "ignoredHint": "解除済みまたは対象が無効な ID は自動登録されません。実際の観測詳細を開き、対象を解決してからその行を登録してください。",
+    "states": {
+      "new": "未登録",
+      "registered": "登録済み",
+      "conflict": "競合",
+      "ignored": "無視",
+      "created": "作成済み",
+      "missing": "観測対象外",
+      "unavailable": "利用不可"
     }
   },
   "entity": {
@@ -883,6 +913,13 @@
       "unavailable": "この列は並べ替えできません。",
       "pendingShort": "並び順は未適用"
     }
+  },
+  "catalogIntake": {
+    "connect": "テレメトリーを接続",
+    "back": "カタログに戻る",
+    "review": "関連付けを確認",
+    "observation": "観測したサービスを表示",
+    "browse": "同じ環境のサービスを見る（30 分）"
   },
   "instrumentation": {
     "title": "アプリケーションを計装",
@@ -5563,7 +5600,7 @@
     "invalidWindow": "24 時間以内の有効な調査期間を選択してください。",
     "latestTrace": "期間内の最終観測トレース",
     "freshnessLimit": "観測時刻は過去の証拠であり、サービスの正常性や稼働を保証しません。",
-    "entity": "エンティティの証拠を開く",
+    "entity": "リソースの詳細を開く",
     "red": "リクエスト RED · Greptime Flow",
     "redLimit": "サービス全体が対象です。観測済み SERVER リクエストを 60 秒バケットで集計します。境界が揃わない期間でも分単位のバケット全体を選択します。サンプリングの完全性は不明です。P95 は近似値で、取得できない場合があります。",
     "requests": "観測リクエスト",
