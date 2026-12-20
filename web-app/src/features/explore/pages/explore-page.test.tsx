@@ -674,7 +674,7 @@ describe('ExplorePage instrumentation context boundary', () => {
       })
     ).toBeInTheDocument();
     const display = screen.getByRole('group', { name: i18n.t('explore.logAnalysis.representation') });
-    for (const view of ['logs', 'timeseries', 'table', 'toplist']) {
+    for (const view of ['logs', 'timeseries', 'table', 'toplist', 'pie', 'treemap']) {
       expect(within(display).getByRole('button', { name: i18n.t(`explore.logAnalysis.${view}`) })).toBeInTheDocument();
     }
     expect(screen.queryByRole('button', { name: i18n.t('explore.logAnalysis.label') })).not.toBeInTheDocument();

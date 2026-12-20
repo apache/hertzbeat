@@ -95,10 +95,14 @@ it('sends ordered grouping without legacy field or limit and rejects reordered e
   expect(JSON.parse(params.get('grouping')!)).toEqual(grouping);
   expect(params.has('field')).toBe(false);
   expect(params.has('limit')).toBe(false);
+  expect(params.get('view')).toBe('hierarchy');
+  for (const representation of ['pie', 'treemap'] as const) {
+    expect(buildLogAnalysisPath(query, window, { ...analysis, representation })).toBe(path);
+  }
   get.mockResolvedValue({
     window: { start: 1000, end: 2000 },
     field: null,
-    view: 'groups',
+    view: 'hierarchy',
     limit: 20,
     order: 'count-desc',
     minCount: 1,
