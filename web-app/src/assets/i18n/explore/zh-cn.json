@@ -117,6 +117,26 @@
       "rawLabel": "高级"
     }
   },
+  "logFederation": {
+    "title": "外部日志表",
+    "counts": "{{records}} 个记录版本 · {{deliveries}} 条源行 · {{conflicts}} 个身份冲突",
+    "records": "外部日志记录",
+    "record": "来源身份及原文",
+    "time": "事件时间（纳秒）",
+    "service": "服务",
+    "status": "状态",
+    "sources": "来源",
+    "conflict": "记录冲突",
+    "window": "UTC 时间范围 [{{from}}, {{to}})",
+    "loadError": "无法读取来源。",
+    "noSources": "此工作区尚未配置外部日志表。",
+    "search": "搜索",
+    "source_unavailable": "来源 {{source}} 不可用。",
+    "source_denied": "来源 {{source}} 拒绝读取。",
+    "source_malformed": "来源 {{source}} 返回了无效记录。",
+    "source_limit": "来源 {{source}} 超出搜索上限。请缩小时间范围或收紧筛选条件。",
+    "queryError": "无法完成搜索。请检查时间范围和来源。"
+  },
   "exploreInvestigation": {
     "title": "聚焦调查",
     "exactWindow": "精确调查时间范围",

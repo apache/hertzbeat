@@ -39,6 +39,7 @@ import type { SavedQueriesViewModel } from '../model/explore-saved-query-view-mo
 import { ExploreLogsViewTrigger, ExploreLogsViewsRail } from '../components/explore-logs-saved-views';
 import { ExploreLogsPanel } from './explore-logs-panel';
 import { LogFindingsWorkspace } from './log-findings-workspace';
+import { FederatedLogSearch } from './federated-log-search';
 import { LogFindingsTrigger, LogQueryFindingActions } from '../components/log-finding-actions';
 import styles from './explore-logs-workspace.module.css';
 import { LogCalculatedFromFieldProvider } from '../components/explore-log-calculated-from-field-provider';
@@ -128,6 +129,7 @@ export function ExploreLogsHeader({
         <>
           {savedQueries && <ExploreLogsViewTrigger model={savedQueries} />}
           <LogFindingsTrigger />
+          {archivePath && <FederatedLogSearch query={query} applied={controller.time?.window} />}
           {archivePath && <ArchiveSearchButton path={archivePath} t={t} />}
         </>
       }
