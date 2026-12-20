@@ -21,6 +21,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 import org.apache.hertzbeat.common.entity.manager.EntityMonitorBind;
+import org.apache.hertzbeat.common.entity.manager.Monitor;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
@@ -31,6 +32,43 @@ import org.springframework.data.repository.query.Param;
  * EntityMonitorBind database operation.
  */
 public interface EntityMonitorBindDao extends JpaRepository<EntityMonitorBind, Long>, JpaSpecificationExecutor<EntityMonitorBind> {
+
+    /** A registered service's explicitly bound monitor in the same workspace. */
+    interface MonitorLink {
+        String getId();
+
+        String getName();
+    }
+
+    @Query("""
+            select distinct m.id as id,m.name as name from EntityMonitorBind b,Monitor m,ObserveEntity e
+            where m.id=b.monitorId and e.id=b.entityId and e.id=:entity and e.workspaceId=:workspace and m.workspaceId=:workspace
+            order by m.name,m.id
+            """)
+    List<MonitorLink> monitorLinks(String workspace, long entity, org.springframework.data.domain.Pageable page);
+
+    @Query("""
+            select distinct m.id as id,m.name as name from EntityMonitorBind b,Monitor m,ObserveEntity e
+            where m.id=b.monitorId and e.id=b.entityId and e.id=:entity and e.workspaceId=:workspace and m.workspaceId=:workspace
+              and (m.scheduleType is null or m.scheduleType='interval') and m.intervals>0
+              and (:search is null or locate(lower(:search),lower(m.name))>0)
+            order by m.name,m.id
+            """)
+    List<MonitorLink> objectiveMonitorLinks(String workspace, long entity, String search, org.springframework.data.domain.Pageable page);
+
+    @Query("""
+            select distinct m from EntityMonitorBind b,Monitor m,ObserveEntity e
+            where m.id=b.monitorId and e.id=b.entityId and e.id=:entity and e.workspaceId=:workspace and m.workspaceId=:workspace
+              and (m.scheduleType is null or m.scheduleType='interval') and m.intervals>0 and m.id in :ids
+            """)
+    List<Monitor> objectiveMonitors(String workspace, long entity, Set<Long> ids);
+
+    @Query("""
+            select distinct m.id as id,m.name as name from EntityMonitorBind b,Monitor m,ObserveEntity e
+            where m.id=b.monitorId and e.id=b.entityId and e.id in :entities and e.workspaceId=:workspace and m.workspaceId=:workspace
+            order by m.name,m.id
+            """)
+    List<MonitorLink> monitorLinks(String workspace, Collection<Long> entities);
 
     List<EntityMonitorBind> findAllByEntityIdOrderByIdAsc(Long entityId);
 
@@ -60,18 +98,4 @@ public interface EntityMonitorBindDao extends JpaRepository<EntityMonitorBind, L
 
     @Query("SELECT bind.entityId, COUNT(bind) FROM EntityMonitorBind bind WHERE bind.entityId IN :entityIds GROUP BY bind.entityId")
     List<Object[]> countByEntityIdInGroupByEntityId(@Param("entityIds") Collection<Long> entityIds);
-
-    /** A registered service's explicitly bound monitor in the same workspace. */
-    interface MonitorLink {
-        String getId();
-
-        String getName();
-    }
-
-    @Query("""
-            select distinct m.id as id,m.name as name from EntityMonitorBind b,Monitor m,ObserveEntity e
-            where m.id=b.monitorId and e.id=b.entityId and e.id in :entities and e.workspaceId=:workspace and m.workspaceId=:workspace
-            order by m.name,m.id
-            """)
-    List<MonitorLink> monitorLinks(String workspace, Collection<Long> entities);
 }

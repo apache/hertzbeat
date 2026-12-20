@@ -54,6 +54,10 @@
     "bulletin": "Bulletin",
     "status": "Status"
   },
+  "serviceMap": {
+    "relationBatch": "More relationships are available in this window.",
+    "missingProfiles": "Some service details could not be loaded. The map shows observed calls."
+  },
   "topology": {
     "title": "Topology",
     "context": {

@@ -15,6 +15,17 @@
  * limitations under the License.
  */
 
+import type { ServiceProfile } from '@/shared/service-catalog/service-profile';
+
+type CallMeasurements = {
+  senderP95Ms: number | null;
+  senderSamples: number;
+  receiverP95Ms: number | null;
+  receiverSamples: number;
+  deliveries: number;
+  publishes: number;
+};
+
 export type TopologyRedMetrics = {
   requestRatePerSecond: number | null;
   requestCount: number | null;
@@ -22,12 +33,14 @@ export type TopologyRedMetrics = {
   errorCount: number | null;
   latencyP95Ms: number | null;
   latencyAvgMs: number | null;
+  measurements?: CallMeasurements | null | undefined;
 };
 
 export type TopologyNode = {
   id: string;
   entityId: number | null;
   entityName: string;
+  observation?: { name: string; namespace: string; environment: string; profile: ServiceProfile };
   entityType: string;
   namespace: string;
   environment: string;
@@ -45,9 +58,9 @@ export type TopologyEdge = {
   sourceEntityId: number | null;
   targetEntityId: number | null;
   targetRef: string | null;
-  sampleTime?: number | undefined;
   sampleTraceId: string | null;
   sampleSpanId: string | null;
+  sampleTime?: number | undefined;
   firstSeen: string | null;
   lastSeen: string | null;
   relationType: string;
@@ -70,7 +83,7 @@ export type TopologyTimelineEvent = {
   occurredAt: string;
 };
 
-export type TopologyPartialReason = 'entity_seed_limit' | 'edge_page';
+export type TopologyPartialReason = 'entity_seed_limit' | 'edge_page' | 'relation_batch' | 'service_profiles';
 
 export type TopologyEdgePage = {
   pageIndex: number;
@@ -81,6 +94,8 @@ export type TopologyEdgePage = {
 
 export type TopologyGraph = {
   nextCursor?: string | undefined;
+  continuationAnchor?: string | undefined;
+  selectionPages?: ReadonlyMap<string, string> | undefined;
   apiBacked: true;
   focusEntityId: number | null;
   depth: number;
@@ -92,3 +107,7 @@ export type TopologyGraph = {
   edges: TopologyEdge[];
   impactTimeline: TopologyTimelineEvent[];
 };
+
+export function peerBasis(node: TopologyNode) {
+  return node.evidenceBadges.includes('inferred-peer') ? node.evidenceBadges.at(-1) : undefined;
+}

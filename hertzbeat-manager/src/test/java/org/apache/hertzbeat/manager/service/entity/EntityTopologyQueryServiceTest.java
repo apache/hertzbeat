@@ -349,7 +349,7 @@ class EntityTopologyQueryServiceTest {
                 .thenReturn(retained);
 
         EntityTopologyGraphInfo graph = entityTopologyQueryService.buildFocusedTopology(
-                null, 1, "prod", "otlp-trace-call");
+                null, 1, "prod", "entity-relation");
 
         assertTrue(graph.isPartial());
         assertEquals(Set.of("entity_seed_limit"), graph.getPartialReasons());
@@ -374,7 +374,7 @@ class EntityTopologyQueryServiceTest {
                 .thenReturn(List.of(olderProductionEntity));
 
         EntityTopologyGraphInfo graph = entityTopologyQueryService.buildFocusedTopology(
-                null, 1, "prod", "otlp-trace-call");
+                null, 1, "prod", "entity-relation");
 
         assertFalse(graph.isPartial());
         assertEquals(Set.of(), graph.getPartialReasons());
@@ -447,13 +447,92 @@ class EntityTopologyQueryServiceTest {
     }
 
     @Test
+    void readsObservedCallsWithoutAnEntitySeedAndAcceptsExistingExploreLinks() {
+        var graph = entityTopologyQueryService.buildFocusedTopology(
+                "default", null, 1, null, "otel", 1000L, 2000L, null, true, 0, 50);
+        verify(traceCallTopologyQueryService).findTraceCallEdgesForOverview("default", null, 1000L, 2000L, true);
+        assertTrue(graph.isApiBacked());
+    }
+
+    @Test
+    void serviceMapUsesObservedRemoteIdentityAcrossDisplayAliases() {
+        var source = new ObservedService("team-a", "prod", "store", "web");
+        var remote = new ObservedService("team-a", "staging", "commerce", "stock-api");
+        var stock = entity(27L, "service", "otel-123", "commerce", "staging", "unknown");
+        stock.setDisplayName("Stock department");
+        var call = new TraceCallTopologyEdgeInfo(source.edgeIdTo(remote), null, 27L, "trace", "span", "lookup", null, null,
+                "active", 100, new TraceCallTopologyEdgeInfo.RedMetrics(null, 1L, 0D, 0L, 8D, 8D), source, remote);
+        var model = new TraceCallTopologyReadModel(Map.of(27L, stock), List.of(call));
+        when(traceCallTopologyQueryService.batch("team-a", "prod", 1000L, 2000L, null, true, ""))
+                .thenReturn(new TraceCallTopologyQueryService.Batch(model, null));
+        var page = entityTopologyQueryService.serviceRelations("team-a", "prod", 1000L, 2000L, null, true, null, null);
+        var node = page.graph().getNodes().stream().filter(n -> remote.nodeId().equals(n.getId())).findFirst().orElseThrow();
+        assertEquals("stock-api", node.getEntityName());
+        assertEquals("commerce", node.getNamespace());
+        assertEquals("staging", node.getEnvironment());
+        assertEquals(27L, node.getEntityId());
+        assertEquals(remote.nodeId(), page.graph().getEdges().getFirst().getTargetNodeId());
+    }
+
+    @Test
+    void serviceDependenciesKeepRetargetedSamplesAndExposeTheOriginalPeer() {
+        var source = new ObservedService("team-a", "prod", "shop", "checkout");
+        var target = new ObservedService("team-a", "prod", "shop", "payments");
+        var targetEntity = entity(20L, "service", "payments", "shop", "prod", "healthy");
+        var retargeted = new TraceCallTopologyEdgeInfo(
+                "trace-call:retargeted", 10L, 20L, "trace-1", "span-1", "POST /pay",
+                "2026-12-08T10:00:00Z", "2026-12-08T10:05:00Z", "active", 100,
+                new TraceCallTopologyEdgeInfo.RedMetrics(1D / 3600D, 1L, 0D, 0L, 7D, 7D),
+                source, target, 1_710_000_001_000L, "manual-retarget", "orders");
+        var sourceEntity = entity(10L, "service", "checkout", "shop", "prod", "healthy");
+        var model = new TraceCallTopologyReadModel(Map.of(10L, sourceEntity, 20L, targetEntity), List.of(retargeted));
+        when(traceCallTopologyQueryService.dependencies(
+                "team-a", "prod", 1000L, 2000L, null, true)).thenReturn(model);
+
+        var graph = entityTopologyQueryService.serviceDependencies(
+                "team-a", "prod", 1000L, 2000L, null, true, null, 0, 25);
+
+        var edge = graph.getEdges().getFirst();
+        assertEquals("trace-call:retargeted", edge.getId());
+        assertEquals("trace-1", edge.getSampleTraceId());
+        assertEquals("span-1", edge.getSampleSpanId());
+        assertEquals(1L, edge.getRedMetrics().getRequestCount());
+        assertEquals("manual-retarget", edge.getRelationSource());
+        assertEquals("orders", edge.getTargetRef());
+        assertEquals(target.nodeId(), edge.getTargetNodeId());
+    }
+
+    @Test
+    void relationBatchesShowDeclaredDependenciesWithoutFabricatingSampleTimes() {
+        var source = new ObservedService("team-a", "prod", "shop", "checkout");
+        var target = new ObservedService("team-a", "prod", "shop", "payments");
+        var declared = new TraceCallTopologyEdgeInfo(
+                "manual-dependency:9", 10L, 20L, null, null, null, null, null,
+                "active", 100, null,
+                source, target, null, "manual-dependency", null);
+        var model = new TraceCallTopologyReadModel(Map.of(
+                10L, entity(10L, "service", "checkout", "shop", "prod", "healthy"),
+                20L, entity(20L, "service", "payments", "shop", "prod", "healthy")), List.of(declared));
+        when(traceCallTopologyQueryService.batch("team-a", "prod", 1000L, 2000L, null, true, ""))
+                .thenReturn(new TraceCallTopologyQueryService.Batch(model, null));
+
+        var page = entityTopologyQueryService.serviceRelations(
+                "team-a", "prod", 1000L, 2000L, null, true, null, null);
+
+        assertEquals("manual-dependency", page.graph().getEdges().getFirst().getRelationSource());
+        var edge = page.graph().getEdges().getFirst();
+        assertNull(edge.getSampleTraceId());
+        assertNull(edge.getTargetRef());
+        assertNull(edge.getRedMetrics().getRequestCount());
+        assertEquals(List.of("manual-dependency"), edge.getEvidenceBadges());
+        assertEquals(2, page.graph().getNodes().size());
+        assertTrue(page.graph().getNodes().stream().allMatch(node -> node.getRedMetrics().getRequestCount() == null));
+        assertTrue(page.sampleTimes().isEmpty());
+    }
+
+    @Test
     void queriesDefaultTraceOverviewWithoutSeedScopeSoLargeGraphsAreNotTruncated() {
-        List<ObserveEntity> seeds = new java.util.ArrayList<>();
-        seeds.add(entity(1L, "service", "hb-mix-1780329856-edge-gateway", "scale-mix", "prod", "unknown"));
-        for (int index = 0; index < 12; index++) {
-            seeds.add(entity(100L + index, "service",
-                    "hb-mix-1780329856-domain-%02d".formatted(index), "scale-mix", "prod", "unknown"));
-        }
+        ObserveEntity caller = entity(100L, "service", "caller", "scale-mix", "prod", "unknown");
         TraceCallTopologyEdgeInfo traceEdge = new TraceCallTopologyEdgeInfo(
                 "trace-call:100:200:trace-domain-00",
                 100L,
@@ -470,15 +549,9 @@ class EntityTopologyQueryServiceTest {
         ObserveEntity leaf = entity(200L, "service", "hb-mix-1780329856-svc-00-000",
                 "scale-mix", "prod", "healthy");
 
-        when(entityWorkspaceAccessService.findAccessibleEntitiesForRequestWorkspace(
-                eq("prod"), any(Pageable.class)))
-                .thenReturn(seeds);
-        when(entityWorkspaceAccessService.findAccessibleEntitiesByIdsForRequestWorkspace(argThat(ids ->
-                ids != null && ids.contains(1L) && ids.contains(100L) && ids.contains(111L))))
-                .thenReturn(seeds);
         when(traceCallTopologyQueryService.findTraceCallEdgesForOverview(
                 eq("prod"), eq(1710000000000L), eq(1710003600000L), eq(true))).thenReturn(
-                        new TraceCallTopologyReadModel(Map.of(200L, leaf), List.of(traceEdge)));
+                        new TraceCallTopologyReadModel(Map.of(100L, caller, 200L, leaf), List.of(traceEdge)));
 
         EntityTopologyGraphInfo graph = entityTopologyQueryService.buildFocusedTopology(
                 null, 2, "prod", "otlp-trace-call", 1710000000000L, 1710003600000L);
@@ -487,13 +560,8 @@ class EntityTopologyQueryServiceTest {
         assertTrue(graph.getSourceKinds().contains("otlp-trace-call"));
         assertTrue(graph.getNodes().stream().anyMatch(node ->
                 "hb-mix-1780329856-svc-00-000".equals(node.getEntityName())));
-        verify(entityWorkspaceAccessService).findAccessibleEntitiesForRequestWorkspace(
-                eq("prod"), argThat((Pageable pageable) ->
-                        pageable != null
-                                && pageable.isPaged()
-                                && pageable.getPageSize() == 65
-                                && pageable.getSort().getOrderFor("gmtUpdate") != null
-                                && pageable.getSort().getOrderFor("id") != null));
+        assertEquals(2, graph.getNodes().size());
+        verify(entityWorkspaceAccessService, never()).findAccessibleEntitiesForRequestWorkspace(eq("prod"), any(Pageable.class));
         verify(traceCallTopologyQueryService, never()).findTraceCallEdges(any(), any(), any(), any(), any());
     }
 
