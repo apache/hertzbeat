@@ -144,6 +144,18 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
         assertQueryProposals(adminToken);
     }
 
+    private void assertUnauthenticatedRequestsAreRejected(byte[] detectionBody) throws Exception {
+        HttpResponse<byte[]> ingest = send(postProtobuf("/api/otlp/v1/metrics", metrics(
+                System.currentTimeMillis() * 1_000_000L).toByteArray(), null));
+        assertThat(ingest.statusCode()).isEqualTo(401);
+
+        HttpResponse<byte[]> detection = send(postJson("/api/instrumentation/detect", detectionBody, null));
+        assertThat(detection.statusCode()).isEqualTo(401);
+
+        HttpResponse<byte[]> query = send(get("/api/ingestion/otlp/metrics/console", null));
+        assertThat(query.statusCode()).isEqualTo(401);
+    }
+
     private void assertWindowPreviews(String token, long timestamp) throws Exception {
         String root = "/api/alert/define/preview/";
         String logs = root + "log_window?end=" + (timestamp + 1000);
@@ -182,18 +194,6 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
         var error = OBJECT_MAPPER.readTree(response.body());
         assertThat(error.path("code").asInt(-1)).isEqualTo(PARAM_INVALID_CODE);
         assertThat(error.path("data").isMissingNode() || error.path("data").isNull()).isTrue();
-    }
-
-    private void assertUnauthenticatedRequestsAreRejected(byte[] detectionBody) throws Exception {
-        HttpResponse<byte[]> ingest = send(postProtobuf("/api/otlp/v1/metrics", metrics(
-                System.currentTimeMillis() * 1_000_000L).toByteArray(), null));
-        assertThat(ingest.statusCode()).isEqualTo(401);
-
-        HttpResponse<byte[]> detection = send(postJson("/api/instrumentation/detect", detectionBody, null));
-        assertThat(detection.statusCode()).isEqualTo(401);
-
-        HttpResponse<byte[]> query = send(get("/api/ingestion/otlp/metrics/console", null));
-        assertThat(query.statusCode()).isEqualTo(401);
     }
 
     private String login() throws Exception {
