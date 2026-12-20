@@ -102,6 +102,8 @@ function PanelInstance({ state, panelId, select, selected, variableLabel }: Prop
         >
           <DashboardPanelRuntime
             rowAccess={rowAccess(state)}
+            key={state.runtimeIdentity}
+            {...input}
             panelId={panelId}
             timeZone={state.timeZone}
             refreshRevision={state.refreshRevision + revision}
