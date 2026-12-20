@@ -15,41 +15,22 @@
  * limitations under the License.
  */
 
-import { Button } from 'antd';
-import { lazy, Suspense, useState, useRef } from 'react';
+import { lazy } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { LogAskContext } from '../model/log-ask';
+import { AskTrigger } from './ask-trigger';
 
 const LogAskDialog = lazy(async () => ({ default: (await import('./log-ask-dialog')).LogAskDialog }));
 
 export function LogAsk({ context }: { context: LogAskContext }) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const close = () => {
-    setOpen(false);
-    trigger.current?.focus();
-  };
   return (
     <>
-      <Button
-        ref={trigger}
-        type="text"
-        aria-haspopup="dialog"
-        data-log-command-skip-submit
-        onClick={() => setOpen(true)}
-      >
-        {t('explore.metricAsk.ask')}
-      </Button>
+      <AskTrigger>{close => <LogAskDialog key={context.identity} context={context} close={close} />}</AskTrigger>
       {context.pendingWindow && (
         <small>
           {t('explore.logAsk.draftTime', { preset: t('explore.timeRanges.' + context.pendingWindow.preset) })}
         </small>
-      )}
-      {open && (
-        <Suspense fallback={<span role="status">{t('common.loading')}</span>}>
-          <LogAskDialog key={context.identity} context={context} close={close} />
-        </Suspense>
       )}
     </>
   );

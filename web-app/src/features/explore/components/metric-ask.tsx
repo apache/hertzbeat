@@ -15,31 +15,12 @@
  * limitations under the License.
  */
 
-import { Button } from 'antd';
-import { lazy, Suspense, useState, useRef } from 'react';
-import { useTranslation } from 'react-i18next';
-import type { MetricAskProps as Props } from './metric-ask-dialog';
+import { lazy } from 'react';
+import type { MetricAskProps } from './metric-ask-dialog';
+import { AskTrigger } from './ask-trigger';
 
 const MetricAskDialog = lazy(async () => ({ default: (await import('./metric-ask-dialog')).MetricAskDialog }));
 
-export function MetricAsk(props: Props) {
-  const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const close = () => {
-    setOpen(false);
-    trigger.current?.focus();
-  };
-  return (
-    <>
-      <Button ref={trigger} type="text" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-        {t('explore.metricAsk.ask')}
-      </Button>
-      {open && (
-        <Suspense fallback={<span role="status">{t('common.loading')}</span>}>
-          <MetricAskDialog {...props} close={close} />
-        </Suspense>
-      )}
-    </>
-  );
+export function MetricAsk(props: MetricAskProps) {
+  return <AskTrigger>{close => <MetricAskDialog {...props} close={close} />}</AskTrigger>;
 }
