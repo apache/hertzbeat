@@ -190,10 +190,147 @@ class GreptimeServiceRelationsPublicApiE2eTest extends GreptimeThreeSignalE2eSup
         assertThat(repeated.path("status").asText()).isEqualTo("registered");
         assertThat(repeated.path("entityId").asLong()).isEqualTo(id);
         assertThat(registration("preview", preview, token).path("entityId").asLong()).isEqualTo(id);
+        assertDependencyDecision(start, end, token, id);
+        assertServiceProfiles(start, end, token, id);
+        assertServiceDrillDown(start, end, token);
+        assertServiceObjective(start, end, token);
+        var focused = authenticatedGet("/api/topology/service", Map.of("start", Long.toString(start), "end", Long.toString(end),
+                "centerService", CHECKOUT_SERVICE, "centerNamespace", SHOP_NAMESPACE,
+                "environment", PRODUCTION, "direction", "downstream"), token);
+        assertThat(focused.path("nodes")).anyMatch(node -> PAYMENT_SERVICE.equals(node.path("entityName").asText()));
+        assertThat(focused.path("edges")).isNotEmpty();
         JsonNode catalog = authenticatedGet("/api/entities/services/observations",
                 Map.of("start", Long.toString(start), "end", Long.toString(end), "environment", PRODUCTION), token);
         assertThat(catalog.path("services")).anyMatch(row ->
                 PAYMENT_SERVICE.equals(row.path("observation").path("name").asText()) && row.path("entityId").asLong() == id);
+    }
+
+    private void assertServiceProfiles(long start, long end, String token, long id) throws Exception {
+        String root = "/api/entities/services/observations";
+        var window = Map.of("start", Long.toString(start), "end", Long.toString(end), "environment", PRODUCTION);
+        var assignments = authenticatedGet(root, window, token);
+        assertThat(assignments.path("services").isArray()).isTrue();
+        var ranked = authenticatedGet(root + "/directory", Map.of("start", Long.toString(start), "end", Long.toString(end),
+                "serviceName", PAYMENT_SERVICE, "serviceNamespace", SHOP_NAMESPACE, "environment", PRODUCTION), token);
+        assertThat(ranked.path("content")).hasSize(1);
+        JsonNode service = ranked.path("content").get(0);
+        assertThat(service.at("/identity/entityId").asText()).isEqualTo(Long.toString(id));
+        assertThat(service.at("/identity/deploymentEnvironment").asText()).isEqualTo(PRODUCTION);
+        assertThat(service.path("nodeId").asText()).isNotBlank();
+        var page = authenticatedGet(root + "/map", window, token);
+        assertThat(page.path("services")).anyMatch(row -> row.path("nodeId").equals(service.path("nodeId")));
+        assertThat(page.path("services")).allMatch(row -> PRODUCTION.equals(row.at("/identity/deploymentEnvironment").asText()));
+        var selected = List.of(Map.of("name", PAYMENT_SERVICE, "namespace", SHOP_NAMESPACE, "environment", PRODUCTION),
+                Map.of("name", PAYMENT_SERVICE, "namespace", SHOP_NAMESPACE, "environment", STAGING));
+        var request = Map.of("start", start, "end", end, "services", selected);
+        String path = root + "/map/profiles";
+        var response = send(postJson(path, OBJECT_MAPPER.writeValueAsBytes(request), token));
+        assertThat(response.statusCode()).isEqualTo(200);
+        JsonNode exact = OBJECT_MAPPER.readTree(response.body()).at("/data/services");
+        assertThat(exact).hasSize(1);
+        assertThat(exact.at("/0/nodeId")).isEqualTo(service.path("nodeId"));
+        assertThat(exact.at("/0/identity/entityId").asText()).isEqualTo(Long.toString(id));
+        var empty = Map.of("start", start, "end", end, "services", List.of());
+        assertThat(send(postJson(path, OBJECT_MAPPER.writeValueAsBytes(empty), token)).statusCode()).isEqualTo(400);
+    }
+
+    private void assertServiceObjective(long start, long end, String token) throws Exception {
+        String root = "/api/entities/services/observations/context";
+        var scope = Map.of("start", Long.toString(start), "end", Long.toString(end),
+                "serviceName", PAYMENT_SERVICE, "serviceNamespace", SHOP_NAMESPACE, "environment", PRODUCTION);
+        var settings = authenticatedGet(root, scope, token).path("settings");
+        assertThat(settings.hasNonNull("revision")).isFalse();
+        String path = root + queryString(scope);
+        Map<String, Object> change = Map.of("targetBasisPoints", 9995, "windowDays", 7);
+        var saved = putDecision(path, change, token, 200);
+        assertThat(saved.hasNonNull("revision")).isTrue();
+        putDecision(path, change, token, 409);
+        var current = authenticatedGet(root, scope, token).path("settings");
+        assertThat(current.path("revision")).isEqualTo(saved.path("revision"));
+        assertThat(current.path("targetBasisPoints").asInt()).isEqualTo(9995);
+        assertThat(current.path("windowDays").asInt()).isEqualTo(7);
+        var staging = new LinkedHashMap<>(scope);
+        staging.put("environment", STAGING);
+        assertThat(authenticatedGet(root, staging, token).path("settings").hasNonNull("targetBasisPoints")).isFalse();
+        assertThat(authenticatedGet(root + "/monitors", scope, token).isArray()).isTrue();
+    }
+
+    private void assertServiceDrillDown(long start, long end, String token) throws Exception {
+        String root = "/api/entities/services/observations/";
+        var scope = Map.of("start", Long.toString(start), "end", Long.toString(end),
+                "serviceName", PAYMENT_SERVICE, "serviceNamespace", SHOP_NAMESPACE, "environment", PRODUCTION);
+        assertThat(authenticatedGet(root + "trend", scope, token)).anyMatch(row -> row.path("requests").asLong() > 0);
+        var operations = authenticatedGet(root + "operations", scope, token);
+        assertThat(operations.path("rows")).isNotEmpty();
+        var sample = new java.util.HashMap<>(scope);
+        sample.put("traceId", REPORTED_TRACE_ID);
+        sample.put("spanId", REPORTED_SERVER_SPAN_ID);
+        var requests = authenticatedGet(root + "operation-requests", sample, token);
+        assertThat(requests.path("observed").asBoolean()).isTrue();
+        assertThat(requests.path("rows")).isNotEmpty();
+        assertThat(authenticatedGet(root + "operation-flow", sample, token).path("requests").asLong()).isPositive();
+        var saved = new java.util.HashMap<>(scope);
+        saved.put("endpointResource", requests.path("resource").asText());
+        for (String chart : List.of("operation-latency", "request-time")) {
+            var current = authenticatedGet(root + chart, sample, token);
+            assertThat(current.path("requests").asLong()).isPositive();
+            var replay = servicePost(root + chart, saved, token);
+            assertThat(replay.path("requests")).isEqualTo(current.path("requests"));
+        }
+        sample.put("direction", "upstream");
+        assertThat(authenticatedGet(root + "operation-dependencies", sample, token).path("rows")).isNotEmpty();
+        var call = Map.of("source", Map.of("name", CHECKOUT_SERVICE, "namespace", SHOP_NAMESPACE, "environment", PRODUCTION),
+                "target", Map.of("name", PAYMENT_SERVICE, "namespace", SHOP_NAMESPACE, "environment", PRODUCTION));
+        var trend = Map.of("start", start, "end", end, "calls", List.of(call));
+        assertThat(servicePost(root + "dependency-trends", trend, token)).anyMatch(row -> row.path("requests").asLong() > 0);
+        var resources = Map.of("start", start, "end", end, "call", call, "sort", "requests", "page", 0);
+        assertThat(servicePost(root + "dependency-resources", resources, token).path("rows")).isNotEmpty();
+    }
+
+    private JsonNode servicePost(String path, Object request, String token) throws Exception {
+        var response = send(postJson(path, OBJECT_MAPPER.writeValueAsBytes(request), token));
+        assertThat(response.statusCode()).as("POST %s", path).isEqualTo(200);
+        JsonNode envelope = OBJECT_MAPPER.readTree(response.body());
+        assertThat(envelope.path("code").asInt(-1)).isZero();
+        return envelope.path("data");
+    }
+
+    private void assertDependencyDecision(long start, long end, String token, long paymentId) throws Exception {
+        String path = "/api/entities/services/dependency-decisions";
+        var scope = Map.of("serviceName", CHECKOUT_SERVICE, "serviceNamespace", SHOP_NAMESPACE, "environment", PRODUCTION);
+        JsonNode checkout = registration("apply", Map.of("start", start, "end", end, "selections",
+                List.of(Map.of("service", scope, "monitorIds", List.of()))), token);
+        long checkoutId = checkout.path("entityId").asLong();
+        assertThat(checkoutId).isPositive().isNotEqualTo(paymentId);
+        var change = new LinkedHashMap<String, Object>(scope);
+        change.put("mode", "declare");
+        change.put("sourceEntityId", checkoutId);
+        change.put("targetEntityId", paymentId);
+        JsonNode decision = putDecision(path, change, token, 200);
+        assertThat(decision.path("mode").asText()).isEqualTo("declare");
+        assertThat(decision.path("targetEntityId").asLong()).isEqualTo(paymentId);
+        assertThat(authenticatedGet(path, scope, token)).hasSize(1);
+        assertThat(authenticatedGet(path,
+                Map.of("serviceName", CHECKOUT_SERVICE, "serviceNamespace", SHOP_NAMESPACE, "environment", STAGING), token)).isEmpty();
+        change.put("mode", "restore");
+        change.put("id", decision.path("id").asLong());
+        change.put("revision", decision.path("revision").asLong() + 1);
+        putDecision(path, change, token, 409);
+        assertThat(authenticatedGet(path, scope, token)).hasSize(1);
+        change.put("revision", decision.path("revision").asLong());
+        assertThat(putDecision(path, change, token, 200).path("mode").asText()).isEqualTo("restore");
+        assertThat(authenticatedGet(path, scope, token)).isEmpty();
+    }
+
+    private JsonNode putDecision(String path, Map<String, Object> change, String token, int expected) throws Exception {
+        HttpResponse<byte[]> response = send(authorize(request(path).header("Content-Type", "application/json")
+                .PUT(HttpRequest.BodyPublishers.ofByteArray(OBJECT_MAPPER.writeValueAsBytes(change))), token).build());
+        assertThat(response.statusCode()).as("PUT %s", path).isEqualTo(expected);
+        JsonNode envelope = OBJECT_MAPPER.readTree(response.body());
+        if (expected == 200) {
+            assertThat(envelope.path("code").asInt(-1)).isZero();
+        }
+        return envelope.path("data");
     }
 
     private JsonNode registration(String action, Object request, String token) throws Exception {
