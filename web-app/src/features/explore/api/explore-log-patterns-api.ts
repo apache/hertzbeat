@@ -23,8 +23,8 @@ import type { LogExploreQuery } from '../model/explore-query';
 
 import { ExploreSignalContractError, type LogRow } from '../model/explore-signal-contract';
 
-const LOG_SAMPLE_PAGE_SIZE = 1000;
-const LOG_SAMPLE_LIMIT = 10_000;
+export const LOG_SAMPLE_PAGE_SIZE = 1000;
+export const LOG_SAMPLE_LIMIT = 10_000;
 
 export function buildLogPatternSamplePath(query: LogExploreQuery, window: ExactTimeWindow) {
   const path = buildSignalApiPath({
