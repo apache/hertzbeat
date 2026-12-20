@@ -23,6 +23,17 @@ import static org.awaitility.Awaitility.await;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.google.protobuf.ByteString;
+import com.usthe.sureness.subject.support.SurenessSubjectSum;
+import com.usthe.sureness.util.SurenessContextHolder;
+import io.opentelemetry.proto.collector.trace.v1.ExportTraceServiceRequest;
+import io.opentelemetry.proto.common.v1.AnyValue;
+import io.opentelemetry.proto.common.v1.KeyValue;
+import io.opentelemetry.proto.resource.v1.Resource;
+import io.opentelemetry.proto.trace.v1.ResourceSpans;
+import io.opentelemetry.proto.trace.v1.ScopeSpans;
+import io.opentelemetry.proto.trace.v1.Span;
+import io.opentelemetry.proto.trace.v1.Status;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -30,6 +41,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -38,6 +50,9 @@ import java.util.Set;
 import java.util.UUID;
 import org.apache.hertzbeat.alert.dao.SingleAlertDao;
 import org.apache.hertzbeat.common.entity.alerter.SingleAlert;
+import org.apache.hertzbeat.common.observability.gateway.AuthTokenRequestContext;
+import org.apache.hertzbeat.common.observability.gateway.AuthTokenScopes;
+import org.apache.hertzbeat.manager.service.AccountService;
 import org.apache.hertzbeat.manager.setup.installation.InstallationCompletionService;
 import org.apache.hertzbeat.manager.setup.installation.InstallationFingerprint;
 import org.junit.jupiter.api.Test;
@@ -54,6 +69,8 @@ import org.testcontainers.junit.jupiter.Testcontainers;
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
                 "hertzbeat.otlp.grpc.enabled=false",
+                "hertzbeat.observability.opencost.url=",
+                "hertzbeat.observability.pyroscope-url=",
                 "otel.sdk.disabled=true",
                 "scheduler.server.enabled=false",
                 "spring.datasource.url=jdbc:h2:mem:hertzbeat-authenticated-greptime-e2e;MODE=MYSQL;DB_CLOSE_DELAY=-1",
@@ -66,6 +83,7 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
 
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(20);
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+    private static final String CHECKOUT_IMPACT_TRACE = "ce000000000000000000000000000021";
     private static final String WRONG_NAMESPACE = "orders";
     private static final String WRONG_ENVIRONMENT = "staging";
     private static final String WRONG_NAMESPACE_TRACE_ID = "55555555555555555555555555555555";
@@ -82,6 +100,9 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
 
     @Autowired
     private SingleAlertDao singleAlertDao;
+
+    @Autowired
+    private AccountService accounts;
 
     @LocalServerPort
     private int serverPort;
@@ -682,6 +703,202 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
         ObjectNode mismatch = base.deepCopy();
         ((ObjectNode) mismatch.path("service")).put(field, value);
         return mismatch;
+    }
+
+    @Test
+    void frontendImpactFollowsProxyAncestryInTheAuthenticatedWorkspace() throws Exception {
+        initializeAdministrator();
+        installation.complete(new InstallationFingerprint("a".repeat(64)));
+        String home = login();
+        String otherWorkspace = "checkout-impact-sibling";
+        String other = provisionWorkspaceToken(otherWorkspace);
+        long start = System.currentTimeMillis();
+        byte[] declined = checkoutImpactTrace(start, false);
+        postSignal("traces", declined, home);
+        postSignal("traces", checkoutImpactTrace(start, true), other);
+        postSignal("traces", declined, home);
+
+        String route = "/api/entities/services/observations/context/frontend-impact";
+        var scope = new LinkedHashMap<>(Map.of(
+                "serviceName", "checkout-impact-orders", "serviceNamespace", "commerce", "environment", "proof",
+                "start", Long.toString(start), "end", Long.toString(start + 100)));
+        verifyAdditionalServiceSources(scope, home);
+        String path = route + queryString(scope);
+        String homeWorkspace = AuthTokenScopes.DEFAULT_WORKSPACE_ID;
+        for (var foreign : List.of(workspaceGet(path, home, otherWorkspace), workspaceGet(path, other, homeWorkspace))) {
+            var denied = send(foreign);
+            assertThat(denied.statusCode()).isEqualTo(403);
+            var envelope = OBJECT_MAPPER.readTree(denied.body());
+            assertThat(envelope.required("code").asInt(-1)).isEqualTo(403);
+            assertThat(envelope.hasNonNull("data")).isFalse();
+        }
+
+        var identified = awaitCheckoutImpact(workspaceGet(path, home, homeWorkspace));
+        var anonymous = awaitCheckoutImpact(workspaceGet(path, other, otherWorkspace));
+        assertCheckoutImpact(identified, start + 5, "/checkout", 0, 0);
+        assertCheckoutImpact(anonymous, start + 5, "/guest/checkout", 1, 1);
+        var known = OBJECT_MAPPER.readTree("""
+                {"distinct":1,"affected":0,"identifiedRequests":1,"affectedIdentifiedRequests":0}
+                """);
+        var missing = OBJECT_MAPPER.readTree("""
+                {"distinct":null,"affected":null,"identifiedRequests":0,"affectedIdentifiedRequests":0}
+                """);
+        for (String dimension : List.of("users", "accounts")) {
+            assertThat(identified.required(dimension)).as(dimension).isEqualTo(known);
+            assertThat(anonymous.required(dimension)).as(dimension).isEqualTo(missing);
+        }
+        assertThat(identified.required("sessions")).isEqualTo(known);
+        assertThat(anonymous.required("sessions")).isEqualTo(OBJECT_MAPPER.readTree("""
+                {"distinct":1,"affected":1,"identifiedRequests":1,"affectedIdentifiedRequests":1}
+                """));
+
+        scope.put("operation", "apply_coupon");
+        var excluded = authenticatedGet(route, scope, other);
+        assertThat(excluded.required("status").textValue()).isEqualTo("NO_MATCHING_ACTIVITY");
+        assertThat(excluded.required("backendRequests").asInt(-1)).isEqualTo(2);
+        assertThat(excluded.required("linkedBackendRequests").asInt(-1)).isOne();
+        assertThat(excluded.required("browserRequests").asInt(-1)).isZero();
+        assertThat(excluded.required("sample").isNull()).isTrue();
+    }
+
+    private void verifyAdditionalServiceSources(Map<String, String> scope, String token) throws Exception {
+        String prefix = "/api/entities/services/observations/";
+        JsonNode cost = authenticatedGet(prefix + "costs/configuration", Map.of(), token);
+        assertThat(cost.isBoolean()).isTrue();
+        assertThat(cost.booleanValue()).isFalse();
+        JsonNode profiles = authenticatedGet(prefix + "profiling", scope, token);
+        assertThat(profiles.required("configured").booleanValue()).isFalse();
+        assertThat(profiles.required("types").isEmpty()).isTrue();
+        JsonNode findings = authenticatedGet(prefix + "profiling/insights", scope, token);
+        assertThat(findings.requiredAt("/coverage/cpu").textValue()).isEqualTo("UNCONFIGURED");
+        JsonNode infrastructure = authenticatedGet(prefix + "context/infrastructure-insights", scope, token);
+        assertThat(infrastructure.required("status").textValue()).isEqualTo("NO_DATA");
+        for (JsonNode data : List.of(findings, infrastructure)) {
+            assertThat(data.required("start").asText()).isEqualTo(scope.get("start"));
+            assertThat(data.required("end").asText()).isEqualTo(scope.get("end"));
+        }
+    }
+
+    private HttpRequest workspaceGet(String path, String token, String workspace) {
+        return authorize(request(path).header(AuthTokenScopes.WORKSPACE_ID_HEADER, workspace), token).GET().build();
+    }
+
+    private JsonNode awaitCheckoutImpact(HttpRequest request) {
+        return await().atMost(Duration.ofSeconds(30)).until(() -> {
+            var response = send(request);
+            assertThat(response.statusCode()).isEqualTo(200);
+            var envelope = OBJECT_MAPPER.readTree(response.body());
+            assertThat(envelope.required("code").asInt(-1)).isZero();
+            var data = envelope.required("data");
+            assertThat(data.toString().contains("e2e-private-")).as("opaque browser identities exposed").isFalse();
+            return data;
+        }, data -> "OBSERVED".equals(data.path("status").textValue()));
+    }
+
+    private void assertCheckoutImpact(JsonNode data, long seenAt, String view, int affected, int confirmed) {
+        assertThat(data.required("backendRequests").asInt(-1)).isEqualTo(2);
+        assertThat(data.required("linkedBackendRequests").asInt(-1)).isOne();
+        assertThat(data.required("browserRequests").asInt(-1)).isOne();
+        assertThat(data.required("affectedBrowserRequests").asInt(-1)).isEqualTo(affected);
+        assertThat(data.required("pages").findValuesAsText("path")).containsExactly(view);
+        assertThat(data.required("actions").findValuesAsText("name")).containsExactly("place_order");
+        var facets = OBJECT_MAPPER.createObjectNode();
+        facets.putArray("journeys").add("checkout");
+        facets.putArray("operations").add("place_order");
+        facets.putArray("views").add(view);
+        assertThat(data.required("facets")).isEqualTo(facets);
+        var action = data.requiredAt("/actions/0");
+        assertThat(action.required("affectedAttempts").asInt(-1)).isEqualTo(affected);
+        for (var measured : List.of(action, data.required("conversion"))) {
+            assertThat(measured.required("attempts").asInt(-1)).isOne();
+            assertThat(measured.required("successes").asInt(-1)).isEqualTo(confirmed);
+            assertThat(measured.required("failures").asInt(-1)).isEqualTo(1 - confirmed);
+            assertThat(measured.required("unknownOutcomes").asInt(-1)).isZero();
+        }
+        assertThat(data.requiredAt("/conversion/rate").asDouble(-1)).isEqualTo(confirmed);
+        var sample = data.required("sample");
+        assertThat(sample.required("traceId").textValue()).isEqualTo(CHECKOUT_IMPACT_TRACE);
+        assertThat(sample.required("spanId").textValue()).isEqualTo("0000000000000006");
+        assertThat(sample.required("browserSpanId").textValue()).isEqualTo("0000000000000003");
+        assertThat(sample.required("seenAt").asLong(-1)).isEqualTo(seenAt);
+        assertThat(data.requiredAt("/pages/0/sample")).isEqualTo(sample);
+        assertThat(action.required("sample")).isEqualTo(sample);
+    }
+
+    private byte[] checkoutImpactTrace(long start, boolean confirmed) {
+        var render = Span.newBuilder().setTraceId(id(CHECKOUT_IMPACT_TRACE)).setSpanId(id("0000000000000001"))
+                .setName("GET /store").setKind(Span.SpanKind.SPAN_KIND_SERVER)
+                .setStartTimeUnixNano(start * 1_000_000L).setEndTimeUnixNano((start + 30) * 1_000_000L);
+        // The storefront records a declined order on HTTP 200 and an already-confirmed order on a 409 retry.
+        String outcome = confirmed ? "success" : "failure";
+        var order = checkoutChild(render, 2, Span.SpanKind.SPAN_KIND_INTERNAL, "place_order").addAllAttributes(List.of(
+                attribute("app.journey.name", "checkout"), attribute("app.journey.id", "e2e-private-checkout"),
+                attribute("app.journey.outcome", outcome), attribute("app.operation.name", "place_order"),
+                attribute("app.operation.outcome", outcome), attribute("app.page.route", confirmed ? "/guest/checkout" : "/checkout"),
+                attribute("session.id", confirmed ? "e2e-private-guest-visit" : "e2e-private-visit")));
+        if (!confirmed) {
+            order.addAllAttributes(List.of(attribute("user.id", "e2e-private-buyer"), attribute("account.id", "e2e-private-shop")));
+        }
+        var fetch = checkoutChild(order, 3, Span.SpanKind.SPAN_KIND_CLIENT, "POST").addAttributes(attribute("http.request.method", "POST"));
+        var edge = checkoutChild(fetch, 4, Span.SpanKind.SPAN_KIND_SERVER, "POST /checkout");
+        var forward = checkoutChild(edge, 5, Span.SpanKind.SPAN_KIND_CLIENT, "POST").addAttributes(attribute("http.request.method", "POST"));
+        var target = checkoutChild(forward, 6, Span.SpanKind.SPAN_KIND_SERVER, "POST /orders")
+                .addAttributes(attribute("http.route", "/orders")).addAttributes(KeyValue.newBuilder().setKey("http.response.status_code")
+                        .setValue(AnyValue.newBuilder().setIntValue(confirmed ? 409 : 200)));
+
+        var coupon = checkoutChild(render, 7, Span.SpanKind.SPAN_KIND_INTERNAL, "apply_coupon").addAllAttributes(List.of(
+                attribute("app.page.route", "/offers"), attribute("app.journey.name", "discount"), attribute("app.journey.id", "e2e-private-discount"),
+                attribute("app.operation.name", "apply_coupon"), attribute("app.operation.outcome", confirmed ? "failure" : "success"),
+                attribute("user.id", "e2e-private-other-buyer"), attribute("account.id", "e2e-private-other-shop"),
+                attribute("session.id", "e2e-private-other-visit")));
+        var couponFetch = checkoutChild(coupon, 8, Span.SpanKind.SPAN_KIND_CLIENT, "GET").addAttributes(attribute("http.request.method", "GET"));
+        var background = checkoutChild(render, 9, Span.SpanKind.SPAN_KIND_SERVER, "POST /orders/reconcile")
+                .setStatus(Status.newBuilder().setCode(Status.StatusCode.STATUS_CODE_ERROR));
+        var browser = serviceResource("checkout-impact-web", "storefront", "public").toBuilder().addAttributes(attribute("telemetry.sdk.language", "webjs"));
+        return ExportTraceServiceRequest.newBuilder().addResourceSpans(ResourceSpans.newBuilder().setResource(browser)
+                        .addScopeSpans(ScopeSpans.newBuilder().addSpans(coupon).addSpans(couponFetch).addSpans(order).addSpans(fetch)))
+                .addResourceSpans(ResourceSpans.newBuilder().setResource(serviceResource("checkout-impact-edge", "edge", "proof"))
+                        .addScopeSpans(ScopeSpans.newBuilder().addSpans(render).addSpans(edge).addSpans(forward)))
+                .addResourceSpans(ResourceSpans.newBuilder().setResource(serviceResource("checkout-impact-orders", "commerce", "proof"))
+                        .addScopeSpans(ScopeSpans.newBuilder().addSpans(target).addSpans(background))).build().toByteArray();
+    }
+
+    private static Span.Builder checkoutChild(Span.Builder parent, int number, Span.SpanKind kind, String name) {
+        return Span.newBuilder().setTraceId(parent.getTraceId()).setSpanId(id("%016x".formatted(number))).setParentSpanId(parent.getSpanId())
+                .setName(name).setKind(kind).setStartTimeUnixNano(parent.getStartTimeUnixNano() + 1_000_000L)
+                .setEndTimeUnixNano(parent.getEndTimeUnixNano() - 1_000_000L);
+    }
+
+    private String provisionWorkspaceToken(String workspace) throws Exception {
+        SurenessContextHolder.bindSubject(new SurenessSubjectSum.Builder().setPrincipal("admin")
+                .setRoles(List.of("admin")).build());
+        AuthTokenRequestContext.bindAuthenticatedWorkspaceId(workspace);
+        AuthTokenRequestContext.bindWorkspaceId(workspace);
+        try {
+            return accounts.generateToken("catalog-registration", 300L, AuthTokenScopes.API_ADMIN, workspace);
+        } finally {
+            AuthTokenRequestContext.clear();
+            SurenessContextHolder.unbindSubject();
+        }
+    }
+
+    private static KeyValue attribute(String key, String value) {
+        return KeyValue.newBuilder()
+                .setKey(key)
+                .setValue(AnyValue.newBuilder().setStringValue(value))
+                .build();
+    }
+
+    private static ByteString id(String hex) {
+        return ByteString.copyFrom(HexFormat.of().parseHex(hex));
+    }
+
+    private Resource serviceResource(String name, String namespace, String environment) {
+        Resource.Builder resource = Resource.newBuilder();
+        Map.of("service.name", name, "service.namespace", namespace, "deployment.environment.name", environment)
+                .forEach((key, value) -> resource.addAttributes(KeyValue.newBuilder().setKey(key)
+                        .setValue(AnyValue.newBuilder().setStringValue(value))));
+        return resource.build();
     }
 
     private void verifyEntityManagementPatch(String token, long entityId) throws Exception {
