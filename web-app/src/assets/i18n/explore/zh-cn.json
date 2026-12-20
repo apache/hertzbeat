@@ -1713,6 +1713,29 @@
       "sampleCount": "本次返回 {{count}} 个有效点",
       "scope": "返回样本",
       "sampleSemantics": "每条序列独立计算，仅使用本次查询返回的有限有效点。最新值取最新有效时间点；平均值不按时间加权，总和是采样值相加，不代表时间积分或计数器增量。缺失点不会视为零。"
+    },
+    "desk": {
+      "sessionName": "会话名称",
+      "renameSession": "重命名会话",
+      "duplicateSession": "复制会话",
+      "copyLink": "复制会话链接",
+      "removeSession": "从历史记录中移除",
+      "copyName": "{{name}} 的副本",
+      "copyUnavailable": "会话历史已满，移除一条会话后即可保留副本。",
+      "sessionActions": "{{name}} 的会话操作",
+      "hideSessions": "收起查询会话",
+      "showSessions": "展开查询会话",
+      "sessions": "查询会话",
+      "newQuery": "新建查询",
+      "searchSessions": "搜索查询",
+      "pinned": "已置顶",
+      "recent": "最近查询",
+      "pastMonth": "过去 30 天",
+      "undated": "无访问日期",
+      "pin": "置顶会话",
+      "unpin": "取消置顶",
+      "noSessionsFound": "没有匹配的查询会话。",
+      "discardSessionDraft": "放弃尚未应用的修改并切换查询会话？"
     }
   },
   "exploreSource": {
