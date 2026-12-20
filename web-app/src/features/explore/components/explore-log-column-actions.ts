@@ -39,22 +39,22 @@ export function columnActions(
   const visibleColumns = visibleColumnOrder(columns, display);
   const visibleIndex = visibleColumns.findIndex(item => logColumnId(item) === logColumnId(column));
   const insertDisabled = columns.length >= MAX_LOG_COLUMNS || !options.insert.length;
+  const moveLeftDisabled = moveDisabled(visibleColumns[visibleIndex - 1]);
+  const moveRightDisabled = moveDisabled(visibleColumns[visibleIndex + 1]);
   const calculationSource = columnCalculatedSource(column);
-  const moveLeftDisabled = moveDisabled(column, visibleColumns[visibleIndex - 1]);
-  const moveRightDisabled = moveDisabled(column, visibleColumns[visibleIndex + 1]);
   return {
     menuLabel: t('explore.logColumns.actions'),
     calculateField: t('explore.logFieldMenu.calculateField'),
     showCalculate: Boolean(onCalculateField && calculationSource),
     moveLeft: t('explore.logColumns.moveLeft', { field: labelFor(column, t, display) }),
     moveRight: t('explore.logColumns.moveRight', { field: labelFor(column, t, display) }),
-    showMove: column.kind !== 'time' && column.kind !== 'message',
+    showMove: true,
     insertLeft: t('explore.logColumns.insertLeft'),
     insertRight: t('explore.logColumns.insertRight'),
     replace: t('explore.logColumns.replace'),
     remove: t('explore.logColumns.remove', { field: labelFor(column, t, display) }),
-    insertLeftDisabled: !insertDisabled && column.kind !== 'time' ? false : true,
-    insertRightDisabled: !insertDisabled && column.kind !== 'message' ? false : true,
+    insertLeftDisabled: insertDisabled,
+    insertRightDisabled: insertDisabled,
     moveLeftDisabled,
     moveRightDisabled,
     replaceDisabled: isAnchor(column) || !options.replace.length,
