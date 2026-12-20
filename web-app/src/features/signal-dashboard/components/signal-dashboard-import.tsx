@@ -37,19 +37,24 @@ export function SignalDashboardImport({ open, close, submit }: ImportProps) {
   const { t } = useTranslation();
   const [copy, setCopy] = useState(false);
   const input = useImportText(open);
+  const dismiss = () => {
+    input.edit('');
+    setCopy(false);
+    close();
+  };
   return (
     <Modal
       open={open}
+      destroyOnHidden
       width={640}
       title={t('signalDashboard.import')}
       cancelText={t('common.cancel')}
       okText={t('signalDashboard.importOpenDraft')}
-      onCancel={() => {
-        input.retire();
-        close();
-      }}
+      onCancel={dismiss}
       onOk={() => {
-        if (input.canSubmit && !submit(input.text, copy)) input.rejectSubmit();
+        if (!input.canSubmit) return;
+        if (submit(input.text, copy)) dismiss();
+        else input.rejectSubmit();
       }}
       okButtonProps={{ disabled: !input.canSubmit }}
     >
@@ -188,7 +193,6 @@ function useImportText(open: boolean) {
     canSubmit: !!text.trim() && !reading && !issue,
     edit,
     readFile,
-    retire,
     rejectSubmit: () => setRejected(true)
   };
 }
