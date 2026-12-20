@@ -1724,6 +1724,26 @@ public class EntityTraceQueryServiceImpl implements EntityTraceQueryService {
         return actualValue.toLowerCase(Locale.ROOT).contains(expectedValue.toLowerCase(Locale.ROOT));
     }
 
+    @Override
+    public boolean changesSpanServiceFilter(String expression, String before, String after) {
+        var names = serviceNameFilter(expression);
+        return matchesFilterMap(Map.of("service.name", before), names) != matchesFilterMap(Map.of("service.name", after), names);
+    }
+
+    @Override
+    public boolean matchesServiceFilter(String expression, String service) {
+        return matchesFilterMap(Map.of("service.name", service), serviceNameFilter(expression));
+    }
+
+    private ResourceFilterSet serviceNameFilter(String expression) {
+        String key = "service.name";
+        var parsed = parseResourceFilters(expression);
+        var included = parsed.include().get(key);
+        var excluded = parsed.exclude().get(key);
+        return new ResourceFilterSet(included == null ? Map.of() : Map.of(key, included),
+                excluded == null ? Map.of() : Map.of(key, excluded));
+    }
+
     private ResourceFilterSet parseResourceFilters(String resourceFilter) {
         if (!StringUtils.hasText(resourceFilter)) {
             return ResourceFilterSet.empty();

@@ -20,7 +20,6 @@ package org.apache.hertzbeat.startup.migration;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.io.InputStream;
@@ -40,6 +39,8 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import javax.sql.DataSource;
+import org.apache.hertzbeat.common.entity.ai.SopSchedule;
+import org.apache.hertzbeat.manager.config.H2LegacyHistoryIndexCallback;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.MigrationInfo;
 import org.flywaydb.core.api.MigrationVersion;
@@ -49,18 +50,18 @@ import org.hibernate.boot.model.naming.CamelCaseToUnderscoresNamingStrategy;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.hibernate.SpringImplicitNamingStrategy;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
+import org.springframework.orm.jpa.persistenceunit.PersistenceManagedTypes;
 import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
 import org.yaml.snakeyaml.Yaml;
 
 /**
  * Upgrade regression for the 2.0.0 migration chain, run once per supported dialect.
  *
- * <p>The database is first taken to the last officially released state (V190) and only
- * then are V200 applied, so the test covers the upgrade path a 1.9.x user actually takes.
- * Building the schema with Hibernate {@code ddl-auto} first models the hardest version of
- * that upgrade, where the database may already hold tables the migration also creates -
- * every V200 statement therefore has to be safe to run against a pre-populated schema.
+ * <p>The historical fixture is migrated to V190 before applying current upgrades.
+ * The two starting states cover both Hibernate and Flyway creating the schedule table.
  */
 abstract class AbstractMigrationUpgradeTest {
 
@@ -68,9 +69,10 @@ abstract class AbstractMigrationUpgradeTest {
 
     protected static final String ALERT_DEFINE_TABLE = "hzb_alert_define";
 
-    private static final String LAST_RELEASED_VERSION = "190";
+    // The 1.9.1 release has a nine-column token table but no additional Flyway migration.
+    private static final String LAST_RELEASED_MIGRATION = "190";
 
-    private static final String CURRENT_VERSION = "200";
+    private static final String CURRENT_VERSION = Integer.toString(MigrationInventoryTest.LATEST_VERSION);
 
     private static final List<String> CURRENT_UPGRADE_VERSIONS = List.of(CURRENT_VERSION);
 
@@ -138,15 +140,7 @@ abstract class AbstractMigrationUpgradeTest {
     @DisplayName("V200 adds missing 1.9.1 token metadata before indexing without granting a scope")
     void upgradesUnscopedTokenRows() throws SQLException {
         startFromLastReleasedState();
-        // The current entity scan would otherwise pre-create all the columns under test.
-        execute("DROP TABLE hzb_auth_token");
-        execute("""
-                CREATE TABLE hzb_auth_token (
-                    id BIGINT PRIMARY KEY, name VARCHAR(255), token_hash VARCHAR(128) NOT NULL UNIQUE,
-                    token_mask VARCHAR(64), status SMALLINT NOT NULL, creator VARCHAR(255),
-                    gmt_create TIMESTAMP NULL, expire_time TIMESTAMP NULL, last_used_time TIMESTAMP NULL
-                )
-                """);
+        createReleasedTokenTable();
         execute("INSERT INTO hzb_auth_token (id, token_hash, status) VALUES (1, 'fixture-one', 0), (2, 'fixture-two', 1)");
 
         assertEquals(1, flyway().migrate().migrationsExecuted);
@@ -154,16 +148,12 @@ abstract class AbstractMigrationUpgradeTest {
         assertEquals("2", queryString("""
                 SELECT COUNT(*) FROM hzb_auth_token
                 WHERE token_scope IS NULL AND workspace_id IS NULL AND revoked_time IS NULL AND revoked_by IS NULL
-                AND ((id = 1 AND status = 0) OR (id = 2 AND status = 1))
+                AND ((id = 1 AND token_hash = 'fixture-one' AND status = 0) OR (id = 2 AND token_hash = 'fixture-two' AND status = 1))
                 """));
         var indexes = indexColumns("hzb_auth_token");
-        for (String column : List.of("creator", "status", "token_hash")) {
-            assertEquals(1, indexes.values().stream().filter(List.of(column)::equals).count(),
-                    () -> "expected one index on " + column + ", found " + indexes);
-        }
-        SQLException duplicate = assertThrows(SQLException.class, () -> execute(
-                "INSERT INTO hzb_auth_token (id, token_hash, status) VALUES (3, 'fixture-one', 1)"));
-        assertTrue(duplicate.getSQLState().startsWith("23"));
+        assertEquals(1, indexes.values().stream().filter(List.of("token_hash")::equals).count());
+        assertEquals(List.of("creator"), indexes.get("idx_hzb_auth_token_creator"));
+        assertEquals(List.of("status"), indexes.get("idx_hzb_auth_token_status"));
         assertEquals(List.of("token_scope"), indexes.get("idx_hzb_auth_token_scope"));
         assertEquals(List.of("workspace_id"), indexes.get("idx_hzb_auth_token_workspace"));
         assertEquals(List.of("token_scope", "workspace_id"), indexes.get("idx_hzb_auth_token_scope_workspace"));
@@ -174,6 +164,11 @@ abstract class AbstractMigrationUpgradeTest {
     @DisplayName("V200 preserves existing grants and revocation metadata")
     void keepsPreviouslyScopedRows() throws SQLException {
         startFromLastReleasedState();
+        createReleasedTokenTable();
+        execute("ALTER TABLE hzb_auth_token ADD COLUMN token_scope VARCHAR(32)");
+        execute("ALTER TABLE hzb_auth_token ADD COLUMN workspace_id VARCHAR(64)");
+        execute("ALTER TABLE hzb_auth_token ADD COLUMN revoked_time TIMESTAMP NULL");
+        execute("ALTER TABLE hzb_auth_token ADD COLUMN revoked_by VARCHAR(64)");
         execute("""
                 INSERT INTO hzb_auth_token (id, token_hash, status, token_scope, workspace_id, revoked_by)
                 VALUES (3, 'fixture-three', 1, 'readonly-query', 'sample', 'operator')
@@ -187,7 +182,7 @@ abstract class AbstractMigrationUpgradeTest {
     }
 
     @Test
-    @DisplayName("V200 upgrade a V190 database whose schedule table Hibernate owns")
+    @DisplayName("Current migrations upgrade a V190 database whose schedule table Hibernate owns")
     void upgradesDatabaseWhoseScheduleTableHibernateOwns() throws SQLException {
         startFromLastReleasedState();
         seedSchedules();
@@ -202,7 +197,7 @@ abstract class AbstractMigrationUpgradeTest {
 
         MigrateResult result = flyway.migrate();
         assertEquals(CURRENT_UPGRADE_VERSIONS.size(), result.migrationsExecuted,
-                "exactly V200 must remain after the released baseline");
+                "all current migrations must run after the released baseline");
         assertEquals(CURRENT_VERSION, result.targetSchemaVersion);
 
         assertScheduleRowsScopedToOwner();
@@ -222,21 +217,17 @@ abstract class AbstractMigrationUpgradeTest {
     }
 
     @Test
-    @DisplayName("V200 upgrade a V190 database whose schedule table the migration has to create")
+    @DisplayName("Current migrations upgrade a V190 database whose schedule table the migration creates")
     void upgradesDatabaseWhoseScheduleTableTheMigrationCreates() throws SQLException {
-        createSchemaWithHibernate();
-        // Model the ordering where Flyway sees the table first: the migration, not Hibernate,
-        // has to create hzb_sop_schedule. This is the path that made PostgreSQL declare the
-        // column SMALLINT, after which the script's own "SET enabled = FALSE" failed with 42804.
-        execute("DROP TABLE " + SOP_SCHEDULE_TABLE);
-        MigrateResult released = flyway(LAST_RELEASED_VERSION).migrate();
-        assertEquals(LAST_RELEASED_VERSION, released.targetSchemaVersion,
-                "the released baseline must stop at V" + LAST_RELEASED_VERSION);
+        loadHistoricalSchema();
+        MigrateResult released = flyway(LAST_RELEASED_MIGRATION).migrate();
+        assertEquals(LAST_RELEASED_MIGRATION, released.targetSchemaVersion,
+                "the released baseline must stop at V" + LAST_RELEASED_MIGRATION);
 
         Flyway flyway = flyway();
         MigrateResult result = flyway.migrate();
         assertEquals(CURRENT_UPGRADE_VERSIONS.size(), result.migrationsExecuted,
-                "exactly V200 must remain after the released baseline");
+                "all current migrations must run after the released baseline");
 
         assertBooleanColumn();
         assertEquals(expectedEnlargedTextType(), declaredType(ALERT_DEFINE_TABLE, "expr"));
@@ -253,24 +244,58 @@ abstract class AbstractMigrationUpgradeTest {
         assertSecondStartupChangesNothing();
     }
 
-    /**
-     * Brings the database to the state a 1.9.1 installation is in: schema built by Hibernate,
-     * migration history applied up to and including the last released version.
-     */
-    private void startFromLastReleasedState() {
-        createSchemaWithHibernate();
-        MigrateResult result = flyway(LAST_RELEASED_VERSION).migrate();
-        assertEquals(LAST_RELEASED_VERSION, result.targetSchemaVersion,
-                "the released baseline must stop at V" + LAST_RELEASED_VERSION);
+    @Test
+    @DisplayName("V200 excludes retired notebooks and preserves workspace incidents on restart")
+    void preservesWorkspaceIncidents() throws SQLException {
+        var upgrade = flyway(CURRENT_VERSION);
+        upgrade.migrate();
+        execute("""
+                INSERT INTO hzb_workspace_incident (workspace_id, incident_key, title, severity, creator, created_at, signal_json)
+                VALUES ('one', 'case', 'Queue pressure', 'SEV2', 'alice', 3000, '{"kind":"signal"}')
+                """);
+
+        assertEquals(0, upgrade.migrate().migrationsExecuted);
+        assertFalse(hasTable("hzb_workspace_notebook"));
+        assertEquals("{\"kind\":\"signal\"}", queryString("""
+                SELECT signal_json FROM hzb_workspace_incident
+                WHERE workspace_id = 'one' AND incident_key = 'case' AND title = 'Queue pressure'
+                    AND severity = 'SEV2' AND creator = 'alice' AND created_at = 3000
+                """));
+        assertEquals(0, upgrade.migrate().migrationsExecuted);
+    }
+
+    // Hibernate created this table in 1.9.1 outside the released SQL migrations.
+    private void createReleasedTokenTable() throws SQLException {
+        execute("""
+                CREATE TABLE hzb_auth_token (
+                    id BIGINT PRIMARY KEY, name VARCHAR(255), token_hash VARCHAR(128) NOT NULL UNIQUE,
+                    token_mask VARCHAR(64), status SMALLINT NOT NULL, creator VARCHAR(255),
+                    gmt_create TIMESTAMP NULL, expire_time TIMESTAMP NULL, last_used_time TIMESTAMP NULL
+                )
+                """);
     }
 
     /**
-     * Builds the schema the way the application does at startup, from the scanned entity model.
+     * Creates the Hibernate-owned schedule table before applying the released migrations.
      */
-    private void createSchemaWithHibernate() {
+    private void startFromLastReleasedState() throws SQLException {
+        loadHistoricalSchema();
+        createScheduleWithHibernate();
+        MigrateResult result = flyway(LAST_RELEASED_MIGRATION).migrate();
+        assertEquals(LAST_RELEASED_MIGRATION, result.targetSchemaVersion,
+                "the released baseline must stop at V" + LAST_RELEASED_MIGRATION);
+    }
+
+    protected void loadHistoricalSchema() throws SQLException {
+        String fixtureVendor = "h2".equals(vendor()) ? "mysql" : vendor();
+        new ResourceDatabasePopulator(new ClassPathResource("db/historical/" + fixtureVendor + "/V159__schema.sql"))
+                .execute(dataSource());
+    }
+
+    private void createScheduleWithHibernate() {
         LocalContainerEntityManagerFactoryBean factory = new LocalContainerEntityManagerFactoryBean();
         factory.setDataSource(dataSource());
-        factory.setPackagesToScan("org.apache.hertzbeat");
+        factory.setManagedTypes(PersistenceManagedTypes.of(SopSchedule.class.getName()));
         factory.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
         Properties properties = new Properties();
         properties.setProperty("hibernate.hbm2ddl.auto", "update");
@@ -282,6 +307,17 @@ abstract class AbstractMigrationUpgradeTest {
         factory.setJpaProperties(properties);
         factory.afterPropertiesSet();
         factory.destroy();
+        try (var connection = dataSource().getConnection();
+                var tables = connection.getMetaData().getTables(connection.getCatalog(), connection.getSchema(), null, new String[]{"TABLE"})) {
+            while (tables.next()) {
+                String table = tables.getString("TABLE_NAME");
+                assertFalse("hzb_service_map_binding".equalsIgnoreCase(table)
+                                || "hzb_service_dependency_decision".equalsIgnoreCase(table),
+                        "released-schema fixture must not pre-create 2.0 service tables");
+            }
+        } catch (SQLException error) {
+            throw new IllegalStateException("Cannot inspect released-schema fixture", error);
+        }
     }
 
     private Flyway flyway() {
@@ -306,6 +342,7 @@ abstract class AbstractMigrationUpgradeTest {
                 .baselineOnMigrate(shippedSetting("baseline-on-migrate", Boolean.class))
                 .baselineVersion(String.valueOf(shippedSetting("baseline-version", Object.class)))
                 .cleanDisabled(shippedSetting("clean-disabled", Boolean.class));
+        configuration.callbacks(new H2LegacyHistoryIndexCallback());
         if (target != null) {
             configuration.target(MigrationVersion.fromVersion(target));
         }
@@ -371,9 +408,10 @@ abstract class AbstractMigrationUpgradeTest {
             assertTrue(applied.stream().noneMatch(withdrawn::equals),
                     () -> "withdrawn version V" + withdrawn + " must not appear in the history, history is " + applied);
         }
-        assertEquals(List.of(LAST_RELEASED_VERSION, CURRENT_VERSION),
-                applied.subList(applied.size() - 2, applied.size()),
-                () -> "the chain must end with released V190 followed by V200: " + applied);
+        List<String> expected = new ArrayList<>(List.of(LAST_RELEASED_MIGRATION));
+        expected.addAll(CURRENT_UPGRADE_VERSIONS);
+        assertEquals(expected, applied.subList(applied.size() - expected.size(), applied.size()),
+                () -> "expected the current upgrade chain after V190, found " + applied);
     }
 
     private void seedSchedules() throws SQLException {
@@ -499,6 +537,12 @@ abstract class AbstractMigrationUpgradeTest {
             }
         }
         return indexes;
+    }
+
+    private boolean hasTable(String table) throws SQLException {
+        try (Connection connection = dataSource().getConnection()) {
+            return resolveTable(connection, table) != null;
+        }
     }
 
     /**

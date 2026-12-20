@@ -31,6 +31,10 @@ public record ObservedService(String workspace, String environment, String names
         this(workspace, environment, namespace, name, null, null);
     }
 
+    ServiceAssignment.Key assignmentKey() {
+        return new ServiceAssignment.Key(workspace, namespace, name);
+    }
+
     public String nodeId() {
         if (peerTechnology != null) {
             return boundedId("peer:", encode(workspace) + "." + encode(environment) + "." + encode(peerTechnology)

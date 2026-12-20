@@ -20,6 +20,9 @@
 # eg: /api/v1/source1===get===[admin] means /api/v2/host===post support role[admin] access.
 # eg: /api/v1/source2===get===[] means /api/v1/source2===get can not access by any role.
 resourceRole:
+  - /api/incidents===get===[admin]
+  - /api/incidents/**===get===[admin]
+  - /api/incidents/**===put===[admin]
   - /api/telemetry/sources===get===[admin]
   - /api/account/auth/refresh===post===[admin]
   - /api/monitor-definitions/v1/validate===post===[admin]
@@ -41,6 +44,8 @@ resourceRole:
   - /api/entities===put===[admin]
   - /api/entities/**===put===[admin]
   - /api/entities===delete===[admin]
+  - /api/entities/services/observations/register/preview===post===[admin]
+  - /api/entities/services/observations/register/apply===post===[admin]
   - /api/entities/**===delete===[admin]
   - /api/monitor===get===[admin]
   - /api/monitor/**===get===[admin]
@@ -143,6 +148,16 @@ resourceRole:
   - /api/otlp/**===post===[admin,user]
   - /api/logs/otlp/**===post===[admin,user]
   - /api/logs/**===get===[admin]
+  - /api/log-findings===get===[admin]
+  - /api/log-findings/*===put===[admin]
+  - /api/log-findings/*===delete===[admin]
+  - /api/logs/error-issues/*/lifecycle===put===[admin]
+  - /api/logs/facets/catalog===put===[admin]
+  - /api/logs/generated-metrics===put===[admin]
+  - /api/logs/pipelines===put===[admin]
+  - /api/logs/pipelines/preview===post===[admin]
+  - /api/logs/archives===put===[admin]
+  - /api/logs/archives/searches/**===put===[admin]
   - /api/logs/analysis/compare===post===[admin]
   - /api/logs/sse/**===get===[admin]
   - /api/traces/**===get===[admin]
@@ -178,6 +193,8 @@ resourceRole:
 # rule: api===method
 # eg: /api/v1/source3===get means /api/v1/source3===get can be access by anyone, no need auth.
   - /api/ingestion/otlp/**===get===[admin]
+  - /api/ingestion/otlp/normalization===put===[admin]
+  - /api/ingestion/otlp/normalization/preview===post===[admin]
   - /api/otlp/v1/**===post===[admin,user]
   - /api/traces/query-v2===post===[admin]
   - /api/observability/logs===delete===[admin]
