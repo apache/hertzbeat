@@ -131,13 +131,20 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
         assertScopedDetectionNotReceived(detectionBody, adminToken);
 
         String collectorIntakeToken = generateCollectorIntakeToken(adminToken);
-        postSignal("metrics", metrics(signalTimeNanos).toByteArray(), collectorIntakeToken);
+        postSignal("metrics", metricWithExemplar(signalTimeNanos).toByteArray(), collectorIntakeToken);
         postSignal("logs", logs(signalTimeNanos).toByteArray(), collectorIntakeToken);
         postSignal("traces", traces(signalTimeNanos).toByteArray(), collectorIntakeToken);
 
         JsonNode queryContext = awaitReceivedDetection(detectionBody, adminToken);
         assertMismatchedDetectionScopesNotReceived(detectionBody, signalTimeNanos / 1_000_000L, adminToken);
         awaitPublicQueries(queryContext, adminToken);
+        assertMetricIncident(queryContext, adminToken);
+        assertReceiptMeasurements(queryContext, adminToken, signalTimeNanos / 1_000_000L);
+        JsonNode inventory = authenticatedGet("/api/ingestion/otlp/metrics/inventory", commonQueryParameters(queryContext), adminToken);
+        JsonNode items = inventory.path("items");
+        assertThat(items.size()).isEqualTo(1);
+        assertThat(items.get(0).path("metricName").asText()).isEqualTo(METRIC_QUERY);
+        assertThat(items.get(0).path("lastSampleAt").asLong()).isEqualTo(signalTimeNanos / 1_000_000L);
         assertMismatchedPublicQueriesEmpty(queryContext, adminToken);
         awaitEntityEvidence(entityId, adminToken);
         awaitEntityEvidenceEmpty(mismatchedEntityId, adminToken);
@@ -155,6 +162,8 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
         } finally {
             clearTraceTtlOverride();
         }
+        assertCatalogDefinitions(adminToken);
+        assertCatalogPolicies(signalTimeNanos / 1_000_000L, adminToken);
     }
 
     private void assertUnauthenticatedRequestsAreRejected(byte[] detectionBody) throws Exception {
@@ -655,6 +664,164 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
         parameters.put("instance", context.path("serviceInstanceId").asText());
         parameters.put("endpoint", context.path("endpoint").asText());
         return parameters;
+    }
+
+    private void assertReceiptMeasurements(JsonNode context, String token, long timestamp) throws Exception {
+        String path = "/api/ingestion/otlp/metrics/";
+        var scope = commonQueryParameters(context);
+        scope.put("query", METRIC_QUERY);
+        scope.put("temporalAggregation", "rollup_samples:raw");
+        var measured = authenticatedGet(path + "console", scope, token);
+        assertThat(measured.path("queryMode").asText()).isEqualTo("observations");
+        var frames = measured.at("/results/frames");
+        assertThat(frames).hasSize(1);
+        assertThat(frames.at("/0/data")).hasSize(1);
+        assertThat(frames.at("/0/data/0/0").asLong()).isEqualTo(timestamp);
+        assertThat(frames.at("/0/data/0/1").asDouble()).isEqualTo(1.0);
+        var following = new LinkedHashMap<>(scope);
+        following.put("start", Long.toString(timestamp + 1));
+        following.put("end", Long.toString(timestamp + 30_000));
+        assertThat(authenticatedGet(path + "console", following, token).at("/stats/nonEmptySeries").asInt(-1)).isZero();
+        scope.remove("temporalAggregation");
+        scope.put("evidence", "cardinality");
+        var cardinality = authenticatedGet(path + "inventory", scope, token);
+        assertThat(cardinality.path("metric").asText()).isEqualTo(METRIC_QUERY);
+        assertThat(cardinality.path("state").asText()).isEqualTo("ready");
+        scope.put("evidence", "exemplars");
+        var exemplars = authenticatedGet(path + "console", scope, token);
+        assertThat(exemplars.path("status").asText()).isEqualTo("available");
+        assertThat(exemplars.path("exemplars")).hasSize(1);
+        var observation = exemplars.at("/exemplars/0");
+        assertThat(observation.path("traceId").asText()).isEqualTo(TRACE_ID);
+        assertThat(observation.path("spanId").asText()).isEqualTo(SPAN_ID);
+        assertThat(observation.path("timeUnixNano").asLong()).isEqualTo(timestamp * 1_000_000L - 1);
+        scope.put("start", Long.toString(timestamp + 1));
+        assertThat(authenticatedGet(path + "console", scope, token).path("exemplars")).isEmpty();
+    }
+
+    private void assertCatalogDefinitions(String token) throws Exception {
+        assertMetricCatalog(token);
+        String path = "/api/metrics/derived";
+        String name = "derived.requests";
+        Map<String, Object> draft = new LinkedHashMap<>();
+        draft.put("name", name);
+        draft.put("definition", Map.of("a", METRIC_QUERY, "formula", "a"));
+        assertThat(catalogPost(path + "?source=self", draft, token).statusCode()).isEqualTo(400);
+        var saved = catalogData(path, draft, token);
+        assertThat(saved.path("revision").asText()).isNotBlank();
+        assertThat(authenticatedGet(path, Map.of(), token).at("/items/0")).isEqualTo(saved);
+        draft.put("revision", saved.path("revision").asText());
+        draft.put("definition", Map.of("a", METRIC_QUERY, "b", METRIC_QUERY, "formula", "a / (a + b)"));
+        var revised = catalogData(path, draft, token);
+        assertThat(revised.path("revision")).isNotEqualTo(saved.path("revision"));
+        assertThat(catalogPost(path, draft, token).statusCode()).isEqualTo(409);
+        String resource = path + "/" + name + "?revision=";
+        assertThat(send(authorize(request(resource + saved.path("revision").asText()).DELETE(), token).build()).statusCode()).isEqualTo(409);
+        assertThat(send(authorize(request(resource + revised.path("revision").asText()).DELETE(), token).build()).statusCode()).isEqualTo(200);
+        assertThat(authenticatedGet(path, Map.of(), token).path("items")).isEmpty();
+    }
+
+    private void assertCatalogPolicies(long timestamp, String token) throws Exception {
+        Map<String, Object> window = Map.of("start", timestamp - 60_000L, "end", timestamp + 1000L);
+        var history = new LinkedHashMap<>(window);
+        history.put("prefix", METRIC_QUERY);
+        history.put("kind", "historical");
+        history.put("setting", "enable");
+        var preview = applyCatalogChange("governance", "preview", history, token);
+        assertThat(preview.at("/rows/0/current").asText()).isEqualTo("inherit");
+        var tags = new LinkedHashMap<>(window);
+        tags.put("names", List.of(METRIC_QUERY));
+        tags.put("policy", Map.of("mode", "include", "tags", List.of()));
+        var estimate = applyCatalogChange("tag-policy", "estimate", tags, token);
+        assertThat(estimate.at("/rows/0/measured/state").asText()).isEqualTo("ready");
+    }
+
+    private JsonNode applyCatalogChange(String policy, String operation, Map<String, Object> draft, String token) throws Exception {
+        String path = "/api/metrics/catalog/" + policy + "/";
+        assertThat(catalogPost(path + operation + "?source=self", draft, token).statusCode()).isEqualTo(400);
+        var result = catalogData(path + operation, draft, token);
+        assertThat(result.at("/rows/0/metric").asText()).isEqualTo(METRIC_QUERY);
+        assertThat(result.path("applicable").asBoolean()).isTrue();
+        assertThat(result.path("receipt").asText()).isNotBlank();
+        draft.put("receipt", result.path("receipt").asText());
+        catalogData(path + "apply", draft, token);
+        assertThat(catalogPost(path + "apply", draft, token).statusCode()).isEqualTo(409);
+        return result;
+    }
+
+    private void assertMetricCatalog(String token) throws Exception {
+        String usage = "/api/metrics/catalog/usage";
+        for (var kind : List.of("dashboards", "alerts")) {
+            var assets = authenticatedGet(usage, Map.of("metric", METRIC_QUERY, "kind", kind), token);
+            assertThat(assets.path("items").isArray()).isTrue();
+            assertThat(assets.path("incomplete").isBoolean()).isTrue();
+        }
+        String path = "/api/metrics/layout/catalog/columns";
+        var before = authenticatedGet(path, Map.of(), token);
+        var layout = Map.of("visible", List.of("metricName", "source"), "widths", Map.of("source", 192));
+        Map<String, Object> draft = new LinkedHashMap<>();
+        draft.put("revision", before.path("revision").asText(null));
+        draft.put("layout", layout);
+        var put = authorize(request(path).header("Content-Type", "application/json")
+                .PUT(HttpRequest.BodyPublishers.ofByteArray(OBJECT_MAPPER.writeValueAsBytes(draft))), token).build();
+        var response = send(put);
+        assertThat(response.statusCode()).isEqualTo(200);
+        var saved = OBJECT_MAPPER.readTree(response.body()).path("data");
+        assertThat(saved.path("revision").asText()).isNotBlank();
+        assertThat(saved.at("/layout/widths/source").asInt()).isEqualTo(192);
+        assertThat(authenticatedGet(path, Map.of(), token)).isEqualTo(saved);
+        assertThat(send(put).statusCode()).isEqualTo(409);
+    }
+
+    private JsonNode catalogData(String path, Map<String, Object> draft, String token) throws Exception {
+        var response = catalogPost(path, draft, token);
+        assertThat(response.statusCode()).as(path).isEqualTo(200);
+        var envelope = OBJECT_MAPPER.readTree(response.body());
+        assertThat(envelope.path("code").asInt(-1)).as(path).isZero();
+        return envelope.path("data");
+    }
+
+    private HttpResponse<byte[]> catalogPost(String path, Map<String, Object> draft, String token) throws Exception {
+        return send(postJson(path, OBJECT_MAPPER.writeValueAsBytes(draft), token));
+    }
+
+    private void assertMetricIncident(JsonNode context, String token) throws Exception {
+        Map<String, String> parameters = commonQueryParameters(context);
+        parameters.put("query", METRIC_QUERY);
+        parameters.put("step", "1");
+        JsonNode data = authenticatedGet("/api/ingestion/otlp/metrics/console", parameters, token);
+        JsonNode frames = data.path("results").path("frames");
+        assertThat(frames).isNotEmpty();
+        var query = new LinkedHashMap<String, Object>(parameters);
+        query.put("start", Long.parseLong(parameters.get("start")));
+        query.put("end", Long.parseLong(parameters.get("end")));
+        query.put("signal", "metrics");
+        query.put("timeRange", "last-1h");
+        query.put("timeZone", "UTC");
+        var read = new LinkedHashMap<String, Object>();
+        read.put("params", parameters);
+        read.put("query", data.get("query"));
+        read.put("datasource", data.get("datasource"));
+        read.put("queryMode", data.get("queryMode"));
+        read.put("frames", List.of());
+        var signal = new LinkedHashMap<String, Object>();
+        signal.put("query", query);
+        signal.put("quickTitle", null);
+        signal.put("reads", List.of(read));
+        var declaration = Map.of("title", "HTTP metric receipt", "severity", "SEV5", "signal", signal);
+        String path = "/api/incidents/" + UUID.randomUUID();
+        assertThat(putIncident(path, declaration, token).statusCode()).isEqualTo(409);
+        read.put("frames", frames);
+        assertThat(putIncident(path, declaration, token).statusCode()).isEqualTo(200);
+        assertThat(putIncident(path, declaration, token).statusCode()).isEqualTo(200);
+        JsonNode saved = authenticatedGet(path, Map.of(), token);
+        assertThat(saved.path("title").asText()).isEqualTo("HTTP metric receipt");
+        assertThat(saved.path("signal").path("reads").path(0).path("frames")).isEqualTo(frames);
+    }
+
+    private HttpResponse<byte[]> putIncident(String path, Object declaration, String token) throws Exception {
+        return send(authorize(request(path).header("Content-Type", "application/json")
+                .PUT(HttpRequest.BodyPublishers.ofByteArray(OBJECT_MAPPER.writeValueAsBytes(declaration))), token).build());
     }
 
     private byte[] detectionBody(long startedAt) throws Exception {

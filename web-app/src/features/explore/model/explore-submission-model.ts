@@ -23,6 +23,7 @@ import { logModeError, logFilterError } from './explore-log-submission-validatio
 import { readValue as normalizedValue } from './explore-url-values';
 import { sharedSubmissionPatch } from './explore-submission-shared';
 import {
+  acceptedExploreField,
   isOrderedTraceDurationRange,
   parseMetricAggregation,
   parseMetricStep,
@@ -220,11 +221,11 @@ function buildCompositionSubmissionPatch(draft: MetricExploreSubmissionDraft): E
         ...sharedSubmissionPatch(draft),
         metricPlan: draft.metricPlan,
         query: first.metric,
-        metricFilter: first.metricFilter,
-        groupBy: first.groupBy,
-        aggregation: first.aggregation,
+        metricFilter: normalizedValue(first.metricFilter ?? null),
+        groupBy: normalizedValue(first.groupBy ?? null),
+        aggregation: acceptedExploreField(parseMetricAggregation(first.aggregation)),
         temporalAggregation: first.temporalAggregation,
-        step: first.step,
+        step: acceptedExploreField(parseMetricStep(first.step)),
         pageIndex: undefined
       }
     };

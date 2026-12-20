@@ -26,12 +26,22 @@ import {
   timeRangeMilliseconds,
   type ExploreQuery
 } from '../model/explore-model';
-import { METRIC_INVENTORY_LIMIT, type MetricInventoryViewModel } from '../model/explore-metric-inventory';
+import {
+  METRIC_INVENTORY_LIMIT,
+  type MetricInventoryViewModel,
+  type QueryActivity
+} from '../model/explore-metric-inventory';
+import type { InventoryNextPage } from '../model/metric-inventory-export';
 import { exploreQueryKeys } from './explore-query-keys';
 
-export function useMetricInventory(query: ExploreQuery): MetricInventoryViewModel {
+export function useMetricInventory(
+  query: ExploreQuery,
+  filter?: Pick<MetricInventoryViewModel, 'search' | 'setSearch'>,
+  activity?: QueryActivity
+): MetricInventoryViewModel & { nextPage: InventoryNextPage } {
   const { session } = useSession();
-  const [search, setSearch] = useState('');
+  const [localSearch, setLocalSearch] = useState('');
+  const { search, setSearch } = filter ?? { search: localSearch, setSearch: setLocalSearch };
   const [debounced, setDebounced] = useState('');
   const trimmed = search.trim();
   useEffect(() => {
@@ -39,6 +49,7 @@ export function useMetricInventory(query: ExploreQuery): MetricInventoryViewMode
     return () => clearTimeout(timeout);
   }, [trimmed]);
   const { window, ready, refreshRevision } = useInventoryWindow(query);
+  const { workspaceId, authenticated } = session ?? {};
   const identity = JSON.stringify(session ? [session.username, session.workspaceId, session.roles] : []);
   const result = useQuery({
     queryKey: exploreQueryKeys.metricInventory(
@@ -47,17 +58,19 @@ export function useMetricInventory(query: ExploreQuery): MetricInventoryViewMode
       identity,
       trimmed,
       METRIC_INVENTORY_LIMIT,
-      refreshRevision
+      refreshRevision,
+      activity
     ),
     queryFn: ({ signal }) =>
       loadMetricInventory(
         { ...query, signal: 'metrics', start: window.from, end: window.to, windowMode: undefined },
         trimmed,
-        signal
+        signal,
+        { workspaceId, activity }
       ),
     enabled:
       query.signal === 'metrics' &&
-      Boolean(session?.authenticated) &&
+      Boolean(authenticated) &&
       exploreHandoffState(query) !== 'invalid' &&
       trimmed === debounced &&
       ready,
@@ -66,8 +79,11 @@ export function useMetricInventory(query: ExploreQuery): MetricInventoryViewMode
   });
   const pending = trimmed !== debounced || result.isPending || !ready;
   return {
+    activity,
     search,
     setSearch,
+    nextPage: (after, signal) =>
+      loadMetricInventory({ ...query, signal: 'metrics' }, trimmed, signal, { after, window, workspaceId, activity }),
     state: inventoryState(pending, result.error),
     data: pending || result.error ? undefined : result.data,
     retry: () => {

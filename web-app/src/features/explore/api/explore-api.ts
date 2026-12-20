@@ -15,13 +15,15 @@
  * limitations under the License.
  */
 
+import { captureMetricRead, uniqueIncidentReads } from './incident-graph-replay';
+import type { IncidentRead } from '../model/metric-incident';
 import { loadTraceOperationList } from './explore-trace-operation-api';
 import { logStatisticEvidence } from './log-statistic-evidence';
 import { loadMetricComposition } from './explore-metric-composition-api';
 import { apiMessageGet } from '@/core/http/api-message';
 import type { LogExploreQuery, MetricExploreQuery, TraceExploreQuery } from '../model/explore-query';
 import { ExploreSignalContractError } from '../model/explore-signal-contract';
-import { METRIC_INVENTORY_LIMIT } from '../model/explore-metric-inventory';
+import { METRIC_INVENTORY_LIMIT, type QueryActivity } from '../model/explore-metric-inventory';
 import { parseLogOverview, parseLogPage, parseLogTrend } from './explore-log-schema';
 import { parseMetricConsole, parseMetricInventory } from './explore-metric-schema';
 import { parseTracePage } from './explore-trace-schema';
@@ -38,12 +40,20 @@ export { openLogStream } from './explore-log-stream';
 export { classifyExploreSignalError } from './explore-signal-api-model';
 
 export async function loadMetricSignal(query: MetricExploreQuery, signal?: AbortSignal) {
-  if (query.metricPlan) {
-    const window = resolveSignalWindow(query, Date.now());
-    return loadMetricComposition(query, { from: window.start, to: window.end }, loadScalarMetric, signal);
-  }
-  if (!query.query?.trim()) return { kind: 'selection_required' } as const;
-  return loadScalarMetric(query, signal);
+  if (!query.metricPlan && !query.query?.trim()) return { kind: 'selection_required' } as const;
+  const reads: IncidentRead[] = [];
+  const load = async (source: MetricExploreQuery) => {
+    const path = buildSignalApiPath(source);
+    const data = await loadScalarMetric(path, signal);
+    const read = captureMetricRead(path, data);
+    if (read) reads.push(read);
+    return data;
+  };
+  const window = resolveSignalWindow(query, Date.now());
+  const data = query.metricPlan
+    ? await loadMetricComposition(query, { from: window.start, to: window.end }, load, signal)
+    : await load(query);
+  return { ...data, incidentReads: uniqueIncidentReads(reads) };
 }
 
 export async function loadLogSignal(query: LogExploreQuery, signal?: AbortSignal) {
@@ -114,22 +124,42 @@ function requireTrendWindow<T extends { start: number; end: number }>(
   return trend;
 }
 
-export async function loadMetricInventory(query: MetricExploreQuery, search: string, signal?: AbortSignal) {
+export async function loadMetricInventory(
+  query: MetricExploreQuery,
+  search: string,
+  signal?: AbortSignal,
+  options?: {
+    activity?: QueryActivity | undefined;
+    runtimeOnly?: boolean;
+    after?: string;
+    workspaceId?: string | null | undefined;
+    window?: { from: number; to: number };
+  }
+) {
   requireQueryableScope(query);
   const params = sharedSignalParams(query, Date.now());
   params.set('limit', String(METRIC_INVENTORY_LIMIT));
   setValue(params, 'search', search.trim());
-  return parseMetricInventory(
+  setValue(params, 'workspaceId', options?.workspaceId ?? undefined);
+  const activity = options?.activity;
+  setValue(params, 'activity', activity);
+  if (options?.runtimeOnly) params.set('runtimeOnly', 'true');
+  if (options?.after) params.set('after', options.after);
+  if (options?.window) {
+    params.set('start', String(options.window.from));
+    params.set('end', String(options.window.to));
+  }
+  const inventory = parseMetricInventory(
     await apiMessageGet(`/api/ingestion/otlp/metrics/inventory?${params.toString()}`, requestSignal(signal))
   );
+  if (activity && !inventory.activityState) throw new ExploreSignalContractError();
+  return inventory;
 }
 
 function requestSignal(signal?: AbortSignal) {
   return { signal: signal ?? null };
 }
 
-async function loadScalarMetric(query: MetricExploreQuery, signal?: AbortSignal) {
-  return parseMetricConsole(
-    await apiMessageGet(buildSignalApiPath(query), { ...requestSignal(signal), preserveErrorEnvelope: true })
-  );
+async function loadScalarMetric(path: string, signal?: AbortSignal) {
+  return parseMetricConsole(await apiMessageGet(path, { ...requestSignal(signal), preserveErrorEnvelope: true }));
 }
