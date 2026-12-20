@@ -127,6 +127,7 @@ describe('alert rule API', () => {
     });
 
     await expect(loadAlertRuleDatasourceStatus(signal)).resolves.toEqual({
+      availableExecutors: ['greptime'],
       hasPromqlExecutor: true,
       hasSqlExecutor: false
     });
@@ -221,6 +222,62 @@ describe('alert rule API', () => {
     expect(apiMessageGet).toHaveBeenCalledWith(
       '/api/alert/define/preview/promql?type=realtime_metric&expr=usage+%3E+90'
     );
+  });
+
+  it('preserves an explicit source alongside an exact log preview end for server validation', async () => {
+    vi.mocked(apiMessagePost).mockResolvedValue([]);
+    const expr = '{"version":1}';
+    await previewAlertRule({ type: 'periodic_log', datasource: 'log_window', expr, end: 7000, source: 'self' });
+    expect(apiMessagePost).toHaveBeenCalledWith('/api/alert/define/preview/log_window?end=7000&source=self', {
+      type: 'periodic_log',
+      expr
+    });
+  });
+
+  it('posts the complete periodic graph expression to the configured provider for preview', async () => {
+    vi.mocked(apiMessagePost).mockResolvedValue([{ team: 'iris', __value__: 0 }]);
+    const expr = 'sum by (team) ({service_name="orders"}) > 1';
+    const draft = {
+      ...createAlertRuleDraft(),
+      kind: 'periodic' as const,
+      expr,
+      annotations: { hertzbeat_metric_datasource: 'Greptime-promql' }
+    };
+    await expect(previewAlertRule(buildAlertRulePreviewRequest(draft))).resolves.toMatchObject({ rowCount: 1 });
+    expect(apiMessagePost).toHaveBeenCalledWith('/api/alert/define/preview/promql', {
+      type: 'periodic_metric',
+      expr,
+      provider: 'Greptime-promql'
+    });
+  });
+
+  it('addresses the authorized self source for preview, create, edit and enable', async () => {
+    const annotations = { hertzbeat_metric_datasource: 'Greptime-promql', hertzbeat_metric_source: 'self' };
+    const rule = { ...persisted, type: 'periodic_metric' as const, annotations };
+    const edited = alertRuleDraftFromDetail(rule);
+    vi.mocked(apiMessagePost).mockResolvedValue([]);
+    await previewAlertRule(buildAlertRulePreviewRequest(edited));
+    expect(apiMessagePost).toHaveBeenCalledWith('/api/alert/define/preview/promql?source=self', {
+      type: rule.type,
+      provider: annotations.hertzbeat_metric_datasource,
+      expr: rule.expr
+    });
+    await saveAlertRule('edit', edited);
+    await updateAlertRuleEnabled(rule, true);
+    for (const args of vi.mocked(apiMessagePut).mock.calls) expect(args[0]).toBe('/api/alert/define?source=self');
+    const created = { ...edited };
+    delete created.id;
+    await saveAlertRule('new', created);
+    expect(apiMessagePost).toHaveBeenCalledWith(
+      '/api/alert/define?source=self',
+      expect.objectContaining({ annotations })
+    );
+  });
+
+  it('disables an owned self rule through metadata when its provider is unavailable', async () => {
+    const rule = { ...persisted, annotations: { hertzbeat_metric_source: 'self' } };
+    await updateAlertRuleEnabled(rule, false);
+    expect(apiMessagePut).toHaveBeenCalledWith(`/api/alert/define?disable=${rule.id}`, undefined);
   });
 
   it('rejects malformed preview rows at the response boundary', async () => {

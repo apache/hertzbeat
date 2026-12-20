@@ -36,8 +36,7 @@
     "delete": "刪除",
     "back": "返回",
     "retry": "重試",
-    "unavailable": "服務暫時無法使用，請檢查後端連線後重試。",
-    "close": "關閉"
+    "unavailable": "服務暫時無法使用，請檢查後端連線後重試。"
   },
   "menu": {
     "operatorConsole": "維運控制台",
@@ -4292,6 +4291,7 @@
     "previewInputInvalid": "預覽運算式無效或超出輸入限制。",
     "previewFailed": "運算式計算失敗。",
     "datasource": {
+      "missingProvider": "指標資料來源 {{provider}} 目前無法使用。",
       "checking": "正在檢查週期計算能力。",
       "none": "目前沒有可用的週期計算執行器，仍可建立即時規則。",
       "promqlOnly": "PromQL 計算可用，週期日誌和鏈路規則已停用。",

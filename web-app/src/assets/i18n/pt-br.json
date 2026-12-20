@@ -36,8 +36,7 @@
     "delete": "Excluir",
     "back": "Voltar",
     "retry": "Tentar novamente",
-    "unavailable": "O serviço está indisponível. Verifique a conexão com o backend e tente novamente.",
-    "close": "Fechar"
+    "unavailable": "O serviço está indisponível. Verifique a conexão com o backend e tente novamente."
   },
   "menu": {
     "operatorConsole": "Console operacional",
@@ -4292,6 +4291,7 @@
     "previewInputInvalid": "A expressão da prévia é inválida ou excede o limite de entrada.",
     "previewFailed": "Não foi possível avaliar a expressão.",
     "datasource": {
+      "missingProvider": "A fonte de métricas {{provider}} está indisponível.",
       "checking": "Verificando os recursos de avaliação periódica.",
       "none": "Nenhum executor de avaliação periódica está disponível. As regras em tempo real continuam disponíveis.",
       "promqlOnly": "A avaliação PromQL está disponível. Regras periódicas de logs e traces estão desativadas.",

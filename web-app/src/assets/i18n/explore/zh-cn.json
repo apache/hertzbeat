@@ -691,6 +691,26 @@
       "sourceUnavailable": "源码位置不可用。",
       "openFile": "打开源文件"
     },
+    "metricAlert": {
+      "create": "创建告警规则",
+      "continue": "继续配置规则",
+      "output": "图表输出",
+      "reduce": "时间聚合",
+      "minutes": "评估窗口（分钟）",
+      "compare": "比较方式",
+      "threshold": "阈值（{{unit}}）",
+      "pooledPercentile": "全部观测值的 {{percentile}}",
+      "ratioOfSums": "窗口内两项总和之比",
+      "unknownUnit": "单位未报告",
+      "unavailable": "当前告警计算器无法还原这条图表输出。",
+      "invalid": "请检查评估窗口和所选查询的长度。",
+      "reducers": {
+        "avg": "平均值",
+        "min": "最小值",
+        "max": "最大值",
+        "sum": "总和"
+      }
+    },
     "metricComposition": {
       "editor": "指标查询与公式",
       "addQuery": "添加查询",
@@ -1383,6 +1403,26 @@
       },
       "comparisonExtent": "a/b 共用筛选；范围基于 a。"
     },
+    "logMonitor": {
+      "create": "创建日志监控",
+      "condition": "日志条件",
+      "count": "匹配日志数",
+      "rolling": "每次计算最近 {{seconds}} 秒的数据。",
+      "observed": "Explore 在 {{start}} 至 {{end}} 测得 {{value}}。",
+      "noValue": "无测量值",
+      "comparator": "比较运算符",
+      "threshold": "阈值",
+      "dirty": "请先应用更改，再创建监控。",
+      "pending": "请运行查询，等待当前结果。",
+      "source": "日志监控支持外部遥测数据源。",
+      "history": "请选择历史日志结果以创建监控。",
+      "derived": "请选择单个日志搜索。事务、模式、计算字段和子查询使用不同的结果集。",
+      "series": "请选择整个时间窗口的单个值。时间分桶、速率、比较、公式和多个度量需要其他条件。",
+      "groups": "请选择未分组的计数或单个存储字段度量，并将最小分组计数设为 1。",
+      "window": "请选择不超过 24 小时的时间窗口。",
+      "length": "条件超过 8192 个字符。",
+      "invalid": "无法读取已应用的日志条件。"
+    },
     "logIssues": {
       "suspect": {
         "title": "疑似引入提交",
@@ -1651,6 +1691,13 @@
       "min": "纵轴最小值",
       "max": "纵轴最大值",
       "auto": "自动",
+      "displayUnit": "图形单位",
+      "unitModes": {
+        "auto": "自动",
+        "source": "上报单位"
+      },
+      "sourceBounds": "坐标轴范围使用上报单位。",
+      "incompatibleUnit": "这些序列无法共用 {{unit}} 刻度。请选择自动或上报单位。",
       "autoHint": "留空表示该边界使用自动缩放。",
       "apply": "应用纵轴范围",
       "invalidNumber": "请输入有限数值，或留空使用自动缩放。",

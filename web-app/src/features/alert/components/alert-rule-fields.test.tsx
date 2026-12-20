@@ -61,7 +61,7 @@ describe('Alert Rule strategy fields', () => {
     expect(actions.changeDataType).toHaveBeenCalledWith('log');
   });
 
-  it('reproduces the 1.8.0 periodic PromQL editor and delegates inline preview', () => {
+  it('supports scoped periodic PromQL expressions and delegates inline preview', () => {
     const actions = renderFields(
       {
         kind: 'ready',
@@ -76,7 +76,7 @@ describe('Alert Rule strategy fields', () => {
     expect(screen.getByRole('radio', { name: 'alertRules.query.promql' })).toBeChecked();
     expect(screen.getByRole('radio', { name: 'alertRules.query.sql' })).toBeDisabled();
     expect(screen.getByLabelText('alertRules.expression')).toHaveAttribute('rows', '3');
-    expect(screen.getByLabelText('alertRules.expression')).toHaveAttribute('maxlength', '100');
+    expect(screen.getByLabelText('alertRules.expression')).toHaveAttribute('maxlength', '8192');
     expect(screen.getByLabelText('alertRules.expression')).toHaveAttribute(
       'placeholder',
       'alertRules.query.promqlPlaceholder'
@@ -88,7 +88,7 @@ describe('Alert Rule strategy fields', () => {
     expect(screen.getByText('cpu_usage{instance="server1"} > 80')).toBeInTheDocument();
     expect(screen.getByText('rate(http_requests_total[5m]) > 100')).toBeInTheDocument();
     expect(screen.getByText('cpu > 80 and memory > 70')).toBeInTheDocument();
-    expect(screen.getByText('0/100')).toBeInTheDocument();
+    expect(screen.getByText('0/8192')).toBeInTheDocument();
     expect(screen.getByLabelText('alertRules.period')).toBeInTheDocument();
     expect(screen.getByLabelText('alertRules.period')).toHaveAttribute('placeholder', 'alertRules.periodPlaceholder');
     expect(screen.getByLabelText('alertRules.help.queryMetric')).toBeInTheDocument();
