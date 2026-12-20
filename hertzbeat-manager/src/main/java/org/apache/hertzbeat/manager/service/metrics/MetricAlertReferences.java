@@ -57,7 +57,9 @@ class MetricAlertReferences implements GreptimeMetricReads.Recorder {
     private final Cache<String, JsonNode> syntax = Caffeine.newBuilder().maximumSize(128).build();
 
     Match match(AlertDefine rule, String workspace, String metric) {
-        var provider = executors.stream().filter(e -> e.support(rule.getDatasource())).findFirst();
+        String binding = DataSourceService.metricProvider(rule);
+        var provider = executors.stream().filter(e -> e.support(rule.getDatasource()))
+                .filter(e -> binding == null || binding.equals(e.getDatasource())).findFirst();
         if (provider.isEmpty()) {
             return Match.UNKNOWN;
         }

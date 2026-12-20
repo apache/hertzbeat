@@ -269,9 +269,9 @@ COLON   : ':' ;
 SEMICOLON: ';' ;
 
 // number formats
-SCIENTIFIC_NUMBER: [0-9]+ ('.' [0-9]+)? [eE] [+-]? [0-9]+ ;
-FLOAT           : [0-9]+ '.' [0-9]+ ;
-NUMBER          : [0-9]+ ;
+SCIENTIFIC_NUMBER: [+-]? [0-9]+ ('.' [0-9]+)? [eE] [+-]? [0-9]+ ;
+FLOAT           : [+-]? [0-9]+ '.' [0-9]+ ;
+NUMBER          : [+-]? [0-9]+ ;
 
 // Duration literals for PromQL (e.g., 5m, 1h, 30s)
 DURATION        : [0-9]+ [a-zA-Z]+ ;
