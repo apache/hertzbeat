@@ -118,7 +118,10 @@
       },
       "empty": "No matches. Clear filters or widen the time window.",
       "traceBucketHint": "Each trace is counted at its first matching span in this window. A narrower window may match the trace again through another span.",
-      "pageSubset": "Showing {{shown}} of {{total}} matching spans."
+      "pageSubset": "Showing {{shown}} of {{total}} matching spans.",
+      "errorCount_zero": "{{count}} errors",
+      "errorCount_one": "{{count}} error",
+      "errorCount_other": "{{count}} errors"
     },
     "errorSpansOnly": "Error spans only",
     "errorTracesOnly": "Error traces only",

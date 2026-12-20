@@ -118,7 +118,10 @@
       },
       "empty": "没有匹配结果。请清除筛选或扩大时间窗。",
       "traceBucketHint": "每条链路按当前时间窗内首个匹配 Span 的时间计数。缩小时间窗后，该链路可能通过其他 Span 再次匹配。",
-      "pageSubset": "显示 {{total}} 个匹配 Span 中的 {{shown}} 个。"
+      "pageSubset": "显示 {{total}} 个匹配 Span 中的 {{shown}} 个。",
+      "errorCount_zero": "{{count}} 条错误",
+      "errorCount_one": "{{count}} 条错误",
+      "errorCount_other": "{{count}} 条错误"
     },
     "errorSpansOnly": "仅错误 Span",
     "errorTracesOnly": "仅错误链路",
