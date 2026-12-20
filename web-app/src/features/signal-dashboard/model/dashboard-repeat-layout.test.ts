@@ -18,6 +18,7 @@
 import { expect, it } from 'vitest';
 import { dashboardGrids, parseHertzBeatDashboardDocument } from '@/platform/perses';
 import fixture from '@/platform/perses/model/fixtures/supported-dashboard.json';
+import { buildDashboardViewPath, readDashboardViewQuery } from './signal-dashboard-view-query';
 import { dashboardDisplayItems } from './dashboard-repeat-layout';
 import { dashboardListSelection, dashboardVariableScopes } from './dashboard-variable-values';
 
@@ -52,4 +53,27 @@ it('switches directly between all values and individual selections', () => {
   expect(dashboardListSelection(['$__all', 'b'], '$__all')).toEqual(['b']);
   expect(dashboardListSelection([], '$__all')).toEqual([]);
   expect(dashboardListSelection(['a', 'b'], ['b'])).toEqual(['a', 'b']);
+});
+
+it('applies explicit lists to a dashboard view and retires them when selecting all', () => {
+  const applied = (serviceName: string | string[]) => {
+    const path = buildDashboardViewPath('ops', { serviceName }, 'UTC', { window: { from: 1000, to: 3000 } });
+    return readDashboardViewQuery(new URL(path, 'https://example.invalid').searchParams);
+  };
+  for (const selected of [['storefront', 'gateway'], ['gateway'], '$__all']) {
+    expect(applied(selected)).toMatchObject({
+      valid: true,
+      variables: { serviceName: selected },
+      window: { from: 1000, to: 3000 }
+    });
+  }
+});
+
+it('does not expand scalar variables as a list or inject an all marker into text', () => {
+  const doc = parseHertzBeatDashboardDocument(fixture);
+  expect(dashboardVariableScopes(doc, { environment: ['staging', 'local-proof'] }, new Set(['environment']))).toEqual(
+    []
+  );
+  for (const serviceName of [['app', 'db'], '$__all'])
+    expect(dashboardVariableScopes(doc, { serviceName }, new Set(['serviceName']))).toEqual([]);
 });

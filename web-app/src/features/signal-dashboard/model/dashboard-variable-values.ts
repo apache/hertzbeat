@@ -62,11 +62,10 @@ function selectedValues(
   override: string | string[] | undefined
 ) {
   const value = override ?? (variable.kind === 'ListVariable' ? variable.spec.defaultValue : variable.spec.value);
-  return variable.kind === 'ListVariable' && variable.spec.allowAllValue && value === '$__all'
-    ? variable.spec.plugin.spec.values
-    : Array.isArray(value)
-      ? value
-      : [value];
+  if (Array.isArray(value)) return variable.kind === 'ListVariable' && variable.spec.allowMultiple ? value : [];
+  if (value === '$__all')
+    return variable.kind === 'ListVariable' && variable.spec.allowAllValue ? variable.spec.plugin.spec.values : [];
+  return [value];
 }
 
 export function dashboardListSelection(next: string | string[], previous: string | string[]) {

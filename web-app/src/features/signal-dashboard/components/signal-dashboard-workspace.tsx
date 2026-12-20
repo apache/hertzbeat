@@ -15,31 +15,29 @@
  * limitations under the License.
  */
 
-import { useState } from 'react';
 import { Button, Tabs, Typography, Space } from 'antd';
 import { useTranslation } from 'react-i18next';
 import type { DashboardViewProps } from '../model/signal-dashboard-view-model';
 import { addEmptyDashboardPanel } from '../model/signal-dashboard-panels';
 import { SignalDashboardDefinition } from './signal-dashboard-definition';
 import { SignalDashboardGrid } from './signal-dashboard-grid';
-import styles from './signal-dashboard.module.css';
-
-import { dashboardGrids, type HertzBeatDashboardDocument } from '@/platform/perses';
-import { useSourceScopedValue } from '@/shared/query-context';
+import { dashboardGrids } from '@/platform/perses';
 import { dashboardVariableScopes } from '../model/dashboard-variable-values';
 import { addDashboardGroup, duplicateDashboardPanel } from '../model/signal-dashboard-authoring';
 import { useDashboardPanelRemoval } from './use-dashboard-panel-removal';
 
-type Tools = { tabs: ReturnType<typeof useDashboardTabs>; panelId: string | undefined; select: (id: string) => void };
-export function SignalDashboardWorkspace({ state, actions }: DashboardViewProps) {
+import { useDashboardLayoutSelection } from './use-dashboard-layout-selection';
+import styles from './signal-dashboard.module.css';
+
+type Tools = ReturnType<typeof useDashboardLayoutSelection>;
+export function SignalDashboardWorkspace({ state, actions: source }: DashboardViewProps) {
   const { t } = useTranslation();
   const document = state.document!;
-  const tabs = useDashboardTabs(document);
+  const tools = useDashboardLayoutSelection(document, source.update);
+  const actions = { ...source, update: tools.update };
   const removal = useDashboardPanelRemoval({ state, actions });
-  const [selected, select] = useState<string>();
+  const panelId = tools.panelId;
   const ids = Object.keys(document.spec.panels);
-  const panelId = selected && ids.includes(selected) ? selected : ids[0];
-  const tools = { tabs, panelId, select };
   return (
     <div className={state.editor ? styles.editorWorkspace : styles.workspace}>
       {state.editor && (
@@ -68,7 +66,7 @@ function PanelTools({
 }: DashboardViewProps & { tools: Tools; undo: (() => void) | undefined }) {
   const { t } = useTranslation();
   const doc = state.document!;
-  const { panelId, select, tabs } = tools;
+  const { panelId, tabs } = tools;
   const disabled = state.busy || state.editor?.mode === 'upgrade';
   const full = Object.keys(doc.spec.panels).length >= 24;
   const add = (source?: string) => {
@@ -82,7 +80,6 @@ function PanelTools({
         )
       : addEmptyDashboardPanel(doc, id, t('signalDashboard.newPanel'), tabs.group);
     actions.update(next);
-    select(id);
   };
   const groups = dashboardGrids(doc.spec.layouts).length;
   return (
@@ -150,25 +147,4 @@ function DashboardLayouts({ state, actions, tools }: DashboardViewProps & { tool
       })}
     </>
   );
-}
-function useDashboardTabs(doc: HertzBeatDashboardDocument) {
-  const state = useSourceScopedValue<{ active: Record<number, number>; layout: number }>(doc.metadata.name, {
-    active: {},
-    layout: 0
-  });
-  const { active, layout } = state.value;
-  const tabFor = (index: number) => {
-    const section = doc.spec.layouts[index];
-    if (section?.kind !== 'Tabs') return undefined;
-    const tab = active[index] ?? section.spec.defaultTab ?? 0;
-    return Math.min(tab, section.spec.tabs.length - 1);
-  };
-  const group = dashboardGrids(doc.spec.layouts).findIndex(
-    section => section.layoutIndex === layout && section.tabIndex === tabFor(layout)
-  );
-  return {
-    tabFor,
-    group: Math.max(0, group),
-    select: (index: number, tab: number) => state.setValue({ layout: index, active: { ...active, [index]: tab } })
-  };
 }

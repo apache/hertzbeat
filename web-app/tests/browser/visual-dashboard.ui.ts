@@ -39,9 +39,27 @@ function tableDashboard() {
   return { ...dashboard, spec: { ...dashboard.spec, panels: { jvm: panel }, layouts, variables: [] } };
 }
 
-async function openTable(page: Page) {
+async function openTable(page: Page, withTabs = false) {
   await prepareVisualPage(page, 'dashboards', 'en-US');
   const document = tableDashboard();
+  if (withTabs) {
+    const first = document.spec.layouts[0].spec.items[0];
+    Object.assign(document.spec, {
+      layouts: [
+        {
+          kind: 'Tabs',
+          spec: {
+            tabs: [
+              { name: 'Nodes', items: [first] },
+              { name: 'Storage', items: [] }
+            ],
+            defaultTab: 0
+          }
+        }
+      ]
+    });
+  }
+
   const dashboardKey = document.metadata.name;
   const row = {
     version: 'hertzbeat-perses-v1',
@@ -200,4 +218,32 @@ test('Group state, dashboard time and panel actions stay aligned across viewport
     expect(await panel.evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
     expect(body.y - action.y - action.height).toBeGreaterThanOrEqual(7);
   }
+});
+
+test('Moving and undoing a copied panel reveals its tab, keeps selection and preserves other edits', async ({
+  page
+}) => {
+  const { main, table } = await openTable(page, true);
+  await main.getByRole('button', { name: 'Edit dashboard' }).press('Enter');
+  await main.getByRole('button', { name: 'Duplicate panel' }).press('Enter');
+  const copy = table.getByRole('button', { name: 'JVM memory copy' });
+  const title = main.getByRole('textbox', { name: 'Panel title' });
+  await expect(copy).toHaveAttribute('aria-pressed', 'true');
+  const group = main.getByRole('combobox', { name: 'Panel group' });
+  await group.press('Enter');
+  await page.locator('.ant-select-item-option-content').filter({ hasText: 'Storage' }).click();
+  const tab = (name: string) => table.getByRole('tab', { name });
+  await expect(tab('Storage')).toHaveAttribute('aria-selected', 'true');
+  await expect(copy).toHaveAttribute('aria-pressed', 'true');
+  await main.getByRole('button', { name: 'Remove panel', exact: true }).press('Enter');
+  await expect(copy).toHaveCount(0);
+  await tab('Nodes').press('Enter');
+  await title.fill('Changed while removed');
+  await main.getByRole('button', { name: 'Undo panel removal' }).press('Enter');
+  await expect(tab('Storage')).toHaveAttribute('aria-selected', 'true');
+  await expect(copy).toBeFocused();
+  await expect(copy).toHaveAttribute('aria-pressed', 'true');
+  await expect(title).toHaveValue('JVM memory copy');
+  await tab('Nodes').press('Enter');
+  await expect(title).toHaveValue('Changed while removed');
 });
