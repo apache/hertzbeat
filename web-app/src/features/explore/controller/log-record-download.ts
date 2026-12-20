@@ -100,7 +100,7 @@ export async function recordDownload(
   }
   signal.throwIfAborted();
   if (!csv) chunks.push(']\n');
-  const name = scope === 'all' ? 'all-matches' : `page-${page.number + 1}`;
+  const name = scope === 'all' ? 'all-matches' : 'page';
   return {
     filename: `hertzbeat-logs-${name}.${format}`,
     data: new Blob(chunks, { type: csv ? 'text/csv;charset=utf-8' : 'application/json' })

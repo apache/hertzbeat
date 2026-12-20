@@ -33,15 +33,15 @@
 
 .groupSummary {
   display: flex;
-  flex: 1 1 min(10rem, 100%);
+  flex: 1 1 0;
   flex-wrap: wrap;
   min-width: 0;
   align-items: center;
   gap: var(--hb-space-1) var(--hb-toolbar-gap);
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
-  font-size: var(--hb-workbench-text-size);
-  line-height: var(--hb-workbench-text-line-height);
+  font-size: var(--hb-font-size-body);
+  line-height: var(--hb-line-height-body);
 }
 
 .groupSummary > span:first-child {

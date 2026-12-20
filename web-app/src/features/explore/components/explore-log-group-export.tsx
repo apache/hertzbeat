@@ -42,8 +42,11 @@ export function LogGroupExport<T extends object>({
       t={t}
       download={async (scope, format, signal) => {
         const result = scope === 'all' && typeof all === 'function' ? await all(data, signal) : data;
-        return resultDownload(kind + '-' + scope, format, format === 'json' && source ? source(result) : result, () =>
-          csv(result)
+        return resultDownload(
+          scope === 'all' ? kind + '-all' : kind,
+          format,
+          format === 'json' && source ? source(result) : result,
+          () => csv(result)
         );
       }}
     />
