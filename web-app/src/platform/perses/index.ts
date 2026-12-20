@@ -218,3 +218,6 @@ export { LogAnalysisEvidenceView } from './runtime/log-analysis/log-analysis-evi
 
 export { metricAxisBoundsValid, metricAxisDataExtent, type MetricAxisDomain } from './metrics/metric-axis-domain';
 export { metricAxisScaleValid } from './metrics/metric-axis-scale';
+
+export { DashboardAnnotationsContext } from './runtime/dashboard-annotations-context';
+export type { AnnotationSpec } from '@perses-dev/spec';
