@@ -92,5 +92,10 @@ for (const width of [1331, 390]) {
     await expect(saved).toBeFocused();
     await saved.press('Escape');
     await expect(options).toBeFocused();
+    await expect(options).toHaveAttribute('aria-expanded', 'false');
+    await expect(inputs).toHaveCount(0);
+    const sort = page.getByRole('button', { name: 'Sort Time', exact: true });
+    await expect(sort).toHaveCount(1);
+    await expect(time.getByRole('button', { name: 'Sort Time', exact: true })).toBeVisible();
   });
 }
