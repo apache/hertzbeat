@@ -62,6 +62,7 @@
     "@emotion/styled": "11.14.1",
     "@hookform/resolvers": "3.10.0",
     "@lezer/highlight": "1.2.3",
+    "@lezer/json": "1.0.3",
     "@mui/material": "6.5.0",
     "@mui/x-data-grid": "7.29.13",
     "@perses-dev/client": "0.54.0",

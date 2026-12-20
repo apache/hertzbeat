@@ -20,6 +20,7 @@ import { expect, it, vi } from 'vitest';
 import { draftFromQuery, type ExploreSubmissionViewModel } from '../model/explore-submission-model';
 import { useMetricPlanEditor } from './use-metric-plan-editor';
 const suggestions = vi.hoisted(() => vi.fn(() => ({ state: 'idle', items: [], truncated: false })));
+vi.mock('./use-metric-governance', () => ({ useMetricPercentiles: () => undefined }));
 vi.mock('./use-metric-label-suggestions', () => ({ useMetricLabelSuggestions: suggestions }));
 const query = { signal: 'metrics' as const, timeRange: 'last-30m' as const, serviceName: 'old', query: 'cpu' };
 function submission(): ExploreSubmissionViewModel {

@@ -16,7 +16,7 @@
  */
 
 import { useState, type ReactNode } from 'react';
-import type { LogRow } from '../model/explore-signal-contract';
+import type { CalculatedFieldOrigin } from '../model/explore-log-calculated-field-expression';
 import { LogCalculatedFromFieldContext } from './explore-log-calculated-from-field-context';
 
 export function LogCalculatedFromFieldProvider({
@@ -30,7 +30,7 @@ export function LogCalculatedFromFieldProvider({
 }) {
   const [state, setState] = useState<{
     identity: string;
-    request: { expression: string; row?: LogRow } | undefined;
+    request: CalculatedFieldOrigin | undefined;
   }>({ identity, request: undefined });
   if (state.identity !== identity) setState({ identity, request: undefined });
   const request = state.identity === identity ? state.request : undefined;
@@ -40,7 +40,7 @@ export function LogCalculatedFromFieldProvider({
         enabled,
         identity,
         request,
-        open: (expression, row) => setState({ identity, request: { expression, ...(row ? { row } : {}) } }),
+        open: request => setState({ identity, request }),
         clear: () => setState({ identity, request: undefined })
       }}
     >

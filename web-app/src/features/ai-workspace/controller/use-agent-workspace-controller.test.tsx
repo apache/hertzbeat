@@ -92,6 +92,29 @@ describe('useAgentWorkspaceController', () => {
     }
   );
 
+  it('sends only the selected finding snapshots with the first question and clears them on a new investigation', async () => {
+    const cell = {
+      kind: 'log',
+      title: 'Failed order',
+      note: 'Keep this excerpt',
+      record: { logRecordUid: 'order-42' }
+    };
+    const findings = [{ title: cell.title, snapshot: JSON.stringify(cell) }];
+    const { result } = renderHook(() => useAgentWorkspaceController({ initialFindings: findings }));
+    await waitFor(() => expect(result.current.sessions.status).toBe('ready'));
+    expect(result.current.findingContext?.items).toEqual(findings);
+    expect(api.streamAgentChat).not.toHaveBeenCalled();
+    api.streamAgentChat.mockResolvedValue(undefined);
+    act(() => result.current.actions.setComposer('Investigate this order'));
+    await act(() => result.current.actions.send());
+    const sent = api.streamAgentChat.mock.calls[0]![0].message as string;
+    expect(sent.split('\n\n')[0]).toBe('Investigate this order');
+    expect(JSON.parse(sent.split('\n\n')[1]!)).toEqual({ logFindings: [cell] });
+    expect(result.current.findingContext).toBeUndefined();
+    act(() => result.current.actions.newInvestigation());
+    expect(result.current.findingContext).toBeUndefined();
+  });
+
   it('streams one target-bound investigation and converges to its authoritative transcript', async () => {
     api.streamAgentChat.mockImplementation((_request, publish: (event: AgentGatewayEvent) => void) => {
       publish(event('RUN_STARTED', {}, { runUid: 'run-1', sessionUid: 'session-1' }));

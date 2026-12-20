@@ -25,7 +25,7 @@
 
 .options h4 {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--hb-font-size-body);
 }
 
 .addColumn {
@@ -39,30 +39,31 @@
 }
 
 .row {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 72px repeat(3, var(--ant-control-height-sm, 24px));
   min-height: 28px;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding-inline-start: 8px;
-  border-radius: var(--hb-radius-sm);
-  background: var(--hb-bg-subtle);
+  gap: var(--hb-space-1);
 }
 
 .columnLabel {
   min-width: 0;
   overflow-wrap: anywhere;
   color: var(--hb-text-primary);
-  font-size: 12px;
+  font-size: var(--hb-font-size-secondary);
 }
 
 .row button {
-  flex: none;
   color: var(--hb-text-secondary);
 }
 
 .empty {
   margin: 0;
   color: var(--hb-text-secondary);
-  font-size: 12px;
+  font-size: var(--hb-font-size-secondary);
+}
+
+.width {
+  width: 100%;
+  min-width: 0;
 }

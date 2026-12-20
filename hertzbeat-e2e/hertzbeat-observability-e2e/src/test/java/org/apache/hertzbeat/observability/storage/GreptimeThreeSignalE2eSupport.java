@@ -28,6 +28,7 @@ import io.opentelemetry.proto.common.v1.KeyValue;
 import io.opentelemetry.proto.logs.v1.LogRecord;
 import io.opentelemetry.proto.logs.v1.ResourceLogs;
 import io.opentelemetry.proto.logs.v1.ScopeLogs;
+import io.opentelemetry.proto.metrics.v1.Exemplar;
 import io.opentelemetry.proto.metrics.v1.Gauge;
 import io.opentelemetry.proto.metrics.v1.Metric;
 import io.opentelemetry.proto.metrics.v1.NumberDataPoint;
@@ -148,6 +149,17 @@ abstract class GreptimeThreeSignalE2eSupport extends GreptimeE2eSupport {
                 List.of(),
                 ManagedOtelRuntimeStatus.OtlpGatewayStatus.available(
                         List.of(ManagedOtelRuntimeStatus.OtlpGatewayTransport.HTTP_PROTOBUF)));
+    }
+
+    static ExportMetricsServiceRequest metricWithExemplar(long timeNanos) {
+        var batch = metrics(timeNanos).toBuilder();
+        batch.getResourceMetricsBuilder(0).getScopeMetricsBuilder(0).getMetricsBuilder(0).getGaugeBuilder()
+                .getDataPointsBuilder(0).addExemplars(Exemplar.newBuilder()
+                        .setTimeUnixNano(timeNanos - 1)
+                        .setAsInt(1)
+                        .setTraceId(ByteString.copyFrom(HexFormat.of().parseHex(TRACE_ID)))
+                        .setSpanId(ByteString.copyFrom(HexFormat.of().parseHex(SPAN_ID))));
+        return batch.build();
     }
 
     static ExportMetricsServiceRequest metrics(long timeNanos) {

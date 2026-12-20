@@ -40,6 +40,7 @@ export type LiveLogStatus =
 export type { MetricSeries, MetricResultState } from '@/platform/perses';
 import { metricNumber } from '@/platform/perses';
 import type { MetricSeries, MetricResultState } from '@/platform/perses';
+import { jsonSourceAtPath } from '@/core/json-source';
 
 export function metricResultState(console: MetricConsole): MetricResultState {
   if (console.composition) return { kind: 'ready', series: compositionSeries(console.composition) };
@@ -149,7 +150,8 @@ export function logServiceName(row: LogRow | LiveLogRow) {
   return typeof value === 'string' ? value : undefined;
 }
 
-export function logBody(row: LogRow | LiveLogRow) {
+export function logBody(row: LogRow | LiveLogRow, recordSource?: string) {
+  if (recordSource && row.body != null && typeof row.body !== 'string') return jsonSourceAtPath(recordSource, ['body']);
   return logSummary(row.body);
 }
 

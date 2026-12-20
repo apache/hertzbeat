@@ -79,6 +79,14 @@ public interface MonitorDao extends JpaRepository<Monitor, Long>, JpaSpecificati
 
     Optional<Monitor> findFirstByOrderByGmtUpdateDesc();
 
+    @Query("""
+            select m from Monitor m where m.workspaceId = :workspace
+              and (:app is null or m.app = :app)
+              and (lower(m.name) like lower(concat('%', :search, '%')) or lower(m.instance) like lower(concat('%', :search, '%')))
+            order by m.name, m.id
+            """)
+    List<Monitor> searchDashboardMonitors(String workspace, String app, String search, Pageable pageable);
+
     /**
      * Update the status of the specified monitor
      * @param id     Monitor ID

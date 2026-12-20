@@ -50,7 +50,7 @@ export function renderNode(
   const key = node.path.join('.');
   const raw = node.value;
   const field = fieldForNode(node, fields);
-  const value = raw === '' ? '""' : raw === null || typeof raw !== 'object' ? String(raw) : '';
+  const value = raw === '' ? '""' : raw === null || typeof raw !== 'object' ? (field.value ?? String(raw)) : '';
   return {
     key: node.key,
     title: (
@@ -65,9 +65,9 @@ export function renderNode(
         </span>
         <span className={styles.treeType}>{typeLabel(raw)}</span>
         {value && (
-          <span className={styles.treeValue}>
+          <span data-log-finding-text className={styles.treeValue}>
             {value.length > 160 || value.includes('\n') ? (
-              <InspectorValue fieldKey={key} value={raw as string} preview={highlight(value, search)} />
+              <InspectorValue fieldKey={key} value={value} preview={highlight(value, search)} />
             ) : (
               <span className={styles.scalarValue} title={value}>
                 {highlight(value, search)}
@@ -98,12 +98,13 @@ export function renderNode(
 
 function fieldForNode(node: Node, fields: Map<string, InspectorField>): InspectorField {
   const filter = fields.get(node.key)?.filter ?? unsupportedFieldFilter(node.path, node.value);
+  const value = typeof node.value === 'string' ? node.value : (node.source ?? JSON.stringify(node.value));
   return {
     ...fields.get(node.key),
-    ...(filter ? { filter } : {}),
+    ...(filter ? { filter: node.source && typeof node.value === 'number' ? { ...filter, value } : filter } : {}),
     key: node.path.join('.'),
     path: node.path,
-    value: typeof node.value === 'string' ? node.value : JSON.stringify(node.value)
+    value
   };
 }
 

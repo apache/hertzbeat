@@ -280,10 +280,10 @@ function requireLogRecordUid(value: string) {
   return value;
 }
 
-function validTraceId(value: string) {
+export function validTraceId(value: string) {
   return traceIdSchema.safeParse(value).success;
 }
 
-function validSpanId(value: string) {
+export function validSpanId(value: string) {
   return traceSpanIdSchema.safeParse(value).success;
 }
