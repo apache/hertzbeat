@@ -50,7 +50,12 @@ function ReferenceEditor({
     close();
   }
   return (
-    <MetricReferenceModal busy={form?.busy ?? false} close={close} apply={valid ? () => commit(joined) : undefined}>
+    <MetricReferenceModal
+      importing={Boolean(form)}
+      busy={form?.busy ?? false}
+      close={form?.cancel ?? close}
+      apply={valid ? () => commit(joined) : undefined}
+    >
       {form ? (
         <MetricReferenceImport {...form} />
       ) : (

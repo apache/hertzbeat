@@ -42,11 +42,13 @@ export function MetricReferenceControl({
 }
 
 export function MetricReferenceModal({
+  importing,
   busy,
   apply,
   close,
   children
 }: {
+  importing: boolean;
   busy: boolean;
   apply: (() => void) | undefined;
   close: () => void;
@@ -56,6 +58,7 @@ export function MetricReferenceModal({
   return (
     <Modal
       open
+      footer={importing ? null : undefined}
       title={t('explore.referenceTables.join')}
       onCancel={() => {
         if (!busy) close();

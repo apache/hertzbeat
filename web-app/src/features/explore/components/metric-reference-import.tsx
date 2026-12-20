@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import { Button, Input } from 'antd';
+import { Button, Flex, Input } from 'antd';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { referenceTableName } from '@/shared/query-context/metric-reference-join';
@@ -44,38 +44,53 @@ export function MetricReferenceImport({ original, busy, error, cancel, save }: P
   const failure = tooLarge ? 'tooLarge' : error;
   return (
     <section aria-label={t('explore.referenceTables.importCsv')}>
-      <div className={styles.options}>
-        <label>
-          <span>{t('explore.referenceTables.tableName')}</span>
-          <Input value={name} disabled={busy || Boolean(original)} onChange={event => setName(event.target.value)} />
-        </label>
-        <label>
-          <span>{t('explore.referenceTables.primaryKey')}</span>
-          <Input value={primary} disabled={busy} onChange={event => setPrimary(event.target.value)} />
-        </label>
-        <label>
-          <span>{t('explore.referenceTables.file')}</span>
-          <input
-            type="file"
-            accept=".csv,text/csv"
-            disabled={busy}
-            onChange={event => setFile(event.target.files?.[0])}
-          />
-        </label>
-      </div>
-      {failure && <p role="alert">{t('explore.referenceTables.' + failure)}</p>}
-      <div className={styles.actions}>
-        <Button disabled={busy} onClick={cancel}>
-          {t('common.cancel')}
-        </Button>
-        <Button
-          loading={busy}
-          disabled={!file || !primary || !referenceTableName.safeParse(name).success}
-          onClick={submit}
-        >
-          {t('explore.referenceTables.importCsv')}
-        </Button>
-      </div>
+      <Flex vertical gap="middle">
+        <div className={styles.options}>
+          <label>
+            <span>{t('explore.referenceTables.tableName')}</span>
+            <Input
+              autoFocus={!original}
+              value={name}
+              disabled={busy || Boolean(original)}
+              onChange={event => setName(event.target.value)}
+            />
+          </label>
+          <label>
+            <span>{t('explore.referenceTables.primaryKey')}</span>
+            <Input
+              autoFocus={Boolean(original)}
+              value={primary}
+              disabled={busy}
+              onChange={event => setPrimary(event.target.value)}
+            />
+          </label>
+          <FileField busy={busy} setFile={setFile} />
+        </div>
+        {failure && <p role="alert">{t('explore.referenceTables.' + failure)}</p>}
+        <Flex gap="small" justify="end" wrap>
+          <Button disabled={busy} onClick={cancel}>
+            {t('common.cancel')}
+          </Button>
+          <Button
+            type="primary"
+            loading={busy}
+            disabled={!file || !primary || !referenceTableName.safeParse(name).success}
+            onClick={submit}
+          >
+            {t('explore.referenceTables.importCsv')}
+          </Button>
+        </Flex>
+      </Flex>
     </section>
+  );
+}
+
+function FileField({ busy, setFile }: { busy: boolean; setFile: (file: File | undefined) => void }) {
+  const { t } = useTranslation();
+  return (
+    <label>
+      <span>{t('explore.referenceTables.file')}</span>
+      <input type="file" accept=".csv,text/csv" disabled={busy} onChange={event => setFile(event.target.files?.[0])} />
+    </label>
   );
 }

@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { ConfigProvider } from 'antd';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
@@ -67,11 +68,13 @@ function mount(role: string, source: MetricQueryRow = row) {
       roles
     });
     return (
-      <SessionContext.Provider value={{ session, loading: false, retry: vi.fn() }}>
-        <QueryClientProvider client={client}>
-          <MetricReferenceControl row={source} update={update} dialog={MetricReferenceDialog} />
-        </QueryClientProvider>
-      </SessionContext.Provider>
+      <ConfigProvider theme={{ token: { motion: false } }}>
+        <SessionContext.Provider value={{ session, loading: false, retry: vi.fn() }}>
+          <QueryClientProvider client={client}>
+            <MetricReferenceControl row={source} update={update} dialog={MetricReferenceDialog} />
+          </QueryClientProvider>
+        </SessionContext.Provider>
+      </ConfigProvider>
     );
   };
   const view = render(as([role], 'science'));
@@ -170,6 +173,14 @@ it.each([
   });
   fireEvent.click(within(screen.getByRole('region')).getByRole('button', { name: 'common.cancel' }));
   await waitFor(() => expect(referenceTable).toHaveBeenCalledTimes(2));
+});
+
+it('shows only the import actions and focuses the editable key when replacing a table', async () => {
+  await openReplacement();
+  expect(screen.queryByRole('button', { name: key('apply') })).toBeNull();
+  expect(screen.getByLabelText(key('primaryKey'))).toHaveFocus();
+  fireEvent.click(screen.getByRole('button', { name: 'common.cancel' }));
+  await waitFor(() => expect(button('apply')).toBeVisible());
 });
 
 it('rejects an oversized CSV before reading it', async () => {
