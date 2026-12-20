@@ -1,5 +1,27 @@
 {
   "exploreTrace": {
+    "resultTools": {
+      "httpStatus": "HTTP ステータス",
+      "httpMethod": "HTTP メソッド",
+      "execution": "トレース時間の内訳",
+      "timing": {
+        "incomplete": "Span ツリーまたは時間情報が不完全です",
+        "limit": "トレースが 256 Span を超えています",
+        "unavailable": "実行時間を取得できません"
+      },
+      "spanHeading": {
+        "duration": "所要時間",
+        "httpMethod": "メソッド",
+        "httpStatus": "コード",
+        "execution": "トレース内訳"
+      },
+      "matchingSpans_one": "件の一致するスパン",
+      "matchingSpans_other": "件の一致するスパン",
+      "matchingTraces_one": "件の一致するトレース",
+      "matchingTraces_other": "件の一致するトレース",
+      "rowsPerPage": "ページあたりの行数",
+      "export": "エクスポート"
+    },
     "httpStatus": "HTTP ステータス",
     "structure": {
       "modeLabel": "トレースクエリモード",

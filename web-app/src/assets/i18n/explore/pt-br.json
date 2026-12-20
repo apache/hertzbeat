@@ -1,5 +1,27 @@
 {
   "exploreTrace": {
+    "resultTools": {
+      "httpStatus": "Status HTTP",
+      "httpMethod": "Método HTTP",
+      "execution": "Tempo do trace por serviço",
+      "timing": {
+        "incomplete": "Árvore de spans ou tempos incompletos",
+        "limit": "O trace tem mais de 256 spans",
+        "unavailable": "Tempo de execução indisponível"
+      },
+      "spanHeading": {
+        "duration": "Duração",
+        "httpMethod": "Método",
+        "httpStatus": "Status",
+        "execution": "Tempo do trace"
+      },
+      "matchingSpans_one": "span correspondente",
+      "matchingSpans_other": "spans correspondentes",
+      "matchingTraces_one": "trace correspondente",
+      "matchingTraces_other": "traces correspondentes",
+      "rowsPerPage": "Linhas por página",
+      "export": "Exportar"
+    },
     "httpStatus": "Status HTTP",
     "structure": {
       "modeLabel": "Modo de consulta de traces",

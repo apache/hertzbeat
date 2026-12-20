@@ -1,5 +1,27 @@
 {
   "exploreTrace": {
+    "resultTools": {
+      "httpStatus": "HTTP 状态码",
+      "httpMethod": "HTTP 方法",
+      "execution": "整链耗时构成",
+      "timing": {
+        "incomplete": "Span 树或时间信息不完整",
+        "limit": "链路超过 256 个 Span",
+        "unavailable": "暂时无法读取服务耗时"
+      },
+      "spanHeading": {
+        "duration": "耗时",
+        "httpMethod": "方法",
+        "httpStatus": "状态码",
+        "execution": "整链耗时"
+      },
+      "matchingSpans_one": "个匹配 Span",
+      "matchingSpans_other": "个匹配 Span",
+      "matchingTraces_one": "条匹配链路",
+      "matchingTraces_other": "条匹配链路",
+      "rowsPerPage": "每页行数",
+      "export": "导出"
+    },
     "httpStatus": "HTTP 状态码",
     "structure": {
       "modeLabel": "追踪查询模式",

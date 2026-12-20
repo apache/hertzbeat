@@ -1,5 +1,27 @@
 {
   "exploreTrace": {
+    "resultTools": {
+      "httpStatus": "HTTP 狀態碼",
+      "httpMethod": "HTTP 方法",
+      "execution": "整條鏈路耗時組成",
+      "timing": {
+        "incomplete": "Span 樹或時間資訊不完整",
+        "limit": "鏈路超過 256 個 Span",
+        "unavailable": "暫時無法讀取服務耗時"
+      },
+      "spanHeading": {
+        "duration": "耗時",
+        "httpMethod": "方法",
+        "httpStatus": "狀態碼",
+        "execution": "整條追蹤耗時"
+      },
+      "matchingSpans_one": "個符合的 Span",
+      "matchingSpans_other": "個符合的 Span",
+      "matchingTraces_one": "條符合的鏈路",
+      "matchingTraces_other": "條符合的鏈路",
+      "rowsPerPage": "每頁列數",
+      "export": "匯出"
+    },
     "httpStatus": "HTTP 狀態碼",
     "structure": {
       "modeLabel": "追蹤查詢模式",

@@ -103,11 +103,6 @@
     },
     {
       "rule": "feature-module-size",
-      "path": "features/explore/pages/explore-perses-trace-panel.tsx",
-      "allowedMax": 151
-    },
-    {
-      "rule": "feature-module-size",
       "path": "features/explore/pages/explore-trace-structure-results.tsx",
       "allowedMax": 202
     },

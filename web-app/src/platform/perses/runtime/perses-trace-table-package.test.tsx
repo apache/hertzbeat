@@ -16,10 +16,12 @@
  */
 
 import { DataTable } from '@perses-dev/trace-table-plugin';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import i18next from 'i18next';
+import { I18nextProvider } from 'react-i18next';
 import en from '@/assets/i18n/explore/en-us.json';
 import { traceEvidenceFixture } from '@/test/trace-evidence-fixtures';
+import { HertzBeatTraceTableAdapter } from './hertzbeat-trace-table-adapter';
 import { toPersesTraceSearchData } from './perses-signal-data';
 import { traceTableColumns } from './perses-trace-table-columns';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -42,6 +44,64 @@ vi.mock('@perses-dev/dashboards', async original => ({
 
 describe('installed official TraceTable host extension', () => {
   afterEach(cleanup);
+
+  it('keeps the compact dashboard header and rows at their original density without resize controls', async () => {
+    const i18n = i18next.createInstance();
+    await i18n.init({ lng: 'en', resources: { en: { translation: en } } });
+    const rows = [traceEvidenceFixture()];
+    render(
+      <I18nextProvider i18n={i18n}>
+        <HertzBeatTraceTableAdapter
+          rows={rows}
+          data={toPersesTraceSearchData({ rows, total: 1 }, false)}
+          display={{ columns: ['traceName', 'spanCount'], density: 'compact' }}
+        />
+      </I18nextProvider>
+    );
+    const grid = screen.getByRole('grid').closest<HTMLElement>('.MuiDataGrid-root')!;
+    expect(grid.style.getPropertyValue('--DataGrid-headerHeight')).toBe('25px');
+    expect(grid.style.getPropertyValue('--height')).toBe('25px');
+  });
+
+  it('keeps the resize edge outside title clipping and the native menu available from the focused header', async () => {
+    const i18n = i18next.createInstance();
+    await i18n.init({ lng: 'en', resources: { en: { translation: en } } });
+    const rows = [traceEvidenceFixture()];
+    const controls = { widths: { traceName: 540 }, onResize: vi.fn(), onReorder: vi.fn() };
+    render(
+      <I18nextProvider i18n={i18n}>
+        <HertzBeatTraceTableAdapter
+          rows={rows}
+          data={toPersesTraceSearchData({ rows, total: 1 }, false)}
+          display={{ columns: ['traceName', 'spanCount'], density: 'compact', columnControls: controls }}
+          serverPagination={{ page: 0, pageSize: 20, total: 1, disabled: false, onPageChange: vi.fn() }}
+        />
+      </I18nextProvider>
+    );
+    const edge = screen.getByRole('button', { name: /^Resize Trace\./u });
+    const header = edge.closest<HTMLElement>('[role="columnheader"]')!;
+    const grid = header.closest<HTMLElement>('.MuiDataGrid-root')!;
+    expect(grid.style.getPropertyValue('--DataGrid-headerHeight')).toBe('28px');
+    expect(grid.style.getPropertyValue('--height')).toBe('25px');
+    const label = within(header).getByText('Trace');
+    expect(getComputedStyle(header).overflow).toBe('hidden');
+    expect(getComputedStyle(label).textOverflow).toBe('ellipsis');
+    for (let parent = edge.parentElement; parent && parent !== header; parent = parent.parentElement) {
+      expect(getComputedStyle(parent).overflow, parent.className).not.toMatch(/hidden|clip/u);
+    }
+    fireEvent.keyDown(edge, { key: 'Home' });
+    expect(controls.onResize).toHaveBeenCalledWith('traceName', 64);
+    expect(controls.onReorder).not.toHaveBeenCalled();
+    expect(header).toHaveAttribute('tabindex', '0');
+    act(() => header.focus());
+    fireEvent.keyDown(header, { key: 'Enter', ctrlKey: true });
+    const menu = await screen.findByRole('menu');
+    expect(within(header).getByLabelText('Trace column menu')).toHaveAttribute('aria-expanded', 'true');
+    expect(menu).toContainElement(document.activeElement as HTMLElement);
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
+    expect(header).toHaveFocus();
+  });
 
   it('renders host display columns in order with compact rows while preserving native data', () => {
     const result = [
