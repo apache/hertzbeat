@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import { Button } from 'antd';
+import { Button, Select } from 'antd';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLogIssueLifecycle, type IssueRequest } from '../controller/use-log-error-issues';
@@ -124,20 +124,28 @@ function TriageControls({
       <label>
         {t('explore.logIssues.lifecycle.status')}{' '}
         {editable ? (
-          <select
+          <Select<IssueTimeline['status']>
+            aria-label={t('explore.logIssues.lifecycle.status')}
             value={status}
-            disabled={busy}
-            onChange={e => submit(e.target.value as IssueAction)}
-            onKeyDown={event => {
-              if (event.key === 'Escape') event.stopPropagation();
+            className={styles.issueSelect}
+            aria-disabled={busy || undefined}
+            loading={busy}
+            onChange={value => {
+              if (!busy) submit(value);
             }}
-          >
-            {(['open', 'reviewed', 'resolved', 'excluded'] as const).map(s => (
-              <option key={s} value={s}>
-                {t('explore.logIssues.lifecycle.' + s)}
-              </option>
-            ))}
-          </select>
+            onKeyDown={event => {
+              if (
+                event.key === 'Escape' &&
+                event.target instanceof HTMLElement &&
+                event.target.getAttribute('aria-expanded') === 'true'
+              )
+                event.stopPropagation();
+            }}
+            options={(['open', 'reviewed', 'resolved', 'excluded'] as const).map(value => ({
+              value,
+              label: t('explore.logIssues.lifecycle.' + value)
+            }))}
+          />
         ) : (
           t('explore.logIssues.lifecycle.' + status)
         )}
@@ -146,7 +154,12 @@ function TriageControls({
         {owner ? t('explore.logIssues.lifecycle.owner', { owner }) : t('explore.logIssues.lifecycle.unassigned')}
       </span>
       {active && editable && (
-        <Button size="small" disabled={busy} onClick={() => submit(assignment)}>
+        <Button
+          aria-disabled={busy || undefined}
+          onClick={() => {
+            if (!busy) submit(assignment);
+          }}
+        >
           {t('explore.logIssues.lifecycle.' + assignment)}
         </Button>
       )}

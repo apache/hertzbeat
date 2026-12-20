@@ -104,6 +104,12 @@ function mount(rows: (typeof first)[]) {
 }
 const button = (name: string) => screen.getByRole('button', { name });
 
+it('shows the short time zone once and exposes the full zone for the saved query', async () => {
+  mount([healthy]);
+  const entry = (await screen.findByRole('checkbox', { name: healthy.cell.title })).closest('li')!;
+  expect(within(entry).getByTitle('UTC').textContent?.match(/UTC/g)).toHaveLength(1);
+});
+
 it('shows recovery on the individual unsupported row and removes only its key at its listed revision', async () => {
   const { ask } = mount([legacy, healthy]);
   const unavailable = (await screen.findByText('exploreFinding.unavailable')).closest('li')!;

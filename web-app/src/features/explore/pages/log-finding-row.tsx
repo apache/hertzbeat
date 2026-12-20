@@ -78,7 +78,7 @@ function AvailableFindingRow({ item, selected, select, store, close }: RowProps 
         {cell.title}
       </Checkbox>
       <p>
-        {range} · {cell.query.timeZone} ·{' '}
+        <span title={cell.query.timeZone}>{range}</span> ·{' '}
         {t(cell.query.source === 'self' ? 'exploreSource.self' : 'exploreSource.external')}
       </p>
       {cell.record && <code>{cell.record.logRecordUid}</code>}

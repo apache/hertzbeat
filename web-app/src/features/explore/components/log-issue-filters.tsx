@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import { Button, Input } from 'antd';
+import { Button, Input, Select } from 'antd';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { IssueFilters, IssueOrder } from '../model/log-error-issues';
@@ -47,28 +47,29 @@ export function LogIssueFilters({ filters, onApply }: { filters: IssueFilters; o
         maxLength={256}
         onChange={e => setRelease(e.target.value)}
       />
-      <Button htmlType="submit" size="small">
-        {t('explore.logIssues.apply')}
-      </Button>
+      <Button htmlType="submit">{t('explore.logIssues.apply')}</Button>
       <label>
         {t('explore.logIssues.lifecycle.visibility')}{' '}
-        <select
+        <Select
+          aria-label={t('explore.logIssues.lifecycle.visibility')}
+          className={styles.issueSelect}
           value={filters.excluded ? 'excluded' : 'included'}
-          onChange={e => onApply({ ...filters, excluded: e.target.value === 'excluded' })}
-        >
-          <option value="included">{t('explore.logIssues.lifecycle.included')}</option>
-          <option value="excluded">{t('explore.logIssues.lifecycle.excluded')}</option>
-        </select>
+          onChange={value => onApply({ ...filters, excluded: value === 'excluded' })}
+          options={['included', 'excluded'].map(value => ({ value, label: t('explore.logIssues.lifecycle.' + value) }))}
+        />
       </label>
       <label>
         {t('explore.logIssues.sort')}{' '}
-        <select value={filters.order} onChange={e => onApply({ ...filters, order: e.target.value as IssueOrder })}>
-          {['users', 'sessions', 'count', 'first', 'last'].map(v => (
-            <option key={v} value={v}>
-              {t('explore.logIssues.' + v)}
-            </option>
-          ))}
-        </select>
+        <Select<IssueOrder>
+          aria-label={t('explore.logIssues.sort')}
+          className={styles.orderSelect}
+          value={filters.order}
+          onChange={order => onApply({ ...filters, order })}
+          options={(['users', 'sessions', 'count', 'first', 'last'] as const).map(value => ({
+            value,
+            label: t('explore.logIssues.' + value)
+          }))}
+        />
       </label>
     </form>
   );

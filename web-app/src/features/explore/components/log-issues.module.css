@@ -30,7 +30,26 @@
   flex-wrap: wrap;
   margin: var(--hb-space-2) 0;
 }
-.filters input {
+.filters [aria-disabled='true'] {
+  color: var(--hb-text-disabled);
+  cursor: not-allowed;
+}
+.filters label {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--hb-space-2);
+  align-items: center;
+  max-width: 100%;
+}
+.issueSelect {
+  width: 9rem;
+  max-width: 100%;
+}
+.orderSelect {
+  width: 13rem;
+  max-width: 100%;
+}
+.filters > input {
   width: 12rem;
   max-width: 100%;
 }
