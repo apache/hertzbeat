@@ -264,13 +264,16 @@ public class RocketmqSingleCollectImpl extends AbstractCollect {
 
             List<RocketmqCollectData.ConsumerInfo> consumerInfoList = Collections.synchronizedList(Lists.newArrayList());
             rocketmqCollectData.setConsumerInfoList(consumerInfoList);
+            if (consumerGroupSet.isEmpty()) {
+                return;
+            }
             CountDownLatch countDownLatch = new CountDownLatch(consumerGroupSet.size());
             for (String consumerGroup : consumerGroupSet) {
                 executeConsumerTask(() -> {
-                    RocketmqCollectData.ConsumerInfo consumerInfo = new RocketmqCollectData.ConsumerInfo();
-                    consumerInfoList.add(consumerInfo);
-                    consumerInfo.setConsumerGroup(consumerGroup);
                     try {
+                        RocketmqCollectData.ConsumerInfo consumerInfo = new RocketmqCollectData.ConsumerInfo();
+                        consumerInfoList.add(consumerInfo);
+                        consumerInfo.setConsumerGroup(consumerGroup);
                         ConsumeStats consumeStats = null;
                         try {
                             consumeStats = mqAdminExt.examineConsumeStats(consumerGroup);
