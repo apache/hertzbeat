@@ -43,4 +43,5 @@ HertzBeat 会根据告警设置 Bark 的中断级别：
 - 确认告警中心已经触发告警。
 - 确认设备密钥正确，且与 **Bark 服务地址** 中的服务器对应。在官方服务器注册的密钥不能用于自建服务器，反之亦然。
 - 确认 HertzBeat 所在网络可以访问 Bark 服务器。
+- 如果自建的 Bark 服务器使用内网或回环地址（例如 `192.168.1.10` 或 `localhost`），HertzBeat 会拒绝该地址，除非在 `application.yml` 的 `alerter.internal-url-allowlist` 中列出该主机。
 - 确认通知策略已关联该接收人。

@@ -26,10 +26,13 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -69,6 +72,9 @@ class BarkAlertNotifyHandlerImplTest {
     private RestTemplate restTemplate;
 
     @Mock
+    private RestTemplate notificationRestTemplate;
+
+    @Mock
     private AlerterProperties alerterProperties;
 
     @Mock
@@ -96,6 +102,34 @@ class BarkAlertNotifyHandlerImplTest {
         lenient().when(alerterProperties.getBarkDefaultServerUrl()).thenReturn("https://api.day.app");
         lenient().when(alerterProperties.getConsoleUrl()).thenReturn("https://console.hertzbeat.com");
         lenient().when(bundle.getString("alerter.notify.title")).thenReturn("HertzBeat Alert");
+        // Allowlist the hosts used by the success tests so they stay deterministic
+        // (no real DNS resolution, no dependence on the CI network)
+        lenient().when(alerterProperties.getInternalUrlAllowlist())
+                .thenReturn(Arrays.asList("bark.example.com", "api.day.app"));
+    }
+
+    @Test
+    void testSendRejectsInternalServerUrlWithoutAllowlist() {
+        // localhost is not in the allowlist here -> rejected before any HTTP call
+        when(alerterProperties.getInternalUrlAllowlist()).thenReturn(Collections.emptyList());
+        receiver.setBarkServerUrl("http://localhost:8080");
+
+        AlertNoticeException exception = assertThrows(AlertNoticeException.class,
+                () -> barkHandler.send(receiver, template, buildGroupAlert("firing", "critical")));
+        assertTrue(exception.getMessage().contains("Bark server URL rejected"));
+        verifyNoInteractions(notificationRestTemplate, restTemplate);
+    }
+
+    @Test
+    void testSendAllowsInternalServerUrlViaAllowlist() {
+        // Administrator explicitly allows a self-hosted Bark server on an internal address
+        when(alerterProperties.getInternalUrlAllowlist()).thenReturn(Collections.singletonList("localhost"));
+        receiver.setBarkServerUrl("http://localhost:8080");
+        mockResponse(successResponse(), HttpStatus.OK);
+
+        barkHandler.send(receiver, template, buildGroupAlert("firing", "critical"));
+
+        assertEquals("http://localhost:8080/push", capturedUrl());
     }
 
     @Test
@@ -113,7 +147,7 @@ class BarkAlertNotifyHandlerImplTest {
         @SuppressWarnings("unchecked")
         ArgumentCaptor<HttpEntity<BarkAlertNotifyHandlerImpl.BarkPushDto>> entityCaptor =
                 ArgumentCaptor.forClass(HttpEntity.class);
-        verify(restTemplate).postForEntity(urlCaptor.capture(), entityCaptor.capture(),
+        verify(notificationRestTemplate).postForEntity(urlCaptor.capture(), entityCaptor.capture(),
                 eq(BarkAlertNotifyHandlerImpl.BarkPushResp.class));
 
         assertEquals("https://bark.example.com/push", urlCaptor.getValue());
@@ -140,7 +174,7 @@ class BarkAlertNotifyHandlerImplTest {
         @SuppressWarnings("unchecked")
         ArgumentCaptor<HttpEntity<BarkAlertNotifyHandlerImpl.BarkPushDto>> entityCaptor =
                 ArgumentCaptor.forClass(HttpEntity.class);
-        verify(restTemplate).postForEntity(anyString(), entityCaptor.capture(),
+        verify(notificationRestTemplate).postForEntity(anyString(), entityCaptor.capture(),
                 eq(BarkAlertNotifyHandlerImpl.BarkPushResp.class));
         Map<?, ?> json = toJsonMap(entityCaptor.getValue().getBody());
         assertEquals(DEVICE_KEY, json.get("device_key"));
@@ -199,7 +233,7 @@ class BarkAlertNotifyHandlerImplTest {
 
     @Test
     void testSendNetworkError() {
-        when(restTemplate.postForEntity(anyString(), any(HttpEntity.class),
+        when(notificationRestTemplate.postForEntity(anyString(), any(HttpEntity.class),
                 eq(BarkAlertNotifyHandlerImpl.BarkPushResp.class)))
                 .thenThrow(new ResourceAccessException("Connection refused"));
 
@@ -217,7 +251,7 @@ class BarkAlertNotifyHandlerImplTest {
                 HttpHeaders.EMPTY,
                 errorBody.getBytes(StandardCharsets.UTF_8),
                 StandardCharsets.UTF_8);
-        when(restTemplate.postForEntity(anyString(), any(HttpEntity.class),
+        when(notificationRestTemplate.postForEntity(anyString(), any(HttpEntity.class),
                 eq(BarkAlertNotifyHandlerImpl.BarkPushResp.class)))
                 .thenThrow(httpError);
 
@@ -265,7 +299,7 @@ class BarkAlertNotifyHandlerImplTest {
     }
 
     private void mockResponse(BarkAlertNotifyHandlerImpl.BarkPushResp body, HttpStatus status) {
-        when(restTemplate.postForEntity(anyString(), any(HttpEntity.class),
+        when(notificationRestTemplate.postForEntity(anyString(), any(HttpEntity.class),
                 eq(BarkAlertNotifyHandlerImpl.BarkPushResp.class)))
                 .thenReturn(new ResponseEntity<>(body, status));
     }
@@ -276,7 +310,7 @@ class BarkAlertNotifyHandlerImplTest {
 
     private String capturedUrl() {
         ArgumentCaptor<String> urlCaptor = ArgumentCaptor.forClass(String.class);
-        verify(restTemplate).postForEntity(urlCaptor.capture(), any(HttpEntity.class),
+        verify(notificationRestTemplate).postForEntity(urlCaptor.capture(), any(HttpEntity.class),
                 eq(BarkAlertNotifyHandlerImpl.BarkPushResp.class));
         return urlCaptor.getValue();
     }

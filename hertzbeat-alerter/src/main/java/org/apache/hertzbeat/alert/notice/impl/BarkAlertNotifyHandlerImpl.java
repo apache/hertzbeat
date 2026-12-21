@@ -20,6 +20,7 @@ package org.apache.hertzbeat.alert.notice.impl;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import jakarta.annotation.Resource;
 import java.util.Map;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
@@ -29,12 +30,14 @@ import org.apache.hertzbeat.alert.notice.AlertNoticeException;
 import org.apache.hertzbeat.common.entity.alerter.GroupAlert;
 import org.apache.hertzbeat.common.entity.alerter.NoticeReceiver;
 import org.apache.hertzbeat.common.entity.alerter.NoticeTemplate;
+import org.apache.hertzbeat.common.util.InternalUrlValidator;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestTemplate;
 
 /**
  * Send alert notification through Bark, an iOS push notification app.
@@ -58,6 +61,13 @@ public class BarkAlertNotifyHandlerImpl extends AbstractAlertNotifyHandlerImpl {
     private static final int BARK_SUCCESS_CODE = 200;
     private static final String DEVICE_KEY_MASK = "******";
 
+    /**
+     * RestTemplate that never follows redirects: URL validation only covers the
+     * initial request, so following redirects could bypass the SSRF guard.
+     */
+    @Resource(name = "notificationRestTemplate")
+    private RestTemplate notificationRestTemplate;
+
     @Override
     public void send(NoticeReceiver receiver, NoticeTemplate noticeTemplate, GroupAlert alert) throws AlertNoticeException {
         try {
@@ -75,7 +85,14 @@ public class BarkAlertNotifyHandlerImpl extends AbstractAlertNotifyHandlerImpl {
             headers.setContentType(MediaType.APPLICATION_JSON);
             HttpEntity<BarkPushDto> httpEntity = new HttpEntity<>(barkPushDto, headers);
             String url = buildPushUrl(receiver);
-            ResponseEntity<BarkPushResp> responseEntity = restTemplate.postForEntity(url, httpEntity, BarkPushResp.class);
+            // SSRF hardening: reject loopback / link-local / private / ULA / reserved addresses,
+            // unless the host is explicitly allowlisted by the administrator
+            try {
+                InternalUrlValidator.validate(url, alerterProperties.getInternalUrlAllowlist());
+            } catch (IllegalArgumentException e) {
+                throw new AlertNoticeException("Bark server URL rejected: " + e.getMessage());
+            }
+            ResponseEntity<BarkPushResp> responseEntity = notificationRestTemplate.postForEntity(url, httpEntity, BarkPushResp.class);
             if (responseEntity.getStatusCode() != HttpStatus.OK) {
                 log.warn("Send Bark notification to {} failed with status {}", url, responseEntity.getStatusCode());
                 throw new AlertNoticeException("Http StatusCode " + responseEntity.getStatusCode());

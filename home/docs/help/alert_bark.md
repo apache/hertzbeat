@@ -43,4 +43,5 @@ The device did not receive the notification:
 - Confirm the alert was triggered in the alert center.
 - Confirm the device key is correct and belongs to the server set in **Bark server URL**. A key registered on the official server does not work on a self-hosted server, and the other way around.
 - Confirm HertzBeat can reach the Bark server over the network.
+- If a self-hosted Bark server is on a private or loopback address (for example `192.168.1.10` or `localhost`), HertzBeat rejects the URL unless its host is listed under `alerter.internal-url-allowlist` in `application.yml`.
 - Confirm the notification policy is associated with this receiver.
