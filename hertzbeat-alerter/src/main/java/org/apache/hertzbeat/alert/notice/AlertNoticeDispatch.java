@@ -103,7 +103,7 @@ public class AlertNoticeDispatch {
             try {
                 alertNotifyHandler.send(receiver, noticeTemplate, alert);
             } catch (AlertNoticeException e) {
-                // the message is logged and returned by the test-send api, where receiver secrets must not appear
+                // the message is logged for scheduled alerts and thrown to the test-send caller; receiver secrets must not appear
                 throw new AlertNoticeException(NoticeReceiverMaskUtil.redactSecrets(e.getMessage(), receiver));
             }
             return true;

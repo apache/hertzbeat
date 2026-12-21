@@ -64,11 +64,11 @@ final class SlackAlertNotifyHandlerImpl extends AbstractAlertNotifyHandlerImpl {
                 if (Objects.equals(SUCCESS, body)) {
                     log.debug("Send Slack Success");
                 } else {
-                    log.warn("Send Slack Failed: {}", body);
+                    log.warn("Send Slack Failed: {}", redactSecrets(body, receiver));
                     throw new AlertNoticeException(body);
                 }
             } else {
-                log.warn("Send Slack Failed {}", entity.getBody());
+                log.warn("Send Slack Failed {}", redactSecrets(entity.getBody(), receiver));
                 throw new AlertNoticeException("Http StatusCode " + entity.getStatusCode());
             }
         } catch (Exception e) {
