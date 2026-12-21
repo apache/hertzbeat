@@ -31,8 +31,9 @@ import org.apache.hertzbeat.common.entity.job.protocol.Protocol;
 import org.apache.hertzbeat.common.entity.message.CollectRep;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.util.ResourceUtils;
@@ -47,6 +48,8 @@ import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
 /**
  * Integration test for Docker monitoring functionality
  */
@@ -57,6 +60,8 @@ public class DockerMonitorE2eTest extends AbstractCollectE2eTest {
 
     private static final String LOCALHOST = "127.0.0.1";
     private static HttpServer mockServer;
+    private String containerResponse;
+    private String containerStatsResponse;
 
     @AfterEach
     public void tearDown() {
@@ -78,9 +83,9 @@ public class DockerMonitorE2eTest extends AbstractCollectE2eTest {
         mockServer.start();
 
         // Setup Docker API endpoints
-        String containerResponse = loadResponseFromFile("classpath:http/docker/containers_result.txt");
+        containerResponse = loadResponseFromFile("classpath:http/docker/containers_result.txt");
         String infoResponse = loadResponseFromFile("classpath:http/docker/system_result.txt");
-        String containerStatsResponse = loadResponseFromFile("classpath:http/docker/containers_stats.txt");
+        containerStatsResponse = loadResponseFromFile("classpath:http/docker/containers_stats.txt");
 
         mockServer.createContext("/containers/json", exchange -> {
             String query = exchange.getRequestURI().getQuery();
@@ -110,13 +115,33 @@ public class DockerMonitorE2eTest extends AbstractCollectE2eTest {
         }
     }
 
-    @Test
-    public void testDockerMonitor() {
+    @ParameterizedTest
+    @CsvSource({
+            "/mysql, mysql",
+            "mysql, mysql",
+            "/parent/child, parent/child",
+            "mysql/, mysql/",
+            "//mysql, /mysql",
+            "/123, 123"
+    })
+    public void testDockerMonitor(String rawName, String expectedName) {
+        containerResponse = containerResponse.replace("\"/mysql\"", "\"" + rawName + "\"");
+        containerStatsResponse = containerStatsResponse.replace("\"/mysql\"", "\"" + rawName + "\"");
         Job dockerJob = appService.getAppDefine("docker");
         List<Map<String, Configmap>> configmapFromPreCollectData = new LinkedList<>();
         for (Metrics metricsDef : dockerJob.getMetrics()) {
-            metricsDef = CollectUtil.replaceCryPlaceholderToMetrics(metricsDef, configmapFromPreCollectData.size() > 0 ? configmapFromPreCollectData.get(0) : new HashMap<>());
+            metricsDef = CollectUtil.replaceCryPlaceholderToMetrics(metricsDef,
+                    configmapFromPreCollectData.isEmpty() ? new HashMap<>() : configmapFromPreCollectData.get(0));
             CollectRep.MetricsData metricsData = validateMetricsCollection(metricsDef, metricsDef.getName());
+            assertEquals(CollectRep.Code.SUCCESS, metricsData.getCode());
+            if ("containers".equals(metricsDef.getName()) || "stats".equals(metricsDef.getName())) {
+                int nameIndex = metricsData.getFields().stream()
+                        .map(CollectRep.Field::getName).toList().indexOf("name");
+                List<String> names = metricsData.getValues().stream().map(row -> row.getColumns(nameIndex)).toList();
+                List<String> expectedNames = "containers".equals(metricsDef.getName())
+                        ? List.of(expectedName, "dbgate-instance") : List.of(expectedName);
+                assertEquals(expectedNames, names);
+            }
             configmapFromPreCollectData = CollectUtil.getConfigmapFromPreCollectData(metricsData);
         }
     }
