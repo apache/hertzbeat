@@ -11,7 +11,7 @@ keywords: [open source monitoring tool, monitoring http api, api business status
 
 The monitor sends one HTTP request per collection and parses the response body as JSON.
 
-- If the HTTP status code is not one of `200`, `201`, `202`, `300`, `301` or `302`, the collection fails with that status code.
+- If the HTTP status code is not `200`, the collection fails with that status code.
 - Otherwise, the value at the configured JsonPath becomes the `code` field, and the request time becomes `responseTime`.
 
 To be alerted when the API returns an error code, add a threshold rule on the `code` field.
