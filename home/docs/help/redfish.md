@@ -33,7 +33,7 @@ HertzBeat connects to the Redfish service of the server's BMC over HTTPS. It cre
 | Username            | The BMC account used to create the Redfish session.                                                                                                              |
 | Password            | The password of the BMC account.                                                                                                                                 |
 | Query Timeout       | Hidden parameter. Timeout of Redfish requests, in milliseconds. Default: 6000.                                                                                   |
-| Collection Interval | Interval time for monitoring periodic data collection, in seconds. The minimum interval that can be set is 30 seconds.                                          |
+| Collection Interval | Interval time for monitoring periodic data collection, in seconds. The minimum interval that can be set is 10 seconds.                                          |
 | Whether to Detect   | Whether to detect and check the availability of monitoring before adding monitoring. The add or modify operation continues only after the detection is successful. |
 | Description Remarks | More remark information to identify and describe this monitoring.                                                                                                |
 

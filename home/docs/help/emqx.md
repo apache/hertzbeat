@@ -33,7 +33,7 @@ HertzBeat reads the EMQX REST API (`/api/v5`) served on the Dashboard listener, 
 | Auth Type           | The authentication method of the REST API. Only Basic Auth is available.                                                                                         |
 | API Key             | The API Key of the EMQX API key, used as the Basic Auth username.                                                                                                |
 | Secret Key          | The Secret Key of the EMQX API key, used as the Basic Auth password.                                                                                             |
-| Collection Interval | Interval time for monitoring periodic data collection, in seconds. The minimum interval that can be set is 30 seconds.                                          |
+| Collection Interval | Interval time for monitoring periodic data collection, in seconds. The minimum interval that can be set is 10 seconds.                                          |
 | Whether to Detect   | Whether to detect and check the availability of monitoring before adding monitoring. The add or modify operation continues only after the detection is successful. |
 | Description Remarks | More remark information to identify and describe this monitoring.                                                                                                |
 

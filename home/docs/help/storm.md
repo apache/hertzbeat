@@ -35,7 +35,7 @@ HertzBeat reads the cluster summary from the Storm UI REST API at `/api/v1/clust
 | Task Name           | The name that identifies this monitoring, and the name needs to be unique.                                                                                       |
 | Port                | The HTTP port of the Storm UI. Default: 8080.                                                                                                                    |
 | SSL                 | Whether to use HTTPS to access the Storm UI.                                                                                                                     |
-| Collection Interval | Interval time for monitoring periodic data collection, in seconds. The minimum interval that can be set is 30 seconds.                                          |
+| Collection Interval | Interval time for monitoring periodic data collection, in seconds. The minimum interval that can be set is 10 seconds.                                          |
 | Whether to Detect   | Whether to detect and check the availability of monitoring before adding monitoring. The add or modify operation continues only after the detection is successful. |
 | Description Remarks | More remark information to identify and describe this monitoring.                                                                                                |
 

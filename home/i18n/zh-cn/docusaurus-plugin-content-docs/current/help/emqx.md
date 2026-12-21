@@ -33,7 +33,7 @@ HertzBeat 读取 EMQX 在 Dashboard 监听器上提供的 REST API（`/api/v5`�
 | 认证方式       | REST API 的认证方式，目前仅支持 Basic Auth。                          |
 | API Key    | EMQX API 密钥的 API Key，作为 Basic 认证的用户名。                     |
 | Secret Key | EMQX API 密钥的 Secret Key，作为 Basic 认证的密码。                   |
-| 采集间隔       | 监控周期性采集数据间隔时间，单位秒，可设置的最小间隔为30秒。                          |
+| 采集间隔       | 监控周期性采集数据间隔时间，单位秒，可设置的最小间隔为10秒。                          |
 | 是否探测       | 新增监控前是否先探测检查监控可用性，探测成功才会继续新增修改操作。                        |
 | 描述备注       | 更多标识和描述此监控的备注信息，用户可以在这里备注信息。                             |
 
