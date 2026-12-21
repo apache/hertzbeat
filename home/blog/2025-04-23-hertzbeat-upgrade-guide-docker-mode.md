@@ -97,4 +97,4 @@ Due to Apache Foundation’s license compliance requirements, HertzBeat cannot i
 - **MySQL Driver**: [Download MySQL Connector/J 8.0.25](https://dev.mysql.com/get/Downloads/Connector-J/mysql-connector-java-8.0.25.zip)
 - **Oracle Driver** (Required for Oracle monitoring):
   - [ojdbc8.jar](https://download.oracle.com/otn-pub/otn_software/jdbc/234/ojdbc8.jar)
-  - [orai18n-21.5.0.0.jar](https://repo.mavenlibs.com/maven/com/oracle/database/nls/orai18n/21.5.0.0/orai18n-21.5.0.0.jar)
+  - [orai18n-21.5.0.0.jar](https://repo1.maven.org/maven2/com/oracle/database/nls/orai18n/21.5.0.0/orai18n-21.5.0.0.jar)
