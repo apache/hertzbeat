@@ -328,6 +328,7 @@
         wpush_token varchar(300),
         wpush_topic_code varchar(300),
         teams_web_hook_url varchar(1000),
+        push_plus_token varchar(300),
         primary key (id)
     );
 

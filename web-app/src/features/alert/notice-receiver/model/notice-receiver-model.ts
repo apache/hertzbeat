@@ -92,6 +92,7 @@ export function createNoticeReceiverDraft(): NoticeReceiverDraft {
     wpushChannel: '',
     wpushTopicCode: '',
     teamsWebHookUrl: '',
+    pushPlusToken: '',
     configuredSecrets: [],
     clearSecrets: []
   };

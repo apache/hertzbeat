@@ -83,6 +83,7 @@ const draftShape = {
   wpushChannel: z.string(),
   wpushTopicCode: z.string(),
   teamsWebHookUrl: z.string(),
+  pushPlusToken: z.string(),
   configuredSecrets: secretKeyArraySchema,
   clearSecrets: secretKeyArraySchema
 };

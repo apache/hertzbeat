@@ -70,7 +70,8 @@ public final class NoticeReceiverMaskUtil {
             new SecretField(NoticeReceiver::getGotifyToken, NoticeReceiver::setGotifyToken),
             new SecretField(NoticeReceiver::getNtfyToken, NoticeReceiver::setNtfyToken),
             new SecretField(NoticeReceiver::getWpushToken, NoticeReceiver::setWpushToken),
-            new SecretField(NoticeReceiver::getTeamsWebHookUrl, NoticeReceiver::setTeamsWebHookUrl));
+            new SecretField(NoticeReceiver::getTeamsWebHookUrl, NoticeReceiver::setTeamsWebHookUrl),
+            new SecretField(NoticeReceiver::getPushPlusToken, NoticeReceiver::setPushPlusToken));
 
     /**
      * Every receiver value that must never appear in a notification error: the masked secrets

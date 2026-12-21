@@ -79,5 +79,7 @@ public class NoticeReceiverOptions {
     private String wpushTopicCode;
     @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     private String teamsWebHookUrl;
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
+    private String pushPlusToken;
     private Set<String> clearSecrets = new LinkedHashSet<>();
 }
