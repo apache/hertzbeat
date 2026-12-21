@@ -28,7 +28,7 @@ To be alerted when the API returns an error code, add a threshold rule on the `c
 | HTTPS                | Whether to call the API through HTTPS. When enabled, change the port to the HTTPS port, usually `443`.                      |
 | JsonPath Parse Code  | JsonPath of the business status code in the response. The default value is `$.code`. Use a path that starts with `$.`, for example `$.result.status`. |
 | Collector            | Collector used to schedule data collection for this monitor.                                                                |
-| Collection interval  | Interval between data collections, in seconds. The minimum interval is 30 seconds.                                          |
+| Collection interval  | Interval between data collections, in seconds. The minimum interval is 10 seconds.                                          |
 | Bind tags            | Tags used to categorize and manage the monitored resource.                                                                  |
 | Description          | Additional information about the monitor.                                                                                   |
 
