@@ -23,33 +23,78 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
+import org.junit.jupiter.api.TestInstance;
 import org.testcontainers.DockerClientFactory;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.utility.DockerImageName;
 
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class MysqlR2dbcQueryExecutorIntegrationTest {
 
     private static final String TEST_DATABASE = "hzb";
     private static final String TEST_USERNAME = "test";
     private static final String TEST_PASSWORD = "test123";
 
+    private static final DatabaseTarget MYSQL_57 =
+            new DatabaseTarget("mysql-5.7", DockerImageName.parse("mysql:5.7.44"), false, false);
+    private static final DatabaseTarget MYSQL_80_DEFAULT_AUTH =
+            new DatabaseTarget("mysql-8.0-default-auth", DockerImageName.parse("mysql:8.0.36"), false, false);
+    private static final DatabaseTarget MYSQL_80_NATIVE_AUTH =
+            new DatabaseTarget("mysql-8.0-native-auth", DockerImageName.parse("mysql:8.0.36"), false, true);
+    private static final DatabaseTarget MARIADB_114 =
+            new DatabaseTarget("mariadb-11.4", DockerImageName.parse("mariadb:11.4"), true, false);
+    private static final List<DatabaseTarget> TARGETS =
+            List.of(MYSQL_57, MYSQL_80_DEFAULT_AUTH, MYSQL_80_NATIVE_AUTH, MARIADB_114);
+
     private final MysqlQueryExecutor executor = new MysqlR2dbcQueryExecutor(
             new MysqlR2dbcConnectionFactoryProvider(), new ResultSetMapper(), new SqlGuard());
 
+    private final Map<DatabaseTarget, GenericContainer<?>> containers = new LinkedHashMap<>();
+    private final Map<DatabaseTarget, CompletableFuture<GenericContainer<?>>> readyContainers = new LinkedHashMap<>();
+    private ExecutorService starter;
+
+    @BeforeAll
+    void startContainers() {
+        if (!DockerClientFactory.instance().isDockerAvailable()) {
+            return;
+        }
+        starter = Executors.newFixedThreadPool(TARGETS.size());
+        for (DatabaseTarget target : TARGETS) {
+            GenericContainer<?> container = createContainer(target);
+            containers.put(target, container);
+            readyContainers.put(target, CompletableFuture.supplyAsync(() -> startReady(container), starter));
+        }
+    }
+
+    @AfterAll
+    void stopContainers() {
+        CompletableFuture.allOf(readyContainers.values().toArray(CompletableFuture[]::new))
+                .handle((ignored, failure) -> null)
+                .join();
+        containers.values().forEach(GenericContainer::stop);
+        if (starter != null) {
+            starter.shutdown();
+        }
+    }
+
     @TestFactory
     Stream<DynamicTest> shouldRunReadOnlyQueriesAcrossCompatibilityMatrix() {
-        return Stream.of(
-                new DatabaseTarget("mysql-5.7", DockerImageName.parse("mysql:5.7.44"), false, false),
-                new DatabaseTarget("mysql-8.0-default-auth", DockerImageName.parse("mysql:8.0.36"), false, false),
-                new DatabaseTarget("mysql-8.0-native-auth", DockerImageName.parse("mysql:8.0.36"), false, true),
-                new DatabaseTarget("mariadb-11.4", DockerImageName.parse("mariadb:11.4"), true, false))
+        return TARGETS.stream()
                 .map(target -> DynamicTest.dynamicTest(target.name(), () -> verifyReadOnlyQueries(target)));
     }
 
@@ -65,57 +110,56 @@ class MysqlR2dbcQueryExecutorIntegrationTest {
     }
 
     @Test
-    void shouldReturnTimeoutErrorOnSlowQuery() throws Exception {
-        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable(), "Docker is required for integration tests");
-        DatabaseTarget target = new DatabaseTarget("mysql-8.0-native-auth", DockerImageName.parse("mysql:8.0.36"), false, true);
-        try (GenericContainer<?> container = createContainer(target)) {
-            container.start();
-            awaitTcpLoginReady(container);
-            QueryResult result = executor.execute("SELECT SLEEP(3)", buildOptions(container, TEST_DATABASE, Duration.ofSeconds(1)));
-            assertTrue(result.hasError());
-        }
+    void shouldReturnTimeoutErrorOnSlowQuery() {
+        GenericContainer<?> container = startedContainer(MYSQL_80_NATIVE_AUTH);
+        QueryResult result = executor.execute("SELECT SLEEP(3)", buildOptions(container, TEST_DATABASE, Duration.ofSeconds(1)));
+        assertTrue(result.hasError());
     }
 
     @Test
-    void shouldSupportMysql8DefaultCachingSha2Users() throws Exception {
+    void shouldSupportMysql8DefaultCachingSha2Users() {
+        GenericContainer<?> container = startedContainer(MYSQL_80_DEFAULT_AUTH);
+        QueryResult result = executor.execute("SELECT 1 AS value", buildOptions(container, TEST_DATABASE, Duration.ofSeconds(5)));
+        assertFalse(result.hasError(), () -> "mysql-8.0-default-auth failed: " + result.getError());
+        assertEquals(List.of("value"), result.getColumns());
+        assertEquals(List.of(List.of("1")), result.getRows());
+    }
+
+    private GenericContainer<?> startedContainer(DatabaseTarget target) {
         Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable(), "Docker is required for integration tests");
-        DatabaseTarget target = new DatabaseTarget("mysql-8.0-default-auth", DockerImageName.parse("mysql:8.0.36"), false, false);
-        try (GenericContainer<?> container = createContainer(target)) {
+        return readyContainers.get(target).join();
+    }
+
+    private GenericContainer<?> startReady(GenericContainer<?> container) {
+        try {
             container.start();
             awaitTcpLoginReady(container);
             initSchema(container);
-            QueryResult result = executor.execute("SELECT 1 AS value", buildOptions(container, TEST_DATABASE, Duration.ofSeconds(5)));
-            assertFalse(result.hasError(), () -> "mysql-8.0-default-auth failed: " + result.getError());
-            assertEquals(List.of("value"), result.getColumns());
-            assertEquals(List.of(List.of("1")), result.getRows());
+            return container;
+        } catch (Exception e) {
+            throw new CompletionException(e);
         }
     }
 
-    private void verifyReadOnlyQueries(DatabaseTarget target) throws Exception {
-        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable(), "Docker is required for integration tests");
-        try (GenericContainer<?> container = createContainer(target)) {
-            container.start();
-            awaitTcpLoginReady(container);
-            initSchema(container);
+    private void verifyReadOnlyQueries(DatabaseTarget target) {
+        GenericContainer<?> container = startedContainer(target);
+        QueryOptions options = buildOptions(container, TEST_DATABASE, Duration.ofSeconds(5));
 
-            QueryOptions options = buildOptions(container, TEST_DATABASE, Duration.ofSeconds(5));
+        QueryResult selectResult = executor.execute("SELECT 1 AS value", options);
+        assertFalse(selectResult.hasError(),
+                () -> target.name() + " SELECT 1 failed: " + selectResult.getError());
+        assertEquals(List.of("value"), selectResult.getColumns());
+        assertEquals(List.of(List.of("1")), selectResult.getRows());
 
-            QueryResult selectResult = executor.execute("SELECT 1 AS value", options);
-            assertFalse(selectResult.hasError(),
-                    () -> target.name() + " SELECT 1 failed: " + selectResult.getError());
-            assertEquals(List.of("value"), selectResult.getColumns());
-            assertEquals(List.of(List.of("1")), selectResult.getRows());
+        QueryResult showResult = executor.execute("SHOW VARIABLES LIKE 'version%'", options);
+        assertFalse(showResult.hasError(),
+                () -> target.name() + " SHOW VARIABLES failed: " + showResult.getError());
+        assertTrue(showResult.getRowCount() > 0);
 
-            QueryResult showResult = executor.execute("SHOW VARIABLES LIKE 'version%'", options);
-            assertFalse(showResult.hasError(),
-                    () -> target.name() + " SHOW VARIABLES failed: " + showResult.getError());
-            assertTrue(showResult.getRowCount() > 0);
-
-            QueryResult businessResult = executor.execute("SELECT label FROM sample_metrics WHERE id = 1", options);
-            assertFalse(businessResult.hasError(),
-                    () -> target.name() + " business SQL failed: " + businessResult.getError());
-            assertEquals(List.of(List.of("alpha")), businessResult.getRows());
-        }
+        QueryResult businessResult = executor.execute("SELECT label FROM sample_metrics WHERE id = 1", options);
+        assertFalse(businessResult.hasError(),
+                () -> target.name() + " business SQL failed: " + businessResult.getError());
+        assertEquals(List.of(List.of("alpha")), businessResult.getRows());
     }
 
     private GenericContainer<?> createContainer(DatabaseTarget target) {
@@ -175,7 +219,7 @@ class MysqlR2dbcQueryExecutorIntegrationTest {
             }
             Thread.sleep(1000);
         }
-        throw new IllegalStateException("Timed out waiting for MySQL TCP login to become ready");
+        throw new IllegalStateException("Timed out waiting for " + container.getDockerImageName() + " TCP login to become ready");
     }
 
     private String normalizeLoopbackHost(String host) {
