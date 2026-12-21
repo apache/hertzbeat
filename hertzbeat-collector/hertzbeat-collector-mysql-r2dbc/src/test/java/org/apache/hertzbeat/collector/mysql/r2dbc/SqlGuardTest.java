@@ -19,6 +19,7 @@ package org.apache.hertzbeat.collector.mysql.r2dbc;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
@@ -73,17 +74,62 @@ class SqlGuardTest {
                 sqlGuard.normalizeAndValidate("SELECT 'don\\'t delete'"));
         assertEquals("SELECT 'don''t delete'",
                 sqlGuard.normalizeAndValidate("SELECT 'don''t delete'"));
+        assertEquals("SELECT \"don\\\"t delete\"",
+                sqlGuard.normalizeAndValidate("SELECT \"don\\\"t delete\""));
+        assertEquals("SELECT \"say \"\"delete\"\"\"",
+                sqlGuard.normalizeAndValidate("SELECT \"say \"\"delete\"\"\""));
+        assertEquals("SELECT `col``delete` FROM test",
+                sqlGuard.normalizeAndValidate("SELECT `col``delete` FROM test"));
     }
 
     @Test
     void shouldRejectUnterminatedQuotedLiteral() {
-        assertThrows(IllegalArgumentException.class,
-                () -> sqlGuard.normalizeAndValidate("SELECT 'unterminated, DELETE FROM test"));
+        IllegalArgumentException singleQuote = assertThrows(IllegalArgumentException.class,
+                () -> sqlGuard.normalizeAndValidate("SELECT 'unterminated"));
+        assertTrue(singleQuote.getMessage().contains("unterminated"));
+        IllegalArgumentException doubleQuote = assertThrows(IllegalArgumentException.class,
+                () -> sqlGuard.normalizeAndValidate("SELECT \"unterminated"));
+        assertTrue(doubleQuote.getMessage().contains("unterminated"));
+        IllegalArgumentException backtick = assertThrows(IllegalArgumentException.class,
+                () -> sqlGuard.normalizeAndValidate("SELECT `unterminated"));
+        assertTrue(backtick.getMessage().contains("unterminated"));
+        IllegalArgumentException trailingBackslash = assertThrows(IllegalArgumentException.class,
+                () -> sqlGuard.normalizeAndValidate("SELECT 'abc\\"));
+        assertTrue(trailingBackslash.getMessage().contains("unterminated"));
     }
 
     @Test
     void shouldNotTreatBackslashAsEscapeInBacktickIdentifiers() {
-        assertThrows(IllegalArgumentException.class,
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
                 () -> sqlGuard.normalizeAndValidate("SELECT `col\\`, DELETE FROM test"));
+        assertTrue(exception.getMessage().contains("read-only"));
+    }
+
+    @Test
+    void shouldRejectForbiddenKeywordUnderAlternativeSqlModes() {
+        IllegalArgumentException ansiQuotes = assertThrows(IllegalArgumentException.class,
+                () -> sqlGuard.normalizeAndValidate(
+                        "SELECT \"a\\\" FROM t WHERE x = 1 FOR UPDATE UNION SELECT '\" \\''"));
+        assertTrue(ansiQuotes.getMessage().contains("read-only"));
+        IllegalArgumentException ansiQuotesSubquery = assertThrows(IllegalArgumentException.class,
+                () -> sqlGuard.normalizeAndValidate(
+                        "SELECT label AS \"a\\\" FROM sample_metrics "
+                                + "WHERE id = (SELECT id FROM sample_metrics WHERE id = 1 FOR UPDATE) "
+                                + "AND label != '\" \\''"));
+        assertTrue(ansiQuotesSubquery.getMessage().contains("read-only"));
+        IllegalArgumentException noBackslashEscapes = assertThrows(IllegalArgumentException.class,
+                () -> sqlGuard.normalizeAndValidate(
+                        "SELECT 'a\\' FOR UPDATE UNION SELECT ' , '\\' , '"));
+        assertTrue(noBackslashEscapes.getMessage().contains("read-only"));
+    }
+
+    @Test
+    void shouldFailClosedOnModeAmbiguousTrailingBackslashLiterals() {
+        IllegalArgumentException singleQuotedPath = assertThrows(IllegalArgumentException.class,
+                () -> sqlGuard.normalizeAndValidate("SELECT 'C:\\' AS label"));
+        assertTrue(singleQuotedPath.getMessage().contains("unterminated"));
+        IllegalArgumentException doubleQuotedIdentifier = assertThrows(IllegalArgumentException.class,
+                () -> sqlGuard.normalizeAndValidate("SELECT label AS \"a\\\" FROM sample_metrics"));
+        assertTrue(doubleQuotedIdentifier.getMessage().contains("unterminated"));
     }
 }
