@@ -60,7 +60,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  backend-build:
+  backend-package:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -100,17 +100,8 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm build
 
-      - name: Build with Maven
-        run: mvnd clean -B package -pl '!hertzbeat-e2e' -Prelease -Dmaven.test.skip=false --file pom.xml
-
-      - name: Verify fresh and upgraded AI workflow schemas on MySQL and PostgreSQL
-        run: |
-          mvnd -B test -pl hertzbeat-startup -am \
-            -Dtest=TargetSchemaProvisionerDatabaseTest \
-            -Dmaven.test.skip=false \
-            -Dsurefire.failIfNoSpecifiedTests=false \
-            -Dhertzbeat.test.database-containers=true \
-            --file pom.xml
+      - name: Package with Maven
+        run: mvnd clean -B package -pl '!hertzbeat-e2e' -Prelease -Dmaven.test.skip=true --file pom.xml
 
       - name: Verify server release package
         run: |
@@ -119,7 +110,47 @@ jobs:
           test -f "$server_archive"
           python3 script/ci/verify-server-release-package.py "$server_archive"
 
+      - name: Upload backend distribution
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-dist-${{ github.run_id }}
+          path: dist/
+          retention-days: 1
+          compression-level: 0
+
+  backend-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pull test container images in the background
+        run: |
+          for image in \
+            testcontainers/ryuk:0.13.0 \
+            mysql:5.7.44 \
+            mysql:8.0.36 \
+            mysql:8.4 \
+            mariadb:11.4 \
+            mcr.microsoft.com/mssql/server:2017-latest \
+            mcr.microsoft.com/mssql/server:2019-latest \
+            mcr.microsoft.com/mssql/server:2022-latest \
+            mcr.microsoft.com/mssql/server:2025-latest \
+            oceanbase/oceanbase-ce:latest \
+            pingcap/tidb:v7.5.1 \
+            postgres:17-alpine; do
+            nohup docker pull --quiet "$image" > /dev/null 2>&1 &
+          done
+
+      - uses: ./script/ci/github-actions/setup-deps
+
+      - name: Build and test with Maven
+        run: >-
+          mvnd clean -B package org.jacoco:jacoco-maven-plugin:report -pl '!hertzbeat-e2e'
+          -Dmaven.test.skip=false -Djacoco.skip=${{ github.event_name != 'push' }} --file pom.xml
+
       - name: Upload coverage reports to Codecov
+        if: github.event_name == 'push'
         uses: codecov/codecov-action@v4.0.1
         # Keep Codecov setup and network errors from failing a successful build.
         continue-on-error: true
@@ -128,13 +159,22 @@ jobs:
           fail_ci_if_error: false
           verbose: true
 
-      - name: Upload backend distribution
-        uses: actions/upload-artifact@v4
-        with:
-          name: backend-dist-${{ github.run_id }}
-          path: dist/
-          retention-days: 1
-          compression-level: 0
+  backend-schema:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./script/ci/github-actions/setup-deps
+
+      - name: Verify fresh and upgraded AI workflow schemas on MySQL and PostgreSQL
+        run: |
+          mvnd -B test -pl hertzbeat-startup -am \
+            -Dtest=TargetSchemaProvisionerDatabaseTest \
+            -Dmaven.test.skip=false \
+            -Dsurefire.failIfNoSpecifiedTests=false \
+            -Dhertzbeat.test.database-containers=true \
+            -Djacoco.skip=true \
+            --file pom.xml
 
   backend-maven-e2e:
     runs-on: ubuntu-latest
@@ -164,7 +204,7 @@ jobs:
       - uses: ./script/ci/github-actions/setup-deps
         if: steps.changes.outputs.skip != 'true'
 
-      # backend-build already runs the unit tests of the -am modules; only compile them here.
+      # backend-test already runs the unit tests of the -am modules; only compile them here.
       - name: Build backend Maven E2E modules
         if: steps.changes.outputs.skip != 'true'
         run: |
@@ -181,6 +221,7 @@ jobs:
             -Dmaven.test.skip=false \
             -Dtest='*E2eTest' \
             -Dsurefire.failIfNoSpecifiedTests=false \
+            -Djacoco.skip=true \
             --file pom.xml
 
       - name: Verify E2E tests ran
@@ -194,18 +235,8 @@ jobs:
             fi
           done
 
-      - name: Upload Maven E2E coverage reports to Codecov
-        if: steps.changes.outputs.skip != 'true'
-        uses: codecov/codecov-action@v4.0.1
-        # Keep Codecov setup and network errors from failing successful E2E tests.
-        continue-on-error: true
-        with:
-          token: ${{ secrets.CODECOV_TOKEN }}
-          fail_ci_if_error: false
-          verbose: true
-
   backend-image-e2e:
-    needs: backend-build
+    needs: backend-package
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -217,7 +248,7 @@ jobs:
           path: dist/
 
       - name: Build Image
-        uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a  # v7.3.0
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
         with:
           context: ./dist
           file: ./script/docker/server/Dockerfile
