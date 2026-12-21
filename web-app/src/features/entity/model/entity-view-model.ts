@@ -20,7 +20,8 @@ import {
   applicationRoutePaths,
   buildEntityEditPath,
   entityRoutePaths,
-  normalizeAlertCenterReturnTo
+  normalizeAlertCenterReturnTo,
+  parseInternalRouteUrl
 } from '@/shared/navigation/app-paths';
 import { safeTopologyReturnTo } from '@/features/topology/navigation';
 import { compactTablePageSizes } from '@/shared/pagination';
@@ -118,10 +119,8 @@ export function safeEntityReturnTo(value: string | null) {
   const alertReturnTo = normalizeAlertCenterReturnTo(value);
   if (alertReturnTo) return alertReturnTo;
   if (value?.startsWith(entityRoutePaths.discovery)) return safeEntityDiscoveryPath(value);
-  if (value?.startsWith('/')) {
-    const url = new URL(value, 'https://hertzbeat.local');
-    if (url.pathname === applicationRoutePaths.topology) return safeTopologyReturnTo(value);
-  }
+  const url = parseInternalRouteUrl(value);
+  if (url?.pathname === applicationRoutePaths.topology) return safeTopologyReturnTo(value);
   return safeEntityListPath(value);
 }
 
@@ -150,8 +149,8 @@ export { buildEntityDefinitionRoute };
 export function safeEntityEditorReturnTo(value: string | null, id?: number) {
   if (value?.startsWith(`${entityRoutePaths.list}?`)) return safeEntityReturnTo(value);
   if (value?.startsWith(entityRoutePaths.discovery)) return safeEntityDiscoveryPath(value);
-  if (!value?.startsWith('/') || id === undefined) return entityRoutePaths.list;
-  const url = new URL(value, 'https://hertzbeat.local');
+  const url = parseInternalRouteUrl(value);
+  if (!url || id === undefined) return entityRoutePaths.list;
   const detail = entityRoutePaths.detail.replace(':entityId', String(id));
   if (url.pathname !== detail) return entityRoutePaths.list;
   return withReturnTo(detail, safeEntityReturnTo(url.searchParams.get('returnTo')));
@@ -160,7 +159,8 @@ export function safeEntityEditorReturnTo(value: string | null, id?: number) {
 export function entityEditorListReturnTo(value: string) {
   if (value.startsWith(`${entityRoutePaths.list}?`)) return safeEntityReturnTo(value);
   if (value.startsWith(entityRoutePaths.discovery)) return safeEntityDiscoveryPath(value);
-  const url = new URL(value, 'https://hertzbeat.local');
+  const url = parseInternalRouteUrl(value);
+  if (!url) return entityRoutePaths.list;
   return safeEntityReturnTo(url.searchParams.get('returnTo'));
 }
 
