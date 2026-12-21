@@ -5,13 +5,27 @@ sidebar_label: Apache Superset
 keywords: [open source monitoring system, Apache Superset monitoring, Superset health check]
 ---
 
-> Collect and monitor Apache Superset service health and version information.
+> Collect Apache Superset service health and, on supported releases, version information.
+
+## Verified Version Range
+
+This template was checked against upstream Apache Superset source tags `5.0.0`, `6.0.0`, `6.1.0`, and `7.0.0rc1`.
+
+| Capability | Verified upstream behavior |
+|------------|----------------------------|
+| `/health` | Available in `5.0.0`, `6.0.0`, and `6.1.0`; returns the plain-text body `OK`. |
+| `/version` | Added in `6.1.0`. It is not exposed by `5.0.0` or `6.0.0`. |
+| Build-detail visibility gate | Present in `7.0.0rc1` and current upstream master. It is not present in `6.1.0`, which returns `get_version_metadata()` without redaction. |
 
 ## Pre-monitoring operations
 
-The built-in `/health` and `/version` endpoints do not require additional authentication. Make sure HertzBeat can access the Superset HTTP service. If Superset is behind a reverse proxy, expose both endpoints without an extra login page.
+Make sure HertzBeat can access the Superset HTTP service. If Superset is behind a reverse proxy, expose `/health`, and expose `/version` when the installed release provides it, without adding an extra login page. The built-in health endpoints do not require additional authentication.
 
-> The release version is always returned by `/version`. The Git commit SHA and build number are only exposed when Superset is configured with `EXPOSE_BUILD_DETAILS_TO_USERS = True` or when the request is made by an administrator. HertzBeat's built-in template uses unauthenticated requests, so `version_sha` may be empty and `build_number` may be `null`.
+### Superset releases without `/version`
+
+HertzBeat checks the HTTP status before parsing a JSON response. On upstream Superset `5.0.0` and `6.0.0`, `GET /version` is not exposed and returns HTTP `404`, so the `superset_version` metric set is reported as failed rather than as an empty version. Because `superset_health` is a priority-0 availability metric and succeeds, the monitor remains available and subsequent collection cycles continue to collect `/health`. Full version metrics should only be expected on Superset `6.1.0` or later.
+
+> **Build detail visibility:** On upstream `7.0.0rc1` and current master, the release version is always returned, while the Git commit SHA and build number are only exposed when Superset is configured with `EXPOSE_BUILD_DETAILS_TO_USERS = True` or when the request is made by an administrator. Superset `6.1.0` does not implement this visibility gate and returns the full `get_version_metadata()` response. HertzBeat's template uses unauthenticated requests, so on newer releases `version_sha` may be empty and `build_number` may be `null` unless the deployment explicitly exposes them.
 
 ## Configuration Parameters
 
@@ -30,7 +44,7 @@ The built-in `/health` and `/version` endpoints do not require additional authen
 
 ### Metric Set: `superset_health`
 
-This metric set requests `/health` and checks the service availability. Superset returns the plain-text body `OK`. The template counts occurrences of the keyword `OK` in the response body.
+This metric set requests `/health` and checks service availability. Superset returns the plain-text body `OK`. The template counts occurrences of the keyword `OK` in the response body.
 
 | Metric Name | Metric Unit | Metric Help Description |
 |-------------|-------------|-------------------------|
@@ -40,15 +54,16 @@ This metric set requests `/health` and checks the service availability. Superset
 
 ### Metric Set: `superset_version`
 
-This metric set requests `/version` and parses its JSON response.
+This metric set requests `/version` and parses its JSON response. It is available starting with Superset `6.1.0`; on earlier releases the metric set fails because the endpoint returns HTTP `404`.
 
 | Metric Name | Metric Unit | Metric Help Description |
 |-------------|-------------|-------------------------|
-| version_string | None | Release version of Apache Superset. This value is always returned. |
-| version_sha | None | Git commit SHA of the Superset build. This value is empty when build details are redacted. |
-| build_number | None | Build number of the Superset package. This value is `null` when build details are not exposed. |
+| version_string | None | Release version of Apache Superset. |
+| version_sha | None | Git commit SHA of the Superset build. Superset `6.1.0` returns the metadata directly; newer releases with the visibility gate may leave this value empty for unauthenticated requests. |
+| build_number | None | Build number of the Superset package. Superset `6.1.0` returns the metadata directly; newer releases with the visibility gate may return `null` for unauthenticated requests. |
 
 ## Troubleshooting
 
-- If the monitor is unavailable, verify the target host, port, and HTTPS setting, and make sure `/health` and `/version` can be reached from the HertzBeat collector without authentication.
-- If `version_string` is available but `version_sha` or `build_number` is empty, this is the expected privacy protection in Superset rather than a monitoring failure. Enable `EXPOSE_BUILD_DETAILS_TO_USERS` in Superset when these build details are needed.
+- If the monitor is unavailable, verify the target host, port, and HTTPS setting, and make sure `/health` can be reached from the HertzBeat collector without authentication.
+- On Superset `5.0.0` and `6.0.0`, a failed `superset_version` metric set is expected because `/version` does not exist. Health data remains usable; version collection requires Superset `6.1.0` or later.
+- On releases that implement `EXPOSE_BUILD_DETAILS_TO_USERS`, if `version_string` is available but `version_sha` or `build_number` is empty, enable that Superset setting when the build details are needed. This redaction behavior does not apply to Superset `6.1.0`.

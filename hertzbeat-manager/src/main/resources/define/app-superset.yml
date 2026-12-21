@@ -24,9 +24,9 @@ name:
   ja-JP: Apache Superset
 # The description and help of this monitoring type
 help:
-  zh-CN: HertzBeat 通过 Superset 内置的 HTTP 接口采集服务健康状态和版本信息。<br>您可以点击“<i>新建 Apache Superset</i>”并进行配置，或者选择“<i>更多操作</i>”，导入已有配置。
-  en-US: HertzBeat collects Apache Superset service health and version information through its built-in HTTP endpoints. You can click "<i>New Apache Superset</i>" to configure the monitor or import an existing configuration through "<i>More Actions</i>".
-  ja-JP: HertzBeat は Apache Superset の組み込み HTTP エンドポイントからサービスの健全状態とバージョン情報を収集します。<br>「<i>新規 Apache Superset</i>」をクリックして設定するか、「<i>その他の操作</i>」から既存の設定をインポートできます。
+  zh-CN: HertzBeat 通过 Superset 内置的 HTTP 接口采集服务健康状态；版本信息接口自 Superset 6.1.0 起提供，较早版本仅健康检查数据可用。<br>您可以点击“<i>新建 Apache Superset</i>”并进行配置，或者选择“<i>更多操作</i>”，导入已有配置。
+  en-US: HertzBeat collects Apache Superset health through the built-in HTTP endpoint. The version endpoint is available from Superset 6.1.0; earlier releases provide health data only.<br>You can click "<i>New Apache Superset</i>" to configure the monitor or import an existing configuration through "<i>More Actions</i>".
+  ja-JP: HertzBeat は Apache Superset の組み込み HTTP エンドポイントから健全状態を収集します。バージョン情報は Superset 6.1.0 以降で取得でき、以前のバージョンでは健全状態のみ利用できます。<br>「<i>新規 Apache Superset</i>」をクリックして設定するか、「<i>その他の操作</i>」から既存の設定をインポートできます。
 helpLink:
   zh-CN: https://hertzbeat.apache.org/zh-cn/docs/help/superset/
   en-US: https://hertzbeat.apache.org/docs/help/superset/
