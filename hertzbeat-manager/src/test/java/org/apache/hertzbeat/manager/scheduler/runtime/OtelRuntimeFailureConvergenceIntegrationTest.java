@@ -109,7 +109,6 @@ class OtelRuntimeFailureConvergenceIntegrationTest {
     private static final String RESET_PROOF_METRIC = "hertzbeat_reset_proof_metric";
     private static final String QUEUE_PROOF_METRIC = "hertzbeat_queue_proof_metric";
     private static final int QUEUE_CAPACITY = 2048;
-    private static final int QUEUE_OVERFLOW_MARGIN = 16;
     private static final int POINTS_PER_EXPORT_BATCH = 1024;
     private static final long MAXIMUM_QUEUE_LOAD_BYTES = 48L * 1024 * 1024;
     private static final Duration MAXIMUM_QUEUE_LOAD_DURATION = Duration.ofSeconds(45);
@@ -789,6 +788,7 @@ class OtelRuntimeFailureConvergenceIntegrationTest {
                             && availableGreaterThan(status.telemetry().sent().metrics(), sentBeforeRecovery),
                     Duration.ofSeconds(60));
             assertRecoveredQueue(recovered, runtimePid, intake);
+            assertEquals((long) QUEUE_CAPACITY * POINTS_PER_EXPORT_BATCH, recovered.telemetry().sent().metrics().value());
             reportHeartbeat(manageServer, recovered);
             assertQueueQuery(query(queryApi), intake.port(), "NONE");
         } finally {
@@ -814,12 +814,16 @@ class OtelRuntimeFailureConvergenceIntegrationTest {
     }
 
     private void sendMetricPayload(String endpoint, String payload) throws Exception {
+        assertEquals(200, postMetricPayload(endpoint, payload));
+    }
+
+    private int postMetricPayload(String endpoint, String payload) throws Exception {
         HttpRequest request = HttpRequest.newBuilder(URI.create("http://" + endpoint + "/v1/metrics"))
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(payload))
                 .build();
         HttpResponse<Void> response = httpClient.send(request, HttpResponse.BodyHandlers.discarding());
-        assertEquals(200, response.statusCode());
+        return response.statusCode();
     }
 
     private QueueLoad fillQueue(
@@ -827,33 +831,21 @@ class OtelRuntimeFailureConvergenceIntegrationTest {
             OtelRuntimeStatusProvider statusProvider) throws Exception {
         String payload = queueMetricPayload();
         long maximumLoadBytes = (long) payload.getBytes(StandardCharsets.UTF_8).length
-                * (QUEUE_CAPACITY + QUEUE_OVERFLOW_MARGIN);
+                * (QUEUE_CAPACITY + 1);
         assertTrue(maximumLoadBytes <= MAXIMUM_QUEUE_LOAD_BYTES);
         long started = System.nanoTime();
-        int requests = 0;
-        ManagedOtelRuntimeStatus full = null;
-        for (int request = 0; request < QUEUE_CAPACITY + QUEUE_OVERFLOW_MARGIN; request++) {
+        for (int request = 0; request < QUEUE_CAPACITY; request++) {
             sendMetricPayload(properties.getOtlpHttpEndpoint(), payload);
-            requests++;
-            if ((request + 1) % 32 == 0) {
-                ManagedOtelRuntimeStatus sample = statusProvider.status();
-                if (queueIsFull(sample) && positive(sample.telemetry().enqueueFailed().metrics())) {
-                    full = sample;
-                    break;
-                }
-            }
         }
-        if (full == null) {
-            full = awaitRuntimeStatus(
-                    statusProvider,
-                    status -> status.failureCode() == ManagedOtelRuntimeStatus.FailureCode.QUEUE_FULL
-                            && queueIsFull(status)
-                            && positive(status.telemetry().enqueueFailed().metrics()),
-                    Duration.ofSeconds(20));
-        }
+        assertEquals(503, postMetricPayload(properties.getOtlpHttpEndpoint(), payload));
+        ManagedOtelRuntimeStatus full = awaitRuntimeStatus(
+                statusProvider,
+                status -> status.failureCode() == ManagedOtelRuntimeStatus.FailureCode.QUEUE_FULL
+                        && queueIsFull(status)
+                        && positive(status.telemetry().enqueueFailed().metrics()),
+                Duration.ofSeconds(20));
         return new QueueLoad(
                 full,
-                requests,
                 Duration.ofNanos(System.nanoTime() - started));
     }
 
@@ -865,7 +857,6 @@ class OtelRuntimeFailureConvergenceIntegrationTest {
             OtelRuntimeProperties properties) {
         ManagedOtelRuntimeStatus full = load.status();
         assertTrue(load.duration().compareTo(MAXIMUM_QUEUE_LOAD_DURATION) <= 0);
-        assertTrue(load.requests() <= QUEUE_CAPACITY + QUEUE_OVERFLOW_MARGIN);
         assertEquals(ManagedOtelRuntimeStatus.FailureCode.QUEUE_FULL, full.failureCode());
         assertEquals(ManagedOtelRuntimeStatus.RuntimeState.RUNNING, full.state());
         assertEquals(runtimePid, full.pid());
@@ -875,8 +866,8 @@ class OtelRuntimeFailureConvergenceIntegrationTest {
         assertEquals(ManagedOtelRuntimeStatus.IntakeCredentialState.CONFIGURED, full.intakeCredentialState());
         assertTrue(intake.authorizationWasValid());
         assertTrue(intake.rejectedRequests() > 0);
-        assertTrue(full.telemetry().accepted().metrics().value()
-                >= (long) load.requests() * POINTS_PER_EXPORT_BATCH);
+        assertEquals((long) QUEUE_CAPACITY * POINTS_PER_EXPORT_BATCH, full.telemetry().accepted().metrics().value());
+        assertEquals(POINTS_PER_EXPORT_BATCH, full.telemetry().enqueueFailed().metrics().value());
         assertTrue(full.telemetry().queueSizeBySignal().metrics().value()
                 >= full.telemetry().queueCapacityBySignal().metrics().value());
         assertEquals(QUEUE_CAPACITY, full.telemetry().queueCapacityBySignal().metrics().value());
@@ -1379,7 +1370,6 @@ class OtelRuntimeFailureConvergenceIntegrationTest {
 
     private record QueueLoad(
             ManagedOtelRuntimeStatus status,
-            int requests,
             Duration duration) {
     }
 
