@@ -28,6 +28,7 @@ import {
   buildEntityDiscoveryRoute,
   buildEntityEditRoute,
   buildEntityNoiseControlPath,
+  entityEditorListReturnTo,
   safeEntityReturnTo,
   safeEntityEditorReturnTo
 } from './entity-view-model';
@@ -115,6 +116,17 @@ describe('entity Explore handoff', () => {
         '/topology?focusEntityId=7&depth=2&environment=prod&pageIndex=3&pageSize=50&token=private&unknown=value'
       )
     ).toBe('/topology?focusEntityId=7&depth=2&environment=prod&pageIndex=3&pageSize=50');
+  });
+
+  it('falls back safely for malformed and protocol-relative return paths without throwing', () => {
+    expect(safeEntityReturnTo('//')).toBe('/entities');
+    expect(safeEntityReturnTo('//[::1')).toBe('/entities');
+    expect(safeEntityReturnTo('//evil.example/topology?depth=2')).toBe('/entities');
+    expect(safeEntityEditorReturnTo('//', 42)).toBe('/entities');
+    expect(safeEntityEditorReturnTo('//[::1', 42)).toBe('/entities');
+    expect(safeEntityEditorReturnTo('//evil.example/entities/42', 42)).toBe('/entities');
+    expect(entityEditorListReturnTo('//')).toBe('/entities');
+    expect(entityEditorListReturnTo('//[::1')).toBe('/entities');
   });
 });
 

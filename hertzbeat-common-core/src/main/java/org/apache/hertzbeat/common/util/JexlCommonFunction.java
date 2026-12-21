@@ -71,6 +71,10 @@ public class JexlCommonFunction {
     }
 
 
+    public String removePrefix(String value, String prefix) {
+        return Strings.CS.removeStart(value, prefix);
+    }
+
     /**
      * Custom determines if a value exists for this object in the environment
      * @param arg arg

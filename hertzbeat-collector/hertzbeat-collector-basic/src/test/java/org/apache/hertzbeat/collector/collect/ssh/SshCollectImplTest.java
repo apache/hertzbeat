@@ -39,6 +39,7 @@ import java.io.OutputStream;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import org.apache.hertzbeat.collector.collect.common.ssh.SshHelper;
@@ -56,6 +57,8 @@ import org.apache.sshd.common.SshException;
 import org.apache.sshd.common.future.CloseFuture;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.api.parallel.Resources;
 import org.mockito.MockedStatic;
 
 /**
@@ -313,6 +316,25 @@ class SshCollectImplTest {
 
         assertEquals(CollectRep.Code.SUCCESS, builder.getCode());
         assertEquals("挂载正常", builder.getValues(0).getColumns(0));
+    }
+
+    @Test
+    @ResourceLock(Resources.LOCALE)
+    void collectMultiRowWithTurkishLocale() throws Exception {
+        final ClientSession session = channelSession(oneRowChannel("PID image\n42 java\n", "", 0));
+        final Metrics metrics = Metrics.builder().ssh(multiRowProtocol()).aliasFields(List.of("pid", "IMAGE")).build();
+        final Locale previous = Locale.getDefault();
+        try (MockedStatic<SshHelper> sshHelper = mockStatic(SshHelper.class)) {
+            sshHelper.when(() -> SshHelper.getConnectSession(any(), anyInt(), anyBoolean(), anyBoolean()))
+                    .thenReturn(session);
+            Locale.setDefault(Locale.forLanguageTag("tr-TR"));
+            sshCollect.collect(builder, metrics);
+        } finally {
+            Locale.setDefault(previous);
+        }
+
+        assertEquals(CollectRep.Code.SUCCESS, builder.getCode());
+        assertEquals(List.of("42", "java"), builder.getValues(0).getColumnsList());
     }
 
     @Test
