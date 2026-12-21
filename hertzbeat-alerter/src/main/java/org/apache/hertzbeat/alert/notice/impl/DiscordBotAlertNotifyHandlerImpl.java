@@ -44,32 +44,39 @@ final class DiscordBotAlertNotifyHandlerImpl extends AbstractAlertNotifyHandlerI
     @Override
     public void send(NoticeReceiver receiver, NoticeTemplate noticeTemplate, GroupAlert alert) throws AlertNoticeException {
         try {
-            var notifyBody = DiscordNotifyDTO.builder()
-                    .embeds(List.of(EmbedDTO.builder()
-                            .title("[" + bundle.getString("alerter.notify.title") + "]")
-                            .description(renderContent(noticeTemplate, alert))
-                            .build()))
-                    .build();
             var url = String.format(alerterProperties.getDiscordWebhookUrl(), receiver.getDiscordChannelId());
             var headers = new HttpHeaders();
             headers.add("Authorization", "Bot " + receiver.getDiscordBotToken());
             headers.setContentType(MediaType.APPLICATION_JSON);
-            var request = new HttpEntity<>(notifyBody, headers);
-            var entity = restTemplate.postForEntity(url, request, DiscordResponseDTO.class);
-            if (entity.getStatusCode() == HttpStatus.OK && entity.getBody() != null) {
-                var body = entity.getBody();
-                if (body.id != null) {
-                    log.debug("Send Discord Bot Success");
-                } else {
-                    log.warn("Send Discord Bot Failed: {}, error_code: {}", body.code, body.message);
-                    throw new AlertNoticeException(body.message);
-                }
-            } else {
-                log.warn("Send Discord Bot Failed {}", entity.getBody());
-                throw new AlertNoticeException("Http StatusCode " + entity.getStatusCode());
+            String title = "[" + bundle.getString("alerter.notify.title") + "]";
+            for (String part : AlertMessageLimit.DISCORD_DESCRIPTION.split(renderContent(noticeTemplate, alert))) {
+                sendPart(url, headers, title, part);
             }
         } catch (Exception e) {
             throw new AlertNoticeException("[Discord Bot Notify Error] " + e.getMessage());
+        }
+    }
+
+    private void sendPart(String url, HttpHeaders headers, String title, String part) {
+        var notifyBody = DiscordNotifyDTO.builder()
+                .embeds(List.of(EmbedDTO.builder()
+                        .title(title)
+                        .description(part)
+                        .build()))
+                .build();
+        var request = new HttpEntity<>(notifyBody, headers);
+        var entity = restTemplate.postForEntity(url, request, DiscordResponseDTO.class);
+        if (entity.getStatusCode() == HttpStatus.OK && entity.getBody() != null) {
+            var body = entity.getBody();
+            if (body.id != null) {
+                log.debug("Send Discord Bot Success");
+            } else {
+                log.warn("Send Discord Bot Failed: {}, error_code: {}", body.code, body.message);
+                throw new AlertNoticeException(body.message);
+            }
+        } else {
+            log.warn("Send Discord Bot Failed {}", entity.getBody());
+            throw new AlertNoticeException("Http StatusCode " + entity.getStatusCode());
         }
     }
 
