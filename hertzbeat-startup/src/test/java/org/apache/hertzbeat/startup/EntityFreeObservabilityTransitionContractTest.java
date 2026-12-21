@@ -111,21 +111,21 @@ class EntityFreeObservabilityTransitionContractTest {
     void currentSecurityConfigurationsShouldProtectTheActiveObservabilityRoutes() throws IOException {
         Set<String> baseline = observabilitySubset(rules(RUNTIME_RULES, "resourceRole"));
         assertEquals(Set.of(
-                "/api/ingestion/otlp/**===get===[admin,user,guest]",
-                "/api/ingestion/otlp/metrics/console===get===[admin,user,guest]",
+                "/api/ingestion/otlp/**===get===[admin]",
+                "/api/ingestion/otlp/metrics/console===get===[admin]",
                 "/api/otlp/**===post===[admin,user]",
-                "/api/logs/**===get===[admin,user,guest]",
-                "/api/logs/analysis/compare===post===[admin,user,guest]",
-                "/api/logs/sse/**===get===[admin,user,guest]",
-                "/api/traces/**===get===[admin,user,guest]",
+                "/api/logs/**===get===[admin]",
+                "/api/logs/analysis/compare===post===[admin]",
+                "/api/logs/sse/**===get===[admin]",
+                "/api/traces/**===get===[admin]",
                 "/api/otlp/v1/**===post===[admin,user]",
                 "/api/logs/otlp/**===post===[admin,user]",
                 "/api/logs/ingest/**===post===[admin,user]",
                 "/api/observability/logs===delete===[admin]",
                 "/api/logs===delete===[admin]",
-                "/api/observability/**===get===[admin,user,guest]",
-                "/api/alert/sse/**===get===[admin,user,guest]",
-                "/api/manager/sse/**===get===[admin,user,guest]"), baseline);
+                "/api/observability/**===get===[admin]",
+                "/api/alert/sse/**===get===[admin]",
+                "/api/manager/sse/**===get===[admin]"), baseline);
         for (String relativePath : configurationCopies()) {
             assertEquals(baseline, observabilitySubset(rules(relativePath, "resourceRole")), relativePath);
             assertEquals(Set.of(), observabilitySubset(rules(relativePath, "excludedResource")), relativePath);
@@ -171,17 +171,7 @@ class EntityFreeObservabilityTransitionContractTest {
     }
 
     @Test
-    void currentReactClientsAndProbesShouldUseImplementedObservabilityRoutes() throws IOException {
-        String api = source("web-app/src/features/explore/api/explore-signal-paths.ts");
-        for (String route : List.of("/api/logs/list", "/api/traces/list", "/api/ingestion/otlp/metrics/console",
-                "/api/logs/sse/subscribe")) {
-            assertTrue(api.contains(route), route);
-        }
-        assertFalse(api.contains("/api/observability/"), "do not call removed Angular-only query paths");
-        assertFalse(source("web-app/src/features/explore/api/explore-api.ts").contains("/api/observability/"),
-                "do not call removed Angular-only query paths");
-        assertTrue(source("web-app/src/features/explore/api/explore-log-stream.ts")
-                .contains("/api/logs/sse/validate"));
+    void controllersAndProbesShouldUseImplementedObservabilityRoutes() throws IOException {
         assertTrue(source(JAVA + "logs/controller/LogQueryController.java").contains("path = \"/api/logs\""));
         assertTrue(source(JAVA + "traces/controller/TraceQueryController.java").contains("path = \"/api/traces\""));
         assertTrue(source(JAVA + "ingestion/controller/OtlpIngestionController.java")

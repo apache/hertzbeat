@@ -186,6 +186,12 @@ CREATE TABLE IF NOT EXISTS hzb_auth_token (
     revoked_by VARCHAR(64)
 );
 
+-- 1.9.1 already has this table. Leave legacy tokens without a scope or workspace grant.
+ALTER TABLE hzb_auth_token ADD COLUMN IF NOT EXISTS token_scope VARCHAR(32);
+ALTER TABLE hzb_auth_token ADD COLUMN IF NOT EXISTS workspace_id VARCHAR(64);
+ALTER TABLE hzb_auth_token ADD COLUMN IF NOT EXISTS revoked_time TIMESTAMP;
+ALTER TABLE hzb_auth_token ADD COLUMN IF NOT EXISTS revoked_by VARCHAR(64);
+
 CREATE UNIQUE INDEX IF NOT EXISTS uk_hzb_auth_token_hash ON hzb_auth_token(token_hash);
 CREATE INDEX IF NOT EXISTS idx_hzb_auth_token_creator ON hzb_auth_token(creator);
 CREATE INDEX IF NOT EXISTS idx_hzb_auth_token_scope ON hzb_auth_token(token_scope);

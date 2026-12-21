@@ -42,6 +42,8 @@ import org.apache.hertzbeat.common.entity.manager.EntityIdentity;
 import org.apache.hertzbeat.common.entity.manager.ObserveEntity;
 import org.apache.hertzbeat.common.observability.gateway.AuthTokenScopes;
 import org.apache.hertzbeat.common.observability.gateway.ObservabilityWorkspaceQueryGateway;
+import org.apache.hertzbeat.common.observability.gateway.ObservabilityWorkspaceQueryGateway.RegisteredService;
+import org.apache.hertzbeat.common.observability.gateway.ObservabilityWorkspaceQueryGateway.ServiceKey;
 import org.apache.hertzbeat.common.observability.model.EntityCanonicalIdentityRegistry;
 import org.apache.hertzbeat.observability.ingestion.semantic.OtlpResourceSemanticAttributes;
 import org.springframework.stereotype.Service;
@@ -174,7 +176,11 @@ public class OtlpEntityIdentityResolver {
     private List<EntityResolution> resolveCandidates(List<ResourceCandidate> candidates,
                                                      ObservabilityWorkspaceQueryGateway workspaceQueryGateway,
                                                      String workspaceId) {
-        Map<String, Set<String>> valuesByIdentityKey = canonicalValuesByIdentityKey(candidates);
+        Map<ServiceScope, EntityResolution> registrations = resolveRegisteredServices(
+                candidates, workspaceQueryGateway, workspaceId);
+        List<ResourceCandidate> pending = registrations.isEmpty() ? candidates : candidates.stream()
+                .filter(candidate -> !registrations.containsKey(candidate.serviceScope())).toList();
+        Map<String, Set<String>> valuesByIdentityKey = canonicalValuesByIdentityKey(pending);
         Map<IdentityPair, Set<Long>> entityIdsByIdentityPair = new LinkedHashMap<>();
         for (String identityKey : EntityCanonicalIdentityRegistry.CANONICAL_OTEL_RESOURCE_KEYS) {
             Set<String> normalizedValues = valuesByIdentityKey.get(identityKey);
@@ -190,7 +196,7 @@ public class OtlpEntityIdentityResolver {
 
         Map<Map<String, String>, Map<Long, EntityIdentityMatch>> scoresByFingerprint = new LinkedHashMap<>();
         Set<Long> entityIds = new LinkedHashSet<>();
-        for (ResourceCandidate candidate : candidates) {
+        for (ResourceCandidate candidate : pending) {
             if (!candidate.normalizedIdentities().isEmpty()) {
                 scoresByFingerprint.computeIfAbsent(candidate.normalizedIdentities(), ignored -> {
                     Map<Long, EntityIdentityMatch> scores = scoreMatchingIdentities(
@@ -209,6 +215,11 @@ public class OtlpEntityIdentityResolver {
         Map<Map<String, String>, EntityResolution> canonicalResolutions = new LinkedHashMap<>();
         List<EntityResolution> resolutions = new ArrayList<>(candidates.size());
         for (ResourceCandidate candidate : candidates) {
+            EntityResolution registration = registrations.get(candidate.serviceScope());
+            if (registration != null) {
+                resolutions.add(registration);
+                continue;
+            }
             EntityResolution canonicalResolution = canonicalResolutions.computeIfAbsent(
                     candidate.normalizedIdentities(),
                     ignored -> resolveCanonicalCandidate(
@@ -220,6 +231,52 @@ public class OtlpEntityIdentityResolver {
             resolutions.add(mergeSubmittedEntityHint(candidate, canonicalResolution, entities));
         }
         return List.copyOf(resolutions);
+    }
+
+    private Map<ServiceScope, EntityResolution> resolveRegisteredServices(List<ResourceCandidate> candidates,
+                                                                            ObservabilityWorkspaceQueryGateway gateway,
+                                                                            String workspaceId) {
+        Set<ServiceKey> keys = candidates.stream().map(ResourceCandidate::serviceScope)
+                .filter(Objects::nonNull).map(ServiceScope::key).collect(Collectors.toCollection(LinkedHashSet::new));
+        Map<ServiceScope, EntityResolution> decisions = new LinkedHashMap<>();
+        if (keys.isEmpty()) {
+            return decisions;
+        }
+        Map<ServiceKey, List<RegisteredService>> registrations = new LinkedHashMap<>();
+        forEachBatch(keys, batch -> registrations.putAll(gateway.findRegisteredServices(workspaceId, batch)));
+        for (var candidate : candidates) {
+            var scope = candidate.serviceScope();
+            if (scope != null && registrations.containsKey(scope.key())) {
+                decisions.computeIfAbsent(scope, ignored -> resolveRegisteredService(candidate,
+                        registrations.get(scope.key()), gateway, workspaceId));
+            }
+        }
+        return decisions;
+    }
+
+    private EntityResolution resolveRegisteredService(ResourceCandidate candidate, List<RegisteredService> registrations,
+                                                      ObservabilityWorkspaceQueryGateway gateway, String workspaceId) {
+        String environment = candidate.serviceScope().environment();
+        Map<Long, ObserveEntity> matches = new LinkedHashMap<>();
+        for (var registration : registrations) {
+            var entity = registration.entity();
+            if (!workspaceMatches(entity, workspaceId) || !"service".equals(entity.getType())) {
+                continue;
+            }
+            if (environment == null || StringUtils.isBlank(registration.environment())
+                    || environment.equals(normalizeIdentityValue(registration.environment()))) {
+                matches.put(entity.getId(), entity);
+            }
+        }
+        if (matches.size() == 1) {
+            return EntityResolution.resolved(matches.values().iterator().next());
+        }
+        if (matches.isEmpty()) {
+            return EntityResolution.unresolved();
+        }
+        recordIdentityConflict(gateway, workspaceId, candidate.normalizedIdentities(),
+                matches.keySet().stream().sorted().toList(), matches);
+        return EntityResolution.ambiguous();
     }
 
     private Map<String, Set<String>> canonicalValuesByIdentityKey(List<ResourceCandidate> candidates) {
@@ -365,6 +422,7 @@ public class OtlpEntityIdentityResolver {
         Map<String, String> normalizedIdentities = normalizedCanonicalIdentities(attributes);
         return new ResourceCandidate(
                 resource,
+                ServiceScope.from(attributes, normalizedIdentities),
                 normalizedIdentities,
                 submittedEntityId(attributes),
                 hasServerOwnedEntityAttributes(resource));
@@ -545,7 +603,18 @@ public class OtlpEntityIdentityResolver {
     private record IdentityPair(String identityKey, String normalizedValue) {
     }
 
+    private record ServiceScope(ServiceKey key, String environment) {
+
+        private static ServiceScope from(Map<String, String> attributes, Map<String, String> normalized) {
+            String name = StringUtils.trimToNull(attributes.get(OtlpResourceSemanticAttributes.SERVICE_NAME));
+            String namespace = StringUtils.trimToNull(attributes.get(OtlpResourceSemanticAttributes.SERVICE_NAMESPACE));
+            return name == null ? null : new ServiceScope(new ServiceKey(namespace, name),
+                    normalized.get(OtlpResourceSemanticAttributes.DEPLOYMENT_ENVIRONMENT_NAME));
+        }
+    }
+
     private record ResourceCandidate(Resource resource,
+                                     ServiceScope serviceScope,
                                      Map<String, String> normalizedIdentities,
                                      Long submittedEntityId,
                                      boolean hasServerOwnedEntityAttributes) {
@@ -559,7 +628,8 @@ public class OtlpEntityIdentityResolver {
                                                         Long submittedEntityId) {
             boolean hasServerOwnedAttributes = resourceAttributes.keySet().stream()
                     .anyMatch(SERVER_OWNED_ENTITY_ATTRIBUTES::contains);
-            return new ResourceCandidate(Resource.getDefaultInstance(), normalizedIdentities,
+            return new ResourceCandidate(Resource.getDefaultInstance(),
+                    ServiceScope.from(resourceAttributes, normalizedIdentities), normalizedIdentities,
                     submittedEntityId, hasServerOwnedAttributes);
         }
 

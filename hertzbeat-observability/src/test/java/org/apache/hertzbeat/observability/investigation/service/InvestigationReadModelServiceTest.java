@@ -37,6 +37,7 @@ import org.apache.hertzbeat.common.observability.dto.investigation.Investigation
 import org.apache.hertzbeat.observability.shared.query.ObservabilityQueryRequestException;
 import org.apache.hertzbeat.warehouse.repository.ApmRedQueryRepository;
 import org.apache.hertzbeat.warehouse.repository.InvestigationQueryRepository;
+import org.apache.hertzbeat.warehouse.repository.InvestigationQueryRepository.DeploymentFilter;
 import org.apache.hertzbeat.warehouse.repository.InvestigationQueryRepository.NearbyQuery;
 import org.apache.hertzbeat.warehouse.repository.InvestigationQueryRepository.RowsResult;
 import org.apache.hertzbeat.warehouse.repository.InvestigationQueryRepository.Status;
@@ -120,6 +121,21 @@ class InvestigationReadModelServiceTest {
         assertEquals(InvestigationEvidenceState.UNAVAILABLE, view.metrics().state());
         assertEquals(InvestigationEvidenceState.EMPTY, view.dependencies().state());
         verifyNoInteractions(redRepositoryProvider);
+    }
+
+    @Test
+    void logsCanIndependentlyMatchTheRequestedDeploymentWhenTheTraceIsMissing() {
+        var scope = new DeploymentFilter("checkout", "payments", "prod");
+        when(repositoryProvider.getIfAvailable()).thenReturn(repository);
+        when(repository.trace(new InvestigationQueryRepository.TraceQuery("team-a", TRACE_ID, START, END, null, scope)))
+                .thenReturn(RowsResult.available(List.of(), false));
+        when(repository.sameTraceLogs(new InvestigationQueryRepository.TraceLogsQuery(
+                "team-a", TRACE_ID, START, END, scope))).thenReturn(RowsResult.available(List.of(traceLog()), false));
+
+        var view = traceService.query("team-a", TRACE_ID, null, START, END, scope);
+
+        assertEquals(InvestigationEvidenceState.EMPTY, view.gantt().state());
+        assertEquals(List.of(traceLog()), view.sameTraceLogs().logs());
     }
 
     @Test

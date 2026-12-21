@@ -66,6 +66,7 @@ export type TraceExploreSubmissionDraft = SharedExploreSubmissionDraft & {
   traceStructure?: string | undefined;
   sort: string;
   traceId: string;
+  spanId?: string;
   resourceFilter: string;
   attributeFilter: string;
   minDurationMs: string;
@@ -93,6 +94,8 @@ export type ExploreSubmissionError =
   | { field: 'aggregation'; code: 'unsupported_aggregation' }
   | { field: 'stepSeconds'; code: 'invalid_step' }
   | { field: 'minDurationMs' | 'maxDurationMs'; code: 'invalid_duration' }
+  | { field: 'traceId'; code: 'invalid_trace_id' }
+  | { field: 'spanId'; code: 'invalid_span_id' }
   | { field: 'maxDurationMs'; code: 'min_exceeds_max' }
   | { field: 'traceStructure'; code: 'invalid_trace_structure' | 'trace_structure_conflict' };
 

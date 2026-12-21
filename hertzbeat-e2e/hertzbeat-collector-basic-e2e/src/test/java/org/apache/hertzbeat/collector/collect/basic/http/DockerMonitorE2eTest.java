@@ -29,7 +29,7 @@ import org.apache.hertzbeat.common.entity.job.Metrics;
 import org.apache.hertzbeat.common.entity.job.protocol.HttpProtocol;
 import org.apache.hertzbeat.common.entity.job.protocol.Protocol;
 import org.apache.hertzbeat.common.entity.message.CollectRep;
-import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -55,12 +55,11 @@ import java.util.Map;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 public class DockerMonitorE2eTest extends AbstractCollectE2eTest {
 
-    private static final int MOCK_SERVER_PORT = 52375;
     private static final String LOCALHOST = "127.0.0.1";
     private static HttpServer mockServer;
 
-    @AfterAll
-    public static void tearDown() {
+    @AfterEach
+    public void tearDown() {
         if (mockServer != null) {
             mockServer.stop(0);
         }
@@ -74,7 +73,7 @@ public class DockerMonitorE2eTest extends AbstractCollectE2eTest {
         collect = new HttpCollectImpl();
 
         // Setup mock server and endpoints
-        mockServer = HttpServer.create(new InetSocketAddress(MOCK_SERVER_PORT), 0);
+        mockServer = HttpServer.create(new InetSocketAddress(LOCALHOST, 0), 0);
         mockServer.setExecutor(null);
         mockServer.start();
 
@@ -127,7 +126,7 @@ public class DockerMonitorE2eTest extends AbstractCollectE2eTest {
         // Setup HTTP protocol
         HttpProtocol protocol = new HttpProtocol();
         protocol.setHost(LOCALHOST);
-        protocol.setPort(String.valueOf(MOCK_SERVER_PORT));
+        protocol.setPort(String.valueOf(mockServer.getAddress().getPort()));
         protocol.setMethod(metricsDef.getHttp().getMethod());
         protocol.setParseType(metricsDef.getHttp().getParseType());
         protocol.setParseScript(metricsDef.getHttp().getParseScript());
