@@ -17,6 +17,8 @@
 
 package org.apache.hertzbeat.alert;
 
+import java.util.ArrayList;
+import java.util.List;
 import lombok.Getter;
 import lombok.Setter;
 import org.apache.hertzbeat.common.config.BaseKafkaProperties;
@@ -69,6 +71,16 @@ public class AlerterProperties {
      * ServerChan Notify url
      */
     private String serverChanWebhookUrl = "https://sctapi.ftqq.com/%s.send";
+
+    /**
+     * ServerChan3 Notify url
+     */
+    private String serverChan3WebhookUrl = "https://%s.push.ft07.com/send/%s.send";
+
+    /**
+     * ServerChan Max Notify url
+     */
+    private String serverChanMaxWebhookUrl = "https://%s.max.ft07.com/%s.send";
     /**
      * Gotify Notify url
      */
@@ -88,6 +100,15 @@ public class AlerterProperties {
      * Bark default server url
      */
     private String barkDefaultServerUrl = "https://api.day.app";
+
+    /**
+     * SSRF hardening allowlist: hosts that are explicitly allowed even when they
+     * resolve to internal/private addresses (e.g. self-hosted notification
+     * endpoints used under the trusted-user model). Supports exact host names
+     * and {@code *.example.com} wildcard subdomains. Allowlisted hosts bypass
+     * the internal-address check without DNS resolution.
+     */
+    private List<String> internalUrlAllowlist = new ArrayList<>();
 
     /**
      * Data entry configuration properties
