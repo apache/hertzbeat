@@ -71,6 +71,7 @@
         "help/security_model",
         "help/ai_agent",
         "help/mcp_server",
+        "help/monitor_api",
         "help/service_observability",
         "help/explore_saved_queries",
         "help/perses_dashboard",

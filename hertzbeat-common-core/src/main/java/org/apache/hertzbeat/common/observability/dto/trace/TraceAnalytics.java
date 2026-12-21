@@ -26,6 +26,9 @@ import java.util.Set;
 public final class TraceAnalytics {
     private TraceAnalytics() { }
 
+    public static final String HTTP_CODE = "hertzbeat.http.status_code";
+    public static final String HTTP_CLASS = "hertzbeat.http.status_class";
+
     /** Exact boundary semantics shared by results and histogram brush. */
     public record Window(long start, long end, boolean endExclusive) {
         public Window {

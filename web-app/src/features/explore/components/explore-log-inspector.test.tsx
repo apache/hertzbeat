@@ -364,6 +364,53 @@ describe('ExploreLogInspector', () => {
     expect(screen.getByRole('button', { name: 'Open trace' })).toBeDisabled();
   });
 
+  it.each(['accepted', 'denied', 'no event', 'no data', 'untrusted', 'ignored', 'inactive', 'blocked'])(
+    'copies without the async Clipboard API only during an accepted user copy (%s)',
+    async scenario => {
+      vi.stubGlobal('navigator', { userActivation: { isActive: scenario !== 'inactive' } });
+      const listen = vi.spyOn(document, 'addEventListener');
+      const remove = vi.spyOn(document, 'removeEventListener');
+      const data = new Map<string, string>();
+      const clipboardData = {
+        get types() {
+          return [...data.keys()];
+        },
+        setData(type: string, value: string) {
+          if (scenario === 'blocked') throw new Error('Write blocked');
+          if (scenario !== 'ignored') data.set(type, value);
+        },
+        getData: (type: string) => data.get(type) ?? ''
+      };
+      const preventDefault = vi.fn();
+      const execCommand = vi.fn(() => {
+        if (scenario === 'denied') return false;
+        const listener = listen.mock.calls.find(([type]) => type === 'copy')?.[1];
+        if (scenario !== 'no event' && typeof listener === 'function') {
+          listener({
+            isTrusted: scenario !== 'untrusted',
+            clipboardData: scenario === 'no data' ? null : clipboardData,
+            preventDefault
+          } as unknown as ClipboardEvent);
+        }
+        return true;
+      });
+      Object.defineProperty(document, 'execCommand', { value: execCommand, configurable: true });
+      try {
+        const view = renderHook(() => useEvidenceCopy(scenario === 'ignored' ? '' : 'span evidence'));
+        await act(() => view.result.current.copy());
+        expect(execCommand.mock.calls).toEqual(scenario === 'inactive' ? [] : [['copy']]);
+        expect(view.result.current.status).toBe(scenario === 'accepted' ? 'copied' : 'failed');
+        expect([...data]).toEqual(scenario === 'accepted' ? [['text/plain', 'span evidence']] : []);
+        if (scenario === 'accepted') expect(preventDefault).toHaveBeenCalledOnce();
+        const registration = listen.mock.calls.find(([type]) => type === 'copy');
+        if (registration) expect(remove).toHaveBeenCalledWith('copy', registration[1]);
+      } finally {
+        Reflect.deleteProperty(document, 'execCommand');
+        vi.unstubAllGlobals();
+      }
+    }
+  );
+
   it('announces a localized failure when copying is unavailable', async () => {
     writeText.mockRejectedValueOnce(new Error('clipboard unavailable'));
     render(

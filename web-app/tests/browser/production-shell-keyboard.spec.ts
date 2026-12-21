@@ -20,6 +20,30 @@ import { installBackendContract } from './production-browser-support';
 
 // Engineering fixture only; every API response is synthetic in a fresh context.
 test.skip(({ baseURL }) => baseURL !== 'http://127.0.0.1:4289', 'Requires isolated synthetic preview');
+
+test('Explore keeps its keyboard-opened time editor inside the viewport', async ({ page }) => {
+  await installBackendContract(page, { setupComplete: true, authenticated: true });
+  await page.goto('/explore?signal=logs&start=1000&end=2000');
+  const trigger = page.getByRole('button', { name: 'Time range', exact: true });
+  const dialog = page.getByRole('dialog', { name: 'Time range' });
+  const panel = page.locator('.ant-popover').filter({ has: dialog });
+
+  for (const width of [320, 390, 768]) {
+    await page.setViewportSize({ width, height: 800 });
+    await trigger.focus();
+    await page.keyboard.press('Enter');
+    await expect(dialog).toBeFocused();
+    await expect
+      .poll(async () => {
+        const box = await panel.boundingBox();
+        return box !== null && box.width > 0 && box.x >= 0 && box.x + box.width <= width;
+      })
+      .toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(trigger).toBeFocused();
+  }
+});
+
 for (const { width, route } of [
   { width: 320, route: '/explore?signal=logs&start=1000&end=2000' },
   { width: 390, route: '/explore?signal=logs&start=1000&end=2000' },

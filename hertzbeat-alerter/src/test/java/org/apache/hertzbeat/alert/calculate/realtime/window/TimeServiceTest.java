@@ -20,17 +20,15 @@ package org.apache.hertzbeat.alert.calculate.realtime.window;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -40,17 +38,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Test case for {@link TimeService}
  */
-@ExtendWith(MockitoExtension.class)
 class TimeServiceTest {
 
-    @Mock
-    private TimeService.WatermarkListener mockListener1;
-
-    @Mock
-    private TimeService.WatermarkListener mockListener2;
-
     private TimeService timeService;
-    
+
     @BeforeEach
     void setUp() {
         timeService = new TimeService(Collections.emptyList());
@@ -61,6 +52,10 @@ class TimeServiceTest {
         if (timeService != null) {
             timeService.stop();
         }
+    }
+
+    private void broadcast() {
+        ReflectionTestUtils.invokeMethod(timeService, "broadcastWatermark");
     }
 
     @Test
@@ -85,207 +80,133 @@ class TimeServiceTest {
     @Test
     void testIsLateData() {
         // Given
-        long currentTime = System.currentTimeMillis();
-        timeService.updateMaxTimestamp(currentTime);
-        timeService.start();
-        
-        // Wait for watermark to be set
-        try {
-            Thread.sleep(100);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
+        timeService.updateMaxTimestamp(System.currentTimeMillis());
+        broadcast();
 
         // When & Then
         long currentWatermark = timeService.getCurrentWatermark();
-        if (currentWatermark > 0) {
-            assertTrue(timeService.isLateData(currentWatermark - 1000));
-            assertFalse(timeService.isLateData(currentWatermark + 1000));
-        }
+        assertTrue(currentWatermark > 0);
+        assertTrue(timeService.isLateData(currentWatermark - 1000));
+        assertFalse(timeService.isLateData(currentWatermark + 1000));
     }
 
     @Test
     void testUpdateMaxTimestamp() {
-        // Given
-        long timestamp1 = 1000L;
-        long timestamp2 = 2000L;
-        long timestamp3 = 1500L; 
-
         // When
-        timeService.updateMaxTimestamp(timestamp1);
-        timeService.updateMaxTimestamp(timestamp2);
-        timeService.updateMaxTimestamp(timestamp3); 
+        timeService.updateMaxTimestamp(1000L);
+        timeService.updateMaxTimestamp(2000L);
+        timeService.updateMaxTimestamp(1500L);
 
-        timeService.start();
-        
-        // Wait for potential watermark broadcast
-        try {
-            Thread.sleep(100);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
-
-        // Then - The max timestamp should be the highest value (timestamp2)
-        assertEquals(timestamp2, timeService.getMaxTimestamp());
+        // Then - The max timestamp should be the highest value, and a broadcast keeps it
+        assertEquals(2000L, timeService.getMaxTimestamp());
+        broadcast();
+        assertEquals(2000L, timeService.getMaxTimestamp());
     }
 
     @Test
     void testWatermarkBroadcastWithRealTimestamps() throws InterruptedException {
         // Given
-        CountDownLatch latch = new CountDownLatch(1);
-        AtomicLong receivedWatermark = new AtomicLong();
-        
-        TimeService.WatermarkListener testListener = watermark -> {
-            receivedWatermark.set(watermark.getTimestamp());
-            latch.countDown();
-        };
-
-        timeService.addWatermarkListener(testListener);
-        timeService.start();
-
-        // When
+        BlockingQueue<Long> receivedWatermarks = new LinkedBlockingQueue<>();
+        timeService.addWatermarkListener(watermark -> receivedWatermarks.add(watermark.getTimestamp()));
         long testTimestamp = System.currentTimeMillis();
         timeService.updateMaxTimestamp(testTimestamp);
 
-        // Then
-        assertTrue(latch.await(10, TimeUnit.SECONDS), "Should receive watermark within 10 seconds");
-        
-        long watermark = receivedWatermark.get();
-        long expectedWatermark = testTimestamp - TimeService.DEFAULT_WATERMARK_DELAY_MS; // DEFAULT_WATERMARK_DELAY_MS
-        assertEquals(expectedWatermark, watermark);
+        // When - the scheduler's first run happens right after start
+        timeService.start();
+
+        // Then - the first run and the next periodic run each broadcast
+        assertEquals(testTimestamp - TimeService.DEFAULT_WATERMARK_DELAY_MS,
+                receivedWatermarks.poll(10, TimeUnit.SECONDS), "Should receive the first watermark within 10 seconds");
+        timeService.updateMaxTimestamp(testTimestamp + 1000);
+        assertEquals(testTimestamp + 1000 - TimeService.DEFAULT_WATERMARK_DELAY_MS,
+                receivedWatermarks.poll(10, TimeUnit.SECONDS), "Should receive the next periodic watermark within 10 seconds");
     }
 
     @Test
-    void testWatermarkMonotonicProperty() throws InterruptedException {
+    void testWatermarkMonotonicProperty() {
         // Given
-        List<Long> receivedWatermarks = Collections.synchronizedList(new ArrayList<>());
-        CountDownLatch latch = new CountDownLatch(2);
-        
-        TimeService.WatermarkListener testListener = watermark -> {
-            receivedWatermarks.add(watermark.getTimestamp());
-            latch.countDown();
-        };
-
-        timeService.addWatermarkListener(testListener);
-        timeService.start();
+        List<Long> receivedWatermarks = new ArrayList<>();
+        timeService.addWatermarkListener(watermark -> receivedWatermarks.add(watermark.getTimestamp()));
+        long baseTime = System.currentTimeMillis();
 
         // When - Update with increasing timestamps
-        long baseTime = System.currentTimeMillis();
         timeService.updateMaxTimestamp(baseTime);
-        Thread.sleep(6000); // Wait for first watermark
-        
-        timeService.updateMaxTimestamp(baseTime + 40_000); // Increase by 40 seconds
-        
+        broadcast();
+        timeService.updateMaxTimestamp(baseTime + 40_000);
+        broadcast();
+        broadcast();
+
         // Then
-        assertTrue(latch.await(15, TimeUnit.SECONDS), "Should receive at least 2 watermarks");
-        
-        // Verify watermarks are monotonic (non-decreasing)
-        for (int i = 1; i < receivedWatermarks.size(); i++) {
-            assertTrue(receivedWatermarks.get(i) >= receivedWatermarks.get(i - 1),
-                "Watermarks should be monotonic: " + receivedWatermarks);
-        }
+        assertEquals(List.of(baseTime - TimeService.DEFAULT_WATERMARK_DELAY_MS,
+                baseTime + 40_000 - TimeService.DEFAULT_WATERMARK_DELAY_MS), receivedWatermarks);
     }
 
     @Test
-    void testListenerExceptionHandling() throws InterruptedException {
+    void testListenerExceptionHandling() {
         // Given
         AtomicInteger successfulCalls = new AtomicInteger(0);
-        CountDownLatch latch = new CountDownLatch(1);
-        
-        // Mock listener that throws exception
-        TimeService.WatermarkListener faultyListener = watermark -> {
+        timeService.addWatermarkListener(watermark -> {
             throw new RuntimeException("Test exception");
-        };
-        
-        // Mock listener that works normally
-        TimeService.WatermarkListener normalListener = watermark -> {
-            successfulCalls.incrementAndGet();
-            latch.countDown();
-        };
-
-        timeService.addWatermarkListener(faultyListener);
-        timeService.addWatermarkListener(normalListener);
-        timeService.start();
+        });
+        timeService.addWatermarkListener(watermark -> successfulCalls.incrementAndGet());
 
         // When
         timeService.updateMaxTimestamp(System.currentTimeMillis());
+        broadcast();
 
         // Then - Normal listener should still work despite faulty listener
-        assertTrue(latch.await(10, TimeUnit.SECONDS), "Normal listener should receive watermark");
-        assertTrue(successfulCalls.get() > 0, "Normal listener should be called successfully");
+        assertEquals(1, successfulCalls.get(), "Normal listener should be called successfully");
     }
 
     @Test
-    void testGetCurrentWatermark() {
+    void testGetCurrentWatermark() throws InterruptedException {
         // Given
+        BlockingQueue<Long> receivedWatermarks = new LinkedBlockingQueue<>();
+        timeService.addWatermarkListener(watermark -> receivedWatermarks.add(watermark.getTimestamp()));
         timeService.start();
-        
+
         // Initially watermark should be 0
         assertEquals(0, timeService.getCurrentWatermark());
-        
+
         // When
         long testTimestamp = System.currentTimeMillis();
         timeService.updateMaxTimestamp(testTimestamp);
-        
-        // Wait for watermark update
-        try {
-            Thread.sleep(6000);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
-        
-        // Then
-        long watermark = timeService.getCurrentWatermark();
-        assertEquals(testTimestamp - TimeService.DEFAULT_WATERMARK_DELAY_MS, watermark);
+
+        // Then - the scheduler advances the watermark on its own
+        long expectedWatermark = testTimestamp - TimeService.DEFAULT_WATERMARK_DELAY_MS;
+        assertEquals(expectedWatermark, receivedWatermarks.poll(6, TimeUnit.SECONDS));
+        assertEquals(expectedWatermark, timeService.getCurrentWatermark());
     }
 
     @Test
-    void testZeroTimestampHandling() throws InterruptedException {
+    void testZeroTimestampHandling() {
         // Given
-        CountDownLatch latch = new CountDownLatch(1);
         AtomicInteger callCount = new AtomicInteger(0);
-        
-        TimeService.WatermarkListener testListener = watermark -> {
-            callCount.incrementAndGet();
-            latch.countDown();
-        };
-
-        timeService.addWatermarkListener(testListener);
-        timeService.start();
+        timeService.addWatermarkListener(watermark -> callCount.incrementAndGet());
 
         // When - Update with zero timestamp
         timeService.updateMaxTimestamp(0);
-        
-        // Wait for potential watermark broadcast
-        boolean received = latch.await(8, TimeUnit.SECONDS);
-        
+        broadcast();
+        broadcast();
+
         // Then - No watermark should be broadcast for zero timestamp
-        assertFalse(received, "No watermark should be broadcast for zero timestamp");
         assertEquals(0, callCount.get());
+        assertEquals(0, timeService.getCurrentWatermark());
     }
 
     @Test
-    void testNegativeTimestampHandling() throws InterruptedException {
+    void testNegativeTimestampHandling() {
         // Given
-        CountDownLatch latch = new CountDownLatch(1);
         AtomicInteger callCount = new AtomicInteger(0);
-        
-        TimeService.WatermarkListener testListener = watermark -> {
-            callCount.incrementAndGet();
-            latch.countDown();
-        };
-
-        timeService.addWatermarkListener(testListener);
-        timeService.start();
+        timeService.addWatermarkListener(watermark -> callCount.incrementAndGet());
 
         // When - Update with negative timestamp
         timeService.updateMaxTimestamp(-1000L);
-        
-        // Wait for potential watermark broadcast
-        boolean received = latch.await(8, TimeUnit.SECONDS);
-        
+        broadcast();
+        broadcast();
+
         // Then - No watermark should be broadcast for negative timestamp
-        assertFalse(received, "No watermark should be broadcast for negative timestamp");
         assertEquals(0, callCount.get());
+        assertEquals(0, timeService.getCurrentWatermark());
     }
 }

@@ -25,10 +25,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.hertzbeat.collector.dispatch.DispatchConstants;
 import org.apache.hertzbeat.common.constants.CommonConstants;
 import org.apache.hertzbeat.common.entity.grafana.GrafanaDashboard;
-import org.apache.hertzbeat.common.entity.job.Configmap;
 import org.apache.hertzbeat.common.entity.job.Job;
 import org.apache.hertzbeat.common.entity.job.Metrics;
-import org.apache.hertzbeat.common.entity.job.RuntimeParamDefine;
 import org.apache.hertzbeat.common.entity.manager.Monitor;
 import org.apache.hertzbeat.common.entity.manager.Param;
 import org.apache.hertzbeat.common.entity.message.CollectRep;
@@ -65,6 +63,7 @@ import org.apache.hertzbeat.manager.service.entity.OldMonitorServiceDiscoveryExp
 import org.apache.hertzbeat.manager.service.entity.OldMonitorStatusWriteModelService;
 import org.apache.hertzbeat.manager.service.helper.MonitorImExportHelper;
 import org.apache.hertzbeat.manager.service.helper.MonitorInstanceCanonicalizer;
+import org.apache.hertzbeat.manager.service.helper.MonitorJobConfigmapMapper;
 import org.apache.hertzbeat.manager.service.helper.MonitorJobScheduleMapper;
 import org.apache.hertzbeat.manager.service.importtask.ImportTaskView;
 import org.apache.hertzbeat.manager.support.exception.MonitorCopySourceNotFoundException;
@@ -223,11 +222,8 @@ public class MonitorServiceImpl implements MonitorService {
         appDefine.setMetadata(metadata);
         appDefine.setLabels(monitor.getLabels());
         appDefine.setAnnotations(monitor.getAnnotations());
-        List<Configmap> configmaps = params.stream().map(param -> {
-            param.setMonitorId(monitorId);
-            return new Configmap(param.getField(), param.getParamValue(), param.getType());
-        }).collect(Collectors.toList());
-        appDefine.setConfigmap(configmaps);
+        params.forEach(param -> param.setMonitorId(monitorId));
+        MonitorJobConfigmapMapper.apply(params, appDefine);
         // The cyclic job owns the first availability result. Persist a distinct
         // pending state instead of blocking this write on a duplicate probe or
         // presenting an unobserved target as healthy/down.
@@ -531,10 +527,7 @@ public class MonitorServiceImpl implements MonitorService {
             appDefine.setMetadata(metadata);
             appDefine.setLabels(monitor.getLabels());
             appDefine.setAnnotations(monitor.getAnnotations());
-            List<Configmap> configmaps = params.stream()
-                    .map(param -> new Configmap(param.getField(), param.getParamValue(), param.getType()))
-                    .collect(Collectors.toList());
-            appDefine.setConfigmap(configmaps);
+            MonitorJobConfigmapMapper.apply(params, appDefine);
             long newJobId;
             if (collector == null) {
                 newJobId = collectJobScheduling.updateAsyncCollectJob(appDefine);
@@ -734,20 +727,7 @@ public class MonitorServiceImpl implements MonitorService {
             appDefine.setMetadata(metadata);
             appDefine.setLabels(monitor.getLabels());
             appDefine.setAnnotations(monitor.getAnnotations());
-            List<Configmap> configmaps = params.stream()
-                    .map(param -> new Configmap(param.getField(), param.getParamValue(), param.getType()))
-                    .collect(Collectors.toList());
-            List<RuntimeParamDefine> paramDefaultValue = appDefine.getParams().stream()
-                    .filter(item -> StringUtils.hasText(item.getDefaultValue()))
-                    .toList();
-            paramDefaultValue.forEach(defaultVar -> {
-                if (configmaps.stream().noneMatch(item -> item.getKey().equals(defaultVar.getField()))) {
-                    Configmap configmap = new Configmap(defaultVar.getField(), defaultVar.getDefaultValue(),
-                            CommonConstants.TYPE_STRING);
-                    configmaps.add(configmap);
-                }
-            });
-            appDefine.setConfigmap(configmaps);
+            MonitorJobConfigmapMapper.apply(params, appDefine);
 
             // Issue collection tasks
             String collector = oldMonitorCollectorBindQueryService.findCollectorByMonitorId(monitor.getId())
@@ -832,19 +812,7 @@ public class MonitorServiceImpl implements MonitorService {
                 appDefine.setLabels(monitor.getLabels());
                 appDefine.setAnnotations(monitor.getAnnotations());
                 List<Param> params = oldMonitorParamQueryService.findParamsByMonitorId(monitor.getId());
-                List<Configmap> configmaps = params.stream().map(param -> new Configmap(param.getField(),
-                        param.getParamValue(), param.getType())).collect(Collectors.toList());
-                List<RuntimeParamDefine> paramDefaultValue = appDefine.getParams().stream()
-                        .filter(item -> StringUtils.hasText(item.getDefaultValue()))
-                        .toList();
-                paramDefaultValue.forEach(defaultVar -> {
-                    if (configmaps.stream().noneMatch(item -> item.getKey().equals(defaultVar.getField()))) {
-                        Configmap configmap = new Configmap(defaultVar.getField(), defaultVar.getDefaultValue(),
-                                (byte) 1);
-                        configmaps.add(configmap);
-                    }
-                });
-                appDefine.setConfigmap(configmaps);
+                MonitorJobConfigmapMapper.apply(params, appDefine);
                 // if is pinned collector
                 String collector = monitorIdCollectorMap.get(monitor.getId());
                 // Delivering a collection task
@@ -933,11 +901,8 @@ public class MonitorServiceImpl implements MonitorService {
         appDefine.setMetadata(metadata);
         appDefine.setLabels(monitor.getLabels());
         appDefine.setAnnotations(monitor.getAnnotations());
-        List<Configmap> configmaps = params.stream()
-                .map(param -> new Configmap(param.getField(), param.getParamValue(), param.getType()))
-                .collect(Collectors.toList());
-        appDefine.setConfigmap(configmaps);
         appDefine.setSd(true);
+        MonitorJobConfigmapMapper.apply(params, appDefine);
         List<CollectRep.MetricsData> collectRep;
         if (collector != null) {
             collectRep = collectJobScheduling.collectSyncJobData(appDefine, collector);
@@ -974,10 +939,7 @@ public class MonitorServiceImpl implements MonitorService {
         appDefine.setMetadata(metadata);
         appDefine.setLabels(monitor.getLabels());
         appDefine.setAnnotations(monitor.getAnnotations());
-        List<Configmap> configmaps = params.stream()
-                .map(param -> new Configmap(param.getField(), param.getParamValue(), param.getType()))
-                .collect(Collectors.toList());
-        appDefine.setConfigmap(configmaps);
+        MonitorJobConfigmapMapper.apply(params, appDefine);
         // To detect availability, you only need to collect the set of availability
         // metrics with a priority of 0.
         List<Metrics> availableMetrics = appDefine.getMetrics().stream()
