@@ -74,14 +74,14 @@ class SurenessSseRuleTest {
     }
 
     @Test
-    void subscribingToAlertsRequiresAnAccount() {
-        assertEquals("[admin,user,guest]",
+    void subscribingToAlertsRequiresAdmin() {
+        assertEquals("[admin]",
                 roleTree.searchPathFilterRoles("/api/alert/sse/subscribe" + SEPARATOR + "get"));
     }
 
     @Test
-    void subscribingToManagerEventsRequiresAnAccount() {
-        assertEquals("[admin,user,guest]",
+    void subscribingToManagerEventsRequiresAdmin() {
+        assertEquals("[admin]",
                 roleTree.searchPathFilterRoles("/api/manager/sse/subscribe" + SEPARATOR + "get"));
     }
 
@@ -97,8 +97,8 @@ class SurenessSseRuleTest {
     }
 
     @Test
-    void theLogStreamScopingIsUnchanged() {
-        assertEquals("[admin,user,guest]",
+    void subscribingToLogsRequiresAdmin() {
+        assertEquals("[admin]",
                 roleTree.searchPathFilterRoles("/api/observability/logs/stream" + SEPARATOR + "get"));
     }
 }
