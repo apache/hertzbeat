@@ -38,6 +38,19 @@ class ExponentialBackoffTest {
     }
 
     @Test
+    void testDelaySaturatesBeforeDoublingOverflows() {
+        long initial = Long.MAX_VALUE / 2;
+        ExponentialBackoff backoff = new ExponentialBackoff(initial, Long.MAX_VALUE);
+        Assertions.assertEquals(initial, backoff.nextDelay());
+        Assertions.assertEquals(Long.MAX_VALUE - 1, backoff.nextDelay());
+        Assertions.assertEquals(Long.MAX_VALUE, backoff.nextDelay());
+        Assertions.assertEquals(Long.MAX_VALUE, backoff.nextDelay());
+
+        backoff.reset();
+        Assertions.assertEquals(initial, backoff.nextDelay());
+    }
+
+    @Test
     void testReset() {
         ExponentialBackoff backoff = new ExponentialBackoff(50L, 1000L);
         Assertions.assertEquals(50L, backoff.nextDelay());
