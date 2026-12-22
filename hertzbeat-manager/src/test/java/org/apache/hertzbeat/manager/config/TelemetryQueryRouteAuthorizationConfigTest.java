@@ -33,9 +33,9 @@ import org.junit.jupiter.api.function.Executable;
 class TelemetryQueryRouteAuthorizationConfigTest {
 
     private static final String METRICS_GET_RULE =
-            "  - /api/ingestion/otlp/metrics/console===get===[admin,user,guest]";
-    private static final String LOGS_GET_RULE = "  - /api/logs/**===get===[admin,user,guest]";
-    private static final String TRACES_GET_RULE = "  - /api/traces/**===get===[admin,user,guest]";
+            "  - /api/ingestion/otlp/metrics/console===get===[admin]";
+    private static final String LOGS_GET_RULE = "  - /api/logs/**===get===[admin]";
+    private static final String TRACES_GET_RULE = "  - /api/traces/**===get===[admin]";
     private static final List<String> SURENESS_CONFIGS = List.of(
             "hertzbeat-startup/src/main/resources/sureness.yml",
             "hertzbeat-manager/src/test/resources/sureness.yml",
@@ -48,7 +48,7 @@ class TelemetryQueryRouteAuthorizationConfigTest {
             "script/docker-compose/hertzbeat-postgresql-victoria-metrics/conf/sureness.yml");
 
     @Test
-    void everyTelemetryQueryRequiresAnAuthenticatedReaderRole() {
+    void everyTelemetryQueryRequiresAdmin() {
         List<Executable> checks = new ArrayList<>();
         for (String config : SURENESS_CONFIGS) {
             checks.add(() -> assertRules(config));

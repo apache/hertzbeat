@@ -1089,3 +1089,16 @@ CREATE TABLE IF NOT EXISTS hzb_website_batch_item (
 CREATE INDEX idx_agent_run_batch_root ON hzb_agent_run(batch_root_run_uid);
 CREATE UNIQUE INDEX uk_agent_run_batch_parent ON hzb_agent_run(batch_parent_run_uid);
 CREATE UNIQUE INDEX uk_agent_run_batch_segment ON hzb_agent_run(batch_root_run_uid, batch_segment);
+
+-- Service assignment
+CREATE TABLE hzb_service_assignment (
+    service_key VARCHAR(64) PRIMARY KEY,
+    workspace_id VARCHAR(128) NOT NULL,
+    service_name VARCHAR(128) NOT NULL,
+    service_namespace VARCHAR(128),
+    entity_id BIGINT,
+    assignment_mode VARCHAR(16) NOT NULL,
+    revision BIGINT NOT NULL,
+    FOREIGN KEY (entity_id) REFERENCES hzb_entity(id) ON DELETE SET NULL
+);
+CREATE INDEX idx_service_assignment_name ON hzb_service_assignment(workspace_id, service_name);

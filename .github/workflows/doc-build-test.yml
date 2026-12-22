@@ -69,10 +69,14 @@ jobs:
           sudo npm install -g markdown-link-check@3.8.7
           find ./home -name "*.md" > all_md_files.txt
           grep -vFf ./script/ci/exclude_files.txt all_md_files.txt > to_check.txt
-          xargs -P 8 -a to_check.txt -I{} markdown-link-check -c ./script/ci/link_check.json -q "{}"
+          node ./script/ci/docs/dead_link_check.js "$(sudo npm root -g)/markdown-link-check" ./script/ci/link_check.json to_check.txt
 
   docs-build:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -91,4 +95,6 @@ jobs:
 
       - name: Build documentation
         working-directory: home
+        env:
+          DOCS_BUILD_SHARD: ${{ strategy.job-index }}/${{ strategy.job-total }}
         run: pnpm build
