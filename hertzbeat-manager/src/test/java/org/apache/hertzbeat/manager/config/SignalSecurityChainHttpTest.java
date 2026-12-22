@@ -147,16 +147,12 @@ class SignalSecurityChainHttpTest {
                         .map(role -> Arguments.of(endpoint, role, expectedStatus(endpoint, role))));
     }
 
-    // Policy: startup sureness.yml read routes admin/user/guest; saved-view PUT/DELETE admin/user.
+    // The integrated management surface requires a current administrator.
     private static int expectedStatus(String endpoint, String role) {
         if (role.equals("anonymous")) {
             return 401;
         }
-        if (role.equals("unrecognized") || (role.equals("guest")
-                && (endpoint.equals("saved-put") || endpoint.equals("saved-delete")))) {
-            return 403;
-        }
-        return 200;
+        return role.equals("admin") ? 200 : 403;
     }
 
     @ParameterizedTest(name = "{0} / {1} -> HTTP {2}")
@@ -198,22 +194,22 @@ class SignalSecurityChainHttpTest {
 
     @Test
     void registeredInterceptorRunsWithTrustedContextAndClearsItAfterCompletion() throws Exception {
-        when(context.getBean(SignalSavedViewService.class).listSignalSavedViews("synthetic-user", "logs"))
+        when(context.getBean(SignalSavedViewService.class).listSignalSavedViews("synthetic-admin", "logs"))
                 .thenAnswer(invocation -> {
                     assertThat(AuthTokenRequestContext.currentAuthenticatedWorkspaceId()).isEqualTo("default");
                     assertThat(AuthTokenRequestContext.currentWorkspaceId()).isEqualTo("default");
-                    assertThat(SurenessContextHolder.getBindSubject().getPrincipal()).isEqualTo("synthetic-user");
+                    assertThat(SurenessContextHolder.getBindSubject().getPrincipal()).isEqualTo("synthetic-admin");
                     return List.of();
                 });
         mvc.perform(request("saved-read").header("Authorization", "Basic "
-                + java.util.Base64.getEncoder().encodeToString("synthetic-user:fixture-only"
+                + java.util.Base64.getEncoder().encodeToString("synthetic-admin:fixture-only"
                         .getBytes(java.nio.charset.StandardCharsets.UTF_8))))
                 .andExpect(status().isOk());
 
         ApiTokenValidationFilter interceptor = context.getBean(ApiTokenValidationFilter.class);
         verify(interceptor).preHandle(any(), any(), any());
         verify(interceptor).afterCompletion(any(), any(), any(), isNull());
-        verify(context.getBean(SignalSavedViewService.class)).listSignalSavedViews("synthetic-user", "logs");
+        verify(context.getBean(SignalSavedViewService.class)).listSignalSavedViews("synthetic-admin", "logs");
         assertThat(AuthTokenRequestContext.currentAuthenticatedWorkspaceId()).isNull();
         assertThat(AuthTokenRequestContext.currentWorkspaceId()).isNull();
         assertThat(SurenessContextHolder.getBindSubject()).isNull();
