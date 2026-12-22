@@ -222,37 +222,20 @@ describe('Refine shell resource registry', () => {
     );
   });
 
-  it('admits a normalized lowercase session role to an ADMIN resource', async () => {
+  it.each([
+    ['admin', true],
+    [' admin ', false],
+    ['ADMIN', false]
+  ])('checks the wire role "%s" at the token settings entry', async (role, allowed) => {
     const session = uiSessionSchema.parse({
       authenticated: true,
       username: 'operator',
-      roles: [' admin '],
+      roles: [role],
       workspaceId: 'default',
       expiresAt: null
     });
-
-    await expect(
-      shellAccessControlProvider.can({
-        resource: 'admin-proof',
-        action: 'list',
-        params: {
-          roles: session.roles,
-          resource: {
-            name: 'admin-proof',
-            meta: {
-              shell: {
-                capability: 'supported',
-                labelKey: 'settingsNavigation.monitorDefinitions',
-                navigation: true,
-                order: 1,
-                requiredRoles: ['ADMIN'],
-                timePolicy: 'none'
-              }
-            }
-          }
-        }
-      })
-    ).resolves.toEqual({ can: true });
+    const tokens = refineResources.find(resource => resource.name === 'tokens');
+    await expect(canAccess(tokens, session.roles)).resolves.toMatchObject({ can: allowed });
   });
 
   it('propagates real route roles and applies them consistently', async () => {

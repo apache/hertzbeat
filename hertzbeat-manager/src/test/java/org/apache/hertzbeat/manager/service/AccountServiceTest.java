@@ -62,6 +62,7 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -127,6 +128,23 @@ class AccountServiceTest {
         assertEquals(AuthTokenScopes.UI_SESSION, accessClaims.get(AuthTokenScopes.CLAIM_TOKEN_SCOPE, String.class));
         assertEquals(AuthTokenScopes.DEFAULT_WORKSPACE_ID, accessClaims.get(AuthTokenScopes.CLAIM_WORKSPACE_ID, String.class));
 
+    }
+
+    @Test
+    void testAuthGetTokenRejectsAnAuthenticatedNonAdministrator() {
+        SurenessAccount account = DefaultAccount.builder("user1")
+                .setPassword(Md5Util.md5(password + salt))
+                .setSalt(salt)
+                .setOwnRoles(List.of("user"))
+                .setDisabledAccount(Boolean.FALSE)
+                .setExcessiveAttempts(Boolean.FALSE)
+                .build();
+        LoginDto login = LoginDto.builder().identifier("user1").credential(password).build();
+        when(accountProvider.loadAccount("user1")).thenReturn(account);
+
+        Assertions.assertThrows(
+                AuthenticationException.class,
+                () -> accountService.authGetToken(login));
     }
 
     @Test
@@ -206,6 +224,25 @@ class AccountServiceTest {
     }
 
     @Test
+    void testRefreshTokenRejectsCurrentNonAdministrator() {
+        String userId = "operator";
+        String refreshToken = JsonWebTokenUtil.issueJwt(userId, 3600L, Collections.singletonMap("refresh", true));
+        SurenessAccount account = DefaultAccount.builder("app1")
+                .setPassword(Md5Util.md5(password + salt))
+                .setSalt(salt)
+                .setOwnRoles(List.of("user"))
+                .setDisabledAccount(Boolean.FALSE)
+                .setExcessiveAttempts(Boolean.FALSE)
+                .build();
+        when(accountProvider.loadAccount(userId)).thenReturn(account);
+
+        Assertions.assertThrows(
+                AuthenticationException.class,
+                () -> accountService.refreshToken(refreshToken)
+        );
+    }
+
+    @Test
     void testGenerateTokenCannotRefresh() throws Exception {
         SurenessAccount account = DefaultAccount.builder("app1")
                 .setPassword(Md5Util.md5(password + salt))
@@ -218,6 +255,7 @@ class AccountServiceTest {
         when(authTokenDao.save(any(AuthToken.class))).thenAnswer(invocation -> invocation.getArgument(0));
         SubjectSum subjectSum = mock(SubjectSum.class);
         when(subjectSum.getPrincipal()).thenReturn(identifier);
+        when(subjectSum.hasRole("admin")).thenReturn(true);
 
         try (var mockedStatic = mockStatic(SurenessContextHolder.class)) {
             mockedStatic.when(SurenessContextHolder::getBindSubject).thenReturn(subjectSum);
@@ -253,6 +291,22 @@ class AccountServiceTest {
                     () -> accountService.generateToken(null, null)
             );
         }
+    }
+
+    @Test
+    void testGenerateTokenRejectsNonAdministratorSubject() {
+        when(accountProvider.loadAccount(identifier)).thenReturn(buildActiveAccount());
+        SubjectSum subjectSum = mockUserSubject(identifier);
+
+        try (var mockedStatic = mockStatic(SurenessContextHolder.class)) {
+            mockedStatic.when(SurenessContextHolder::getBindSubject).thenReturn(subjectSum);
+
+            Assertions.assertThrows(
+                    AuthenticationException.class,
+                    () -> accountService.generateToken(null, null));
+        }
+
+        verify(authTokenDao, never()).save(any(AuthToken.class));
     }
 
     @Test
@@ -311,6 +365,30 @@ class AccountServiceTest {
             ArgumentCaptor<AuthToken> captor = ArgumentCaptor.forClass(AuthToken.class);
             verify(authTokenDao).save(captor.capture());
             assertEquals(AuthTokenScopes.OTLP_INGEST, captor.getValue().getTokenScope());
+        }
+    }
+
+    @Test
+    void issuedCredentialsInheritTheAuthenticatedWorkspace() throws Exception {
+        when(accountProvider.loadAccount(identifier)).thenReturn(buildActiveAccount());
+        SubjectSum subject = mockAdminSubject(identifier);
+        AuthTokenRequestContext.bindAuthenticatedWorkspaceId("west");
+        try (var context = mockStatic(SurenessContextHolder.class)) {
+            context.when(SurenessContextHolder::getBindSubject).thenReturn(subject);
+            var apiToken = accountService.generateToken("Query", 3600L, AuthTokenScopes.READONLY_QUERY);
+            var intakeToken = accountService.generateCollectorIntakeToken("collector", null, 3600L);
+            for (String token : List.of(apiToken, intakeToken)) {
+                assertEquals("west", JsonWebTokenUtil.parseJwt(token).get(AuthTokenScopes.CLAIM_WORKSPACE_ID));
+            }
+            Assertions.assertThrows(AuthenticationException.class,
+                    () -> accountService.generateToken("Query", 3600L, AuthTokenScopes.READONLY_QUERY, "east"));
+            Assertions.assertThrows(AuthenticationException.class,
+                    () -> accountService.generateCollectorIntakeToken("collector", "east", 3600L));
+            var saved = ArgumentCaptor.forClass(AuthToken.class);
+            verify(authTokenDao, times(2)).save(saved.capture());
+            assertTrue(saved.getAllValues().stream().allMatch(row -> "west".equals(row.getWorkspaceId())));
+        } finally {
+            AuthTokenRequestContext.clear();
         }
     }
 
@@ -507,11 +585,7 @@ class AccountServiceTest {
     }
 
     @Test
-    void testListTokensForCurrentUser() {
-        List<AuthToken> expected = List.of(
-                AuthToken.builder().id(1L).name("Token1").creator("tom").build()
-        );
-        when(authTokenDao.findByStatusAndCreator((byte) 0, "tom")).thenReturn(expected);
+    void testListTokensForNonAdministratorIsEmpty() {
         SubjectSum subjectSum = mockUserSubject("tom");
 
         try (var mockedStatic = mockStatic(SurenessContextHolder.class)) {
@@ -519,9 +593,8 @@ class AccountServiceTest {
 
             List<AuthToken> result = accountService.listTokens();
 
-            assertEquals(1, result.size());
-            assertEquals("Token1", result.get(0).getName());
-            verify(authTokenDao).findByStatusAndCreator((byte) 0, "tom");
+            assertTrue(result.isEmpty());
+            verifyNoInteractions(authTokenDao);
         }
     }
 
@@ -549,11 +622,7 @@ class AccountServiceTest {
     }
 
     @Test
-    void testListTokensForCurrentUserUsesWorkspaceContext() {
-        List<AuthToken> expected = List.of(
-                AuthToken.builder().id(1L).name("Token1").creator("tom").workspaceId("team-a").build()
-        );
-        when(authTokenDao.findByStatusAndCreatorAndWorkspaceId((byte) 0, "tom", "team-a")).thenReturn(expected);
+    void testListTokensForNonAdministratorIgnoresWorkspaceContext() {
         SubjectSum subjectSum = mockUserSubject("tom");
 
         AuthTokenRequestContext.bindWorkspaceId("team-a");
@@ -562,10 +631,8 @@ class AccountServiceTest {
 
             List<AuthToken> result = accountService.listTokens();
 
-            assertEquals(1, result.size());
-            assertEquals("Token1", result.get(0).getName());
-            verify(authTokenDao).findByStatusAndCreatorAndWorkspaceId((byte) 0, "tom", "team-a");
-            verify(authTokenDao, never()).findByStatusAndCreator((byte) 0, "tom");
+            assertTrue(result.isEmpty());
+            verifyNoInteractions(authTokenDao);
         } finally {
             AuthTokenRequestContext.clear();
         }
@@ -697,6 +764,7 @@ class AccountServiceTest {
         when(authTokenDao.save(any(AuthToken.class))).thenAnswer(invocation -> invocation.getArgument(0));
         SubjectSum subjectSum = mock(SubjectSum.class);
         when(subjectSum.getPrincipal()).thenReturn(identifier);
+        when(subjectSum.hasRole("admin")).thenReturn(true);
 
         try (var mockedStatic = mockStatic(SurenessContextHolder.class)) {
             mockedStatic.when(SurenessContextHolder::getBindSubject).thenReturn(subjectSum);
