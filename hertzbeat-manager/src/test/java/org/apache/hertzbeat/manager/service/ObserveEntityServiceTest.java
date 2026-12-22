@@ -142,6 +142,7 @@ import org.apache.hertzbeat.manager.service.entity.EntitySummaryReadModelService
 import org.apache.hertzbeat.manager.service.entity.EntityValidationService;
 import org.apache.hertzbeat.manager.service.entity.EntityWorkspaceAccessService;
 import org.apache.hertzbeat.manager.service.entity.EntityWorkspaceQueryService;
+import org.apache.hertzbeat.manager.service.entity.ServiceAssignmentService;
 import org.apache.hertzbeat.warehouse.repository.LogQueryRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -170,6 +171,9 @@ class ObserveEntityServiceTest {
 
     @Mock
     private ObserveEntityDao observeEntityDao;
+
+    @Mock
+    private ServiceAssignmentService assignments;
 
     @Mock
     private EntityDefinitionActivityDao entityDefinitionActivityDao;
@@ -323,7 +327,8 @@ class ObserveEntityServiceTest {
                 entityIdentityWriteModelService,
                 entityMonitorBindService,
                 entityRelationService,
-                entityCoreWriteModelService);
+                entityCoreWriteModelService,
+                assignments);
         ReflectionTestUtils.setField(
                 observeEntityService, "entityDeletionWriteModelService", entityDeletionWriteModelService);
         entityMonitorEvidenceReadModelService = new EntityMonitorEvidenceReadModelService();
