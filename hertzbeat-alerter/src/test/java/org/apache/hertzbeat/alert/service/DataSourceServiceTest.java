@@ -191,6 +191,34 @@ class DataSourceServiceTest {
     }
 
     @Test
+    void calculatePreservesWhitespaceInsideSqlStringLiterals() {
+        QueryExecutor mockExecutor = Mockito.mock(QueryExecutor.class);
+        when(mockExecutor.support("sql")).thenReturn(true);
+        when(mockExecutor.execute(anyString())).thenReturn(List.of());
+        dataSourceService.setExecutors(List.of(mockExecutor));
+
+        dataSourceService.calculate("sql", "SELECT  'a  b'  AS v");
+        dataSourceService.calculate("sql", "SELECT 'a\tb' AS v");
+
+        verify(mockExecutor).execute("SELECT 'a  b' AS v");
+        verify(mockExecutor).execute("SELECT 'a\tb' AS v");
+    }
+
+    @Test
+    void queryPreviewPreservesWhitespaceInsideSqlStringLiterals() {
+        QueryExecutor mockExecutor = Mockito.mock(QueryExecutor.class);
+        when(mockExecutor.support("sql")).thenReturn(true);
+        when(mockExecutor.executePreview(anyString())).thenReturn(List.of());
+        dataSourceService.setExecutors(List.of(mockExecutor));
+
+        dataSourceService.queryPreview(
+                "sql", "SELECT   'a  b' AS v", LOG_ALERT_THRESHOLD_TYPE_PERIODIC);
+
+        verify(mockExecutor).executePreview(
+                "SELECT * FROM (SELECT 'a  b' AS v) AS hertzbeat_preview LIMIT 100");
+    }
+
+    @Test
     void calculate2() {
         List<Map<String, Object>> prometheusData = List.of(
                 new HashMap<>(Map.of("__value__", 100.0, "timestamp", 1343554, "instance", "node1")),
