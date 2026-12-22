@@ -32,9 +32,9 @@ import org.junit.jupiter.api.function.Executable;
 class MessageServerRouteAuthorizationConfigTest {
 
     private static final List<String> MESSAGE_SERVER_RULES = List.of(
-            "  - /api/config/email===get===[admin,user,guest]",
+            "  - /api/config/email===get===[admin]",
             "  - /api/config/email===post===[admin]",
-            "  - /api/config/sms===get===[admin,user,guest]",
+            "  - /api/config/sms===get===[admin]",
             "  - /api/config/sms===post===[admin]");
     private static final List<String> SURENESS_CONFIGS = List.of(
             "hertzbeat-startup/src/main/resources/sureness.yml",
@@ -48,7 +48,7 @@ class MessageServerRouteAuthorizationConfigTest {
             "script/docker-compose/hertzbeat-postgresql-victoria-metrics/conf/sureness.yml");
 
     @Test
-    void shippedConfigsExposeOnlyRedactedReadsAndAdminCredentialWrites() {
+    void shippedConfigsRequireAdminForMessageServerReadsAndWrites() {
         List<Executable> checks = new ArrayList<>();
         for (String config : SURENESS_CONFIGS) {
             checks.add(() -> assertMessageServerRules(config));
@@ -61,7 +61,7 @@ class MessageServerRouteAuthorizationConfigTest {
                 .filter(line -> line.contains("/api/config/email") || line.contains("/api/config/sms"))
                 .toList();
         assertEquals(MESSAGE_SERVER_RULES, matchingRules,
-                () -> config + " must restrict message-server credential writes to admin");
+                () -> config + " must restrict message-server reads and writes to admin");
     }
 
     private static Path repoRoot() {
