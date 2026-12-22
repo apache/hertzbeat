@@ -18,105 +18,84 @@
 package org.apache.hertzbeat.warehouse.store;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 import java.util.List;
 import org.apache.hertzbeat.common.entity.message.CollectRep;
 import org.apache.hertzbeat.warehouse.store.realtime.memory.MemoryDataStorage;
 import org.apache.hertzbeat.warehouse.store.realtime.memory.MemoryProperties;
-import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.InjectMocks;
-import org.mockito.Mock;
-import org.mockito.MockitoAnnotations;
-
-/**
- * Test case for {@link MemoryDataStorage}
- */
 
 class MemoryDataStorageTest {
 
-    @Mock
-    private MemoryProperties memoryProperties;
+    private final MemoryDataStorage storage = new MemoryDataStorage(new MemoryProperties(true, null));
 
-    @InjectMocks
-    private MemoryDataStorage memoryDataStorage;
-
-    @BeforeEach
-    void setUp() {
-
-        MockitoAnnotations.openMocks(this);
-
-        when(memoryProperties.initSize()).thenReturn(null);
-        memoryDataStorage = new MemoryDataStorage(memoryProperties);
+    @AfterEach
+    void tearDown() {
+        storage.destroy();
     }
 
     @Test
     void testGetCurrentMetricsDataByMetric() {
-
-        Long monitorId = 1L;
-        String metric = "cpuUsage";
-        CollectRep.MetricsData metricsData = mock(CollectRep.MetricsData.class);
-
-        memoryDataStorage.saveData(metricsData);
-
-        CollectRep.MetricsData result = memoryDataStorage.getCurrentMetricsData(monitorId, metric);
-
-        assertNull(result);
+        assertNull(storage.getCurrentMetricsData(1L, "cpuUsage"));
+        try (var source = metric("cpuUsage", "0.5", CollectRep.Code.SUCCESS)) {
+            storage.saveData(source);
+            assertNotSame(source, storage.getCurrentMetricsData(1L, "cpuUsage"));
+        }
+        var snapshot = storage.getCurrentMetricsData(1L, "cpuUsage");
+        assertEquals(1L, snapshot.getId());
+        assertEquals("cpuUsage", snapshot.getMetrics());
+        assertEquals("0.5", snapshot.readRow().nextRow().cellStream().findFirst().orElseThrow().getValue());
+        assertNull(storage.getCurrentMetricsData(2L, "cpuUsage"));
     }
 
     @Test
     void testGetCurrentMetricsData() {
-
-        Long monitorId = 1L;
-        CollectRep.MetricsData metricsData1 = mock(CollectRep.MetricsData.class);
-        CollectRep.MetricsData metricsData2 = mock(CollectRep.MetricsData.class);
-
-        when(metricsData1.getId()).thenReturn(monitorId);
-        when(metricsData1.getMetrics()).thenReturn("cpuUsage");
-        when(metricsData1.getCode()).thenReturn(CollectRep.Code.SUCCESS);
-
-        when(metricsData2.getId()).thenReturn(monitorId);
-        when(metricsData2.getMetrics()).thenReturn("memoryUsage");
-        when(metricsData2.getCode()).thenReturn(CollectRep.Code.SUCCESS);
-
-        memoryDataStorage.saveData(metricsData1);
-        memoryDataStorage.saveData(metricsData2);
-
-        List<CollectRep.MetricsData> result = memoryDataStorage.getCurrentMetricsData(monitorId);
-
-        assertEquals(2, result.size());
-        assertTrue(result.contains(metricsData1));
-        assertTrue(result.contains(metricsData2));
+        try (var cpu = metric("cpuUsage", "0.5", CollectRep.Code.SUCCESS);
+             var memory = metric("memoryUsage", "0.75", CollectRep.Code.SUCCESS)) {
+            storage.saveData(cpu);
+            storage.saveData(memory);
+        }
+        var snapshots = storage.getCurrentMetricsData(1L);
+        assertEquals(List.of("cpuUsage", "memoryUsage"), snapshots.stream()
+                .map(CollectRep.MetricsData::getMetrics).sorted().toList());
     }
 
     @Test
     void testSaveDataFailure() {
-
-        CollectRep.MetricsData metricsData = mock(CollectRep.MetricsData.class);
-        when(metricsData.getCode()).thenReturn(CollectRep.Code.FAIL);
-
-        memoryDataStorage.saveData(metricsData);
-
-        List<CollectRep.MetricsData> result = memoryDataStorage.getCurrentMetricsData(metricsData.getId());
-        assertTrue(result.isEmpty());
+        try (var failed = metric("cpuUsage", "0", CollectRep.Code.FAIL)) {
+            storage.saveData(failed);
+            assertTrue(storage.getCurrentMetricsData(1L).isEmpty());
+        }
     }
 
     @Test
     void testDestroy() {
-
-        CollectRep.MetricsData metricsData = mock(CollectRep.MetricsData.class);
-        when(metricsData.getId()).thenReturn(1L);
-        when(metricsData.getMetrics()).thenReturn("cpuUsage");
-        when(metricsData.getCode()).thenReturn(CollectRep.Code.SUCCESS);
-
-        memoryDataStorage.saveData(metricsData);
-        memoryDataStorage.destroy();
-
-        List<CollectRep.MetricsData> result = memoryDataStorage.getCurrentMetricsData(1L);
-        assertTrue(result.isEmpty());
+        try (var source = metric("cpuUsage", "0.5", CollectRep.Code.SUCCESS)) {
+            storage.saveData(source);
+        }
+        var first = storage.getCurrentMetricsData(1L, "cpuUsage").getTable().getVector("value").getDataBuffer();
+        assertTrue(first.refCnt() > 0);
+        try (var replacement = metric("cpuUsage", "0.75", CollectRep.Code.SUCCESS)) {
+            storage.saveData(replacement);
+        }
+        assertEquals(0, first.refCnt());
+        var last = storage.getCurrentMetricsData(1L, "cpuUsage").getTable().getVector("value").getDataBuffer();
+        storage.destroy();
+        assertTrue(storage.getCurrentMetricsData(1L).isEmpty());
+        assertEquals(0, last.refCnt());
     }
 
+    private static CollectRep.MetricsData metric(String name, String value, CollectRep.Code code) {
+        return CollectRep.MetricsData.newBuilder()
+                .setId(1L)
+                .setApp("linux")
+                .setMetrics(name)
+                .setCode(code)
+                .addField(CollectRep.Field.newBuilder().setName("value").setType((byte) 0).build())
+                .addValueRow(CollectRep.ValueRow.newBuilder().setColumns(List.of(value)).build())
+                .build();
+    }
 }
