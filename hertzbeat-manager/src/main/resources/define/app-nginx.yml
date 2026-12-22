@@ -134,7 +134,9 @@ metrics:
       port: ^_^port^_^
       # timeout
       timeout: ^_^timeout^_^
-      # http url
+      # http url (intentional behavior change: probe the configured status URL,
+      # defaulting to /nginx-status, instead of / so servers denying root access
+      # remain monitorable; existing monitors without a saved url also use /nginx-status)
       url: ^_^url^_^
       # ssl
       ssl: ^_^ssl^_^

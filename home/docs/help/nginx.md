@@ -128,6 +128,13 @@ If you want to monitor information in 'Nginx' with this monitoring type, you nee
 | Whether to detect   | Whether to detect and check the availability of monitoring before adding monitoring. Adding and modifying operations will continue only after the detection is successful |
 | Description remarks | For more information about identifying and describing this monitoring, users can note information here                                                                    |
 
+> **Compatibility note:** Previously, the `available` check probed `/` instead of the status endpoint. With `Status URL`
+> defaulting to `/nginx-status`, both `available` and `nginx_status` now probe the configured `Status URL` (including
+> existing monitors without a saved `url` parameter, which default to `/nginx-status`). If an existing monitor has `/`
+> returning HTTP `200` while `/nginx-status` is missing or restricted (`403`/`404`), availability will fail and stop
+> scheduling `nginx_status` and `req_status` after applying the updated template. Set `Status URL` to `/` if you rely on
+> probing `/` for availability, or configure the exposed stub status path.
+
 ### Collection Metrics
 
 #### Metrics Set：nginx_status
