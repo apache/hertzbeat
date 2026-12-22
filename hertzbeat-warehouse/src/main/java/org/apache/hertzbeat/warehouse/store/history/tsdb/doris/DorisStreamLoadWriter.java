@@ -94,6 +94,8 @@ public class DorisStreamLoadWriter {
     private final String username;
     private final String password;
     private final DorisProperties.StreamLoadConfig config;
+    private final ZoneId streamLoadTimeZone;
+    private final String streamLoadTimeZoneId;
 
     private final AtomicLong transactionId = new AtomicLong(0);
     private final CloseableHttpClient httpClient;
@@ -148,6 +150,10 @@ public class DorisStreamLoadWriter {
         this.username = username;
         this.password = password;
         this.config = config;
+        this.streamLoadTimeZoneId = config.timezone() == null || config.timezone().isBlank()
+                ? null : config.timezone().trim();
+        this.streamLoadTimeZone = streamLoadTimeZoneId == null
+                ? ZoneId.systemDefault() : ZoneId.of(streamLoadTimeZoneId);
 
         this.feHost = parseHostFromJdbcUrl(jdbcUrl);
         this.feHttpPort = parseHttpPort(config.httpPort());
@@ -413,11 +419,11 @@ public class DorisStreamLoadWriter {
         return result;
     }
 
-    private String formatRecordTime(Timestamp timestamp) {
+    String formatRecordTime(Timestamp timestamp) {
         if (timestamp == null) {
             return null;
         }
-        return DORIS_DATETIME_FORMATTER.format(timestamp.toInstant().atZone(ZoneId.systemDefault()).toLocalDateTime());
+        return DORIS_DATETIME_FORMATTER.format(timestamp.toInstant().atZone(streamLoadTimeZone).toLocalDateTime());
     }
 
     private List<StreamLoadLogRow> toStreamLoadLogRows(List<LogEntry> logEntries) {
@@ -449,10 +455,10 @@ public class DorisStreamLoadWriter {
         return result;
     }
 
-    private String formatEpochNanos(long epochNanos) {
+    String formatEpochNanos(long epochNanos) {
         long millis = epochNanos / 1_000_000L;
         return DORIS_DATETIME_FORMATTER.format(
-                Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDateTime());
+                Instant.ofEpochMilli(millis).atZone(streamLoadTimeZone).toLocalDateTime());
     }
 
     private boolean writeSingleBatch(int rowCount, String jsonData, String label,
@@ -478,7 +484,7 @@ public class DorisStreamLoadWriter {
             httpPut.setHeader("strict_mode", String.valueOf(config.strictMode()));
             httpPut.setHeader("jsonpaths", jsonPaths);
             httpPut.setHeader("columns", columns);
-            setHeaderIfHasText(httpPut, "timezone", config.timezone());
+            setHeaderIfHasText(httpPut, "timezone", streamLoadTimeZoneId);
             setHeaderIfHasText(httpPut, "redirect-policy", config.redirectPolicy());
             setHeaderIfHasText(httpPut, "group_commit", config.groupCommit());
             if (config.sendBatchParallelism() > 0) {
