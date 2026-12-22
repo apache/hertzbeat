@@ -33,11 +33,11 @@ import org.junit.jupiter.api.function.Executable;
 class InstrumentationV2RouteAuthorizationConfigTest {
 
     private static final List<String> REQUIRED_RESOURCE_RULES = List.of(
-            "  - /api/instrumentation/catalog===get===[admin,user,guest]",
-            "  - /api/instrumentation/intake-profiles===get===[admin,user,guest]",
-            "  - /api/instrumentation/render===post===[admin,user]",
-            "  - /api/instrumentation/detect===post===[admin,user]",
-            "  - /api/ui/runtime-status===get===[admin,user,guest]");
+            "  - /api/instrumentation/catalog===get===[admin]",
+            "  - /api/instrumentation/intake-profiles===get===[admin]",
+            "  - /api/instrumentation/render===post===[admin]",
+            "  - /api/instrumentation/detect===post===[admin]",
+            "  - /api/ui/runtime-status===get===[admin]");
     private static final List<String> SURENESS_CONFIGS = List.of(
             "hertzbeat-startup/src/main/resources/sureness.yml",
             "hertzbeat-manager/src/test/resources/sureness.yml",
