@@ -251,7 +251,7 @@ public class RocketmqSingleCollectImpl extends AbstractCollect {
      * @param rocketmqCollectData rocketmq data
      * @throws Exception when rpc error
      */
-    private void collectConsumerData(DefaultMQAdminExt mqAdminExt, RocketmqCollectData rocketmqCollectData) throws Exception {
+    void collectConsumerData(DefaultMQAdminExt mqAdminExt, RocketmqCollectData rocketmqCollectData) throws Exception {
         Set<String> consumerGroupSet = new HashSet<>();
         try {
             // get consumerGroup
@@ -260,19 +260,20 @@ public class RocketmqSingleCollectImpl extends AbstractCollect {
                 SubscriptionGroupWrapper subscriptionGroupWrapper = mqAdminExt.getAllSubscriptionGroup(brokerData.selectBrokerAddr(), 3000L);
                 consumerGroupSet.addAll(subscriptionGroupWrapper.getSubscriptionGroupTable().keySet());
             }
+            consumerGroupSet.removeAll(SYSTEM_GROUP_SET);
 
             List<RocketmqCollectData.ConsumerInfo> consumerInfoList = Collections.synchronizedList(Lists.newArrayList());
             rocketmqCollectData.setConsumerInfoList(consumerInfoList);
+            if (consumerGroupSet.isEmpty()) {
+                return;
+            }
             CountDownLatch countDownLatch = new CountDownLatch(consumerGroupSet.size());
             for (String consumerGroup : consumerGroupSet) {
-                if (SYSTEM_GROUP_SET.contains(consumerGroup)) {
-                    continue;
-                }
                 executeConsumerTask(() -> {
-                    RocketmqCollectData.ConsumerInfo consumerInfo = new RocketmqCollectData.ConsumerInfo();
-                    consumerInfoList.add(consumerInfo);
-                    consumerInfo.setConsumerGroup(consumerGroup);
                     try {
+                        RocketmqCollectData.ConsumerInfo consumerInfo = new RocketmqCollectData.ConsumerInfo();
+                        consumerInfoList.add(consumerInfo);
+                        consumerInfo.setConsumerGroup(consumerGroup);
                         ConsumeStats consumeStats = null;
                         try {
                             consumeStats = mqAdminExt.examineConsumeStats(consumerGroup);
