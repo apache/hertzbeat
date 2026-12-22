@@ -34,6 +34,7 @@ import org.apache.arrow.vector.types.pojo.FieldType;
 import org.apache.arrow.vector.types.pojo.Schema;
 import org.apache.hertzbeat.common.entity.dto.ManagedOtelRuntimeConfig;
 import org.apache.hertzbeat.common.entity.dto.ManagedOtelRuntimeStatus;
+import org.apache.hertzbeat.common.util.JexlCommonFunction;
 import org.springframework.aot.hint.BindingReflectionHintsRegistrar;
 import org.springframework.aot.hint.MemberCategory;
 import org.springframework.aot.hint.RuntimeHints;
@@ -60,6 +61,7 @@ public class CollectorRuntimeHintsRegistrar implements RuntimeHintsRegistrar {
         scanBindingPackage(classLoader, bindingRegistrar, hints, JOB_PACKAGE);
         scanBindingPackage(classLoader, bindingRegistrar, hints, JOB_PROTOCOL_PACKAGE);
         hints.reflection().registerType(NettyAllocationManager.class, MemberCategory.ACCESS_DECLARED_FIELDS);
+        hints.reflection().registerType(JexlCommonFunction.class, MemberCategory.INVOKE_PUBLIC_METHODS);
         registerType(bindingRegistrar, hints, Schema.class);
         registerType(bindingRegistrar, hints, Field.class);
         registerType(bindingRegistrar, hints, FieldType.class);

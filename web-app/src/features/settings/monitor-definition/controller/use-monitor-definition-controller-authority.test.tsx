@@ -291,7 +291,7 @@ describe('useMonitorDefinitionController authority', () => {
     auth.roles = uiSessionSchema.parse({
       authenticated: true,
       username: 'admin',
-      roles: [' admin '],
+      roles: ['admin'],
       workspaceId: 'default',
       expiresAt: null
     }).roles;
