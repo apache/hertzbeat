@@ -28,7 +28,11 @@ import org.apache.hertzbeat.warehouse.store.history.tsdb.greptime.GreptimeNative
 
 /** Trace identity, observation windows and call-side attribution shared by all service map reads. */
 final class GreptimeServiceSpans {
+    private static final String OBSERVATION_COLUMNS = "trace_id,span_id,parent_span_id,service_name,span_kind,span_name,"
+            + "duration_nano,span_status_code,timestamp,resource_attributes,span_attributes,span_links,scope_name";
     private static final String WORKSPACE = "json_get_string(resource_attributes, '$[\"hertzbeat.workspace_id\"]')";
+    private static final String DIMENSIONS = "NULLIF(json_get_string(resource_attributes,'$[\"service.namespace\"]'),'') AS ns,"
+            + "NULLIF(json_get_string(resource_attributes,'$[\"deployment.environment.name\"]'),'') AS env";
     private static final String RECEIVER = "c.span_kind IN ('SERVER','SPAN_KIND_SERVER','CONSUMER','SPAN_KIND_CONSUMER')";
     private static final String FAILED = " IN ('ERROR','STATUS_CODE_ERROR')";
     static final String PRODUCER = " IN ('PRODUCER','SPAN_KIND_PRODUCER')";
@@ -56,7 +60,7 @@ final class GreptimeServiceSpans {
     }
 
     static String observationsForTraces(String workspace, String traceSelection) {
-        return observations(workspace, "trace_id IN (" + traceSelection + ")");
+        return uniqueObservations(workspace, GreptimeNativeTraces.acceptedTraceRows(traceSelection, tenant(workspace)));
     }
 
     static String tenant(String workspace) {
@@ -83,16 +87,41 @@ final class GreptimeServiceSpans {
                 : GreptimeNativeTraces.acceptedRows(tenant(workspace) + " AND " + range);
     }
 
-    static String observations(String workspace, String range) {
+    private static String observations(String workspace, String range) {
+        return uniqueObservations(workspace, acceptedInScope(workspace, range));
+    }
+
+    private static String uniqueObservations(String workspace, String source) {
         String ids = (workspace == null ? WORKSPACE + "," : "") + "trace_id,span_id";
-        String unique = "SELECT DISTINCT ON (" + ids + ") trace_id,span_id,parent_span_id,service_name,span_kind,span_name,"
-                + "duration_nano,span_status_code,timestamp,resource_attributes,span_attributes,span_links,scope_name FROM ("
-                + acceptedInScope(workspace, range)
-                + ") accepted WHERE trace_id <> '' AND span_id <> ''"
+        String unique = "SELECT DISTINCT ON (" + ids + ") " + OBSERVATION_COLUMNS + " FROM ("
+                + source + ") accepted WHERE trace_id <> '' AND span_id <> ''"
                 + " ORDER BY " + ids + ", timestamp_end DESC NULLS LAST, timestamp, service_name, span_name";
-        return "(SELECT u.*," + WORKSPACE + " AS workspace,"
-                + "NULLIF(json_get_string(resource_attributes,'$[\"service.namespace\"]'),'') AS ns,"
-                + "NULLIF(json_get_string(resource_attributes,'$[\"deployment.environment.name\"]'),'') AS env FROM (" + unique + ") u)";
+        return "(SELECT u.*," + WORKSPACE + " AS workspace," + DIMENSIONS + " FROM (" + unique + ") u)";
+    }
+
+    /** The caller has fixed the workspace and bounded the time range, including any historical matches. */
+    static String mapObservations(String workspace, String range) {
+        if (workspace == null || workspace.isBlank()) {
+            throw new IllegalArgumentException("Missing service map workspace");
+        }
+        String predicate = tenant(workspace) + " AND (" + range + ")";
+        String integration = GreptimeNativeTraces.integrationCandidate();
+        // Ordinary re-deliveries share the same trace/span identity. They need only the final
+        // rank. Preserve the full arrival and legacy matching rules for all integration inputs.
+        // Extract identity before ranking. The direct and peer joins can then prune the
+        // resource document entirely. Preserve both JSON2 roots for consumers that need them.
+        String columns = "trace_id,span_id,parent_span_id,service_name,span_kind,span_name,duration_nano,span_status_code,"
+                + "timestamp,timestamp_end," + GreptimePeerCalls.literal(workspace) + " AS workspace," + DIMENSIONS + ","
+                + "CAST(json_get(resource_attributes,'$') AS BYTEA) AS resource_attributes,"
+                + "CAST(json_get(span_attributes,'$') AS BYTEA) AS span_attributes,span_links,scope_name";
+        String candidates = "SELECT " + columns + " FROM " + TRACE_TABLE_NAME + " WHERE " + predicate + " AND NOT " + integration
+                + " UNION ALL SELECT " + columns + " FROM (" + GreptimeNativeTraces.acceptedRows(predicate + " AND " + integration) + ") resolved";
+        // DISTINCT ON stores a first_value accumulator per field and span. A sorted rank
+        // preserves the same winner and lets the engine spill the sort under memory pressure.
+        String ranked = OBSERVATION_COLUMNS + ",workspace,ns,env";
+        return "(SELECT " + ranked + " FROM (SELECT " + ranked
+                + ",ROW_NUMBER() OVER (PARTITION BY trace_id,span_id ORDER BY timestamp_end DESC NULLS LAST, timestamp, service_name, span_name) AS span_rank"
+                + " FROM (" + candidates + ") accepted WHERE trace_id <> '' AND span_id <> '') ranked_spans WHERE span_rank = 1)";
     }
 
     static String scope(String workspace, Long start, Long end, Collection<String> measuredServices) {
@@ -103,7 +132,8 @@ final class GreptimeServiceSpans {
                 String names = measuredServices.stream().distinct().map(GreptimePeerCalls::literal).collect(Collectors.joining(","));
                 range += " AND service_name IN (" + names + ")";
             }
-            range = "trace_id IN (SELECT trace_id FROM " + TRACE_TABLE_NAME + " WHERE " + tenant(workspace) + " AND " + range + ")";
+            String selection = "SELECT trace_id FROM " + TRACE_TABLE_NAME + " WHERE " + tenant(workspace) + " AND " + range;
+            return "WITH RECURSIVE scoped AS " + observationsForTraces(workspace, selection);
         }
         return "WITH RECURSIVE scoped AS " + observations(workspace, range);
     }
@@ -112,7 +142,7 @@ final class GreptimeServiceSpans {
     static String reported(String workspace, Long start, Long end, boolean scopedProducers) {
         String producerSource = scopedProducers ? "scoped" : "producers";
         String producerCte = scopedProducers ? "" : ", producers AS "
-                + observations(workspace, "trace_id IN (SELECT producer_trace FROM message_refs)");
+                + observationsForTraces(workspace, "SELECT producer_trace AS trace_id FROM message_refs");
         String window = inWindow("c.timestamp", start, end);
         String direct = " FROM scoped c JOIN scoped p ON c.trace_id=p.trace_id AND c.parent_span_id=p.span_id";
         String linked = " FROM message_refs r JOIN scoped c ON c.trace_id=r.consumer_trace AND c.span_id=r.consumer_span"
