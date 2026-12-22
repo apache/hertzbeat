@@ -51,6 +51,14 @@ const metricQuery: ExploreQuery = {
 };
 
 describe('Explore Query Key factory', () => {
+  it('reloads trace results when only the exact Span ID changes', () => {
+    const query = { ...sharedQuery, signal: 'traces' } as const;
+    const keys = [undefined, '0123456789abcdef', '123456789abcdef0'].map(spanId =>
+      exploreQueryKeys.history({ ...query, spanId }, window, 0)
+    );
+    expect(new Set(keys.map(key => JSON.stringify(key))).size).toBe(3);
+  });
+
   it('owns investigation caches by context, exact window, identity, and refresh revision', () => {
     expect(exploreQueryKeys.traceInvestigation(context, window, 'trace-1', 'span-1', 4)).toEqual([
       'explore-investigation',

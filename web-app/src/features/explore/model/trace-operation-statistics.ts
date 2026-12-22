@@ -35,8 +35,12 @@ export type OperationGroup = {
   spans: TimedSpan[];
 };
 export type OperationSort = 'sum' | 'average' | 'self' | 'count';
+export type ServiceExecution =
+  | { state: 'complete'; totalNanos: bigint; services: { service: string; nanos: bigint }[] }
+  | { state: 'incomplete' | 'limit' };
 const MAX_UINT64 = 18_446_744_073_709_551_615n;
 export const LOADED_SPAN_LIMIT = 5000;
+export const SERVICE_EXECUTION_SPAN_LIMIT = 256;
 
 export function traceOperationStatistics(spans: readonly OperationSpan[], options: { partial?: boolean } = {}) {
   const counts = new Map<string, number>();
@@ -62,6 +66,7 @@ export function traceOperationStatistics(spans: readonly OperationSpan[], option
   for (const span of timed) addToGroup(groups, span, children.get(span.spanId) ?? []);
   const capped = spans.length >= LOADED_SPAN_LIMIT;
   const skipped = spans.length - timed.length;
+  const partial = Boolean(options.partial || capped || skipped || missingParents);
   return {
     groups: [...groups.values()],
     loadedCount: spans.length,
@@ -71,8 +76,54 @@ export function traceOperationStatistics(spans: readonly OperationSpan[], option
     cyclicSpans: cycles.size,
     missingParents,
     capped,
-    partial: Boolean(options.partial || capped || skipped || missingParents)
+    partial,
+    execution: serviceExecution(timed, partial)
   };
+}
+
+function serviceExecution(spans: TimedSpan[], partial: boolean): ServiceExecution {
+  if (partial) return { state: 'incomplete' };
+  if (spans.length > SERVICE_EXECUTION_SPAN_LIMIT) return { state: 'limit' };
+  const byId = new Map(spans.map(span => [span.spanId, span]));
+  const roots = spans.filter(span => span.parentSpanId === null);
+  if (roots.length !== 1) return { state: 'incomplete' };
+  const root = roots[0]!;
+  const totals = new Map<string, bigint>();
+  const endpoints = new Set<bigint>();
+  for (const span of spans) {
+    const parent = span.parentSpanId === null ? root : byId.get(span.parentSpanId);
+    if (!span.serviceName?.trim() || !parent || span.start < parent.start || span.end > parent.end)
+      return { state: 'incomplete' };
+    totals.set(span.serviceName, 0n);
+    endpoints.add(span.start);
+    endpoints.add(span.end);
+  }
+  const ordered = [...spans].sort((a, b) => (a.spanId < b.spanId ? -1 : a.spanId > b.spanId ? 1 : 0));
+  const boundaries = [...endpoints].sort(compareBigInt);
+  let previous = root.start;
+  let remainderOffset = 0;
+  for (const end of boundaries.slice(1)) {
+    const active = ordered.filter(span => span.start <= previous && span.end >= end);
+    const parents = new Set(active.map(span => span.parentSpanId));
+    const leaves = active.filter(span => !parents.has(span.spanId));
+    remainderOffset = shareElapsedTime(totals, leaves, end - previous, remainderOffset);
+    previous = end;
+  }
+  const services = [...totals].map(([service, nanos]) => ({ service, nanos }));
+  services.sort((a, b) => compareBigInt(b.nanos, a.nanos) || (a.service < b.service ? -1 : 1));
+  return { state: 'complete', totalNanos: root.end - root.start, services };
+}
+
+function shareElapsedTime(totals: Map<string, bigint>, leaves: TimedSpan[], elapsed: bigint, offset: number) {
+  const count = BigInt(leaves.length);
+  const share = elapsed / count;
+  const remainder = Number(elapsed % count);
+  // Rotate indivisible nanoseconds among concurrent leaves and preserve the exact root duration.
+  for (let index = 0; index < leaves.length; index++) {
+    const service = leaves[(index + offset) % leaves.length]!.serviceName!;
+    totals.set(service, totals.get(service)! + share + (index < remainder ? 1n : 0n));
+  }
+  return (offset + remainder) % leaves.length;
 }
 
 function readInterval(span: OperationSpan): Interval | undefined {

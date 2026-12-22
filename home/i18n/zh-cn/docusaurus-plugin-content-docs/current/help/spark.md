@@ -69,7 +69,7 @@ gement.jmxremote.port=8711
 | Port                | JMX提供的端口                                                                                                                                                                |
 | Username            | JMX连接用户名，可选                                                                                                                                                             |
 | Password            | JMX连接密码，可选                                                                                                                                                              |
-| Collection interval | 监控周期性采集数据间隔时间，单位秒，可设置的最小间隔为30秒                                                 |
+| Collection interval | 监控周期性采集数据间隔时间，单位秒，可设置的最小间隔为10秒                                                 |
 | Whether to detect   | 添加监控前是否检测和检查监控的可用性。检测成功后，添加和修改操作才会继续进行 |
 | Description remarks | 有关识别和描述此监视的更多信息，用户可以在这里记录信息                                                                  |
 

@@ -186,7 +186,24 @@ CREATE TABLE IF NOT EXISTS hzb_auth_token (
     revoked_by VARCHAR(64)
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS uk_hzb_auth_token_hash ON hzb_auth_token(token_hash);
+-- 1.9.1 already has this table. Leave legacy tokens without a scope or workspace grant.
+ALTER TABLE hzb_auth_token ADD COLUMN IF NOT EXISTS token_scope VARCHAR(32);
+ALTER TABLE hzb_auth_token ADD COLUMN IF NOT EXISTS workspace_id VARCHAR(64);
+ALTER TABLE hzb_auth_token ADD COLUMN IF NOT EXISTS revoked_time TIMESTAMP;
+ALTER TABLE hzb_auth_token ADD COLUMN IF NOT EXISTS revoked_by VARCHAR(64);
+
+-- A 1.9.1 unique constraint can already enforce this key under a generated name.
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_index i
+        JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[0]
+        WHERE i.indrelid = 'hzb_auth_token'::regclass AND a.attname = 'token_hash'
+              AND i.indisunique AND i.indisvalid AND i.indpred IS NULL AND i.indnkeyatts = 1
+    ) THEN
+        CREATE UNIQUE INDEX uk_hzb_auth_token_hash ON hzb_auth_token(token_hash);
+    END IF;
+END $$;
 CREATE INDEX IF NOT EXISTS idx_hzb_auth_token_creator ON hzb_auth_token(creator);
 CREATE INDEX IF NOT EXISTS idx_hzb_auth_token_scope ON hzb_auth_token(token_scope);
 CREATE INDEX IF NOT EXISTS idx_hzb_auth_token_workspace ON hzb_auth_token(workspace_id);
@@ -505,3 +522,16 @@ ALTER TABLE IF EXISTS hzb_notice_receiver ADD COLUMN IF NOT EXISTS teams_web_hoo
 
 -- Preserve the non-shrinking V190 expression type.
 ALTER TABLE IF EXISTS hzb_alert_define ALTER COLUMN expr TYPE TEXT;
+
+-- Service assignment
+CREATE TABLE IF NOT EXISTS hzb_service_assignment (
+    service_key VARCHAR(64) PRIMARY KEY,
+    workspace_id VARCHAR(128) NOT NULL,
+    service_name VARCHAR(128) NOT NULL,
+    service_namespace VARCHAR(128),
+    entity_id BIGINT,
+    assignment_mode VARCHAR(16) NOT NULL,
+    revision BIGINT NOT NULL,
+    FOREIGN KEY (entity_id) REFERENCES hzb_entity(id) ON DELETE SET NULL
+);
+CREATE INDEX idx_service_assignment_name ON hzb_service_assignment(workspace_id, service_name);
