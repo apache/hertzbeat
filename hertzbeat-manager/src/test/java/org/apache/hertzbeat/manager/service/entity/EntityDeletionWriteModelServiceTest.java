@@ -55,6 +55,9 @@ class EntityDeletionWriteModelServiceTest {
     @Mock
     private EntityCoreWriteModelService entityCoreWriteModelService;
 
+    @Mock
+    private ServiceAssignmentService assignments;
+
     @BeforeEach
     void setUp() {
         deletionWriteModelService = new EntityDeletionWriteModelService(
@@ -62,7 +65,7 @@ class EntityDeletionWriteModelServiceTest {
                 entityIdentityWriteModelService,
                 entityMonitorBindService,
                 entityRelationService,
-                entityCoreWriteModelService);
+                entityCoreWriteModelService, assignments);
     }
 
     @Test
@@ -73,7 +76,7 @@ class EntityDeletionWriteModelServiceTest {
 
         assertFalse(deleted);
         verifyNoInteractions(entityIdentityWriteModelService, entityMonitorBindService, entityRelationService,
-                entityCoreWriteModelService);
+                entityCoreWriteModelService, assignments);
     }
 
     @Test
@@ -94,8 +97,9 @@ class EntityDeletionWriteModelServiceTest {
                 entityIdentityWriteModelService,
                 entityMonitorBindService,
                 entityRelationService,
-                entityCoreWriteModelService);
+                entityCoreWriteModelService, assignments);
         inOrder.verify(entityWorkspaceAccessService).findAccessibleEntityForRequestWorkspace(82L);
+        inOrder.verify(assignments).removeTarget("team-a", 82L);
         inOrder.verify(entityIdentityWriteModelService).deleteIdentities(82L);
         inOrder.verify(entityMonitorBindService).deleteMonitorBinds(82L);
         inOrder.verify(entityRelationService).deleteRelationsForEntity(82L);
