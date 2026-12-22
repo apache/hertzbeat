@@ -139,7 +139,7 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
         JsonNode queryContext = awaitReceivedDetection(detectionBody, adminToken);
         assertMismatchedDetectionScopesNotReceived(detectionBody, signalTimeNanos / 1_000_000L, adminToken);
         awaitPublicQueries(queryContext, adminToken);
-        assertWindowPreviews(adminToken, signalTimeNanos / 1_000_000L);
+        assertWindowPreviews(adminToken, signalTimeNanos / 1_000_000L, entityId);
         assertMetricIncident(queryContext, adminToken);
         assertDashboardSources(adminToken, signalTimeNanos / 1_000_000L);
         assertReceiptMeasurements(queryContext, adminToken, signalTimeNanos / 1_000_000L);
@@ -185,7 +185,7 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
         assertThat(query.statusCode()).isEqualTo(401);
     }
 
-    private void assertWindowPreviews(String token, long timestamp) throws Exception {
+    private void assertWindowPreviews(String token, long timestamp, long entityId) throws Exception {
         String root = "/api/alert/define/preview/";
         String logs = root + "log_window?end=" + (timestamp + 1000);
         Map<String, String> input = Map.of("serviceName", SERVICE_NAME, "serviceNamespace", SERVICE_NAMESPACE,
@@ -207,12 +207,15 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
 
         var rollup = "rollup_v2:" + OBJECT_MAPPER.writeValueAsString(
                 Map.of("mode", "fixed", "aggregation", "max", "intervalSeconds", 15));
-        var metricInput = Map.of("query", METRIC_QUERY, "aggregation", "max", "step", "15", "temporalAggregation", rollup);
+        // Other E2E classes share Greptime and can write the same metric for the same service without this entity.
+        var metricInput = Map.of("query", METRIC_QUERY, "entityId", Long.toString(entityId),
+                "aggregation", "max", "step", "15", "temporalAggregation", rollup);
         String metric = OBJECT_MAPPER.writeValueAsString(Map.of("version", 1, "input", metricInput, "scale", 1,
                 "offsetSeconds", 0, "windowSeconds", 300, "reducer", "max", "comparator", ">", "threshold", 0));
         var results = catalogData(root + "metric_window", Map.of("type", "periodic_metric", "expr", metric,
                 "provider", "greptime-sql"), token);
         assertThat(results.size()).isOne();
+        assertThat(results.at("/0/hertzbeat_entity_id").asText()).isEqualTo(Long.toString(entityId));
         assertThat(results.at("/0/__value__").asDouble()).isEqualTo(1.0);
         assertThat(catalogPost(root + "metric_window", Map.of("type", "periodic_metric", "expr", metric),
                 token).statusCode()).isEqualTo(400);
