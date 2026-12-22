@@ -17,7 +17,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { readEntityQuery, writeEntityQuery } from './entity-query';
+import { readEntityQuery, safeEntityListPath, writeEntityQuery } from './entity-query';
 
 describe('entity query', () => {
   it('keeps only supported public filters and canonical paging', () => {
@@ -55,5 +55,12 @@ describe('entity query', () => {
       type: 'database',
       pageIndex: 0
     });
+  });
+
+  it('rejects malformed and protocol-relative return paths without throwing', () => {
+    expect(safeEntityListPath('//')).toBe('/entities');
+    expect(safeEntityListPath('//[::1')).toBe('/entities');
+    expect(safeEntityListPath('//evil.example/entities?search=prod')).toBe('/entities');
+    expect(safeEntityListPath('/\\evil.example/entities?search=prod')).toBe('/entities');
   });
 });
