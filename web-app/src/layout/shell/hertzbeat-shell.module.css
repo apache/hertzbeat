@@ -458,9 +458,9 @@
   min-width: 0;
 }
 
-/* Keep the monitor command band anchored to the document scrollport. Other
- * workspaces retain their existing horizontal overflow ownership. */
-.content:has([data-monitor-sticky-toolbar]) {
+/* Keep these sticky controls anchored to the document scrollport. */
+.content:has([data-monitor-sticky-toolbar]),
+.content:has([data-entity-detail-navigation]) {
   overflow-x: clip;
   overflow-y: visible;
 }
