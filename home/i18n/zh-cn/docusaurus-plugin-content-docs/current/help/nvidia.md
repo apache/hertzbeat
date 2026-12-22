@@ -29,9 +29,9 @@ keywords: [开源监控系统, NVIDIA监控]
 |--------------------|------|--------|
 | index              | 无    | 显卡索引   |
 | name     | 无    | 显卡名称 |
-| utilization.gpu[%]    | 无    | GPU利用率 |
-| utilization.memory[%] | 无    | 显存利用率 |
-| memory.total[MiB]       | 无    | 总显存 |
-| memory.used[MiB]        | 无    | 已用显存 |
-| memory.free[MiB]        | 无    | 空闲显存 |
-| temperature.gpu    | 无    | 显卡温度 |
+| utilization_gpu    | %    | GPU利用率 |
+| utilization_memory | %    | 显存利用率 |
+| memory_total       | MiB  | 总显存 |
+| memory_used        | MiB  | 已用显存 |
+| memory_free        | MiB  | 空闲显存 |
+| temperature_gpu    | °C   | 显卡温度 |
