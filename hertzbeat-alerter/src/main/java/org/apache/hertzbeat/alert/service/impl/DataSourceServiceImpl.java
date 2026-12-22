@@ -245,12 +245,15 @@ public class DataSourceServiceImpl implements DataSourceService {
     private List<Map<String, Object>> evaluate(String expr, QueryExecutor executor, boolean strict) {
         CommonTokenStream tokens = createTokenStream(expr);
         AlertExpressionParser parser = new AlertExpressionParser(tokens);
-        ParseTree tree = expressionCache.get(expr, e -> parser.expr());
-        // Validate EOF only during the first parsing (when tokens.index > 0)
-        // Skip EOF check when cache hit, as it has already been validated on the first pass.
-        if (tokens.index() > 0 && tokens.LA(1) != Token.EOF) {
-            throw new AlertExpressionException(bundle.getString("alerter.calculate.parse.error"));
-        }
+        // Validate EOF inside the cache loader so a valid prefix with trailing tokens is not cached.
+        // A cache hit then means the stored tree already consumed the whole expression.
+        ParseTree tree = expressionCache.get(expr, e -> {
+            ParseTree parsed = parser.expr();
+            if (tokens.LA(1) != Token.EOF) {
+                throw new AlertExpressionException(bundle.getString("alerter.calculate.parse.error"));
+            }
+            return parsed;
+        });
         AlertExpressionEvalVisitor visitor = new AlertExpressionEvalVisitor(executor, tokens, strict);
         return visitor.visit(tree);
     }
