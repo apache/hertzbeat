@@ -66,11 +66,12 @@ final class TelegramBotAlertNotifyHandlerImpl extends AbstractAlertNotifyHandler
                 if (body.ok) {
                     log.debug("Send Telegram Bot Success");
                 } else {
-                    log.warn("Send Telegram Bot Failed: {}, error_code: {}", body.description, body.errorCode);
+                    log.warn("Send Telegram Bot Failed: {}, error_code: {}", redactSecrets(body.description, receiver),
+                            body.errorCode);
                     throw new AlertNoticeException(body.description);
                 }
             } else {
-                log.warn("Send Telegram Bot Failed {}", entity.getBody());
+                log.warn("Send Telegram Bot Failed {}", redactSecrets(entity.getBody(), receiver));
                 throw new AlertNoticeException("Http StatusCode " + entity.getStatusCode());
             }
         } catch (Exception e) {
