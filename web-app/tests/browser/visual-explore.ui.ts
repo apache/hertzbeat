@@ -57,6 +57,34 @@ async function download(page: Page, format: 'CSV' | 'JSON', scope: 'page' | 'res
   return readFile(await file.path(), 'utf8');
 }
 
+// An expanding actions container can separate adjacent buttons for one or more
+// frames, even when the final layout has the correct gap.
+async function trackActionGaps(page: Page, width: number) {
+  return page.evaluateHandle(
+    ({ toolbar, exportButton, width }) => {
+      const gaps: number[] = [];
+      let frame: number;
+      function sample() {
+        frame = requestAnimationFrame(sample);
+        if (innerWidth !== width) return;
+        const bar = document.querySelector(toolbar);
+        const save = bar?.querySelector(exportButton)?.getBoundingClientRect();
+        const settings = Array.from(bar?.querySelectorAll('button') ?? [])
+          .find(button => /^(Options|选项)$/u.test(button.textContent?.trim() ?? ''))
+          ?.getBoundingClientRect();
+        if (!save?.height || !settings?.height) return;
+        gaps.push(settings.y >= save.bottom ? settings.y - save.bottom : settings.x - save.right);
+      }
+      frame = requestAnimationFrame(sample);
+      return () => {
+        cancelAnimationFrame(frame);
+        return gaps;
+      };
+    },
+    { toolbar, exportButton, width }
+  );
+}
+
 for (const locale of ['zh-CN', 'en-US']) {
   test('log export and options remain adjacent when the result pane changes width in ' + locale, async ({ page }) => {
     await openVisualPage(page, 'explore-logs', locale);
@@ -64,10 +92,31 @@ for (const locale of ['zh-CN', 'en-US']) {
     const options = bar.getByRole('button', { name: /^(Options|选项)$/u });
     const filter = bar.locator(facets);
     for (const width of [1331, 900, 390, 1600]) {
+      const samples = await trackActionGaps(page, width);
       await resize(page, width);
+      const gaps = await samples.evaluate(stop => stop());
+      await samples.dispose();
+      expect(gaps.length).toBeGreaterThan(0);
+      for (const gap of gaps) {
+        expect(Math.abs(gap - tokens.length['space-2']), 'resizing to ' + String(width)).toBeLessThanOrEqual(1);
+      }
       for (let toggle = 0; toggle < 2; toggle++) {
-        const save = await rect(bar.locator(exportButton));
-        const settings = await rect(options);
+        const download = bar.locator(exportButton);
+        await expect(download).toBeVisible();
+        await expect(options).toBeVisible();
+        // Keyboard focus can scroll the viewport between two Playwright calls.
+        // Read both actions in the same frame, including when they wrap.
+        const { save, settings } = await download.or(options).evaluateAll((buttons, selector) => {
+          function box(button: Element | undefined) {
+            if (!button) throw new Error('Missing result action');
+            const { x, y, right, bottom, height } = button.getBoundingClientRect();
+            return { x, y, right, bottom, center: y + height / 2 };
+          }
+          return {
+            save: box(buttons.find(el => el.matches(selector))),
+            settings: box(buttons.find(el => !el.matches(selector)))
+          };
+        }, exportButton);
         const stacked = settings.y >= save.bottom;
         const gap = stacked ? settings.y - save.bottom : settings.x - save.right;
         if (width >= 1331) expect(stacked).toBe(false);
