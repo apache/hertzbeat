@@ -43,6 +43,12 @@ describe('topology inspector navigation', () => {
     expect(safeTopologyReturnTo('/topology?start=1000')).toBe('/topology');
     expect(safeTopologyReturnTo('/topology-evil?depth=2')).toBe('/topology');
     expect(safeTopologyReturnTo('https://evil.example/topology?depth=2')).toBe('/topology');
+    expect(safeTopologyReturnTo('//')).toBe('/topology');
+    expect(safeTopologyReturnTo('//[::1')).toBe('/topology');
+    expect(safeTopologyReturnTo('//evil.example/topology?depth=2')).toBe('/topology');
+    expect(buildTopologyFocusPath({ entityId: 42, returnTo: '//' })).toBe(
+      '/topology?focusEntityId=42&depth=2&sourceKind=entity-relation'
+    );
   });
 
   it('builds the canonical entity-relation focus without invented pagination', () => {
