@@ -100,6 +100,7 @@ class AccountCredentialVersionTest {
                 new AccountCredentialVerifier(new IdentityPasswordPolicy()));
         SubjectSum subject = mock(SubjectSum.class);
         when(subject.getPrincipal()).thenReturn("owner");
+        when(subject.hasRole("admin")).thenReturn(true);
 
         try (var context = mockStatic(SurenessContextHolder.class)) {
             context.when(SurenessContextHolder::getBindSubject).thenReturn(subject);
