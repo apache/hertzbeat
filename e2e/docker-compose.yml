@@ -49,7 +49,7 @@ services:
       timeout: 2s
       retries: 90
   greptime:
-    image: greptime/greptimedb:v1.1.4
+    image: greptime/greptimedb:v1.3.1
     command: standalone start --http-addr 0.0.0.0:4000 --rpc-bind-addr 0.0.0.0:4001
   testing:
     image: ghcr.io/linuxsuren/api-testing:v0.0.19
