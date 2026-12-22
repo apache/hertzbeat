@@ -125,6 +125,89 @@ class MysqlR2dbcQueryExecutorIntegrationTest {
         assertEquals(List.of(List.of("1")), result.getRows());
     }
 
+    @Test
+    void shouldEnforceSqlGuardAcrossAnsiQuotesAndNoBackslashEscapesSessions() throws Exception {
+        GenericContainer<?> container = startedContainer(MYSQL_80_DEFAULT_AUTH);
+        QueryOptions options = buildOptions(container, TEST_DATABASE, Duration.ofSeconds(5));
+        QueryResult originalModeResult = executor.execute("SELECT CAST(@@GLOBAL.sql_mode AS CHAR) AS sql_mode", options);
+        assertFalse(originalModeResult.hasError(),
+                () -> "Failed to query original sql_mode: " + originalModeResult.getError());
+        String originalSqlMode = originalModeResult.getRows().get(0).get(0);
+
+        try {
+            // Default mode: backslash escapes work in single- and double-quoted literals
+            QueryResult defaultSingleEscape = executor.execute("SELECT 'don\\'t delete' AS label", options);
+            assertFalse(defaultSingleEscape.hasError(),
+                    () -> "default single-quote escape failed: " + defaultSingleEscape.getError());
+            assertEquals(List.of(List.of("don't delete")), defaultSingleEscape.getRows());
+            QueryResult defaultDoubleEscape = executor.execute("SELECT \"don\\\"t delete\" AS label", options);
+            assertFalse(defaultDoubleEscape.hasError(),
+                    () -> "default double-quote escape failed: " + defaultDoubleEscape.getError());
+            assertEquals(List.of(List.of("don\"t delete")), defaultDoubleEscape.getRows());
+
+            // ANSI_QUOTES: double quotes delimit identifiers without backslash escaping
+            setGlobalSqlMode(container, "STRICT_TRANS_TABLES,NO_ENGINE_SUBSTITUTION,ANSI_QUOTES");
+            QueryResult ansiMode = executor.execute("SELECT CAST(@@SESSION.sql_mode AS CHAR) AS sql_mode", options);
+            assertFalse(ansiMode.hasError(), () -> "ANSI_QUOTES mode query failed: " + ansiMode.getError());
+            assertTrue(ansiMode.getRows().get(0).get(0).contains("ANSI_QUOTES"));
+
+            QueryResult ansiIdentifier = executor.execute("SELECT \"label\" FROM sample_metrics WHERE id = 1", options);
+            assertFalse(ansiIdentifier.hasError(), () -> "ANSI_QUOTES identifier query failed: " + ansiIdentifier.getError());
+            assertEquals(List.of(List.of("alpha")), ansiIdentifier.getRows());
+
+            IllegalArgumentException ansiBypass = assertThrows(IllegalArgumentException.class,
+                    () -> executor.execute(
+                            "SELECT label AS \"a\\\" FROM sample_metrics "
+                                    + "WHERE id = (SELECT id FROM sample_metrics WHERE id = 1 FOR UPDATE) "
+                                    + "AND label != '\" \\''",
+                            options));
+            assertTrue(ansiBypass.getMessage().contains("read-only"));
+
+            IllegalArgumentException ansiAmbiguous = assertThrows(IllegalArgumentException.class,
+                    () -> executor.execute("SELECT label AS \"a\\\" FROM sample_metrics", options));
+            assertTrue(ansiAmbiguous.getMessage().contains("unterminated"));
+
+            // NO_BACKSLASH_ESCAPES: backslashes are ordinary characters inside quotes
+            setGlobalSqlMode(container, "STRICT_TRANS_TABLES,NO_ENGINE_SUBSTITUTION,NO_BACKSLASH_ESCAPES");
+            QueryResult noBackslashMode = executor.execute("SELECT CAST(@@SESSION.sql_mode AS CHAR) AS sql_mode", options);
+            assertFalse(noBackslashMode.hasError(),
+                    () -> "NO_BACKSLASH_ESCAPES mode query failed: " + noBackslashMode.getError());
+            assertTrue(noBackslashMode.getRows().get(0).get(0).contains("NO_BACKSLASH_ESCAPES"));
+
+            QueryResult doubledQuote = executor.execute("SELECT 'don''t delete' AS label", options);
+            assertFalse(doubledQuote.hasError(), () -> "NO_BACKSLASH_ESCAPES doubled quote failed: " + doubledQuote.getError());
+            assertEquals(List.of(List.of("don't delete")), doubledQuote.getRows());
+
+            IllegalArgumentException noBackslashBypass = assertThrows(IllegalArgumentException.class,
+                    () -> executor.execute("SELECT 'a\\' FOR UPDATE UNION SELECT ' , '\\' , '", options));
+            assertTrue(noBackslashBypass.getMessage().contains("read-only"));
+
+            IllegalArgumentException noBackslashAmbiguous = assertThrows(IllegalArgumentException.class,
+                    () -> executor.execute("SELECT 'C:\\' AS label", options));
+            assertTrue(noBackslashAmbiguous.getMessage().contains("unterminated"));
+
+            // Combined ANSI_QUOTES + NO_BACKSLASH_ESCAPES
+            setGlobalSqlMode(container, "STRICT_TRANS_TABLES,NO_ENGINE_SUBSTITUTION,ANSI_QUOTES,NO_BACKSLASH_ESCAPES");
+            QueryResult combinedMode = executor.execute("SELECT CAST(@@SESSION.sql_mode AS CHAR) AS sql_mode", options);
+            assertFalse(combinedMode.hasError(), () -> "combined sql_mode query failed: " + combinedMode.getError());
+            assertTrue(combinedMode.getRows().get(0).get(0).contains("ANSI_QUOTES"));
+            assertTrue(combinedMode.getRows().get(0).get(0).contains("NO_BACKSLASH_ESCAPES"));
+
+            QueryResult combinedIdentifier = executor.execute("SELECT \"label\" FROM sample_metrics WHERE id = 1", options);
+            assertFalse(combinedIdentifier.hasError(),
+                    () -> "combined identifier query failed: " + combinedIdentifier.getError());
+            assertEquals(List.of(List.of("alpha")), combinedIdentifier.getRows());
+            assertThrows(IllegalArgumentException.class,
+                    () -> executor.execute(
+                            "SELECT label AS \"a\\\" FROM sample_metrics "
+                                    + "WHERE id = (SELECT id FROM sample_metrics WHERE id = 1 FOR UPDATE) "
+                                    + "AND label != '\" \\''",
+                            options));
+        } finally {
+            setGlobalSqlMode(container, originalSqlMode);
+        }
+    }
+
     private GenericContainer<?> startedContainer(DatabaseTarget target) {
         Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable(), "Docker is required for integration tests");
         return readyContainers.get(target).join();
@@ -238,6 +321,20 @@ class MysqlR2dbcQueryExecutorIntegrationTest {
                 "\"CREATE TABLE IF NOT EXISTS sample_metrics (id INT PRIMARY KEY, label VARCHAR(32));",
                 "REPLACE INTO sample_metrics (id, label) VALUES (1, 'alpha');\"");
         container.execInContainer("sh", "-lc", command);
+    }
+
+    private void setGlobalSqlMode(GenericContainer<?> container, String sqlMode) throws Exception {
+        String command = String.join(" ",
+                "CLIENT=$(command -v mysql || command -v mariadb)",
+                "&&",
+                "$CLIENT --protocol=TCP -h127.0.0.1 -P3306",
+                "-uroot",
+                "-proot123",
+                "-e",
+                "\"SET GLOBAL sql_mode = '" + sqlMode + "';\"");
+        var result = container.execInContainer("sh", "-lc", command);
+        assertEquals(0, result.getExitCode(),
+                () -> "Failed to set GLOBAL sql_mode=" + sqlMode + ": " + result.getStderr());
     }
 
     private record DatabaseTarget(String name, DockerImageName image, boolean mariaDb, boolean mysqlNativePasswordUser) {
