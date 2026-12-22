@@ -114,7 +114,7 @@ describe('SessionProvider read state', () => {
 
     view.unmount();
     await act(async () => {
-      lateResponse.resolve(sessionResponse(authenticatedSession));
+      lateResponse.resolve(sessionResponse({ ...authenticatedSession, roles: ['admin'] }));
       await lateResponse.promise;
     });
 
@@ -448,8 +448,11 @@ describe('SessionProvider expiry ownership', () => {
     const clients: QueryClient[] = [];
     const currentSession = { ...authenticatedSession, expiresAt: null };
     const expiredSession = { ...authenticatedSession, expiresAt: '2000-01-01T00:00:00.000Z' };
-    sessionApi.refreshSession.mockResolvedValue(anonymousSession);
-    vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(sessionResponse(expiredSession)));
+    sessionApi.refreshSession.mockRejectedValue(new SessionRequestError('error', { status: 200 }));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>().mockResolvedValue(sessionResponse({ ...expiredSession, roles: ['admin'] }))
+    );
     const createQueryClient = () => {
       const client = new QueryClient({
         defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } }
@@ -474,6 +477,7 @@ describe('SessionProvider expiry ownership', () => {
     act(() => convergence.notify?.());
 
     await waitFor(() => expect(clients).toHaveLength(3));
+    expect(sessionApi.refreshSession).toHaveBeenCalledOnce();
     expect(clients[1]?.getQueryData(sessionQueryKey)).toBeUndefined();
     expect(clients[2]?.getQueryData(sessionQueryKey)).toEqual(anonymousSession);
     expect(screen.getByText('anonymous')).toBeInTheDocument();
