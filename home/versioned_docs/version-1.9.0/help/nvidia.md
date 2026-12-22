@@ -29,9 +29,9 @@ keywords: [Open Source Monitoring System, NVIDIA Monitoring]
 |------------------------|--------|------------------|
 | index                  | None   | GPU index        |
 | name                   | None   | GPU name         |
-| utilization.gpu[%]     | None   | GPU utilization  |
-| utilization.memory[%]  | None   | Memory utilization |
-| memory.total[MiB]      | MiB    | Total memory     |
-| memory.used[MiB]       | MiB    | Used memory      |
-| memory.free[MiB]       | MiB    | Free memory      |
-| temperature.gpu        | None   | GPU temperature  |
+| utilization_gpu        | %      | GPU utilization  |
+| utilization_memory     | %      | Memory utilization |
+| memory_total           | MiB    | Total memory     |
+| memory_used            | MiB    | Used memory      |
+| memory_free            | MiB    | Free memory      |
+| temperature_gpu        | °C     | GPU temperature  |
