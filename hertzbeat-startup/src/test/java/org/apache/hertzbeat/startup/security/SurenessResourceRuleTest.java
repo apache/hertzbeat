@@ -20,6 +20,7 @@ package org.apache.hertzbeat.startup.security;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import com.usthe.sureness.matcher.util.TirePathTree;
 import java.io.IOException;
@@ -54,7 +55,10 @@ class SurenessResourceRuleTest {
 
     private static final int EXCLUDED_RESOURCE_SEGMENTS = 2;
 
-    private static final Path SCRIPT_DIR = Path.of("..", "script");
+    private static final Path REPO_ROOT = Files.isRegularFile(Path.of("hertzbeat-startup/pom.xml"))
+            ? Path.of("") : Path.of("..");
+
+    private static final Path SCRIPT_DIR = REPO_ROOT.resolve("script");
 
     private static List<String> resourceRole;
 
@@ -103,6 +107,43 @@ class SurenessResourceRuleTest {
     }
 
     @Test
+    void onlyMachineIntakeRulesAllowNonAdminRolesAcrossProfiles() throws IOException {
+        Set<String> intake = Set.of(
+                "/api/alerts/report===post===[admin,user]",
+                "/api/alerts/report/*===post===[admin,user]",
+                "/api/v2/alerts===post===[admin,user]",
+                "/api/otlp/**===post===[admin,user]",
+                "/api/otlp/v1/**===post===[admin,user]",
+                "/api/logs/otlp/**===post===[admin,user]",
+                "/api/logs/ingest/**===post===[admin,user]");
+        Path startup = REPO_ROOT.resolve("hertzbeat-startup/src/main/resources/sureness.yml");
+        Set<Path> copies = deploymentCopies();
+        copies.add(startup);
+        copies.add(REPO_ROOT.resolve("hertzbeat-manager/src/test/resources/sureness.yml"));
+        copies.add(REPO_ROOT.resolve("hertzbeat-e2e/hertzbeat-observability-e2e/src/test/resources/sureness.yml"));
+        for (Path copy : copies) {
+            List<String> rules = sectionOf(copy, "resourceRole");
+            assertEquals(intake, rules.stream().filter(rule -> !rule.endsWith("===[admin]"))
+                    .collect(Collectors.toSet()), copy.toString());
+            TirePathTree tree = new TirePathTree();
+            tree.buildTree(new LinkedHashSet<>(rules));
+            assertEquals(rules.size(), tree.getResourceNum(), copy.toString());
+            assertEquals("[admin,user]", tree.searchPathFilterRoles("/api/alerts/report===post"), copy.toString());
+            assertEquals("[admin,user]", tree.searchPathFilterRoles("/api/alerts/report/custom===post"),
+                    copy.toString());
+            assertEquals("[admin]", tree.searchPathFilterRoles("/api/alerts/report/custom/edit===post"),
+                    copy.toString());
+            assertEquals("[admin]", tree.searchPathFilterRoles("/api/alerts/integrations===get"), copy.toString());
+            List<String> exclusions = sectionOf(copy, "excludedResource");
+            assertFalse(exclusions.contains("/h2-console/**===*"), copy.toString());
+            assertEquals(copy.equals(startup) || copy.startsWith(SCRIPT_DIR),
+                    exclusions.contains("/api/setup/**===*"), copy.toString());
+            assertTrue(exclusions.contains("/api/status/page/public/**===*"), copy.toString());
+            assertTrue(exclusions.contains("/api/push/**===*"), copy.toString());
+        }
+    }
+
+    @Test
     void deletingOneMonitorIsRestrictedToAdmin() {
         assertEquals("[admin]", roleTree.searchPathFilterRoles("/api/monitor/1" + SEPARATOR + "delete"));
     }
@@ -113,17 +154,17 @@ class SurenessResourceRuleTest {
     }
 
     @Test
-    void readingMonitorsStaysOpenToEveryRole() {
-        assertEquals("[admin,user,guest]", roleTree.searchPathFilterRoles("/api/monitors" + SEPARATOR + "get"));
+    void readingMonitorsRequiresAdmin() {
+        assertEquals("[admin]", roleTree.searchPathFilterRoles("/api/monitors" + SEPARATOR + "get"));
     }
 
     @Test
-    void readingAlertDefinitionsExcludesGuest() {
-        assertEquals("[admin,user]",
+    void readingAlertDefinitionsRequiresAdmin() {
+        assertEquals("[admin]",
                 roleTree.searchPathFilterRoles("/api/alert/define/1" + SEPARATOR + "get"));
-        assertEquals("[admin,user]",
+        assertEquals("[admin]",
                 roleTree.searchPathFilterRoles("/api/alert/defines" + SEPARATOR + "get"));
-        assertEquals("[admin,user]",
+        assertEquals("[admin]",
                 roleTree.searchPathFilterRoles("/api/alert/defines/export" + SEPARATOR + "get"));
     }
 
@@ -139,21 +180,9 @@ class SurenessResourceRuleTest {
                 roleTree.searchPathFilterRoles("/api/alert/defines/import" + SEPARATOR + "post"));
     }
 
-    /**
-     * Only the {@code get} verb under {@code /api/apps} used to be listed, so the monitoring
-     * template writes behind {@code AppController} reached any authenticated caller, down to
-     * a {@code guest}.
-     *
-     * <p>The write verbs are not equally dangerous, and the rules deliberately differ.
-     * {@code post} refuses to overwrite an existing template, so it only adds a type that
-     * nobody is obliged to use, which puts it on the same footing as creating a monitor.
-     * {@code put} overwrites any template including the built-in ones and then hands the new
-     * definition to {@code updateAppCollectJob}, retroactively changing what every existing
-     * monitor of that type collects for every account, so it stays admin only.
-     */
     @Test
-    void addingMonitorTemplatesIsOpenToUsers() {
-        assertEquals("[admin,user]", roleTree.searchPathFilterRoles("/api/apps/define/yml" + SEPARATOR + "post"));
+    void addingMonitorTemplatesRequiresAdmin() {
+        assertEquals("[admin]", roleTree.searchPathFilterRoles("/api/apps/define/yml" + SEPARATOR + "post"));
     }
 
     @Test
@@ -167,8 +196,8 @@ class SurenessResourceRuleTest {
     }
 
     @Test
-    void readingMonitorTemplatesStaysOpenToEveryRole() {
-        assertEquals("[admin,user,guest]", roleTree.searchPathFilterRoles("/api/apps/linux/define/yml" + SEPARATOR + "get"));
+    void readingMonitorTemplatesRequiresAdmin() {
+        assertEquals("[admin]", roleTree.searchPathFilterRoles("/api/apps/linux/define/yml" + SEPARATOR + "get"));
     }
 
     /**
@@ -213,7 +242,7 @@ class SurenessResourceRuleTest {
         for (Path copy : deploymentCopies()) {
             TirePathTree copyTree = new TirePathTree();
             copyTree.buildTree(new LinkedHashSet<>(sectionOf(copy, "resourceRole")));
-            assertEquals("[admin,user]", copyTree.searchPathFilterRoles("/api/apps/define/yml" + SEPARATOR + "post"),
+            assertEquals("[admin]", copyTree.searchPathFilterRoles("/api/apps/define/yml" + SEPARATOR + "post"),
                     "adding a monitoring template is unruled or over-granted in " + copy);
             assertEquals("[admin]", copyTree.searchPathFilterRoles("/api/apps/define/yml" + SEPARATOR + "put"),
                     "overwriting a monitoring template is unruled or over-granted in " + copy);
@@ -227,12 +256,12 @@ class SurenessResourceRuleTest {
         for (Path copy : deploymentCopies()) {
             TirePathTree copyTree = new TirePathTree();
             copyTree.buildTree(new LinkedHashSet<>(sectionOf(copy, "resourceRole")));
-            assertEquals("[admin,user]",
+            assertEquals("[admin]",
                     copyTree.searchPathFilterRoles("/api/alert/define/1" + SEPARATOR + "get"),
-                    "alert definitions expose query expressions to guest in " + copy);
-            assertEquals("[admin,user]",
+                    "alert definitions must require admin in " + copy);
+            assertEquals("[admin]",
                     copyTree.searchPathFilterRoles("/api/alert/defines" + SEPARATOR + "get"),
-                    "alert definition lists expose query expressions to guest in " + copy);
+                    "alert definition lists must require admin in " + copy);
             assertEquals("[admin]",
                     copyTree.searchPathFilterRoles("/api/alert/define/preview/sql" + SEPARATOR + "get"),
                     "alert query preview is over-granted in " + copy);
