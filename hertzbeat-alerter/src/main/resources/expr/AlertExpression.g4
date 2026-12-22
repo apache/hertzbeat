@@ -86,6 +86,7 @@ selectSql
     : SELECT selectFieldList FROM relList (WHERE conditionList)?
       (GROUP BY groupByList)? (HAVING conditionList)?
       (ORDER BY orderByList)? (LIMIT limitClause)?
+    | SELECT string AS IDENTIFIER
     ;
 
 selectFieldList
@@ -94,6 +95,7 @@ selectFieldList
 
 selectField
     : functionCall (AS? IDENTIFIER)?
+    | STDDEV LPAREN IDENTIFIER RPAREN (AS? IDENTIFIER)?
     | IDENTIFIER (AS? IDENTIFIER)?
     | STAR (AS? IDENTIFIER)?
     | IDENTIFIER DOT IDENTIFIER (AS? IDENTIFIER)?
