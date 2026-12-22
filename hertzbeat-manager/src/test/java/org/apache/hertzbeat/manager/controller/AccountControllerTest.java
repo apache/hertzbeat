@@ -97,6 +97,8 @@ class AccountControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(JsonUtil.toJson(loginDto)))
                 .andExpect(jsonPath("$.code").value((int) CommonConstants.LOGIN_FAILED_CODE))
+                .andExpect(jsonPath("$.msg").value(
+                        "Sign-in failed. Check your credentials or contact your deployment administrator."))
                 .andReturn();
     }
 
@@ -108,6 +110,8 @@ class AccountControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(JsonUtil.toJson(new TokenDto(refreshToken))))
                 .andExpect(jsonPath("$.code").value((int) CommonConstants.LOGIN_FAILED_CODE))
+                .andExpect(jsonPath("$.msg").value(
+                        "Sign-in failed. Check your credentials or contact your deployment administrator."))
                 .andReturn();
     }
 }
