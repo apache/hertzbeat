@@ -2872,7 +2872,8 @@
       "clearSaved": "Clear saved credential",
       "retainHint": "Leave blank to keep the saved credential",
       "enterHint": "Enter a credential",
-      "clearPending": "The saved credential will be cleared"
+      "clearPending": "The saved credential will be cleared",
+      "reenter": "The destination or authentication type changed. Enter the credential again."
     },
     "types": {
       "sms": "SMS",
