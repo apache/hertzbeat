@@ -111,21 +111,21 @@ class EntityFreeObservabilityTransitionContractTest {
     void currentSecurityConfigurationsShouldProtectTheActiveObservabilityRoutes() throws IOException {
         Set<String> baseline = observabilitySubset(rules(RUNTIME_RULES, "resourceRole"));
         assertEquals(Set.of(
-                "/api/ingestion/otlp/**===get===[admin,user,guest]",
-                "/api/ingestion/otlp/metrics/console===get===[admin,user,guest]",
+                "/api/ingestion/otlp/**===get===[admin]",
+                "/api/ingestion/otlp/metrics/console===get===[admin]",
                 "/api/otlp/**===post===[admin,user]",
-                "/api/logs/**===get===[admin,user,guest]",
-                "/api/logs/analysis/compare===post===[admin,user,guest]",
-                "/api/logs/sse/**===get===[admin,user,guest]",
-                "/api/traces/**===get===[admin,user,guest]",
+                "/api/logs/**===get===[admin]",
+                "/api/logs/analysis/compare===post===[admin]",
+                "/api/logs/sse/**===get===[admin]",
+                "/api/traces/**===get===[admin]",
                 "/api/otlp/v1/**===post===[admin,user]",
                 "/api/logs/otlp/**===post===[admin,user]",
                 "/api/logs/ingest/**===post===[admin,user]",
                 "/api/observability/logs===delete===[admin]",
                 "/api/logs===delete===[admin]",
-                "/api/observability/**===get===[admin,user,guest]",
-                "/api/alert/sse/**===get===[admin,user,guest]",
-                "/api/manager/sse/**===get===[admin,user,guest]"), baseline);
+                "/api/observability/**===get===[admin]",
+                "/api/alert/sse/**===get===[admin]",
+                "/api/manager/sse/**===get===[admin]"), baseline);
         for (String relativePath : configurationCopies()) {
             assertEquals(baseline, observabilitySubset(rules(relativePath, "resourceRole")), relativePath);
             assertEquals(Set.of(), observabilitySubset(rules(relativePath, "excludedResource")), relativePath);
