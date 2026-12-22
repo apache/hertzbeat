@@ -1105,4 +1105,34 @@ class DataSourceServiceTest {
         assertThrows(AlertExpressionException.class,
                 () -> dataSourceService.query("promql", "metric_name"));
     }
+
+    @Test
+    void invalidExpressionWithTrailingTokensIsRejectedOnRepeatedCalculate() {
+        List<Map<String, Object>> prometheusData = List.of(
+                new HashMap<>(Map.of("__value__", 200.0, "timestamp", 1343555, "instance", "node2"))
+        );
+        QueryExecutor mockExecutor = Mockito.mock(QueryExecutor.class);
+        Mockito.when(mockExecutor.support("promql")).thenReturn(true);
+        Mockito.when(mockExecutor.execute(Mockito.anyString())).thenReturn(prometheusData);
+        dataSourceService.setExecutors(List.of(mockExecutor));
+        dataSourceService.getExpressionCache().invalidateAll();
+        String expr = "node_cpu_seconds_total > 0 840674";
+
+        assertThrows(AlertExpressionException.class, () -> dataSourceService.calculate("promql", expr));
+        assertThrows(AlertExpressionException.class, () -> dataSourceService.calculate("promql", expr));
+        assertThrows(AlertExpressionException.class, () -> dataSourceService.calculate("promql", expr));
+        assertNull(dataSourceService.getExpressionCache().getIfPresent(expr));
+    }
+
+    @Test
+    void invalidExpressionWithTrailingTokensIsRejectedOnRepeatedPreview() {
+        QueryExecutor mockExecutor = Mockito.mock(QueryExecutor.class);
+        Mockito.when(mockExecutor.support("promql")).thenReturn(true);
+        dataSourceService.setExecutors(List.of(mockExecutor));
+        dataSourceService.getExpressionCache().invalidateAll();
+        String expr = "node_cpu_seconds_total > 0 840674";
+
+        assertThrows(AlertExpressionException.class, () -> dataSourceService.calculatePreview("promql", expr));
+        assertThrows(AlertExpressionException.class, () -> dataSourceService.calculatePreview("promql", expr));
+    }
 }
