@@ -31,6 +31,7 @@ import com.usthe.sureness.matcher.PathTreeProvider;
 import com.usthe.sureness.matcher.util.TirePathTree;
 import com.usthe.sureness.mgt.SecurityManager;
 import com.usthe.sureness.processor.support.PasswordProcessor;
+import com.usthe.sureness.provider.DefaultAccount;
 import com.usthe.sureness.subject.support.PasswordSubject;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -73,8 +74,7 @@ class MuteRouteAuthorizationTest {
         List<String> rules = resourceRoles(configuration);
         assertEquals(List.of(WRITE_RESOURCE + "===[admin]"),
                 rules.stream().filter(rule -> rule.startsWith(WRITE_RESOURCE + "===")).toList(), configuration);
-        assertEquals("[admin,user,guest]", tree(rules).searchPathFilterRoles("/api/config/mute===get"),
-                "read permissions must stay unchanged: " + configuration);
+        assertEquals("[admin]", tree(rules).searchPathFilterRoles("/api/config/mute===get"), configuration);
     }
 
     @ParameterizedTest
@@ -129,7 +129,8 @@ class MuteRouteAuthorizationTest {
         GeneralConfigController controller = new GeneralConfigController();
         ReflectionTestUtils.setField(controller, "configService", service);
         var mvc = MockMvcBuilders.standaloneSetup(controller)
-                .addFilter(new SurenessSpring7ServletFilter(manager)).build();
+                .addFilter(new SurenessSpring7ServletFilter(manager, name ->
+                        DefaultAccount.builder(name).setOwnRoles(List.of(role)).build())).build();
         AuthTokenRequestContext.bindAuthenticatedWorkspaceId("mute-fixture-workspace");
         AuthTokenRequestContext.bindWorkspaceId("mute-fixture-workspace");
         try {

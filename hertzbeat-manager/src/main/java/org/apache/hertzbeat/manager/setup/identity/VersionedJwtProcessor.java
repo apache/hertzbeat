@@ -45,8 +45,7 @@ final class VersionedJwtProcessor extends JwtProcessor {
         SurenessAccount account = accounts.loadAccount(claims.getSubject());
         requireUsable(account);
         Long claimed = claims.get(ObservabilityAccessTokenGateway.CLAIM_CREDENTIAL_VERSION, Long.class);
-        if (account instanceof VersionedAccount versioned
-                && (claimed == null || claimed != versioned.credentialVersion())) {
+        if (!VersionedAccount.matchesCredentialVersion(account, claimed)) {
             throw new ExpiredCredentialsException("session credentials are outdated");
         }
         return authenticated;
