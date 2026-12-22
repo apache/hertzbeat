@@ -48,7 +48,7 @@ export function convertSavedQueryRoute(signal: ExploreSignal, route: string): Ex
   const query = { ...parsed } as ExploreQuery & { pageIndex?: number };
   delete query.pageIndex;
   delete query.returnTo;
-  if (query.signal === 'logs') delete query.traceReturnTo;
+  if (query.signal !== 'traces') delete query.traceReturnTo;
   delete query.servicesReturnTo;
   delete query.dashboardReturnTo;
   delete query.savedView;

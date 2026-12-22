@@ -237,7 +237,9 @@ public class FeiShuAppAlertNotifyHandlerImpl extends AbstractAlertNotifyHandlerI
     private <R extends FeiShuAppResponse, E> R call(String url, HttpEntity<E> request, HttpMethod httpMethod, Class<R> responseType) {
         ResponseEntity<R> response = restTemplate.exchange(url, httpMethod, request, responseType);
         if (Objects.nonNull(response.getBody()) && !Objects.equals(response.getBody().getCode(), 0)) {
-            log.warn("Send FeiShu App Error: {}", response.getBody().getMsg());
+            // only the code: this helper has no receiver to redact the provider message with, and the message
+            // goes into the exception, which the dispatcher redacts
+            log.warn("Send FeiShu App Error: code {}", response.getBody().getCode());
             throw new AlertNoticeException("Http StatusCode " + response.getStatusCode() + " Error: " + response.getBody().getMsg());
         }
         return response.getBody();
