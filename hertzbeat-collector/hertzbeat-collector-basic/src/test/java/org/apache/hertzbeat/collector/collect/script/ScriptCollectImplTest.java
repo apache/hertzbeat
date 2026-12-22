@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.util.List;
+import java.util.Locale;
 import org.apache.hertzbeat.collector.constants.CollectorConstants;
 import org.apache.hertzbeat.collector.dispatch.DispatchConstants;
 import org.apache.hertzbeat.common.constants.CommonConstants;
@@ -31,6 +32,8 @@ import org.apache.hertzbeat.common.entity.job.protocol.ScriptProtocol;
 import org.apache.hertzbeat.common.entity.message.CollectRep;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.api.parallel.Resources;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -223,6 +226,28 @@ public class ScriptCollectImplTest {
             assertEquals(CollectRep.Code.FAIL, builder.getCode());
             assertTrue(builder.getMsg().contains("code: 2"));
         });
+    }
+
+    @Test
+    @ResourceLock(Resources.LOCALE)
+    void collectMultiRowWithTurkishLocale() {
+        final ScriptProtocol protocol = ScriptProtocol.builder()
+                .charset("utf-8")
+                .parseType("multiRow")
+                .scriptTool("bash")
+                .scriptCommand("printf 'PID image\\n42 java\\n'")
+                .build();
+        final Metrics metrics = Metrics.builder().script(protocol).aliasFields(List.of("pid", "IMAGE")).build();
+        final Locale previous = Locale.getDefault();
+        try {
+            Locale.setDefault(Locale.forLanguageTag("tr-TR"));
+            scriptCollect.collect(builder, metrics);
+        } finally {
+            Locale.setDefault(previous);
+        }
+
+        assertEquals(CollectRep.Code.SUCCESS, builder.getCode());
+        assertEquals(List.of("42", "java"), builder.getValues(0).getColumnsList());
     }
 
     @Test

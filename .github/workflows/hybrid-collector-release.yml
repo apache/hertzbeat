@@ -80,11 +80,14 @@ jobs:
             hertzbeat-otel-runtime/go.mod
             hertzbeat-otel-runtime/builder-config.yaml
             hertzbeat-otel-runtime/Makefile
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           java-version: 25
           distribution: graalvm
           cache: maven
+          # A pull request's cache is visible only to that pull request, so leave the shared quota to master.
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
+          cache-jdk: false
       - name: Verify source and dependency contracts
         run: |
           python3 script/ci/test_observability_module_boundary.py -v
@@ -127,11 +130,14 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           java-version: 25
           distribution: graalvm
           cache: maven
+          # A pull request's cache is visible only to that pull request, so leave the shared quota to master.
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
+          cache-jdk: false
       - name: Verify cross-platform source policy
         shell: bash
         run: |
