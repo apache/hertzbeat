@@ -16,7 +16,7 @@
  */
 
 import { useEffect, useMemo, type PropsWithChildren } from 'react';
-import { useLocation, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 
 import {
   clearQueryContext,
@@ -27,9 +27,10 @@ import {
 } from './query-context-model';
 import { QueryContextState, type QueryContextValue } from './query-context-context';
 
-export function QueryContextProvider({ children }: PropsWithChildren) {
+export function QueryContextProvider({ children, canonicalize = true }: PropsWithChildren<{ canonicalize?: boolean }>) {
   const [params, setParams] = useSearchParams();
   const location = useLocation();
+  const navigate = useNavigate();
   const routeState = location.state as unknown;
   const context = useMemo(() => parseQueryContext(params), [params]);
   const canonical = useMemo(() => writeQueryContext(params, context), [context, params]);
@@ -37,10 +38,13 @@ export function QueryContextProvider({ children }: PropsWithChildren) {
   const canonicalSearch = canonical.toString();
 
   useEffect(() => {
-    if (currentSearch === canonicalSearch) return;
+    if (!canonicalize || currentSearch === canonicalSearch) return;
     // Router remains the only history owner; this replace only removes forbidden or non-canonical fields.
-    setParams(canonical, { replace: true, state: routeState });
-  }, [canonical, canonicalSearch, currentSearch, routeState, setParams]);
+    void navigate(
+      { pathname: location.pathname, search: canonicalSearch, hash: location.hash },
+      { replace: true, state: routeState }
+    );
+  }, [canonicalize, canonicalSearch, currentSearch, location.hash, location.pathname, navigate, routeState]);
 
   const value = useMemo<QueryContextValue>(
     () => ({
