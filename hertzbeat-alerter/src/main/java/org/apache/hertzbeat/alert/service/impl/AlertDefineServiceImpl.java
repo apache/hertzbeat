@@ -141,6 +141,10 @@ public class AlertDefineServiceImpl implements AlertDefineService {
                 throw new IllegalArgumentException(e.getMessage(), e);
             }
         }
+        if (CommonConstants.LOG_ALERT_THRESHOLD_TYPE_REALTIME.equals(alertDefine.getType())
+                && alertDefine.getPeriod() != null && alertDefine.getPeriod() <= 0) {
+            throw new IllegalArgumentException("alert period must be positive");
+        }
         if (StringUtils.hasText(alertDefine.getExpr())) {
             if (CommonConstants.METRIC_ALERT_THRESHOLD_TYPE_REALTIME.equals(alertDefine.getType())
                     || CommonConstants.LOG_ALERT_THRESHOLD_TYPE_REALTIME.equals(alertDefine.getType())) {

@@ -151,8 +151,7 @@ public final class CommonUtil {
             return false;
         }
 
-        Matcher m = EMAIL_PATTERN.matcher(email);
-        return m.find();
+        return EMAIL_PATTERN.matcher(email).matches();
     }
 
     /**
