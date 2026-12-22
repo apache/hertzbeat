@@ -51,6 +51,8 @@ import org.apache.hertzbeat.warehouse.store.history.tsdb.HistoryDataReader;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
@@ -203,7 +205,7 @@ class LogFilterHttpContractTest {
 
     @Test
     void unsupportedStructuredCapabilitiesHaveStableReasonsBeforeReading() throws Exception {
-        String[][] examples = {{"CIDR(@network.ip,10.0.0.0/8)", "cidr_unsupported"},
+        String[][] examples = {{"resource.network.items[*].ip:value", "nested_path_unsupported"},
             {"@network.items[*].ip:value", "nested_path_unsupported"}};
         for (String[] example : examples) {
             for (String endpoint : List.of("list", "stats/overview", "stats/trace-coverage", "stats/trend",
@@ -242,15 +244,16 @@ class LogFilterHttpContractTest {
         verifyNoInteractions(reader, emitters);
     }
 
-    @Test
-    void historyFullTextReachesTheStructuredReaderWithTrustedWorkspace() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"*:private-marker", "CIDR(@network.ip,10.0.0.0/8)"})
+    void historicalExpressionReachesTheStructuredReaderWithTrustedWorkspace(String expression) throws Exception {
         when(reader.structuredLogFacetFields(any())).thenReturn(LogFacets.Fields.empty(new LogFacets.Window(1000L, 5000L)));
         mvc.perform(get("/api/logs/facets/fields").param("start", "1000").param("end", "5000")
-                        .param("searchSyntax", "structured-v1").param("search", "*:private-marker"))
+                        .param("searchSyntax", "structured-v1").param("search", expression))
                 .andExpect(status().isOk());
         var query = ArgumentCaptor.forClass(LogSearchQuery.class);
         verify(reader).structuredLogFacetFields(query.capture());
-        assertEquals(LogSearchParser.parse("*:private-marker"), query.getValue().expression());
+        assertEquals(LogSearchParser.parse(expression), query.getValue().expression());
         assertEquals("default", query.getValue().scope().workspaceId());
         assertEquals(1000L, query.getValue().scope().start());
         assertEquals(5000L, query.getValue().scope().end());
