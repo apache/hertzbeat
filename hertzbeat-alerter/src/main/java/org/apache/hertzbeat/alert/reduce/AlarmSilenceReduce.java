@@ -22,7 +22,6 @@ import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 import lombok.RequiredArgsConstructor;
 import org.apache.hertzbeat.alert.dao.AlertSilenceDao;
@@ -134,9 +133,9 @@ public class AlarmSilenceReduce {
         }
 
         if (startMatch && endMatch) {
-            int time = Optional.ofNullable(alertSilence.getTimes()).orElse(0);
-            alertSilence.setTimes(time + 1);
-            alertSilenceDao.save(alertSilence);
+            if (alertSilence.getId() != null) {
+                alertSilenceDao.incrementTimesById(alertSilence.getId());
+            }
             return false;
         }
         return true;
