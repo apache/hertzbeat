@@ -23,6 +23,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hertzbeat.alert.notice.AlertNoticeException;
+import org.apache.hertzbeat.alert.util.NoticeReceiverMaskUtil;
 import org.apache.hertzbeat.common.entity.alerter.GroupAlert;
 import org.apache.hertzbeat.common.entity.alerter.NoticeReceiver;
 import org.apache.hertzbeat.common.entity.alerter.NoticeTemplate;
@@ -48,13 +49,14 @@ public class PushPlusAlertNotifyHandlerImpl extends AbstractAlertNotifyHandlerIm
     @Override
     public void send(NoticeReceiver receiver, NoticeTemplate noticeTemplate, GroupAlert alert)
             throws AlertNoticeException {
-        String token = receiver == null ? null : receiver.getPushPlusToken();
+        String rawToken = receiver == null ? null : receiver.getPushPlusToken();
+        String token = StringUtils.trimToNull(rawToken);
         try {
-            if (StringUtils.isBlank(token)) {
+            if (token == null) {
                 throw new AlertNoticeException("PushPlus token (pushPlusToken) is required");
             }
             PushPlusNotifyDto notifyDto = new PushPlusNotifyDto();
-            notifyDto.setToken(token.trim());
+            notifyDto.setToken(token);
             notifyDto.setTitle(bundle.getString("alerter.notify.title"));
             notifyDto.setContent(renderContent(noticeTemplate, alert));
             notifyDto.setTemplate(HTML_TEMPLATE);
@@ -71,20 +73,27 @@ public class PushPlusAlertNotifyHandlerImpl extends AbstractAlertNotifyHandlerIm
                 } else {
                     String msg = body == null ? "empty response body"
                             : (body.getMsg() != null ? body.getMsg() : "code=" + body.getCode());
-                    log.warn("Send PushPlus notification failed: {}", msg);
-                    throw new AlertNoticeException("PushPlus response code is not 200: " + msg);
+                    String safeMsg = redactMessage(msg, receiver, token);
+                    log.warn("Send PushPlus notification failed: {}", safeMsg);
+                    throw new AlertNoticeException("PushPlus response code is not 200: " + safeMsg);
                 }
             } else {
                 log.warn("Send PushPlus notification failed with status {}", responseEntity.getStatusCode());
                 throw new AlertNoticeException("Http StatusCode " + responseEntity.getStatusCode());
             }
         } catch (Exception e) {
-            String message = e.getMessage() == null ? "Unknown error" : e.getMessage();
-            if (StringUtils.isNotBlank(token)) {
-                message = message.replace(token, "***");
-            }
+            String message = StringUtils.defaultIfBlank(e.getMessage(), "Unknown error");
+            message = redactMessage(message, receiver, token);
             throw new AlertNoticeException("[PushPlus Notify Error] " + message);
         }
+    }
+
+    private String redactMessage(String message, NoticeReceiver receiver, String effectiveToken) {
+        String redacted = redactSecrets(message, receiver);
+        if (StringUtils.isNotBlank(effectiveToken)) {
+            redacted = StringUtils.replace(redacted, effectiveToken, NoticeReceiverMaskUtil.SECRET_MASK);
+        }
+        return redacted;
     }
 
     @Override

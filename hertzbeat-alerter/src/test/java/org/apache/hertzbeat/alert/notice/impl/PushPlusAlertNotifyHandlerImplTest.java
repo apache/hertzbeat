@@ -18,18 +18,25 @@
 package org.apache.hertzbeat.alert.notice.impl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import java.util.HashMap;
 import java.util.List;
 import java.util.ResourceBundle;
+import java.util.stream.Collectors;
 import org.apache.hertzbeat.alert.AlerterProperties;
 import org.apache.hertzbeat.alert.notice.AlertNoticeException;
+import org.apache.hertzbeat.alert.util.NoticeReceiverMaskUtil;
 import org.apache.hertzbeat.common.entity.alerter.GroupAlert;
 import org.apache.hertzbeat.common.entity.alerter.NoticeReceiver;
 import org.apache.hertzbeat.common.entity.alerter.NoticeTemplate;
@@ -41,9 +48,11 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestTemplate;
 
 /**
@@ -51,6 +60,8 @@ import org.springframework.web.client.RestTemplate;
  */
 @ExtendWith(MockitoExtension.class)
 class PushPlusAlertNotifyHandlerImplTest {
+
+    private static final String SYNTHETIC_TOKEN = "synthetic-pushplus-token-7f3a9c";
 
     @Mock
     private RestTemplate restTemplate;
@@ -159,5 +170,56 @@ class PushPlusAlertNotifyHandlerImplTest {
         receiver.setPushPlusToken("");
         assertThrows(AlertNoticeException.class,
                 () -> pushPlusAlertNotifyHandler.send(receiver, template, groupAlert));
+    }
+
+    @Test
+    void testProviderErrorRedactsEchoedTrimmedTokenBeforeLoggingAndThrowing() {
+        receiver.setPushPlusToken("  " + SYNTHETIC_TOKEN + "  ");
+        CommonRobotNotifyResp failResp = new CommonRobotNotifyResp();
+        failResp.setCode(500);
+        failResp.setMsg("provider echoed token " + SYNTHETIC_TOKEN);
+        when(restTemplate.postForEntity(
+                any(String.class),
+                any(),
+                eq(CommonRobotNotifyResp.class)))
+                .thenReturn(new ResponseEntity<>(failResp, HttpStatus.OK));
+
+        Logger logger = (Logger) LoggerFactory.getLogger(PushPlusAlertNotifyHandlerImpl.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+
+        AlertNoticeException exception;
+        try {
+            exception = assertThrows(AlertNoticeException.class,
+                    () -> pushPlusAlertNotifyHandler.send(receiver, template, groupAlert));
+        } finally {
+            logger.detachAppender(appender);
+        }
+
+        String logs = appender.list.stream()
+                .map(ILoggingEvent::getFormattedMessage)
+                .collect(Collectors.joining("\n"));
+        assertTrue(logs.contains("Send PushPlus notification failed"), logs);
+        assertTrue(logs.contains(NoticeReceiverMaskUtil.SECRET_MASK), logs);
+        assertFalse(logs.contains(SYNTHETIC_TOKEN), logs);
+        assertTrue(exception.getMessage().contains(NoticeReceiverMaskUtil.SECRET_MASK), exception.getMessage());
+        assertFalse(exception.getMessage().contains(SYNTHETIC_TOKEN), exception.getMessage());
+    }
+
+    @Test
+    void testTransportExceptionRedactsEffectiveTrimmedToken() {
+        receiver.setPushPlusToken("  " + SYNTHETIC_TOKEN + "  ");
+        when(restTemplate.postForEntity(
+                any(String.class),
+                any(),
+                eq(CommonRobotNotifyResp.class)))
+                .thenThrow(new ResourceAccessException("provider failed for token " + SYNTHETIC_TOKEN));
+
+        AlertNoticeException exception = assertThrows(AlertNoticeException.class,
+                () -> pushPlusAlertNotifyHandler.send(receiver, template, groupAlert));
+
+        assertTrue(exception.getMessage().contains(NoticeReceiverMaskUtil.SECRET_MASK), exception.getMessage());
+        assertFalse(exception.getMessage().contains(SYNTHETIC_TOKEN), exception.getMessage());
     }
 }
