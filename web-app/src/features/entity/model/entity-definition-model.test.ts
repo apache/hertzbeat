@@ -51,5 +51,8 @@ describe('entity definition model', () => {
     expect(decodeURIComponent(route)).toContain('/entities/7?returnTo=');
     expect(decodeURIComponent(route)).not.toContain('token');
     expect(safeEntityDefinitionReturnTo(7, 'https://evil.example')).toBe('/entities/7');
+    expect(safeEntityDefinitionReturnTo(7, '//')).toBe('/entities/7');
+    expect(safeEntityDefinitionReturnTo(7, '//[::1')).toBe('/entities/7');
+    expect(safeEntityDefinitionReturnTo(7, '//evil.example/entities/7?returnTo=%2Fentities')).toBe('/entities/7');
   });
 });
