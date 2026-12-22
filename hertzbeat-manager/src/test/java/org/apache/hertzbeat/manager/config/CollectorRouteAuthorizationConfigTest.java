@@ -40,17 +40,17 @@ class CollectorRouteAuthorizationConfigTest {
 
     private static final String COLLECTOR_ROOT = "/api/collector";
     private static final String COLLECTOR_GET_WILDCARD =
-            "  - /api/collector/**===get===[admin,user,guest]";
+            "  - /api/collector/**===get===[admin]";
     private static final String COLLECTOR_PUT_WILDCARD =
-            "  - /api/collector/**===put===[admin,user]";
+            "  - /api/collector/**===put===[admin]";
     private static final String COLLECTOR_DELETE_WILDCARD =
             "  - /api/collector/**===delete===[admin]";
     private static final List<String> REQUIRED_EXACT_RULES = List.of(
-            "  - /api/collector===get===[admin,user,guest]",
-            "  - /api/collector/*/runtime-config===get===[admin,user,guest]",
-            "  - /api/collector/online===put===[admin,user]",
-            "  - /api/collector/offline===put===[admin,user]",
-            "  - /api/collector/*/runtime-config===put===[admin,user]",
+            "  - /api/collector===get===[admin]",
+            "  - /api/collector/*/runtime-config===get===[admin]",
+            "  - /api/collector/online===put===[admin]",
+            "  - /api/collector/offline===put===[admin]",
+            "  - /api/collector/*/runtime-config===put===[admin]",
             "  - /api/collector===delete===[admin]");
     private static final List<String> SURENESS_CONFIGS = List.of(
             "hertzbeat-startup/src/main/resources/sureness.yml",
