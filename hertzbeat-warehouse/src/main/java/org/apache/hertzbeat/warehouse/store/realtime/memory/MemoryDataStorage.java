@@ -77,17 +77,15 @@ public class MemoryDataStorage extends AbstractRealTimeDataStorage {
                 monitorMetricsDataMap.computeIfAbsent(monitorId, key -> new ConcurrentHashMap<>(METRICS_SIZE));
 
         CollectRep.MetricsData snapshot = CollectRep.MetricsData.newBuilder(metricsData).build();
-        CollectRep.MetricsData oldMetricsData = metricsDataMap.get(metrics);
+        CollectRep.MetricsData oldMetricsData = metricsDataMap.put(metrics, snapshot);
         if (oldMetricsData != null) {
             oldMetricsData.close();
         }
-        metricsDataMap.put(metrics, snapshot);
     }
 
     @Override
     public void destroy() {
-        if (monitorMetricsDataMap != null) {
-            monitorMetricsDataMap.clear();
-        }
+        monitorMetricsDataMap.values().forEach(metrics -> metrics.values().forEach(CollectRep.MetricsData::close));
+        monitorMetricsDataMap.clear();
     }
 }
