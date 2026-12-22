@@ -86,6 +86,7 @@ class ReleaseReadinessRuntimeAssemblyTest {
             ),
             "hzb_signal_dashboard", List.of(
                     "id",
+                    "workspace_id",
                     "creator",
                     "dashboard_key",
                     "title",
