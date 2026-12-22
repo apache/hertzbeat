@@ -36,7 +36,7 @@ export function buildExploreSharePath(
   if (shared.signal !== 'metrics') delete shared.pageIndex;
   delete shared.autoRefreshMs;
   delete shared.windowMode;
-  if (shared.signal === 'logs') delete shared.traceReturnTo;
+  if (shared.signal !== 'traces') delete shared.traceReturnTo;
   shared.start = mode === 'exact' ? window?.from : undefined;
   shared.end = mode === 'exact' ? window?.to : undefined;
   shared.timeZone = mode === 'exact' ? timeZone : undefined;
