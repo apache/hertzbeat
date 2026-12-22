@@ -32,6 +32,7 @@ import com.google.protobuf.ByteString;
 import io.netty.channel.ChannelHandlerContext;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.io.UncheckedIOException;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
@@ -229,8 +230,7 @@ class OtelRuntimeFailureConvergenceIntegrationTest {
             assertTrue(runtimePid > 0);
             sendMetric(properties.getOtlpHttpEndpoint());
             await(() -> intake.rejectedRequests() > 0, Duration.ofSeconds(20));
-            await(() -> diagnosticsReader.latestFailure(properties)
-                    == ManagedOtelRuntimeStatus.FailureCode.AUTHENTICATION_FAILED, Duration.ofSeconds(20));
+            await(() -> logged(classifier, ManagedOtelRuntimeStatus.FailureCode.AUTHENTICATION_FAILED), Duration.ofSeconds(20));
 
             ManagedOtelRuntimeStatus rejected = awaitStatus(
                     statusProvider, ManagedOtelRuntimeStatus.FailureCode.AUTHENTICATION_FAILED,
@@ -431,34 +431,39 @@ class OtelRuntimeFailureConvergenceIntegrationTest {
         try {
             supervisor.start();
             runtimePid = supervisor.snapshot().pid();
-            sendMetricPayload(properties.getOtlpHttpEndpoint(), singleMetricPayload(UNAVAILABLE_PROOF_METRIC));
-            await(() -> intake.rejectedRequests() > 0, Duration.ofSeconds(20));
-            ManagedOtelRuntimeStatus unavailable = awaitStatus(
-                    statusProvider, ManagedOtelRuntimeStatus.FailureCode.BACKEND_UNAVAILABLE,
-                    Duration.ofSeconds(20));
-            assertStableRuntimeIdentity(unavailable, runtimePid);
-            assertTrue(intake.authorizationWasValid());
-            assertTrue(positive(unavailable.telemetry().queueSizeBySignal().metrics()));
-            assertEquals(QUEUE_CAPACITY,
-                    unavailable.telemetry().queueCapacityBySignal().metrics().value());
-            assertTrue(unavailable.telemetry().queueSizeBySignal().metrics().value()
-                    < unavailable.telemetry().queueCapacityBySignal().metrics().value());
-            reportHeartbeat(manageServer, unavailable);
-            assertRetriableQuery(
-                    query(queryApi), intake.port(), "BACKEND_UNAVAILABLE", UNAVAILABLE_PROOF_METRIC);
+            // A drained queue must clear the old retry without suppressing the next 503 on this process.
+            for (int cycle = 0; cycle < 2; cycle++) {
+                int rejected = intake.rejectedRequests();
+                intake.reject();
+                sendMetricPayload(properties.getOtlpHttpEndpoint(), singleMetricPayload(UNAVAILABLE_PROOF_METRIC));
+                await(() -> intake.rejectedRequests() > rejected, Duration.ofSeconds(20));
+                ManagedOtelRuntimeStatus unavailable = awaitStatus(
+                        statusProvider, ManagedOtelRuntimeStatus.FailureCode.BACKEND_UNAVAILABLE,
+                        Duration.ofSeconds(20));
+                assertStableRuntimeIdentity(unavailable, runtimePid);
+                assertTrue(intake.authorizationWasValid());
+                assertTrue(positive(unavailable.telemetry().queueSizeBySignal().metrics()));
+                assertEquals(QUEUE_CAPACITY,
+                        unavailable.telemetry().queueCapacityBySignal().metrics().value());
+                assertTrue(unavailable.telemetry().queueSizeBySignal().metrics().value()
+                        < unavailable.telemetry().queueCapacityBySignal().metrics().value());
+                reportHeartbeat(manageServer, unavailable);
+                assertRetriableQuery(
+                        query(queryApi), intake.port(), "BACKEND_UNAVAILABLE", UNAVAILABLE_PROOF_METRIC);
 
-            long sentBeforeRecovery = unavailable.telemetry().sent().metrics().value();
-            intake.accept();
-            ManagedOtelRuntimeStatus recovered = awaitRuntimeStatus(
-                    statusProvider,
-                    status -> status.failureCode() == ManagedOtelRuntimeStatus.FailureCode.NONE
-                            && zero(status.telemetry().queueSizeBySignal().metrics())
-                            && availableGreaterThan(status.telemetry().sent().metrics(), sentBeforeRecovery),
-                    Duration.ofSeconds(40));
-            assertStableRuntimeIdentity(recovered, runtimePid);
-            assertTrue(intake.acceptedRequests() > 0);
-            reportHeartbeat(manageServer, recovered);
-            assertRetriableQuery(query(queryApi), intake.port(), "NONE", UNAVAILABLE_PROOF_METRIC);
+                long sentBeforeRecovery = unavailable.telemetry().sent().metrics().value();
+                intake.accept();
+                ManagedOtelRuntimeStatus recovered = awaitRuntimeStatus(
+                        statusProvider,
+                        status -> status.failureCode() == ManagedOtelRuntimeStatus.FailureCode.NONE
+                                && zero(status.telemetry().queueSizeBySignal().metrics())
+                                && availableGreaterThan(status.telemetry().sent().metrics(), sentBeforeRecovery),
+                        Duration.ofSeconds(40));
+                assertStableRuntimeIdentity(recovered, runtimePid);
+                assertTrue(intake.acceptedRequests() > 0);
+                reportHeartbeat(manageServer, recovered);
+                assertRetriableQuery(query(queryApi), intake.port(), "NONE", UNAVAILABLE_PROOF_METRIC);
+            }
         } finally {
             supervisor.close();
             intake.close();
@@ -775,7 +780,7 @@ class OtelRuntimeFailureConvergenceIntegrationTest {
             runtimePid = supervisor.snapshot().pid();
             assertTrue(runtimePid > 0);
             QueueLoad load = fillQueue(properties, statusProvider);
-            assertFullQueue(load, runtimePid, intake, diagnosticsReader, properties);
+            assertFullQueue(load, runtimePid, intake, classifier);
             reportHeartbeat(manageServer, load.status());
             assertQueueQuery(query(queryApi), intake.port(), "QUEUE_FULL");
 
@@ -853,8 +858,7 @@ class OtelRuntimeFailureConvergenceIntegrationTest {
             QueueLoad load,
             long runtimePid,
             RetriableIntake intake,
-            OtelRuntimeDiagnosticsReader diagnosticsReader,
-            OtelRuntimeProperties properties) {
+            OtelRuntimeFailureClassifier classifier) {
         ManagedOtelRuntimeStatus full = load.status();
         assertTrue(load.duration().compareTo(MAXIMUM_QUEUE_LOAD_DURATION) <= 0);
         assertEquals(ManagedOtelRuntimeStatus.FailureCode.QUEUE_FULL, full.failureCode());
@@ -871,8 +875,15 @@ class OtelRuntimeFailureConvergenceIntegrationTest {
         assertTrue(full.telemetry().queueSizeBySignal().metrics().value()
                 >= full.telemetry().queueCapacityBySignal().metrics().value());
         assertEquals(QUEUE_CAPACITY, full.telemetry().queueCapacityBySignal().metrics().value());
-        assertFalse(diagnosticsReader.latestFailure(properties)
-                == ManagedOtelRuntimeStatus.FailureCode.STORAGE_FULL);
+        assertFalse(logged(classifier, ManagedOtelRuntimeStatus.FailureCode.STORAGE_FULL));
+    }
+
+    private boolean logged(OtelRuntimeFailureClassifier classifier, ManagedOtelRuntimeStatus.FailureCode expected) {
+        try (var lines = Files.lines(tempDir.resolve("logs/otel-runtime.log"))) {
+            return lines.anyMatch(line -> classifier.classify(line) == expected);
+        } catch (IOException ex) {
+            throw new UncheckedIOException(ex);
+        }
     }
 
     private void assertRecoveredQueue(
@@ -1523,6 +1534,10 @@ class OtelRuntimeFailureConvergenceIntegrationTest {
 
         void accept() {
             accepting.set(true);
+        }
+
+        void reject() {
+            accepting.set(false);
         }
 
         int port() {
