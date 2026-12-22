@@ -157,11 +157,7 @@ export function normalizeExploreQuery(
     ...normalizeExploreTimeEvidence(query)
   };
   if (query.signal === 'metrics')
-    return {
-      ...shared,
-      signal: 'metrics',
-      ...metricQueryFields(query)
-    };
+    return { ...shared, signal: 'metrics', traceReturnTo: query.traceReturnTo, ...metricQueryFields(query) };
   const traceContext = {
     ...shared,
     returnTo: focusedReturnTo(query),

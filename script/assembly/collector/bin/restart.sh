@@ -16,14 +16,16 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+CDPATH= cd -P -- "$(dirname -- "$0")" || exit 1
+
 # restart start time
 startTime=$(date +%s)
 echo -e "\033[0;31mCurrent Time is：$(date "+%Y-%m-%d %H:%M:%S") Restart Now!\033[0m"
-./shutdown.sh
+./shutdown.sh || exit 1
 echo
 sleep 2
 echo
-./startup.sh
+./startup.sh || exit 1
 # restart end time
 endTime=$(date +%s)
 echo -e  "\033[0;31mCurrent Time is：$(date "+%Y-%m-%d %H:%M:%S") Restart Success！Spend $((endTime - startTime)) seconds \033[0m";
