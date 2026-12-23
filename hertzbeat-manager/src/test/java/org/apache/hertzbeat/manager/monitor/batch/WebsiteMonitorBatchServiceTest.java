@@ -723,7 +723,14 @@ class WebsiteMonitorBatchServiceTest {
                                                                 .interval(1L)
                                                                 .build()))
                                         .build());
+        var catalog = mock(org.apache.hertzbeat.manager.dao.MonitorDao.class);
+        when(catalog.findByWorkspaceIdAndId(eq(USER.workspace()), anyLong()))
+                .thenAnswer(invocation -> java.util.Optional.ofNullable(stored.get(invocation.<Long>getArgument(1)))
+                        .map(MonitorDto::getMonitor));
         var nativeDetector = new org.apache.hertzbeat.manager.service.impl.MonitorServiceImpl();
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                nativeDetector, "oldMonitorCatalogQueryService",
+                new org.apache.hertzbeat.manager.service.entity.OldMonitorCatalogQueryService(catalog));
         org.springframework.test.util.ReflectionTestUtils.setField(
                 nativeDetector, "appService", appService);
         org.springframework.test.util.ReflectionTestUtils.setField(
