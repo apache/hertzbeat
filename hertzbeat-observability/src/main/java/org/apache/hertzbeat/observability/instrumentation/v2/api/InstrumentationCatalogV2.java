@@ -169,6 +169,7 @@ public final class InstrumentationCatalogV2 {
             Method method,
             List<Environment> environments,
             List<Platform> platforms,
+            @JsonInclude(JsonInclude.Include.NON_EMPTY) List<Platform> previewPlatforms,
             SignalCapabilities signals,
             List<OfficialComponent> components,
             List<BlockType> blocksPreview) {
@@ -178,8 +179,31 @@ public final class InstrumentationCatalogV2 {
             requireKey(labelKey);
             environments = safeList(environments, "environments");
             platforms = safeList(platforms, "platforms");
+            previewPlatforms = safeList(previewPlatforms, "previewPlatforms");
+            if (!platforms.containsAll(previewPlatforms)) {
+                throw new IllegalArgumentException("Preview platforms must be available to the guide");
+            }
             components = safeList(components, "components");
             blocksPreview = safeList(blocksPreview, "blocksPreview");
+        }
+
+        /** A runnable guide can precede native verification. Missing platform evidence cannot promote a signal. */
+        public SignalCapabilities signalsFor(Environment environment, Platform platform) {
+            if (!previewPlatforms.isEmpty() && (platform == null || previewPlatforms.contains(platform))) {
+                return signals.asPreview();
+            }
+            return signals.forRuntime(language, environment, platform);
+        }
+
+        /** Rendering and detection must agree on the deployment environment and command platform. */
+        public boolean supportsRuntime(Environment environment, Platform platform) {
+            if (environment != null && !environments.contains(environment)) {
+                return false;
+            }
+            if (kind == SourceKind.APPLICATION && (environment == null || platform == null)) {
+                return false;
+            }
+            return platform == null || platforms.contains(platform);
         }
     }
 
