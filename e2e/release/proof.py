@@ -110,6 +110,25 @@ def validate_rows(rows, service, window, signal):
     return stamps
 
 
+def check_caller_parent(calls, by_id, outside):
+    first = calls["records"][0]
+    caller = {
+        "name": first["caller"],
+        "namespace": calls["namespace"],
+        "environment": calls["primary"],
+        "serviceInstanceId": first["caller"] + "-" + calls["primary"],
+    }
+    before = {"start": calls["start"] - 30000, "end": calls["start"] - 1}
+    require("FROM hertzbeat_otlp_traces " in outside["sql"], "Missing historical query")
+    validate_rows(outside["rows"], caller, before, "traces")
+    parent = by_id[first["traceId"]]["parent_span_id"]
+    matches = [
+        row for row in outside["rows"] if row["trace_id"] == first["traceId"] and row["span_id"] == parent
+    ]
+    require(len(matches) == 1 and re.fullmatch("[a-f0-9]{16}", parent), "Missing cross-window parent")
+    operations.same(matches[0], span_name="POST /checkout")
+
+
 def validate_readback(root, file, guide, *, expected_environment="vm"):
     prefix = file.name.removesuffix("-explore.json")
     data = load(file)
@@ -174,8 +193,10 @@ def validate_readback(root, file, guide, *, expected_environment="vm"):
                     require(selected == [sample["metric"]], "Handoff opened a different metric")
         elif signal == "metrics":
             require(
-                url.path == "/api/ingestion/otlp/metrics/console" and args.get("query") == [sample["metric"]],
-                "Wrong Explore metric",
+                url.path == "/api/ingestion/otlp/metrics/console"
+                and args.get("query") == [sample["metric"]]
+                and parse_qs(url.query, keep_blank_values=True).get("temporalAggregation") == ["rollup_samples:raw"],
+                "Missing measured Explore samples in the receipt window",
             )
         else:
             require(url.path == "/api/" + signal + "/list", "Wrong Explore endpoint")
@@ -535,11 +556,29 @@ def validate_operation(root, case, tag, arch, build):
 
     for name in operations.SCREENS[case].split():
         screen(name)
+    if case not in operations.MANAGED:
+        operations.settings(case, tag, read)
+        return
     guide = validate_guide(root, tag, arch)
     children = validate_process((root / "facts").glob(tag + "-process-*.json"), arch, build, guide)
     service = guide["service"]
-    validate_instructions(root, tag, guide, CASES["otlp"], case, build)
+    validate_instructions(
+        root, tag, guide, CASES["file" if case == "managed-config" else "otlp"], case, build
+    )
+    if case == "managed-config":
+        require(guide["recipe"] == "hertzbeat_file_logs", "Wrong file guide")
+        data = operations.managed(tag, read, children)
+        for signal in ("logs", "metrics"):
+            validate_rows(data[signal]["rows"], service, data["time"], signal)
+        validate_readback(root, root / "facts" / (tag + "-updated-logs-explore.json"), guide)
+        require(
+            read("updated-logs-explore")["sample"]["marker"] == tag + "-revision-3", "Missing earlier revision"
+        )
+        return
     require(guide["recipe"] == "hertzbeat_hybrid_collector", "Wrong managed guide")
+    if case == "collector-state":
+        operations.collector(tag, read, children)
+        return
     batch = read("scoped-orders")
     primary = operations.order_rows(batch, read, service, children)
     receipt = read("orders-receipt")
@@ -564,7 +603,46 @@ def validate_operation(root, case, tag, arch, build):
             and outcome["lastReceivedAt"] in stamps,
             "Unrelated order receipt",
         )
-    operations.scope(case, batch, primary, read)
+    if case == "service-map":
+        pages = read("callers")
+        calls = pages["calls"]
+        caller_scope = {**service, "environment": "pages-" + tag}
+        operations.same(
+            calls,
+            go=batch["go"],
+            checkout=tag,
+            namespace=batch["namespace"],
+            primary=caller_scope["environment"],
+        )
+        require(
+            pages["input"] == caller_scope
+            and "FROM hertzbeat_otlp_traces " in pages["sql"]
+            and re.fullmatch("[a-f0-9]{64}", calls["digests"]["traces"])
+            and 0 < calls["end"] - calls["start"] <= 120_000,
+            "Wrong caller batch",
+        )
+        validate_rows(pages["rows"], caller_scope, calls, "traces")
+        by_id = {row["trace_id"]: row for row in pages["rows"]}
+        require(len(by_id) == len(pages["rows"]) == 26, "Missing server spans")
+        check_caller_parent(calls, by_id, pages["outside"])
+        for record in calls["records"]:
+            operations.same(
+                record,
+                environment=calls["primary"],
+                service=tag,
+                serviceNamespace=batch["namespace"],
+                httpStatus=200,
+            )
+            row = by_id[record["traceId"]]
+            operations.same(row, span_id=record["spanId"], span_name="POST /checkout")
+            attributes = row["span_attributes"]
+            require(
+                attributes["demo.order.id"] == record["orderId"]
+                and attributes["http.response.status_code"] == 200,
+                "Wrong caller order",
+            )
+        operations.edge_pages(calls, read)
+    operations.scope(case, batch, primary, read, screen)
 
 
 ALL_SIGNALS = tuple(SIGNALS.values())

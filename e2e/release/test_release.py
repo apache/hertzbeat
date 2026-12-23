@@ -38,6 +38,29 @@ import workload
 from versions import DEPS, GO, elf, modules, policy, save
 
 
+class ClusterEnvironmentTest(unittest.TestCase):
+    def test_cluster_keys_are_private_to_one_packaged_manager_and_its_collectors(self):
+        with tempfile.TemporaryDirectory() as first, tempfile.TemporaryDirectory() as second:
+            root = Path(first)
+            manager = services.initialize(root, "operator")
+            collector = managed.cluster_environment(root)
+            other = services.initialize(Path(second), "operator")
+            client = services.test_env(root, "arm64", "test", "operator", "test-password")
+            self.assertEqual(set(collector), {"COMMON_SECRET", "CLUSTER_AUTH_ACTIVE_SECRET"})
+            for key, value in collector.items():
+                self.assertTrue(value and manager[key] == value and other[key] != value)
+                self.assertTrue(key not in client and value not in str(client))
+            self.assertEqual(len(collector["COMMON_SECRET"].encode()), 32)
+            self.assertGreaterEqual(len(collector["CLUSTER_AUTH_ACTIVE_SECRET"].encode()), 32)
+            self.assertTrue(collector["COMMON_SECRET"] != collector["CLUSTER_AUTH_ACTIVE_SECRET"])
+            self.assertEqual((root / "cluster.json").stat().st_mode & 0o777, 0o600)
+            with self.assertRaises(AssertionError):
+                managed.cluster_environment(root / "other")
+            (root / "cluster.json").chmod(0o644)
+            with self.assertRaises(AssertionError):
+                managed.cluster_environment(root)
+
+
 class OrderReadbackTest(unittest.TestCase):
     def test_trace_has_to_be_the_successful_order_of_the_selected_program(self):
         tag = "hb-deadbeef-123"
@@ -928,6 +951,20 @@ class SelectionTest(unittest.TestCase):
             self.assertTrue(cases.isdisjoint(shards["critical"]))
             self.assertEqual(cpu == "arm64", "swift-external" in shards.get("swift", []))
 
+    def test_non_sender_cases_are_only_in_the_full_package_plan(self):
+        expected = {
+            "ui-signals": {"signal-route", "monitor-dashboard", "time-window", "service-map", "resource-scope"},
+            "ui-alerts": {"alert-scope", "policy-group", "policy-inhibit", "policy-silence", "notice-flow"},
+            "ui-settings": {"session-roundtrip", "system-locale", "route-ownership"},
+            "ui-collector": {"collector-state", "managed-config"},
+        }
+        self.assertEqual({k: set(v) for k, v in plan.UI_SCENARIOS.items()}, expected)
+        for cpu in plan.RUNNERS:
+            for mode in ("critical", "full"):
+                grouped = [job["group"] for job in plan.jobs(mode) if job["arch"] == cpu]
+                for group in expected:
+                    self.assertEqual(grouped.count(group), int(mode == "full"))
+
     def test_swift_direct_and_forwarded_are_separate_results(self):
         for case, path in (("swift", plan.DIRECT), ("swift-external", plan.VIA_COLLECTOR)):
             passed = [r for r in plan.coverage({("arm64", case): "passed"}) if r["state"] == "passed"]
@@ -1599,7 +1636,7 @@ class EvidenceTest(unittest.TestCase):
         original = {
             "query": {"serviceName": "shop", "serviceNamespace": "orders", "environment": "prod"},
             "window": {"start": 100, "end": 900},
-            "rows": [{"traceId": x["traceId"], "spanId": x["rootSpanId"]} for x in orders],
+            "rows": [{"traceId": x["traceId"], "spanId": x["spanId"]} for x in orders],
         }
         filtered = deepcopy(original)
         filtered["query"]["attributeFilter"] = "hertzbeat.http.status_code=503"
@@ -1609,7 +1646,7 @@ class EvidenceTest(unittest.TestCase):
             "http-restored": deepcopy(original),
         }
         operations.trace_filter(sample, orders, facts.__getitem__)
-        for change in ("scope", "window", "id", "wrong-root", "stale-child", "incomplete", "stale"):
+        for change in ("scope", "window", "id", "wrong-root", "restored-root", "other-span", "incomplete", "stale"):
             bad = deepcopy(facts)
             reload = bad["http-applied"]["reload"]
             if change == "scope":
@@ -1620,8 +1657,10 @@ class EvidenceTest(unittest.TestCase):
                 reload["rows"][0]["spanId"] = "unrelated"
             elif change == "wrong-root":
                 reload["rows"][0]["spanId"] = orders[1]["rootSpanId"]
-            elif change == "stale-child":
-                bad["http-restored"]["rows"][1]["spanId"] = orders[1]["spanId"]
+            elif change == "restored-root":
+                bad["http-restored"]["rows"][1]["spanId"] = orders[1]["rootSpanId"]
+            elif change == "other-span":
+                bad["http-restored"]["rows"][1]["spanId"] = orders[0]["spanId"]
             elif change == "incomplete":
                 bad["http-restored"]["rows"].pop()
             else:
@@ -1662,6 +1701,250 @@ class EvidenceTest(unittest.TestCase):
         self.assertFalse(any(g["state"] == "passed" for g in matrix["guides"]))
         self.assertIn("swiftRelay", (self.base / "matrix.md").read_text())
         self.assertTrue(all(r["state"] != "passed" for r in matrix["coverage"]))
+
+    def test_focused_resource_must_open_all_three_signals_in_the_registered_deployment(self):
+        batch = dict(checkout="shop", primary="canary", namespace="store", start=200, end=800)
+        query = "/explore?serviceName=shop&serviceNamespace=store&environment=canary&start=200&end=800&timeZone=Asia%2FSeoul"
+        record = {
+            "identity": dict(entityId="21", serviceName="shop", serviceNamespace="store", deploymentEnvironment="canary"),
+            "summary": dict(requestCount=5, errorCount=1),
+            "destinations": [query + "&signal=" + s for s in ("traces", "logs", "metrics")],
+        }
+        operations.focused_signals(record, batch, "21")
+        with self.assertRaises(ValueError):
+            operations.focused_signals(record, batch, "22")
+        for source, wrong in [
+            ("canary", "prod"), ("end=800", "end=900"), ("logs", "traces"), ("store", "batch"),
+            ("serviceName=shop", "serviceName=shop&serviceName=backend"), ("/explore", "/topology"),
+        ]:
+            bad = deepcopy(record)
+            bad["destinations"][1] = bad["destinations"][1].replace(source, wrong)
+            with self.subTest(source=source), self.assertRaises(ValueError):
+                operations.focused_signals(bad, batch, "21")
+
+    def test_managed_restart_must_match_registration_pid_and_availability(self):
+        tag = "hb-check"
+        first = {"id": 8, "pid": 201, "schema": 3, "gateway": "DISABLED"}
+        stopped = {"id": 8, "status": 1, "runtimeStatus": None, "dispatchMonitorNum": 0}
+        saved = {
+            "collectorId": "edge-hb-check",
+            "state": "unavailable",
+            "capabilities": [],
+            "otlpHttpEndpoint": None,
+            "otlpGrpcEndpoint": None,
+        }
+        facts = {
+            "collector": {"first": first, "next": {**first, "pid": 301}, "stopped": stopped},
+            "intake": {"available": ["server-direct"], "saved": saved},
+        }
+        pairs = [(200, 201), (300, 301)]
+        operations.collector(tag, facts.__getitem__, pairs)
+        for key, changed in [
+            ("first", {"pid": 301}),
+            ("next", {"id": 9}),
+            ("first", {"schema": 2}),
+            ("stopped", {"dispatchMonitorNum": 1}),
+            ("stopped", {"runtimeStatus": first}),
+        ]:
+            bad = deepcopy(facts)
+            bad["collector"][key].update(changed)
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                operations.collector(tag, bad.__getitem__, pairs)
+        facts["intake"]["available"].append("collector:edge-hb-check")
+        with self.assertRaises(ValueError):
+            operations.collector(tag, facts.__getitem__, pairs)
+
+    def test_incomplete_operation_proof_is_never_a_pass(self):
+        tag = self.tags[0]
+        path = self.base / f"facts/{tag}-session.json"
+        session = {
+            "returnPath": "/settings/system?from=" + tag,
+            "authenticated": False,
+            "denied": 401,
+            "path": "/passport/login",
+        }
+        save(path, session)
+
+        def verify():
+            proof.validate_round(self.base, "session-roundtrip", tag, "arm64", {})
+
+        with self.assertRaises(FileNotFoundError):
+            verify()
+        (self.base / "screens").mkdir()
+        (self.base / f"screens/{tag}-unlocked.png").write_bytes(b"png")
+        verify()
+        for field, wrong in (("denied", 200), ("authenticated", True), ("returnPath", "/settings/system")):
+            save(path, {**session, field: wrong})
+            with self.assertRaises(ValueError):
+                verify()
+
+    def test_pager_must_fit_the_phone_screen(self):
+        box = {"width": 141, "height": 32, "x": 16, "y": 730}
+        page = {
+            "viewport": {"width": 390, "height": 844},
+            **dict.fromkeys(("size", "current", "total", "previous", "next"), box),
+        }
+        operations.pager_viewport(page)
+        for name, bad in (
+            ("previous", {"x": -22}),
+            ("next", {"x": 260}),
+            ("current", {"height": 88}),
+            ("size", {"y": 860}),
+            ("total", {"width": 0}),
+        ):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                operations.pager_viewport({**page, name: {**box, **bad}})
+
+    def test_topology_needs_the_matching_parent_before_the_window(self):
+        trace = "a" * 32
+        caller = "cart-checkout-01"
+        calls = {
+            "start": 30001,
+            "primary": "pages-checkout",
+            "namespace": "shop",
+            "records": [{"traceId": trace, "caller": caller}],
+        }
+        by_id = {trace: {"parent_span_id": "a" * 16}}
+        attrs = {
+            "service.namespace": "shop",
+            "deployment.environment.name": "pages-checkout",
+            "service.instance.id": caller + "-pages-checkout",
+            "hertzbeat.workspace_id": "default",
+        }
+        row = {
+            "timestamp": 30000999999,
+            "service_name": caller,
+            "trace_id": trace,
+            "span_id": "a" * 16,
+            "span_name": "POST /checkout",
+            "resource_attributes": attrs,
+        }
+        parent = {"sql": "SELECT timestamp FROM hertzbeat_otlp_traces WHERE ...", "rows": [row]}
+        proof.check_caller_parent(calls, by_id, parent)
+        for change in (
+            {"timestamp": 30001000000},
+            {"trace_id": "b" * 32},
+            {"span_id": "b" * 16},
+            {"service_name": "another-cart"},
+            {"resource_attributes": {**attrs, "hertzbeat.workspace_id": "another"}},
+        ):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                proof.check_caller_parent(calls, by_id, {**parent, "rows": [{**row, **change}]})
+        with self.assertRaises(ValueError):
+            proof.check_caller_parent(calls, by_id, {**parent, "rows": []})
+
+    def test_topology_pagination_keeps_the_same_scope_callers_and_spans(self):
+        orders = [
+            {"caller": f"cart-checkout-{i:02d}", "traceId": f"{i:032x}", "spanId": f"{i:016x}"}
+            for i in range(1, 27)
+        ]
+        calls = {
+            "checkout": "checkout",
+            "namespace": "shop",
+            "primary": "prod",
+            "start": 1000,
+            "end": 2000,
+            "records": orders,
+        }
+        scope = {"namespace": "shop", "environment": "prod"}
+        facts = {}
+        for name, index, n in (("first", 0, 25), ("last", 1, 25), ("larger", 0, 50), ("reload", 0, 50)):
+            params = {
+                "depth": "1",
+                "sourceKind": "all",
+                "environment": "prod",
+                "start": "1000",
+                "end": "2000",
+                "pageIndex": str(index),
+                "pageSize": str(n),
+            }
+            page = orders[index * n : (index + 1) * n]
+            graph = {
+                "partial": n == 25,
+                "edgePage": {
+                    "pageIndex": index,
+                    "pageSize": n,
+                    "totalElements": 26,
+                    "hasNext": name == "first",
+                },
+                "nodes": [{"id": "server", "entityName": "checkout", **scope}]
+                + [{"id": row["caller"], "entityName": row["caller"], **scope} for row in page],
+                "edges": [
+                    {
+                        "sourceNodeId": row["caller"],
+                        "targetNodeId": "server",
+                        "relationSource": "otlp-trace-call",
+                        "sampleTraceId": row["traceId"],
+                        "sampleSpanId": row["spanId"],
+                        "redMetrics": {"requestCount": 1, "errorCount": 0},
+                    }
+                    for row in page
+                ],
+            }
+            facts["edges-" + name] = {"url": params.copy(), "request": params.copy(), "graph": graph}
+        operations.edge_pages(calls, facts.__getitem__)
+        for change in ("repeat", "caller", "environment", "url", "request", "span", "count", "reload"):
+            bad = deepcopy(facts)
+            item = bad["edges-last"]
+            if change == "repeat":
+                item["graph"]["nodes"][1] = bad["edges-first"]["graph"]["nodes"][1]
+                item["graph"]["edges"][0] = bad["edges-first"]["graph"]["edges"][0]
+            elif change == "caller":
+                item["graph"]["nodes"][1]["entityName"] = "another-service"
+            elif change == "environment":
+                item["graph"]["nodes"][0]["environment"] = "test"
+            elif change in ("url", "request"):
+                item[change]["start"] = "800"
+            elif change == "span":
+                item["graph"]["edges"][0]["sampleSpanId"] = "another-span"
+            elif change == "count":
+                item["graph"]["edgePage"]["totalElements"] = 27
+            else:
+                bad["edges-reload"]["graph"]["edges"].pop()
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                operations.edge_pages(calls, bad.__getitem__)
+
+    def test_an_old_explore_replace_must_not_undo_the_return_to_services(self):
+        record = {
+            "observed": "/observability/services?start=1000&end=2000&environment=prod",
+            "landed": "/observability/services?environment=prod&end=2000&start=1000",
+            "transitions": ["/explore", "/observability/services"],
+        }
+        operations.service_return(record)
+        for failure in [
+            {"landed": record["observed"].replace("prod", "test")},
+            {"landed": record["observed"].replace("/observability/services", "/explore")},
+            {"transitions": record["transitions"] + ["/explore"]},
+            {"transitions": []},
+        ]:
+            with self.assertRaisesRegex(ValueError, "Lost service scope"):
+                operations.service_return({**record, **failure})
+
+    def test_package_navigation_rejects_a_missing_tab_or_wrong_service(self):
+        tag = "hb-check"
+        current = ["/observability/integration"]
+        current += ["/settings/notifications/" + tab for tab in ("receivers", "templates", "rules")]
+        current += [f"/explore?signal={signal}&serviceName={tag}" for signal in ("metrics", "logs", "traces")]
+        visits = [dict(url=url, status=200, destination=url) for url in current]
+        visits[1]["destination"] += "?pageIndex=0&pageSize=8"
+        visits[2]["destination"] += "?preset=true&pageIndex=0&pageSize=8"
+        visits[3]["destination"] += "?pageIndex=0&pageSize=8"
+        operations.navigation(tag, lambda _: visits)
+        for bad in [
+            [visits[0], dict(visits[1], destination=current[1]), *visits[2:]],
+            [*visits[:2], dict(visits[2], destination=current[2] + "?preset=false&pageIndex=0&pageSize=8"), *visits[3:]],
+            [*visits[:3], dict(visits[3], destination=visits[3]["destination"] + "&pageIndex=2"), *visits[4:]],
+            visits[:-1], visits + [visits[0]], visits[:1] + visits[2:],
+            [*visits[:-1], dict(visits[-1], status=401)],
+            [*visits[:-1], dict(visits[-1], destination=current[-2])],
+            [*visits[:-1], dict(visits[-1], destination=current[-1] + "&serviceName=other")],
+            [*visits[:-1], dict(visits[-1], destination="https://outside.invalid" + current[-1])],
+            [*visits[:-1], dict(visits[-1], destination=current[-1] + "#other")],
+        ]:
+            with self.subTest(records=bad), self.assertRaises(ValueError):
+                operations.navigation(tag, lambda _: bad)
+        with self.assertRaises(ValueError):
+            operations.navigation("wrong-service", lambda _: visits)
 
     def test_same_claimed_lock_on_an_older_branch_still_fails(self):
         version = {**versions.REQUIRED, "go": "1.26.12"}
@@ -1775,7 +2058,7 @@ class EvidenceTest(unittest.TestCase):
             "status": 200,
             "sha256": "1" * 64,
             "href": "/explore?signal=metrics&intakeProfileId=server-direct&" + scope,
-            "query": "/api/ingestion/otlp/metrics/console?query=requests&" + scope,
+            "query": "/api/ingestion/otlp/metrics/console?query=requests&temporalAggregation=rollup_samples:raw&" + scope,
         }
         row = {
             "service_name": "checkout",
@@ -1810,6 +2093,9 @@ class EvidenceTest(unittest.TestCase):
         )
         (self.base / "screens/one-metrics-catalog.png").write_bytes(b"png")
         self.assertEqual(("metrics", "one"), check())
+        for control in ("", "rollup_auto_weighted_v1:raw", "rollup_samples:raw&temporalAggregation=raw"):
+            with self.subTest(control=control), self.assertRaises(ValueError):
+                check(browser={**explore, "query": explore["query"].replace("rollup_samples:raw", control)})
         for query in ("other", "requests&query=another", ""):
             with self.subTest(handoff=query), self.assertRaises(ValueError):
                 check(browser={**explore, "href": explore["href"] + "&query=" + query})

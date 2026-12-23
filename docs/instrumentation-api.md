@@ -99,6 +99,15 @@ queries or fragments. Only run generated commands for trusted hosts and test
 URLs safe to request. Commands run on the operator's host. The render API does
 not fetch the URL or install a package.
 
+For a new packaged Hybrid Collector, use the deployment secret store to supply
+the Manager's `COMMON_SECRET` (16, 24 or 32 UTF-8 bytes) in the startup
+environment. If the Manager uses `CLUSTER_AUTH_ACTIVE_SECRET`, supply the same
+independent signing key (at least 32 UTF-8 bytes) and matching key ID.
+Keep the existing installation keys when adding a receiver. The local
+preflight checks the exported lengths for a fresh package. Only a successful
+connection confirms a matching installation. Keep installation keys out of
+the wizard, the render request and the OTLP token field.
+
 ### Launching an existing application or collector
 
 Choose how the application normally starts. Omit `setup.launch` for a direct

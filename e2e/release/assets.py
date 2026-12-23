@@ -38,6 +38,8 @@ PACKAGES = {
     "ui-signals": (),
     "ui-guides": (),
     "ui-alerts": (),
+    "ui-settings": (),
+    "ui-collector": (),
     "critical": (),
     "negative": (),
     "logs": ("nginx", "vector"),

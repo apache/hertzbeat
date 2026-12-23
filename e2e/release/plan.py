@@ -129,8 +129,14 @@ VIA_COLLECTOR = "External SDK through external Contrib"
 PATHS = (*ROUTES, Route("swift_sdk", "swift", VIA_COLLECTOR, "MLT", "swift", ("swift-external",), True))
 
 UI_SCENARIOS = {
-    "ui-signals": ("signal-route",),
-    "ui-alerts": ("alert-scope",),
+    "ui-signals": ("monitor-dashboard", "signal-route", "time-window", "service-map", "resource-scope"),
+    "ui-alerts": ("alert-scope", "policy-group", "policy-inhibit", "policy-silence", "notice-flow"),
+    "ui-settings": (
+        "session-roundtrip",
+        "system-locale",
+        "route-ownership",
+    ),
+    "ui-collector": ("collector-state", "managed-config"),
 }
 
 # Installer choices run separately from sender and operation checks.
