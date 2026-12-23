@@ -132,8 +132,10 @@ If you want to monitor information in 'Nginx' with this monitoring type, you nee
 > defaulting to `/nginx-status`, both `available` and `nginx_status` now probe the configured `Status URL` (including
 > existing monitors without a saved `url` parameter, which default to `/nginx-status`). If an existing monitor has `/`
 > returning HTTP `200` while `/nginx-status` is missing or restricted (`403`/`404`), availability will fail and stop
-> scheduling `nginx_status` and `req_status` after applying the updated template. Set `Status URL` to `/` if you rely on
-> probing `/` for availability, or configure the exposed stub status path.
+> scheduling `nginx_status` and `req_status` after applying the updated template. Configure `Status URL` to point to
+> your exposed `stub_status` endpoint (set it to `/` only if `/` itself serves `stub_status`, since a normal HTML root
+> returning `200` will pass availability without yielding Nginx counters); if you want independent availability probing
+> on `/`, use a separate HTTP monitor.
 
 ### Collection Metrics
 
