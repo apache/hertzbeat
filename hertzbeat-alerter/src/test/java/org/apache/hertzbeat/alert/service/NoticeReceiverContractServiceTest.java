@@ -30,6 +30,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.apache.hertzbeat.alert.dto.NoticeReceiverMutationResponse;
 import org.apache.hertzbeat.alert.dto.NoticeReceiverOptions;
 import org.apache.hertzbeat.alert.dto.NoticeReceiverRequest;
+import org.apache.hertzbeat.alert.util.NoticeReceiverMaskUtil;
 import org.apache.hertzbeat.common.entity.alerter.NoticeReceiver;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -65,7 +66,9 @@ class NoticeReceiverContractServiceTest {
         when(noticeConfigService.getReceiverById(5L)).thenAnswer(invocation ->
                 persisted.get() == null ? existing : persisted.get());
         doAnswer(invocation -> {
-            persisted.set(invocation.getArgument(0));
+            NoticeReceiver saved = invocation.getArgument(0);
+            NoticeReceiverMaskUtil.resolveMask(saved, existing);
+            persisted.set(saved);
             return null;
         }).when(noticeConfigService).editReceiver(any(NoticeReceiver.class));
 
@@ -76,6 +79,23 @@ class NoticeReceiverContractServiceTest {
         assertEquals("optional-signing-secret", persisted.get().getAppSecret());
         assertTrue(result.receiver().configuredSecrets().contains("accessToken"));
         verify(noticeConfigService).editReceiver(any(NoticeReceiver.class));
+    }
+
+    @Test
+    void changedReceiverDestinationRequiresExplicitCredentialsForUpdateAndTest() {
+        var existing = NoticeReceiver.builder().id(5L).name("Gateway").type((byte) 2)
+                .hookUrl("https://one.example.invalid").hookAuthType("Bearer").hookAuthToken("fixture").build();
+        when(noticeConfigService.getReceiverById(5L)).thenReturn(existing);
+        var edit = request(5L, (byte) 2);
+        edit.getOptions().setHookUrl("https://two.example.invalid");
+        edit.getOptions().setHookAuthType("Bearer");
+        assertThrows(IllegalArgumentException.class, () -> service.update(edit));
+        assertThrows(IllegalArgumentException.class, () -> service.sendTest(edit));
+        verify(noticeConfigService, never()).editReceiver(any());
+        verify(noticeConfigService, never()).sendTestMsg(any());
+        edit.getOptions().setHookAuthToken("replacement");
+        service.sendTest(edit);
+        verify(noticeConfigService).sendTestMsg(any());
     }
 
     @Test
@@ -115,6 +135,23 @@ class NoticeReceiverContractServiceTest {
 
         assertEquals("missing", result.status());
         verify(noticeConfigService, never()).editReceiver(any(NoticeReceiver.class));
+    }
+
+    @Test
+    void sameChannelRetainsTeamsUrlButTypeChangesNeverBorrowOtherSecrets() {
+        var mapper = new NoticeReceiverContractMapper();
+        var existing = NoticeReceiver.builder().id(8L).name("Teams").type((byte) 17)
+                .teamsWebHookUrl("https://example.invalid/test").build();
+        var updated = mapper.toEntity(request(8L, (byte) 17), existing);
+        assertTrue(updated.getTeamsWebHookUrl().startsWith(NoticeReceiverMaskUtil.SECRET_MASK));
+        NoticeReceiverMaskUtil.resolveMask(updated, existing);
+        assertEquals(existing.getTeamsWebHookUrl(), updated.getTeamsWebHookUrl());
+        assertTrue(mapper.toResponse(updated).configuredSecrets().contains("teamsWebHookUrl"));
+        var changed = request(8L, (byte) 6);
+        var bot = NoticeReceiver.builder().id(8L).name("Bot").type((byte) 5).accessToken("fixture").build();
+        assertThrows(IllegalArgumentException.class, () -> mapper.toEntity(changed, bot));
+        changed.getOptions().setAccessToken("replacement");
+        assertEquals("replacement", mapper.toEntity(changed, bot).getAccessToken());
     }
 
     private NoticeReceiverRequest request(Long id, byte type) {

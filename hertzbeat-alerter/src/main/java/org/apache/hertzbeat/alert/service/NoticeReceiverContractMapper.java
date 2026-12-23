@@ -24,6 +24,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.hertzbeat.alert.dto.NoticeReceiverOptions;
 import org.apache.hertzbeat.alert.dto.NoticeReceiverRequest;
 import org.apache.hertzbeat.alert.dto.NoticeReceiverResponse;
+import org.apache.hertzbeat.alert.util.NoticeReceiverMaskUtil;
 import org.apache.hertzbeat.common.entity.alerter.NoticeReceiver;
 import org.springframework.stereotype.Component;
 
@@ -88,7 +89,12 @@ public class NoticeReceiverContractMapper {
             target.setCreator(existing.getCreator());
             target.setGmtCreate(existing.getGmtCreate());
         }
-        applyOptions(target, options, existing);
+        // Never carry a credential across channel types. The service resolves placeholders against the current record.
+        NoticeReceiver retained = existing != null && type.equals(existing.getType()) ? NoticeReceiverMaskUtil.mask(existing) : null;
+        applyOptions(target, options, retained);
+        if (existing != null) {
+            NoticeReceiverMaskUtil.validateStoredSecretDestinations(target, existing);
+        }
         validateRequired(target);
         return target;
     }
