@@ -458,6 +458,21 @@ class OtlpEntityIdentityResolverTest {
     }
 
     @Test
+    void rejectsUnnamedInstanceWithContradictoryScope() {
+        var service = entity(42L, "prod-west");
+        service.setNamespace("orders");
+        service.setEnvironment("prod");
+        when(workspaceQueryGateway.findIdentitiesByKeysAndNormalizedValues(eq("prod-west"), anySet(), anySet()))
+                .thenReturn(List.of(identity(42L, "service.instance.id", "checkout-1", "checkout-1", 140, true)));
+        when(workspaceQueryGateway.findEntitiesByIds("prod-west", Set.of(42L))).thenReturn(Map.of(42L, service));
+
+        assertTrue(resolver.resolveEntityId(Map.of("service.instance.id", "checkout-1",
+                "service.namespace", "payments"), "prod-west").isEmpty());
+        assertTrue(resolver.resolveEntityId(Map.of("service.instance.id", "checkout-1",
+                "deployment.environment.name", "dev"), "prod-west").isEmpty());
+    }
+
+    @Test
     void keepsEqualEligibleInstanceCandidatesAmbiguous() {
         when(workspaceQueryGateway.findIdentitiesByKeysAndNormalizedValues(eq("prod-west"), anySet(), anySet()))
                 .thenReturn(List.of(

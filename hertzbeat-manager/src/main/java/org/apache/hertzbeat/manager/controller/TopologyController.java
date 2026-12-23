@@ -17,8 +17,6 @@
 
 package org.apache.hertzbeat.manager.controller;
 
-import jakarta.validation.constraints.NotBlank;
-import org.apache.hertzbeat.warehouse.repository.GreptimeServiceObservationRepository;
 import static org.springframework.http.MediaType.APPLICATION_JSON_VALUE;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -26,6 +24,7 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.Duration;
@@ -35,10 +34,10 @@ import org.apache.hertzbeat.common.observability.gateway.AuthTokenScopes;
 import org.apache.hertzbeat.common.support.exception.CommonException;
 import org.apache.hertzbeat.manager.pojo.dto.EntityTopologyGraphInfo;
 import org.apache.hertzbeat.manager.service.entity.EntityTopologyQueryService;
-import org.apache.hertzbeat.manager.service.entity.ServiceRelationQueryService;
 import org.apache.hertzbeat.observability.shared.query.ObservabilityQueryRequestException;
-import org.apache.hertzbeat.warehouse.repository.TraceQueryRepository.ServiceGraphFocus;
 import org.apache.hertzbeat.warehouse.query.admission.ObservabilityQueryAdmissionService;
+import org.apache.hertzbeat.warehouse.repository.GreptimeServiceObservationRepository;
+import org.apache.hertzbeat.warehouse.repository.TraceQueryRepository.ServiceGraphFocus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -57,11 +56,8 @@ public class TopologyController {
     private final EntityTopologyQueryService entityTopologyQueryService;
     private final ObservabilityQueryAdmissionService queryAdmissionService;
 
-    private final ServiceRelationQueryService relations;
-
     public TopologyController(EntityTopologyQueryService entityTopologyQueryService,
-                              ObservabilityQueryAdmissionService queryAdmissionService, ServiceRelationQueryService relations) {
-        this.relations = relations;
+                              ObservabilityQueryAdmissionService queryAdmissionService) {
         this.entityTopologyQueryService = entityTopologyQueryService;
         this.queryAdmissionService = queryAdmissionService;
     }
@@ -118,7 +114,7 @@ public class TopologyController {
 
     @GetMapping("/relations")
     @Operation(summary = "Page through observed service calls and inferred dependencies")
-    public Message<ServiceRelationQueryService.Page> relations(@RequestParam long start, @RequestParam long end,
+    public Message<EntityTopologyQueryService.RelationPage> relations(@RequestParam long start, @RequestParam long end,
             @RequestParam(required = false) @Size(max = 128) String environment,
             @RequestParam(required = false) @Size(min = 1, max = 128) String centerService,
             @RequestParam(required = false) @Size(max = 128) String centerNamespace,
@@ -133,8 +129,8 @@ public class TopologyController {
         }
         String workspace = currentWorkspace();
         var focus = centerService == null ? null : new ServiceGraphFocus(centerService, centerNamespace, direction, depth);
-        return Message.success(queryAdmissionService.execute("topology", () -> relations.relations(
-                workspace, start, end, environment, focus, hideInternal, relationType, after)));
+        return Message.success(queryAdmissionService.execute("topology", () -> entityTopologyQueryService.serviceRelations(
+                workspace, environment, start, end, focus, hideInternal, relationType, after)));
     }
 
     private String currentWorkspace() {

@@ -120,6 +120,7 @@ import org.apache.hertzbeat.manager.service.entity.EntityGovernanceStateWriteMod
 import org.apache.hertzbeat.manager.service.entity.EntityGovernanceWorkflowService;
 import org.apache.hertzbeat.manager.service.entity.EntityIdentityQueryService;
 import org.apache.hertzbeat.manager.service.entity.EntityIdentityReadModelService;
+import org.apache.hertzbeat.manager.service.entity.ObservedServiceRegistry;
 import org.apache.hertzbeat.manager.service.entity.EntityIdentityResolutionService;
 import org.apache.hertzbeat.manager.service.entity.EntityIdentityWriteModelService;
 import org.apache.hertzbeat.manager.service.entity.EntityIntegrationHintService;
@@ -234,6 +235,9 @@ class ObserveEntityServiceTest {
     private EntityGovernanceStateService entityGovernanceStateService;
     private EntityGovernanceWorkflowService entityGovernanceWorkflowService;
     private EntityIdentityQueryService entityIdentityQueryService;
+
+    @Mock
+    private ObservedServiceRegistry observedServices;
     private EntityIdentityReadModelService entityIdentityReadModelService;
     private EntityIdentityResolutionService entityIdentityResolutionService;
     private EntityIdentityWriteModelService entityIdentityWriteModelService;
@@ -269,7 +273,7 @@ class ObserveEntityServiceTest {
         telemetryIntakeService = org.mockito.Mockito.spy(new TelemetryIntakeServiceImpl(logQueryRepository));
         entityObservabilityGateway = org.mockito.Mockito.spy(
                 new EntityObservabilityGatewayImpl(telemetryIntakeService, entityTraceQueryService));
-        entityWorkspaceQueryService = new EntityWorkspaceQueryService(observeEntityDao);
+        entityWorkspaceQueryService = new EntityWorkspaceQueryService(observeEntityDao, observedServices);
         entityWorkspaceAccessService = new EntityWorkspaceAccessService(entityWorkspaceQueryService);
         entityActivityQueryService = new EntityActivityQueryService(
                 entityDefinitionActivityDao, entityWorkspaceAccessService);
@@ -301,7 +305,7 @@ class ObserveEntityServiceTest {
         entityRelationService = new EntityRelationService(
                 entityWorkspaceAccessService, entityRelationQueryService, entityRelationWriteModelService);
         entityIdentityQueryService = new EntityIdentityQueryService(entityIdentityDao);
-        entityIdentityReadModelService = new EntityIdentityReadModelService(entityIdentityQueryService);
+        entityIdentityReadModelService = new EntityIdentityReadModelService(entityIdentityQueryService, observedServices);
         entityDetailReadModelService = new EntityDetailReadModelService(
                 entityIdentityReadModelService, entityMonitorBindService, entityRelationService,
                 entityWorkspaceAccessService);
@@ -443,15 +447,12 @@ class ObserveEntityServiceTest {
     }
 
     @Test
-    void getMonitorBindingCandidatesUseOtelIdentityPriority() {
+    void inferredMonitorBindingCandidatesUseOtelIdentityPriority() {
         Monitor monitor = new Monitor();
         monitor.setId(101L);
         monitor.setApp("springboot3");
         monitor.setName("payment-service");
-        monitor.setLabels(Map.of(
-                "service.name", "payment-service",
-                "service.namespace", "prod"
-        ));
+        monitor.setLabels(Map.of("service.namespace", "prod"));
         when(monitorDao.findById(101L)).thenReturn(Optional.of(monitor));
 
         EntityIdentity serviceNameIdentity = EntityIdentity.builder()
@@ -546,12 +547,11 @@ class ObserveEntityServiceTest {
     }
 
     @Test
-    void getMonitorBindingCandidatesFilterByRequestWorkspace() {
+    void inferredMonitorBindingCandidatesFilterByRequestWorkspace() {
         Monitor monitor = new Monitor();
         monitor.setId(105L);
         monitor.setApp("springboot3");
         monitor.setName("checkout-api");
-        monitor.setLabels(Map.of("service.name", "checkout-api"));
         when(monitorDao.findById(105L)).thenReturn(Optional.of(monitor));
 
         EntityIdentity teamAlphaIdentity = EntityIdentity.builder()

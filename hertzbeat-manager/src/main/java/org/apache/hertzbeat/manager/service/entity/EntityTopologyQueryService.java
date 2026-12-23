@@ -28,6 +28,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.apache.hertzbeat.common.entity.manager.EntityDefinitionActivity;
 import org.apache.hertzbeat.common.entity.manager.EntityIdentity;
 import org.apache.hertzbeat.common.entity.manager.EntityMonitorBind;
@@ -227,17 +228,19 @@ public class EntityTopologyQueryService {
     public RelationPage serviceRelations(String workspace, String environment, long start, long end,
             ServiceGraphFocus focus, boolean hideInternal, String relationType, String after) {
         int depth = focus == null ? 1 : focus.depth();
-        String cursorDirection = focus == null ? null : focus.direction();
-        if (depth == 2) {
-            cursorDirection += "/" + depth;
-        }
         var scope = ServiceRelationCursor.of(workspace, environment, start, end, focus == null ? null : focus.service(),
-                focus == null ? null : focus.namespace(), cursorDirection, hideInternal, relationType);
-        var batch = traceCallTopologyQueryService.batch(workspace, environment, start, end, focus, hideInternal, scope.position(after));
+                focus == null ? null : focus.namespace(), focus == null ? null : focus.direction(), depth, hideInternal, relationType);
+        String position = scope.position(after);
+        if (StringUtils.hasText(relationType) && !RELATION_TYPE_TRACE_CALL.equalsIgnoreCase(relationType)) {
+            var empty = serviceGraph(new TraceCallTopologyReadModel(Map.of(), List.of()), relationType, hideInternal, 0, 0, depth);
+            return new RelationPage(empty, null, Map.of());
+        }
+        var batch = traceCallTopologyQueryService.batch(workspace, environment, start, end, focus, hideInternal, position);
         var graph = serviceGraph(batch.model(), relationType, hideInternal, 0, 0, depth);
-        Map<String, Long> times = new java.util.HashMap<>();
+        Set<String> visible = graph.getEdges().stream().map(EntityTopologyGraphInfo.Edge::getId).collect(Collectors.toSet());
+        Map<String, Long> times = new LinkedHashMap<>();
         batch.model().edges().forEach(edge -> {
-            if (edge.sampleTime() != null) {
+            if (visible.contains(edge.id()) && edge.sampleTime() != null) {
                 times.put(edge.id(), edge.sampleTime());
             }
         });
@@ -499,7 +502,12 @@ public class EntityTopologyQueryService {
             if (edge == null) {
                 continue;
             }
-            addSourceKindsFromEdgeEvidence(sourceKinds, edge.getEvidenceBadges());
+            if (RELATION_TYPE_TRACE_CALL.equals(edge.getRelationType()) && edge.getSampleTraceId() != null) {
+                // Span names are user data. A name equal to a source kind must not change filtering.
+                sourceKinds.add(SOURCE_KIND_OTLP_TRACE_CALL);
+            } else {
+                addSourceKindsFromEdgeEvidence(sourceKinds, edge.getEvidenceBadges());
+            }
             addSourceKindFromEdgeSource(sourceKinds, edge.getRelationSource());
         }
         return new ArrayList<>(sourceKinds);
@@ -1066,11 +1074,15 @@ public class EntityTopologyQueryService {
                 && !SOURCE_KIND_OTLP_TRACE_CALL.equals(edge.relationSource())) {
             badges.add(edge.relationSource());
         }
+        if (edge.targetService() != null && StringUtils.hasText(edge.targetService().peerBasis())) {
+            badges.add("inferred-peer");
+            badges.add(edge.targetService().peerBasis());
+        }
         if (StringUtils.hasText(edge.traceId())) {
             badges.add(edge.traceId());
-        }
-        if (StringUtils.hasText(edge.spanName())) {
-            badges.add(edge.spanName());
+            if (StringUtils.hasText(edge.spanName())) {
+                badges.add(edge.spanName());
+            }
         }
         return badges;
     }

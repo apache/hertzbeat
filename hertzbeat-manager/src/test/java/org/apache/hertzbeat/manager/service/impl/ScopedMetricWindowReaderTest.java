@@ -149,7 +149,7 @@ class ScopedMetricWindowReaderTest {
 
     @ParameterizedTest
     @CsvSource({"max,gaugeRollupUnit", "histogram_p95,percentileRollupUnit"})
-    void refusesRankedWindowsWithMissingOrMismatchedSourceUnits(String aggregation, String unitMetadata) {
+    void recognizesOnlyMatchingUnscaledRollupUnitMetadata(String aggregation, String unitMetadata) {
         String control = "rank_v1:5:max:desc:nested_min_20_after_max_10";
         var input = Map.of("query", "pressure", "groupBy", "team", "aggregation", aggregation, "temporalAggregation", control, "step", "20");
         String saved = org.apache.hertzbeat.common.util.JsonUtil.toJson(Map.of("version", 1, "input", input, "scale", 1,
@@ -164,10 +164,17 @@ class ScopedMetricWindowReaderTest {
         var result = new OtlpMetricsConsoleDto(context, "max by (team) (pressure)", "Greptime-promql", "rank",
                 new DatasourceQueryData("A", 200, null, List.of(group)), new OtlpMetricsConsoleDto.Stats(1, 1, 15000L), null, null);
         when(console.query(any())).thenReturn(result);
-        assertThrows(AlertExpressionException.class, () -> reader.readAt("owner", saved, "Greptime-promql", 140000L));
+        assertEquals(17D, reader.readAt("owner", saved, "Greptime-promql", 140000L).getFirst().get("__value__"));
+        String scaled = saved.replace("\"scale\":1", "\"scale\":0.5");
+        assertThrows(AlertExpressionException.class, () -> reader.readAt("owner", scaled, "Greptime-promql", 140000L));
         String measured = saved.replace("\"scale\":1", "\"sourceUnit\":\"By\",\"scale\":1");
         assertEquals(17D, reader.readAt("owner", measured, "Greptime-promql", 140000L).getFirst().get("__value__"));
         assertThrows(AlertExpressionException.class, () -> reader.readAt("owner", plan(control, 120, "20"), "Greptime-promql", 140000L));
+        group.getSchema().setMeta(Map.of(unitMetadata, "ms"));
+        assertThrows(AlertExpressionException.class, () -> reader.readAt("owner", saved, "Greptime-promql", 140000L));
+        String wrongKind = "gaugeRollupUnit".equals(unitMetadata) ? "percentileRollupUnit" : "gaugeRollupUnit";
+        group.getSchema().setMeta(Map.of(wrongKind, "By"));
+        assertThrows(AlertExpressionException.class, () -> reader.readAt("owner", saved, "Greptime-promql", 140000L));
         group.getSchema().setMeta(null);
         assertThrows(AlertExpressionException.class, () -> reader.readAt("owner", saved, "Greptime-promql", 140000L));
     }

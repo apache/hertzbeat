@@ -28,6 +28,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.apache.hertzbeat.common.constants.CommonConstants;
 import org.apache.hertzbeat.common.observability.gateway.AuthTokenRequestContext;
@@ -77,6 +78,26 @@ class TopologyControllerTest {
     @AfterEach
     void clearRequestContext() {
         AuthTokenRequestContext.clear();
+    }
+
+    @Test
+    void servesTheProjectedBatchWithItsTrustedWorkspaceCursorAndSampleTimes() throws Exception {
+        AuthTokenRequestContext.bindWorkspaceId(" team-a ");
+        var page = new EntityTopologyQueryService.RelationPage(new EntityTopologyGraphInfo(), "continuation", Map.of("edge", 1540L));
+        when(entityTopologyQueryService.serviceRelations("team-a", "prod", 1000L, 2000L, null, true, "trace-call", "cursor"))
+                .thenReturn(page);
+
+        this.mockMvc.perform(MockMvcRequestBuilders.get("/api/topology/relations")
+                        .param("environment", "prod")
+                        .param("start", "1000")
+                        .param("end", "2000")
+                        .param("relationType", "trace-call")
+                        .param("after", "cursor")
+                        .param("workspaceId", "team-b"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value((int) CommonConstants.SUCCESS_CODE))
+                .andExpect(jsonPath("$.data.nextCursor").value("continuation"))
+                .andExpect(jsonPath("$.data.sampleTimes.edge").value(1540));
     }
 
     @Test

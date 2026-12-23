@@ -45,6 +45,8 @@ import org.apache.hertzbeat.common.entity.manager.Monitor;
 import org.apache.hertzbeat.common.entity.manager.ObserveEntity;
 import org.apache.hertzbeat.common.observability.gateway.AuthTokenScopes;
 import org.apache.hertzbeat.manager.pojo.dto.EntityTopologyGraphInfo;
+import org.apache.hertzbeat.observability.shared.query.ObservabilityQueryRequestException;
+import org.apache.hertzbeat.warehouse.repository.TraceQueryRepository.ServiceGraphFocus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -452,6 +454,47 @@ class EntityTopologyQueryServiceTest {
                 "default", null, 1, null, "otel", 1000L, 2000L, null, true, 0, 50);
         verify(traceCallTopologyQueryService).findTraceCallEdgesForOverview("default", null, 1000L, 2000L, true);
         assertTrue(graph.isApiBacked());
+    }
+
+    @Test
+    void bindsContinuationToTheOriginalScopeAndSkipsUnrelatedRelationTypes() {
+        var shallow = new ServiceGraphFocus("orders", "store", "both", 1);
+        var deep = new ServiceGraphFocus("orders", "store", "both", 2);
+        var model = new TraceCallTopologyReadModel(Map.of(), List.of());
+        String next = "d" + "a".repeat(64);
+        when(traceCallTopologyQueryService.batch("team-a", "prod", 1000L, 2000L, shallow, true, ""))
+                .thenReturn(new TraceCallTopologyQueryService.Batch(model, next));
+        when(traceCallTopologyQueryService.batch("team-a", "prod", 1000L, 2000L, shallow, true, next))
+                .thenReturn(new TraceCallTopologyQueryService.Batch(model, null));
+        var empty = entityTopologyQueryService.serviceRelations("team-a", "prod", 1000L, 2000L, deep, true, "monitors", null);
+        assertTrue(empty.graph().getEdges().isEmpty());
+        assertTrue(empty.sampleTimes().isEmpty());
+        assertNull(empty.nextCursor());
+        verifyNoInteractions(traceCallTopologyQueryService);
+
+        String cursor = entityTopologyQueryService.serviceRelations("team-a", "prod", 1000L, 2000L, shallow, true, null, null).nextCursor();
+        assertThrows(ObservabilityQueryRequestException.class, () ->
+                entityTopologyQueryService.serviceRelations("team-b", "prod", 1000L, 2000L, shallow, true, null, cursor));
+        assertThrows(ObservabilityQueryRequestException.class, () ->
+                entityTopologyQueryService.serviceRelations("team-a", "prod", 1000L, 2000L, deep, true, null, cursor));
+        assertNull(entityTopologyQueryService.serviceRelations("team-a", "prod", 1000L, 2000L, shallow, true, null, cursor).nextCursor());
+    }
+
+    @Test
+    void keepsPeerEvidenceAndIgnoresOperationNamesWhenComputingSources() {
+        var source = new ObservedService("team-a", "prod", "shop", "checkout");
+        var peer = new ObservedService("team-a", "prod", "shop", "orders", "postgresql", "db.name");
+        var observed = new TraceCallTopologyEdgeInfo(source.edgeIdTo(peer), null, null, "trace", "span", "manual-dependency",
+                null, null, "active", 100, new TraceCallTopologyEdgeInfo.RedMetrics(null, 1L, 0D, 0L, 8D, 8D), source, peer, 1540L);
+        var model = new TraceCallTopologyReadModel(Map.of(), List.of(observed));
+        when(traceCallTopologyQueryService.batch("team-a", "prod", 1000L, 2000L, null, true, ""))
+                .thenReturn(new TraceCallTopologyQueryService.Batch(model, null));
+
+        var page = entityTopologyQueryService.serviceRelations("team-a", "prod", 1000L, 2000L, null, true, null, null);
+        var edge = page.graph().getEdges().getFirst();
+        assertEquals(List.of("otlp-trace-call", "inferred-peer", "db.name", "trace", "manual-dependency"), edge.getEvidenceBadges());
+        assertEquals(List.of("otlp-trace-call"), page.graph().getSourceKinds());
+        assertEquals(Map.of(edge.getId(), 1540L), page.sampleTimes());
     }
 
     @Test

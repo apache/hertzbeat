@@ -66,6 +66,13 @@ public class ObservedServiceRegistry {
             var key = new Key(workspace, identity.serviceNamespace(), identity.serviceName());
             matches.computeIfAbsent(key, unused -> new ArrayList<>()).add(entity);
         }
+        matches.putAll(operatorDecisions(workspace, names));
+        return matches;
+    }
+
+    /** A present empty list is authoritative. Detached or deleted targets must not be inferred again. */
+    Map<Key, List<ObserveEntity>> operatorDecisions(String workspace, Collection<String> names) {
+        Map<Key, List<ObserveEntity>> overrides = new HashMap<>();
         var decisions = assignments.findByWorkspaceIdAndServiceNameIn(workspace, names);
         var targetIds = decisions.stream().map(ServiceAssignment::getEntityId).filter(java.util.Objects::nonNull).collect(Collectors.toSet());
         var targets = targetIds.isEmpty() ? Map.<Long, ObserveEntity>of() : entities.findAllByWorkspaceIdAndIdIn(workspace, targetIds)
@@ -76,8 +83,8 @@ public class ObservedServiceRegistry {
                 continue;
             }
             var target = decision.getEntityId() == null ? null : targets.get(decision.getEntityId());
-            matches.put(decision.service(), target == null ? List.of() : List.of(target));
+            overrides.put(decision.service(), target == null ? List.of() : List.of(target));
         }
-        return matches;
+        return overrides;
     }
 }

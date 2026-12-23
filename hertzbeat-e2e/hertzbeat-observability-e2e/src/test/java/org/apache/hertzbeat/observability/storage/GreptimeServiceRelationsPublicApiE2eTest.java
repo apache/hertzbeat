@@ -481,6 +481,8 @@ class GreptimeServiceRelationsPublicApiE2eTest extends GreptimeThreeSignalE2eSup
         assertCommonEdge(reported, startedAt + 2_001L);
         assertThat(reported.path("sampleTraceId").asText()).isEqualTo(REPORTED_TRACE_ID);
         assertThat(reported.path("sampleSpanId").asText()).isEqualTo(REPORTED_SERVER_SPAN_ID);
+        assertThat(StreamSupport.stream(reported.path("evidenceBadges").spliterator(), false).map(JsonNode::asText).toList())
+                .containsSequence(REPORTED_TRACE_ID, "POST /payments");
         assertThat(reported.path("redMetrics").path("requestCount").asLong()).isEqualTo(1L);
         assertThat(reported.path("targetRef").asText()).isEqualTo("trace:" + REPORTED_TRACE_ID);
 
@@ -499,6 +501,8 @@ class GreptimeServiceRelationsPublicApiE2eTest extends GreptimeThreeSignalE2eSup
         assertCommonEdge(inferred, startedAt + 3_000L);
         assertThat(inferred.path("sampleTraceId").asText()).isEqualTo(INFERRED_TRACE_ID);
         assertThat(inferred.path("sampleSpanId").asText()).isEqualTo(INFERRED_CLIENT_SPAN_ID);
+        assertThat(StreamSupport.stream(inferred.path("evidenceBadges").spliterator(), false).map(JsonNode::asText).toList())
+                .containsSequence("inferred-peer", "peer.service", INFERRED_TRACE_ID, "GET /inventory");
         assertThat(inferred.path("redMetrics").path("requestCount").asLong()).isEqualTo(1L);
         assertThat(inferred.path("targetRef").asText()).isEqualTo("trace:" + INFERRED_TRACE_ID);
 

@@ -630,6 +630,25 @@ class TraceCallTopologyQueryServiceTest {
     }
 
     @Test
+    void readsTheWarehouseBatchTimestampsAndOperationFromTheSelectedSpan() {
+        var row = new java.util.HashMap<>(serviceGraphRow("checkout-api", "orders", 1L, 0L, 7D, 7D,
+                "trace-1", "span-1", "POST /orders", "2026-12-08 10:00:00", "2026-12-08 10:05:00"));
+        row.putAll(Map.of("first_seen_ns", 1710000000123456789L, "last_seen_ns", 1710000000999000000L,
+                "sample_time_ns", 1710000000432100000L));
+        when(traceQueryRepository.serviceGraphPage(1710000000000L, 1710003600000L, "prod", "team-a", null, true, ""))
+                .thenReturn(new ServiceGraphPage(List.of(row), null));
+
+        var edge = traceCallTopologyQueryService.batch("team-a", "prod", 1710000000000L, 1710003600000L, null, true, "")
+                .model().edges().getFirst();
+
+        assertEquals("2024-03-09T16:00:00.123456789Z", edge.firstSeen());
+        assertEquals("2024-03-09T16:00:00.999Z", edge.lastSeen());
+        assertEquals(1710000000432L, edge.sampleTime());
+        assertEquals("span-1", edge.sampleSpanId());
+        assertEquals("POST /orders", edge.spanName());
+    }
+
+    @Test
     void dependencyAndRelationBatchReadsApplyDecisionsToTheRawGraphModel() {
         long start = 1710000000000L;
         long end = 1710003600000L;
