@@ -29,8 +29,15 @@ export function InstrumentationPlatformField(props: {
   if (props.options.length <= 1) return null;
   return (
     <label className={styles.serviceNameField}>
-      <Typography.Text strong>{t('instrumentation.field.platform')}</Typography.Text>
+      <Typography.Text strong>
+        {t('instrumentation.field.platform')}
+        <Typography.Text type="danger" aria-hidden>
+          {' '}
+          *
+        </Typography.Text>
+      </Typography.Text>
       <Select
+        aria-required="true"
         aria-label={t('instrumentation.field.platform')}
         value={props.platform ?? null}
         options={props.options.map(platform => ({

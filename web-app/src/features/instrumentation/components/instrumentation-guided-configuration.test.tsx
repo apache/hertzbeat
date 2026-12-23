@@ -38,6 +38,17 @@ describe('guided instrumentation configuration', () => {
     expect(onNext).toHaveBeenCalledOnce();
   });
 
+  it('associates the required identity hint with its input after blur and keeps the next step disabled', () => {
+    renderConfigure({ phase: 'service', service: { name: '  ', namespace: 'default', environment: 'production' } });
+    const input = screen.getByRole('textbox', { name: 'instrumentation.field.serviceName' });
+    expect(input).toBeRequired();
+    expect(input).not.toHaveAttribute('aria-invalid', 'true');
+    fireEvent.blur(input);
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(input).toHaveAccessibleDescription('common.requiredField');
+    expect(screen.getByRole('button', { name: 'instrumentation.action.next' })).toBeDisabled();
+  });
+
   it('uses compact route rows and moves endpoint detail into the selected-route summary', () => {
     const onProfile = vi.fn();
     renderConfigure({ phase: 'destination', onProfile });

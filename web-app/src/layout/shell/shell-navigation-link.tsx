@@ -78,6 +78,7 @@ export function ShellNavigationLink(props: ShellNavigationLinkProps) {
       <a
         className={linkClassName}
         href={route}
+        aria-label={label}
         aria-current={active ? 'page' : undefined}
         aria-disabled={disabled || undefined}
         onClick={navigate}

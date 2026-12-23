@@ -1,5 +1,7 @@
 {
   "common": {
+    "requiredField": "請填寫此必填欄位。",
+    "resizeColumn": "調整 {{field}} 欄寬。拖曳邊緣或使用左右鍵，Shift 加大步長。",
     "notFound": {
       "title": "頁面不存在",
       "description": "請求的 HertzBeat 頁面不存在。"
@@ -118,6 +120,17 @@
       "externalTarget": "外部目標"
     },
     "detail": {
+      "observedCall": "跨服務呼叫",
+      "inferredCall": "呼叫端觀測",
+      "viewCalls": "查看呼叫關係圖",
+      "centerService": "中心服務",
+      "loadRelations": "載入更多呼叫",
+      "direction": "依賴方向",
+      "directionUpstream": "上游",
+      "directionDownstream": "下游",
+      "both": "雙向依賴",
+      "firstBatch": "首批關係",
+      "openSample": "開啟範例 Span",
       "title": "選取詳情",
       "none": "選取節點或邊以檢查其證據。",
       "identity": "身分資訊",
@@ -1738,6 +1751,7 @@
     }
   },
   "monitorActions": {
+    "more": "更多",
     "copy": "複製",
     "enable": "啟用",
     "rowEnableConfirm": "確認啟用 {{name}}？",
@@ -2873,7 +2887,8 @@
       "clearSaved": "清除已儲存憑證",
       "retainHint": "留空以保留已儲存憑證",
       "enterHint": "輸入憑證",
-      "clearPending": "儲存後將清除憑證"
+      "clearPending": "儲存後將清除憑證",
+      "reenter": "目標位址或驗證方式已變更，請重新輸入憑證。"
     },
     "types": {
       "sms": "簡訊",
@@ -3711,6 +3726,9 @@
     }
   },
   "monitor": {
+    "clearFilters": "清除篩選",
+    "showLabels": "展開 {{name}} 的所有標籤",
+    "collapseLabels": "收合 {{name}} 的標籤",
     "title": "監控中心",
     "description": "查看監控可用性、端點與歸屬資訊。",
     "permission": {
@@ -3748,6 +3766,7 @@
       "empty": "沒有符合的監控類型。"
     },
     "empty": "目前條件下沒有監控。",
+    "firstMonitorHint": "點選「{{action}}」，選擇監控類型並設定第一個監控。",
     "loading": "正在載入監控…",
     "name": "任務名稱",
     "updated": "更新時間",

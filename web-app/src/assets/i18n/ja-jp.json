@@ -1,5 +1,7 @@
 {
   "common": {
+    "requiredField": "この項目は必須です。",
+    "resizeColumn": "{{field}} の列幅を変更。境界をドラッグするか左右キーを使用し、Shift で大きく変更します。",
     "notFound": {
       "title": "ページが見つかりません",
       "description": "要求された HertzBeat ページは存在しません。"
@@ -118,6 +120,17 @@
       "externalTarget": "外部ターゲット"
     },
     "detail": {
+      "observedCall": "サービス間呼び出し",
+      "inferredCall": "呼び出し元で観測",
+      "viewCalls": "呼び出しマップを表示",
+      "centerService": "中心サービス",
+      "loadRelations": "呼び出しをさらに表示",
+      "direction": "依存関係の方向",
+      "directionUpstream": "上流",
+      "directionDownstream": "下流",
+      "both": "両方向",
+      "firstBatch": "最初のグループ",
+      "openSample": "サンプルスパンを開く",
       "title": "選択の詳細",
       "none": "ノードまたはエッジを選択して証拠を確認します。",
       "identity": "識別情報",
@@ -1738,6 +1751,7 @@
     }
   },
   "monitorActions": {
+    "more": "その他",
     "copy": "コピー",
     "enable": "有効化",
     "rowEnableConfirm": "{{name}} を有効にしますか？",
@@ -2873,7 +2887,8 @@
       "clearSaved": "保存済み認証情報を消去",
       "retainHint": "空欄のままにすると保存済み認証情報を保持します",
       "enterHint": "認証情報を入力",
-      "clearPending": "保存時に認証情報を消去します"
+      "clearPending": "保存時に認証情報を消去します",
+      "reenter": "宛先または認証方式が変更されました。認証情報を再入力してください。"
     },
     "types": {
       "sms": "SMS",
@@ -3711,6 +3726,9 @@
     }
   },
   "monitor": {
+    "clearFilters": "フィルターをクリア",
+    "showLabels": "{{name}} のすべてのラベルを表示",
+    "collapseLabels": "{{name}} のラベルを折りたたむ",
     "title": "監視センター",
     "description": "可用性、エンドポイント、監視の所有情報を確認します。",
     "permission": {
@@ -3748,6 +3766,7 @@
       "empty": "検索条件に一致する監視タイプがありません。"
     },
     "empty": "条件に一致する監視はありません。",
+    "firstMonitorHint": "「{{action}}」から種類を選択し、最初の監視を設定します。",
     "loading": "監視を読み込んでいます…",
     "name": "タスク名",
     "updated": "更新日時",

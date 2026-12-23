@@ -1,5 +1,7 @@
 {
   "common": {
+    "requiredField": "请填写此必填项。",
+    "resizeColumn": "调整 {{field}} 列宽。拖动边缘或使用左右键，Shift 加大步长。",
     "notFound": {
       "title": "页面不存在",
       "description": "请求的 HertzBeat 页面不存在。"
@@ -118,6 +120,17 @@
       "externalTarget": "外部目标"
     },
     "detail": {
+      "observedCall": "跨服务调用",
+      "inferredCall": "调用方观测",
+      "viewCalls": "查看调用关系图",
+      "centerService": "中心服务",
+      "loadRelations": "加载更多调用",
+      "direction": "依赖方向",
+      "directionUpstream": "上游",
+      "directionDownstream": "下游",
+      "both": "双向依赖",
+      "firstBatch": "首批关系",
+      "openSample": "打开示例 Span",
       "title": "选择详情",
       "none": "选择节点或边以检查其证据。",
       "identity": "身份信息",
@@ -1738,6 +1751,7 @@
     }
   },
   "monitorActions": {
+    "more": "更多",
     "copy": "复制",
     "enable": "启用",
     "rowEnableConfirm": "确认启用 {{name}}？",
@@ -2873,7 +2887,8 @@
       "clearSaved": "清除已保存凭证",
       "retainHint": "留空以保留已保存凭证",
       "enterHint": "输入凭证",
-      "clearPending": "保存后将清除凭证"
+      "clearPending": "保存后将清除凭证",
+      "reenter": "目标地址或认证方式已更改，请重新输入凭证。"
     },
     "types": {
       "sms": "短信",
@@ -3468,6 +3483,9 @@
     }
   },
   "monitor": {
+    "clearFilters": "清除筛选",
+    "showLabels": "展开 {{name}} 的所有标签",
+    "collapseLabels": "收起 {{name}} 的标签",
     "title": "监控中心",
     "description": "查看监控可用性、端点与归属信息。",
     "permission": {
@@ -3505,6 +3523,7 @@
       "empty": "没有匹配的监控类型。"
     },
     "empty": "当前条件下没有监控。",
+    "firstMonitorHint": "点击“{{action}}”，选择监控类型并配置第一个监控。",
     "loading": "正在加载监控…",
     "name": "任务名称",
     "updated": "更新时间",

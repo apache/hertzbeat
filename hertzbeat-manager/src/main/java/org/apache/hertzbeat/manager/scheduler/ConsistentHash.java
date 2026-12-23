@@ -86,7 +86,10 @@ public class ConsistentHash {
             while (iterator.hasNext()) {
                 Long[] jobHash = iterator.next();
                 int dispatchHash = jobHash[1].intValue();
-                if (dispatchHash <= virtualHashKey) {
+                boolean belongsToNewVirtualNode = virtualHashKey < higherVirtualNodeKey
+                        ? (dispatchHash <= virtualHashKey || dispatchHash > higherVirtualNodeKey)
+                        : (dispatchHash > higherVirtualNodeKey && dispatchHash <= virtualHashKey);
+                if (belongsToNewVirtualNode) {
                     reDispatchJobs.add(jobHash);
                     iterator.remove();
                 }
@@ -94,7 +97,7 @@ public class ConsistentHash {
             higherNode.virtualNodeMap.put(higherVirtualNodeKey, dispatchJobs);
             Set<Long> jobIds = reDispatchJobs.stream().map(item -> item[0]).collect(Collectors.toSet());
             newNode.addVirtualNodeJobs(virtualHashKey, reDispatchJobs);
-            if (higherNode != newNode) {
+            if (higherNode != newNode && !jobIds.isEmpty()) {
                 higherNode.assignJobs.removeAssignJobs(jobIds);
                 higherNode.assignJobs.addRemovingJobs(jobIds);
                 newNode.assignJobs.addAddingJobs(jobIds);

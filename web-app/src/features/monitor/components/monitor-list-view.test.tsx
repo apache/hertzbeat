@@ -16,12 +16,14 @@
  */
 
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { ConfigProvider } from 'antd';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { i18n, initializeI18n, loadLocale } from '@/core/i18n/i18n';
 import { requireDomElement } from '@/test/dom-element';
 
+import { readMonitorQuery } from '../model/monitor-query';
 import { MonitorListView, type MonitorListViewProps } from './monitor-list-view';
 
 describe('MonitorListView evidence states', () => {
@@ -30,6 +32,50 @@ describe('MonitorListView evidence states', () => {
     await loadLocale('en-US');
   });
   afterEach(cleanup);
+
+  it('keeps the task compact, exposes every label and leaves sorting to its own target', () => {
+    const changeSort = vi.fn();
+    const clearFilters = vi.fn();
+    renderView(
+      {
+        draft: { search: 'checkout', labels: '' },
+        monitors: {
+          kind: 'ready',
+          total: 17,
+          records: [
+            {
+              id: 7,
+              name: 'checkout',
+              app: 'website',
+              instance: 'prod',
+              status: 1,
+              labels: { env: 'production', owner: 'alice', team: 'payments' }
+            }
+          ]
+        }
+      },
+      { changeSort, clearFilters }
+    );
+    const header = screen.getByRole('banner');
+    expect(header).toHaveTextContent('17');
+    const row = screen.getByRole('row', { name: /checkout/ });
+    const labels = within(row).getByRole('cell', { name: /env:production/ });
+    expect(labels).not.toHaveTextContent('checkout');
+    const expand = within(labels).getByRole('button', { expanded: false });
+    expect(expand).toHaveAccessibleName(/checkout/);
+    expect(labels).not.toHaveTextContent('team:payments');
+    fireEvent.click(expand);
+    expect(expand).toHaveAttribute('aria-expanded', 'true');
+    expect(labels).toHaveTextContent('team:payments');
+    fireEvent.click(expand);
+    expect(labels).not.toHaveTextContent('team:payments');
+    const edge = within(screen.getByRole('columnheader', { name: i18n.t('monitor.name') })).getByRole('separator');
+    fireEvent.click(edge);
+    fireEvent.keyDown(edge, { key: 'Enter', keyCode: 13 });
+    expect(changeSort).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(clearFilters).toHaveBeenCalledOnce();
+  });
 
   it('keeps management, filters, and selected-row actions in the monitor-only sticky band', () => {
     renderView({ selectedIds: [7], monitors: { kind: 'empty' } });
@@ -71,6 +117,7 @@ describe('MonitorListView evidence states', () => {
     );
     const filters = screen.getByRole('search');
     expect(page).toContainElement(header);
+    expect(header).toHaveTextContent(i18n.t('monitor.description'));
     expect(header).toContainElement(screen.getByRole('heading', { name: i18n.t('monitor.title') }));
     expect(header.querySelector('[data-hb-operational-page-actions]')).toContainElement(management);
     expect(management).toContainElement(screen.getByRole('link', { name: i18n.t('monitor.help') }));
@@ -108,6 +155,7 @@ describe('MonitorListView evidence states', () => {
       monitors: { kind: 'empty' }
     });
 
+    expect(screen.getByText(i18n.t('monitor.editor.permissionDescription'))).toBeVisible();
     const header = requireDomElement(
       document.querySelector('[data-hb-operational-page-header]'),
       'Operational page header'
@@ -143,7 +191,7 @@ describe('MonitorListView evidence states', () => {
 
   it.each([
     ['loading', 'status', ''],
-    ['empty', '', 'monitor.empty'],
+    ['empty', '', 'dashboard.empty'],
     ['unavailable', '', 'common.unavailable'],
     ['error', '', 'common.routeError.description']
   ] as const)('does not invent ready rows for %s', (kind, role, messageKey) => {
@@ -153,6 +201,34 @@ describe('MonitorListView evidence states', () => {
     if (messageKey) expect(screen.getByText(i18n.t(messageKey))).toBeInTheDocument();
     expect(document.querySelector('[data-hb-operational-result-region]')).toBeInTheDocument();
     expect(document.querySelector('.ant-empty-image')).not.toBeInTheDocument();
+  });
+
+  it.each(['app=website', 'status=0', 'labels=env:prod', 'search=checkout'])(
+    'describes an empty filtered query for %s',
+    search => {
+      renderView({
+        query: readMonitorQuery(new URLSearchParams(search)),
+        monitors: { kind: 'empty' }
+      });
+      expect(screen.getByText(i18n.t('monitor.empty')).closest('[data-state]')).toHaveAttribute(
+        'data-state',
+        'no-match'
+      );
+      expect(screen.queryByText(i18n.t('dashboard.empty'))).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: i18n.t('monitor.clearFilters') })).toBeEnabled();
+    }
+  );
+
+  it('keeps first-monitor guidance while a text draft or sort has not filtered the collection', () => {
+    renderView({
+      query: readMonitorQuery(new URLSearchParams('sort=name&order=asc&status=9&pageSize=20')),
+      draft: { search: 'checkout', labels: 'env:prod' },
+      monitors: { kind: 'empty' }
+    });
+    const panel = screen.getByText(i18n.t('dashboard.empty')).closest('[data-state]');
+    expect(panel).toHaveAttribute('data-state', 'empty');
+    expect(panel).toHaveTextContent(i18n.t('monitor.editor.newTitle'));
+    expect(screen.getByRole('button', { name: i18n.t('monitor.clearFilters') })).toBeEnabled();
   });
 
   it('shows application loading failure instead of an authoritative empty option set', () => {
@@ -183,7 +259,27 @@ describe('MonitorListView evidence states', () => {
     expect(row).not.toHaveTextContent('—');
   });
 
-  it('renders a scheduled monitor as pending until availability evidence arrives', () => {
+  it('shows identical task and endpoint text once and keeps the endpoint copy action', () => {
+    const copyInstance = vi.fn().mockResolvedValue(true);
+    const name = 'shop_checkout_01';
+    renderView(
+      {
+        monitors: {
+          kind: 'ready',
+          records: [{ id: 7, name, app: 'astronomy_shop', instance: name, status: 1 }],
+          total: 1
+        }
+      },
+      { copyInstance }
+    );
+    expect(screen.getAllByText(name)).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('monitor.copyEndpoint', { instance: name }) }));
+    expect(copyInstance).toHaveBeenCalledWith(name);
+    expect(screen.getByRole('button', { name: 'View' })).not.toHaveClass('ant-btn-link');
+    expect(screen.getByRole('button', { name: 'Edit' })).not.toHaveClass('ant-btn-link');
+  });
+
+  it('renders a scheduled monitor as pending until availability evidence arrives', async () => {
     renderView({
       monitors: {
         kind: 'ready',
@@ -194,7 +290,8 @@ describe('MonitorListView evidence states', () => {
 
     const row = screen.getByText('new-monitor').closest('tr');
     expect(row).toHaveTextContent(i18n.t('monitor.status.pending'));
-    expect(within(row!).getByRole('button', { name: i18n.t('monitorActions.pause') })).toBeEnabled();
+    fireEvent.click(within(row!).getByRole('button', { name: 'More' }));
+    expect(await screen.findByRole('menuitem', { name: i18n.t('monitorActions.pause') })).toBeEnabled();
   });
 
   it('keeps monitor labels visible in the primary row metadata', () => {
@@ -250,7 +347,7 @@ describe('MonitorListView evidence states', () => {
     const row = screen.getByText('disappeared-monitor').closest('tr');
     expect(row).not.toBeNull();
     expect(within(row!).getByRole('checkbox')).toBeDisabled();
-    for (const name of ['View', 'Edit', 'Copy', 'Pause', 'Delete']) {
+    for (const name of ['View', 'Edit', 'More', 'Copy endpoint gone', 'website']) {
       expect(within(row!).getByRole('button', { name })).toBeDisabled();
     }
     expect(row).toHaveTextContent(i18n.t('monitor.status.unavailable'));
@@ -360,7 +457,7 @@ describe('MonitorListView evidence states', () => {
   it.each([
     ['available', 1, 'pause'],
     ['paused', 0, 'enable']
-  ] as const)('confirms the %s row transition before writing', (_label, status, action) => {
+  ] as const)('confirms the %s row transition before writing', async (_label, status, action) => {
     const run = vi.fn();
     renderView(
       {
@@ -373,21 +470,22 @@ describe('MonitorListView evidence states', () => {
       { run }
     );
 
-    fireEvent.click(screen.getByRole('button', { name: i18n.t(`monitorActions.${action}`) }));
+    const label = i18n.t(`monitorActions.${action}`);
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: label }));
     expect(run).not.toHaveBeenCalled();
-    expect(
-      screen.getByText(
-        i18n.t(action === 'enable' ? 'monitorActions.rowEnableConfirm' : 'monitorActions.rowPauseConfirm', {
-          name: 'checkout'
-        })
-      )
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('dialog')).toHaveTextContent(
+      i18n.t(action === 'enable' ? 'monitorActions.rowEnableConfirm' : 'monitorActions.rowPauseConfirm', {
+        name: 'checkout'
+      })
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(run).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole('button', { name: i18n.t(`monitorActions.${action}`) }));
-    fireEvent.click(screen.getByRole('button', { name: 'OK' }));
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: label }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: label }));
     expect(run).toHaveBeenCalledWith(action, [7]);
   });
 
@@ -413,7 +511,7 @@ describe('MonitorListView evidence states', () => {
     expect(runBulk).toHaveBeenCalledWith(action);
   });
 
-  it.each(['row', 'bulk'] as const)('keeps the existing %s delete confirmation', scope => {
+  it.each(['row', 'bulk'] as const)('keeps the existing %s delete confirmation', async scope => {
     const run = vi.fn();
     const runBulk = vi.fn();
     renderView(
@@ -429,12 +527,17 @@ describe('MonitorListView evidence states', () => {
       { run, runBulk }
     );
 
-    fireEvent.click(screen.getByRole('button', { name: i18n.t('monitorActions.delete') }));
+    if (scope === 'row') fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    fireEvent.click(
+      await screen.findByRole(scope === 'row' ? 'menuitem' : 'button', { name: i18n.t('monitorActions.delete') })
+    );
     expect(run).not.toHaveBeenCalled();
     expect(runBulk).not.toHaveBeenCalled();
-    expect(screen.getByText(i18n.t('monitorActions.deleteConfirm'))).toBeInTheDocument();
+    const title = i18n.t('monitorActions.deleteConfirm');
+    if (scope === 'row') expect(await screen.findByRole('dialog')).toHaveTextContent(title);
+    else expect(screen.getByText(title)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'OK' }));
+    fireEvent.click(await screen.findByRole('button', { name: scope === 'row' ? 'Delete' : 'OK' }));
     if (scope === 'row') expect(run).toHaveBeenCalledWith('delete', [7]);
     else expect(runBulk).toHaveBeenCalledWith('delete');
   });
@@ -476,6 +579,8 @@ function renderView(
   const actions: MonitorListViewProps['actions'] = {
     setSearch: () => undefined,
     setLabels: () => undefined,
+    clearFilter: () => undefined,
+    clearFilters: () => undefined,
     submitSearch: () => undefined,
     submitFilters: () => undefined,
     changeApp: () => undefined,
@@ -503,7 +608,9 @@ function renderView(
   };
   return render(
     <I18nextProvider i18n={i18n}>
-      <MonitorListView state={state} actions={actions} />
+      <ConfigProvider theme={{ token: { motion: false } }}>
+        <MonitorListView state={state} actions={actions} />
+      </ConfigProvider>
     </I18nextProvider>
   );
 }

@@ -27,6 +27,13 @@ import {
 } from './explore-investigation-model';
 import { normalizeExploreReturnTo } from './explore-url-model';
 
+it('keeps a service map return scoped without carrying unrelated URL parameters', () => {
+  const path = '/topology?focusEntityId=7&depth=1&environment=prod&sourceKind=otel&start=1000&end=2000';
+  expect(normalizeExploreReturnTo(path + '&unknown=value')).toBe(path);
+  expect(normalizeExploreReturnTo('/topology?start=1000')).toBeUndefined();
+  expect(normalizeExploreReturnTo('//example.test/topology?focusEntityId=7')).toBeUndefined();
+});
+
 it('retains a span-only exact list return path without treating it as a focused trace', () => {
   const list = '/explore?signal=traces&timeRange=last-30m&spanId=0123456789abcdef&start=1000&end=2000';
   expect(normalizeExploreReturnTo(list)).toBe(list);

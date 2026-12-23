@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import { Steps } from 'antd';
+import { Grid, Steps } from 'antd';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -32,12 +32,15 @@ export function InstrumentationProgress(props: {
   configurePhase: InstrumentationConfigurePhase;
 }) {
   const { t } = useTranslation();
+  const wide = Grid.useBreakpoint().md;
   const current = props.stage === 'source' ? 0 : GUIDED_STEPS.indexOf(props.configurePhase);
   return (
     <div className={styles.guidedProgress}>
       <Steps
         size="small"
-        direction="vertical"
+        direction={wide ? 'vertical' : 'horizontal'}
+        responsive={false}
+        labelPlacement={wide ? 'horizontal' : 'vertical'}
         current={current}
         items={GUIDED_STEPS.map(step => ({ title: t(`instrumentation.v2.guided.stage.${step}`) }))}
       />

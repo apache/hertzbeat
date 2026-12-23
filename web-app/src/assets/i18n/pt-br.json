@@ -1,5 +1,7 @@
 {
   "common": {
+    "requiredField": "Preencha este campo obrigatório.",
+    "resizeColumn": "Redimensionar {{field}}. Arraste a borda ou use Esquerda/Direita; Shift aumenta o passo.",
     "notFound": {
       "title": "Página não encontrada",
       "description": "A página HertzBeat solicitada não existe."
@@ -118,6 +120,17 @@
       "externalTarget": "Destino externo"
     },
     "detail": {
+      "observedCall": "Chamada entre serviços",
+      "inferredCall": "Observado pelo chamador",
+      "viewCalls": "Ver mapa de chamadas",
+      "centerService": "Serviço central",
+      "loadRelations": "Carregar mais chamadas",
+      "direction": "Direção das dependências",
+      "directionUpstream": "Origem",
+      "directionDownstream": "Destino",
+      "both": "Ambas as direções",
+      "firstBatch": "Primeiro lote",
+      "openSample": "Abrir span de exemplo",
       "title": "Detalhes da seleção",
       "none": "Selecione um nó ou uma aresta para inspecionar suas evidências.",
       "identity": "Identidade",
@@ -1738,6 +1751,7 @@
     }
   },
   "monitorActions": {
+    "more": "Mais",
     "copy": "Copiar",
     "enable": "Ativar",
     "rowEnableConfirm": "Ativar {{name}}?",
@@ -2873,7 +2887,8 @@
       "clearSaved": "Limpar credencial salva",
       "retainHint": "Deixe em branco para manter a credencial salva",
       "enterHint": "Insira uma credencial",
-      "clearPending": "A credencial salva será removida"
+      "clearPending": "A credencial salva será removida",
+      "reenter": "O destino ou o tipo de autenticação mudou. Informe a credencial novamente."
     },
     "types": {
       "sms": "SMS",
@@ -3711,6 +3726,9 @@
     }
   },
   "monitor": {
+    "clearFilters": "Limpar filtros",
+    "showLabels": "Ver todos os rótulos de {{name}}",
+    "collapseLabels": "Recolher rótulos de {{name}}",
     "title": "Monitores",
     "description": "Inspecione disponibilidade, endpoints e propriedade dos monitores.",
     "permission": {
@@ -3748,6 +3766,7 @@
       "empty": "Nenhum tipo de monitor corresponde à pesquisa."
     },
     "empty": "Nenhum monitor corresponde à consulta.",
+    "firstMonitorHint": "Selecione “{{action}}” para escolher o tipo e configurar seu primeiro monitor.",
     "loading": "Carregando monitores…",
     "name": "Nome da tarefa",
     "updated": "Atualizado",

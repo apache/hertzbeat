@@ -20,6 +20,7 @@ import { useSearchParams } from 'react-router-dom';
 
 import { useStringQueryDraft } from '@/shared/query-context';
 
+import { monitorStatusFilters } from '../model/monitor-contract';
 import { classifyMonitorReadError, loadMonitorApps, loadMonitors } from '../api/monitor-api';
 import {
   monitorAppOptions,
@@ -122,6 +123,14 @@ function useMonitorListQueryState() {
     actions: (refresh: () => Promise<boolean>) => ({
       setSearch: searchDraft.setValue,
       setLabels: labelsDraft.setValue,
+      clearFilter: (field: 'search' | 'labels') => {
+        if (query[field]) updateQuery({ [field]: '', pageIndex: 0 });
+      },
+      clearFilters: () => {
+        searchDraft.setValue('');
+        labelsDraft.setValue('');
+        updateQuery({ search: '', labels: '', app: '', status: monitorStatusFilters.all, pageIndex: 0 });
+      },
       submitSearch: () => {
         const search = searchDraft.value.trim();
         searchDraft.setValue(search);

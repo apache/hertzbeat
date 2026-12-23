@@ -70,7 +70,9 @@ export function buildTopologyInvestigationPath({ entityId, environment, window }
   return `${applicationRoutePaths.topology}?${query.toString()}`;
 }
 
-function safeTopologyContext(value?: string | null) {
+export function safeTopologyContext(value?: string | null) {
+  if (!value?.startsWith(applicationRoutePaths.topology + '?') || value.length > 8192 || /[#\\\r\n]/u.test(value))
+    return undefined;
   const url = parseInternalRouteUrl(value);
   if (!url || url.pathname !== applicationRoutePaths.topology) return undefined;
   try {

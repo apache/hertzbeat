@@ -1,5 +1,7 @@
 {
   "common": {
+    "requiredField": "Please fill in this required field.",
+    "resizeColumn": "Resize {{field}}. Drag the edge or use Left/Right; hold Shift for larger steps.",
     "notFound": {
       "title": "Page not found",
       "description": "The requested HertzBeat page does not exist."
@@ -118,6 +120,17 @@
       "externalTarget": "External target"
     },
     "detail": {
+      "observedCall": "Cross-service call",
+      "inferredCall": "Observed by caller",
+      "viewCalls": "View service map",
+      "centerService": "Center service",
+      "loadRelations": "Load more calls",
+      "direction": "Dependency direction",
+      "directionUpstream": "Upstream",
+      "directionDownstream": "Downstream",
+      "both": "Both directions",
+      "firstBatch": "First batch",
+      "openSample": "Open sample span",
       "title": "Selection details",
       "none": "Select a node or edge to inspect its evidence.",
       "identity": "Identity",
@@ -1738,6 +1751,7 @@
     }
   },
   "monitorActions": {
+    "more": "More",
     "copy": "Copy",
     "enable": "Enable",
     "rowEnableConfirm": "Enable {{name}}?",
@@ -2873,7 +2887,8 @@
       "clearSaved": "Clear saved credential",
       "retainHint": "Leave blank to keep the saved credential",
       "enterHint": "Enter a credential",
-      "clearPending": "The saved credential will be cleared"
+      "clearPending": "The saved credential will be cleared",
+      "reenter": "The destination or authentication type changed. Enter the credential again."
     },
     "types": {
       "sms": "SMS",
@@ -3468,6 +3483,9 @@
     }
   },
   "monitor": {
+    "clearFilters": "Clear filters",
+    "showLabels": "Show all labels for {{name}}",
+    "collapseLabels": "Collapse labels for {{name}}",
     "title": "Monitors",
     "description": "Inspect availability, endpoints, and monitor ownership.",
     "permission": {
@@ -3505,6 +3523,7 @@
       "empty": "No monitor types match your search."
     },
     "empty": "No monitors match the current query.",
+    "firstMonitorHint": "Choose “{{action}}” to select a monitor type and configure your first check.",
     "loading": "Loading monitors…",
     "name": "Task Name",
     "updated": "Updated",
