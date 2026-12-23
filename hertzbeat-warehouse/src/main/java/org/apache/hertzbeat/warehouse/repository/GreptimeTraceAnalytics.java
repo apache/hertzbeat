@@ -51,12 +51,14 @@ final class GreptimeTraceAnalytics {
         String projection = "trace_id,span_id,parent_span_id,service_name,span_name,span_kind,"
                 + "CASE WHEN duration_nano >= 0 THEN duration_nano ELSE NULL END AS duration_nanos,"
                 + "CAST(timestamp AS BIGINT) AS start_nanos,"
-                + "\"resource_attributes.service.namespace\" AS service_namespace,"
-                + "\"resource_attributes.deployment.environment.name\" AS environment,"
+                + "json_get_string(resource_attributes, '$[\"service.namespace\"]') AS service_namespace,"
+                + "json_get_string(resource_attributes, '$[\"deployment.environment.name\"]') AS environment,"
                 + "CASE WHEN span_status_code IN ('STATUS_CODE_ERROR','ERROR') THEN 'ERROR' "
                 + "WHEN span_status_code IN ('STATUS_CODE_OK','OK') THEN 'OK' ELSE 'UNSET' END AS status,"
                 + error + " AS is_error";
-        return "WITH matched AS (SELECT " + projection + " FROM hzb_traces WHERE " + where + "),"
+        return "WITH matched AS (SELECT " + projection + " FROM "
+                + GreptimeServiceSpans.accepted(scope.workspaceId(), scope.window().start(), scope.window().end(), scope.traceId())
+                + " WHERE " + where + "),"
                 + " marked AS (SELECT *,MIN(start_nanos) OVER (PARTITION BY trace_id) AS first_match,"
                 + "MAX(is_error) OVER (PARTITION BY trace_id) AS trace_error,"
                 + "ROW_NUMBER() OVER (PARTITION BY trace_id ORDER BY start_nanos,span_id) AS match_position FROM matched),"

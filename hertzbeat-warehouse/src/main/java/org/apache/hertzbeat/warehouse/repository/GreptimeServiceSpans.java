@@ -19,86 +19,118 @@
 
 package org.apache.hertzbeat.warehouse.repository;
 
-import java.util.Set;
-import java.util.stream.Collectors;
+import static org.apache.hertzbeat.warehouse.constants.WarehouseConstants.APM_NORMALIZED_RESOURCE;
+import static org.apache.hertzbeat.warehouse.constants.WarehouseConstants.TRACE_TABLE_NAME;
 
-/** The native trace v1 table flattens span and resource attributes into separate columns. */
-record GreptimeServiceSpans(String workspace, long start, long end, String peerFields, Set<String> outsideTraces) {
-    static final String TABLE = "hzb_traces";
-    static final String WORKSPACE = "\"resource_attributes.hertzbeat.workspace_id\"";
+import java.util.Collection;
+import java.util.stream.Collectors;
+import org.apache.hertzbeat.warehouse.store.history.tsdb.greptime.GreptimeNativeTraces;
+
+/** Trace identity, observation windows and call-side attribution shared by all service map reads. */
+final class GreptimeServiceSpans {
+    private static final String WORKSPACE = "json_get_string(resource_attributes, '$[\"hertzbeat.workspace_id\"]')";
     private static final String RECEIVER = "c.span_kind IN ('SERVER','SPAN_KIND_SERVER','CONSUMER','SPAN_KIND_CONSUMER')";
     private static final String FAILED = " IN ('ERROR','STATUS_CODE_ERROR')";
-    private static final String PRODUCER = " IN ('PRODUCER','SPAN_KIND_PRODUCER')";
+    static final String PRODUCER = " IN ('PRODUCER','SPAN_KIND_PRODUCER')";
+    private static final String CONSUMER = " IN ('CONSUMER','SPAN_KIND_CONSUMER')";
     private static final String SENDER = "p.span_kind IN ('CLIENT','SPAN_KIND_CLIENT','PRODUCER','SPAN_KIND_PRODUCER')";
     private static final String SENDER_FAILED = SENDER
             + " AND p.span_status_code" + FAILED + " AND COALESCE(c.span_status_code,'') NOT" + FAILED;
 
-    GreptimeServiceSpans(String workspace, long start, long end, String peerFields) {
-        this(workspace, start, end, peerFields, null);
+    private GreptimeServiceSpans() {
     }
 
-    GreptimeServiceSpans includingHistory(Set<String> traces) {
-        return new GreptimeServiceSpans(workspace, start, end, peerFields, traces);
-    }
-
-    static String inWindow(String time, long start, long end) {
+    static String inWindow(String time, Long start, Long end) {
+        if (start == null) {
+            return end == null ? "true" : time + " <= to_timestamp_millis(" + end + ")";
+        }
+        if (end == null) {
+            return time + " >= to_timestamp_millis(" + start + ")";
+        }
         return time + " BETWEEN to_timestamp_millis(" + start + ") AND to_timestamp_millis(" + end + ")";
     }
 
-    String tenant() {
-        return WORKSPACE + " = " + GreptimePeerCalls.literal(workspace);
+    /** The native trace table is append-only. An identical OTLP export can be delivered more than once. */
+    static String observations(String workspace, Long start, Long end) {
+        return observations(workspace, inWindow("timestamp", start, end));
     }
 
-    String observations(String range) {
-        // Repeated OTLP exports share a trace and span identity within the workspace.
-        return "(SELECT * FROM (SELECT row_number() OVER (PARTITION BY trace_id,span_id ORDER BY "
-                + "timestamp_end DESC NULLS LAST,timestamp,service_name,span_name) AS observation_rank,"
-                + "trace_id,span_id,parent_span_id,service_name,span_kind,span_name,"
-                + "duration_nano,span_status_code,timestamp,span_links," + WORKSPACE + " AS workspace,"
-                + "NULLIF(\"resource_attributes.service.namespace\",'') AS ns,"
-                + "NULLIF(\"resource_attributes.deployment.environment.name\",'') AS env," + peerFields
-                + " FROM " + TABLE + " WHERE " + tenant() + " AND " + range + " AND trace_id <> '' AND span_id <> ''"
-                + ") ranked WHERE observation_rank = 1)";
+    static String observationsForTraces(String workspace, String traceSelection) {
+        return observations(workspace, "trace_id IN (" + traceSelection + ")");
     }
 
-    String spans() {
-        String window = inWindow("timestamp", start, end);
-        String range = window;
-        if (outsideTraces == null) {
-            range = "trace_id IN (SELECT trace_id FROM " + TABLE + " WHERE " + tenant() + " AND " + window + ")";
-        } else if (!outsideTraces.isEmpty()) {
-            String ids = outsideTraces.stream().sorted().map(GreptimePeerCalls::literal).collect(Collectors.joining(","));
-            range = "(" + window + " OR trace_id IN (" + ids + "))";
+    static String tenant(String workspace) {
+        return workspace == null || workspace.isBlank() ? "true" : WORKSPACE + " = '" + workspace.replace("'", "''") + "'";
+    }
+
+    static String accepted(String workspace, Long start, Long end, String traceId) {
+        return accepted(workspace, start, end, traceId, null);
+    }
+
+    static String accepted(String workspace, Long start, Long end, String traceId, String spanId) {
+        String predicate = inWindow("timestamp", start, end);
+        if (traceId != null && !traceId.isBlank()) {
+            predicate += " AND trace_id = " + GreptimePeerCalls.literal(traceId);
         }
-        return "WITH RECURSIVE scoped AS " + observations(range);
+        if (spanId != null && !spanId.isBlank()) {
+            predicate += " AND span_id = " + GreptimePeerCalls.literal(spanId);
+        }
+        return "(" + acceptedInScope(workspace, predicate) + ")";
+    }
+
+    private static String acceptedInScope(String workspace, String range) {
+        return (workspace == null || workspace.isBlank()) && "true".equals(range) ? GreptimeNativeTraces.allRows()
+                : GreptimeNativeTraces.acceptedRows(tenant(workspace) + " AND " + range);
+    }
+
+    static String observations(String workspace, String range) {
+        String ids = (workspace == null ? WORKSPACE + "," : "") + "trace_id,span_id";
+        String unique = "SELECT DISTINCT ON (" + ids + ") trace_id,span_id,parent_span_id,service_name,span_kind,span_name,"
+                + "duration_nano,span_status_code,timestamp,resource_attributes,span_attributes,span_links,scope_name FROM ("
+                + acceptedInScope(workspace, range)
+                + ") accepted WHERE trace_id <> '' AND span_id <> ''"
+                + " ORDER BY " + ids + ", timestamp_end DESC NULLS LAST, timestamp, service_name, span_name";
+        return "(SELECT u.*," + WORKSPACE + " AS workspace,"
+                + "NULLIF(json_get_string(resource_attributes,'$[\"service.namespace\"]'),'') AS ns,"
+                + "NULLIF(json_get_string(resource_attributes,'$[\"deployment.environment.name\"]'),'') AS env FROM (" + unique + ") u)";
+    }
+
+    static String scope(String workspace, Long start, Long end, Collection<String> measuredServices) {
+        String range = inWindow("timestamp", start, end);
+        if (start != null || end != null) {
+            // Select traces by the endpoint measured in the window. A related span can have another time or environment.
+            if (!measuredServices.isEmpty()) {
+                String names = measuredServices.stream().distinct().map(GreptimePeerCalls::literal).collect(Collectors.joining(","));
+                range += " AND service_name IN (" + names + ")";
+            }
+            range = "trace_id IN (SELECT trace_id FROM " + TRACE_TABLE_NAME + " WHERE " + tenant(workspace) + " AND " + range + ")";
+        }
+        return "WITH RECURSIVE scoped AS " + observations(workspace, range);
     }
 
     /** Synchronous calls use parentage. A messaging link identifies one producer and one consumer across traces. */
-    String reported() {
+    static String reported(String workspace, Long start, Long end, boolean scopedProducers) {
+        String producerSource = scopedProducers ? "scoped" : "producers";
+        String producerCte = scopedProducers ? "" : ", producers AS "
+                + observations(workspace, "trace_id IN (SELECT producer_trace FROM message_refs)");
         String window = inWindow("c.timestamp", start, end);
         String direct = " FROM scoped c JOIN scoped p ON c.trace_id=p.trace_id AND c.parent_span_id=p.span_id";
-        String producerSource = outsideTraces == null ? "producers" : "scoped";
         String linked = " FROM message_refs r JOIN scoped c ON c.trace_id=r.consumer_trace AND c.span_id=r.consumer_span"
                 + " AND c.workspace IS NOT DISTINCT FROM r.workspace JOIN " + producerSource + " p"
                 + " ON p.trace_id=r.producer_trace AND p.span_id=r.producer_span AND p.span_kind" + PRODUCER;
-        // The native engine cannot distribute a ranked scan with a recursive link subquery as its filter.
-        String producers = outsideTraces == null ? ", producers AS " + observations("true") : "";
-        return messageRefs(window) + producers + ", reported AS ("
+        return messageRefs(window) + producerCte + ", reported AS ("
                 + call(direct, window) + " UNION ALL " + call(linked, window) + ")";
     }
 
-    private static String messageRefs(String window) {
-        // Traverse each OTLP link, including cross-trace broker deliveries.
+    static String messageRefs(String window) {
+        // Greptime 1.3.1 accepts a dynamic path in json_get_object. Walk native OTLP link objects without a link-count cap.
         return """
                 , message_links(workspace,consumer_trace,consumer_span,parent_span,links,idx,entry) AS (
-                    SELECT c.workspace AS workspace,c.trace_id AS consumer_trace,c.span_id AS consumer_span,
-                        c.parent_span_id AS parent_span,c.span_links AS links,CAST(0 AS BIGINT) AS idx,
-                        json_get_object(c.span_links,'$[0]') AS entry
+                    SELECT c.workspace,c.trace_id,c.span_id,c.parent_span_id,c.span_links,CAST(0 AS BIGINT),json_get_object(c.span_links,'$[0]')
                     FROM scoped c WHERE c.span_kind IN ('CONSUMER','SPAN_KIND_CONSUMER') AND c.span_links IS NOT NULL AND
                 """ + window + """
-                    UNION ALL SELECT workspace,consumer_trace,consumer_span,parent_span,links,idx+1 AS idx,
-                        json_get_object(links,concat('$[',CAST(idx+1 AS STRING),']')) AS entry
-                    FROM message_links WHERE entry IS NOT NULL),
+                    UNION ALL SELECT workspace,consumer_trace,consumer_span,parent_span,links,idx+1,
+                        json_get_object(links,concat('$[',CAST(idx+1 AS STRING),']')) FROM message_links WHERE entry IS NOT NULL),
                 link_ids AS (SELECT workspace,consumer_trace,consumer_span,parent_span,
                     json_get_string(entry,'$.trace_id') AS producer_trace,json_get_string(entry,'$.span_id') AS producer_span
                     FROM message_links WHERE entry IS NOT NULL),
@@ -112,12 +144,36 @@ record GreptimeServiceSpans(String workspace, long start, long end, String peerF
     private static String call(String join, String window) {
         return "SELECT p.service_name AS source_service_name,p.ns AS source_namespace,p.env AS source_environment,"
                 + "c.service_name AS target_service_name,c.ns AS target_namespace,c.env AS target_environment,"
-                + "c.timestamp,c.duration_nano,"
+                + "c.timestamp,c.duration_nano,c.duration_nano AS receiver_nano,"
+                + "CASE WHEN " + SENDER + " THEN p.duration_nano END AS sender_nano,"
+                + "CASE WHEN p.span_kind" + PRODUCER + " AND c.span_kind" + CONSUMER + " THEN 1 ELSE 0 END AS deliveries,"
+                + "CASE WHEN " + SENDER + " THEN NULLIF(p.span_name,'') END AS operation," + resource("c") + " AS resource,"
                 + sample("trace_id") + "," + sample("span_id") + "," + sample("span_name") + ","
                 + sample("span_status_code") + ",CASE WHEN " + SENDER_FAILED + " THEN p.timestamp ELSE c.timestamp END AS sample_time"
                 + join + " AND c.workspace IS NOT DISTINCT FROM p.workspace WHERE " + RECEIVER
                 + " AND c.service_name <> '' AND p.service_name <> '' AND (c.service_name <> p.service_name"
                 + " OR COALESCE(c.ns,'') <> COALESCE(p.ns,'') OR COALESCE(c.env,'') <> COALESCE(p.env,'')) AND " + window;
+    }
+
+    /** Prefer low-cardinality operation metadata supplied by instrumentation. Never read query text or raw URLs. */
+    static String resource(String alias) {
+        String attrs = alias + ".span_attributes";
+        String route = GreptimePeerCalls.attribute(attrs, "http.route");
+        String method = "COALESCE(" + GreptimePeerCalls.attribute(attrs, "http.request.method") + ","
+                + GreptimePeerCalls.attribute(attrs, "http.method") + ")";
+        return "COALESCE(" + GreptimePeerCalls.attribute(attrs, APM_NORMALIZED_RESOURCE)
+                + "," + GreptimePeerCalls.attribute(attrs, "db.query.summary") + ", CASE WHEN " + route
+                + " IS NOT NULL THEN concat_ws(' '," + method + "," + route + ") END,NULLIF(" + alias + ".span_name,''))";
+    }
+
+    static String percentile(String column) {
+        return "uddsketch_calc(0.95,uddsketch_state(128,0.01," + column + "))/1000000.0";
+    }
+
+    static String callMeasurements() {
+        return percentile("sender_nano") + " AS sender_p95_ms,COUNT(sender_nano) AS sender_samples,"
+                + percentile("receiver_nano") + " AS receiver_p95_ms,COUNT(receiver_nano) AS receiver_samples,"
+                + "SUM(deliveries) AS deliveries,0 AS publishes,";
     }
 
     private static String sample(String column) {

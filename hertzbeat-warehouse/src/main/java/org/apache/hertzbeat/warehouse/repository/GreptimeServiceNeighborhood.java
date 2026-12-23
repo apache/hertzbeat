@@ -34,19 +34,19 @@ final class GreptimeServiceNeighborhood {
         return StringUtils.hasText(value) && !"all".equalsIgnoreCase(value.trim()) ? value.trim() : null;
     }
 
-    static String reportedScope(GreptimeServiceSpans spans, String env,
+    static String reportedScope(GreptimeCallScope spans, String env,
                                 boolean hideInternal, ServiceGraphFocus focus) {
         return scope(spans, env, hideInternal, focus, false);
     }
 
-    static String peerScope(GreptimeServiceSpans spans, String env,
+    static String peerScope(GreptimeCallScope spans, String env,
                             boolean hideInternal, ServiceGraphFocus focus) {
         return focus != null && focus.expandsDownstream()
                 ? scope(spans, environment(env), hideInternal, focus, true)
                 : GreptimePeerCalls.withPeers(spans.spans(), spans.start(), spans.end(), env, hideInternal);
     }
 
-    private static String scope(GreptimeServiceSpans spans, String env,
+    private static String scope(GreptimeCallScope spans, String env,
                                 boolean hideInternal, ServiceGraphFocus focus, boolean peerOutput) {
         String scoped = spans.spans() + spans.reported();
         boolean upstream = !peerOutput && focus.expandsUpstream();

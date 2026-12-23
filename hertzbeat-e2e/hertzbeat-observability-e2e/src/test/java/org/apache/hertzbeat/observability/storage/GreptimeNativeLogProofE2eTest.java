@@ -35,10 +35,10 @@ import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import org.apache.hertzbeat.observability.ingestion.forwarder.GreptimeLogPipelineInitializer;
+import org.apache.hertzbeat.warehouse.constants.WarehouseConstants;
+import org.apache.hertzbeat.warehouse.store.history.tsdb.greptime.GreptimeNativeLogs;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
@@ -47,16 +47,15 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
 /**
- * Proves the Greptime OTLP logs path can persist HertzBeat correlation fields as queryable indexed columns.
+ * Proves the Greptime OTLP logs path can persist HertzBeat correlation fields as queryable native attributes.
  */
 @Testcontainers
-class GreptimeOtlpLogPipelineProofE2eTest {
+class GreptimeNativeLogProofE2eTest {
 
-    private static final String GREPTIME_IMAGE = "greptime/greptimedb:latest";
+    private static final String GREPTIME_IMAGE = "greptime/greptimedb:v1.3.1";
     private static final int GREPTIME_HTTP_PORT = 4000;
     private static final int GREPTIME_GRPC_PORT = 4001;
-    private static final String LOG_TABLE = "hertzbeat_logs";
-    private static final String LOG_PIPELINE = "hertzbeat_otlp_log_v1";
+    private static final String LOG_TABLE = WarehouseConstants.LOG_TABLE_NAME;
     private static final String EVENT_ID = "event-otlp-proof-0001";
     private static final String LOG_RECORD_UID = "event-otlp-proof-0001";
     private static final String INGEST_ID = "ingest-otlp-proof-0001";
@@ -80,15 +79,13 @@ class GreptimeOtlpLogPipelineProofE2eTest {
     private final HttpClient httpClient = HttpClient.newHttpClient();
 
     @Test
-    void otlpLogsCanWriteCorrelationFieldsToPipelineQueryableGreptimeColumns() throws Exception {
-        uploadLogPipeline();
+    void nativeLogsRetainCorrelationAttributesAndSearchableBody() throws Exception {
 
         HttpResponse<byte[]> ingestResponse = httpClient.send(HttpRequest.newBuilder()
                 .uri(URI.create(greptimeEndpoint() + "/v1/otlp/v1/logs"))
                 .header("Content-Type", "application/x-protobuf")
                 .header("X-Greptime-DB-Name", "public")
                 .header("X-Greptime-Log-Table-Name", LOG_TABLE)
-                .header("X-Greptime-Log-Pipeline-Name", LOG_PIPELINE)
                 .POST(HttpRequest.BodyPublishers.ofByteArray(buildOtlpRequest().toByteArray()))
                 .build(), HttpResponse.BodyHandlers.ofByteArray());
 
@@ -98,7 +95,7 @@ class GreptimeOtlpLogPipelineProofE2eTest {
                 .isBetween(200, 299);
 
         await().atMost(Duration.ofSeconds(30)).pollInterval(Duration.ofSeconds(1)).untilAsserted(() -> {
-            String exactLookupSql = "SELECT COUNT(*) AS count FROM " + LOG_TABLE
+            String exactLookupSql = "SELECT COUNT(*) AS count FROM " + GreptimeNativeLogs.SOURCE
                     + " WHERE hertzbeat_event_id = '" + EVENT_ID + "'"
                     + " AND log_record_uid = '" + LOG_RECORD_UID + "'"
                     + " AND trace_id = '" + TRACE_ID + "'"
@@ -108,39 +105,11 @@ class GreptimeOtlpLogPipelineProofE2eTest {
                     + " AND `timestamp` <= to_timestamp_nanos(" + (LOG_TIME_NANOS + 1_000_000L) + ")";
             assertThat(queryCount(exactLookupSql)).isEqualTo(1);
 
-            String bodySearchSql = "SELECT COUNT(*) AS count FROM " + LOG_TABLE
+            String bodySearchSql = "SELECT COUNT(*) AS count FROM " + GreptimeNativeLogs.SOURCE
                     + " WHERE hertzbeat_event_id = '" + EVENT_ID + "'"
                     + " AND matches_term(body, 'greptimeproof')";
             assertThat(queryCount(bodySearchSql)).isEqualTo(1);
         });
-    }
-
-    private void uploadLogPipeline() throws Exception {
-        String boundary = "----hertzbeat-otlp-proof";
-        String pipeline = productionLogPipeline();
-        String body = "--" + boundary + "\r\n"
-                + "Content-Disposition: form-data; name=\"file\"; filename=\"pipeline.yaml\"\r\n"
-                + "Content-Type: application/x-yaml\r\n\r\n"
-                + pipeline + "\r\n"
-                + "--" + boundary + "--\r\n";
-
-        HttpResponse<String> response = httpClient.send(HttpRequest.newBuilder()
-                .uri(URI.create(greptimeEndpoint() + "/v1/pipelines/" + LOG_PIPELINE))
-                .header("Content-Type", "multipart/form-data; boundary=" + boundary)
-                .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
-                .build(), HttpResponse.BodyHandlers.ofString());
-
-        assertThat(response.statusCode())
-                .as("Pipeline upload response body: %s", response.body())
-                .isBetween(200, 299);
-    }
-
-    private String productionLogPipeline() throws Exception {
-        try (InputStream inputStream = Thread.currentThread().getContextClassLoader()
-                .getResourceAsStream(GreptimeLogPipelineInitializer.LOG_PIPELINE_RESOURCE)) {
-            assertThat(inputStream).as("bundled Greptime log pipeline resource").isNotNull();
-            return new String(inputStream.readAllBytes(), StandardCharsets.UTF_8);
-        }
     }
 
     private ExportLogsServiceRequest buildOtlpRequest() {

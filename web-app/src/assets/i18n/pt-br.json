@@ -3876,7 +3876,7 @@
         "except": "EXCEPT não é permitido",
         "subquery": "Subconsultas não são permitidas",
         "from": "A consulta SQL deve conter a cláusula FROM",
-        "table": "Somente a tabela hertzbeat_logs é permitida",
+        "table": "Somente a tabela hertzbeat_otlp_logs é permitida",
         "parentheses": "Parênteses incompatíveis"
       }
     },

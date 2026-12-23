@@ -43,13 +43,6 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicLong;
 import org.apache.hertzbeat.common.support.exception.TelemetryStorageUnavailableException;
 import org.apache.hertzbeat.warehouse.db.GreptimeSqlQueryExecutor;
 import org.apache.hertzbeat.warehouse.repository.TraceQueryRepository.TraceRowQuery;
@@ -93,32 +86,6 @@ class GreptimeTraceQueryRepositoryTest {
     }
 
     @Test
-    void serviceRelationsReadTheWindowAndItsHistoricalTraceIds() {
-        var reads = new ArrayList<String>();
-        String outside = "0123456789abcdef0123456789abcdef";
-        when(greptimeSqlQueryExecutorProvider.getIfAvailable()).thenReturn(greptimeSqlQueryExecutor);
-        when(greptimeSqlQueryExecutor.executeStrict(anyString())).thenAnswer(invocation -> {
-            String sql = invocation.getArgument(0);
-            if (sql.startsWith("DESC ")) {
-                return List.of();
-            }
-            reads.add(sql);
-            return sql.contains("AS outside_trace_id") ? List.of(Map.of("outside_trace_id", outside)) : List.of();
-        });
-
-        repository.serviceGraphPage(1000, 2000, "prod", "team-a", null, true, "");
-
-        assertEquals(4, reads.size());
-        assertTrue(reads.getFirst().contains("AS outside_trace_id"));
-        assertEquals(reads.getFirst(), reads.getLast());
-        for (String aggregate : reads.subList(1, 3)) {
-            assertTrue(aggregate.contains("trace_id IN ('" + outside + "')"));
-            assertTrue(aggregate.contains("= 'team-a'"));
-            assertFalse(aggregate.contains("trace_id IN (SELECT"));
-        }
-    }
-
-    @Test
     void analyticsAndListShareAuthorizedPredicatesAndExclusiveEnd() {
         when(greptimeSqlQueryExecutorProvider.getIfAvailable()).thenReturn(greptimeSqlQueryExecutor);
         when(greptimeSqlQueryExecutor.executeStrict(anyString())).thenAnswer(invocation -> invocation.getArgument(0, String.class).contains("SELECT COUNT(*) AS total_count")
@@ -157,7 +124,7 @@ class GreptimeTraceQueryRepositoryTest {
         ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
         verify(greptimeSqlQueryExecutor).executeStrict(sqlCaptor.capture());
         assertTraceSqlProjectsAttribution(sqlCaptor.getValue());
-        assertTrue(sqlCaptor.getValue().endsWith("FROM hzb_traces ORDER BY timestamp DESC, trace_id ASC, span_id ASC LIMIT 20"));
+        assertTrue(sqlCaptor.getValue().endsWith(" ORDER BY timestamp DESC, trace_id ASC, span_id ASC LIMIT 20"));
     }
 
     @Test
@@ -172,7 +139,7 @@ class GreptimeTraceQueryRepositoryTest {
         ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
         verify(greptimeSqlQueryExecutor).executeStrict(sqlCaptor.capture());
         assertTraceSqlProjectsAttribution(sqlCaptor.getValue());
-        assertTrue(sqlCaptor.getValue().endsWith("FROM hzb_traces WHERE service_name = 'recommendation' "
+        assertTrue(sqlCaptor.getValue().endsWith(" WHERE service_name = 'recommendation' "
                 + "AND LOWER(service_name) NOT IN ('hertzbeat', 'apache-hertzbeat') ORDER BY timestamp DESC, trace_id ASC, span_id ASC LIMIT 30"));
     }
 
@@ -193,7 +160,7 @@ class GreptimeTraceQueryRepositoryTest {
         assertTrue(sql.contains("timestamp >= to_timestamp_millis(1710000000000)"));
         assertTrue(sql.contains("timestamp <= to_timestamp_millis(1710003600000)"));
         assertTrue(sql.contains("service_name = 'checkout'"));
-        assertTrue(sql.contains("\"resource_attributes.deployment.environment.name\" = 'prod'"));
+        assertTrue(sql.contains("json_get_string(resource_attributes, '$[\"deployment.environment.name\"]') = 'prod'"));
         assertTrue(sql.contains("LOWER(service_name) NOT IN ('hertzbeat', 'apache-hertzbeat')"));
         assertTrue(sql.endsWith("ORDER BY timestamp DESC, trace_id ASC, span_id ASC LIMIT 50"));
     }
@@ -220,12 +187,12 @@ class GreptimeTraceQueryRepositoryTest {
         ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
         verify(greptimeSqlQueryExecutor).executeStrict(sqlCaptor.capture());
         String sql = sqlCaptor.getValue();
-        assertTrue(sql.contains("\"resource_attributes.service.namespace\" = 'commerce'"));
-        assertTrue(sql.contains("\"resource_attributes.deployment.environment.name\" = 'prod'"));
-        assertTrue(sql.contains("\"resource_attributes.hertzbeat.workspace_id\" = 'team-a'"));
-        assertTrue(sql.contains("\"resource_attributes.hertzbeat.entity_id\" = 'entity-1'"));
-        assertFalse(sql.contains("json_get_string("));
-        assertFalse(sql.startsWith("DESC hzb_traces"));
+        assertTrue(sql.contains("json_get_string(resource_attributes, '$[\"service.namespace\"]') = 'commerce'"));
+        assertTrue(sql.contains("json_get_string(resource_attributes, '$[\"deployment.environment.name\"]') = 'prod'"));
+        assertTrue(sql.contains("json_get_string(resource_attributes, '$[\"hertzbeat.workspace_id\"]') = 'team-a'"));
+        assertTrue(sql.contains("json_get_string(resource_attributes, '$[\"hertzbeat.entity_id\"]') = 'entity-1'"));
+        assertTrue(sql.contains("json_get_string("));
+        assertFalse(sql.startsWith("DESC hertzbeat_otlp_traces"));
     }
 
     @Test
@@ -259,11 +226,11 @@ class GreptimeTraceQueryRepositoryTest {
         assertTrue(sql.contains("timestamp >= to_timestamp_millis(1710000000000)"));
         assertTrue(sql.contains("timestamp <= to_timestamp_millis(1710003600000)"));
         assertTrue(sql.contains("service_name = 'checkout'"));
-        assertTrue(sql.contains("\"resource_attributes.service.namespace\" = 'commerce'"));
-        assertTrue(sql.contains("\"resource_attributes.deployment.environment.name\" = 'prod'"));
+        assertTrue(sql.contains("json_get_string(resource_attributes, '$[\"service.namespace\"]') = 'commerce'"));
+        assertTrue(sql.contains("json_get_string(resource_attributes, '$[\"deployment.environment.name\"]') = 'prod'"));
         assertCanonicalWorkspaceFilter(sql, "team-a");
-        assertTrue(sql.contains("(\"resource_attributes.host.name\" = 'checkout-1' "
-                + "OR \"resource_attributes.host.name\" = 'checkout-2')"));
+        assertTrue(sql.contains("(json_get_string(resource_attributes, '$[\"host.name\"]') = 'checkout-1' "
+                + "OR json_get_string(resource_attributes, '$[\"host.name\"]') = 'checkout-2')"));
         assertTrue(sql.contains("LOWER(service_name) NOT IN ('hertzbeat', 'apache-hertzbeat')"));
         assertTrue(sql.endsWith("ORDER BY timestamp DESC, trace_id ASC, span_id ASC LIMIT 75"));
     }
@@ -281,7 +248,7 @@ class GreptimeTraceQueryRepositoryTest {
         ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
         verify(greptimeSqlQueryExecutor).executeStrict(sqlCaptor.capture());
         String sql = sqlCaptor.getValue();
-        assertTrue(sql.contains("\"resource_attributes.hertzbeat.workspace_id\" = 'team-a'"));
+        assertTrue(sql.contains("json_get_string(resource_attributes, '$[\"hertzbeat.workspace_id\"]') = 'team-a'"));
         assertFalse(sql.contains("workspace.id"));
     }
 
@@ -303,8 +270,8 @@ class GreptimeTraceQueryRepositoryTest {
             assertFalse(sql.contains(" JOIN "));
         }
         assertTrue(queries.getAllValues().get(1).endsWith("SELECT * FROM trace_evidence LIMIT 2"));
-        assertTrue(queries.getAllValues().get(1).contains("evidence.\"resource_attributes.hertzbeat.workspace_id\" = 'team-a'"));
-        assertTrue(queries.getAllValues().get(2).contains("stats.\"resource_attributes.hertzbeat.workspace_id\" = 'team-a'"));
+        assertTrue(queries.getAllValues().get(1).contains("json_get_string(resource_attributes, '$[\"hertzbeat.workspace_id\"]') = 'team-a'"));
+        assertTrue(queries.getAllValues().get(2).contains("json_get_string(resource_attributes, '$[\"hertzbeat.workspace_id\"]') = 'team-a'"));
     }
 
     private Map<String, Object> traceEvidence(String traceId, long count) {
@@ -359,10 +326,10 @@ class GreptimeTraceQueryRepositoryTest {
         assertFalse(query.contains(" JOIN "));
         assertTrue(query.contains("MIN(CASE WHEN (timestamp >= to_timestamp_millis(100)"));
         assertTrue(query.contains("THEN timestamp ELSE NULL END) AS match_timestamp"));
-        assertTrue(query.contains("CASE WHEN SUM(CASE WHEN (parent_span_id IS NULL "
-                + "OR parent_span_id = '') THEN 1 ELSE 0 END) = 1"));
+        assertTrue(query.contains("CASE WHEN COUNT(DISTINCT CASE WHEN (parent_span_id IS NULL "
+                + "OR parent_span_id = '') THEN span_id END) = 1"));
         assertTrue(query.contains("AND duration_nano >= 0 THEN duration_nano ELSE NULL END)"));
-        assertTrue(query.contains("FROM hzb_traces WHERE \"resource_attributes.hertzbeat.workspace_id\" = 'team-a' "
+        assertTrue(query.contains(" WHERE json_get_string(resource_attributes, '$[\"hertzbeat.workspace_id\"]') = 'team-a' "
                 + "AND ((parent_span_id IS NULL OR parent_span_id = '') OR (timestamp >= to_timestamp_millis(100)"));
         String qualification = query.substring(query.indexOf(" HAVING "));
         assertTrue(qualification.contains("service_name = 'checkout'"));
@@ -379,9 +346,6 @@ class GreptimeTraceQueryRepositoryTest {
         when(greptimeSqlQueryExecutorProvider.getIfAvailable()).thenReturn(greptimeSqlQueryExecutor);
         when(greptimeSqlQueryExecutor.executeStrict(anyString())).thenAnswer(invocation -> {
             String sql = invocation.getArgument(0);
-            if (sql.startsWith("DESC hzb_traces")) {
-                return List.of(Map.of("Column", "resource_attributes.host.name"));
-            }
             if (sql.startsWith("WITH candidate_traces")) {
                 return List.of(Map.of("trace_id", "trace-1", "match_timestamp", 1710003599000L,
                         "total_count", 42L));
@@ -418,15 +382,16 @@ class GreptimeTraceQueryRepositoryTest {
         assertNotNull(rows);
         assertEquals(1, rows.size());
         ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
-        verify(greptimeSqlQueryExecutor, times(4)).executeStrict(sqlCaptor.capture());
-        assertEquals("DESC hzb_traces", sqlCaptor.getAllValues().getFirst());
-        String candidateSql = sqlCaptor.getAllValues().get(1);
+        verify(greptimeSqlQueryExecutor, times(3)).executeStrict(sqlCaptor.capture());
+        String candidateSql = sqlCaptor.getAllValues().getFirst();
         String aggregateSql = sqlCaptor.getAllValues().getLast();
-        String evidenceSql = sqlCaptor.getAllValues().get(2);
+        String evidenceSql = sqlCaptor.getAllValues().get(1);
         assertTrue(evidenceSql.contains("ROW_NUMBER() OVER (PARTITION BY evidence.trace_id ORDER BY evidence.timestamp, evidence.span_id)"));
         assertTrue(evidenceSql.contains("AS representative_span_id"));
         assertTrue(evidenceSql.contains("AS observed_start_nanos"));
         assertTrue(evidenceSql.contains("AS observed_end_nanos"));
+        assertTrue(evidenceSql.contains("ROW_NUMBER() OVER (PARTITION BY"));
+        assertTrue(aggregateSql.contains("ROW_NUMBER() OVER (PARTITION BY"));
         assertTrue(candidateSql.contains("WITH candidate_traces AS (SELECT trace_id"));
         assertTrue(candidateSql.contains("COUNT(*) OVER () AS total_count"));
         assertTrue(aggregateSql.contains("stats.service_name AS stats_service_name"));
@@ -437,29 +402,29 @@ class GreptimeTraceQueryRepositoryTest {
                 + "THEN stats.span_id ELSE NULL END"));
         assertFalse(aggregateSql.contains("MAX(span_id) AS root_span_id"));
         assertTrue(aggregateSql.contains("MAX(CASE WHEN (stats.parent_span_id IS NULL OR stats.parent_span_id = '') "
-                + "THEN stats.\"resource_attributes.hertzbeat.workspace_id\" ELSE NULL END) "
+                + "THEN json_get_string(stats.resource_attributes, '$[\"hertzbeat.workspace_id\"]') ELSE NULL END) "
                 + "AS \"resource_attributes.hertzbeat.workspace_id\""));
-        assertTrue(aggregateSql.contains("THEN stats.\"resource_attributes.hertzbeat.entity_id\" ELSE NULL END) "
+        assertTrue(aggregateSql.contains("THEN json_get_string(stats.resource_attributes, '$[\"hertzbeat.entity_id\"]') ELSE NULL END) "
                 + "AS \"resource_attributes.hertzbeat.entity_id\""));
-        assertTrue(aggregateSql.contains("THEN stats.\"resource_attributes.hertzbeat.entity_type\" ELSE NULL END) "
+        assertTrue(aggregateSql.contains("THEN json_get_string(stats.resource_attributes, '$[\"hertzbeat.entity_type\"]') ELSE NULL END) "
                 + "AS \"resource_attributes.hertzbeat.entity_type\""));
-        assertTrue(candidateSql.contains("FROM hzb_traces WHERE timestamp >= to_timestamp_millis(1710000000000)"));
+        assertTrue(candidateSql.contains(" WHERE timestamp >= to_timestamp_millis(1710000000000)"));
         assertTrue(candidateSql.contains("timestamp <= to_timestamp_millis(1710003600000)"));
         assertTrue(candidateSql.contains("service_name = 'checkout'"));
         assertTrue(candidateSql.contains("span_name = 'GET /checkout'"));
         assertTrue(candidateSql.contains("duration_nano >= 100000000"));
         assertTrue(candidateSql.contains("duration_nano <= 500000000"));
-        assertTrue(candidateSql.contains("\"resource_attributes.service.namespace\" = 'commerce'"));
-        assertTrue(candidateSql.contains("\"resource_attributes.deployment.environment.name\" = 'prod'"));
+        assertTrue(candidateSql.contains("json_get_string(resource_attributes, '$[\"service.namespace\"]') = 'commerce'"));
+        assertTrue(candidateSql.contains("json_get_string(resource_attributes, '$[\"deployment.environment.name\"]') = 'prod'"));
         assertCanonicalWorkspaceFilter(candidateSql, "team-a");
-        assertTrue(aggregateSql.contains("stats.\"resource_attributes.hertzbeat.workspace_id\" = 'team-a'"));
-        assertTrue(candidateSql.contains("(\"resource_attributes.host.name\" = 'checkout-1' "
-                + "OR \"resource_attributes.host.name\" = 'checkout-2')"));
+        assertTrue(aggregateSql.contains("json_get_string(resource_attributes, '$[\"hertzbeat.workspace_id\"]') = 'team-a'"));
+        assertTrue(candidateSql.contains("(json_get_string(resource_attributes, '$[\"host.name\"]') = 'checkout-1' "
+                + "OR json_get_string(resource_attributes, '$[\"host.name\"]') = 'checkout-2')"));
         assertTrue(candidateSql.contains("LOWER(service_name) NOT IN ('hertzbeat', 'apache-hertzbeat')"));
         assertTrue(candidateSql.contains("trace_id IS NOT NULL AND trace_id != ''"));
         assertTrue(candidateSql.contains("GROUP BY trace_id"));
         assertTrue(candidateSql.endsWith("ORDER BY match_timestamp DESC, trace_id ASC LIMIT 20 OFFSET 40"));
-        assertTrue(aggregateSql.contains("stats.trace_id IN ('trace-1')"));
+        assertTrue(aggregateSql.contains("trace_id IN ('trace-1')"));
         assertTrue(aggregateSql.endsWith("ORDER BY stats.trace_id, stats.service_name LIMIT 4097"));
     }
 
@@ -493,7 +458,7 @@ class GreptimeTraceQueryRepositoryTest {
         assertTrue(candidateSql.contains("LIMIT 20 OFFSET 0"));
         assertTrue(candidateSql.contains("timestamp >= to_timestamp_millis(1710000000000)"));
         assertTrue(candidateSql.contains("timestamp <= to_timestamp_millis(1710003600000)"));
-        assertTrue(aggregateSql.contains("stats.trace_id IN ('trace-1')"));
+        assertTrue(aggregateSql.contains("trace_id IN ('trace-1')"));
         assertTrue(aggregateSql.contains("GROUP BY stats.trace_id, stats.service_name"));
         assertFalse(aggregateSql.contains(" JOIN "));
         assertTrue(sqlCaptor.getAllValues().get(1).contains("ROW_NUMBER() OVER (PARTITION BY evidence.trace_id ORDER BY evidence.timestamp, evidence.span_id)"));
@@ -596,8 +561,8 @@ class GreptimeTraceQueryRepositoryTest {
         ArgumentCaptor<String> queries = ArgumentCaptor.forClass(String.class);
         verify(greptimeSqlQueryExecutor, times(3)).executeStrict(queries.capture());
         String sql = queries.getAllValues().get(1);
-        assertTrue(sql.contains("evidence.\"resource_attributes.hertzbeat.workspace_id\" = 'team-stats.''a'"));
-        assertTrue(queries.getAllValues().getLast().contains("stats.\"resource_attributes.hertzbeat.workspace_id\" = 'team-stats.''a'"));
+        assertTrue(sql.contains("json_get_string(resource_attributes, '$[\"hertzbeat.workspace_id\"]') = 'team-stats.''a'"));
+        assertTrue(queries.getAllValues().getLast().contains("json_get_string(resource_attributes, '$[\"hertzbeat.workspace_id\"]') = 'team-stats.''a'"));
         assertTrue(sql.contains("duration_nano < 0"));
         assertTrue(sql.contains("end_nanos - start_nanos != duration_nano"));
     }
@@ -615,7 +580,7 @@ class GreptimeTraceQueryRepositoryTest {
     }
 
     @Test
-    void traceListWithCollectorFilterIsHonestlyEmptyWhenOptionalCollectorColumnIsMissing() {
+    void traceListFiltersOptionalCollectorInsideNativeResourceAttributes() {
         List<String> executedSql = captureQueriesWithSchemaColumns();
 
         List<Map<String, Object>> rows = repository.queryTraceListRows(
@@ -624,7 +589,7 @@ class GreptimeTraceQueryRepositoryTest {
 
         assertTrue(rows.isEmpty());
         String sql = executedSql.getLast();
-        assertTrue(sql.contains("1 = 0"));
+        assertTrue(executedSql.getFirst().contains("json_get_string(resource_attributes, '$[\"hertzbeat.collector.id\"]') = 'collector-a'"));
         assertFalse(sql.contains("resource_attributes.hertzbeat.collector.id"));
     }
 
@@ -703,7 +668,7 @@ class GreptimeTraceQueryRepositoryTest {
         assertTrue(sql.contains("FROM (SELECT trace_id, MIN(timestamp) AS trace_start_time"));
         assertTrue(sql.contains("SUM(CASE WHEN span_status_code IN ('STATUS_CODE_ERROR', 'ERROR') "
                 + "THEN 1 ELSE 0 END) AS error_span_count"));
-        assertTrue(sql.contains("FROM hzb_traces WHERE timestamp >= to_timestamp_millis(1710000000000)"));
+        assertTrue(sql.contains(" WHERE timestamp >= to_timestamp_millis(1710000000000)"));
         assertTrue(sql.contains("timestamp <= to_timestamp_millis(1710003600000)"));
         assertTrue(sql.contains("service_name = 'checkout'"));
         assertTrue(sql.contains("span_name = 'GET /checkout'"));
@@ -795,7 +760,7 @@ class GreptimeTraceQueryRepositoryTest {
         assertTrue(sql.contains("FROM (SELECT trace_id, MIN(timestamp) AS trace_start_time"));
         assertTrue(sql.contains("SUM(CASE WHEN span_status_code IN ('STATUS_CODE_ERROR', 'ERROR') "
                 + "THEN 1 ELSE 0 END) AS error_span_count"));
-        assertTrue(sql.contains("FROM hzb_traces WHERE timestamp >= to_timestamp_millis(1710000000000)"));
+        assertTrue(sql.contains(" WHERE timestamp >= to_timestamp_millis(1710000000000)"));
         assertTrue(sql.contains("timestamp <= to_timestamp_millis(1710003600000)"));
         assertTrue(sql.contains("service_name = 'checkout'"));
         assertCanonicalFlattenedResourceFilters(sql);
@@ -844,13 +809,13 @@ class GreptimeTraceQueryRepositoryTest {
         assertTrue(sql.contains("uddsketch_calc(0.95, uddsketch_state(128, 0.01, duration_nano)) "
                 + "/ 1000000.0 AS latency_p95_ms"));
         assertTrue(sql.contains("FROM (SELECT trace_id, "
-                + "COALESCE(NULLIF(MAX(\"resource_attributes.service.version\"), ''), "
+                + "COALESCE(NULLIF(MAX(json_get_string(resource_attributes, '$[\"service.version\"]')), ''), "
                 + "'unknown') AS group_value"));
         assertTrue(sql.contains("SUM(CASE WHEN parent_span_id IS NULL OR parent_span_id = '' THEN 1 ELSE 0 END) = 1"));
         assertTrue(sql.contains("THEN duration_nano ELSE NULL END) ELSE NULL END AS duration_nano"));
         assertTrue(sql.contains("SUM(CASE WHEN span_status_code IN ('STATUS_CODE_ERROR', 'ERROR') "
                 + "THEN 1 ELSE 0 END) AS error_span_count"));
-        assertTrue(sql.contains("FROM hzb_traces WHERE timestamp >= to_timestamp_millis(1710000000000)"));
+        assertTrue(sql.contains(" WHERE timestamp >= to_timestamp_millis(1710000000000)"));
         assertTrue(sql.contains("(parent_span_id IS NULL OR parent_span_id = '' "
                 + "OR UPPER(span_kind) IN ('SPAN_KIND_SERVER', 'SERVER', 'SPAN_KIND_CONSUMER', 'CONSUMER'))"));
         assertTrue(sql.contains("timestamp <= to_timestamp_millis(1710003600000)"));
@@ -864,6 +829,54 @@ class GreptimeTraceQueryRepositoryTest {
         assertTrue(sql.contains("GROUP BY trace_id HAVING "
                 + "SUM(CASE WHEN span_status_code IN ('STATUS_CODE_ERROR', 'ERROR') THEN 1 ELSE 0 END) > 0"));
         assertTrue(sql.endsWith(") trace_group GROUP BY group_value HAVING COUNT(*) >= 5 ORDER BY latency_p95_ms DESC NULLS LAST, group_value ASC LIMIT 7"));
+    }
+
+    @Test
+    void graphPageIncludesOutOfWindowAndLinkedTracesWithoutRepeatingTheHistoryJoin() {
+        assertBoundedGraphReads(() -> repository.serviceGraphPage(1000L, 2000L, "prod", "team-a", null, true, ""));
+    }
+
+    @Test
+    void topologyOverviewAlsoIncludesOutOfWindowAndLinkedTracesWithoutRepeatingTheHistoryJoin() {
+        assertBoundedGraphReads(() -> repository.queryTraceServiceGraphRows(
+                1501, 1000L, 2000L, "prod", "team-a", List.of(), true));
+    }
+
+    private void assertBoundedGraphReads(Runnable readGraph) {
+        when(greptimeSqlQueryExecutorProvider.getIfAvailable()).thenReturn(greptimeSqlQueryExecutor);
+        String outside = "0123456789abcdef0123456789abcdef";
+        when(greptimeSqlQueryExecutor.executeStrict(anyString())).thenAnswer(invocation -> {
+            String sql = invocation.getArgument(0);
+            return sql.contains("AS outside_trace_id") ? List.of(Map.of(
+                    "outside_trace_id", outside, "outside_first_ms", 880L, "outside_last_ms", 900L)) : List.of();
+        });
+
+        readGraph.run();
+
+        var queries = ArgumentCaptor.forClass(String.class);
+        verify(greptimeSqlQueryExecutor, org.mockito.Mockito.atLeastOnce()).executeStrict(queries.capture());
+        var reads = queries.getAllValues();
+        assertTrue(reads.getFirst().contains("SELECT producer_trace FROM message_refs"));
+        assertTrue(reads.getFirst().contains("AS outside_trace_id"));
+        String outsideFilter = "NOT (timestamp BETWEEN to_timestamp_millis(1000) AND to_timestamp_millis(2000))"
+                + " AND trace_id <> '' AND trace_id IN (SELECT trace_id FROM referenced)";
+        assertTrue(reads.getFirst().contains("FROM hertzbeat_otlp_traces WHERE "
+                + GreptimeServiceSpans.tenant("team-a") + " AND " + outsideFilter));
+        assertTrue(reads.getFirst().contains("candidates AS (SELECT timestamp FROM hertzbeat_otlp_traces WHERE "
+                + outsideFilter + ")"));
+        assertTrue(reads.getFirst().contains("timestamp BETWEEN (SELECT MIN(timestamp) FROM candidates)"
+                + " AND (SELECT MAX(timestamp) FROM candidates) GROUP BY trace_id LIMIT 257"));
+        assertEquals(reads.getFirst(), reads.getLast());
+        for (String aggregate : reads.subList(1, reads.size() - 1)) {
+            assertTrue(aggregate.contains("timestamp BETWEEN to_timestamp_millis(879) AND to_timestamp_millis(2000)"));
+            assertTrue(aggregate.contains("trace_id IN ('" + outside + "')"));
+            assertTrue(aggregate.contains("= 'team-a'"));
+            assertTrue(aggregate.contains("COUNT(sdk_hash) OVER compatible"));
+            assertFalse(aggregate.contains("trace_id IN (SELECT"));
+        }
+        assertEquals(4, reads.size());
+        assertTrue(reads.get(1).contains("JOIN scoped p ON p.trace_id=r.producer_trace"));
+        assertTrue(reads.get(2).contains("LEFT ANTI JOIN children c"));
     }
 
     @Test
@@ -883,59 +896,52 @@ class GreptimeTraceQueryRepositoryTest {
         ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
         verify(greptimeSqlQueryExecutor).executeStrict(sqlCaptor.capture());
         String sql = sqlCaptor.getValue();
-        assertTrue(sql.startsWith("SELECT parent.service_name AS source_service_name, "
-                + "child.service_name AS target_service_name, COUNT(*) AS request_count"));
+        assertTrue(sql.contains("DISTINCT ON ("));
+        assertTrue(sql.contains("c.trace_id=p.trace_id AND c.parent_span_id=p.span_id"));
+        assertTrue(sql.contains("c.workspace IS NOT DISTINCT FROM p.workspace"));
+        assertTrue(sql.contains("c.timestamp BETWEEN to_timestamp_millis(1710000000000) AND to_timestamp_millis(1710003600000)"));
+        assertFalse(sql.contains("p.timestamp BETWEEN"));
+        assertTrue(sql.contains("c.span_kind IN ('SERVER','SPAN_KIND_SERVER','CONSUMER','SPAN_KIND_CONSUMER')"));
+        assertTrue(sql.contains("THEN p.span_id ELSE c.span_id END AS span_id"));
+        assertTrue(sql.contains("THEN p.span_status_code ELSE c.span_status_code END AS span_status_code"));
+        assertTrue(sql.contains("SUM(CASE WHEN span_status_code IN ('ERROR','STATUS_CODE_ERROR')"));
         assertTrue(sql.contains("COUNT(*) AS request_count"));
-        assertTrue(sql.contains("SUM(CASE WHEN child.span_status_code IN ('STATUS_CODE_ERROR', 'ERROR') "
-                + "THEN 1 ELSE 0 END) AS error_count"));
-        assertTrue(sql.contains("COALESCE(SUM(child.duration_nano), 0) AS duration_sum_nano"));
-        assertTrue(sql.contains("COUNT(child.duration_nano) AS duration_count"));
-        assertTrue(!sql.contains("AS duration_sketch"));
-        assertTrue(sql.contains("uddsketch_calc(0.95, uddsketch_state(128, 0.01, child.duration_nano)) "
-                + "/ 1000000.0 AS latency_p95_ms"));
-        assertTrue(sql.contains("COALESCE(SUM(child.duration_nano), 0) "
-                + "/ NULLIF(COUNT(child.duration_nano), 0) / 1000000.0 AS latency_avg_ms"));
-        assertTrue(sql.contains("MAX(child.span_id) AS sample_span_id"));
-        assertTrue(sql.contains("MIN(child.timestamp) AS first_seen"));
-        assertTrue(sql.contains("MAX(child.timestamp) AS last_seen"));
-        assertTrue(sql.contains("FROM hzb_traces child JOIN hzb_traces parent"));
-        assertTrue(sql.contains("child.trace_id = parent.trace_id"));
-        assertTrue(sql.contains("child.parent_span_id = parent.span_id"));
-        assertTrue(sql.contains("child.timestamp >= to_timestamp_millis(1710000000000)"));
-        assertTrue(sql.contains("child.timestamp <= to_timestamp_millis(1710003600000)"));
-        assertTrue(sql.contains("parent.timestamp >= to_timestamp_millis(1710000000000)"));
-        assertTrue(sql.contains("parent.timestamp <= to_timestamp_millis(1710003600000)"));
-        assertTrue(sql.contains("child.\"resource_attributes.deployment.environment.name\" = 'prod'"));
-        assertTrue(sql.contains("parent.\"resource_attributes.deployment.environment.name\" = 'prod'"));
-        assertTrue(sql.contains("((child.service_name = 'checkout-api' OR child.service_name = 'payment-api') "
-                + "OR (parent.service_name = 'checkout-api' OR parent.service_name = 'payment-api'))"));
-        assertTrue(sql.contains("LOWER(child.service_name) NOT IN ('hertzbeat', 'apache-hertzbeat')"));
-        assertTrue(sql.contains("LOWER(parent.service_name) NOT IN ('hertzbeat', 'apache-hertzbeat')"));
-        assertTrue(sql.contains("LOWER(child.service_name) != LOWER(parent.service_name)"));
-        assertTrue(sql.contains("GROUP BY parent.service_name, child.service_name"));
-        assertTrue(sql.endsWith("ORDER BY request_count DESC LIMIT 100"));
+        assertTrue(sql.contains("uddsketch_calc(0.95,uddsketch_state(128,0.01,duration_nano))"));
+        assertTrue(sql.contains("AVG(duration_nano)/1000000.0 AS latency_avg_ms"));
+        assertTrue(sql.contains("first_value(span_id ORDER BY "));
+        assertTrue(sql.contains("source_environment = 'prod' OR target_environment = 'prod'"));
+        assertTrue(sql.contains("source_service_name IN ('checkout-api','payment-api')"));
+        assertTrue(sql.contains("lower(target_service_name) NOT IN ('hertzbeat','apache-hertzbeat')"));
+        assertTrue(sql.contains("ORDER BY request_count DESC"));
     }
 
     @Test
     void scopedServiceGraphFiltersBothSidesByCanonicalWorkspaceColumn() {
         when(greptimeSqlQueryExecutorProvider.getIfAvailable()).thenReturn(greptimeSqlQueryExecutor);
-        when(greptimeSqlQueryExecutor.executeStrict(anyString()))
-                .thenReturn(List.of(Map.of(
-                        "source_service_name", "checkout-api",
-                        "target_service_name", "payment-api",
-                        "request_count", 2L)));
+        when(greptimeSqlQueryExecutor.executeStrict(anyString())).thenReturn(List.of());
 
         repository.queryTraceServiceGraphRows(
                 100, 1710000000000L, 1710003600000L, "prod", "team-a",
                 List.of("checkout-api", "payment-api"), true);
 
         ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
-        verify(greptimeSqlQueryExecutor).executeStrict(sqlCaptor.capture());
-        String sql = sqlCaptor.getValue();
-        assertTrue(sql.contains("child.\"resource_attributes.hertzbeat.workspace_id\" = 'team-a'"));
-        assertTrue(sql.contains("parent.\"resource_attributes.hertzbeat.workspace_id\" = 'team-a'"));
-        assertFalse(sql.contains("workspace.id"));
-        assertFalse(sql.contains("json_get_string("));
+        verify(greptimeSqlQueryExecutor, times(4)).executeStrict(sqlCaptor.capture());
+        var queries = sqlCaptor.getAllValues();
+        assertTrue(queries.getFirst().contains("AS outside_trace_id"));
+        assertTrue(queries.getFirst().contains("= 'team-a'"));
+        assertEquals(queries.getFirst(), queries.getLast());
+        String sql = queries.get(1);
+        String peers = queries.get(2);
+        assertFalse(sql.contains("trace_id IN (SELECT"));
+        assertFalse(peers.contains("trace_id IN (SELECT"));
+        assertTrue(peers.contains("hertzbeat.workspace_id") && peers.contains("= 'team-a'"));
+        assertTrue(peers.contains("LEFT ANTI JOIN children c"));
+        assertTrue(peers.contains("p.span_id=c.parent_span_id OR p.span_id=c.outer_parent"));
+        assertTrue(peers.contains("(p.workspace IS NOT DISTINCT FROM c.workspace)"));
+        assertTrue(peers.contains("(c.workspace IS NOT DISTINCT FROM w.workspace)"));
+        assertTrue(peers.contains("p.basis=c.basis"));
+        assertTrue(sql.contains("json_get_string(resource_attributes, '$[\"hertzbeat.workspace_id\"]') = 'team-a'"));
+        assertTrue(sql.contains("c.workspace IS NOT DISTINCT FROM p.workspace"));
     }
 
     @Test
@@ -967,7 +973,7 @@ class GreptimeTraceQueryRepositoryTest {
         assertTrue(requestBody.startsWith("sql="));
         String sql = URLDecoder.decode(requestBody.substring("sql=".length()), StandardCharsets.UTF_8);
         assertTraceSqlProjectsAttribution(sql);
-        assertTrue(sql.endsWith("FROM hzb_traces WHERE trace_id = 'trace-''1' ORDER BY timestamp ASC, trace_id ASC, span_id ASC LIMIT 5"));
+        assertTrue(sql.endsWith(" WHERE trace_id = 'trace-''1' ORDER BY timestamp ASC, trace_id ASC, span_id ASC LIMIT 5"));
     }
 
     @Test
@@ -1069,12 +1075,12 @@ class GreptimeTraceQueryRepositoryTest {
         assertTrue(sql.contains("span_name = 'GET /checkout'"));
         assertTrue(sql.contains("duration_nano >= 100000000"));
         assertTrue(sql.contains("duration_nano <= 500000000"));
-        assertTrue(sql.contains("\"resource_attributes.service.namespace\" = 'commerce'"));
-        assertTrue(sql.contains("\"resource_attributes.deployment.environment.name\" = 'prod'"));
+        assertTrue(sql.contains("json_get_string(resource_attributes, '$[\"service.namespace\"]') = 'commerce'"));
+        assertTrue(sql.contains("json_get_string(resource_attributes, '$[\"deployment.environment.name\"]') = 'prod'"));
         assertCanonicalWorkspaceFilter(sql, "team-a");
-        assertTrue(sql.contains("\"resource_attributes.host.name\" = 'checkout-1'"));
+        assertTrue(sql.contains("json_get_string(resource_attributes, '$[\"host.name\"]') = 'checkout-1'"));
         assertFalse(sql.contains("workspace.id"));
-        assertFalse(sql.contains("json_get_string("));
+        assertTrue(sql.contains("json_get_string("));
         assertTrue(sql.contains("LOWER(service_name) NOT IN ('hertzbeat', 'apache-hertzbeat')"));
         assertTrue(sql.endsWith("ORDER BY timestamp ASC, trace_id ASC, span_id ASC LIMIT 25"));
     }
@@ -1110,10 +1116,10 @@ class GreptimeTraceQueryRepositoryTest {
         assertTrue(sql.contains("span_id = 'span-''1'"));
         assertTrue(sql.contains("timestamp >= to_timestamp_millis(1710000000000)"));
         assertTrue(sql.contains("timestamp <= to_timestamp_millis(1710003600000)"));
-        assertTrue(sql.contains("\"resource_attributes.hertzbeat.collector.id\" = 'collector-a'"));
-        assertTrue(sql.contains("\"resource_attributes.service.instance.id\" = 'checkout-7d9'"));
-        assertTrue(sql.contains("\"span_attributes.http.route\" = '/checkout'"));
-        assertFalse(sql.contains("json_get_string("));
+        assertTrue(sql.contains("json_get_string(resource_attributes, '$[\"hertzbeat.collector.id\"]') = 'collector-a'"));
+        assertTrue(sql.contains("json_get_string(resource_attributes, '$[\"service.instance.id\"]') = 'checkout-7d9'"));
+        assertTrue(sql.contains("json_get_string(span_attributes, '$[\"http.route\"]') = '/checkout'"));
+        assertTrue(sql.contains("json_get_string("));
         assertTrue(sql.contains("duration_nano >= 100000000"));
         assertTrue(sql.contains("duration_nano <= 500000000"));
     }
@@ -1142,9 +1148,9 @@ class GreptimeTraceQueryRepositoryTest {
                 1500);
 
         String sql = captureMainSqlAfterDynamicDiscovery();
-        assertTrue(sql.contains("\"resource_attributes.service.instance.id\" = 'checkout-7d9'"));
-        assertTrue(sql.contains("\"span_attributes.http.route\" = '/checkout'"));
-        assertFalse(sql.contains("json_get_string("));
+        assertTrue(sql.contains("json_get_string(resource_attributes, '$[\"service.instance.id\"]') = 'checkout-7d9'"));
+        assertTrue(sql.contains("json_get_string(span_attributes, '$[\"http.route\"]') = '/checkout'"));
+        assertTrue(sql.contains("json_get_string("));
         assertTrue(sql.endsWith("ORDER BY timestamp DESC, trace_id ASC, span_id ASC LIMIT 1500"));
     }
 
@@ -1171,115 +1177,8 @@ class GreptimeTraceQueryRepositoryTest {
 
         assertTrue(rows.isEmpty());
         String sql = captureMainSqlAfterDynamicDiscovery();
-        assertTrue(sql.contains("1 = 0"));
-        assertFalse(sql.contains("resource_attributes.custom.resource.key"));
-        assertFalse(sql.contains("span_attributes.custom.span.key"));
-    }
-
-    @Test
-    void missingDynamicAttributeColumnIsDiscoveredAfterThrottledSchemaRefresh() {
-        AtomicLong now = new AtomicLong();
-        AtomicInteger schemaProbeCount = new AtomicInteger();
-        List<String> executedSql = new java.util.concurrent.CopyOnWriteArrayList<>();
-        repository = new GreptimeTraceQueryRepository(
-                greptimeSqlQueryExecutorProvider, greptimeProperties, restTemplate, now::get, 100L);
-        when(greptimeSqlQueryExecutorProvider.getIfAvailable()).thenReturn(greptimeSqlQueryExecutor);
-        when(greptimeSqlQueryExecutor.executeStrict(anyString())).thenAnswer(invocation -> {
-            String sql = invocation.getArgument(0);
-            executedSql.add(sql);
-            if (sql.startsWith("DESC hzb_traces")) {
-                return schemaProbeCount.incrementAndGet() == 1
-                        ? List.of()
-                        : List.of(Map.of("Column", "resource_attributes.cloud.region"));
-            }
-            return List.of();
-        });
-
-        queryByDynamicResourceAttribute("cloud.region");
-        now.set(99L);
-        queryByDynamicResourceAttribute("cloud.region");
-        now.set(100L);
-        queryByDynamicResourceAttribute("cloud.region");
-
-        assertEquals(2, schemaProbeCount.get());
-        List<String> mainQueries = executedSql.stream()
-                .filter(sql -> !sql.startsWith("DESC hzb_traces"))
-                .toList();
-        assertEquals(3, mainQueries.size());
-        assertTrue(mainQueries.get(0).contains("1 = 0"));
-        assertTrue(mainQueries.get(1).contains("1 = 0"));
-        assertTrue(mainQueries.get(2).contains("\"resource_attributes.cloud.region\" = 'us-east-1'"));
-        assertFalse(mainQueries.get(2).contains("1 = 0"));
-    }
-
-    @Test
-    void concurrentMissingDynamicAttributeQueriesShareOneSchemaProbeWithinThrottleWindow() throws Exception {
-        AtomicLong now = new AtomicLong();
-        AtomicInteger schemaProbeCount = new AtomicInteger();
-        repository = new GreptimeTraceQueryRepository(
-                greptimeSqlQueryExecutorProvider, greptimeProperties, restTemplate, now::get, 100L);
-        when(greptimeSqlQueryExecutorProvider.getIfAvailable()).thenReturn(greptimeSqlQueryExecutor);
-        when(greptimeSqlQueryExecutor.executeStrict(anyString())).thenAnswer(invocation -> {
-            String sql = invocation.getArgument(0);
-            if (sql.startsWith("DESC hzb_traces")) {
-                schemaProbeCount.incrementAndGet();
-            }
-            return List.of();
-        });
-
-        int taskCount = 8;
-        CountDownLatch ready = new CountDownLatch(taskCount);
-        CountDownLatch start = new CountDownLatch(1);
-        ExecutorService executor = Executors.newFixedThreadPool(taskCount);
-        try {
-            List<Future<?>> futures = new ArrayList<>();
-            for (int index = 0; index < taskCount; index++) {
-                futures.add(executor.submit(() -> {
-                    ready.countDown();
-                    assertTrue(start.await(5, TimeUnit.SECONDS));
-                    queryByDynamicResourceAttribute("cloud.region");
-                    return null;
-                }));
-            }
-            assertTrue(ready.await(5, TimeUnit.SECONDS));
-            start.countDown();
-            for (Future<?> future : futures) {
-                future.get(5, TimeUnit.SECONDS);
-            }
-        } finally {
-            executor.shutdownNow();
-        }
-
-        assertEquals(1, schemaProbeCount.get());
-    }
-
-    @Test
-    void failedDynamicSchemaProbeIsThrottledAsControlledUnavailable() {
-        AtomicLong now = new AtomicLong();
-        AtomicInteger schemaProbeCount = new AtomicInteger();
-        repository = new GreptimeTraceQueryRepository(
-                greptimeSqlQueryExecutorProvider, greptimeProperties, restTemplate, now::get, 100L);
-        when(greptimeSqlQueryExecutorProvider.getIfAvailable()).thenReturn(greptimeSqlQueryExecutor);
-        when(greptimeSqlQueryExecutor.executeStrict(anyString())).thenAnswer(invocation -> {
-            String sql = invocation.getArgument(0);
-            if (sql.startsWith("DESC hzb_traces")) {
-                schemaProbeCount.incrementAndGet();
-                throw new IllegalStateException("schema unavailable");
-            }
-            return List.of();
-        });
-
-        assertThrows(TelemetryStorageUnavailableException.class,
-                () -> queryByDynamicResourceAttribute("cloud.region"));
-        now.set(99L);
-        assertThrows(TelemetryStorageUnavailableException.class,
-                () -> queryByDynamicResourceAttribute("cloud.region"));
-        assertEquals(1, schemaProbeCount.get());
-
-        now.set(100L);
-        assertThrows(TelemetryStorageUnavailableException.class,
-                () -> queryByDynamicResourceAttribute("cloud.region"));
-        assertEquals(2, schemaProbeCount.get());
+        assertTrue(sql.contains("json_get_string(resource_attributes, '$[\"custom.resource.key\"]') = 'expected'"));
+        assertTrue(sql.contains("json_get_string(span_attributes, '$[\"custom.span.key\"]') = 'expected'"));
     }
 
     @Test
@@ -1310,40 +1209,22 @@ class GreptimeTraceQueryRepositoryTest {
     }
 
     private void assertTraceSqlProjectsAttribution(String sql) {
-        assertTrue(sql.startsWith("SELECT * FROM hzb_traces"));
+        assertTrue(sql.startsWith("SELECT * FROM (SELECT "));
+        assertTrue(sql.contains("ROW_NUMBER() OVER (PARTITION BY"));
         assertTrue(sql.contains("ORDER BY timestamp"));
     }
 
     private void assertCanonicalFlattenedResourceFilters(String sql) {
-        assertTrue(sql.contains("\"resource_attributes.service.namespace\" = 'commerce'"));
-        assertTrue(sql.contains("\"resource_attributes.deployment.environment.name\" = 'prod'"));
+        assertTrue(sql.contains("json_get_string(resource_attributes, '$[\"service.namespace\"]') = 'commerce'"));
+        assertTrue(sql.contains("json_get_string(resource_attributes, '$[\"deployment.environment.name\"]') = 'prod'"));
         assertCanonicalWorkspaceFilter(sql, "team-a");
-        assertTrue(sql.contains("(\"resource_attributes.host.name\" = 'checkout-1' "
-                + "OR \"resource_attributes.host.name\" = 'checkout-2')"));
-        assertFalse(sql.contains("json_get_string("));
+        assertTrue(sql.contains("(json_get_string(resource_attributes, '$[\"host.name\"]') = 'checkout-1' "
+                + "OR json_get_string(resource_attributes, '$[\"host.name\"]') = 'checkout-2')"));
+        assertTrue(sql.contains("json_get_string("));
     }
 
     private void assertCanonicalWorkspaceFilter(String sql, String workspaceId) {
-        assertTrue(sql.contains("\"resource_attributes.hertzbeat.workspace_id\" = '" + workspaceId + "'"));
-    }
-
-    private void queryByDynamicResourceAttribute(String key) {
-        repository.queryRecentTraceRows(new TraceRowQuery(
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                Map.of(key, Set.of("us-east-1")),
-                Map.of(),
-                false),
-                20);
+        assertTrue(sql.contains("json_get_string(resource_attributes, '$[\"hertzbeat.workspace_id\"]') = '" + workspaceId + "'"));
     }
 
     private void stubDynamicTraceQuery(List<Map<String, Object>> queryRows, String... dynamicColumns) {
@@ -1353,7 +1234,7 @@ class GreptimeTraceQueryRepositoryTest {
         when(greptimeSqlQueryExecutorProvider.getIfAvailable()).thenReturn(greptimeSqlQueryExecutor);
         when(greptimeSqlQueryExecutor.executeStrict(anyString())).thenAnswer(invocation -> {
             String sql = invocation.getArgument(0);
-            return sql.startsWith("DESC hzb_traces") ? schemaRows : queryRows;
+            return sql.startsWith("DESC hertzbeat_otlp_traces") ? schemaRows : queryRows;
         });
     }
 
@@ -1369,7 +1250,7 @@ class GreptimeTraceQueryRepositoryTest {
             if (sql.contains("SELECT COUNT(*) AS total_count FROM candidate_traces")) {
                 return List.of(Map.of("total_count", 0L));
             }
-            return sql.startsWith("DESC hzb_traces") ? schemaRows : List.of();
+            return sql.startsWith("DESC hertzbeat_otlp_traces") ? schemaRows : List.of();
         });
         return executedSql;
     }
@@ -1387,9 +1268,8 @@ class GreptimeTraceQueryRepositoryTest {
 
     private String captureMainSqlAfterDynamicDiscovery() {
         ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
-        verify(greptimeSqlQueryExecutor, times(2)).executeStrict(sqlCaptor.capture());
-        assertEquals("DESC hzb_traces", sqlCaptor.getAllValues().getFirst());
-        return sqlCaptor.getAllValues().getLast();
+        verify(greptimeSqlQueryExecutor).executeStrict(sqlCaptor.capture());
+        return sqlCaptor.getValue();
     }
 
     private GreptimeSqlQueryContent sqlResponse() {

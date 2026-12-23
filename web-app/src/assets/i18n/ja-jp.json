@@ -3876,7 +3876,7 @@
         "except": "EXCEPT は使用できません",
         "subquery": "サブクエリは使用できません",
         "from": "SQL クエリには FROM 句が必要です",
-        "table": "hertzbeat_logs テーブルのみ検索できます",
+        "table": "hertzbeat_otlp_logs テーブルのみ検索できます",
         "parentheses": "括弧が一致していません"
       }
     },

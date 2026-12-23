@@ -59,7 +59,7 @@ public class DataSourceServiceImpl implements DataSourceService {
      */
     private static final List<String> LOG_ALLOWED_TABLES = List.of(WarehouseConstants.LOG_TABLE_NAME);
 
-    private static final List<String> TRACE_ALLOWED_TABLES = List.of("hertzbeat_apm_red_1m", "hzb_traces");
+    private static final List<String> TRACE_ALLOWED_TABLES = List.of("hertzbeat_apm_red_v2_1m", WarehouseConstants.TRACE_TABLE_NAME);
 
     private static final String PREVIEW_QUERY_EXECUTION_FAILED = "Preview query execution failed";
 

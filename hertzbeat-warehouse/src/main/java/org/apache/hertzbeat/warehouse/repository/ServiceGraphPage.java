@@ -34,7 +34,8 @@ public record ServiceGraphPage(List<Map<String, Object>> rows, String nextKey) {
             parts += ",encode(NULLIF(target_namespace,''),'hex')";
         }
         String key = "encode(sha256(concat_ws('|'," + parts + ")),'hex')";
-        String select = "SELECT grouped.*, " + key + " AS walk_key FROM (" + aggregate + ") grouped";
+        String select = "SELECT grouped.*, CAST(first_seen AS BIGINT) AS first_seen_ns, "
+                + "CAST(last_seen AS BIGINT) AS last_seen_ns, " + key + " AS walk_key FROM (" + aggregate + ") grouped";
         return "SELECT * FROM (" + select + ") ordered" + (after.isEmpty() ? "" : " WHERE walk_key > '" + after + "'")
                 + " ORDER BY walk_key LIMIT " + count;
     }

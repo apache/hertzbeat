@@ -3876,7 +3876,7 @@
         "except": "不允許使用 EXCEPT",
         "subquery": "不允許使用子查詢",
         "from": "SQL 查詢必須包含 FROM 子句",
-        "table": "僅允許查詢 hertzbeat_logs 表",
+        "table": "僅允許查詢 hertzbeat_otlp_logs 表",
         "parentheses": "括號不匹配"
       }
     },

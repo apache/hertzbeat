@@ -27,9 +27,11 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import org.apache.hertzbeat.warehouse.store.history.tsdb.greptime.GreptimeNativeLogs;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.apache.hertzbeat.warehouse.db.GreptimeSqlQueryExecutor;
 import org.apache.hertzbeat.warehouse.repository.InvestigationQueryRepository.LogQuery;
 import org.apache.hertzbeat.warehouse.repository.InvestigationQueryRepository.IdentityQuery;
@@ -67,6 +69,17 @@ class GreptimeInvestigationQueryRepositoryTest {
     }
 
     @Test
+    void marksOnlyWindowsEntirelyOutsideTheEffectiveTableRetention() {
+        when(executorProvider.getIfAvailable()).thenReturn(executor);
+        long now = java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(END);
+        when(executor.executeStrict(anyString())).thenReturn(List.of(Map.of(
+                "database_options", "'ttl'='1day'", "physical_options", "ttl=1m append_mode=true", "now_ns", now)));
+        assertTrue(repository.isTraceWindowExpired(START - 1));
+        assertFalse(repository.isTraceWindowExpired(START));
+        assertFalse(repository.isTraceWindowExpired(END));
+    }
+
+    @Test
     void queriesCompleteTraceWithExplicitProjectionAndExclusiveEnd() {
         when(executorProvider.getIfAvailable()).thenReturn(executor);
         when(executor.executeStrict(anyString())).thenReturn(List.of(traceRow()));
@@ -81,6 +94,7 @@ class GreptimeInvestigationQueryRepositoryTest {
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
         verify(executor).executeStrict(sql.capture());
         assertTrue(sql.getValue().startsWith("SELECT CAST(timestamp AS BIGINT) / 1000000 AS start_time"));
+        assertTrue(sql.getValue().contains("hertzbeat.normalization.integration.input_hash"));
         assertFalse(sql.getValue().contains("span_attributes."));
         assertTrue(sql.getValue().contains("timestamp >= to_timestamp_millis(" + START + ")"));
         assertTrue(sql.getValue().contains("timestamp < to_timestamp_millis(" + END + ")"));
@@ -106,8 +120,9 @@ class GreptimeInvestigationQueryRepositoryTest {
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
         org.mockito.Mockito.verify(executor, org.mockito.Mockito.times(2)).executeStrict(sql.capture());
         assertTrue(sql.getAllValues().getFirst().endsWith("ORDER BY timestamp ASC, span_id ASC LIMIT 5001"));
+        assertTrue(sql.getAllValues().getLast().contains("hertzbeat.normalization.integration.input_hash"));
         assertTrue(sql.getAllValues().getLast().contains("span_id = '" + String.format("%016x", 6_000) + "'"));
-        assertTrue(sql.getAllValues().getLast().contains("\"resource_attributes.hertzbeat.workspace_id\" = 'team-a'"));
+        assertTrue(sql.getAllValues().getLast().contains("json_get_string(resource_attributes, '$[\"hertzbeat.workspace_id\"]') = 'team-a'"));
         assertTrue(sql.getAllValues().getLast().contains("timestamp >= to_timestamp_millis(" + START + ")"));
         assertTrue(sql.getAllValues().getLast().contains("timestamp < to_timestamp_millis(" + END + ")"));
     }
@@ -123,6 +138,40 @@ class GreptimeInvestigationQueryRepositoryTest {
         assertFalse(result.truncated());
         assertEquals(5_000, result.rows().size());
         verify(executor).executeStrict(anyString());
+    }
+
+    @Test
+    void validatesEachRestoredDestinationAgainstTheSameBoundedPrefix() {
+        var rows = traceRows(5_003);
+        for (int i = 0; i < rows.size(); i++) rows.get(i).put("detail_rank", i + 1);
+        rows.get(5_001).put("span_name", "x".repeat(513));
+        when(executorProvider.getIfAvailable()).thenReturn(executor);
+        when(executor.executeStrict(anyString())).thenReturn(rows);
+        String trace = "0123456789abcdef0123456789abcdef";
+        var wanted = Set.of("%016x".formatted(1), "%016x".formatted(5_001), "%016x".formatted(5_002), "%016x".formatted(5_003));
+        var sizes = new java.util.ArrayList<Integer>();
+        var links = repository.traceDestinations(new LogQuery("team-a", "record", START, END), Map.of(trace, wanted), (id, frame) -> {
+            sizes.add(frame.size());
+            return true;
+        });
+        assertEquals(List.of(5_000, 5_001, 5_001), sizes);
+        assertEquals(Set.of("%016x".formatted(1), "%016x".formatted(5_001), "%016x".formatted(5_003)), links.get(trace));
+    }
+
+    @Test
+    void refusesAnUnorderedConflictStraddlingTheWaterfallCutoff() {
+        var rows = traceRows(5_001);
+        var last = rows.getLast();
+        last.put("span_id", rows.get(4_999).get("span_id"));
+        last.put("span_name", "different accepted payload at the same timestamp");
+        for (int i = 0; i < rows.size(); i++) rows.get(i).put("detail_rank", i + 1);
+        when(executorProvider.getIfAvailable()).thenReturn(executor);
+        when(executor.executeStrict(anyString())).thenReturn(rows);
+        String trace = "0123456789abcdef0123456789abcdef";
+        String span = "%016x".formatted(1);
+        assertEquals(Status.MALFORMED_DATA, repository.trace(new TraceQuery("team-a", trace, START, END, span)).status());
+        assertTrue(repository.traceDestinations(new LogQuery("team-a", "record", START, END), Map.of(trace, Set.of(span)),
+                (id, decoded) -> true).isEmpty());
     }
 
     @Test
@@ -168,11 +217,13 @@ class GreptimeInvestigationQueryRepositoryTest {
     }
 
     @Test
-    void duplicateSelectedLookupIsMalformed() {
+    void conflictingSelectedSpanRowsAreMalformed() {
         when(executorProvider.getIfAvailable()).thenReturn(executor);
-        Map<String, Object> duplicate = new HashMap<>(traceRow());
-        duplicate.put("span_id", String.format("%016x", 6_000));
-        when(executor.executeStrict(anyString())).thenReturn(traceRows(5_001), List.of(duplicate, duplicate));
+        Map<String, Object> selected = new HashMap<>(traceRow());
+        selected.put("span_id", String.format("%016x", 6_000));
+        Map<String, Object> conflicting = new HashMap<>(selected);
+        conflicting.put("span_name", "Different operation");
+        when(executor.executeStrict(anyString())).thenReturn(traceRows(5_001), List.of(selected, conflicting));
 
         var result = repository.trace(new TraceQuery("team-a", "0123456789abcdef0123456789abcdef", START, END,
                 String.format("%016x", 6_000)));
@@ -288,6 +339,24 @@ class GreptimeInvestigationQueryRepositoryTest {
         }
     }
 
+    @Test
+    void rejectsTracePayloadsThatTheWaterfallReaderCannotDecode() {
+        when(executorProvider.getIfAvailable()).thenReturn(executor);
+        var query = new TraceQuery("team-a", "0123456789abcdef0123456789abcdef", START, END);
+        var oversized = Map.of("key", "a".repeat(4_097));
+        var badLink = Map.of("trace_id", "0".repeat(32), "span_id", "6ac72aa8fd4349fc");
+        var badState = Map.of("trace_id", query.traceId(), "span_id", "6ac72aa8fd4349fc", "trace_state", "a\nb");
+        for (var change : List.of(Map.of("span_status_message", "a".repeat(2_049)), Map.of("entity_id", "007"),
+                Map.of("span_attributes", oversized), Map.of("resource_attributes", oversized),
+                Map.of("span_events", List.of(Map.of("time_unix_nano", 1, "attributes", oversized))),
+                Map.of("span_links", List.of(badLink)), Map.of("span_links", List.of(badState)))) {
+            var row = new HashMap<>(traceRow());
+            row.putAll(change);
+            when(executor.executeStrict(anyString())).thenReturn(List.of(row));
+            assertEquals(Status.MALFORMED_DATA, repository.trace(query).status(), change.keySet().toString());
+        }
+    }
+
     @ParameterizedTest
     @CsvSource({
             "2026-09-08 14:03:30.644257123+0000, 1788876210644257123",
@@ -339,7 +408,7 @@ class GreptimeInvestigationQueryRepositoryTest {
     }
 
     @Test
-    void selectedLogUsesWorkspaceAndUidLimitTwoAndPreservesNanoseconds() {
+    void selectedLogUsesWorkspaceAndUidSourceVariantsAndPreservesNanoseconds() {
         when(executorProvider.getIfAvailable()).thenReturn(executor);
         when(executor.executeStrict(anyString())).thenReturn(List.of(logRow("event-7")));
 
@@ -350,13 +419,15 @@ class GreptimeInvestigationQueryRepositoryTest {
         assertEquals(null, result.rows().getFirst().observedTimeUnixNano());
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
         verify(executor).executeStrict(sql.capture());
-        assertTrue(sql.getValue().contains(" FROM hertzbeat_logs WHERE "));
+        String scope = "s.log_record_uid = 'event-7' AND s.hertzbeat_workspace_id = 'team-a'"
+                + " AND s.timestamp >= to_timestamp_millis(" + START + ") AND s.timestamp < to_timestamp_millis(" + END + ")";
+        assertTrue(sql.getValue().contains(" FROM (" + GreptimeNativeLogs.sourceVariants(scope) + ") variants"));
         assertFalse(sql.getValue().contains(" FROM hzb_logs "));
         assertTrue(sql.getValue().contains("log_record_uid = 'event-7'"));
         assertTrue(sql.getValue().contains("hertzbeat_workspace_id = 'team-a'"));
         assertTrue(sql.getValue().contains("timestamp < to_timestamp_millis(" + END + ")"));
-        assertFalse(sql.getValue().contains("observed_time_unix_nano"));
-        assertTrue(sql.getValue().endsWith("ORDER BY timestamp ASC, log_record_uid ASC LIMIT 2"));
+        assertTrue(sql.getValue().contains("CAST(observed_timestamp AS BIGINT) AS observed_time_unix_nano"));
+        assertTrue(sql.getValue().endsWith("LIMIT " + (GreptimeLogSourceEvent.VARIANT_LIMIT + 1)));
     }
 
     @Test
@@ -422,25 +493,27 @@ class GreptimeInvestigationQueryRepositoryTest {
     }
 
     @Test
-    void nearbyLogsUseTimestampAndUidTieBreakersInBothDirections() {
+    void nearbyLogsLimitLogicalRowsOnBothSidesOfTheCursor() {
         when(executorProvider.getIfAvailable()).thenReturn(executor);
         when(executor.executeStrict(anyString())).thenReturn(List.of());
         long selectedTime = 1_787_934_874_782_123_456L;
 
         repository.nearbyLogs(new NearbyQuery("team-a", "event-7", selectedTime, "checkout", "7",
-                "service", "payments", "prod", START, END));
+                "service", null, null, START, END));
 
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
         verify(executor, org.mockito.Mockito.times(2)).executeStrict(sql.capture());
-        assertTrue(sql.getAllValues().stream().allMatch(value -> value.contains(" FROM hertzbeat_logs WHERE ")));
-        assertTrue(sql.getAllValues().get(0).contains("(CAST(timestamp AS BIGINT) < " + selectedTime
-                + " OR (CAST(timestamp AS BIGINT) = " + selectedTime
-                + " AND log_record_uid < 'event-7'))"));
-        assertTrue(sql.getAllValues().get(0).endsWith("ORDER BY timestamp DESC, log_record_uid DESC LIMIT 26"));
-        assertTrue(sql.getAllValues().get(1).contains("(CAST(timestamp AS BIGINT) > " + selectedTime
-                + " OR (CAST(timestamp AS BIGINT) = " + selectedTime
-                + " AND log_record_uid > 'event-7'))"));
-        assertTrue(sql.getAllValues().get(1).endsWith("ORDER BY timestamp ASC, log_record_uid ASC LIMIT 26"));
+        String scope = "hertzbeat_workspace_id = 'team-a' AND service_name = 'checkout' AND hertzbeat_entity_id = '7'"
+                + " AND json_get_string(resource_attributes, '$[\"hertzbeat.entity_type\"]') = 'service' AND log_record_uid != 'event-7'"
+                + " AND timestamp >= to_timestamp_millis(" + START + ") AND timestamp < to_timestamp_millis(" + END + ")";
+        for (int i = 0; i < 2; i++) {
+            String comparator = i == 0 ? "<" : ">";
+            String order = i == 0 ? "DESC" : "ASC";
+            String cursor = " AND (CAST(timestamp AS BIGINT) " + comparator + " " + selectedTime
+                    + " OR (CAST(timestamp AS BIGINT) = " + selectedTime + " AND log_record_uid " + comparator + " 'event-7'))";
+            assertTrue(sql.getAllValues().get(i).endsWith("FROM (" + GreptimeNativeLogs.acceptedRows(scope + cursor)
+                    + ") accepted ORDER BY timestamp " + order + ", log_record_uid " + order + " LIMIT 26"));
+        }
     }
 
     @Test
@@ -467,7 +540,7 @@ class GreptimeInvestigationQueryRepositoryTest {
                     + "= '' THEN NULL ELSE json_get_string(resource_attributes, '$[\"deployment.environment\"]') END, "
                     + "json_get_string(resource_attributes, '$[\"env\"]')) = 'prod'"));
             assertFalse(statement.contains("hertzbeat_entity_id ="));
-            assertFalse(statement.contains("json_get_string(log_attributes"));
+            assertFalse(statement.contains("json_get_string(log_attributes, '$[\"host"));
         }
     }
 
@@ -499,7 +572,7 @@ class GreptimeInvestigationQueryRepositoryTest {
     }
 
     @Test
-    void sameTraceLogsUseTheCanonicalPipelineTable() {
+    void sameTraceLogsLimitLogicalRowsInTheScopedWindow() {
         when(executorProvider.getIfAvailable()).thenReturn(executor);
         when(executor.executeStrict(anyString())).thenReturn(List.of());
 
@@ -508,7 +581,10 @@ class GreptimeInvestigationQueryRepositoryTest {
 
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
         verify(executor).executeStrict(sql.capture());
-        assertTrue(sql.getValue().contains(" FROM hertzbeat_logs WHERE "));
+        String scope = "trace_id = '0123456789abcdef0123456789abcdef' AND hertzbeat_workspace_id = 'team-a'"
+                + " AND timestamp >= to_timestamp_millis(" + START + ") AND timestamp < to_timestamp_millis(" + END + ")";
+        assertTrue(sql.getValue().endsWith("FROM (" + GreptimeNativeLogs.acceptedRows(scope)
+                + ") accepted ORDER BY timestamp ASC, log_record_uid ASC LIMIT 201"));
         assertFalse(sql.getValue().contains(" FROM hzb_logs "));
     }
 
@@ -546,7 +622,7 @@ class GreptimeInvestigationQueryRepositoryTest {
         assertEquals(1, result.rows().size());
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
         verify(executor).executeStrict(sql.capture());
-        assertTrue(sql.getValue().contains(" FROM hertzbeat_logs WHERE hertzbeat_workspace_id = 'team-a'"));
+        assertTrue(sql.getValue().contains(" FROM " + GreptimeNativeLogs.SOURCE + " WHERE hertzbeat_workspace_id = 'team-a'"));
         assertTrue(sql.getValue().contains("hertzbeat_entity_id = '7'"));
         assertTrue(sql.getValue().contains("service_name = 'checkout'"));
         assertTrue(sql.getValue().contains("timestamp < to_timestamp_millis(" + END + ")"));
@@ -576,10 +652,12 @@ class GreptimeInvestigationQueryRepositoryTest {
         assertEquals("error", result.rows().getFirst().status());
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
         verify(executor).executeStrict(sql.capture());
-        assertTrue(sql.getValue().contains("FROM hzb_traces"));
-        assertTrue(sql.getValue().contains("\"resource_attributes.hertzbeat.workspace_id\" = 'team-a'"));
-        assertTrue(sql.getValue().contains("\"resource_attributes.hertzbeat.entity_id\" = '7'"));
+        assertTrue(sql.getValue().contains("FROM hertzbeat_otlp_traces"));
+        assertTrue(sql.getValue().contains("hertzbeat.normalization.integration.input_hash"));
+        assertTrue(sql.getValue().contains("json_get_string(resource_attributes, '$[\"hertzbeat.workspace_id\"]') = 'team-a'"));
+        assertTrue(sql.getValue().contains("json_get_string(resource_attributes, '$[\"hertzbeat.entity_id\"]') = '7'"));
         assertTrue(sql.getValue().contains("timestamp < to_timestamp_millis(" + END + ")"));
+        assertTrue(sql.getValue().contains("COUNT(DISTINCT span_id) AS span_count, COUNT(*) AS row_count"));
         assertTrue(sql.getValue().endsWith("ORDER BY start_time_unix_nano DESC LIMIT 51"));
     }
 

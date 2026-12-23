@@ -120,15 +120,15 @@ abstract class GreptimeThreeSignalE2eSupport extends GreptimeE2eSupport {
         assertThat(greptimeProperties.httpEndpoint()).isEqualTo(testcontainersEndpoint);
 
         List<Map<String, Object>> traceRows =
-                greptimeSqlQueryExecutor.executeStrict("SELECT COUNT(*) AS trace_count FROM hzb_traces");
+                greptimeSqlQueryExecutor.executeStrict("SELECT COUNT(*) AS trace_count FROM hertzbeat_otlp_traces");
         assertThat(traceRows).hasSize(1);
         assertThat(((Number) traceRows.getFirst().get("trace_count")).longValue()).isPositive();
 
-        greptimeSqlQueryExecutor.executeMutationStrict("ALTER TABLE hzb_traces SET 'ttl'='" + TRACE_TTL + "'");
+        greptimeSqlQueryExecutor.executeMutationStrict("ALTER TABLE hertzbeat_otlp_traces SET 'ttl'='" + TRACE_TTL + "'");
     }
 
     final void clearTraceTtlOverride() {
-        greptimeSqlQueryExecutor.executeMutationStrict("ALTER TABLE hzb_traces UNSET 'ttl'");
+        greptimeSqlQueryExecutor.executeMutationStrict("ALTER TABLE hertzbeat_otlp_traces UNSET 'ttl'");
     }
 
     private ManagedOtelRuntimeStatus availableCollectorGateway() {

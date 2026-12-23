@@ -19,13 +19,16 @@
 
 package org.apache.hertzbeat.warehouse.repository;
 
-import java.util.Arrays;
-import java.util.Objects;
-import java.util.function.Function;
+import java.util.Collection;
+import java.util.stream.Collectors;
 
 /** Native outbound observations. A queue and its instrumented consumer are distinct destinations. */
 final class GreptimePeerCalls {
     private GreptimePeerCalls() {
+    }
+
+    static String attribute(String column, String key) {
+        return "NULLIF(json_get_string(" + column + ", '$[\"" + key + "\"]'), '')";
     }
 
     static String literal(String value) {
@@ -37,12 +40,12 @@ final class GreptimePeerCalls {
         // Keep children from other environments and times; only the measured caller is filtered.
         String caller = environment == null || environment.isBlank() || environment.equalsIgnoreCase("all")
                 ? "" : " AND p.env=" + literal(environment);
-        String source = scoped + ", ";
+        String source = scoped + ", span_fields AS (SELECT *, " + fields() + " FROM scoped), ";
         String userServices = hideInternal ? " AND lower(p.service_name) NOT IN ('hertzbeat','apache-hertzbeat')" : "";
         return source + """
                 named_peers AS (SELECT *, COALESCE(server_peer,legacy_peer,peer_alias) AS peer,
                     CASE WHEN server_peer IS NOT NULL THEN server_ns WHEN legacy_peer IS NOT NULL THEN legacy_ns END AS peer_ns
-                    FROM scoped),
+                    FROM span_fields),
                 typed AS (SELECT *,
                     CASE WHEN dbs IS NOT NULL THEN lower(dbs) WHEN mq IS NOT NULL THEN lower(mq) ELSE 'remote-service' END AS technology,
                     CASE WHEN peer IS NOT NULL THEN 'peer.service'
@@ -77,26 +80,25 @@ final class GreptimePeerCalls {
                 """ + " AND " + GreptimeServiceSpans.inWindow("p.timestamp", start, end) + caller + userServices + ")";
     }
 
-    static String fields(Function<String, String> column) {
-        return String.join(", ", field(column, "dbs", "db.system.name", "db.system"), field(column, "dbn", "db.namespace", "db.name"),
-                field(column, "mq", "messaging.system"), field(column, "dest", "messaging.destination.name", "messaging.destination"),
-                field(column, "server_peer", "server.service.name"), field(column, "server_ns", "server.service.namespace"),
-                field(column, "legacy_peer", "service.peer.name"), field(column, "legacy_ns", "service.peer.namespace"),
-                field(column, "peer_alias", "peer.service.name", "peer.service"), field(column, "host", "server.address", "net.peer.name"));
+    private static String fields() {
+        return String.join(", ", field("dbs", "db.system.name", "db.system"), field("dbn", "db.namespace", "db.name"),
+                field("mq", "messaging.system"), field("dest", "messaging.destination.name", "messaging.destination"),
+                field("server_peer", "server.service.name"), field("server_ns", "server.service.namespace"),
+                field("legacy_peer", "service.peer.name"), field("legacy_ns", "service.peer.namespace"),
+                field("peer_alias", "peer.service.name", "peer.service"), field("host", "server.address", "net.peer.name"));
     }
 
-    private static String field(Function<String, String> column, String alias, String... keys) {
-        var values = Arrays.stream(keys).map(column).filter(Objects::nonNull)
-                .map(value -> "NULLIF(CAST(" + value + " AS STRING),'')").toList();
-        String expression = switch (values.size()) {
-            case 0 -> "CAST(NULL AS STRING)";
-            case 1 -> values.getFirst();
-            default -> "COALESCE(" + String.join(",", values) + ")";
-        };
-        return expression + " AS " + alias;
+    private static String field(String alias, String... keys) {
+        String values = java.util.Arrays.stream(keys).map(key -> attribute("span_attributes", key)).collect(Collectors.joining(","));
+        return (keys.length == 1 ? values : "COALESCE(" + values + ")") + " AS " + alias;
     }
 
-    static String grouped(String rows, TraceQueryRepository.ServiceGraphFocus focus) {
+    static String aggregate(String rows, TraceQueryRepository.ServiceGraphFocus focus, Collection<String> services, int limit) {
+        return grouped(rows, focus, services) + " ORDER BY request_count DESC, source_service_name,source_namespace,source_environment,"
+                + "target_service_name,target_namespace,peer_technology,peer_basis LIMIT " + limit;
+    }
+
+    static String grouped(String rows, TraceQueryRepository.ServiceGraphFocus focus, Collection<String> services) {
         String filter = "";
         String from = " FROM peers";
         if (focus != null) {
@@ -115,16 +117,28 @@ final class GreptimePeerCalls {
                 case "downstream" -> source;
                 default -> "(" + source + ") OR (" + target + ")";
             };
+        } else if (services != null && !services.isEmpty()) {
+            filter = " WHERE service_name IN (" + services.stream().map(GreptimePeerCalls::literal).collect(Collectors.joining(",")) + ")";
         }
         String order = " ORDER BY CASE WHEN span_status_code IN ('STATUS_CODE_ERROR','ERROR') THEN 0 ELSE 1 END, timestamp DESC,trace_id,span_id)";
         return rows + "SELECT service_name AS source_service_name, ns AS source_namespace, env AS source_environment,"
                 + " peer_name AS target_service_name, peer_ns AS target_namespace, env AS target_environment, technology AS peer_technology, basis AS peer_basis,"
                 + " COUNT(*) AS request_count,SUM(CASE WHEN span_status_code IN ('STATUS_CODE_ERROR','ERROR') THEN 1 ELSE 0 END) AS error_count,"
                 + " AVG(duration_nano)/1000000.0 AS latency_avg_ms,uddsketch_calc(0.95,uddsketch_state(128,0.01,duration_nano))/1000000.0 AS latency_p95_ms,"
-                + " first_value(trace_id" + order + " AS sample_trace_id, first_value(span_id" + order + " AS sample_span_id,"
+                + measurements() + " first_value(trace_id" + order + " AS sample_trace_id, first_value(span_id" + order + " AS sample_span_id,"
                 + " first_value(CAST(timestamp AS BIGINT)" + order + " AS sample_time_ns,"
                 + " first_value(span_name" + order + " AS sample_span_name,first_value(span_status_code" + order + " AS sample_status_code,"
-                + " CAST(MIN(timestamp) AS BIGINT) AS first_seen_ns,CAST(MAX(timestamp) AS BIGINT) AS last_seen_ns" + from + filter
+                + " MIN(timestamp) AS first_seen,MAX(timestamp) AS last_seen" + from + filter
                 + " GROUP BY service_name,ns,env,peer_name,peer_ns,technology,basis";
+    }
+
+    static String measurements() {
+        return GreptimeServiceSpans.percentile("duration_nano") + " AS sender_p95_ms,COUNT(duration_nano) AS sender_samples,"
+                + "CAST(NULL AS DOUBLE) AS receiver_p95_ms,0 AS receiver_samples,0 AS deliveries,"
+                + "SUM(CASE WHEN span_kind" + GreptimeServiceSpans.PRODUCER + " THEN 1 ELSE 0 END) AS publishes,";
+    }
+
+    static String peerFilter(String name, String technology, String basis) {
+        return "peer_name=" + literal(name) + " AND technology=" + literal(technology) + " AND basis=" + literal(basis);
     }
 }

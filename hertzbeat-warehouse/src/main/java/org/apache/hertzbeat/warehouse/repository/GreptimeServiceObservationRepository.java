@@ -20,6 +20,7 @@
 package org.apache.hertzbeat.warehouse.repository;
 
 import static org.apache.hertzbeat.warehouse.constants.WarehouseConstants.LOG_TABLE_NAME;
+import static org.apache.hertzbeat.warehouse.constants.WarehouseConstants.TRACE_TABLE_NAME;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -30,6 +31,7 @@ import java.util.Map;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.apache.hertzbeat.warehouse.db.GreptimeSqlQueryExecutor;
+import org.apache.hertzbeat.warehouse.store.history.tsdb.greptime.GreptimeNativeLogs;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Repository;
 
@@ -38,7 +40,8 @@ import org.springframework.stereotype.Repository;
 @RequiredArgsConstructor
 @ConditionalOnProperty(prefix = "warehouse.store.greptime", name = "enabled", havingValue = "true")
 public class GreptimeServiceObservationRepository {
-    private static final String TRACE_TABLE_NAME = "hzb_traces";
+    public static final long MAX_WINDOW_MILLIS = java.time.Duration.ofDays(30).toMillis();
+
     private static final String METRICS = "greptime_physical_table";
     private static final List<String> SIGNALS = List.of("metrics", "logs", "traces");
     private final GreptimeSqlQueryExecutor executor;
@@ -67,13 +70,14 @@ public class GreptimeServiceObservationRepository {
             columns.computeIfAbsent((String) row.get("table_name"), ignored -> new HashSet<>()).add((String) row.get("column_name"));
         }
         var sources = new ArrayList<String>();
-        var traces = columns.getOrDefault(TRACE_TABLE_NAME, Set.of());
-        if (traces.contains("resource_attributes.hertzbeat.workspace_id")) {
-            sources.add(source(scope, TRACE_TABLE_NAME, "traces", "\"resource_attributes.hertzbeat.workspace_id\"", "timestamp",
-                    "\"resource_attributes.service.namespace\"", "\"resource_attributes.deployment.environment.name\""));
+        if (columns.getOrDefault(TRACE_TABLE_NAME, Set.of()).contains("resource_attributes")) {
+            sources.add(source(scope, GreptimeServiceSpans.observations(scope.workspace(), scope.start(), scope.end()) + " spans",
+                    "traces", GreptimeNativeLogs.WORKSPACE, "timestamp",
+                    "json_get_string(resource_attributes, '$[\"service.namespace\"]')",
+                    "json_get_string(resource_attributes, '$[\"deployment.environment.name\"]')"));
         }
-        if (columns.getOrDefault(LOG_TABLE_NAME, Set.of()).contains("hertzbeat_workspace_id")) {
-            sources.add(source(scope, LOG_TABLE_NAME, "logs", "hertzbeat_workspace_id", "timestamp",
+        if (columns.getOrDefault(LOG_TABLE_NAME, Set.of()).contains("resource_attributes")) {
+            sources.add(source(scope, LOG_TABLE_NAME, "logs", GreptimeNativeLogs.WORKSPACE, "timestamp",
                     "json_get_string(resource_attributes, '$[\"service.namespace\"]')",
                     "json_get_string(resource_attributes, '$[\"deployment.environment.name\"]')"));
         }
