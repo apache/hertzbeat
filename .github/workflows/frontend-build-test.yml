@@ -29,11 +29,13 @@ on:
     branches: [ master, dev, 'action*', 'codex/**', 'feature/**', 'release/**', '2.*' ]
     paths:
       - 'web-app/**'
+      - 'hertzbeat-manager/src/main/resources/perses/panel-v1.json'
       - '.github/workflows/frontend-build-test.yml'
   pull_request:
     branches: [ master, dev, 'codex/**', 'feature/**', 'release/**', '2.*' ]
     paths:
       - 'web-app/**'
+      - 'hertzbeat-manager/src/main/resources/perses/panel-v1.json'
       - '.github/workflows/frontend-build-test.yml'
 
 jobs:

@@ -63,24 +63,9 @@ function workbenchFixture(url: URL) {
       url.searchParams.get('spanId') ?? undefined
     );
   }
+  if (path === '/api/logs/context') return logInvestigation(url);
   if (path === '/api/logs/list') return logPage(Number(url.searchParams.get('pageSize') ?? 20));
-  if (path === '/api/traces/stats/groups') {
-    const window = windowFromUrl(url);
-    return {
-      state: 'ready',
-      population: 'matched_traces',
-      window: { start: window.from, end: window.to, endExclusive: url.searchParams.get('endExclusive') === 'true' },
-      coverage: { mode: 'window', rowLimit: null, scannedRows: null, truncated: false },
-      data: {
-        groupBy: 'serviceName',
-        orderBy: 'count-desc',
-        membership: 'multiple',
-        totalCount: 1,
-        groups: [{ value: 'checkout', count: 1, errorCount: 1 }],
-        truncated: false
-      }
-    };
-  }
+  if (path === '/api/traces/stats/groups') return traceGroups(url);
   if (path === '/api/logs/analysis') return logAnalysisFixture(url);
   if (path === '/api/logs/stats/overview') {
     return { totalCount: 1, traceCount: 1, debugCount: 0, infoCount: 1, warnCount: 0, errorCount: 0, fatalCount: 0 };
@@ -90,6 +75,34 @@ function workbenchFixture(url: URL) {
     return { start: window.from, end: window.to, intervalMs: 60_000, buckets: [] };
   }
   return undefined;
+}
+
+export async function installGroupResults(page: Page, count: number) {
+  await page.route('**/api/traces/stats/groups?*', route => {
+    const data = traceGroups(new URL(route.request().url()));
+    data.data.totalCount = count;
+    data.data.groups = [{ value: 'checkout', count, errorCount: 0 }];
+    return route.fulfill({ json: { code: 0, data } });
+  });
+}
+
+function traceGroups(url: URL) {
+  const window = windowFromUrl(url);
+  const population = url.searchParams.get('population') ?? 'matched_traces';
+  return {
+    state: 'ready',
+    population,
+    window: { start: window.from, end: window.to, endExclusive: url.searchParams.get('endExclusive') === 'true' },
+    coverage: { mode: 'window', rowLimit: null, scannedRows: null, truncated: false },
+    data: {
+      groupBy: url.searchParams.get('groupBy') ?? 'serviceName',
+      orderBy: url.searchParams.get('orderBy') ?? 'count-desc',
+      membership: population === 'matched_spans' ? 'single' : 'multiple',
+      totalCount: 1,
+      groups: [{ value: 'checkout', count: 1, errorCount: 1 }],
+      truncated: false
+    }
+  };
 }
 
 function windowFromUrl(url: URL) {
@@ -157,11 +170,27 @@ function traceSpan(index: number, short: boolean) {
     startTimeUnixNano: String(BigInt(spanStart) * 1_000_000n),
     highlighted: index === 0,
     resourceAttributes: { 'service.name': serviceName },
-    spanAttributes: failed ? { 'exception.message': anomaly } : { 'http.route': '/checkout' },
+    spanAttributes: traceAttributes(index, failed),
     events: [],
     links: [],
     codeNavigationHint: null
   };
+}
+
+function traceAttributes(index: number, failed: boolean): Record<string, string> {
+  if (failed) return { 'exception.message': anomaly };
+  switch (index) {
+    case 0:
+      return { 'http.route': '/checkout', 'http.response.status_code': '207' };
+    case 1:
+      return { 'db.system.name': 'postgresql' };
+    case 2:
+      return { 'http.status_code': '404' };
+    case 3:
+      return { 'db.system': 'redis' };
+    default:
+      return { 'http.route': '/checkout' };
+  }
 }
 
 function traceInvestigation(
@@ -172,7 +201,7 @@ function traceInvestigation(
 ) {
   return {
     traceId: selectedTraceId,
-    selectedSpanId,
+    selectedSpanId: selectedSpanId ?? detail.rootSpanId,
     window: { start: window.from, end: window.to },
     gantt: { state: 'ready', reason: 'observed', source: 'greptime_traces', detail },
     sameTraceLogs: { state: 'empty', reason: 'no_data', source: 'greptime_logs', truncated: false, logs: [] },
@@ -188,6 +217,10 @@ function traceInvestigation(
     metrics: metricsUnavailable,
     dependencies: { state: 'empty', reason: 'no_data', source: 'greptime_traces', truncated: false, edges: [] }
   };
+}
+
+export function traceListRows() {
+  return tracePage(traceId, traceDetail(false)).content;
 }
 
 function tracePage(selectedTraceId: string, detail: ReturnType<typeof traceDetail>) {
@@ -228,6 +261,55 @@ function logRow() {
     resource: { 'service.name': 'checkout' },
     traceId,
     spanId: logSpanId
+  };
+}
+
+function logInvestigation(url: URL) {
+  if (url.searchParams.get('logRecordUid') !== logUid) return undefined;
+  const { from, to } = windowFromUrl(url);
+  const {
+    logRecordUid,
+    timeUnixNano,
+    observedTimeUnixNano,
+    severityNumber,
+    severityText,
+    body,
+    traceId,
+    spanId,
+    resource
+  } = logRow();
+  return {
+    logRecordUid,
+    window: { start: from, end: to },
+    selectedLog: {
+      state: 'ready',
+      reason: 'observed',
+      source: 'greptime_logs',
+      log: {
+        logRecordUid,
+        timeUnixNano,
+        observedTimeUnixNano,
+        severityNumber,
+        severityText,
+        body,
+        traceId,
+        spanId,
+        identity: null,
+        attributes: {},
+        resourceAttributes: resource
+      }
+    },
+    trace: { state: 'ready', reason: 'observed', source: 'greptime_traces', detail: traceDetail(false) },
+    metrics: metricsUnavailable,
+    nearbyLogs: {
+      state: 'empty',
+      reason: 'no_data',
+      source: 'greptime_logs',
+      hasMoreBefore: false,
+      hasMoreAfter: false,
+      before: [],
+      after: []
+    }
   };
 }
 
@@ -272,6 +354,23 @@ export async function installPatternResults(page: Page) {
   });
 }
 
+export async function installMissingSpan(page: Page) {
+  const unavailable = { state: 'empty', reason: 'not_found', source: 'greptime_traces', detail: null };
+  await page.route('**/api/logs/context?*', route => {
+    const log = logInvestigation(new URL(route.request().url()));
+    if (!log) return route.fallback();
+    return route.fulfill({ json: { code: 0, data: { ...log, trace: unavailable } } });
+  });
+  await page.route(
+    url => url.pathname === '/api/traces/' + traceId && url.searchParams.has('spanId'),
+    route => {
+      const url = new URL(route.request().url());
+      const trace = traceInvestigation(traceId, traceDetail(false), windowFromUrl(url), logSpanId);
+      return route.fulfill({ json: { code: 0, data: { ...trace, gantt: unavailable } } });
+    }
+  );
+}
+
 export async function installExploreResults(page: Page) {
   await installWorkbenchLayoutFixtures(page);
   await page.route('**/api/ingestion/otlp/metrics/inventory?*', route =>
@@ -291,6 +390,10 @@ export async function installExploreResults(page: Page) {
       }
     })
   );
+  await installSpanResults(page);
+}
+
+export async function installSpanResults(page: Page, count = 1) {
   await page.route('**/api/traces/spans?*', route => {
     const params = new URL(route.request().url()).searchParams;
     const row = {
@@ -311,7 +414,16 @@ export async function installExploreResults(page: Page) {
       window: { start, end, endExclusive: params.get('endExclusive') === 'true' },
       population: 'matched_spans',
       coverage: { mode: 'window', rowLimit: null, scannedRows: null, truncated: false },
-      data: { content: [row], totalElements: 1, pageIndex: 0, pageSize: Number(params.get('pageSize')), sort: 'newest' }
+      data: {
+        content: Array.from({ length: count }, (_, index) => ({
+          ...row,
+          spanId: String(BigInt(row.spanId) + BigInt(index))
+        })),
+        totalElements: count,
+        pageIndex: 0,
+        pageSize: Number(params.get('pageSize')),
+        sort: 'newest'
+      }
     };
     return route.fulfill({ json: { code: 0, data } });
   });

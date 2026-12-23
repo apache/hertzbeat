@@ -15,6 +15,8 @@
  * limitations under the License.
  */
 
+import type { Page } from '@playwright/test';
+
 export function serviceGraph() {
   const redMetrics = {
     requestRatePerSecond: null,
@@ -81,4 +83,18 @@ export function serviceGraph() {
       }
     ]
   };
+}
+
+export async function installMap(page: Page, graph: ReturnType<typeof serviceGraph>, services: unknown[] = []) {
+  const responses = new Map<string, unknown>([
+    ['/api/topology', graph],
+    ['/api/topology/relations', { graph, sampleTimes: {}, nextCursor: null }],
+    ['/api/entities/services/observations/map', { services, partial: false }],
+    ['/api/entities/services/observations/map/profiles', { services, partial: false }]
+  ]);
+  await page.route(
+    url => responses.has(url.pathname),
+    route =>
+      route.fulfill({ json: { code: 0, data: responses.get(new URL(route.request().url()).pathname), msg: null } })
+  );
 }

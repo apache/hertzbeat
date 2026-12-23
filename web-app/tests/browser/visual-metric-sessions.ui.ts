@@ -116,7 +116,10 @@ test('a Chinese catalog draft needs confirmation before starting another session
   await start.click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('button', { name: /确\s*定/ })).toBeFocused();
   await dialog.getByRole('button', { name: /取\s*消/ }).click();
+  await expect(dialog).toBeHidden();
+  await expect(start).toBeFocused();
   await expect(metric).toHaveValue('http_requests_total');
   await start.click();
   await dialog.getByRole('button', { name: /确\s*定/ }).click();
@@ -167,4 +170,70 @@ test('a new session survives an applied query and stays local to its operator wo
   await page.unroute('**/api/ui/session');
   await page.reload();
   await expect(visits).toHaveCount(2);
+});
+
+test('metric row options survive submit and reload without leaking to a second row', async ({ page }) => {
+  const chart = await openMetric(page);
+  const a = page.getByRole('group', { name: 'Query a', exact: true });
+  const options = button(a, 'Query a options');
+  await options.press('Enter');
+  const alias = a.getByRole('textbox', { name: 'Legend alias for a' });
+  const label = '水位变化 · Harbor level';
+  await alias.fill(label);
+  const mode = a.getByRole('combobox', { name: 'a Telemetry source' });
+  await mode.press('ArrowDown');
+  await mode.press('ArrowDown');
+  await mode.press('Enter');
+  await expect(a.getByRole('checkbox', { name: /Automatically weight/ })).toBeDisabled();
+  await page.getByRole('button', { name: 'Add query', exact: true }).click();
+  const b = page.getByRole('group', { name: 'Query b', exact: true });
+  const metric = b.locator('input[data-metric-plan-ref]');
+  await metric.fill('test_water_level');
+  await metric.press('Escape');
+  const received = page.waitForResponse(
+    r => r.url().includes('/metrics/console?') && r.url().includes('semantic_mode=combined')
+  );
+  await page.getByRole('button', { name: 'Query', exact: true }).click();
+  expect((await received).ok()).toBeTruthy();
+  await expect(chart).toBeVisible();
+  const plan: unknown = JSON.parse(new URL(page.url()).searchParams.get('metricPlan')!);
+  expect(plan).toMatchObject({ queries: [{ alias: label, semantic_mode: 'combined' }, expect.any(Object)] });
+  expect(plan).not.toHaveProperty('queries.1.alias');
+  expect(plan).not.toHaveProperty('queries.1.semantic_mode');
+  await page.reload();
+  await expect(chart).toBeVisible();
+  const executed = page.locator('summary').filter({ hasText: 'Executed query' });
+  await executed.press('Enter');
+  const source = page
+    .locator('dl')
+    .filter({ has: page.getByRole('term').filter({ hasText: 'A · Combined telemetry' }) });
+  await expect(source.getByRole('definition')).toHaveText('test_water_level · test.water.level');
+  await expect(page.getByText('B · Combined telemetry', { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel('Executed query', { exact: true })).toHaveText(
+    /A: test_water_level\s+B: test_water_level/u
+  );
+  const copy = page.getByRole('button', { name: 'Copy query', exact: true });
+  for (const width of [1331, 390]) {
+    await resize(page, width);
+    const summary = await rect(executed);
+    const action = await rect(copy);
+    expect(Math.abs(action.height - summary.height)).toBeLessThanOrEqual(1);
+    expect(Math.abs(action.x - summary.x)).toBeLessThanOrEqual(1);
+    expect((await rect(source)).bottom).toBeLessThanOrEqual(action.y + 1);
+    expect(await source.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+  }
+  await resize(page, 1331);
+  await executed.press('Space');
+  await expect(a.locator('[data-metric-advanced-summary]')).toContainText(label);
+  await options.press('Enter');
+  await expect(alias).toHaveValue(label);
+  await expect(a.getByText('Combined telemetry', { exact: true })).toBeVisible();
+  await button(b, 'Query b options').press('Enter');
+  await expect(b.getByRole('textbox', { name: 'Legend alias for b' })).toHaveValue('');
+  await expect(b.getByText('Native telemetry', { exact: true })).toBeVisible();
+  for (const width of [1331, 390]) {
+    await resize(page, width);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+  }
 });

@@ -98,10 +98,11 @@ function monitorOrEntity(pathname: string, searchParams: URLSearchParams, pageIn
   switch (pathname) {
     case '/api/entities/7/definition':
       return 'kind: service\n';
+    case '/api/entities/services/observations/directory':
     case '/api/entities/services/red':
       return {
         state: 'ready',
-        candidateLimit: 500,
+        candidateLimit: pathname.endsWith('/directory') ? null : 500,
         totalElements: 0,
         pageIndex,
         pageSize,
@@ -109,8 +110,8 @@ function monitorOrEntity(pathname: string, searchParams: URLSearchParams, pageIn
         order: searchParams.get('order'),
         window: { start: Number(searchParams.get('start')), end: Number(searchParams.get('end')) },
         population: 'observed_server_spans',
-        source: 'greptime_flow',
-        resolutionSeconds: 60,
+        source: pathname.endsWith('/directory') ? 'greptime_native_otlp' : 'greptime_flow',
+        resolutionSeconds: pathname.endsWith('/directory') ? 0 : 60,
         content: []
       };
     // No saved card layout is a supported state on a new installation.
@@ -176,6 +177,7 @@ export async function installVisualFixtures(page: Page, id: string, onMissingFix
     setupPhase: id === 'setup' ? 'administrator_required' : 'complete',
     authenticated: !['login', 'setup'].includes(id),
     monitorRows: true,
+    idleNotifications: true,
     onMissingFixture
   });
   if (id.startsWith('explore-')) await installExploreResults(page);

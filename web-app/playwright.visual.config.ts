@@ -16,16 +16,19 @@
  */
 
 import { defineConfig } from '@playwright/test';
-import base from './playwright.config';
+import base, { liveSseFixture } from './playwright.config';
 
 export default defineConfig({
   ...base,
-  webServer: {
-    command: 'node scripts/browser/serve-ui-build.mjs',
-    url: base.use?.baseURL,
-    reuseExistingServer: false,
-    timeout: 30_000
-  },
+  webServer: [
+    liveSseFixture,
+    {
+      command: 'node scripts/browser/serve-ui-build.mjs',
+      url: base.use?.baseURL,
+      reuseExistingServer: false,
+      timeout: 30_000
+    }
+  ],
   testMatch: '**/global-visual.ts',
   projects: [
     { name: 'chromium', use: { browserName: 'chromium' } },

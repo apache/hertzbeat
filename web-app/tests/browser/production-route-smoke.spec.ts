@@ -26,6 +26,7 @@ import {
   installBackendContract,
   liveLogRow,
   readLiveLogSseState,
+  topologyNodeRow,
   type BrowserBackend
 } from './production-browser-support';
 
@@ -129,6 +130,28 @@ test('setup credentials retire on refresh and completion closes the setup write 
   expect(failures).toEqual([]);
 });
 
+test('login restores an Explore metric query containing a quoted label value', async ({ page }) => {
+  const failures = captureBrowserFailures(page);
+  await installBackendContract(page, { setupComplete: true, authenticated: false });
+  const plan = {
+    version: 1,
+    queries: [{ refId: 'a', metric: 'queue', metricFilter: 'service_name="cart"' }],
+    formulas: []
+  };
+  const target = '/explore?' + new URLSearchParams({ signal: 'metrics', metricPlan: JSON.stringify(plan) }).toString();
+  await page.goto(target);
+  await expect.poll(() => new URL(page.url()).searchParams.get('redirect')).toBe(target);
+  await page.locator('input[autocomplete="username"]').fill('operator');
+  await page.locator('input[autocomplete="current-password"]').fill('test-credential');
+  await page.locator('button[type="submit"]').click();
+
+  await expect.poll(() => new URL(page.url()).pathname).toBe('/explore');
+  await expect(page.locator('[data-metric-query-row]').first()).toBeVisible();
+  const applied = new URL(page.url()).searchParams.get('metricPlan');
+  expect(JSON.parse(applied ?? 'null')).toMatchObject({ queries: plan.queries });
+  expect(failures).toEqual([]);
+});
+
 test('login reaches Dashboard and a direct lazy Monitor route survives refresh', async ({ page }) => {
   const failures = captureBrowserFailures(page);
   const backend = { setupComplete: true, authenticated: false };
@@ -200,7 +223,9 @@ test('Topology draws with the real G6 runtime and preserves inspection across vi
   await expect(page.getByRole('heading', { level: 2, name: 'Topology' })).toBeVisible();
   const canvas = page.locator('main canvas').first();
   await expect(canvas).toBeVisible();
-  await expect(page.getByRole('row', { name: /checkout-api/u })).toBeVisible();
+  const checkout = topologyNodeRow(page, 'checkout-api');
+  await expect(checkout).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'checkout-api → payments-api', exact: true })).toBeVisible();
 
   await page.getByRole('button', { name: 'Zoom in' }).click();
   await expect(page.getByText('120%', { exact: true })).toBeVisible();
@@ -217,7 +242,7 @@ test('Topology draws with the real G6 runtime and preserves inspection across vi
     beforeResize!.y + beforeResize!.height / 2 + 40
   );
   await page.mouse.up();
-  await page.getByRole('row', { name: /checkout-api/u }).click();
+  await checkout.click();
   await expect(page).toHaveURL(/nodeId=10/u);
   await expect(page.getByRole('heading', { level: 4, name: 'checkout-api' })).toBeVisible();
   await page.setViewportSize({ width: 1000, height: 800 });

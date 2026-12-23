@@ -16,7 +16,7 @@
  */
 import type { Page } from '@playwright/test';
 
-import { button, capture, evidence, exchange, expect, responseData, test } from './browser';
+import { button, capture, evidence, expect, pathOf, test } from './browser';
 import { scope, type Purchase } from './pr-orders';
 
 const predicate = 'hertzbeat.http.status_code=503';
@@ -26,31 +26,63 @@ type Trace = {
   representativeSpan: { spanId: string; serviceName: string; serviceNamespace: string };
 };
 
+type TraceRequest = {
+  requestId: string;
+  shape: string;
+  scope: { serviceName: string; serviceNamespace: string; environment: string; attributeFilter?: string };
+  window: { start: number; end: number };
+};
+
+async function submittedList(page: Page, batch: Purchase, filtered: boolean, submit: () => Promise<unknown>) {
+  // Histogram, facet and list requests share one endpoint. Only the list belongs to this assertion.
+  const [response] = await Promise.all([
+    page.waitForResponse(
+      r =>
+        r.request().method() === 'POST' &&
+        pathOf(r) === '/api/traces/query-v2' &&
+        (r.request().postDataJSON() as TraceRequest).shape === 'list'
+    ),
+    submit()
+  ]);
+  const request = response.request().postDataJSON() as TraceRequest;
+  const identity = { contract: 'trace-operation-set/v1', shape: 'list', requestId: request.requestId };
+  const population = 'matched_traces';
+  const service = { serviceName: batch.checkout, serviceNamespace: batch.namespace, environment: batch.primary };
+  const window = { start: batch.start, end: batch.end, endExclusive: false };
+  expect(request.requestId).toBeTruthy();
+  expect(request).toMatchObject({ ...identity, population, window, scope: service });
+  expect(request.scope.attributeFilter).toBe(filtered ? predicate : undefined);
+  expect(request).not.toHaveProperty('operationSet');
+  expect(response.status()).toBe(200);
+  const receipt = (await response.json()) as {
+    applied: { effectiveScope: { attributeIncludes: Record<string, string[]> } };
+    evidence: { data: { content: Trace[]; totalElements: number } };
+  };
+  const attributeIncludes = filtered ? { 'hertzbeat.http.status_code': ['503'] } : {};
+  expect(receipt).toMatchObject({
+    ...identity,
+    applied: { population, window, operationSet: null, stage: 'same-span-before-population', effectiveScope: service },
+    evidence: { state: 'ready', window, population, coverage: { truncated: false } }
+  });
+  expect(receipt.applied.effectiveScope.attributeIncludes).toEqual(attributeIncludes);
+  return { request, data: receipt.evidence.data };
+}
+
 async function resultsFor(page: Page, batch: Purchase, filtered: boolean, submit: () => Promise<unknown>) {
-  const response = await exchange(page, 'GET', '/api/traces/list', submit);
-  const params = new URL(response.url()).searchParams;
-  const query = { serviceName: batch.checkout, serviceNamespace: batch.namespace, environment: batch.primary };
-  const window = { start: batch.start, end: batch.end };
-  for (const [key, value] of Object.entries({ ...query, ...window }))
-    expect(params.getAll(key), key).toEqual([String(value)]);
-  expect(params.getAll('attributeFilter')).toEqual(filtered ? [predicate] : []);
+  const { request, data } = await submittedList(page, batch, filtered, submit);
   const selected = batch.records.filter(x => x.environment === batch.primary && (!filtered || x.httpStatus === 503));
-  const { content: actual, totalElements } = await responseData<{ content: Trace[]; totalElements: number }>(response);
+  const { content: actual, totalElements } = data;
   expect(totalElements).toBe(selected.length);
   expect(actual).toHaveLength(selected.length);
   const links = page.getByRole('link', { name: /^Investigate / });
   await expect(links).toHaveCount(selected.length);
   const rows = [];
-  for (const order of selected) {
-    const { traceId } = order;
-    const spanId = filtered ? order.spanId : order.rootSpanId;
-    const span = {
-      spanId,
-      serviceName: filtered ? batch.checkout : batch.storefront,
-      serviceNamespace: batch.namespace
-    };
+  for (const { traceId, spanId } of selected) {
+    const span = { spanId, serviceName: batch.checkout, serviceNamespace: batch.namespace };
     expect(actual.find(x => x.traceId === traceId)?.representativeSpan).toMatchObject(span);
-    const href = await page.getByRole('link', { name: new RegExp('trace ' + traceId) }).getAttribute('href');
+    const link = page.getByRole('link', { name: new RegExp('trace ' + traceId) });
+    await expect(link).toHaveAttribute('href', new RegExp('[?&]spanId=' + spanId + '(&|$)'));
+    const href = await link.getAttribute('href');
     const target = new URL(href!, page.url()).searchParams;
     expect(target.getAll('traceId')).toEqual([traceId]);
     expect(target.getAll('spanId')).toEqual([spanId]);
@@ -60,8 +92,8 @@ async function resultsFor(page: Page, batch: Purchase, filtered: boolean, submit
   for (const [key, value] of Object.entries(scope(batch))) expect(location.getAll(key)).toEqual([value]);
   expect(location.getAll('attributeFilter')).toEqual(filtered ? [predicate] : []);
   return {
-    query: Object.fromEntries(params),
-    window: { start: Number(params.get('start')), end: Number(params.get('end')) },
+    query: request.scope,
+    window: { start: request.window.start, end: request.window.end },
     rows
   };
 }

@@ -231,7 +231,7 @@ async function inspect(page: Page, signal: Signal, scope: Scope) {
   await expect(tab).toHaveURL(href.toString());
   expect(await tab.evaluate(() => window.opener === null)).toBe(true);
   if (signal === 'metrics') {
-    await checkMetricSamples(tab, { metric: 'gen', value: 0 });
+    await checkMetricSamples(tab, { metric: 'gen', value: 0 }, 'direct');
   } else {
     await expect(tab.getByText(signal === 'logs' ? 'the message' : 'lets-go', { exact: true }).first()).toBeVisible();
   }

@@ -20,7 +20,7 @@ import type { Page } from '@playwright/test';
 import { api, button, exchange, expect, input, label, responseData, test } from './browser';
 
 type Monitor = { id: number; name: string; app: string; status: number; instance: string };
-async function setMonitorState(page: Page, name: string, action: 'Pause' | 'Enable' | 'Delete', cancel = false) {
+export async function setMonitorState(page: Page, name: string, action: 'Pause' | 'Enable' | 'Delete', cancel = false) {
   const row = page.getByRole('row').filter({ hasText: name });
   await button(row, 'More').click();
   await page.getByRole('menuitem', { name: action, exact: true }).click();

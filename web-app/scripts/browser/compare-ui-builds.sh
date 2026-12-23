@@ -34,7 +34,14 @@ scratch=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/hb-ui-XXXXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
 export HERTZBEAT_VISUAL_BASELINES="$scratch/baselines"
 echo "Comparing $engine against $base"
-git -C .. archive "$base" -- web-app | tar -x -C "$scratch"
+# The dashboard renderer imports this definition from outside web-app.
+# Only use it when it is part of the revision being compared.
+panel=hertzbeat-manager/src/main/resources/perses/panel-v1.json
+paths=(web-app)
+if git -C .. cat-file -e "$base:$panel" 2>/dev/null; then
+  paths+=("$panel")
+fi
+git -C .. archive "$base" -- "${paths[@]}" | tar -x -C "$scratch"
 (
   cd "$scratch/web-app"
   pnpm install --frozen-lockfile --prefer-offline

@@ -47,8 +47,38 @@ const selectors = {
 };
 
 // Read CSS pixels from the running page. Inner inputs belong to the surrounding compound control.
-export function measureControls(page: Page | Locator) {
-  return page.locator(controls).evaluateAll(sampleControls, selectors);
+export async function measureControls(page: Page | Locator) {
+  const candidates = page.locator(controls);
+  const readings = await candidates.evaluateAll(sampleControls, selectors);
+  for (const reading of readings) {
+    if (reading.hit === false) {
+      reading.hit = await candidates.nth(reading.coveredIndex).evaluate(revealUnderFooter, reading);
+    }
+  }
+  return readings;
+}
+
+// A sticky footer can shorten the document scrollport. Test a fully concealed
+// field again after scrolling and leave partial obstructions visible in the report.
+function revealUnderFooter(el: Element, initial: { x: number; y: number }) {
+  const center = (rect: DOMRect) => document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+  const receives = (node: Element | null) =>
+    el.contains(node) || (node instanceof HTMLLabelElement && node.control === el);
+  const box = el.getBoundingClientRect();
+  if (box.x !== initial.x || box.y !== initial.y) return false;
+  const footer = center(box)?.closest('footer');
+  if (!footer || footer.contains(el) || getComputedStyle(footer).position !== 'sticky') return false;
+  const area = footer.getBoundingClientRect();
+  if (box.top < area.top || box.bottom > area.bottom || Math.abs(area.bottom - innerHeight) > 1) return false;
+  const start = window.scrollY;
+  try {
+    window.scrollBy({ top: Math.ceil(box.bottom - area.top) + 1, behavior: 'instant' });
+    const revealed = el.getBoundingClientRect();
+    if (revealed.top < 0 || revealed.bottom > footer.getBoundingClientRect().top) return false;
+    return receives(center(revealed));
+  } finally {
+    window.scrollTo({ top: start, behavior: 'instant' });
+  }
 }
 
 // Executed in the browser. Read groups, hit targets and boundaries in the same frame.
@@ -134,14 +164,16 @@ function sampleControls(elements: Element[], rules: typeof selectors) {
           ? { size: parseFloat(style.fontSize), line: parseFloat(style.lineHeight) || 0 }
           : null;
       const comparable = height >= 24 && height <= 48 && !el.matches(rules.excluded);
+      const hit = comparable ? pointerTarget(el, box, onScreen) : null;
       return {
         ...bounds,
+        coveredIndex: hit === false ? elements.indexOf(el) : -1,
         target: name(el),
         center: y + height / 2,
         group: comparable ? group(el) : null,
         typography,
         clipped: comparable ? clipped : 0,
-        hit: comparable ? pointerTarget(el, box, onScreen) : null
+        hit
       };
     });
 }
@@ -207,21 +239,35 @@ export function measureResults(page: Page, frames = 1, contentSelector = '[data-
         if (width <= 1 || height <= 1 || getComputedStyle(el).visibility !== 'visible') return null;
         return { x, y, width, bottom, center: y + height / 2, target: el.getAttribute('aria-label') || el.localName };
       }
+      function leadingContent(region: Element, bar: Element | null) {
+        const table = region.querySelector(config.contentSelector);
+        // A refresh or failure can insert a status row above a retained table.
+        const results = table?.closest('[data-trace-results]');
+        const leading = Array.from(results?.children ?? []).find(item => box(item));
+        return leading && !leading.contains(table) ? leading : (table ?? bar?.nextElementSibling);
+      }
       function afterToolbar(region: Element, bar: Element | null) {
-        const content = region.querySelector(config.contentSelector) ?? bar?.nextElementSibling;
+        const content = leadingContent(region, bar);
         const children = Array.from(bar?.children ?? [])
           .map(box)
           .filter(rect => rect !== null);
         const next = box(content ?? null);
         return next && children.length ? next.y - Math.max(...children.map(rect => rect.bottom)) : null;
       }
+      function leadingControl(region: Element, isTrace: boolean) {
+        const grouped = isTrace && region.querySelector('[data-trace-groups]');
+        const toggle = 'button:has([data-facet-toggle-label])';
+        const summary = isTrace ? region.querySelector('[data-signal-result-summary]') : null;
+        return grouped
+          ? region.querySelector('[data-trace-view-toolbar] .ant-select')
+          : box(summary)
+            ? summary
+            : region.querySelector(isTrace ? '[data-signal-result-toolbar] ' + toggle : toggle);
+      }
       const sample = () =>
         regions.flatMap(region => {
           const isTrace = region.id === 'explore-panel-traces';
-          const grouped = isTrace && region.querySelector('[data-trace-groups]');
-          const filter = isTrace
-            ? region.querySelector(grouped ? '[data-trace-view-toolbar] .ant-select' : '[data-signal-result-summary]')
-            : region.querySelector('button:has([data-facet-toggle-label])');
+          const filter = leadingControl(region, isTrace);
           const first = box(filter);
           if (!first || !filter) return [];
           const download = region.querySelector('button:has([data-result-export-label])');

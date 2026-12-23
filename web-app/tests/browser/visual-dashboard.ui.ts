@@ -18,7 +18,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import dashboard from '../../src/platform/perses/model/fixtures/supported-dashboard.json' with { type: 'json' };
 import { prepareVisualPage, settleVisualPage } from './visual-page';
-import { rect, resize } from './visual-interactions';
+import { rect, resize, responseGate } from './visual-interactions';
 
 const url = 'https://example.invalid/receipt';
 const end = Date.parse('2026-12-07T10:30:00Z');
@@ -73,11 +73,15 @@ async function openTable(page: Page, withTabs = false) {
     route.fulfill({ json: { code: 0, data: [{ url, methods: ['POST'], headers: [], credentialRefs: [] }] } })
   );
   await page.route('**/api/ingestion/otlp/metrics/console?*', route => {
+    const request = new URL(route.request().url()).searchParams;
+    const start = Number(request.get('start'));
+    const end = Number(request.get('end'));
     const fields = [
       { name: '__ts__', type: 'time', unit: null },
       { name: '__value__', type: 'number', unit: null }
     ];
-    const frames = ['east', 'west'].map((zone, index) => ({
+    // A time change can keep the old table visible until the next response arrives.
+    const frames = ['east', end - start === 900_000 ? 'west-15m' : 'west'].map((zone, index) => ({
       schema: { fields, meta: null, labels: { __name__: 'jvm_memory_used_bytes', zone } },
       data: [[end - 1000, String(index + 1)]]
     }));
@@ -123,6 +127,39 @@ async function openTable(page: Page, withTabs = false) {
 }
 
 for (const width of [1331, 390]) {
+  test(`Dashboard names can be filtered, exported and opened by keyboard at ${width}px`, async ({ page }) => {
+    const english = width === 1331;
+    await page.setViewportSize({ width, height: 901 });
+    await prepareVisualPage(page, 'dashboards', english ? 'en-US' : 'zh-CN');
+    const row = {
+      title: dashboard.spec.display.name,
+      dashboardKey: dashboard.metadata.name,
+      version: 'hertzbeat-perses-v1',
+      document: dashboard,
+      revision: 0,
+      sharingScope: 'workspace'
+    };
+    await page.route('**/api/signal/dashboard', route => route.fulfill({ json: { code: 0, data: [row] } }));
+    await page.goto('/observability/dashboards');
+    const main = page.getByRole('main');
+    await main.getByRole('button', { name: english ? 'All dashboards' : '全部仪表盘' }).click();
+    const filter = main.getByRole('textbox', { name: english ? 'Search dashboards by name' : '按名称搜索仪表盘' });
+    const name = main.getByRole('link', { name: row.title });
+    await expect(name).toHaveAttribute('href', `/observability/dashboards?dashboard=${row.dashboardKey}`);
+    await expect(main.getByText(english ? 'Shared in this workspace' : '当前工作区共享')).toBeVisible();
+    await filter.fill('no-such-dashboard');
+    await expect(name).toHaveCount(0);
+    await filter.press('Escape');
+    await expect(filter).toHaveValue('');
+    await expect(filter).toBeFocused();
+    const download = page.waitForEvent('download');
+    await main.getByRole('button', { name: english ? 'Export original' : '导出原始记录' }).click();
+    expect((await download).suggestedFilename()).toBe(`dashboard-original-${row.dashboardKey}.json`);
+    await name.focus();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(url => url.searchParams.get('dashboard') === row.dashboardKey);
+    await expect(main.getByRole('heading', { name: row.title })).toBeVisible();
+  });
   test(`Closing a rejected dashboard import restores keyboard focus at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 901 });
     await prepareVisualPage(page, 'dashboards', 'en-US');
@@ -132,6 +169,7 @@ for (const width of [1331, 390]) {
     const dialog = page.getByRole('dialog', { name: 'Import dashboard' });
     const text = dialog.getByRole('textbox', { name: 'Dashboard document JSON' });
     const copy = dialog.getByRole('checkbox', { name: 'Import as a copy with a new ID' });
+    await expect(trigger).toBeEnabled();
     await trigger.focus();
     await page.keyboard.press('Enter');
     await copy.press('Space');
@@ -262,20 +300,31 @@ test('Moving and undoing a copied panel reveals its tab, keeps selection and pre
   await expect(copy).toHaveAttribute('aria-pressed', 'true');
   const group = main.getByRole('combobox', { name: 'Panel group' });
   await group.press('Enter');
-  await page.locator('.ant-select-item-option-content').filter({ hasText: 'Storage' }).click();
+  await expect(group).toHaveAttribute('aria-expanded', 'true');
+  await group.press('ArrowDown');
+  await group.press('Enter');
   const tab = (name: string) => table.getByRole('tab', { name });
   await expect(tab('Storage')).toHaveAttribute('aria-selected', 'true');
   await expect(copy).toHaveAttribute('aria-pressed', 'true');
   await main.getByRole('button', { name: 'Remove panel', exact: true }).press('Enter');
   await expect(copy).toHaveCount(0);
   await tab('Nodes').press('Enter');
+  await expect(tab('Nodes')).toHaveAttribute('aria-selected', 'true');
+  await expect(title).toHaveValue('JVM memory');
+  await settleVisualPage(page);
   await title.fill('Changed while removed');
+  await expect(title).toHaveValue('Changed while removed');
+  await expect(table.getByRole('button', { name: 'Changed while removed', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  );
   await main.getByRole('button', { name: 'Undo panel removal' }).press('Enter');
   await expect(tab('Storage')).toHaveAttribute('aria-selected', 'true');
   await expect(copy).toBeFocused();
   await expect(copy).toHaveAttribute('aria-pressed', 'true');
   await expect(title).toHaveValue('JVM memory copy');
   await tab('Nodes').press('Enter');
+  await expect(tab('Nodes')).toHaveAttribute('aria-selected', 'true');
   await expect(title).toHaveValue('Changed while removed');
   await main.getByRole('button', { name: 'Duplicate panel' }).press('Enter');
   const secondCopy = table.getByRole('button', { name: 'Changed while removed copy' });
@@ -285,4 +334,176 @@ test('Moving and undoing a copied panel reveals its tab, keeps selection and pre
   await main.getByRole('button', { name: 'Undo panel removal' }).press('Enter');
   await expect(secondCopy).toBeFocused();
   await expect(secondCopy).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('an editor time change is marked as pending until Query and Cancel discards it', async ({ page }) => {
+  const { main, table } = await openTable(page);
+  const pending = main.getByRole('status').filter({ hasText: 'Changes pending' });
+  const pick = async () => {
+    await main.getByRole('combobox', { name: 'Time range', exact: true }).press('Enter');
+    await page.getByText('Last 15m', { exact: true }).filter({ visible: true }).click();
+  };
+  const edit = main.getByRole('button', { name: 'Edit dashboard' });
+  await edit.press('Enter');
+  await pick();
+  await expect(pending).toBeVisible();
+  await expect(page).toHaveURL(url => url.searchParams.get('start') === String(start));
+  await expect(table.getByText('west', { exact: true })).toBeVisible();
+  await main.getByRole('button', { name: 'Cancel', exact: true }).press('Enter');
+  await expect(pending).toHaveCount(0);
+  await expect(page).toHaveURL(url => url.searchParams.get('start') === String(start));
+  await edit.press('Enter');
+  await pick();
+  await main.getByRole('button', { name: 'Query', exact: true }).press('Enter');
+  await expect(table.getByText('west-15m', { exact: true })).toBeVisible();
+  await expect(pending).toHaveCount(0);
+  await expect(page).toHaveURL(url => url.searchParams.get('duration') === '15m');
+});
+
+test('a time preset sends one query, Back restores the fixed range and All dashboards stays open', async ({ page }) => {
+  const requests: URLSearchParams[] = [];
+  page.on('request', r => {
+    const url = new URL(r.url());
+    if (url.pathname === '/api/ingestion/otlp/metrics/console') requests.push(url.searchParams);
+  });
+  const { main, table, dashboardKey } = await openTable(page);
+  expect(requests).toHaveLength(1);
+  await main.getByRole('combobox', { name: 'Time range', exact: true }).press('Enter');
+  await page.getByText('Last 15m', { exact: true }).filter({ visible: true }).click();
+  await expect(page).toHaveURL(url => url.searchParams.get('duration') === '15m');
+  await expect(table.getByText('west-15m', { exact: true })).toBeVisible();
+  await expect(table.getByText('west', { exact: true })).toBeHidden();
+  await settleVisualPage(page);
+  expect(requests).toHaveLength(2);
+  expect(Number(requests[1].get('end')) - Number(requests[1].get('start'))).toBe(900000);
+  await page.goBack();
+  await expect(page).toHaveURL(url => url.searchParams.get('start') === String(start));
+  await expect(table.getByText('west', { exact: true })).toBeVisible();
+  await expect(table.getByText('west-15m', { exact: true })).toBeHidden();
+  await settleVisualPage(page);
+  expect(requests).toHaveLength(3);
+  expect(requests[2].get('start')).toEqual(String(start));
+  expect(requests[2].get('end')).toEqual(String(end));
+  await main.getByRole('button', { name: 'All dashboards' }).press('Enter');
+  await expect(main.getByRole('textbox', { name: 'Search dashboards by name' })).toBeVisible();
+  await expect(page).toHaveURL(url => !url.searchParams.has('dashboard'));
+  await page.goBack();
+  await expect(page).toHaveURL(url => url.searchParams.get('dashboard') === dashboardKey);
+  await expect(table.getByText('west', { exact: true })).toBeVisible();
+});
+
+test('a pending home selection cannot replace a new dashboard or an import', async ({ page }) => {
+  await prepareVisualPage(page, 'dashboards', 'en-US');
+  const gate = responseGate();
+  const row = {
+    version: 'hertzbeat-perses-v1',
+    dashboardKey: dashboard.metadata.name,
+    title: dashboard.spec.display.name,
+    document: dashboard,
+    revision: 0
+  };
+  await page.route('**/api/signal/dashboard', async route => {
+    await gate.pending;
+    await route.fulfill({ json: { code: 0, data: [row] } });
+  });
+  const main = page.getByRole('main');
+  const create = main.getByRole('button', { name: 'New dashboard', exact: true });
+  const upload = main.getByRole('button', { name: 'Import dashboard', exact: true });
+  try {
+    await page.goto('/observability/dashboards');
+    await expect(create).toBeDisabled();
+    await expect(upload).toBeDisabled();
+  } finally {
+    gate.release();
+  }
+  await expect(create).toBeEnabled();
+  await expect(upload).toBeEnabled();
+  await create.press('Enter');
+  const name = main.getByRole('textbox', { name: 'Dashboard name', exact: true });
+  await name.fill('New checkout');
+  await expect(page).toHaveURL(url => url.searchParams.get('dashboard') === row.dashboardKey);
+  await expect(name).toHaveValue('New checkout');
+  await expect(main.getByRole('button', { name: 'Save', exact: true })).toBeEnabled();
+});
+
+test('saving a new dashboard never exposes the previous board for the next Edit', async ({ page }) => {
+  const { main, dashboardKey } = await openTable(page);
+  const previous = tableDashboard();
+  const rows = [
+    { version: 'hertzbeat-perses-v1', dashboardKey, title: previous.spec.display.name, document: previous, revision: 0 }
+  ];
+  const writes: string[] = [];
+  await page.route('**/api/signal/dashboard', route => {
+    const request = route.request();
+    if (request.method() !== 'PUT') return route.fulfill({ json: { code: 0, data: rows } });
+    const body = request.postDataJSON() as { dashboardKey: string; document: typeof previous; version: string };
+    writes.push(body.dashboardKey);
+    const record = { ...body, title: body.document.spec.display.name, revision: writes.length - 1 };
+    const index = rows.findIndex(row => row.dashboardKey === record.dashboardKey);
+    if (index === -1) rows.push(record);
+    else rows[index] = record;
+    return route.fulfill({ json: { code: 0, data: record } });
+  });
+  const button = (name: string) => main.getByRole('button', { name, exact: true });
+  const title = main.getByRole('textbox', { name: 'Dashboard name', exact: true });
+  await button('New dashboard').press('Enter');
+  await title.fill('Checkout response');
+  await main.evaluate(root => {
+    const observer = new MutationObserver(() => {
+      const buttons = Array.from(root.querySelectorAll('button'));
+      const edit = buttons.find(b => b.textContent?.trim() === 'Edit dashboard');
+      if (!edit) return;
+      observer.disconnect();
+      const directory = buttons.find(b => b.textContent?.trim() === 'All dashboards');
+      root.setAttribute(
+        'data-directory-ready',
+        String(!!directory && !directory.querySelector('[aria-label="loading"]'))
+      );
+      root.setAttribute('data-first-edit-key', new URL(location.href).searchParams.get('dashboard') ?? '');
+      root.setAttribute('data-first-edit-title', String(root.textContent?.includes('Checkout response')));
+    });
+    observer.observe(root, { subtree: true, childList: true, characterData: true });
+  });
+  await button('Save').press('Enter');
+  await expect(button('Edit dashboard')).toBeVisible();
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).not.toBe(dashboardKey);
+  await expect(main).toHaveAttribute('data-first-edit-key', writes[0]);
+  await expect(main).toHaveAttribute('data-directory-ready', 'true');
+  await expect(button('All dashboards')).toBeEnabled();
+  await expect(main).toHaveAttribute('data-first-edit-title', 'true', { timeout: 1500 });
+  await button('Edit dashboard').press('Enter');
+  await expect(title).toHaveValue('Checkout response');
+  await title.fill('Checkout response updated');
+  await button('Save').press('Enter');
+  await expect(button('Edit dashboard')).toBeVisible();
+  expect(writes).toEqual([writes[0], writes[0]]);
+  expect(rows[0].title).toEqual(previous.spec.display.name);
+});
+
+test('export and confirmed deletion refer to the same open dashboard revision', async ({ page }) => {
+  const { main, dashboardKey } = await openTable(page);
+  const button = (name: string) => main.getByRole('button', { name, exact: true });
+  const download = page.waitForEvent('download');
+  await button('Export document').press('Enter');
+  expect((await download).suggestedFilename()).toBe('dashboard-' + dashboardKey + '.json');
+  const deletions: string[] = [];
+  await page.route('**/api/signal/dashboard/' + dashboardKey + '?*', route => {
+    const request = route.request();
+    if (request.method() !== 'DELETE') return route.fallback();
+    deletions.push(...new URL(request.url()).searchParams.getAll('revision'));
+    return route.fulfill({ json: { code: 0, data: null } });
+  });
+  await page.route('**/api/signal/dashboard', route => route.fulfill({ json: { code: 0, data: [] } }));
+  await button('Delete').press('Enter');
+  const confirmation = page.getByText('Delete this shared dashboard?', { exact: true });
+  await expect(confirmation).toBeVisible();
+  await page.getByRole('button', { name: 'Cancel', exact: true }).press('Enter');
+  await expect(confirmation).toBeHidden();
+  expect(deletions).toEqual([]);
+  await button('Delete').press('Enter');
+  await page.getByRole('button', { name: 'OK', exact: true }).press('Enter');
+  await expect.poll(() => deletions).toEqual(['0']);
+  await expect(main.getByRole('button', { name: 'New dashboard', exact: true })).toBeVisible();
+  await expect(page).toHaveURL(url => !url.searchParams.has('dashboard'));
 });

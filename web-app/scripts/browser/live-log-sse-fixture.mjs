@@ -27,13 +27,19 @@ createServer(async (request, response) => {
   if (request.method === 'GET' && pathname === '/health') {
     return response.end('ok');
   }
-  if (request.method === 'GET' && pathname === '/api/logs/sse/subscribe') {
+  const notification = pathname === '/api/alert/sse/subscribe' || pathname === '/api/manager/sse/subscribe';
+  if (request.method === 'GET' && (notification || pathname === '/api/logs/sse/subscribe')) {
     response.writeHead(200, {
       'Access-Control-Allow-Origin': preview,
       'Access-Control-Allow-Credentials': 'true',
       'Content-Type': 'text/event-stream',
       'Cache-Control': 'no-cache'
     });
+    // Stay connected through shell navigation without mixing notifications with the log test controls.
+    if (notification) {
+      response.write(': connected\n\n');
+      return;
+    }
     streams.add(response);
     paths.push(request.url);
     response.on('close', () => streams.delete(response));
