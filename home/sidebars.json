@@ -149,6 +149,7 @@
             "help/prometheus",
             "help/website",
             "help/api",
+            "help/api_code",
             "help/ping",
             "help/port",
             "help/udp_port",
@@ -299,6 +300,7 @@
             "help/spark",
             "help/yarn",
             "help/dolphinscheduler",
+            "help/superset",
             "help/storm"
           ]
         },

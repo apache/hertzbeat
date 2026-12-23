@@ -38,6 +38,7 @@ import org.apache.hertzbeat.manager.service.AppService;
 import org.apache.hertzbeat.manager.service.helper.MonitorJobConfigmapMapper;
 import org.apache.hertzbeat.manager.service.helper.MonitorJobScheduleMapper;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.Ordered;
@@ -60,8 +61,10 @@ public class SchedulerInit implements CommandLineRunner {
     private CollectJobScheduling collectJobScheduling;
 
     private static final String MAIN_COLLECTOR_NODE_IP = "127.0.0.1";
-    private static final String DEFAULT_COLLECTOR_VERSION = "DEBUG";
     public static final String PARAM_FIELD_PORT = "port";
+
+    @Value("${collector.info.version:DEBUG}")
+    private String collectorVersion;
 
     @Autowired
     private AppService appService;
@@ -92,7 +95,7 @@ public class SchedulerInit implements CommandLineRunner {
         CollectorInfo collectorInfo = CollectorInfo.builder()
                 .name(CommonConstants.MAIN_COLLECTOR_NODE)
                 .ip(MAIN_COLLECTOR_NODE_IP)
-                .version(DEFAULT_COLLECTOR_VERSION)
+                .version(collectorVersion)
                 .build();
         collectorScheduling.collectorGoOnline(CommonConstants.MAIN_COLLECTOR_NODE, collectorInfo, false);
         // init jobs

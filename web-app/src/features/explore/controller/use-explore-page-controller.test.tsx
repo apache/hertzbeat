@@ -102,13 +102,14 @@ describe('Explore page controller', () => {
           pathname: '/explore',
           search:
             '?signal=invalid&range=last-1h&namespace=commerce&serviceInstanceId=checkout-1' +
-            '&http.route=%2Fcheckout&autoRefresh=30000&unknown=drop',
+            '&http.route=%2Fcheckout&autoRefresh=30000&unknown=drop&token=never-forward',
           state: { returnTo: '/entities/7' }
         }
       ],
       1
     );
     expect(routed.router.state.location.state).toEqual({ returnTo: '/entities/7' });
+    await waitFor(() => expect(routed.router.state.location.search).not.toContain('never-forward'));
 
     await waitFor(() =>
       expect(routed.router.state.location.search).toBe(
@@ -884,7 +885,7 @@ function renderController(
         path: '/explore',
         element: (
           <QueryClientProvider client={client}>
-            <QueryContextProvider>
+            <QueryContextProvider canonicalize={false}>
               <GlobalTimeProvider>
                 <RouteTimeProvider policy="route_owned" canonicalizeInvalidExact={false}>
                   <Probe />
