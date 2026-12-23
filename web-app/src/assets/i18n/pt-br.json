@@ -1610,6 +1610,7 @@
       "environmentEmpty": "Nenhum ambiente"
     },
     "v3": {
+      "serverTime": "Hora do servidor {{time}}",
       "otherStatus": "Outros estados",
       "firingGroups": "{{count}} grupos de alertas ativos",
       "unavailableMonitors": "{{count}} monitores indisponíveis",

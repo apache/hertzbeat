@@ -1610,6 +1610,7 @@
       "environmentEmpty": "暫無環境"
     },
     "v3": {
+      "serverTime": "伺服器時間 {{time}}",
       "otherStatus": "其他狀態",
       "firingGroups": "{{count}}組觸發告警",
       "unavailableMonitors": "{{count}}個不可用監控",
