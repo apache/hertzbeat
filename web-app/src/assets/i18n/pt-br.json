@@ -177,6 +177,9 @@
       "edge": "Aresta"
     }
   },
+  "catalogIntake": {
+    "back": "Voltar ao catálogo de recursos"
+  },
   "entity": {
     "results": {
       "total": "Recursos: {{count}}"

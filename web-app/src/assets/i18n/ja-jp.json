@@ -177,6 +177,9 @@
       "edge": "エッジ"
     }
   },
+  "catalogIntake": {
+    "back": "リソースカタログに戻る"
+  },
   "entity": {
     "results": {
       "total": "リソース数: {{count}}"

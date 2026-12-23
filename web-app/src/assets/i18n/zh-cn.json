@@ -177,6 +177,9 @@
       "edge": "边"
     }
   },
+  "catalogIntake": {
+    "back": "返回资源目录"
+  },
   "entity": {
     "results": {
       "total": "资源总数：{{count}}"
