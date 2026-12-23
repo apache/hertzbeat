@@ -19,6 +19,7 @@ package org.apache.hertzbeat.manager.scheduler;
 
 import com.google.protobuf.ByteString;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -348,8 +349,13 @@ public class CollectorJobScheduler implements CollectorScheduling, CollectJobSch
     private List<CollectRep.MetricsData> collectRemote(Job job, String identity) {
         // A monitor may be tested concurrently, even with the same job object.
         Job request = job.clone();
+        // 1.9.1 collectors key temporary listeners by job ID and echo job metadata in the response.
+        request.setId(SnowFlakeIdGenerator.generateId());
         String correlation = UUID.randomUUID().toString();
-        request.setCorrelationId(correlation);
+        if (request.getMetadata() == null) {
+            request.setMetadata(new HashMap<>());
+        }
+        request.getMetadata().put(MetricDataConstants.COLLECTION_CORRELATION_ID, correlation);
         ClusterMsg.Message message = ClusterMsg.Message.newBuilder()
                 .setType(ClusterMsg.MessageType.ISSUE_ONE_TIME_TASK)
                 .setDirection(ClusterMsg.Direction.REQUEST)
