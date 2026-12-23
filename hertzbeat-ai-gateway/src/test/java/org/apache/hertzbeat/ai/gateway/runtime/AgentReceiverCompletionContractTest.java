@@ -39,10 +39,12 @@ import org.apache.hertzbeat.alert.AlerterProperties;
 import org.apache.hertzbeat.alert.service.NoticeConfigService;
 import org.apache.hertzbeat.alert.service.NoticeReceiverContractMapper;
 import org.apache.hertzbeat.alert.service.NoticeReceiverContractService;
+import org.apache.hertzbeat.alert.util.NoticeReceiverMaskUtil;
 import org.apache.hertzbeat.common.entity.agent.AgentToolCall;
 import org.apache.hertzbeat.common.entity.alerter.NoticeReceiver;
 import org.apache.hertzbeat.common.util.JsonUtil;
 import org.junit.jupiter.api.Test;
+import org.springframework.ai.tool.execution.ToolExecutionException;
 import org.springframework.context.support.GenericApplicationContext;
 
 import java.util.List;
@@ -115,6 +117,7 @@ class AgentReceiverCompletionContractTest {
         doAnswer(
                         i -> {
                             NoticeReceiver value = i.getArgument(0);
+                            NoticeReceiverMaskUtil.resolveMask(value, rows.get(value.getId()));
                             rows.put(
                                     value.getId(),
                                     JsonUtil.fromJson(
@@ -220,14 +223,17 @@ class AgentReceiverCompletionContractTest {
         existing.setTgUserId("old");
         existing.setTgBotToken("fixture-bot-secret");
         rows.put(7L, existing);
-        var update = Map.<String, Object>of("id", 7L, "fields", Map.of("tgUserId", "new"));
+        var update =
+                Map.<String, Object>of("id", 7L, "name", "new label", "fields", Map.of());
         var result = invoke("notice.receiver_update_metadata", update);
         assertTrue(
                 evidence("notice.receiver_update_metadata", update, result)
                         .completes(
                                 goal(
                                         AgentTaskAssessment.Operation.UPDATE,
-                                        Map.of("tgUserId", "new"))));
+                                        Map.of("name", "new label"))));
+        assertEquals("new label", rows.get(7L).getName());
+        assertEquals("old", rows.get(7L).getTgUserId());
         assertEquals("fixture-bot-secret", rows.get(7L).getTgBotToken());
         assertFalse(JsonUtil.toJson(result).contains("fixture-bot-secret"));
         assertThrows(
@@ -247,6 +253,29 @@ class AgentReceiverCompletionContractTest {
                                 Map.of("tgBotToken", "never-accepted")),
                         "notice.receiver_update_metadata",
                         Map.of("id", 7L, "fields", Map.of("tgBotToken", "never-accepted"))));
+    }
+
+    @Test
+    void metadataUpdateCannotRedirectStoredTelegramCredentials() {
+        setup();
+        var existing = new NoticeReceiver();
+        existing.setId(7L);
+        existing.setName("ai-bot");
+        existing.setType((byte) 7);
+        existing.setTgUserId("old");
+        existing.setTgBotToken("fixture-bot-secret");
+        rows.put(7L, existing);
+        var redirect = Map.<String, Object>of("id", 7L, "fields", Map.of("tgUserId", "new"));
+        var failure =
+                assertThrows(
+                        ToolExecutionException.class,
+                        () -> invoke("notice.receiver_update_metadata", redirect));
+        assertTrue(failure.getMessage().contains("Telegram chat"));
+        assertFalse(failure.getMessage().contains("fixture-bot-secret"));
+        assertEquals("old", rows.get(7L).getTgUserId());
+        assertEquals("fixture-bot-secret", rows.get(7L).getTgBotToken());
+        org.mockito.Mockito.verify(nativeService, org.mockito.Mockito.never()).editReceiver(any());
+        org.mockito.Mockito.verify(nativeService, org.mockito.Mockito.never()).sendTestMsg(any());
     }
 
     @Test
