@@ -2873,7 +2873,8 @@
       "clearSaved": "Limpar credencial salva",
       "retainHint": "Deixe em branco para manter a credencial salva",
       "enterHint": "Insira uma credencial",
-      "clearPending": "A credencial salva será removida"
+      "clearPending": "A credencial salva será removida",
+      "reenter": "O destino ou o tipo de autenticação mudou. Informe a credencial novamente."
     },
     "types": {
       "sms": "SMS",
