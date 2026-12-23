@@ -21,12 +21,18 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import org.apache.commons.net.telnet.TelnetClient;
@@ -37,6 +43,8 @@ import org.apache.hertzbeat.common.entity.job.protocol.TelnetProtocol;
 import org.apache.hertzbeat.common.entity.message.CollectRep;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.MockedConstruction;
 import org.mockito.Mockito;
@@ -247,6 +255,31 @@ class TelnetCollectImplTest {
             telnetCollect.collect(builder, metrics);
         }
         assertEquals(1, builder.getValuesCount());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "a=1\n"})
+    void testCollectFailsWhenServerKeepsConnectionOpen(String reply) throws Exception {
+        try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+            CollectRep.MetricsData.Builder builder = CollectRep.MetricsData.newBuilder();
+            Metrics metrics = telnetMetrics("mntr", List.of("a"));
+            metrics.getTelnet().setHost(server.getInetAddress().getHostAddress());
+            metrics.getTelnet().setPort(String.valueOf(server.getLocalPort()));
+            metrics.getTelnet().setTimeout("500");
+            Thread.ofVirtual().start(() -> {
+                try (Socket socket = server.accept()) {
+                    socket.getOutputStream().write(reply.getBytes(StandardCharsets.UTF_8));
+                    socket.getInputStream().readAllBytes();
+                } catch (IOException ignored) {
+                    // the client reset the connection
+                }
+            });
+
+            assertTimeoutPreemptively(Duration.ofSeconds(5), () -> telnetCollect.collect(builder, metrics));
+
+            assertEquals(CollectRep.Code.UN_CONNECTABLE, builder.getCode());
+            assertTrue(builder.getMsg().contains("timed out"), builder.getMsg());
+        }
     }
 
     private static Metrics telnetMetrics(String cmd, List<String> aliasFields) {
