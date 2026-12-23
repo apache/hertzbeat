@@ -16,7 +16,9 @@
  */
 
 import { z } from 'zod';
-import { parseHertzBeatDashboardDocument, type HertzBeatDashboardDocument } from '@/platform/perses';
+import { calendarRangeMs, metricDayMs } from '@/shared/time/metric-calendar-range';
+import { signalPanelWindowLimit } from './dashboard-panel-window';
+import { metricWindowLimit, parseHertzBeatDashboardDocument, type HertzBeatDashboardDocument } from '@/platform/perses';
 import {
   safeDashboardExploreReturnPath,
   safeMonitorDashboardReturnPath
@@ -42,7 +44,7 @@ const handoffSchema = z
     timeWindow: z
       .object({ from: z.number().int().positive().safe(), to: z.number().int().positive().safe() })
       .strict()
-      .refine(window => window.to > window.from),
+      .refine(window => window.to > window.from && window.to - window.from <= calendarRangeMs),
     returnTo: z.string()
   })
   .strict()
@@ -56,8 +58,8 @@ export function readDashboardPanelHandoff(value: unknown): IncomingDashboardPane
   if (!parsed.success) return undefined;
   if (parsed.data.serviceMapTitle)
     return readMapDashboardHandoff(parsed.data.serviceMapTitle, parsed.data.timeWindow, parsed.data.returnTo);
-  if (parsed.data.timeWindow.to - parsed.data.timeWindow.from > 86400000) return;
   if (parsed.data.endpointChart) {
+    if (parsed.data.timeWindow.to - parsed.data.timeWindow.from > metricDayMs) return;
     try {
       return readEndpointDashboardHandoff(parsed.data.endpointChart, parsed.data.timeWindow, parsed.data.returnTo);
     } catch {
@@ -67,16 +69,26 @@ export function readDashboardPanelHandoff(value: unknown): IncomingDashboardPane
   return readSignalHandoff(parsed.data);
 }
 
-function readSignalHandoff(input: z.infer<typeof handoffSchema>): IncomingDashboardPanel | undefined {
+function resolveSignalSource(input: z.infer<typeof handoffSchema>) {
+  const width = input.timeWindow.to - input.timeWindow.from;
   const monitorReturn = safeMonitorDashboardReturnPath(input.returnTo);
-  const returnTo = monitorReturn ?? safeDashboardExploreReturnPath(input.returnTo);
+  const returnTo = monitorReturn ?? safeDashboardExploreReturnPath(input.returnTo, calendarRangeMs);
   if (!returnTo) return undefined;
   const params = new URLSearchParams(returnTo.split('?')[1]);
+  if (width > metricDayMs && width > metricWindowLimit(params.get('metricPlan') ?? undefined)) return undefined;
   if (Number(params.get('start')) !== input.timeWindow.from || Number(params.get('end')) !== input.timeWindow.to)
     return undefined;
+  return { width, returnTo, monitorReturn, params };
+}
+
+function readSignalHandoff(input: z.infer<typeof handoffSchema>): IncomingDashboardPanel | undefined {
+  const source = resolveSignalSource(input);
+  if (!source) return undefined;
+  const { returnTo, monitorReturn, params, width } = source;
   try {
     const document = parseHertzBeatDashboardDocument(input.document);
     const panels = Object.values(document.spec.panels);
+    if (panels.some(panel => width > signalPanelWindowLimit(panel))) return undefined;
     if (monitorReturn) {
       if (!isMonitorBatch(panels, monitorReturn) || document.spec.timezone !== params.get('timeZone')) return;
     } else if (

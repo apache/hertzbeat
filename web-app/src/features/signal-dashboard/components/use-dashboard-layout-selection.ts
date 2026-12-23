@@ -17,13 +17,14 @@
 
 import { dashboardGrids, type HertzBeatDashboardDocument } from '@/platform/perses';
 import { useSourceScopedValue } from '@/shared/query-context';
+import type { PanelJsonChange } from '../model/signal-dashboard-editor-model';
 import { panelGroup } from '../model/signal-dashboard-authoring';
 
 type Selection = { active: Record<number, number>; layout: number; id?: string };
 type Document = HertzBeatDashboardDocument;
 
 /** Keep the definition editor on a visible panel, including when moving or restoring it to a hidden tab. */
-export function useDashboardLayoutSelection(doc: Document, commit: (next: Document) => void) {
+export function useDashboardLayoutSelection(doc: Document, commit: (next: Document, json?: PanelJsonChange) => void) {
   const { value, setValue } = useSourceScopedValue<Selection>(doc.metadata.name, { active: {}, layout: 0 });
   const { active, layout, id } = value;
   const grids = dashboardGrids(doc.spec.layouts);
@@ -45,11 +46,12 @@ export function useDashboardLayoutSelection(doc: Document, commit: (next: Docume
     const index = grid.layoutIndex;
     setValue({ id: key, layout: index, active: { ...active, [index]: grid.tabIndex ?? 0 } });
   }
-  function update(next: Document) {
+  function update(next: Document, json?: PanelJsonChange) {
     const added = Object.keys(next.spec.panels).find(key => !Object.hasOwn(doc.spec.panels, key));
     if (added) reveal(next, added);
     else if (panelId && panelGroup(next, panelId) !== panelGroup(doc, panelId)) reveal(next, panelId);
-    commit(next);
+    if (json) commit(next, json);
+    else commit(next);
   }
   const selectTab = (index: number, tab: number) => setValue({ layout: index, active: { ...active, [index]: tab } });
   return {

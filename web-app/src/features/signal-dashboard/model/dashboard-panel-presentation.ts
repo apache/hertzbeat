@@ -16,9 +16,44 @@
  */
 
 import isEqual from 'lodash/isEqual';
+import { buildDashboardPanelExploreLink, resolveDashboardPanelQuery } from './dashboard-panel-query';
 import type { TFunction } from 'i18next';
 import type { DashboardViewProps } from './signal-dashboard-view-model';
 import { followsDashboardMonitor } from './signal-dashboard-authoring';
+
+type Document = NonNullable<DashboardViewProps['state']['document']>;
+type Panel = Document['spec']['panels'][string];
+
+function monitorGroup(panel: Panel) {
+  const [first, second] = panel.spec.queries;
+  const query = first?.spec.plugin.spec.query;
+  if (!second && query?.signal === 'metrics' && query.queryKind === 'time-series') return query.metric.monitor?.group;
+}
+
+export function dashboardPanelTitle(document: Document, panelId: string) {
+  const panel = document.spec.panels[panelId]!;
+  const name = panel.spec.display.name;
+  const group = monitorGroup(panel);
+  if (!group) return name;
+  const duplicate = Object.values(document.spec.panels).some(other => {
+    if (other.spec.display.name !== name) return false;
+    const peer = monitorGroup(other);
+    return peer && peer !== group;
+  });
+  return duplicate ? group + ' / ' + name : name;
+}
+
+export function needsMonitorField(panel: Panel) {
+  return panel.spec.queries.some(entry => {
+    const query = entry.spec.plugin.spec.query;
+    return (
+      query.signal === 'metrics' &&
+      query.queryKind === 'time-series' &&
+      !!query.metric.monitor &&
+      !query.metric.name.trim()
+    );
+  });
+}
 
 export function appliedPanelInput(state: DashboardViewProps['state'], panelId: string) {
   const { preview, document, timeWindow } = state;
@@ -41,6 +76,22 @@ export function appliedPanelInput(state: DashboardViewProps['state'], panelId: s
     variableValues: state.variables,
     timeWindow
   };
+}
+
+export function panelExplorePaths(state: DashboardViewProps['state'], input: ReturnType<typeof appliedPanelInput>) {
+  return input
+    ? input.panel.spec.queries.map((_, queryIndex) => {
+        const resolution = resolveDashboardPanelQuery({ ...input, queryIndex });
+        if (resolution.state !== 'ready') return undefined;
+        const link = buildDashboardPanelExploreLink(
+          resolution.query,
+          state.timeZone,
+          state.returnPath,
+          input.panel.spec.plugin
+        );
+        return link.state === 'ready' ? link.path : undefined;
+      })
+    : [];
 }
 
 export function panelMessages(t: TFunction, cancelled: boolean, native: boolean) {

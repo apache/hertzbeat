@@ -16,7 +16,7 @@
  */
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { I18nextProvider } from 'react-i18next';
@@ -57,6 +57,7 @@ function Harness() {
           preview: state.preview,
           document: state.document,
           incoming: !!state.incoming,
+          listState: state.listState,
           busy: state.busy,
           error: state.error,
           window: state.timeWindow
@@ -76,13 +77,21 @@ function Harness() {
       <button onClick={() => actions.controls({ ...state.controls, variables: { serviceName: '' } })}>
         Empty service
       </button>
+      <button onClick={() => actions.open()}>Directory</button>
+      <button onClick={actions.refreshDirectory}>Refresh directory</button>
       <button onClick={actions.query}>Query</button>
       <button onClick={() => void actions.save()}>Save</button>
       <button onClick={actions.cancel}>Cancel</button>
     </>
   );
 }
-function mount(search = '', state: unknown = null) {
+function mount(
+  search = '',
+  state: unknown = null,
+  username = 'Operator',
+  workspaceId = 'default',
+  expiresAt: string | null = null
+) {
   const router = createMemoryRouter(
     [
       {
@@ -106,9 +115,9 @@ function mount(search = '', state: unknown = null) {
           value={{
             session: {
               authenticated: true,
-              username: 'Operator',
-              workspaceId: 'default',
-              expiresAt: null,
+              username,
+              workspaceId,
+              expiresAt,
               roles: ['ADMIN']
             },
             loading: false,
@@ -126,6 +135,7 @@ function state(): {
   preview?: unknown;
   document?: unknown;
   incoming: boolean;
+  listState: string;
   busy: boolean;
   error?: string;
   window?: unknown;
@@ -134,6 +144,7 @@ function state(): {
     preview?: unknown;
     document?: unknown;
     incoming: boolean;
+    listState: string;
     busy: boolean;
     error?: string;
     window?: unknown;
@@ -146,6 +157,7 @@ beforeAll(async () => {
 afterEach(() => {
   cleanup();
   routers.splice(0).forEach(router => router.dispose());
+  localStorage.clear();
   vi.resetAllMocks();
 });
 it('suppresses previous evidence after importing a different query with the same panel IDs', async () => {
@@ -157,7 +169,7 @@ it('suppresses previous evidence after importing a different query with the same
   expect(state().preview).toBeUndefined();
 });
 it('consumes an incoming panel once and keeps the committed exact window and empty override through first Save', async () => {
-  api.loadSignalDashboards.mockResolvedValue([]);
+  api.loadSignalDashboards.mockResolvedValue([original]);
   api.saveSignalDashboard.mockImplementation(document =>
     Promise.resolve({
       ...original,
@@ -184,6 +196,7 @@ it('consumes an incoming panel once and keeps the committed exact window and emp
   });
   await waitFor(() => expect(state().incoming).toBe(true));
   await waitFor(() => expect(router.state.location.state).toBeNull());
+  expect(selected(router)).toBeNull();
   fireEvent.click(screen.getByText('Receive'));
   await waitFor(() => expect(state().window).toEqual(window));
   fireEvent.click(screen.getByText('Empty service'));
@@ -213,4 +226,94 @@ it('keeps an invalid new document local without using its invalid timezone as th
   fireEvent.click(screen.getByText('Save'));
   await waitFor(() => expect(state().error).toBe('invalidDocument'));
   expect(api.saveSignalDashboard).not.toHaveBeenCalled();
+});
+
+const second = {
+  ...original,
+  dashboardKey: 'second',
+  title: 'Second',
+  document: {
+    ...fixture,
+    metadata: { ...fixture.metadata, name: 'second' },
+    spec: { ...fixture.spec, display: { name: 'Second' } }
+  }
+};
+const catalog = [{ dashboardKey: 'old', title: 'Legacy' }, original, second];
+const selected = (router: ReturnType<typeof createMemoryRouter>) =>
+  new URLSearchParams(router.state.location.search).get('dashboard');
+
+it('restores a readable dashboard across sessions only for the same account and workspace', async () => {
+  api.loadSignalDashboards.mockResolvedValue(catalog);
+  mount('?dashboard=second');
+  await waitFor(() => expect(state().document).toEqual(second.document));
+  cleanup();
+  const again = mount('', null, 'Operator', 'default', '2027-01-01T00:00:00Z');
+  await waitFor(() => expect(selected(again)).toBe('second'));
+  expect(again.state.historyAction).toBe('REPLACE');
+  for (const [user, workspace] of [
+    ['Operator', 'west'],
+    ['Reader', 'default']
+  ] as const) {
+    cleanup();
+    const fresh = mount('', null, user, workspace);
+    await waitFor(() => expect(selected(fresh)).toBe(original.dashboardKey));
+  }
+});
+
+it('falls back when the remembered dashboard disappears and leaves explicit missing links intact', async () => {
+  api.loadSignalDashboards.mockResolvedValue(catalog);
+  mount('?dashboard=second');
+  await waitFor(() => expect(state().document).toEqual(second.document));
+  cleanup();
+  api.loadSignalDashboards.mockResolvedValue([original]);
+  const exact = '?start=' + window.from + '&end=' + window.to + '&timeZone=UTC';
+  const fallback = mount(exact);
+  await waitFor(() => expect(selected(fallback)).toBe(original.dashboardKey));
+  expect(state().window).toEqual(window);
+  cleanup();
+  const missing = mount(exact + '&dashboard=missing');
+  await waitFor(() => expect(api.loadSignalDashboards).toHaveBeenCalledTimes(3));
+  expect(selected(missing)).toBe('missing');
+  expect(state().document).toBeUndefined();
+  expect(state().window).toEqual(window);
+});
+
+it('withdraws a cached board when refreshing its directory fails and restores it on retry', async () => {
+  api.loadSignalDashboards
+    .mockResolvedValueOnce([original])
+    .mockRejectedValueOnce(new Error('Unavailable'))
+    .mockResolvedValue([original]);
+  mount('?dashboard=' + original.dashboardKey);
+  await waitFor(() => expect(state().preview).toEqual(fixture));
+  fireEvent.click(screen.getByText('Query'));
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh directory' }));
+  await waitFor(() => expect(state().listState).toBe('error'));
+  expect(state().document).toBeUndefined();
+  expect(state().preview).toBeUndefined();
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh directory' }));
+  await waitFor(() => expect(state().preview).toEqual(fixture));
+});
+
+it('respects the explicit directory action after a successful read, refresh and Back', async () => {
+  api.loadSignalDashboards.mockResolvedValue(catalog);
+  const router = mount('?dashboard=second');
+  await waitFor(() => expect(state().document).toEqual(second.document));
+  fireEvent.click(screen.getByRole('button', { name: 'Directory' }));
+  await waitFor(() => expect(selected(router)).toBeNull());
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh directory' }));
+  await waitFor(() => expect(api.loadSignalDashboards).toHaveBeenCalledTimes(2));
+  expect(selected(router)).toBeNull();
+  await act(() => router.navigate(-1));
+  await waitFor(() => expect(state().document).toEqual(second.document));
+  await act(() => router.navigate(1));
+  expect(selected(router)).toBeNull();
+  expect(state().document).toBeUndefined();
+});
+
+it('leaves a directory of unreadable dashboards available for inspection', async () => {
+  api.loadSignalDashboards.mockResolvedValue([catalog[0]]);
+  const router = mount();
+  await waitFor(() => expect(state().listState).toBe('ready'));
+  expect(selected(router)).toBeNull();
+  expect(state().document).toBeUndefined();
 });

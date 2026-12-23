@@ -20,7 +20,7 @@ import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { PanelEditorProps } from '../model/signal-dashboard-view-model';
 
-type DashboardMetricSource = 'telemetry' | 'monitor';
+import { emptyDashboardMetricQuery, type DashboardMetricSource } from '../model/signal-dashboard-panels';
 
 function MetricSourceChoice({
   source,
@@ -49,30 +49,22 @@ function MetricSourceChoice({
   );
 }
 
-export function PanelMetricSourceChoice({ document, panelId, update, disabled }: PanelEditorProps) {
+export function PanelMetricSourceChoice({
+  document,
+  panelId,
+  update,
+  disabled,
+  queryIndex = 0
+}: PanelEditorProps & { queryIndex?: number }) {
   const panel = document.spec.panels[panelId]!.spec;
-  const query = panel.queries[0]?.spec.plugin.spec.query;
+  const query = panel.queries[queryIndex]?.spec.plugin.spec.query;
   const drafts = useRef<Partial<Record<DashboardMetricSource, typeof query>>>({});
   if (query?.signal !== 'metrics' || query.queryKind !== 'time-series') return null;
   const source = query.metric.monitor ? 'monitor' : 'telemetry';
   const choose = (target: DashboardMetricSource) => {
     const next = structuredClone(document);
-    const definition = next.spec.panels[panelId]!.spec.queries[0]!.spec.plugin.spec;
-    const context = Object.fromEntries(document.spec.variables.map(v => [v.spec.name, '${' + v.spec.name + '}']));
-    definition.query =
-      drafts.current[target] ??
-      (target === 'monitor'
-        ? {
-            signal: 'metrics',
-            queryKind: 'time-series',
-            metric: { name: '', monitor: { mode: 'fixed', ids: [], app: '', group: '' } }
-          }
-        : {
-            signal: 'metrics',
-            queryKind: 'time-series',
-            metric: { name: '' },
-            ...(Object.keys(context).length && { context })
-          });
+    const definition = next.spec.panels[panelId]!.spec.queries[queryIndex]!.spec.plugin.spec;
+    definition.query = drafts.current[target] ?? emptyDashboardMetricQuery(document, target);
     drafts.current[source] = query;
     update(next);
   };

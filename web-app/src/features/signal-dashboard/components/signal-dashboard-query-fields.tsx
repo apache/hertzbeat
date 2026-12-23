@@ -171,22 +171,29 @@ function TraceFilters({
   );
 }
 
-export function GaugeMaximum({ document, panelId, update, disabled }: PanelEditorProps) {
+export function ChartScale({ document, panelId, update, disabled }: PanelEditorProps) {
   const { t } = useTranslation();
-  const panel = document.spec.panels[panelId]!;
-  if (panel.spec.plugin.kind !== 'GaugeChart') return null;
+  const { plugin } = document.spec.panels[panelId]!.spec;
+  if (plugin.kind !== 'GaugeChart' && plugin.kind !== 'PieChart') return null;
+  const pie = plugin.kind === 'PieChart';
+  const label = t(pie ? 'signalDashboard.pieRadius' : 'signalDashboard.gaugeMaximum');
   return (
     <label>
-      {t('signalDashboard.gaugeMaximum')}
-      <InputNumber
-        aria-label={t('signalDashboard.gaugeMaximum')}
+      {label}
+      <InputNumber<number>
+        aria-label={label}
         disabled={disabled}
-        min={Number.MIN_VALUE}
-        value={panel.spec.plugin.spec.max}
+        min={pie ? 0 : Number.MIN_VALUE}
+        {...(pie && { max: 100 })}
+        value={pie ? plugin.spec.radius : (plugin.spec.max ?? null)}
         onChange={value => {
           const next = structuredClone(document);
-          const plugin = next.spec.panels[panelId]!.spec.plugin;
-          if (plugin.kind === 'GaugeChart') plugin.spec.max = value ?? 0;
+          const chart = next.spec.panels[panelId]!.spec.plugin;
+          if (chart.kind === 'GaugeChart') {
+            if (value === null) delete chart.spec.max;
+            else chart.spec.max = value;
+          }
+          if (chart.kind === 'PieChart' && value != null) chart.spec.radius = value;
           update(next);
         }}
       />

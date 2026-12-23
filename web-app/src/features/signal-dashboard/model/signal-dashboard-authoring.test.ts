@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { addEmptyDashboardPanel } from './signal-dashboard-panels';
 import { monitorDashboardBatchHandoff } from './monitor-dashboard-handoff';
 import { readDashboardPanelHandoff, appendDashboardHandoff } from './signal-dashboard-handoff';
 import { expect, it } from 'vitest';
@@ -242,4 +243,59 @@ it('adds an empty collapsible group within the document limit', () => {
   while (grouped.spec.layouts.length < 24) grouped = addDashboardGroup(grouped, 'Section');
   expect(() => addDashboardGroup(grouped, 'Overflow')).toThrow();
   expect(original.spec.layouts).toHaveLength(1);
+});
+
+it('adds three small native readings and two native trends across two rows', () => {
+  let draft = blankDashboard('overview', 'Overview');
+  const kinds = ['StatChart', 'GaugeChart', 'StatChart', 'TimeSeriesChart', 'TimeSeriesChart'] as const;
+  for (const [i, kind] of kinds.entries()) {
+    draft = addEmptyDashboardPanel(draft, 'metric-' + i, kind, 0, { kind, source: 'monitor' });
+    const panel = draft.spec.panels['metric-' + i]!;
+    expect(panel.spec.plugin.kind).toBe(kind);
+    expect(panel.spec.queries[0]!.spec.plugin.spec.query).toMatchObject({ metric: { monitor: { mode: 'fixed' } } });
+  }
+  expect(dashboardGrids(draft.spec.layouts)[0]!.items.map(({ x, y, width, height }) => [x, y, width, height])).toEqual([
+    [0, 0, 8, 4],
+    [8, 0, 8, 4],
+    [16, 0, 8, 4],
+    [0, 4, 12, 6],
+    [12, 4, 12, 6]
+  ]);
+});
+
+it('adds a telemetry series with dashboard variables and no monitor binding', () => {
+  const original = parseHertzBeatDashboardDocument(fixture);
+  const next = addEmptyDashboardPanel(original, 'cart', 'Cart latency', 0, {
+    kind: 'TimeSeriesChart',
+    source: 'telemetry'
+  });
+  const query = next.spec.panels.cart!.spec.queries[0]!.spec.plugin.spec.query;
+  expect(query).toMatchObject({
+    signal: 'metrics',
+    queryKind: 'time-series',
+    context: { serviceName: '${serviceName}' }
+  });
+  expect(query).not.toHaveProperty('metric.monitor');
+  expect(original.spec.panels.cart).toBeUndefined();
+});
+
+it('fills a suitable gap around a manually placed panel without moving its neighbours', () => {
+  const source = addEmptyDashboardPanel(blankDashboard('gaps', 'Gaps'), 'original', 'Original', 0, {
+    kind: 'StatChart',
+    source: 'monitor'
+  });
+  const original = dashboardGrids(source.spec.layouts)[0]!.items[0]!;
+  Object.assign(original, { x: 8, width: 8, height: 6 });
+  const trend = addEmptyDashboardPanel(source, 'trend', 'Trend', 0, { kind: 'TimeSeriesChart', source: 'monitor' });
+  const filled = addEmptyDashboardPanel(trend, 'stat', 'Reading', 0, { kind: 'StatChart', source: 'monitor' });
+  const items = dashboardGrids(filled.spec.layouts)[0]!.items;
+  expect(items[0]).toEqual(original);
+  expect(items[1]).toMatchObject({ x: 0, y: 6, width: 12, height: 6 });
+  expect(items[2]).toMatchObject({ x: 0, y: 0, width: 8, height: 4 });
+  expect(projectDashboardItems(items, true).map(item => item.content.$ref)).toEqual([
+    '#/spec/panels/stat',
+    '#/spec/panels/original',
+    '#/spec/panels/trend'
+  ]);
+  expect(dashboardGrids(source.spec.layouts)[0]!.items).toHaveLength(1);
 });

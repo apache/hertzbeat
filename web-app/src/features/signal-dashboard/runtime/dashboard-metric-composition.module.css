@@ -23,8 +23,9 @@
 .status {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--hb-space-3);
-  font-size: 12px;
+  gap: var(--hb-space-2) var(--hb-space-3);
+  overflow-wrap: anywhere;
+  font-size: var(--hb-font-size-secondary);
   color: var(--hb-text-secondary);
 }
 .result section {
@@ -34,39 +35,9 @@
 .result h4 {
   margin: 0 0 var(--hb-space-2);
 }
-.samples {
-  overflow: auto;
-}
-.samples table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 12px;
-}
-.samples th,
-.samples td {
-  padding: var(--hb-space-2);
-  border-bottom: 1px solid var(--hb-border-subtle);
-  text-align: left;
-  font-variant-numeric: tabular-nums;
-}
-.samples td:last-child {
-  text-align: right;
-}
 .chart {
   height: 220px;
   min-width: 0;
   display: flex;
   flex-direction: column;
-}
-
-.result[data-metric-panel] {
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 auto;
-}
-
-.result[data-metric-panel] .chart {
-  height: auto;
-  min-height: 0;
-  flex: 1 1 auto;
 }

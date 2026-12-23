@@ -16,55 +16,37 @@
  */
 
 import { expect, it } from 'vitest';
-import { readSignalDashboard } from './signal-dashboard-record';
+import fixture from '@/platform/perses/model/fixtures/supported-dashboard.json';
+import { readSignalDashboard, SIGNAL_DASHBOARD_VERSION, signalDashboardRecordSchema } from './signal-dashboard-record';
 
-const legacy = {
-  dashboardKey: 'old-dashboard',
-  title: 'Old dashboard',
-  description: 'Preserve me',
-  tags: 'ops,alpha',
-  layout: '[]',
-  widgets: '[]',
-  variables: '[]',
-  panelMap: '{}',
-  version: 'v1',
+const current = {
+  dashboardKey: fixture.metadata.name,
+  title: fixture.spec.display.name,
+  version: SIGNAL_DASHBOARD_VERSION,
+  document: fixture,
   revision: 0
 };
-it('offers only a lossless empty legacy conversion without mutating any original fragment', () => {
-  const result = readSignalDashboard(legacy);
-  expect(result.kind).toBe('legacy');
-  if (result.kind === 'legacy')
-    expect(result.document?.spec.display).toEqual({ name: 'Old dashboard', description: 'Preserve me' });
-  expect(legacy.widgets).toBe('[]');
-});
-it('retains a nonempty unknown legacy composition without offering an unrelated replacement document', () => {
-  const result = readSignalDashboard({ ...legacy, widgets: '[{"unknown":"meaning"}]' });
-  expect(result).toMatchObject({ kind: 'legacy', document: undefined });
+
+it('reads the supported document with its original revision', () => {
+  expect(readSignalDashboard(current)).toMatchObject({ kind: 'document', original: current, document: fixture });
 });
 
 it.each([
-  { widgets: '[{"draftKey":"private-draft"}]' },
-  { layout: '[{"x":0}]' },
-  { variables: '[{"kind":"custom"}]' },
-  { panelMap: '{"panel":"draft"}' },
-  { version: 'v2' },
-  { title: ' padded ' },
-  { tags: 'ops, alpha' },
-  { tags: 'ops,,alpha' },
-  { tags: 'ops,ops' },
-  { dashboardKey: 'old:key' },
-  { layout: '{broken' },
-  { layout: undefined },
-  { widgets: undefined }
-])('preserves unsupported legacy content without conversion: %j', patch => {
-  const original = { ...legacy, ...patch };
+  { document: null, version: 'v1', layout: '[]', widgets: '[]' },
+  { document: null, version: 'v1', layout: '[]', widgets: '[{"draftKey":"private"}]' },
+  { document: undefined },
+  { document: { kind: 'Unknown' } },
+  { version: 'future' },
+  { dashboardKey: 'mismatch' }
+])('rejects unsupported dashboard content without altering it %j', patch => {
+  const original = { ...current, ...patch };
   const snapshot = structuredClone(original);
-  const read = readSignalDashboard(original);
-  expect(read).toEqual({ kind: 'legacy', original, document: undefined });
+  expect(readSignalDashboard(original)).toEqual({ kind: 'unavailable', original, reason: 'unsupportedDocument' });
   expect(original).toEqual(snapshot);
 });
 
-it('retains an unsupported document and its old raw fragments for export', () => {
-  const original = { ...legacy, version: 'future', document: { kind: 'Unknown' } };
-  expect(readSignalDashboard(original)).toEqual({ kind: 'unavailable', original, reason: 'unsupportedDocument' });
+it.each(['layout', 'widgets', 'variables', 'panelMap'])('rejects a second content source in %s', field => {
+  const mixed = { ...current, [field]: '[]' };
+  expect(signalDashboardRecordSchema.safeParse(mixed).success).toBe(false);
+  expect(readSignalDashboard(mixed).kind).toBe('unavailable');
 });

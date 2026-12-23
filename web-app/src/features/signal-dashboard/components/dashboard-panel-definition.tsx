@@ -18,9 +18,9 @@
 import { Input, Select } from 'antd';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import type { HertzBeatDashboardDocument } from '@/platform/perses';
+import { dashboardPanelQueryPairs, type HertzBeatDashboardDocument } from '@/platform/perses';
 import { ServiceMapSettings } from './service-map-settings';
-import { dashboardPanelKinds, newDashboardPanel } from '../model/signal-dashboard-panels';
+import { changeDashboardPanelKind, dashboardPanelKinds } from '../model/signal-dashboard-panels';
 import type { PanelEditorProps } from '../model/signal-dashboard-view-model';
 
 export function DashboardPanelDefinition(props: PanelEditorProps) {
@@ -45,9 +45,7 @@ export function DashboardPanelDefinition(props: PanelEditorProps) {
         />
       </label>
 
-      {plugin.kind === 'HertzBeatServiceMap' ? (
-        <ServiceMapSettings {...props} />
-      ) : plugin.kind === 'HertzBeatEndpointChart' ? (
+      {plugin.kind === 'HertzBeatEndpointChart' ? (
         <>
           <strong>{t('signalDashboard.kinds.HertzBeatEndpointChart')}</strong>
           <span>
@@ -62,7 +60,24 @@ export function DashboardPanelDefinition(props: PanelEditorProps) {
           </span>
         </>
       ) : (
-        <PanelType {...props} />
+        <>
+          <PanelType {...props} />
+          <ServiceMapSettings {...props} />
+          {plugin.kind === 'Markdown' && (
+            <Input.TextArea
+              aria-label={t('signalDashboard.kinds.Markdown')}
+              rows={6}
+              value={plugin.spec.text}
+              disabled={disabled}
+              onChange={event => {
+                const next = structuredClone(document);
+                const target = next.spec.panels[panelId]!.spec.plugin;
+                if (target.kind === 'Markdown') target.spec.text = event.target.value;
+                update(next);
+              }}
+            />
+          )}
+        </>
       )}
     </>
   );
@@ -72,23 +87,20 @@ function PanelType({ document, panelId, disabled, update }: PanelEditorProps) {
   const { t } = useTranslation();
   const panel = document.spec.panels[panelId]!;
   const { plugin } = panel.spec;
-  const entry = panel.spec.queries[0];
-  if (!entry || plugin.kind === 'HertzBeatServiceMap' || plugin.kind === 'HertzBeatEndpointChart') return null;
-  const query = entry.spec.plugin.spec.query;
+  if (plugin.kind === 'HertzBeatEndpointChart') return null;
+  const query = panel.spec.queries[0]?.spec.plugin.spec.query;
   return (
     <label>
       {t('signalDashboard.panelType')}
       <Select
-        disabled={disabled || query.queryKind === 'analysis'}
+        virtual={false}
+        aria-label={t('signalDashboard.panelType')}
+        disabled={disabled || query?.queryKind === 'analysis'}
         value={plugin.kind}
         options={panelTypeOptions(panel, t)}
         onChange={kind => {
           const next = structuredClone(document);
-          const replacement = newDashboardPanel(kind, panel.spec.display.name, query.context);
-          if (query.signal === 'metrics' && ['TimeSeriesChart', 'StatChart', 'GaugeChart', 'Table'].includes(kind)) {
-            replacement.spec.queries[0] = structuredClone(entry);
-          }
-          next.spec.panels[panelId] = replacement;
+          next.spec.panels[panelId] = changeDashboardPanelKind(next.spec.panels[panelId]!, kind);
           update(next);
         }}
       />
@@ -100,5 +112,15 @@ function panelTypeOptions(panel: HertzBeatDashboardDocument['spec']['panels'][st
   const query = panel.spec.queries[0]?.spec.plugin.spec.query;
   return query?.queryKind === 'analysis'
     ? [{ value: panel.spec.plugin.kind, label: t('explore.logAnalysis.' + query.analysis.representation) }]
-    : dashboardPanelKinds.map(value => ({ value, label: t('signalDashboard.kinds.' + value) }));
+    : dashboardPanelKinds.map(value => ({
+        value,
+        label: t('signalDashboard.kinds.' + value),
+        disabled:
+          panel.spec.queries.length > 1 &&
+          (value === 'HeatMapChart' ||
+            value === 'Markdown' ||
+            value === 'HertzBeatServiceMap' ||
+            dashboardPanelQueryPairs[value][2] !== query?.signal ||
+            value === 'TracingGanttChart')
+      }));
 }

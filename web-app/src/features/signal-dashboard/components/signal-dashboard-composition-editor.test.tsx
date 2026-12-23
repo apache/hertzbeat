@@ -128,3 +128,87 @@ it('reopens a nested time stage with the outer step in dashboard authoring', () 
   expect(screen.getByRole('combobox', { name: `a ${i18n.t('exploreMetric.nestedRollupWindow')}` })).toBeInTheDocument();
   expect(screen.getByDisplayValue('1800')).toBeInTheDocument();
 });
+
+it('edits aliases independently of the expression and honors a locked dashboard', () => {
+  const plan: MetricPlan = {
+    version: 1,
+    queries: [{ refId: 'a', metric: 'cpu', alias: 'CPU' }],
+    formulas: [{ id: 'f1', expression: 'a + 3', alias: 'Offset' }]
+  };
+  const change = vi.fn();
+  const editor = (disabled: boolean) => (
+    <I18nextProvider i18n={i18n}>
+      <DashboardCompositionEditor plan={plan} onChange={change} disabled={disabled} />
+    </I18nextProvider>
+  );
+  const { rerender } = render(editor(false));
+  const input = (ref: string) => screen.getByRole('textbox', { name: 'Legend alias for ' + ref });
+  expect(input('a')).toHaveValue('CPU');
+  expect(input('f1')).toHaveValue('Offset');
+  fireEvent.change(input('f1'), { target: { value: 'Offset mean' } });
+  expect(change).toHaveBeenLastCalledWith({
+    ...plan,
+    formulas: [{ id: 'f1', expression: 'a + 3', alias: 'Offset mean' }]
+  });
+  fireEvent.change(input('a'), { target: { value: '' } });
+  expect(change).toHaveBeenLastCalledWith({ ...plan, queries: [{ refId: 'a', metric: 'cpu', alias: undefined }] });
+  rerender(editor(true));
+  expect(input('a')).toBeDisabled();
+  expect(input('f1')).toBeDisabled();
+});
+
+it.each([
+  ['nestedRollup', 'off', 300],
+  ['rollupWindow', '1800 s', 1800]
+] as const)('drops the nested stage and realigns the step after changing %s', async (key, option, seconds) => {
+  const plan: MetricPlan = {
+    version: 1,
+    queries: [
+      {
+        refId: 'a',
+        metric: 'level',
+        step: '1800',
+        alias: 'Reservoir',
+        rollup: { aggregation: 'avg', intervalSeconds: 300 },
+        nestedRollup: { aggregation: 'max', intervalSeconds: 1800 }
+      }
+    ],
+    formulas: []
+  };
+  const onChange = vi.fn<(next: MetricPlan) => void>();
+  render(
+    <I18nextProvider i18n={i18n}>
+      <DashboardCompositionEditor plan={plan} onChange={onChange} disabled={false} />
+    </I18nextProvider>
+  );
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: 'a ' + i18n.t('exploreMetric.' + key) }));
+  const label = option === 'off' ? i18n.t('exploreMetric.rollupOff') : option;
+  fireEvent.click(await screen.findByText(label, { selector: '.ant-select-item-option-content' }));
+  const source = onChange.mock.lastCall?.[0].queries[0];
+  expect(source?.nestedRollup).toBeUndefined();
+  expect(source).toMatchObject({ alias: 'Reservoir', rollup: { intervalSeconds: seconds }, step: String(seconds) });
+  expect(plan.queries[0]?.nestedRollup?.intervalSeconds).toBe(1800);
+});
+
+it('uses the shared new metric default without overriding an explicit weighting choice', () => {
+  const plan: MetricPlan = {
+    version: 1,
+    queries: [
+      { refId: 'a', metric: '' },
+      { refId: 'b', metric: '', autoWeight: false }
+    ],
+    formulas: []
+  };
+  const onChange = vi.fn<(next: MetricPlan) => void>();
+  render(
+    <I18nextProvider i18n={i18n}>
+      <DashboardCompositionEditor plan={plan} onChange={onChange} disabled={false} />
+    </I18nextProvider>
+  );
+  for (const [index, source] of plan.queries.entries()) {
+    fireEvent.change(screen.getByLabelText(source.refId + ' ' + i18n.t('signalDashboard.fields.name')), {
+      target: { value: 'level' }
+    });
+    expect(onChange.mock.lastCall?.[0].queries[index]).toMatchObject({ metric: 'level', autoWeight: index === 0 });
+  }
+});

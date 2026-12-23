@@ -23,6 +23,8 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { parseHertzBeatDashboardDocument } from '@/platform/perses';
 import { blankDashboard } from '../model/signal-dashboard-authoring';
 import { addEmptyDashboardPanel, newDashboardPanel } from '../model/signal-dashboard-panels';
+import * as monitorApi from '../api/native-dashboard-api';
+import { DashboardMonitorPicker } from './dashboard-monitor-picker';
 import { DashboardMonitorFields } from './dashboard-monitor-fields';
 
 vi.mock('react-i18next', () => ({
@@ -49,7 +51,36 @@ vi.mock('../api/native-dashboard-api', () => ({
     ])
 }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+it('keeps the next page reachable when every first-page monitor is filtered out', async () => {
+  const first = Array.from({ length: 50 }, (_, i) => ({
+    id: i + 1,
+    name: 'Site ' + i,
+    app: 'website',
+    instance: null
+  }));
+  const next = { id: 51, name: 'Node', app: 'linux', instance: null };
+  const load = vi.spyOn(monitorApi, 'findDashboardMonitors').mockResolvedValueOnce(first).mockResolvedValueOnce([next]);
+  const select = vi.fn();
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ConfigProvider getPopupContainer={trigger => trigger?.closest('label') ?? document.body}>
+        <DashboardMonitorPicker app="linux" ids={[]} compareTo={80} label={label('compare')} onChange={select} />
+      </ConfigProvider>
+    </QueryClientProvider>
+  );
+  const more = await screen.findByRole('button', { name: label('more') });
+  expect(control('compare')).toBeEnabled();
+  fireEvent.click(more);
+  await choose('compare', 'Node · linux (#51)');
+  expect(select).toHaveBeenCalledWith([next]);
+  expect(load.mock.calls.map(call => call[2])).toEqual([0, 1]);
+  expect(screen.queryByRole('button', { name: label('more') })).toBeNull();
+});
 
 const label = (name: string) => 'signalDashboard.native.' + name;
 const control = (name: string) => screen.getByRole('combobox', { name: label(name) });

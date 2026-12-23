@@ -57,8 +57,10 @@ afterEach(() => {
   cleanup();
   routers.splice(0).forEach(router => router.dispose());
 });
-it('rejects invalid staged variables before refreshing the old scope', async () => {
+async function mount(search: string, refreshInterval: '0s' | '30s' = '0s') {
+  request.mockClear();
   const document = parseHertzBeatDashboardDocument(fixture);
+  document.spec.refreshInterval = refreshInterval;
   api.loadSignalDashboards.mockResolvedValue([
     {
       dashboardKey: document.metadata.name,
@@ -116,21 +118,74 @@ it('rejects invalid staged variables before refreshing the old scope', async () 
       }
     ],
     {
-      initialEntries: [
-        '/observability/dashboards?dashboard=' +
-          document.metadata.name +
-          '&start=1780000000000&end=1780000060000&timeZone=UTC'
-      ]
+      initialEntries: ['/observability/dashboards?dashboard=' + document.metadata.name + search]
     }
   );
   routers.push(router);
   render(<RouterProvider router={router} />);
   await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+  return { router, read: () => current };
+}
+const exact = '&start=1780000000000&end=1780000060000&timeZone=UTC';
+it('rejects invalid staged variables before refreshing the old scope', async () => {
+  const { read } = await mount(exact);
+  const current = read();
   act(() => current.actions.controls({ ...current.state.controls, variables: { serviceName: ' checkout' } }));
   await act(async () => {
-    current.actions.query();
+    read().actions.query();
     await Promise.resolve();
   });
-  expect(current.state.error).toBe('invalidDocument');
+  expect(read().state.error).toBe('invalidDocument');
   expect(request).toHaveBeenCalledTimes(1);
+});
+
+it.each([exact, '&duration=30m&timeZone=UTC'])('applies one view preset atomically from %s', async search => {
+  const { read, router } = await mount(search + '&varServiceName=cart');
+  act(() => read().actions.controls({ duration: '30m', variables: { serviceName: 'draft' } }));
+  await act(async () => {
+    read().actions.controls({ ...read().state.controls, duration: '15m', presetSelected: true });
+    await Promise.resolve();
+  });
+  const params = new URLSearchParams(router.state.location.search);
+  expect(params.get('duration')).toBe('15m');
+  expect(params.has('start')).toBe(false);
+  expect(params.has('end')).toBe(false);
+  expect(params.get('varServiceName')).toBe('cart');
+  expect(params.get('timeZone')).toBe('UTC');
+  expect(read().state.controls.variables.serviceName).toBe('draft');
+  expect(read().state.controls.presetSelected).toBeFalsy();
+  const window = read().state.timeWindow!;
+  expect(window.to - window.from).toBe(900000);
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(request.mock.calls[1]![0].timeWindow).toEqual(window);
+  await act(() => router.navigate(-1));
+  expect(read().state.timeWindow!.to - read().state.timeWindow!.from).toBe(search === exact ? 60000 : 1800000);
+  expect(request).toHaveBeenCalledTimes(3);
+});
+
+it('initializes a rolling dashboard with its refresh cadence before the first request', async () => {
+  const { read } = await mount('&duration=30m', '30s');
+  expect(read().state.validView).toBe(true);
+  expect(request).toHaveBeenCalledTimes(1);
+});
+
+it('keeps edited time staged until Query and clears a discarded preset on Cancel', async () => {
+  const { read } = await mount('&duration=30m');
+  act(() => read().actions.begin('edit'));
+  const initial = read().state.timeWindow;
+  const select = () => act(() => read().actions.controls({ duration: '15m', variables: {}, presetSelected: true }));
+  select();
+  expect(read().state.timeWindow).toEqual(initial);
+  expect(request).toHaveBeenCalledTimes(1);
+  act(() => read().actions.cancel());
+  expect(read().state.controls.duration).toBe('30m');
+  expect(request).toHaveBeenCalledTimes(1);
+  act(() => read().actions.begin('edit'));
+  select();
+  await act(async () => {
+    read().actions.query();
+    await Promise.resolve();
+  });
+  expect(read().state.timeWindow!.to - read().state.timeWindow!.from).toBe(900000);
+  expect(request).toHaveBeenCalledTimes(2);
 });

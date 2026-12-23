@@ -15,8 +15,8 @@
  * limitations under the License.
  */
 
-import isEqual from 'lodash/isEqual';
 import { useEffect } from 'react';
+import isEqual from 'lodash/isEqual';
 import { useNavigate } from 'react-router-dom';
 import type { HertzBeatDashboardDocument } from '@/platform/perses';
 import { useQueryDraft } from '@/shared/query-context';
@@ -29,42 +29,48 @@ import {
 
 const refreshIntervals = { '0s': 0, '30s': 30000, '1m': 60000 } as const;
 
-export function useSignalDashboardTime(params: URLSearchParams, document: HertzBeatDashboardDocument | undefined) {
+export function useSignalDashboardTime(
+  params: URLSearchParams,
+  document: HertzBeatDashboardDocument | undefined,
+  editing = false
+) {
   const time = useSharedTime();
   const navigate = useNavigate();
   const query = readDashboardViewQuery(params);
   const defaults = dashboardTimeDefaults(document);
   const duration = query.duration ?? defaults.duration;
-  const controls = useQueryDraft<DashboardQueryControls>(`${params}:${defaults.key}`, {
-    duration,
-    variables: query.variables
-  });
+  const scope = JSON.stringify([query.key, defaults.key, editing]);
+  const { controls, stage } = useDashboardControlDraft(scope, params, query, duration);
   const refreshInterval = defaults.refreshInterval;
   useEffect(() => {
     if (!document || !query.valid || query.hasExact) return;
     if (time.range !== duration) time.setRange(duration);
     if (time.autoRefreshMs !== refreshInterval) time.setAutoRefresh(refreshInterval);
   }, [document, duration, query.hasExact, query.valid, refreshInterval, time]);
-  const timeWindow = dashboardWindow(query, duration, time);
+  const timeWindow = dashboardWindow(query, duration, time, refreshInterval);
   const validView = !!timeWindow;
   const timeZone = query.timeZone ?? defaults.timeZone;
-  const commit = () => {
+  const commit = (next: DashboardQueryControls = controls) => {
     const selectedTime =
-      query.hasExact && !controls.value.presetSelected
-        ? { window: query.window! }
-        : { duration: controls.value.duration };
+      query.hasExact && !next.presetSelected ? { window: query.window! } : { duration: next.duration };
     if ('window' in selectedTime && !selectedTime.window) throw new Error('Invalid dashboard time');
-    const path = buildDashboardViewPath(query.key, controls.value.variables, timeZone, selectedTime);
-    // Refreshing the previous key before navigation also fetches filters that are being removed.
-    if (query.hasExact && controls.value.presetSelected) time.setRange(controls.value.duration);
-    else if (controls.value.duration === duration && isEqual(controls.value.variables, query.variables))
-      time.requestRefresh();
+    const path = buildDashboardViewPath(query.key, next.variables, timeZone, selectedTime);
+    // The new URL owns changed queries. Refreshing the previous key here would issue a second request.
+    if (query.hasExact && next.presetSelected) time.setRange(next.duration);
+    else if (!next.presetSelected && isEqual(next.variables, query.variables)) time.requestRefresh();
     void navigate(path);
+  };
+  const setControls = (next: DashboardQueryControls) => {
+    if (!editing && query.valid && next.presetSelected) {
+      commit({ ...next, variables: query.variables });
+      return;
+    }
+    stage(next);
   };
   return {
     query,
-    controls: controls.value,
-    setControls: controls.setValue,
+    controls,
+    setControls,
     commit,
     timeWindow,
     timeZone,
@@ -78,6 +84,28 @@ export function useSignalDashboardTime(params: URLSearchParams, document: HertzB
   };
 }
 
+function useDashboardControlDraft(
+  scope: string,
+  params: URLSearchParams,
+  query: ReturnType<typeof readDashboardViewQuery>,
+  duration: DashboardQueryControls['duration']
+) {
+  // Changing only the time must not apply or lose the operator's unsubmitted filters.
+  const preset = useQueryDraft<DashboardQueryControls['duration'] | undefined>(
+    `${scope}:${params}:${duration}`,
+    undefined
+  );
+  const variables = useQueryDraft(JSON.stringify([scope, query.variables]), query.variables);
+  const controls = { duration: preset.value ?? duration, presetSelected: !!preset.value, variables: variables.value };
+  const stage = (next: DashboardQueryControls) => {
+    preset.setValue(
+      next.presetSelected && (!query.valid || query.hasExact || next.duration !== duration) ? next.duration : undefined
+    );
+    variables.setValue(next.variables);
+  };
+  return { controls, stage };
+}
+
 function dashboardTimeDefaults(document: HertzBeatDashboardDocument | undefined) {
   return {
     key: document?.metadata.name ?? '',
@@ -89,9 +117,10 @@ function dashboardTimeDefaults(document: HertzBeatDashboardDocument | undefined)
 function dashboardWindow(
   query: ReturnType<typeof readDashboardViewQuery>,
   duration: DashboardQueryControls['duration'],
-  time: ReturnType<typeof useSharedTime>
+  time: ReturnType<typeof useSharedTime>,
+  refreshInterval: number
 ) {
   if (!query.valid) return undefined;
   if (query.hasExact) return query.window;
-  return time.range === duration ? time.window : undefined;
+  return time.range === duration && time.autoRefreshMs === refreshInterval ? time.window : undefined;
 }

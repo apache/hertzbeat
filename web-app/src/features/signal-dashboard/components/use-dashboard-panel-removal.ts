@@ -38,7 +38,7 @@ export function useDashboardPanelRemoval({ state, actions }: DashboardViewProps)
     pendingFocus.current = undefined;
     button.focus();
   }, []);
-  const editable = state.canWrite && !!state.editor && state.editor.mode !== 'upgrade' && !state.busy;
+  const editable = state.canWrite && !!state.editor && !state.busy;
   const remove = (id: string) => {
     if (!Object.hasOwn(document.spec.panels, id)) return;
     actions.update(removeDashboardPanel(document, id));

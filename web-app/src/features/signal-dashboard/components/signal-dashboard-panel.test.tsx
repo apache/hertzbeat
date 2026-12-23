@@ -26,6 +26,7 @@ import { DashboardAnnotationsContext, parseHertzBeatDashboardDocument } from '@/
 import type { DashboardViewProps } from '../model/signal-dashboard-view-model';
 import { DashboardPanelActions } from '../runtime/dashboard-panel-actions';
 import type { DashboardPanelRuntimeProps } from '../model/dashboard-panel-runtime-model';
+import { addEmptyDashboardPanel } from '../model/signal-dashboard-panels';
 import { SignalDashboardPanel } from './signal-dashboard-panel';
 import { SignalDashboardQueryControls } from './signal-dashboard-query-controls';
 import { formatShortLocalTimeRange } from '@/shared/time';
@@ -67,6 +68,7 @@ function props(): DashboardViewProps {
       timeZone: 'UTC',
       fixedTime: true,
       validView: true,
+      syncingTime: false,
       refreshRevision: 0,
       returnPath: undefined
     },
@@ -230,4 +232,120 @@ it('passes each selected variable with the applied query and exact time window t
       timeWindow: input.state.timeWindow
     });
   }
+});
+
+it('keeps an Explore link for each applied metric, with the original query letters and exact window', async () => {
+  const input = props();
+  const next = structuredClone(document);
+  const panel = next.spec.panels.jvm!;
+  const second = structuredClone(panel.spec.queries[0]!);
+  const query = second.spec.plugin.spec.query;
+  if (query.signal !== 'metrics' || query.queryKind !== 'time-series') throw new Error('Metric fixture');
+  query.metric.name = 'rpc_server_duration';
+  panel.spec.queries.push(second);
+  input.state.document = next;
+  input.state.preview = next;
+  render(
+    <I18nextProvider i18n={i18n}>
+      <SignalDashboardPanel {...input} panelId="jvm" select={vi.fn()} selected={undefined} />
+    </I18nextProvider>
+  );
+  fireEvent.click(screen.getByRole('button', { name: i18n.t('signalDashboard.openExplore') }));
+  for (const [letter, metric] of [
+    ['A', 'jvm_memory_used_bytes'],
+    ['B', 'rpc_server_duration']
+  ] as const) {
+    const link = await screen.findByRole('link', { name: i18n.t('signalDashboard.dataQuery') + ' ' + letter });
+    const path = new URL(link.getAttribute('href')!, 'https://hertzbeat.local');
+    expect(path.searchParams.get('query')).toBe(metric);
+    expect(path.searchParams.get('start')).toBe(String(input.state.timeWindow!.from));
+    expect(path.searchParams.get('end')).toBe(String(input.state.timeWindow!.to));
+  }
+});
+
+it('renders a stored metric panel even when its complete plan exceeds the Explore URL limit', () => {
+  const input = props();
+  const next = structuredClone(document);
+  const panel = next.spec.panels.jvm!;
+  const metricFilter = `cluster = "${'x%'.repeat(500)}"`;
+  const queries = ['a', 'b', 'c', 'd'].map(refId => ({ refId, metric: 'queue', metricFilter, alias: refId }));
+  panel.spec.queries[0]!.spec.plugin.spec.query = {
+    signal: 'metrics',
+    queryKind: 'composition',
+    plan: { version: 1, queries, formulas: [] }
+  };
+  input.state.document = next;
+  input.state.preview = next;
+  render(
+    <I18nextProvider i18n={i18n}>
+      <SignalDashboardPanel {...input} panelId="jvm" select={vi.fn()} selected={undefined} />
+    </I18nextProvider>
+  );
+  expect(runtime('jvm').enabled).toBe(true);
+  expect(screen.queryByRole('link', { name: i18n.t('signalDashboard.openExplore') })).not.toBeInTheDocument();
+  expect(screen.getByTestId('jvm')).toHaveTextContent(metricFilter.slice(13, 100));
+});
+
+it('disambiguates identical saved field names across groups without changing the document', () => {
+  const input = props();
+  const draft = structuredClone(document);
+  for (const group of ['worker', 'pool']) {
+    const panel = structuredClone(draft.spec.panels.jvm!);
+    panel.spec.display.name = 'Active';
+    panel.spec.queries[0]!.spec.plugin.spec.query = {
+      signal: 'metrics',
+      queryKind: 'time-series',
+      metric: { name: 'active', monitor: { mode: 'fixed', app: 'app', group, ids: [1] } }
+    };
+    draft.spec.panels[group] = panel;
+  }
+  input.state.document = draft;
+  const saved = structuredClone(draft);
+  render(
+    <I18nextProvider i18n={i18n}>
+      <SignalDashboardPanel {...input} panelId="worker" select={vi.fn()} selected={undefined} />
+      <SignalDashboardPanel {...input} panelId="pool" select={vi.fn()} selected={undefined} />
+    </I18nextProvider>
+  );
+  expect(screen.getByRole('heading', { name: 'worker / Active' })).toBeVisible();
+  expect(screen.getByRole('heading', { name: 'pool / Active' })).toBeVisible();
+  expect(input.state.document).toEqual(saved);
+});
+
+it('guides a blank monitor panel before starting its first preview', () => {
+  const input = props();
+  const draft = addEmptyDashboardPanel(document, 'new', 'New panel', 0, { kind: 'StatChart', source: 'monitor' });
+  input.state.document = draft;
+  input.state.preview = draft;
+  render(
+    <I18nextProvider i18n={i18n}>
+      <SignalDashboardPanel {...input} panelId="new" select={vi.fn()} selected={undefined} />
+    </I18nextProvider>
+  );
+  expect(screen.queryByTestId('new')).toBeNull();
+  expect(screen.getByRole('status')).toHaveTextContent(i18n.t('signalDashboard.native.selectField'));
+});
+
+it('previews only the applied panel and its captured variable definitions', () => {
+  const input = props();
+  const draft = structuredClone(document);
+  input.state.document = draft;
+  for (const id of ['logs', 'traces'])
+    draft.spec.panels[id]!.spec.queries[0]!.spec.plugin.spec.query.context = { serviceName: 'edited' };
+  const applied = structuredClone(document);
+  applied.spec.panels.logs = structuredClone(draft.spec.panels.logs!);
+  input.state.preview = applied;
+  input.state.editor = { mode: 'edit', document: draft };
+  const show = () => (
+    <I18nextProvider i18n={i18n}>
+      <SignalDashboardPanel {...input} panelId="logs" select={vi.fn()} selected={undefined} />
+      <SignalDashboardPanel {...input} panelId="traces" select={vi.fn()} selected={undefined} />
+    </I18nextProvider>
+  );
+  const view = render(show());
+  expect(screen.getByTestId('logs')).toBeInTheDocument();
+  expect(screen.queryByTestId('traces')).toBeNull();
+  draft.spec.variables = [];
+  view.rerender(show());
+  expect(screen.queryByTestId('logs')).toBeNull();
 });

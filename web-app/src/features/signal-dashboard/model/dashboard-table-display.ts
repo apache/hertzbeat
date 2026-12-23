@@ -32,6 +32,10 @@ import {
 } from '@/platform/perses';
 import { orderHertzBeatLogRowsForPerses } from '@/platform/perses';
 type Plugin = HertzBeatDashboardDocument['spec']['panels'][string]['spec']['plugin'];
+export function dashboardTracePalette(plugin: Plugin) {
+  return plugin.kind === 'TraceTable' ? plugin.spec.visual?.palette?.mode : undefined;
+}
+
 export function dashboardTraceDisplay(plugin: Plugin) {
   return plugin.kind === 'TraceTable'
     ? { columns: plugin.spec.columns ?? DEFAULT_TRACE_COLUMNS, density: plugin.spec.density ?? ('compact' as const) }
