@@ -34,6 +34,7 @@ import static org.mockito.Mockito.when;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -126,6 +127,38 @@ class OtelRuntimeSupervisorTest {
         activationOrder.verify(launcher).start(any(), any(), any(), any(), anyMap(), anyBoolean());
         activationOrder.verify(configTransaction).commit(any());
         activationOrder.verify(launcher).start(any(), any(), any(), any(), anyMap(), anyBoolean());
+    }
+
+    @Test
+    void ignoresBackendErrorsBeforeLaunchAndAfterDrainButDetectsNewOutages() throws Exception {
+        Path log = tempDir.resolve(properties.getLog());
+        Files.createDirectories(log.getParent());
+        String outage = "Exporting failed, will retry: connection refused\n";
+        Files.writeString(log, outage + "previous runtime shut down\n");
+        Process validation = successfulValidation();
+        Process runtime = runningProcess(4201, new CompletableFuture<>());
+        when(launcher.start(any(), any(), any(), any(), anyMap(), anyBoolean()))
+                .thenReturn(validation, runtime);
+        supervisor = new OtelRuntimeSupervisor(properties, resolver, configTransaction, launcher, healthClient);
+        supervisor.start();
+        OtelRuntimeTelemetryClient client = mock(OtelRuntimeTelemetryClient.class);
+        OtelRuntimeTelemetryClient parser = new OtelRuntimeTelemetryClient();
+        var queued = parser.parse("otelcol_exporter_queue_size 1\n", false);
+        var drained = parser.parse("otelcol_exporter_queue_size 0\n", false);
+        when(client.scrape(properties, false)).thenReturn(queued, queued, queued, drained, queued, queued);
+        OtelRuntimeFailureClassifier classifier = new OtelRuntimeFailureClassifier();
+        OtelRuntimeStatusProvider provider = new OtelRuntimeStatusProvider(
+                properties, supervisor, client, new OtelRuntimeDiagnosticsReader(classifier), classifier);
+
+        assertEquals(ManagedOtelRuntimeStatus.FailureCode.NONE, provider.status().failureCode());
+        Files.writeString(log, outage, StandardOpenOption.APPEND);
+        assertEquals(ManagedOtelRuntimeStatus.FailureCode.BACKEND_UNAVAILABLE, provider.status().failureCode());
+        assertEquals(ManagedOtelRuntimeStatus.FailureCode.BACKEND_UNAVAILABLE, provider.status().failureCode());
+        assertEquals(ManagedOtelRuntimeStatus.FailureCode.NONE, provider.status().failureCode());
+        Files.writeString(log, "scrape finished\n", StandardOpenOption.APPEND);
+        assertEquals(ManagedOtelRuntimeStatus.FailureCode.NONE, provider.status().failureCode());
+        Files.writeString(log, outage, StandardOpenOption.APPEND);
+        assertEquals(ManagedOtelRuntimeStatus.FailureCode.BACKEND_UNAVAILABLE, provider.status().failureCode());
     }
 
     @Test
@@ -258,6 +291,28 @@ class OtelRuntimeSupervisorTest {
         assertFalse(output.getAll().contains("token-phase0"));
         assertFalse(output.getAll().contains("Authorization"));
         assertFalse(output.getAll().contains("Bearer"));
+    }
+
+    @Test
+    void failedValidationOnlyReadsDiagnosticsFromTheCurrentAttempt() throws Exception {
+        Path log = tempDir.resolve(properties.getLog());
+        Files.createDirectories(log.getParent());
+        Files.writeString(log, "bind: address already in use\n");
+        properties.setMaxRestarts(1);
+        Process failure = failedValidation();
+        when(launcher.start(any(), any(), any(), any(), anyMap(), anyBoolean())).thenReturn(failure);
+        supervisor = new OtelRuntimeSupervisor(properties, resolver, configTransaction, launcher, healthClient);
+        var classifier = new OtelRuntimeFailureClassifier();
+        var provider = new OtelRuntimeStatusProvider(properties, supervisor, mock(OtelRuntimeTelemetryClient.class),
+                new OtelRuntimeDiagnosticsReader(classifier), classifier);
+
+        supervisor.start();
+        assertEquals(OtelRuntimeState.FAILED, supervisor.snapshot().state());
+        assertEquals(ManagedOtelRuntimeStatus.FailureCode.CONFIGURATION_ERROR, provider.status().failureCode());
+        Files.writeString(log, "persistent storage: checksum error\n", StandardOpenOption.APPEND);
+        assertEquals(ManagedOtelRuntimeStatus.FailureCode.STORAGE_CORRUPTED, provider.status().failureCode());
+        supervisor.start();
+        assertEquals(ManagedOtelRuntimeStatus.FailureCode.CONFIGURATION_ERROR, provider.status().failureCode());
     }
 
     @Test
