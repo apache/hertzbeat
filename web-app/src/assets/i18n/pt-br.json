@@ -1,5 +1,7 @@
 {
   "common": {
+    "requiredField": "Preencha este campo obrigatório.",
+    "resizeColumn": "Redimensionar {{field}}. Arraste a borda ou use Esquerda/Direita; Shift aumenta o passo.",
     "notFound": {
       "title": "Página não encontrada",
       "description": "A página HertzBeat solicitada não existe."
@@ -1749,6 +1751,7 @@
     }
   },
   "monitorActions": {
+    "more": "Mais",
     "copy": "Copiar",
     "enable": "Ativar",
     "rowEnableConfirm": "Ativar {{name}}?",
@@ -3723,6 +3726,9 @@
     }
   },
   "monitor": {
+    "clearFilters": "Limpar filtros",
+    "showLabels": "Ver todos os rótulos de {{name}}",
+    "collapseLabels": "Recolher rótulos de {{name}}",
     "title": "Monitores",
     "description": "Inspecione disponibilidade, endpoints e propriedade dos monitores.",
     "permission": {
@@ -3760,6 +3766,7 @@
       "empty": "Nenhum tipo de monitor corresponde à pesquisa."
     },
     "empty": "Nenhum monitor corresponde à consulta.",
+    "firstMonitorHint": "Selecione “{{action}}” para escolher o tipo e configurar seu primeiro monitor.",
     "loading": "Carregando monitores…",
     "name": "Nome da tarefa",
     "updated": "Atualizado",

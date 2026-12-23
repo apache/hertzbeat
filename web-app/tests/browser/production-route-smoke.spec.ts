@@ -16,6 +16,7 @@
  */
 
 import { expect, test } from '@playwright/test';
+import { settleVisualPage } from './visual-page';
 
 import {
   captureBrowserFailures,
@@ -66,8 +67,7 @@ const authenticatedRouteMatrix = [
   '/settings/storage/object-store',
   '/settings/status-page',
   '/bulletin',
-  '/status',
-  '/passport/lock'
+  '/status'
 ] as const;
 
 test('unfinished setup owns product routes before authenticated chunks can mount', async ({ page }) => {
@@ -77,7 +77,8 @@ test('unfinished setup owns product routes before authenticated chunks can mount
   await page.goto('/dashboard');
 
   await expect(page).toHaveURL(/\/setup$/);
-  await expect(page.getByTestId('dashboard-start')).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Monitor status', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Signal overview', exact: true })).toHaveCount(0);
   expect(failures).toEqual([]);
 });
 
@@ -139,7 +140,9 @@ test('login reaches Dashboard and a direct lazy Monitor route survives refresh',
   await page.locator('button[type="submit"]').click();
 
   await expect(page).toHaveURL(/\/dashboard$/);
-  await expect(page.getByTestId('dashboard-start')).toBeVisible();
+  const home = page.getByRole('main');
+  await expect(home.getByRole('region', { name: 'Monitor status', exact: true })).toBeVisible();
+  await expect(home.getByRole('region', { name: 'Signal overview', exact: true })).toBeVisible();
 
   await page.goto('/monitors');
   await expect(page).toHaveURL(/\/monitors$/);
@@ -150,13 +153,32 @@ test('login reaches Dashboard and a direct lazy Monitor route survives refresh',
   expect(failures).toEqual([]);
 });
 
+test('lock requires a locked session and survives a reload from the account menu', async ({ page }) => {
+  const failures = captureBrowserFailures(page);
+  await installBackendContract(page, { setupComplete: true, authenticated: true });
+  await page.goto('/passport/lock');
+  await expect(page).toHaveURL(/\/dashboard$/u);
+  await page.getByRole('button', { name: 'User actions' }).click();
+  await page.getByRole('menuitem', { name: /Lock session/u }).click();
+  await expect(page).toHaveURL(/\/passport\/lock$/u);
+  const title = page.getByRole('heading', { level: 2, name: 'Session locked' });
+  await expect(title).toBeVisible();
+  await page.reload();
+  await expect(title).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Unlock', exact: true })).toBeVisible();
+  expect(failures).toEqual([]);
+});
+
 test('registered business routes resolve a production page or their explicit admission guard', async ({ page }) => {
   test.setTimeout(120_000);
   const failures = captureBrowserFailures(page);
   await installBackendContract(page, { setupComplete: true, authenticated: true });
 
   for (const path of authenticatedRouteMatrix) {
-    await page.goto(path);
+    // The editor routes an incomplete create request back to the rule list.
+    await page.goto(path === '/alerts/rules/new' ? path + '?kind=realtime' : path);
+    await expect(page.getByRole('main').first(), path).toBeVisible();
+    await settleVisualPage(page);
     expect(new URL(page.url()).pathname).toBe(path);
     await expect(page.locator('[data-route-state-frame] [data-state="loading"]')).toHaveCount(0);
     await expect(page.locator('[data-route-state-frame][data-placement="viewport"] [data-state="error"]')).toHaveCount(
@@ -211,17 +233,24 @@ test('Explore live logs owns one native stream through pause, reconnect, and sco
   const failures = captureBrowserFailures(page);
   await installBackendContract(page, { setupComplete: true, authenticated: true, liveLogSse: true });
 
-  await page.goto('/explore?signal=logs&timeRange=last-30m&mode=live&serviceName=checkout');
+  const initial = new URLSearchParams({
+    signal: 'logs',
+    timeRange: 'last-30m',
+    mode: 'live',
+    searchSyntax: 'structured-v1',
+    query: 'service:"checkout"'
+  });
+  await page.goto('/explore?' + initial.toString());
 
-  await expect(page.getByRole('heading', { level: 2, name: 'Observability' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Logs', exact: true })).toBeVisible();
   await expect.poll(async () => (await readLiveLogSseState()).active).toBe(1);
   await expect(page.getByText('Log stream connected')).toBeVisible();
   await emitLiveLogEvent('LOG_EVENT', liveLogRow('checkout ready'));
   await expect(page.getByText('checkout ready')).toBeVisible();
 
   const stableOpenCount = (await readLiveLogSseState()).opened;
-  await page.getByRole('button', { name: 'Refresh' }).click();
-  await page.waitForTimeout(200);
+  await expect(page.getByRole('button', { name: 'Refresh', exact: true })).toBeDisabled();
+  await expect(page.getByText('Log stream connected')).toBeVisible();
   expect((await readLiveLogSseState()).opened).toBe(stableOpenCount);
 
   await page.getByRole('button', { name: 'Pause and disconnect' }).click();
@@ -243,12 +272,20 @@ test('Explore live logs owns one native stream through pause, reconnect, and sco
   await expect.poll(async () => (await readLiveLogSseState()).opened, { timeout: 5_000 }).toBe(stableOpenCount + 2);
   await expect.poll(async () => (await readLiveLogSseState()).active).toBe(1);
 
-  await page.getByPlaceholder('Service name').fill('payments');
-  await page.locator('form').getByRole('button', { name: 'Query' }).click();
-  await expect(page).toHaveURL(/serviceName=payments/u);
+  const editor = page.getByRole('combobox', { name: 'Logs query' });
+  const search = 'service:"payments"';
+  await editor.press('ControlOrMeta+a');
+  await page.keyboard.insertText(search);
+  await expect(editor).toHaveText(search);
+  expect((await readLiveLogSseState()).opened).toBe(stableOpenCount + 2);
+  await page.getByRole('form').getByRole('button', { name: 'Query', exact: true }).click();
+  await expect(page).toHaveURL(url => url.searchParams.get('query') === search);
   await expect.poll(async () => (await readLiveLogSseState()).opened).toBe(stableOpenCount + 3);
   const finalState = await readLiveLogSseState();
   expect(finalState.active).toBe(1);
-  expect(finalState.paths.at(-1)).toContain('serviceName=payments');
+  const last = new URL(finalState.paths.at(-1)!, page.url());
+  expect(last.searchParams.get('logContent')).toBe(search);
+  expect(last.searchParams.get('searchSyntax')).toBe('structured-v1');
+  expect(last.search).not.toContain('checkout');
   expect(failures).toEqual([]);
 });

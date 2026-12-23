@@ -13,11 +13,6 @@
     },
     {
       "rule": "feature-module-size",
-      "path": "features/alert/components/alert-center-toolbar.tsx",
-      "allowedMax": 215
-    },
-    {
-      "rule": "feature-module-size",
       "path": "features/alert/components/alert-group-editor.tsx",
       "allowedMax": 293
     },

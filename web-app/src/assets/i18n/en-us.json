@@ -1,5 +1,7 @@
 {
   "common": {
+    "requiredField": "Please fill in this required field.",
+    "resizeColumn": "Resize {{field}}. Drag the edge or use Left/Right; hold Shift for larger steps.",
     "notFound": {
       "title": "Page not found",
       "description": "The requested HertzBeat page does not exist."
@@ -1749,6 +1751,7 @@
     }
   },
   "monitorActions": {
+    "more": "More",
     "copy": "Copy",
     "enable": "Enable",
     "rowEnableConfirm": "Enable {{name}}?",
@@ -3480,6 +3483,9 @@
     }
   },
   "monitor": {
+    "clearFilters": "Clear filters",
+    "showLabels": "Show all labels for {{name}}",
+    "collapseLabels": "Collapse labels for {{name}}",
     "title": "Monitors",
     "description": "Inspect availability, endpoints, and monitor ownership.",
     "permission": {
@@ -3517,6 +3523,7 @@
       "empty": "No monitor types match your search."
     },
     "empty": "No monitors match the current query.",
+    "firstMonitorHint": "Choose “{{action}}” to select a monitor type and configure your first check.",
     "loading": "Loading monitors…",
     "name": "Task Name",
     "updated": "Updated",

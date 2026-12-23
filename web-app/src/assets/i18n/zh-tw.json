@@ -1,5 +1,7 @@
 {
   "common": {
+    "requiredField": "請填寫此必填欄位。",
+    "resizeColumn": "調整 {{field}} 欄寬。拖曳邊緣或使用左右鍵，Shift 加大步長。",
     "notFound": {
       "title": "頁面不存在",
       "description": "請求的 HertzBeat 頁面不存在。"
@@ -1749,6 +1751,7 @@
     }
   },
   "monitorActions": {
+    "more": "更多",
     "copy": "複製",
     "enable": "啟用",
     "rowEnableConfirm": "確認啟用 {{name}}？",
@@ -3723,6 +3726,9 @@
     }
   },
   "monitor": {
+    "clearFilters": "清除篩選",
+    "showLabels": "展開 {{name}} 的所有標籤",
+    "collapseLabels": "收合 {{name}} 的標籤",
     "title": "監控中心",
     "description": "查看監控可用性、端點與歸屬資訊。",
     "permission": {
@@ -3760,6 +3766,7 @@
       "empty": "沒有符合的監控類型。"
     },
     "empty": "目前條件下沒有監控。",
+    "firstMonitorHint": "點選「{{action}}」，選擇監控類型並設定第一個監控。",
     "loading": "正在載入監控…",
     "name": "任務名稱",
     "updated": "更新時間",
