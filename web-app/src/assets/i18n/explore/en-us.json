@@ -150,6 +150,26 @@
       "noValues": "No matching values"
     }
   },
+  "logFederation": {
+    "title": "External tables",
+    "counts": "{{records}} record variants · {{deliveries}} source rows · {{conflicts}} conflicting IDs",
+    "records": "External log records",
+    "record": "Source identity and raw record",
+    "time": "Event time (ns)",
+    "service": "Service",
+    "status": "Status",
+    "sources": "Sources",
+    "conflict": "Conflicting records",
+    "window": "UTC window [{{from}}, {{to}})",
+    "loadError": "Could not load sources.",
+    "noSources": "No external tables configured for this workspace.",
+    "search": "Search",
+    "source_unavailable": "Source {{source}} is unavailable.",
+    "source_denied": "Source {{source}} denied read access.",
+    "source_malformed": "Source {{source}} returned invalid records.",
+    "source_limit": "Source {{source}} exceeded the search limit. Narrow the time window or filters.",
+    "queryError": "Could not complete the search. Check the time window and sources."
+  },
   "exploreInvestigation": {
     "title": "Focused investigation",
     "exactWindow": "Exact investigation window",

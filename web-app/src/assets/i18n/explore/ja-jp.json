@@ -150,6 +150,26 @@
       "noValues": "一致する値がありません"
     }
   },
+  "logFederation": {
+    "title": "外部ログテーブル",
+    "counts": "記録の種類 {{records}} 件 · ソース行 {{deliveries}} 件 · ID の競合 {{conflicts}} 件",
+    "records": "外部ログ記録",
+    "record": "ソース識別子と原文",
+    "time": "イベント時刻（ナノ秒）",
+    "service": "サービス",
+    "status": "ステータス",
+    "sources": "ソース",
+    "conflict": "記録の競合",
+    "window": "UTC 時間範囲 [{{from}}, {{to}})",
+    "loadError": "ソースを取得できません。",
+    "noSources": "このワークスペースには外部ログテーブルが設定されていません。",
+    "search": "検索",
+    "source_unavailable": "ソース {{source}} を利用できません。",
+    "source_denied": "ソース {{source}} が読み取りを拒否しました。",
+    "source_malformed": "ソース {{source}} が無効な記録を返しました。",
+    "source_limit": "ソース {{source}} が検索上限を超えました。時間範囲か条件を絞ってください。",
+    "queryError": "検索できませんでした。時間範囲とソースを確認してください。"
+  },
   "exploreInvestigation": {
     "title": "フォーカス調査",
     "exactWindow": "正確な調査時間範囲",

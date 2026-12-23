@@ -150,6 +150,26 @@
       "noValues": "Nenhum valor correspondente"
     }
   },
+  "logFederation": {
+    "title": "Tabelas externas",
+    "counts": "{{records}} variantes de registro · {{deliveries}} linhas na origem · {{conflicts}} IDs em conflito",
+    "records": "Registros de logs externos",
+    "record": "Identidade na origem e registro bruto",
+    "time": "Hora do evento (ns)",
+    "service": "Serviço",
+    "status": "Status",
+    "sources": "Origens",
+    "conflict": "Registros em conflito",
+    "window": "Intervalo UTC [{{from}}, {{to}})",
+    "loadError": "Não foi possível carregar as origens.",
+    "noSources": "Nenhuma tabela externa configurada para este espaço de trabalho.",
+    "search": "Pesquisar",
+    "source_unavailable": "A origem {{source}} está indisponível.",
+    "source_denied": "A origem {{source}} negou acesso de leitura.",
+    "source_malformed": "A origem {{source}} retornou registros inválidos.",
+    "source_limit": "A origem {{source}} excedeu o limite da pesquisa. Reduza o intervalo ou refine os filtros.",
+    "queryError": "Não foi possível concluir a pesquisa. Confira o intervalo e as origens."
+  },
   "exploreInvestigation": {
     "title": "Investigação focada",
     "exactWindow": "Janela exata da investigação",
