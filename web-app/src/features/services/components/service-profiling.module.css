@@ -32,11 +32,6 @@
   max-width: calc(100vw - 32px);
 }
 
-.profileOptions :global(.ant-select-item-option-content) {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
 .retainedTrend {
   --hb-perses-compact-height: 13rem;
   margin: 0 0 12px;

@@ -36,11 +36,6 @@
   max-width: calc(100vw - 24px);
 }
 
-.menu :global(.ant-select-item-option-content) {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
 .editor {
   border-block: 1px solid var(--hb-border-subtle);
   padding-block: var(--hb-space-3);

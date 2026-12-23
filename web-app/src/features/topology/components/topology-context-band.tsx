@@ -15,44 +15,70 @@
  * limitations under the License.
  */
 
-import { Typography } from 'antd';
+import { Flex, Typography } from 'antd';
 import { useTranslation } from 'react-i18next';
-
+import { Link } from 'react-router-dom';
 import { OperationalPageHeader } from '@/shared/operational-page';
-
-import { MapDashboardLink } from './map-dashboard-link';
 import { formatTopologyWindow } from '../model/topology-display';
-import type { TopologyQuery } from '../model/topology-model';
-import type { TopologyInteraction, TopologyPresentation } from '../model/topology-view-model';
+import type { TopologyPageActions, TopologyPageState } from '../model/topology-page-contract';
+import type { TopologyInteraction } from '../model/topology-view-model';
+import { MapDashboardLink } from './map-dashboard-link';
+import { ServiceMapTimeWindow } from './service-map-time-window';
 import styles from './topology-page.module.css';
 
-export function TopologyContextBand({
-  canSaveDashboard,
-  presentation,
-  query,
-  selected
-}: {
-  canSaveDashboard: boolean;
+type Props = {
+  state: Omit<TopologyPageState, 'interaction'>;
   selected: TopologyInteraction['selected'];
-  presentation: TopologyPresentation;
-  query: TopologyQuery | undefined;
-}) {
-  const { i18n, t } = useTranslation();
+  changeScope: TopologyPageActions['changeScope'];
+};
+
+export function TopologyContextBand({ state, selected, changeScope }: Props) {
+  const { t } = useTranslation();
+  const { evidence, query, directory, fixedMapWindow } = state;
+  const summary = evidence.kind === 'ready' ? evidence.presentation.summary : undefined;
+  const hasActions = directory || summary || (fixedMapWindow && query?.window);
   return (
     <OperationalPageHeader
       title={t('topology.title')}
       description={t('topology.context.subtitle')}
       actions={
-        <div className={styles.contextFacts}>
-          {canSaveDashboard && query && <MapDashboardLink query={query} selected={selected} />}
-          <ContextFact label={t('topology.summary.displayedNodes')} value={String(presentation.summary.nodeCount)} />
-          <ContextFact label={t('topology.summary.displayedEdges')} value={String(presentation.summary.edgeCount)} />
-          <ContextFact
-            label={t('topology.summary.window')}
-            value={formatTopologyWindow(query?.window, i18n.resolvedLanguage || i18n.language)}
-          />
-        </div>
+        hasActions && (
+          <div className={styles.contextFacts} data-fixed={fixedMapWindow}>
+            <ContextLinks state={state} selected={selected} />
+            {summary && <ContextFact label={t('topology.summary.displayedNodes')} value={String(summary.nodeCount)} />}
+            {summary && <ContextFact label={t('topology.summary.displayedEdges')} value={String(summary.edgeCount)} />}
+            <ContextWindow state={state} changeScope={changeScope} />
+          </div>
+        )
       }
+    />
+  );
+}
+
+function ContextLinks({ state, selected }: Pick<Props, 'state' | 'selected'>) {
+  const { t } = useTranslation();
+  const { directory, canSaveDashboard, query, evidence } = state;
+  const dashboard = evidence.kind === 'ready' && canSaveDashboard && query && (
+    <MapDashboardLink query={query} selected={selected} />
+  );
+  if (!directory && !dashboard) return null;
+  return (
+    <Flex gap="small" wrap className={styles.contextLinks ?? ''}>
+      {directory && <Link {...directory}>{t('services.directory')}</Link>}
+      {dashboard}
+    </Flex>
+  );
+}
+
+function ContextWindow({ state, changeScope }: Pick<Props, 'state' | 'changeScope'>) {
+  const { i18n, t } = useTranslation();
+  const { query, fixedMapWindow, evidence } = state;
+  if (fixedMapWindow && query?.window) return <ServiceMapTimeWindow query={query} changeScope={changeScope} />;
+  if (evidence.kind !== 'ready') return null;
+  return (
+    <ContextFact
+      label={t('topology.summary.window')}
+      value={formatTopologyWindow(query?.window, i18n.resolvedLanguage || i18n.language, query?.timeZone)}
     />
   );
 }

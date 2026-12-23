@@ -110,10 +110,6 @@
 .componentMenu {
   max-width: calc(100vw - 32px);
 }
-.componentMenu :global(.ant-select-item-option-content) {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
 
 .settingsBody {
   max-height: calc(100dvh - 140px);

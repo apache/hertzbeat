@@ -16,16 +16,10 @@
  */
 
 import type { HertzBeatMetricQueryOutcome } from '@/platform/perses';
+import { redBucketWindow } from '@/shared/service-catalog/red-trend';
 import type { ExactTimeWindow } from '@/shared/query-context';
 
 import type { EntityRedPoint, EntityRedReadySignal } from './entity-signal-contract';
-
-/** Flow selects whole intervals whose starting timestamp is in the requested half-open window. */
-export function redBucketWindow(red: EntityRedReadySignal) {
-  const interval = red.resolutionSeconds * 1000;
-  const boundary = (timestamp: number) => Math.ceil(timestamp / interval) * interval;
-  return { from: boundary(red.window.start), to: boundary(red.window.end) };
-}
 
 export function redMetricOutcomes(red: EntityRedReadySignal) {
   const window = redBucketWindow(red);

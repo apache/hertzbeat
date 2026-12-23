@@ -201,3 +201,35 @@ function emptyMetrics(): TopologyGraph['nodes'][number]['redMetrics'] {
     latencyAvgMs: null
   };
 }
+
+it('qualifies identically named services by namespace in node and edge rows', () => {
+  const graph = topologyGraph();
+  const nodes = graph.nodes.map((node, index) => ({
+    ...node,
+    entityName: 'gateway',
+    namespace: index ? 'green' : 'blue'
+  }));
+  const { metricRows } = buildTopologyPresentation({ ...graph, nodes });
+  expect(metricRows).toMatchObject([
+    { name: 'blue/gateway' },
+    { name: 'green/gateway' },
+    { sourceName: 'blue/gateway', targetName: 'green/gateway' }
+  ]);
+});
+
+it('includes the environment only when a namespace does not distinguish the same name', () => {
+  const graph = topologyGraph();
+  const nodes = graph.nodes.map((node, i) => ({
+    ...node,
+    entityName: 'checkout',
+    namespace: 'shop',
+    environment: i ? 'qa' : 'prod'
+  }));
+  const presentation = buildTopologyPresentation({ ...graph, nodes });
+  expect(presentation.metricRows.slice(0, 2)).toMatchObject([
+    { name: 'shop/checkout · prod' },
+    { name: 'shop/checkout · qa' }
+  ]);
+  expect(presentation.graph.nodes.map(node => node.entityName)).toEqual(['checkout', 'checkout']);
+  expect(nodes[0]).not.toHaveProperty('displayLabel');
+});

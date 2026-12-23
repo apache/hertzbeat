@@ -34,6 +34,28 @@ import {
 } from './entity-view-model';
 
 describe('entity Explore handoff', () => {
+  it('returns to the service directory with or without an exact filtered window', () => {
+    const path = '/observability/services?search=flagd&start=1000&end=61000&timeZone=UTC';
+    expect(safeEntityReturnTo(path)).toBe(path);
+    expect(safeEntityReturnTo('/observability/services')).toBe('/observability/services');
+    expect(entityEditorListReturnTo('/entities/7?returnTo=' + encodeURIComponent(path))).toBe(path);
+  });
+
+  it.each([
+    '/observability/services?search=flagd&start=1000',
+    '/observability/services?start=1000&end=61000&timeZone=UTC&unrecognized=1',
+    '/observability/services?start=1000&end=61000&timeZone=UTC&timeZone=UTC',
+    '/observability/services#details',
+    '//elsewhere.example/observability/services',
+    '//[',
+    '/\\elsewhere.example/entities/7',
+    '/\t/['
+  ])('discards incomplete or non-local directory targets %s', path => {
+    expect(safeEntityReturnTo(path)).toBe('/entities');
+    expect(safeEntityEditorReturnTo(path, 7)).toBe('/entities');
+    expect(entityEditorListReturnTo(path)).toBe('/entities');
+  });
+
   it('requires usable signal context instead of treating counts as query context', () => {
     const queue: EntityDetail = {
       entity: { id: 8, type: 'queue', name: 'orders' },

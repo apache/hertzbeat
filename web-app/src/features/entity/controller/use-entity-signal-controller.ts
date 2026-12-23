@@ -112,6 +112,7 @@ function resolveEntitySignalViewState(
     plan,
     capabilities,
     ...resolvedSignalData(red, logsQuery.data, tracesQuery.data),
+    redLoading: redQuery.isFetching && !red,
     evidence: resolveEntitySignalEvidence(plan, detail, capabilities),
     boundMonitors: boundMonitorState(detail),
     topology: topologyState(detail),

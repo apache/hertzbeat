@@ -19,6 +19,18 @@
   width: min(100%, 13rem);
 }
 
+.windowControl:global(.ant-btn) {
+  max-width: 100%;
+  min-height: var(--ant-control-height);
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.contextLinks {
+  padding-inline-end: var(--hb-space-3);
+}
+
 .contextFacts {
   display: flex;
   align-items: center;
@@ -182,6 +194,26 @@
 @media (max-width: 720px) {
   .contextFacts {
     width: 100%;
+  }
+
+  .contextFacts[data-fixed='true'] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .contextFacts[data-fixed='true'] .contextLinks,
+  .windowControl {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+
+  .contextFacts[data-fixed='true'] .contextFact {
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: flex-start;
+    gap: var(--hb-space-2);
+    padding-inline: 0;
+    border: 0;
   }
 
   .contextFact {

@@ -28,6 +28,8 @@ export type TopologyPageEvidence =
 
 export type TopologyPageState = {
   canSaveDashboard?: boolean;
+  fixedMapWindow?: boolean;
+  directory?: { to: string; state: { serviceMapSearch: string } } | undefined;
   query?: TopologyQuery;
   evidence: TopologyPageEvidence;
   interaction: TopologyInteraction;

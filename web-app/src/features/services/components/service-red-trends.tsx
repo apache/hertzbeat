@@ -17,7 +17,12 @@
 
 import { useTranslation } from 'react-i18next';
 import type { EntityRedSignal } from '@/features/entity/queries';
-import { HertzBeatMetricTimeSeriesResult, type HertzBeatPersesPrimitiveMessages } from '@/platform/perses';
+import { redTrendDisplay } from '@/shared/service-catalog/red-trend';
+import {
+  HertzBeatMetricTimeSeriesResult,
+  HertzBeatTimeZoneProvider,
+  type HertzBeatPersesPrimitiveMessages
+} from '@/platform/perses';
 import styles from './services-view.module.css';
 
 type ReadyRed = Extract<EntityRedSignal, { state: 'ready' }>;
@@ -27,54 +32,51 @@ const panels = [
   { key: 'latencyP95Ms', label: 'services.latencyP95', unit: 'ms', display: 'line' }
 ] as const;
 
-export function ServiceRedTrends({ red }: { red: ReadyRed }) {
+export function ServiceRedTrends({ red, timeZone = 'UTC' }: { red: ReadyRed; timeZone?: string | undefined }) {
   const { t } = useTranslation();
   const timeWindow = { from: red.window.start, to: red.window.end };
   const messages = primitiveMessages(t);
   return (
-    <div className={styles.redTrends}>
-      {panels.map(panel => {
-        const label = `${t(panel.label)}${panel.unit ? ` (${panel.unit})` : ''}`;
-        const points = red.series.flatMap(point => {
-          const value = point[panel.key];
-          return value == null
-            ? []
-            : [{ timestamp: point.timestamp, value: panel.key === 'errorRate' ? value * 100 : value }];
-        });
-        const sparse =
-          points.length < red.series.length ||
-          points.some(
-            (point, index) => index > 0 && point.timestamp - points[index - 1]!.timestamp > red.resolutionSeconds * 1000
+    <HertzBeatTimeZoneProvider timeZone={timeZone}>
+      <div className={styles.redTrends}>
+        {panels.map(panel => {
+          const label = `${t(panel.label)}${panel.unit ? ` (${panel.unit})` : ''}`;
+          const points = red.series.flatMap(point => {
+            const value = point[panel.key];
+            return value == null
+              ? []
+              : [{ timestamp: point.timestamp, value: panel.key === 'errorRate' ? value * 100 : value }];
+          });
+          return (
+            <figure key={panel.key}>
+              <figcaption>{label}</figcaption>
+              {points.length ? (
+                <HertzBeatMetricTimeSeriesResult
+                  className={styles.redChart}
+                  title={label}
+                  ariaLabel={label}
+                  messages={messages}
+                  variant="fill"
+                  timeSeriesDisplay={panel.display === 'bar' ? 'bar' : redTrendDisplay(red, points)}
+                  query={{ signal: 'metrics', queryKind: 'time-series', timeWindow, metric: { name: panel.key } }}
+                  outcome={{
+                    state: 'ready',
+                    truncated: false,
+                    data: {
+                      timeWindow,
+                      source: red.source,
+                      series: [{ key: panel.key, name: label, unit: panel.unit, labels: {}, points }]
+                    }
+                  }}
+                />
+              ) : (
+                <p className={styles.note}>{t('services.unknown')}</p>
+              )}
+            </figure>
           );
-        return (
-          <figure key={panel.key}>
-            <figcaption>{label}</figcaption>
-            {points.length ? (
-              <HertzBeatMetricTimeSeriesResult
-                className={styles.redChart}
-                title={label}
-                ariaLabel={label}
-                messages={messages}
-                variant="fill"
-                timeSeriesDisplay={points.length === 1 || sparse ? 'bar' : panel.display}
-                query={{ signal: 'metrics', queryKind: 'time-series', timeWindow, metric: { name: panel.key } }}
-                outcome={{
-                  state: 'ready',
-                  truncated: false,
-                  data: {
-                    timeWindow,
-                    source: red.source,
-                    series: [{ key: panel.key, name: label, unit: panel.unit, labels: {}, points }]
-                  }
-                }}
-              />
-            ) : (
-              <p className={styles.note}>{t('services.unknown')}</p>
-            )}
-          </figure>
-        );
-      })}
-    </div>
+        })}
+      </div>
+    </HertzBeatTimeZoneProvider>
   );
 }
 

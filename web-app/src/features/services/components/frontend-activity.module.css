@@ -32,11 +32,6 @@
   max-width: min(40rem, calc(100vw - 32px));
 }
 
-.options :global(.ant-select-item-option-content) {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
 .tableViewport {
   overflow-x: auto;
   margin-block: var(--hb-space-3);

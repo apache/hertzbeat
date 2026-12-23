@@ -22,31 +22,44 @@ import { OperationalStatePanel } from '@/shared/operational-page';
 
 import type { TopologyPageActions } from '../model/topology-page-contract';
 import { ServiceCallEntry } from './service-call-entry';
-import { clearTopologyScopePatch } from '../model/topology-model';
+import { TopologyRelationPagination } from './topology-relation-pagination';
+import { clearTopologyScopePatch, serviceCallSource, type TopologyQuery } from '../model/topology-model';
 
 type TopologyEmptyEvidenceProps = {
   actions: TopologyPageActions;
   onRefresh: () => void;
-  showServiceCalls?: boolean;
+  query: TopologyQuery | undefined;
   scope: 'global' | 'filtered';
 };
 
-export function TopologyEmptyEvidence({ actions, onRefresh, scope, showServiceCalls }: TopologyEmptyEvidenceProps) {
+export function TopologyEmptyEvidence({ actions, onRefresh, scope, query }: TopologyEmptyEvidenceProps) {
   const { t } = useTranslation();
   const filtered = scope === 'filtered';
+  const calls = query?.sourceKind === serviceCallSource;
+  const empty = filtered ? 'emptyFiltered' : 'emptyGlobal';
+  const after = query?.after;
+  const callTitle = after ? 'topology.evidence.empty' : 'topology.evidence.emptyCalls';
   return (
     <OperationalStatePanel
       kind="empty"
-      title={t(`topology.evidence.${filtered ? 'emptyFiltered' : 'emptyGlobal'}`)}
-      description={t(`topology.evidence.${filtered ? 'emptyFilteredDescription' : 'emptyGlobalDescription'}`)}
+      title={calls ? t(callTitle) : t(`topology.evidence.${empty}`)}
+      description={calls ? undefined : t(`topology.evidence.${empty}Description`)}
       action={
         <Space wrap>
-          {showServiceCalls && <ServiceCallEntry changeScope={actions.changeScope} />}
-          {filtered ? (
-            <Button size="small" type="primary" onClick={() => actions.changeScope(clearTopologyScopePatch())}>
+          {after && (
+            <TopologyRelationPagination query={query} changeScope={actions.changeScope} nextCursor={undefined} />
+          )}
+          {!calls && <ServiceCallEntry changeScope={actions.changeScope} />}
+          {filtered && (
+            <Button
+              size="small"
+              type="primary"
+              onClick={() => actions.changeScope(clearTopologyScopePatch(query?.sourceKind))}
+            >
               {t('topology.evidence.clearScope')}
             </Button>
-          ) : (
+          )}
+          {!filtered && !calls && (
             <Button size="small" type="primary" onClick={actions.discoverResources}>
               {t('topology.evidence.discoverResources')}
             </Button>

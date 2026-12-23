@@ -39,14 +39,21 @@ export function parseTopologyServiceScope(params: URLSearchParams): TopologyServ
   };
 }
 
-export function changedTopologyServiceScope(query: {
-  sourceKind?: string | undefined;
-  centerService?: string | undefined;
-  centerNamespace?: string | undefined;
-  direction?: string | undefined;
-}): TopologyServiceScope {
+export function changedTopologyServiceScope(
+  query: {
+    sourceKind?: string | undefined;
+    centerService?: string | undefined;
+    centerNamespace?: string | undefined;
+    direction?: string | undefined;
+    centerNodeId?: string | undefined;
+  },
+  patch: object
+): TopologyServiceScope & { centerNodeId?: string } {
   if (query.sourceKind !== serviceCallSource || !query.centerService) return {};
+  const retainNode =
+    'centerNodeId' in patch || !['centerService', 'centerNamespace', 'environment'].some(key => key in patch);
   return {
+    ...(retainNode && query.centerNodeId && { centerNodeId: query.centerNodeId }),
     centerService: query.centerService,
     ...(query.centerNamespace !== undefined ? { centerNamespace: query.centerNamespace } : {}),
     ...(query.direction ? { direction: query.direction } : {})

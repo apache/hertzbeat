@@ -16,12 +16,15 @@
  */
 
 import { skipToken, useQuery } from '@tanstack/react-query';
-import { useEffect, useMemo, useState } from 'react';
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { useCallback } from 'react';
+import { useNavigate, type SetURLSearchParams } from 'react-router-dom';
+import { useOwnedSearchParams } from '@/shared/navigation/use-owned-search-params';
+import { hasFixedServiceMapWindow } from '@/shared/navigation/service-map-history';
+import { useCatalogLocation } from '@/shared/navigation/use-catalog-location';
+import { directoryFromMap } from '../navigation/service-directory-navigation';
 
 import { useSession } from '@/core/auth/session-context';
 import { applicationRoutePaths, entityRoutePaths } from '@/shared/navigation/app-paths';
-import type { ExactTimeWindow } from '@/shared/query-context';
 
 import { classifyTopologyError, loadTopologyGraph } from '../api/topology-api';
 import {
@@ -29,8 +32,6 @@ import {
   changeTopologyScope,
   hasTopologyScopeRestrictions,
   parseTopologyQuery,
-  parseTopologySelection,
-  withTopologyPageDefaults,
   writeTopologyQuery,
   writeTopologySelection,
   type TopologyFailure,
@@ -38,30 +39,31 @@ import {
   type TopologyScopePatch
 } from '../model/topology-model';
 import type { TopologyPageController, TopologyPageEvidence, TopologyPageState } from '../model/topology-page-contract';
-import {
-  buildTopologyPresentation,
-  type TopologyInteraction,
-  type TopologyPresentation
-} from '../model/topology-view-model';
+import { type TopologyInteraction, type TopologyPresentation } from '../model/topology-view-model';
 import { buildTopologyEntityPath, buildTopologySignalPath } from '../model/topology-navigation-model';
-import { visibleServiceCalls } from '../model/service-map-projection';
-import { topologyQueryKeys } from './topology-query-keys';
+import { useSettledTopologyGraph, useTopologyRequest, type ControllerOptions } from './use-topology-request';
 import { useRouteSelection } from './use-topology-route-selection';
 import { useTopologyInteraction } from './use-topology-interaction';
 
-type ControllerOptions = { effectiveWindow?: ExactTimeWindow; refreshRevision?: number };
-type SettledGraph = { semanticScope: string; presentation: TopologyPresentation };
 const invalidQueryKey = ['topology', 'invalid'] as const;
+
+function useTopologyRoute() {
+  const location = useCatalogLocation();
+  const [params, writeParams] = useOwnedSearchParams();
+  const setParams = useCallback<SetURLSearchParams>(
+    (next, options) => {
+      writeParams(next, { ...options, state: location.state });
+    },
+    [writeParams, location.state]
+  );
+  return { location, params, setParams };
+}
 
 export function useTopologyPageController(options: ControllerOptions = {}): TopologyPageController {
   const navigate = useNavigate();
-  const { session } = useSession();
-  const canSaveDashboard = Boolean(
-    session?.authenticated && session.roles.some(role => role === 'ADMIN' || role === 'USER')
-  );
-  const location = useLocation();
-  const [params, setParams] = useSearchParams();
-  const request = useTopologyRequest(params, options);
+  const { viewer, canSaveDashboard } = useTopologyViewer();
+  const { location, params, setParams } = useTopologyRoute();
+  const request = useTopologyRequest(params, options, viewer);
   const semanticScope = request?.semanticScope ?? 'invalid';
   const result = useQuery({
     queryKey: request?.key ?? invalidQueryKey,
@@ -69,17 +71,16 @@ export function useTopologyPageController(options: ControllerOptions = {}): Topo
     retry: false,
     staleTime: 0
   });
-  const fetched = useMemo(
-    () => (result.data ? buildTopologyPresentation(visibleServiceCalls(result.data, request?.query)) : undefined),
-    [result.data, request?.query]
-  );
-  const presentation = useSettledTopologyGraph(semanticScope, fetched, result.isFetching, result.error);
+  const failure = result.error ? classifyTopologyError(result.error) : undefined;
+  const presentation = useSettledTopologyGraph(request, result.data, result.isFetching, failure?.kind);
   const { routeSelection, updateSelection } = useRouteSelection(params, setParams);
   const interaction = useTopologyInteraction(semanticScope, presentation, routeSelection.selection, updateSelection);
-  const failure = result.error ? classifyTopologyError(result.error) : undefined;
   return {
     state: {
       ...topologyPageState(request?.query, presentation, interaction.interaction, result.isFetching, failure),
+      fixedMapWindow: hasFixedServiceMapWindow(params),
+      directory:
+        request && directoryFromMap(request.query, interaction.interaction.selected, location.state?.serviceListSearch),
       canSaveDashboard
     },
     actions: {
@@ -93,10 +94,21 @@ export function useTopologyPageController(options: ControllerOptions = {}): Topo
         if (path) void navigate(path);
       },
       changeScope: (patch: TopologyScopePatch) => {
-        updateRouteQuery(params, setParams, query => changeTopologyScope(query, patch));
+        const focus = withSelectedCenter(patch, interaction.interaction, presentation);
+        const selection = focus.centerNodeId
+          ? { kind: 'node' as const, nodeId: focus.centerNodeId }
+          : focus.window
+            ? routeSelection.selection
+            : undefined;
+        updateRouteQuery(params, setParams, query => changeTopologyScope(query, focus), selection);
       },
       changePage: (pageIndex: number, pageSize: number) => {
-        updateRouteQuery(params, setParams, query => changeTopologyPage(query, pageIndex, pageSize), true);
+        updateRouteQuery(
+          params,
+          setParams,
+          query => changeTopologyPage(query, pageIndex, pageSize),
+          routeSelection.selection
+        );
       },
       refresh: () => {
         if (request) void result.refetch();
@@ -107,77 +119,31 @@ export function useTopologyPageController(options: ControllerOptions = {}): Topo
 
 function updateRouteQuery(
   params: URLSearchParams,
-  setParams: ReturnType<typeof useSearchParams>[1],
+  setParams: ReturnType<typeof useOwnedSearchParams>[1],
   update: (query: TopologyQuery) => TopologyQuery,
-  preserveSelection = false
+  selection?: TopologyInteraction['selected']
 ) {
   try {
     const queryParams = writeTopologyQuery(update(parseTopologyQuery(params)));
-    const next = preserveSelection ? writeTopologySelection(queryParams, parseTopologySelection(params)) : queryParams;
+    const next = selection ? writeTopologySelection(queryParams, selection) : queryParams;
     setParams(next);
   } catch {
     // Invalid URL evidence stays visible until the operator corrects the address.
   }
 }
 
-function useSettledTopologyGraph(
-  semanticScope: string,
-  fetched: TopologyPresentation | undefined,
-  fetching: boolean,
-  error: Error | null
+function withSelectedCenter(
+  patch: TopologyScopePatch,
+  interaction: TopologyInteraction,
+  presentation?: TopologyPresentation
 ) {
-  const [settled, setSettled] = useState<SettledGraph>();
-  useEffect(() => {
-    if (!fetched || fetching || error) return;
-    // TanStack evidence is the external source synchronized into the scope-owned canvas.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setSettled({ semanticScope, presentation: fetched });
-  }, [error, fetched, fetching, semanticScope]);
-  return settled?.semanticScope === semanticScope ? settled.presentation : undefined;
-}
-
-function useTopologyRequest(params: URLSearchParams, options: ControllerOptions) {
-  const from = options.effectiveWindow?.from,
-    to = options.effectiveWindow?.to;
-  return useMemo(
-    () =>
-      resolveTopologyRequest(
-        params,
-        from !== undefined && to !== undefined ? { from, to } : undefined,
-        options.refreshRevision ?? 0
-      ),
-    [params, from, to, options.refreshRevision]
-  );
-}
-
-function resolveTopologyRequest(
-  params: URLSearchParams,
-  effectiveWindow: ExactTimeWindow | undefined,
-  refreshRevision: number
-) {
-  try {
-    const routeQuery = withTopologyPageDefaults(parseTopologyQuery(params));
-    const query: TopologyQuery =
-      routeQuery.window || !effectiveWindow ? routeQuery : { ...routeQuery, window: effectiveWindow };
-    return {
-      query,
-      key: topologyQueryKeys.graph(query, refreshRevision),
-      semanticScope: topologySemanticScope(routeQuery, effectiveWindow)
-    };
-  } catch {
-    return undefined;
-  }
-}
-
-function topologySemanticScope(routeQuery: TopologyQuery, effectiveWindow: ExactTimeWindow | undefined) {
-  const routeScopeParams = writeTopologyQuery(routeQuery);
-  // Edge pages replace one render window inside the same operator graph scope.
-  routeScopeParams.delete('pageIndex');
-  routeScopeParams.delete('pageSize');
-  const routeScope = routeScopeParams.toString();
-  const inheritedDuration =
-    routeQuery.window || !effectiveWindow ? 'none' : String(effectiveWindow.to - effectiveWindow.from);
-  return `${routeScope}|inheritedDuration=${inheritedDuration}`;
+  const selected = interaction.selected;
+  if (selected.kind !== 'node' || !patch.centerService || patch.centerNodeId) return patch;
+  const node = presentation?.graph.nodes.find(candidate => candidate.id === selected.nodeId);
+  if (!node || node.entityType !== 'service' || (node.observation?.name ?? node.entityName) !== patch.centerService)
+    return patch;
+  if (patch.centerNamespace !== undefined && patch.centerNamespace !== node.namespace) return patch;
+  return { ...patch, centerNodeId: node.id, centerNamespace: node.namespace };
 }
 
 function topologyPageState(
@@ -211,4 +177,13 @@ function resolveTopologyEvidence(
   }
   if (failure) return { kind: failure.kind };
   return { kind: 'loading' };
+}
+
+function useTopologyViewer() {
+  const { session } = useSession();
+  const canSaveDashboard = Boolean(
+    session?.authenticated && session.roles.some(role => role === 'ADMIN' || role === 'USER')
+  );
+  const viewer = JSON.stringify([session?.workspaceId, session?.username, session?.roles]);
+  return { viewer, canSaveDashboard };
 }

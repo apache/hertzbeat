@@ -20,10 +20,13 @@ import { serviceReturnState } from '@/shared/navigation/service-return-state';
 import { appRouteCatalog } from '@/app/route-registry';
 import { buildServicesPath, parseServicesQuery, canonicalServicesReturnPath } from '@/shared/navigation/services-path';
 import {
+  observedServiceOrigin,
+  buildServiceLogPatternQuery,
   buildServiceRuntimeQuery,
   buildServiceSignalPath,
   buildResourceSamplePath,
-  buildObservedDeploymentPath
+  buildObservedDeploymentPath,
+  buildDeploymentDirectoryPath
 } from './services-navigation';
 import { parseExploreQuery, buildExplorePath } from '../../explore/model/explore-url-model';
 import { exploreHandoffState } from '../../explore/model/explore-query';
@@ -52,6 +55,75 @@ const source = {
   instance: 'instance-1'
 };
 describe('service endpoint navigation', () => {
+  it('uses the reported service identity and preserves the investigation for log patterns', () => {
+    const investigation = { ...source, entityId: undefined, observed: true };
+    const query = buildServiceLogPatternQuery(investigation, {
+      serviceName: 'checkout',
+      serviceNamespace: 'commerce',
+      deploymentEnvironment: 'prod'
+    });
+    expect(query).toMatchObject({
+      signal: 'logs',
+      logAggregation: 'patterns',
+      serviceName: 'checkout',
+      serviceNamespace: 'commerce',
+      environment: 'prod',
+      start: source.start,
+      end: source.end,
+      timeZone: 'UTC'
+    });
+    const reopened = parseExploreQuery(new URL(buildExplorePath(query), 'https://hertzbeat.local').searchParams);
+    expect(reopened.servicesReturnTo).toBe(buildServicesPath(investigation));
+    expect(reopened.entityId).toBeUndefined();
+  });
+
+  it('keeps an unreported namespace distinct from the same service in every other namespace', () => {
+    const query = buildServiceLogPatternQuery(
+      { ...source, entityId: undefined, observed: true },
+      {
+        serviceName: 'checkout',
+        serviceNamespace: null,
+        deploymentEnvironment: 'prod'
+      }
+    );
+    expect(query.serviceNamespace).toBeUndefined();
+    expect(query.searchSyntax).toBe('structured-v1');
+    expect(query.query).toBe('(-resource.service.namespace:* OR resource.service.namespace:"")');
+  });
+
+  it('scopes missing dimensions to the selected observation in log search and pattern sampling', () => {
+    const investigation = {
+      ...source,
+      entityId: undefined,
+      observed: true,
+      environment: undefined,
+      serviceNamespace: undefined
+    };
+    const query = buildServiceLogPatternQuery(investigation, {
+      serviceName: source.serviceName,
+      serviceNamespace: null,
+      deploymentEnvironment: null
+    });
+    const missing =
+      '(-resource.service.namespace:* OR resource.service.namespace:"") AND ' +
+      '(-resource.deployment.environment.name:* OR resource.deployment.environment.name:"")';
+    const direct = parseExploreQuery(
+      new URL(buildServiceSignalPath(investigation, 'logs'), 'https://hertzbeat.local').searchParams
+    );
+    for (const item of [query, direct]) {
+      const api = new URL(buildSignalApiPath(item), 'https://hertzbeat.local');
+      expect(Object.fromEntries(api.searchParams)).toMatchObject({
+        serviceName: source.serviceName,
+        searchSyntax: 'structured-v1',
+        search: missing,
+        start: String(source.start),
+        end: String(source.end)
+      });
+    }
+    const generic = buildServiceSignalPath({ ...investigation, observed: false }, 'logs');
+    expect(new URL(generic, 'https://hertzbeat.local').searchParams.has('query')).toBe(false);
+  });
+
   it('uses an exact runtime scope and reopens the selected metric after exploring it', () => {
     const investigation = {
       ...source,
@@ -108,6 +180,27 @@ describe('service endpoint navigation', () => {
     end: source.end,
     timeZone: source.timeZone
   };
+
+  it.each(['serviceNamespace', 'environment'] as const)(
+    'opens the deployment directory for a ranking across %s',
+    key => {
+      const aggregate = { ...source, [key]: undefined };
+      expect(buildObservedDeploymentPath(aggregate)).toBeUndefined();
+      const destination = new URL(buildDeploymentDirectoryPath(aggregate)!, 'https://hertzbeat.local');
+      expect(destination.pathname).toBe('/entities');
+      expect(Object.fromEntries(destination.searchParams)).toMatchObject({
+        type: 'service',
+        search: 'checkout',
+        start: String(source.start),
+        end: String(source.end),
+        timeZone: 'UTC'
+      });
+      expect(destination.searchParams.get('environment')).toBe(aggregate.environment ?? null);
+      expect(destination.searchParams.has('entityId')).toBe(false);
+      expect(destination.searchParams.get('pageIndex')).toBe('0');
+      expect(buildDeploymentDirectoryPath(source)).toBeUndefined();
+    }
+  );
 
   it('links only the selected exact deployment without leaking catalog filters', () => {
     expect(buildObservedDeploymentPath(source)).toBe(buildServicesPath(observed));
@@ -231,4 +324,24 @@ describe('services investigation navigation', () => {
   ])('rejects unsafe/noncanonical return %s', path => {
     expect(canonicalServicesReturnPath(path)).toBeUndefined();
   });
+});
+
+it('returns from observed endpoint tabs to the filtered catalog, originating ranking, or canonical map', () => {
+  const catalogReturn = '/entities?search=checkout&pageIndex=2&environment=prod&token=leak';
+  const catalog = observedServiceOrigin(source, { catalogReturn });
+  expect(catalog?.path).toContain('search=checkout');
+  expect(catalog?.path).toContain('pageIndex=2');
+  expect(catalog?.path).not.toContain('leak');
+  const selected = buildServicesPath(source);
+  const serviceListSearch = new URL(selected, 'https://example.test').search;
+  expect(observedServiceOrigin(source, { serviceListSearch })?.path).toEqual(selected);
+  expect(observedServiceOrigin({ ...source, start: source.start - 1000 }, { serviceListSearch })).toBeUndefined();
+  expect(observedServiceOrigin(source, { serviceListSearch: serviceListSearch + '&token=leak' })).toBeUndefined();
+  const serviceMapSearch =
+    '?depth=1&sourceKind=otlp-trace-call&nodeId=checkout&start=' +
+    source.start +
+    '&end=' +
+    source.end +
+    '&timeZone=UTC';
+  expect(observedServiceOrigin(source, { serviceMapSearch })?.path).toContain('sourceKind=otlp-trace-call');
 });

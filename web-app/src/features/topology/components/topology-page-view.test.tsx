@@ -73,6 +73,21 @@ describe('TopologyPageView evidence', () => {
     vi.unstubAllGlobals();
   });
 
+  it('keeps the active time trigger mounted as evidence arrives or disappears', () => {
+    const state: TopologyPageViewProps['state'] = {
+      ...baseState,
+      fixedMapWindow: true,
+      query: { depth: 1, sourceKind: serviceCallSource, window: { from: 1000, to: 5000 }, timeZone: 'UTC' }
+    };
+    const { rerender } = render(renderContent({ state: { ...state, evidence: { kind: 'loading' } } }));
+    const trigger = screen.getByRole('button', { name: /Investigation time range/ });
+    trigger.focus();
+    rerender(renderContent({ state }));
+    expect(trigger).toHaveFocus();
+    rerender(renderContent({ state: { ...state, evidence: { kind: 'empty', scope: 'global', presentation } } }));
+    expect(trigger).toHaveFocus();
+  });
+
   it.each(['loading', 'empty', 'permission', 'unavailable', 'contract', 'error'] as const)(
     'renders %s as distinct non-ready evidence',
     kind => {
@@ -117,6 +132,24 @@ describe('TopologyPageView evidence', () => {
     expect(discoverResources).toHaveBeenCalledOnce();
     expect(configureTelemetry).toHaveBeenCalledOnce();
     expect(screen.queryByRole('button', { name: i18n.t('topology.evidence.clearScope') })).not.toBeInTheDocument();
+  });
+
+  it('can return to the first batch from an empty cursor without clearing the service scope', () => {
+    const changeScope = vi.fn();
+    render(
+      renderContent({
+        state: {
+          ...baseState,
+          query: { depth: 1, sourceKind: serviceCallSource, centerService: 'cart', after: 'cursor' },
+          evidence: { kind: 'empty', scope: 'filtered', presentation: emptyPresentation }
+        },
+        actions: { ...baseActions, changeScope }
+      })
+    );
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('topology.detail.firstBatch') }));
+    expect(changeScope).toHaveBeenCalledWith({ after: undefined });
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('topology.evidence.clearScope') }));
+    expect(changeScope).toHaveBeenCalledWith(clearTopologyScopePatch(serviceCallSource));
   });
 
   it('clears every invalidating filter from a constrained empty scope through changeScope', () => {
@@ -175,6 +208,62 @@ describe('TopologyPageView evidence', () => {
     fireEvent.click(screen.getByRole('button', { name: 'canvas node' }));
     expect(screen.getAllByText('checkout').length).toBeGreaterThan(1);
     expect(screen.getByTestId('topology-canvas').dataset.interaction).toContain('"nodeId":"node-1"');
+  });
+
+  it.each([
+    ['UTC', '20:59:37'],
+    ['Asia/Seoul', '05:59:37']
+  ])('explains the selected service health with its evaluation time in %s', async (timeZone, stamp) => {
+    const graph = topologyGraph();
+    const node = graph.nodes[0]!;
+    const evaluatedAt = Date.UTC(2026, 11, 4, 20, 59, 37);
+    node.observation = {
+      name: node.entityName,
+      namespace: node.namespace,
+      environment: node.environment,
+      profile: {
+        technology: null,
+        team: null,
+        application: null,
+        health: 'healthy',
+        healthSource: 'monitor',
+        evaluatedAt
+      }
+    };
+    renderLinkedView({
+      state: {
+        ...baseState,
+        query: {
+          depth: 1,
+          sourceKind: serviceCallSource,
+          timeZone,
+          window: { from: evaluatedAt - 60000, to: evaluatedAt }
+        },
+        evidence: { kind: 'ready', presentation: buildTopologyPresentation(graph) }
+      }
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'canvas node' }));
+    const details = within(screen.getByRole('complementary'));
+    const health = details.getByRole('button', { name: /Healthy.*Current monitors/ });
+    expect(health).toHaveAccessibleName(expect.stringContaining(stamp));
+    fireEvent.click(health);
+    const explanation = await screen.findByRole('tooltip');
+    expect(explanation).toHaveTextContent(i18n.t('serviceMap.monitor'));
+    expect(explanation).toHaveTextContent(stamp);
+  });
+
+  it('keeps the compact inspector open and focuses the chosen relationship until it is closed', () => {
+    useCompactViewport();
+    renderLinkedView();
+    const canvas = screen.getByTestId('topology-canvas');
+    fireEvent.click(screen.getByRole('button', { name: 'canvas node' }));
+    const drawer = screen.getByRole('dialog');
+    fireEvent.click(within(drawer).getByRole('button', { name: /payments\.example/ }));
+    expect(screen.getByRole('dialog')).toBe(drawer);
+    expect(within(drawer).getByRole('heading', { level: 4 })).toHaveFocus();
+    expect(JSON.parse(canvas.dataset.interaction!).selected).toEqual({ kind: 'edge', edgeId: 'edge-external' });
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Close' }));
+    expect(JSON.parse(canvas.dataset.interaction!).selected).toEqual({ kind: 'none' });
   });
 
   it('keeps canvas edge hover and table drilldown linked in memory', () => {

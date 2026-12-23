@@ -20,7 +20,7 @@ import { useTranslation } from 'react-i18next';
 import { OperationalSection } from '@/shared/operational-page';
 import type { EntityDetail } from '@/features/entity/queries';
 import { formatShortLocalTime } from '@/shared/time';
-import type { ServicesViewProps } from '../model/services-model';
+import { registeredEnvironment, type ServicesViewProps } from '../model/services-model';
 import styles from './services-view.module.css';
 
 export function ServiceContextRail(props: ServicesViewProps) {
@@ -100,12 +100,12 @@ function serviceIdentityItems(
     {
       key: 'namespace',
       label: t('services.namespace'),
-      children: identity?.serviceNamespace ?? t('services.unknown')
+      children: identity ? (identity.serviceNamespace ?? t('services.allNamespaces')) : t('services.unknown')
     },
     {
       key: 'environment',
       label: t('services.environment'),
-      children: identity?.deploymentEnvironment ?? detail.entity.environment ?? t('services.unknown')
+      children: registeredEnvironment(t, identity, detail.entity.environment)
     },
     { key: 'source', label: t('services.source'), children: detail.entity.source ?? t('services.unknown') },
     { key: 'latest', label: t('services.latestTrace'), children: freshness }

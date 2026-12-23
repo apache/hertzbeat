@@ -15,34 +15,27 @@
  * limitations under the License.
  */
 
-import { Badge, Space } from 'antd';
+import { Badge, Space, theme } from 'antd';
 import { useTranslation } from 'react-i18next';
 
+import { runtimeHealthLabel, runtimeHealthStates, runtimeHealthToken } from '@/shared/service-catalog/runtime-health';
+import { mapHealthState } from '../model/topology-map-display';
 import type { TopologyPresentation } from '../model/topology-view-model';
 import styles from './topology-page.module.css';
 
-type HealthKind = 'critical' | 'healthy' | 'warning';
-const healthKinds: HealthKind[] = ['healthy', 'warning', 'critical'];
-const statuses = { critical: 'error', healthy: 'success', warning: 'warning' } as const;
-
 export function TopologyCanvasLegend({ presentation }: { presentation: TopologyPresentation }) {
   const { t } = useTranslation();
-  const observed = new Set(presentation.graph.nodes.map(node => recognizedHealth(node.health)));
-  const hasUnknown = observed.has(undefined);
+  const { token } = theme.useToken();
+  const observed = new Set(presentation.graph.nodes.map(node => mapHealthState(node.health)));
   return (
     <Space className={styles.canvasLegend!} size={12} wrap>
-      {healthKinds
-        .filter(kind => observed.has(kind))
-        .map(kind => (
-          <Badge key={kind} status={statuses[kind]} text={t(`topology.legend.${kind}`)} />
+      {runtimeHealthStates
+        .filter(state => observed.has(state))
+        .map(state => (
+          <Badge key={state} color={token[runtimeHealthToken(state)]} text={runtimeHealthLabel(t, state)} />
         ))}
-      {hasUnknown ? <Badge status="default" text={t('topology.legend.unknown')} /> : null}
+      {observed.has('warning') && <Badge status="warning" text={t('topology.legend.warning')} />}
       <Badge color="var(--ant-color-primary)" text={t('topology.legend.selected')} />
     </Space>
   );
-}
-
-function recognizedHealth(health: string): HealthKind | undefined {
-  const normalized = health.trim().toLowerCase();
-  return healthKinds.find(kind => kind === normalized);
 }

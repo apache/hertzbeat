@@ -60,6 +60,12 @@ describe('topology query model', () => {
     expect(writeTopologyQuery(query).toString()).toBe('depth=1');
   });
 
+  it('round-trips explicit unknown monitor health in service map scope', () => {
+    const query = parseTopologyQuery(new URLSearchParams('depth=1&sourceKind=otlp-trace-call&monitorHealth=unknown'));
+    expect(query).toEqual({ depth: 1, sourceKind: 'otlp-trace-call', monitorHealth: 'unknown' });
+    expect(writeTopologyQuery(query).toString()).toBe('depth=1&sourceKind=otlp-trace-call&monitorHealth=unknown');
+  });
+
   it('applies the bounded first edge page before every ordinary request', () => {
     expect(withTopologyPageDefaults({ depth: 1 })).toEqual({ depth: 1, pageIndex: 0, pageSize: 25 });
   });
@@ -68,6 +74,37 @@ describe('topology query model', () => {
     expect(topologyDefaultHideInternal('otlp-trace-call')).toBe(true);
     expect(topologyDefaultHideInternal('entity-relation')).toBe(false);
     expect(topologyDefaultHideInternal(undefined)).toBe(false);
+  });
+
+  it.each(['otlp-trace-call', 'entity-relation'])('keeps the catalog view %s when clearing its filters', sourceKind => {
+    const query = { depth: 1 as const, sourceKind };
+    expect(hasTopologyScopeRestrictions(query)).toBe(false);
+    expect(hasTopologyScopeRestrictions({ ...query, environment: 'prod' })).toBe(true);
+    expect(changeTopologyScope({ ...query, environment: 'prod' }, clearTopologyScopePatch(sourceKind))).toEqual({
+      ...query,
+      pageIndex: 0
+    });
+  });
+
+  it('clears selected deployments, service facets and relation cursors without changing time or grouping', () => {
+    const query = parseTopologyQuery(
+      new URLSearchParams(
+        'sourceKind=otlp-trace-call&start=1000&end=3000&timeZone=UTC&depth=1&groupBy=team&search=cart&monitorHealth=healthy&centerNodeId=5&centerService=cart&centerNamespace=shop&direction=upstream&after=00000000-0000-4000-8000-000000000001.d' +
+          '0'.repeat(64)
+      )
+    );
+    const cleared = changeTopologyScope(query, clearTopologyScopePatch(query.sourceKind));
+    expect(cleared).toEqual({
+      sourceKind: 'otlp-trace-call',
+      depth: 1,
+      pageIndex: 0,
+      groupBy: 'team',
+      timeZone: 'UTC',
+      window: { from: 1000, to: 3000 }
+    });
+    expect(hasTopologyScopeRestrictions(cleared)).toBe(false);
+    expect(hasTopologyScopeRestrictions({ ...cleared, monitorHealth: 'unknown' })).toBe(true);
+    expect(hasTopologyScopeRestrictions({ ...cleared, centerService: 'cart' })).toBe(true);
   });
 
   it('distinguishes constrained empty scopes and clears every result-limiting field canonically', () => {

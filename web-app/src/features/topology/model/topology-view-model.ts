@@ -15,11 +15,11 @@
  * limitations under the License.
  */
 
+import { labelTopologyNodes, topologyNodeLabel, type TopologyDisplayNode } from './topology-map-display';
 import type {
   TopologyEdge,
   TopologyEdgePage,
   TopologyGraph,
-  TopologyNode,
   TopologyPartialReason,
   TopologyRedMetrics
 } from './topology-contract';
@@ -48,7 +48,7 @@ export type TopologyMetricRow =
     };
 
 export type TopologyPresentation = {
-  graph: { nodes: TopologyNode[]; edges: TopologyEdge[] };
+  graph: { nodes: TopologyDisplayNode[]; edges: TopologyEdge[] };
   metricRows: TopologyMetricRow[];
   summary: {
     nextCursor?: string | undefined;
@@ -71,16 +71,17 @@ type HoveredTopology = { kind: 'none' } | { kind: 'node'; nodeId: string } | { k
 export type TopologyInteraction = { selected: SelectedTopology; hover: HoveredTopology };
 
 export function buildTopologyPresentation(graph: TopologyGraph): TopologyPresentation {
-  const nodeNames = new Map(graph.nodes.map(node => [node.id, node.entityName]));
+  const nodes = labelTopologyNodes(graph.nodes);
+  const nodeNames = new Map(nodes.map(node => [node.id, topologyNodeLabel(node)]));
   return {
-    graph: { nodes: graph.nodes, edges: graph.edges },
+    graph: { nodes, edges: graph.edges },
     metricRows: [
-      ...graph.nodes.map(node => ({
+      ...nodes.map(node => ({
         kind: 'node' as const,
         rowKey: `node:${node.id}`,
         id: node.id,
         nodeId: node.id,
-        name: node.entityName,
+        name: topologyNodeLabel(node),
         entityType: node.entityType,
         metrics: node.redMetrics
       })),

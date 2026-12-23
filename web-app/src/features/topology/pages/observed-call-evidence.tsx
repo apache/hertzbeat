@@ -15,6 +15,10 @@
  * limitations under the License.
  */
 
+import { Fragment } from 'react';
+import { peerBasis } from '../model/topology-contract';
+import { serviceDeploymentLink } from '../model/topology-navigation-model';
+import { DeploymentLink } from '../components/map-navigation-link';
 import { ObservedServiceContext, type ServiceSettingsRequest } from './observed-service-context';
 import type { CallEvidence } from '../components/topology-inspector-elements';
 import { serviceCallSource } from '../model/topology-service-source';
@@ -26,18 +30,30 @@ export const callEvidenceFor =
   (selected, query) => {
     if (query.sourceKind !== serviceCallSource || !query.window) return null;
     const scope = { window: query.window, zone: query.timeZone, hideInternal: query.hideInternal };
+    const selectionId = selected.kind === 'edge' ? selected.edge.id : selected.node.id;
+    const key = JSON.stringify([
+      selectionId,
+      scope.window.from,
+      scope.window.to,
+      scope.zone,
+      scope.hideInternal !== false
+    ]);
     if (selected.kind === 'edge') {
       const { source, target, edge } = selected;
       if (!source || !target || edge.relationSource !== serviceCallSource) return null;
-      return <ServiceMapTrendPanel {...scope} source={source} target={target} />;
+      return <ServiceMapTrendPanel key={key} {...scope} source={source} target={target} />;
     }
-    if (selected.node.entityType !== 'service') return null;
+    const calls = <ObservedCalls selected={selected} query={query} />;
+    // A peer has observed calls but no service deployment or context of its own.
+    if (selected.node.entityType !== 'service' || peerBasis(selected.node))
+      return <Fragment key={key}>{calls}</Fragment>;
     return (
-      <>
+      <Fragment key={key}>
+        <DeploymentLink link={serviceDeploymentLink(selected.node, query)} />
         <ServiceMapTrendPanel {...scope} source={selected.node} />
-        <ObservedServiceContext edit={edit} key={selected.node.id} source={selected.node} {...scope}>
-          <ObservedCalls selected={selected} query={query} />
+        <ObservedServiceContext edit={edit} source={selected.node} {...scope}>
+          {calls}
         </ObservedServiceContext>
-      </>
+      </Fragment>
     );
   };

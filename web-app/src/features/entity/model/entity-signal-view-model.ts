@@ -70,6 +70,7 @@ export type EntitySignalViewState =
       plan: EntitySignalPlan;
       capabilities: SignalCapabilities;
       red?: EntityRedViewState | undefined;
+      redLoading?: boolean;
       redMetrics?:
         | {
             requestRate: HertzBeatMetricQueryOutcome;

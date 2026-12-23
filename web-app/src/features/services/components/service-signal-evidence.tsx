@@ -68,7 +68,7 @@ export function ServiceRedEvidence({ state }: { state: ServicesViewModel }) {
               </dd>
             </div>
           </dl>
-          {red?.state === 'ready' && <ServiceRedTrends red={red} />}
+          {red?.state === 'ready' && <ServiceRedTrends red={red} timeZone={state.query.timeZone} />}
         </>
       ) : (
         <OperationalStatePanel
@@ -126,7 +126,7 @@ function operationColumns(
         <Button
           type="link"
           className={styles.serviceLink ?? ''}
-          disabled={!value}
+          disabled={!value || !state.paths.traces}
           aria-pressed={state.query.operation === value && !state.query.errorsOnly}
           onClick={() => actions.operation(value, false)}
         >
@@ -149,7 +149,7 @@ function operationColumns(
         <Space>
           <Button
             aria-pressed={state.query.operation === row.value && Boolean(state.query.errorsOnly)}
-            disabled={row.errorTraceCount === 0 || !row.value}
+            disabled={row.errorTraceCount === 0 || !row.value || !state.paths.traces}
             onClick={() => actions.operation(row.value, true)}
           >
             {t('services.errorAction')}

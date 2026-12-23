@@ -115,7 +115,14 @@ function columns(t: (key: string) => string): ColumnsType<TopologyMetricRow> {
     },
     {
       title: t('topology.table.name'),
-      render: (_, row) => (row.kind === 'node' ? row.name : row.targetName || t('topology.table.externalTarget'))
+      render: (_, row) =>
+        row.kind === 'node' ? (
+          row.name
+        ) : (
+          <>
+            <span>{row.sourceName}</span> → <span>{row.targetName || t('topology.table.externalTarget')}</span>
+          </>
+        )
     },
     {
       title: t('topology.table.type'),

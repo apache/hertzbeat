@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { topologyNodeLabel } from '../model/topology-map-display';
 import { useTranslation } from 'react-i18next';
 import type { ExactTimeWindow } from '@/shared/query-context';
 import type { TopologyFailure } from '../model/topology-model';
@@ -31,9 +32,9 @@ type Props = DependencyTableProps & {
   failure?: TopologyFailure['kind'] | undefined;
 };
 
-export function ServiceMapDependencyTable({ rows, link, query, series, pending, failure }: Props) {
+export function ServiceMapDependencyTable({ rows, link, query, series, pending, failure, partial }: Props) {
   const { t, i18n } = useTranslation();
-  if (!rows.length) return <p>{t('serviceMap.noCalls')}</p>;
+  if (!rows.length) return <p>{t(partial || query.after ? 'topology.evidence.empty' : 'serviceMap.noCalls')}</p>;
   const clock = new Intl.DateTimeFormat(i18n.language, {
     timeZone: query.timeZone,
     month: 'short',
@@ -60,7 +61,7 @@ export function ServiceMapDependencyTable({ rows, link, query, series, pending, 
         </thead>
         <tbody>
           {rows.map(({ edge, counterpart, externalTarget }) => {
-            const name = counterpart?.entityName ?? externalTarget ?? t('services.unknown');
+            const name = counterpart ? topologyNodeLabel(counterpart) : (externalTarget ?? t('services.unknown'));
             const buckets = series?.get(edge.id);
             return (
               <tr key={edge.id}>

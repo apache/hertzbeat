@@ -34,6 +34,8 @@ const nonblankSchema = z
   .string()
   .min(1)
   .refine(value => value.trim().length > 0);
+// Relation endpoints encode a missing deployment coordinate as the empty string.
+const coordinateSchema = z.union([nonblankSchema, z.literal(''), z.null()]).transform(value => value ?? '');
 const nullableTextSchema = nonblankSchema.nullable();
 const nullableMetricSchema = z.number().finite().nonnegative().nullable();
 const nullableCountSchema = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).nullable();
@@ -80,8 +82,8 @@ const nodeSchema: z.ZodType<TopologyNode> = z
     entityId: nullableIdSchema,
     entityName: nonblankSchema,
     entityType: nonblankSchema,
-    namespace: nonblankSchema.nullable().transform(value => value ?? ''),
-    environment: nonblankSchema.nullable().transform(value => value ?? ''),
+    namespace: coordinateSchema,
+    environment: coordinateSchema,
     health: nonblankSchema,
     focus: z.boolean(),
     evidenceBadges: z.array(nonblankSchema),

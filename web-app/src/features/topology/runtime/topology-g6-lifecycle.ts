@@ -106,8 +106,10 @@ export async function initializeCandidateGraph(
   await graph.render();
   removeGeneratedCanvasTabStops(layer);
   if (cancelled()) return;
-  const previousViewport = refs.graph.current ? readTopologyViewport(refs.graph.current) : refs.viewport.current;
-  await restoreOrFitTopologyGraph(graph, previousViewport);
+  const previousViewport = refs.graph.current
+    ? readTopologyViewport(refs.graph.current, refs.activeInput.current)
+    : refs.viewport.current;
+  await restoreOrFitTopologyGraph(graph, previousViewport, resources.input);
   if (cancelled()) return;
   await reconcileBootstrapInput(graph, resources.input, cancelled);
   if (cancelled()) return;
@@ -145,7 +147,9 @@ export function disposeGraph(
   resources.observer?.disconnect();
   const graph = resources.graph;
   if (graph) {
-    if (rememberViewport && graphRef.current === graph) viewportRef.current = readTopologyViewport(graph);
+    if (rememberViewport && graphRef.current === graph) {
+      viewportRef.current = readTopologyViewport(graph, resources.input);
+    }
     graph.off();
     graph.destroy();
     if (graphRef.current === graph) graphRef.current = undefined;

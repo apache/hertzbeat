@@ -41,7 +41,7 @@ import {
   defaultEntityDiscoveryQuery,
   safeEntityDiscoveryPath
 } from './entity-discovery-model';
-import { safeEntityListPath, writeEntityQuery } from './entity-query';
+import { catalogTime, safeEntityListPath, writeCatalogQuery, writeEntityQuery } from './entity-query';
 import { buildEntityImportPath } from './entity-import-model';
 import { buildEntityDefinitionRoute } from './entity-definition-model';
 
@@ -113,10 +113,12 @@ export type EntityListViewActions = {
 };
 export type EntityFilterKey = Exclude<keyof EntityQuery, 'search' | 'sort' | 'order' | 'pageIndex' | 'pageSize'>;
 
-export function buildEntityDetailPath(id: number, query: EntityQuery) {
-  const returnTo = `${entityRoutePaths.list}?${writeEntityQuery(query).toString()}`;
+export function buildEntityDetailPath(id: number, query: EntityQuery, params = new URLSearchParams()) {
+  const returnTo = entityRoutePaths.list + '?' + writeCatalogQuery(params, query).toString();
   const detail = entityRoutePaths.detail.replace(':entityId', String(id));
-  return `${detail}?returnTo=${encodeURIComponent(returnTo)}`;
+  const search = catalogTime(params);
+  search.set('returnTo', returnTo);
+  return detail + '?' + search.toString();
 }
 
 function safeLogRecordReturnPath(value: string, params: URLSearchParams) {
@@ -132,10 +134,11 @@ export function safeEntityReturnTo(value: string | null) {
   if (value && url) {
     const logPath = safeLogRecordReturnPath(value, url.searchParams);
     if (logPath) return logPath;
-  }
-  if (url?.pathname === applicationRoutePaths.topology) return safeTopologyReturnTo(value);
-  if (value && url?.pathname === applicationRoutePaths.services && url.searchParams.get('observed') === 'true') {
-    return canonicalServicesReturnPath(value) ?? entityRoutePaths.list;
+    if (url.pathname === applicationRoutePaths.topology) return safeTopologyReturnTo(value);
+    if (value === applicationRoutePaths.services) return value;
+    if (url.pathname === applicationRoutePaths.services) {
+      return canonicalServicesReturnPath(value) ?? entityRoutePaths.list;
+    }
   }
   return safeEntityListPath(value);
 }

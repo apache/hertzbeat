@@ -74,6 +74,81 @@ describe('topology page controller refresh and interaction', () => {
     await waitFor(() => expect(view.current().state.evidence.kind).toBe('ready'));
   });
 
+  it('keeps only the selected service and its calls visible while verifying its dependencies', async () => {
+    const base = '/topology?sourceKind=otlp-trace-call&environment=prod';
+    const overview = serviceOverview();
+    const focused = deferred<TopologyGraph>();
+    api.loadTopologyGraph.mockResolvedValueOnce(overview).mockReturnValueOnce(focused.promise);
+    const view = renderController(base);
+    await waitFor(() => expect(view.current().state.evidence.kind).toBe('ready'));
+    act(() => view.current().actions.selectNode('1'));
+
+    act(() =>
+      view.current().actions.changeScope({ centerService: 'service-1', centerNamespace: 'default', centerNodeId: '1' })
+    );
+    await waitFor(() => expect(api.loadTopologyGraph).toHaveBeenCalledTimes(2));
+    const interim = view.current().state.evidence;
+    if (interim.kind !== 'ready') throw new Error('Expected visible focused calls while fetching');
+    expect(interim.presentation.graph.nodes.map(n => n.id)).toEqual(['1', '2']);
+    expect(interim.presentation.metricRows.map(r => r.id)).toEqual(['1', '2', 'edge-1']);
+    expect(interim.presentation.summary.edgePage).toMatchObject({ totalElements: 1, hasNext: false });
+    expect(view.current().state).toMatchObject({
+      refreshing: true,
+      interaction: { selected: { kind: 'node', nodeId: '1' } }
+    });
+
+    act(() => focused.resolve({ ...topologyGraphWithEdge(), nodes: overview.nodes.slice(0, 2).reverse() }));
+    await waitFor(() => expect(view.current().state.refreshing).toBe(false));
+    const result = view.current().state.evidence;
+    expect(result.kind === 'ready' && result.presentation.graphStructureKey).toBe(
+      interim.presentation.graphStructureKey
+    );
+  });
+
+  it.each([
+    ['partial overview', true, ''],
+    ['different environment', false, '&environment=stage'],
+    ['different window', false, '&start=3000&end=4000'],
+    ['missing center', false, '&centerNodeId=3']
+  ] as const)('waits for an authoritative focused read with a %s', async (_, partial, override) => {
+    const params = new URLSearchParams('sourceKind=otlp-trace-call&environment=prod');
+    api.loadTopologyGraph.mockResolvedValueOnce({ ...serviceOverview(), partial });
+    const view = renderController('/topology?' + params.toString());
+    await waitFor(() => expect(view.current().state.evidence.kind).toBe('ready'));
+    const focused = deferred<TopologyGraph>();
+    api.loadTopologyGraph.mockReturnValueOnce(focused.promise);
+    params.set('centerNodeId', '1');
+    params.set('centerService', 'service-1');
+    for (const [key, value] of new URLSearchParams(override)) params.set(key, value);
+    await act(async () => view.router.navigate('/topology?' + params.toString()));
+    expect(view.current().state.evidence.kind).toBe('loading');
+    act(() => focused.resolve(topologyGraphWithEdge()));
+    // An explicit node ID that does not match the returned deployment must not display a different service.
+    await waitFor(() =>
+      expect(view.current().state.evidence.kind).toBe(override.includes('centerNodeId') ? 'empty' : 'ready')
+    );
+  });
+
+  it('withdraws a projected service graph on a denied focused read and its next retry', async () => {
+    api.loadTopologyGraph.mockResolvedValueOnce(serviceOverview());
+    const view = renderController('/topology?sourceKind=otlp-trace-call');
+    await waitFor(() => expect(view.current().state.evidence.kind).toBe('ready'));
+    const focused = deferred<TopologyGraph>();
+    api.loadTopologyGraph.mockReturnValueOnce(focused.promise);
+    act(() => view.current().actions.changeScope({ centerService: 'service-1', centerNodeId: '1' }));
+    await waitFor(() => expect(api.loadTopologyGraph).toHaveBeenCalledTimes(2));
+    expect(view.current().state.evidence.kind).toBe('ready');
+    act(() => focused.reject(new ApiMessageError('Permission denied', { status: 403 })));
+    await waitFor(() => expect(view.current().state.evidence.kind).toBe('permission'));
+    const retry = deferred<TopologyGraph>();
+    api.loadTopologyGraph.mockReturnValueOnce(retry.promise);
+    act(() => view.current().actions.refresh());
+    await waitFor(() => expect(api.loadTopologyGraph).toHaveBeenCalledTimes(3));
+    expect(view.current().state.evidence.kind).not.toBe('ready');
+    act(() => retry.resolve(topologyGraphWithEdge()));
+    await waitFor(() => expect(view.current().state.evidence.kind).toBe('ready'));
+  });
+
   it('keeps the canvas and a still-visible selection while the next edge page resolves', async () => {
     const secondPage = deferred<TopologyGraph>();
     api.loadTopologyGraph.mockImplementation(query =>
@@ -101,6 +176,22 @@ describe('topology page refresh revision and failure', () => {
     api.loadTopologyGraph.mockResolvedValue(topologyGraph(['1', '2']));
   });
   afterEach(cleanup);
+
+  it('withdraws displayed evidence after a denied refresh until a successful read', async () => {
+    const view = renderController('/topology?nodeId=1');
+    await waitFor(() => expect(view.current().state.evidence.kind).toBe('ready'));
+
+    api.loadTopologyGraph.mockRejectedValueOnce(new ApiMessageError('Permission denied', { status: 403 }));
+    act(() => view.current().actions.refresh());
+    await waitFor(() => expect(view.current().state.evidence.kind).toBe('permission'));
+    expect(view.current().state.interaction.selected.kind).toBe('none');
+
+    api.loadTopologyGraph.mockRejectedValueOnce(new ApiMessageError('Unavailable', { status: 503 }));
+    act(() => view.current().actions.refresh());
+    await waitFor(() => expect(view.current().state.evidence.kind).toBe('unavailable'));
+    act(() => view.current().actions.refresh());
+    await waitFor(() => expect(view.current().state.evidence.kind).toBe('ready'));
+  });
 
   it('keeps canvas and selection when only refreshRevision changes', async () => {
     const view = renderController('/topology');
@@ -166,6 +257,23 @@ describe('topology page route-owned inspector selection', () => {
     api.loadTopologyGraph.mockResolvedValue(topologyGraph(['1', '2']));
   });
   afterEach(cleanup);
+
+  it('commits a selected node to the directory link before the next gesture', async () => {
+    const view = renderController(
+      '/topology?sourceKind=otlp-trace-call&start=1796637600000&end=1796639400000&timeZone=UTC'
+    );
+    await waitFor(() => expect(view.current().state.evidence.kind).toBe('ready'));
+    const savedNode = () => new URLSearchParams(view.current().state.directory?.state.serviceMapSearch).get('nodeId');
+    expect(view.current().state.directory).toBeDefined();
+    act(() => {
+      view.current().actions.selectNode('2');
+      expect(savedNode()).toBe('2');
+    });
+    act(() => {
+      view.current().actions.clearSelection();
+      expect(savedNode()).toBeNull();
+    });
+  });
 
   it('writes row drilldown to the URL while keeping hover local', async () => {
     const view = renderController('/topology?depth=1');
@@ -320,10 +428,21 @@ function topologyGraphWithEdge(): TopologyGraph {
   };
 }
 
+function serviceOverview(): TopologyGraph {
+  return {
+    ...topologyGraphWithEdge(),
+    nodes: topologyGraph(['1', '2', '3']).nodes,
+    focusEntityId: null,
+    edgePage: { pageIndex: 0, pageSize: 0, totalElements: 1, hasNext: false }
+  };
+}
+
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>(next => {
+  let reject!: (error: Error) => void;
+  const promise = new Promise<T>((next, fail) => {
     resolve = next;
+    reject = fail;
   });
-  return { promise, resolve };
+  return { promise, resolve, reject };
 }

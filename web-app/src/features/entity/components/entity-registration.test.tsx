@@ -261,7 +261,9 @@ describe('EntityRegistration', () => {
     fireEvent.click(rowCheckbox('service-01'));
     fireEvent.click(screen.getByRole('button', { name: i18n.t('entityRegistration.confirm', { count: 11 }) }));
     await screen.findByText(i18n.t('entityRegistration.completed', { completed: 11, remaining: 0 }));
-    fireEvent.click(screen.getAllByRole('button', { name: i18n.t('common.close') }).at(-1)!);
+    const close = screen.getAllByRole('button', { name: i18n.t('common.close') }).at(-1)!;
+    expect(close).toHaveFocus();
+    fireEvent.click(close);
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
     const nextScope = { ...scope, start: scope.start + 3_600_000, end: scope.end + 3_600_000 };

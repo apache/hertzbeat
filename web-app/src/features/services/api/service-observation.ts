@@ -67,3 +67,62 @@ function matchesIdentity(identity: ServiceIdentity | null, query: ServicesQuery,
     identity.deploymentEnvironment === (query.environment ?? null)
   );
 }
+
+type DirectoryScope = {
+  start: number;
+  end: number;
+  search?: string | undefined;
+  environment?: string | undefined;
+  pageIndex: number;
+};
+
+export async function loadServiceDirectory(scope: DirectoryScope, workspaceId: string, signal?: AbortSignal) {
+  const { start, end, search, environment, pageIndex } = scope;
+  validateDirectoryScope(scope, workspaceId);
+  const params = new URLSearchParams({
+    start: String(start),
+    end: String(end),
+    sort: 'name',
+    order: 'asc',
+    pageIndex: String(pageIndex),
+    pageSize: '10'
+  });
+  if (search) params.set('search', search);
+  if (environment) params.set('environment', environment);
+  const page = await fetchPerformancePage(params, signal);
+  if (
+    page.window.start !== start ||
+    page.window.end !== end ||
+    page.pageIndex !== pageIndex ||
+    page.sort !== 'name' ||
+    page.order !== 'asc'
+  ) {
+    throw new Error('Service directory response scope mismatch');
+  }
+  const content = page.content.map(row => {
+    const { identity } = row;
+    if (
+      !identity ||
+      identity.workspaceId !== workspaceId ||
+      (environment && identity.deploymentEnvironment !== environment)
+    ) {
+      throw new Error('Service directory deployment mismatch');
+    }
+    return { ...row, identity };
+  });
+  return { ...page, content };
+}
+
+export type ServiceDirectoryPage = Awaited<ReturnType<typeof loadServiceDirectory>>;
+
+function validateDirectoryScope({ start, end, pageIndex }: DirectoryScope, workspaceId: string) {
+  if (
+    !servicesExactWindow({ start, end }) ||
+    !workspaceId ||
+    !Number.isInteger(pageIndex) ||
+    pageIndex < 0 ||
+    pageIndex > 2_147_483_647
+  ) {
+    throw new Error('Invalid service directory scope');
+  }
+}

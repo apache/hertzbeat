@@ -20,6 +20,8 @@ import { catalogMonitorOrigin } from '@/shared/navigation/catalog-monitor';
 import { readEntityMonitorQuery, writeEntityMonitorQuery } from '../model/entity-monitor-query';
 import { safeEntityReturnTo } from '../model/entity-view-model';
 
+export { safeEntityListPath } from '../model/entity-query';
+
 const bindingScopeKeys = new Set([
   'start',
   'end',
