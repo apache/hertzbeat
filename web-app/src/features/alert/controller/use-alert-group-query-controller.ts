@@ -16,14 +16,14 @@
  */
 
 import { useCallback } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useOwnedSearchParams } from '@/shared/navigation/use-owned-search-params';
 
 import { useCanonicalQuerySearch, useStringQueryDraft, zeroBasedPageChange } from '@/shared/query-context';
 
 import { readAlertGroupQuery, writeAlertGroupQuery, type AlertGroupQuery } from '../model/alert-group-model';
 
 export function useAlertGroupQueryController() {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useOwnedSearchParams();
   const locationSearch = params.toString();
   const query = readAlertGroupQuery(params);
   const source = writeAlertGroupQuery(query).toString();

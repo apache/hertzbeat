@@ -170,6 +170,7 @@ function CollectorPreflight({ checks, mergeService }: { checks: string; mergeSer
       {mergeService && (!mergeService.namespace || !mergeService.environment) && (
         <Typography.Text type="warning">{t('instrumentation.instructions.mergeScope')}</Typography.Text>
       )}
+      <Typography.Text>{t('instrumentation.instructions.collectorKeys')}</Typography.Text>
       <pre>
         <code>{checks}</code>
       </pre>

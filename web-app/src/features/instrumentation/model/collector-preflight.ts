@@ -37,7 +37,17 @@ const collectorJava = [
   required('[[ $major =~ ^[0-9]+$ && $major -ge 25 ]]', 'Java 25+')
 ];
 
-const defaultPorts = [
+// Check exported byte lengths in a child shell. Never expand installation
+// secrets into command arguments or paste their values into the guide.
+const newInstallation = [
+  required(
+    "LC_ALL=C bash -c '[[ -v COMMON_SECRET && ${#COMMON_SECRET} =~ ^(16|24|32)$ ]]'",
+    'COMMON_SECRET (16, 24 or 32 bytes)'
+  ),
+  required(
+    "LC_ALL=C bash -c '[[ ! -v CLUSTER_AUTH_ACTIVE_SECRET || ${#CLUSTER_AUTH_ACTIVE_SECRET} == 0 || ${#CLUSTER_AUTH_ACTIVE_SECRET} -ge 32 ]]'",
+    'CLUSTER_AUTH_ACTIVE_SECRET (at least 32 bytes when set)'
+  ),
   required('listeners=$(netstat -tln)', 'netstat -tln'),
   '  for port in 1159 4317 4318 8888 13133; do',
   '    if grep -Eq ":$port[[:space:]]" <<<"$listeners"; then echo "FAIL: TCP $port in use"; exit 1; fi',
@@ -52,7 +62,7 @@ export function collectorPreflight(path: string, merging: boolean, request: bool
     ...collectorJava,
     ...packagedRuntime
   ];
-  if (!merging) checks.push(...defaultPorts);
+  if (!merging) checks.push(...newInstallation);
   if (request) checks.push(required('command -v curl', 'curl'));
   let status = '  echo OK';
   if (path) {

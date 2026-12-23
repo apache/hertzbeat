@@ -17,7 +17,8 @@
 
 import { useQueryClient } from '@tanstack/react-query';
 import { useLayoutEffect, useRef } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
+import { useOwnedSearchParams } from '@/shared/navigation/use-owned-search-params';
 
 import { useCanonicalQuerySearch, useStringQueryDraft } from '@/shared/query-context';
 
@@ -109,7 +110,7 @@ export function useAlertSilenceController() {
 }
 
 function useAlertSilenceRouteQuery() {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useOwnedSearchParams();
   const locationSearch = params.toString();
   const query = readAlertSilenceQuery(params);
   const management = readAlertSilenceManagementContext(params);
@@ -149,7 +150,7 @@ function resolveControllerList(
 function createAlertSilenceManagementActions(
   management: ReturnType<typeof readAlertSilenceManagementContext>,
   query: AlertSilenceQuery,
-  setParams: ReturnType<typeof useSearchParams>[1],
+  setParams: ReturnType<typeof useOwnedSearchParams>[1],
   navigate: ReturnType<typeof useNavigate>
 ) {
   const switchMode = (mode: 'matched' | 'all') => {

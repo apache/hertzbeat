@@ -52,11 +52,13 @@ export function MonitorMetricToolbar(props: MonitorMetricToolbarProps) {
       secondary={
         <div className={styles.metricToolbarSecondary}>
           <MetricRefreshControls state={props.state} actions={props.actions} />
-          <MonitorMetricLayoutToolbar
-            state={props.state.layout}
-            actions={props.actions.layout}
-            onBeginEdit={props.onBeginLayoutEdit}
-          />
+          {!props.state.readOnly && (
+            <MonitorMetricLayoutToolbar
+              state={props.state.layout}
+              actions={props.actions.layout}
+              onBeginEdit={props.onBeginLayoutEdit}
+            />
+          )}
         </div>
       }
     />
@@ -101,7 +103,11 @@ function MetricToolbarPrimary({
       <MetricViewSwitch
         view={view}
         allCount={state.catalog.options.length}
-        favoriteCount={favoriteCount}
+        favoriteCount={
+          state.favoriteCollection.kind === 'ready' || state.favoriteCollection.kind === 'empty'
+            ? favoriteCount
+            : undefined
+        }
         onChange={onViewChange}
         disabled={state.layout.editing}
       />
@@ -118,7 +124,7 @@ function MetricViewSwitch({
 }: {
   view: MetricView;
   allCount: number;
-  favoriteCount: number;
+  favoriteCount: number | undefined;
   onChange: (value: MetricView) => void;
   disabled: boolean;
 }) {
@@ -129,7 +135,13 @@ function MetricViewSwitch({
       value={view}
       options={[
         { value: 'all', label: t('monitorMetrics.allMetricCount', { count: allCount }) },
-        { value: 'favorites', label: t('monitorMetrics.favoriteMetricCount', { count: favoriteCount }) }
+        {
+          value: 'favorites',
+          label:
+            favoriteCount == null
+              ? t('monitorMetrics.favorites')
+              : t('monitorMetrics.favoriteMetricCount', { count: favoriteCount })
+        }
       ]}
       disabled={disabled}
       onChange={onChange}
@@ -139,6 +151,7 @@ function MetricViewSwitch({
 
 function MetricRefreshControls({ state, actions }: Pick<MonitorMetricWorkbenchController, 'state' | 'actions'>) {
   const { t } = useTranslation();
+  const hasSamples = state.realtimeGroups.some(({ result }) => result.kind === 'ready' && result.rows.length > 0);
   return (
     <div className={styles.metricRefreshControls}>
       <Button icon={<ReloadOutlined />} aria-label={t('common.refresh')} onClick={actions.refresh} />
@@ -146,9 +159,11 @@ function MetricRefreshControls({ state, actions }: Pick<MonitorMetricWorkbenchCo
       <span className={styles.recentSample}>
         {t('monitorMetrics.latestSample')}: {formatShortTime(latestSampleTime(state.realtimeGroups))}
       </span>
-      <span className={state.refreshSeconds === 0 ? styles.pausedState : styles.liveState}>
-        {t(state.refreshSeconds === 0 ? 'monitorMetrics.paused' : 'monitorMetrics.live')}
-      </span>
+      {(hasSamples || state.refreshSeconds === 0) && (
+        <span className={state.refreshSeconds === 0 ? styles.pausedState : styles.liveState}>
+          {t(state.refreshSeconds === 0 ? 'monitorMetrics.paused' : 'monitorMetrics.live')}
+        </span>
+      )}
       {state.refreshSeconds === 0 ? (
         <Button onClick={() => actions.setRefreshSeconds(60)}>{t('monitorMetrics.returnLive')}</Button>
       ) : (

@@ -17,6 +17,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 
+import { requestAbortSignal } from '@/core/http/request-cancellation';
 import { loadSetupStatus } from '../api/setup-api';
 import { setupQueryKeys } from './setup-query-keys';
 
@@ -28,7 +29,7 @@ export function useSetupLoginReadiness(enabled: boolean) {
     queryKey: setupQueryKeys.loginReadiness(),
     enabled,
     queryFn: async ({ signal }) => {
-      const status = await loadSetupStatus(AbortSignal.any([signal, AbortSignal.timeout(5000)]));
+      const status = await loadSetupStatus(requestAbortSignal(signal, AbortSignal.timeout(5000)));
       if (status.phase !== 'complete') throw new Error('Setup transition pending');
       return true;
     },

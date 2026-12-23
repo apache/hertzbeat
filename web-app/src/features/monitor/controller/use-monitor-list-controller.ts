@@ -34,7 +34,7 @@ import { buildMonitorAppPickerGroups } from '../model/monitor-app-picker-model';
 import { useMonitorExport } from './use-monitor-export';
 import { useMonitorCapabilities } from './use-monitor-capabilities';
 import { useMonitorImport } from './use-monitor-import';
-import { useMonitorListCommands } from './use-monitor-list-commands';
+import { useMonitorListCommands, useMonitorRowCommands } from './use-monitor-list-commands';
 import { useMonitorListNavigation } from './use-monitor-list-navigation';
 import { useMonitorListResources } from './use-monitor-list-resources';
 import { useMonitorListSnapshot } from './use-monitor-list-snapshot';
@@ -55,6 +55,11 @@ export function useMonitorListController() {
   const selection = useMonitorSelection(monitorSelectionScope(query), source, records);
   const commands = useMonitorListCommands(source, reread, selection, capabilities);
   const navigation = useMonitorListNavigation(query, capabilities);
+  const rowCommands = useMonitorRowCommands(source, records, {
+    run: commands.run,
+    runBulk: commands.runBulk,
+    open: navigation.open
+  });
   const monitorExport = useMonitorExport(selection.selectedIds, capabilities);
   const monitorImport = useMonitorImport(reread, capabilities, () => selection.selectIds([]));
   const selectionActions = monitorSelectionActions(capabilities.canSelect, selection.selectIds);
@@ -84,9 +89,7 @@ export function useMonitorListController() {
         setCreatePicker({ open: false, search: '' });
         navigation.create(app);
       },
-      open: navigation.open,
-      run: commands.run,
-      runBulk: commands.runBulk,
+      ...rowCommands,
       exportSelected: monitorExport.exportSelected,
       exportAll: monitorExport.exportAll,
       copyInstance: commands.copyInstance,

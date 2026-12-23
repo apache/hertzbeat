@@ -17,9 +17,6 @@
 
 type Identity = ReadonlyArray<string | null | undefined>;
 export const dashboardQueryKeys = {
-  monitors: () => ['dashboard', 'monitors'] as const,
-  alerts: () => ['dashboard', 'alerts'] as const,
-  services: () => ['dashboard', 'services'] as const,
   status: (identity: Identity, status: string) => ['dashboard-v2', ...identity, 'monitors', status] as const,
   firing: (identity: Identity) => ['dashboard-v2', ...identity, 'firing'] as const,
   saved: (identity: Identity) => ['dashboard-v2', ...identity, 'saved'] as const,

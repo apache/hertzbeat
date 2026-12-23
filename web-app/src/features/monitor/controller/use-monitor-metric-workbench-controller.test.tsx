@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { SessionContext } from '@/core/auth/session-context';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { App } from 'antd';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
@@ -291,6 +292,69 @@ describe('useMonitorMetricWorkbenchController', () => {
     expect(view.result.current.controller.state.investigationSignals).toEqual([]);
   });
 
+  it('keeps a direct-link metric active when it is outside the first realtime page', async () => {
+    api.loadMonitorMetricCatalog.mockResolvedValue(numericCatalog(12));
+    const view = renderController(monitor(), [], '/monitors/7?metric=group-12.value&history=6h');
+    await waitFor(() => expect(view.result.current.controller.state.metricKey).toBe('group-12.value'));
+    await waitFor(() => expect(view.result.current.controller.state.realtime.kind).toBe('empty'));
+    expect(view.result.current.controller.state.realtimeGroups).toHaveLength(10);
+    expect(api.loadRealtimeMetric).toHaveBeenCalledWith(
+      7,
+      expect.objectContaining({ group: 'group-12', field: 'value' }),
+      expect.any(AbortSignal)
+    );
+    expect(api.loadRealtimeMetric).toHaveBeenCalledTimes(11);
+  });
+
+  it('shares one realtime read when a later catalog selects an already visible embedded group', async () => {
+    let resolveCatalog!: (value: ReturnType<typeof catalog>) => void;
+    api.loadMonitorMetricCatalog.mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          resolveCatalog = resolve;
+        })
+    );
+    api.loadRealtimeMetric.mockRejectedValue(new ApiMessageError('read failed', { status: 500 }));
+    const view = renderController(monitor(), [{ name: 'summary', favorited: false }], '/monitors/7');
+    await waitFor(() => expect(view.result.current.controller.state.realtimeGroups[0]?.result.kind).toBe('error'));
+    expect(api.loadRealtimeMetric).toHaveBeenCalledOnce();
+    act(() => resolveCatalog(catalog()));
+    await waitFor(() => expect(view.result.current.controller.state.metricKey).toBe('summary.value'));
+    await waitFor(() => expect(view.result.current.controller.state.realtime.kind).toBe('error'));
+    expect(api.loadRealtimeMetric).toHaveBeenCalledOnce();
+    act(() => view.result.current.controller.actions.retryRealtime('summary'));
+    await waitFor(() => expect(api.loadRealtimeMetric).toHaveBeenCalledTimes(2));
+  });
+
+  it('retries only the failed group and keeps the investigation aligned with the selected history', async () => {
+    api.loadRealtimeMetric.mockRejectedValueOnce(new ApiMessageError('unavailable group', { status: 500 }));
+    const view = renderController(monitor(), [], '/monitors/7?history=30m&returnTo=%2Fmonitors%3Fsearch%3Dcheckout');
+    await waitFor(() => expect(view.result.current.controller.state.realtimeGroups[0]?.result.kind).toBe('error'));
+    const before = api.loadMonitorInvestigation.mock.calls.length;
+    const reads = api.loadRealtimeMetric.mock.calls.length;
+    act(() => view.result.current.controller.actions.retryRealtime('summary'));
+    await waitFor(() => expect(api.loadRealtimeMetric).toHaveBeenCalledTimes(reads + 1));
+    expect(api.loadMonitorInvestigation).toHaveBeenCalledTimes(before);
+    act(() => view.result.current.controller.actions.setHistoryChartRange('summary.value', '6h'));
+    await waitFor(() => {
+      const state = view.result.current.controller.state.investigation;
+      if (state.kind !== 'ready') throw new Error('waiting for evidence');
+      expect(state.window.to - state.window.from).toBe(6 * 3600_000);
+    });
+    expect(new URLSearchParams(view.result.current.location.search).get('returnTo')).toBe('/monitors?search=checkout');
+  });
+
+  it('retries an unavailable metric catalog without reloading the monitor', async () => {
+    api.loadMonitorMetricCatalog.mockRejectedValueOnce(new ApiMessageError('offline', { status: 503 }));
+    const view = renderController(monitor(), [], '/monitors/7');
+    await waitFor(() => expect(view.result.current.controller.state.catalog.kind).toBe('unavailable'));
+    const queries = api.loadMonitorInvestigation.mock.calls.length;
+    act(() => view.result.current.controller.actions.retryCatalog());
+    await waitFor(() => expect(view.result.current.controller.state.catalog.kind).toBe('ready'));
+    expect(api.loadMonitorMetricCatalog).toHaveBeenCalledTimes(2);
+    expect(api.loadMonitorInvestigation).toHaveBeenCalledTimes(queries);
+  });
+
   it('keeps embedded realtime groups available when the history catalog is unavailable', async () => {
     api.loadMonitorMetricCatalog.mockRejectedValue(new ApiMessageError('offline', { status: 503 }));
     api.loadFavoriteMetrics.mockRejectedValue(new ApiMessageError('offline', { status: 503 }));
@@ -426,6 +490,29 @@ describe('useMonitorMetricWorkbenchController', () => {
     expect(view.result.current.controller.state.historyCharts).toEqual([]);
     act(() => view.result.current.controller.actions.activateHistoryChart('summary.value'));
     expect(api.loadHistoryMetric).not.toHaveBeenCalled();
+  });
+
+  it('keeps favorite reads and retires editing and writes when the role becomes read-only', async () => {
+    api.loadFavoriteMetrics.mockResolvedValue([]);
+    const roles = ['ADMIN'];
+    const view = renderController(monitor(), [], '/monitors/7', vi.fn(), roles);
+    await waitFor(() =>
+      expect(view.result.current.controller.state.realtimeGroups[0]?.favorite).toMatchObject({ kind: 'ready' })
+    );
+    const retained = view.result.current.controller.actions;
+    act(() => retained.layout.beginEdit());
+    expect(view.result.current.controller.state.layout.editing).toBe(true);
+    roles[0] = 'GUEST';
+    view.rerender({ monitor: monitor(), embedded: [] });
+    const { state, actions } = view.result.current.controller;
+    expect(state.readOnly).toBe(true);
+    expect(state.layout.editing).toBe(false);
+    expect(state.realtimeGroups[0]?.favorite).toMatchObject({ kind: 'ready' });
+    act(() => actions.layout.beginEdit());
+    expect(view.result.current.controller.state.layout.editing).toBe(false);
+    await act(() => actions.toggleRealtimeFavorite('summary'));
+    await act(() => retained.toggleRealtimeFavorite('summary'));
+    expect(api.updateFavoriteMetric).not.toHaveBeenCalled();
   });
 
   it('writes a realtime favorite by its backend group token', async () => {
@@ -919,7 +1006,8 @@ function renderController(
   initialMonitor: Monitor | undefined,
   embedded: Parameters<typeof useMonitorMetricWorkbenchController>[1],
   entry: string,
-  refreshDetail = vi.fn()
+  refreshDetail = vi.fn(),
+  roles = ['ADMIN']
 ) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const rendered = renderHook(
@@ -940,7 +1028,15 @@ function renderController(
       wrapper: ({ children }: PropsWithChildren) => (
         <QueryClientProvider client={client}>
           <App>
-            <MemoryRouter initialEntries={[entry]}>{children}</MemoryRouter>
+            <SessionContext.Provider
+              value={{
+                session: { authenticated: true, username: 'operator', workspaceId: null, roles, expiresAt: null },
+                loading: false,
+                retry: vi.fn()
+              }}
+            >
+              <MemoryRouter initialEntries={[entry]}>{children}</MemoryRouter>
+            </SessionContext.Provider>
           </App>
         </QueryClientProvider>
       )

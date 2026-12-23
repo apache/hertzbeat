@@ -94,6 +94,28 @@ describe('MonitorListPage label query', () => {
     );
   });
 
+  it('clears one committed field immediately, preserving the rest of the applied scope and the other draft', async () => {
+    renderPage('/monitors?search=checkout&app=website&status=1&labels=env%3Ademo&sort=name&order=asc&pageSize=20');
+    const [search, labels] = filterInputs();
+    fireEvent.change(labels, { target: { value: 'pending' } });
+    fireEvent.click(search.closest('.ant-input-affix-wrapper')!.querySelector('.ant-input-clear-icon')!);
+    const applied = () => new URLSearchParams(screen.getByTestId('location-search').textContent ?? '');
+    await waitFor(() => expect(applied().has('search')).toBe(false));
+    expect(Object.fromEntries(applied())).toEqual({
+      app: 'website',
+      status: '1',
+      labels: 'env:demo',
+      sort: 'name',
+      order: 'asc',
+      pageSize: '20',
+      pageIndex: '0'
+    });
+    expect(labels).toHaveValue('pending');
+    fireEvent.click(labels.closest('.ant-input-affix-wrapper')!.querySelector('.ant-input-clear-icon')!);
+    await waitFor(() => expect(applied().has('labels')).toBe(false));
+    expect(applied().get('sort')).toBe('name');
+  });
+
   it('submits search and labels together from the Query button and omits cleared values', async () => {
     renderPage('/monitors?search=old&labels=env%3Aprod');
     const [searchInput, labelInput] = filterInputs();

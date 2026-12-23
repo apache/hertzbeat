@@ -16,14 +16,14 @@
  */
 
 import { useCallback, useMemo } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useOwnedSearchParams } from '@/shared/navigation/use-owned-search-params';
 
 import { useCanonicalQuerySearch, useStringQueryDraft, zeroBasedPageChange } from '@/shared/query-context';
 
 import { readNoticeReceiverQuery, writeNoticeReceiverQuery } from '../model/notice-receiver-model';
 
 export function useNoticeReceiverQueryController() {
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useOwnedSearchParams();
   const locationSearch = searchParams.toString();
   const query = useMemo(() => readNoticeReceiverQuery(new URLSearchParams(locationSearch)), [locationSearch]);
   const canonicalSearch = useMemo(() => writeNoticeReceiverQuery(query).toString(), [query]);

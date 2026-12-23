@@ -76,6 +76,37 @@ function chartOption(input: MonitorHistoryChartRenderInput) {
 }
 
 describe('monitor history chart runtime', () => {
+  it('keeps sparse source samples inside the applied window and sorts copies only', () => {
+    const series = [
+      {
+        name: 'host-a',
+        points: [
+          [1589, 22],
+          [571, 19]
+        ] as [number, number][]
+      }
+    ];
+    const option = chartOption({ title: 'Response time', unit: 'ms', timeWindow: { from: 100, to: 2100 }, series });
+    expect(option.xAxis).toMatchObject({ min: 100, max: 2100 });
+    expect(option.yAxis).toMatchObject({ name: 'ms' });
+    expect(option.series[0]).toMatchObject({
+      data: [
+        [571, 19],
+        [1589, 22]
+      ]
+    });
+    expect(series[0]!.points[0]).toEqual([1589, 22]);
+  });
+  it('preserves every aggregate, including a single observation', () => {
+    const series = ['Max', 'Min', 'Mean'].map((name, i) => ({
+      name,
+      points: [[1234, [30, 10, 18][i]!]] as [number, number][]
+    }));
+    const option = chartOption({ title: 'Duration', series, timeWindow: { from: 100, to: 2100 } });
+    expect(option.xAxis).toMatchObject({ min: 100, max: 2100 });
+    expect(option.legend.show).toBe(true);
+    expect(option.series).toMatchObject(series.map(item => ({ name: item.name, data: item.points, showSymbol: true })));
+  });
   it('uses the verified Next.js sparse time-axis labels', () => {
     const timestamp = new Date(2026, 7, 3, 23, 4).getTime();
 
@@ -124,6 +155,32 @@ describe('monitor history chart runtime', () => {
       axisTick: { show: false },
       axisLabel: { hideOverlap: true, showMinLabel: true, showMaxLabel: false }
     });
+  });
+
+  it('uses monitor dimensions to distinguish the curves without changing their exported identities', () => {
+    const series = ['/', '/boot'].map((mounted, index) => ({
+      name: JSON.stringify({ mounted, hertzbeat_collector_id: 'same' }),
+      points: [[1, index]] as Array<[number, number]>
+    }));
+    const names = series.map(line => line.name);
+    const option = chartOption({ title: 'disk.used', series });
+    expect(option.series).toMatchObject([{ name: '/' }, { name: '/boot' }]);
+    expect(series.map(line => line.name)).toEqual(names);
+  });
+
+  it('keeps plain names and disambiguates mounts on two devices', () => {
+    const series = ['CPU', '{"mounted":"/","device":"sda"}', '{"mounted":"/","device":"sdb"}'].map(name => ({
+      name,
+      points: [[1, 1]] as Array<[number, number]>
+    }));
+    const option = chartOption({ title: 'disk.used', series });
+    expect(option.series).toMatchObject([{ name: 'CPU' }, { name: '/ · device=sda' }, { name: '/ · device=sdb' }]);
+  });
+
+  it('protects opaque and malformed names, including collisions with shortened dimensions', () => {
+    const names = ['{missing', '{"value":7}', 'CPU', '{"device":"CPU"}'];
+    const option = chartOption({ title: 'cpu', series: names.map(name => ({ name, points: [[1, 0]] })) });
+    expect(option.series).toMatchObject([{ name: names[0] }, { name: names[1] }, { name: 'CPU' }, { name: 'CPU #2' }]);
   });
 
   it('shows a top legend and token-backed semantic colors for interval aggregates', () => {

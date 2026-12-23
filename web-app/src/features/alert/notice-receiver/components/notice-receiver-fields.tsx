@@ -30,7 +30,17 @@ import {
   type ReceiverFieldDefinition,
   type WebHookAuthType
 } from '../model/notice-receiver-model';
+import { receiverFieldState } from '../model/notice-receiver-field-state';
 import styles from './notice-receiver-editor.module.css';
+
+type NoticeReceiverFieldProps = {
+  definition: ReceiverFieldDefinition;
+  draft: NoticeReceiverDraft;
+  busy: boolean;
+  invalid: boolean;
+  update: (patch: Partial<NoticeReceiverDraft>) => void;
+  setSecretCleared: (key: NoticeReceiverSecretKey, cleared: boolean) => void;
+};
 
 export function NoticeReceiverField({
   definition,
@@ -39,20 +49,11 @@ export function NoticeReceiverField({
   invalid,
   update,
   setSecretCleared
-}: {
-  definition: ReceiverFieldDefinition;
-  draft: NoticeReceiverDraft;
-  busy: boolean;
-  invalid: boolean;
-  update: (patch: Partial<NoticeReceiverDraft>) => void;
-  setSecretCleared: (key: NoticeReceiverSecretKey, cleared: boolean) => void;
-}) {
+}: NoticeReceiverFieldProps) {
   const { t } = useTranslation();
-  if (!fieldIsVisible(definition, draft)) return null;
-  const secretKey = definition.secret ? (definition.key as NoticeReceiverSecretKey) : null;
-  const configured = secretKey ? draft.configuredSecrets.includes(secretKey) : false;
-  const cleared = secretKey ? draft.clearSecrets.includes(secretKey) : false;
-  const required = fieldIsRequired(definition, draft);
+  const field = receiverFieldState(definition, draft);
+  if (!field) return null;
+  const { secretKey, configured, cleared, disabledAuth, replacement, required, hint } = field;
   const label = t(definition.labelKey);
   return (
     <div className={styles.fieldRow}>
@@ -61,17 +62,23 @@ export function NoticeReceiverField({
         {label}
       </span>
       <span className={`${styles.fieldControl} ${alignmentStyles.control}`}>
-        <ReceiverControl
-          definition={definition}
-          draft={draft}
-          busy={busy}
-          invalid={invalid}
-          label={label}
-          update={update}
-          configured={configured}
-          cleared={cleared}
-        />
-        {invalid ? <span className={styles.fieldError}>{t(fieldErrorKey(definition, required))}</span> : null}
+        {!disabledAuth && (
+          <ReceiverControl
+            definition={definition}
+            draft={draft}
+            busy={busy}
+            invalid={invalid}
+            label={label}
+            update={update}
+            configured={configured && !replacement}
+            cleared={cleared}
+          />
+        )}
+        {hint ? (
+          <span className={invalid ? styles.fieldError : undefined}>{t(hint)}</span>
+        ) : invalid ? (
+          <span className={styles.fieldError}>{t(fieldErrorKey(definition, required))}</span>
+        ) : null}
         {secretKey && configured ? (
           <span className={styles.secretState}>
             <Typography.Text type="secondary">{t('noticeReceivers.secret.configured')}</Typography.Text>
@@ -185,25 +192,6 @@ function SecretReceiverControl(props: ReceiverControlProps) {
       onChange={event => update({ [definition.key]: event.target.value })}
     />
   );
-}
-
-function fieldIsVisible(field: ReceiverFieldDefinition, draft: NoticeReceiverDraft) {
-  if (field.key === 'hookAuthToken') return draft.hookAuthType !== 'None';
-  if (draft.type !== 14) return true;
-  if (field.key === 'userId') return draft.larkReceiveType === 0;
-  if (field.key === 'chatId') return draft.larkReceiveType === 1;
-  if (field.key === 'partyId') return draft.larkReceiveType === 2;
-  return true;
-}
-
-function fieldIsRequired(field: ReceiverFieldDefinition, draft: NoticeReceiverDraft) {
-  if (field.required) return true;
-  if (field.key === 'hookAuthToken') return draft.hookAuthType !== 'None';
-  if (draft.type !== 14) return false;
-  if (field.key === 'userId') return draft.larkReceiveType === 0;
-  if (field.key === 'chatId') return draft.larkReceiveType === 1;
-  if (field.key === 'partyId') return draft.larkReceiveType === 2;
-  return false;
 }
 
 function fieldErrorKey(field: ReceiverFieldDefinition, required: boolean) {

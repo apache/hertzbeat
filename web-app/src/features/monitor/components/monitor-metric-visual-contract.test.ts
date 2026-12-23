@@ -17,6 +17,7 @@
 
 import { describe, expect, it } from 'vitest';
 
+import expandedStyles from './monitor-history-legend-button.module.css?raw';
 import historyStyles from './monitor-history-results.module.css?raw';
 import cardStyles from './monitor-realtime-card.module.css?raw';
 import segmentedStyles from './monitor-segmented-switch.module.css?raw';
@@ -46,7 +47,7 @@ describe('monitor metric visual contract', () => {
     expect(cardStyles).toMatch(/border-inline-end:\s*1px solid var\(--hb-border-subtle\)/);
   });
 
-  it('uses native panel overflow and an in-flow history panel instead of expansion surfaces or a fixed tray', () => {
+  it('keeps the history panel in flow and reserves larger charts for the expanded legend', () => {
     const bodyRule = cardStyles.match(/\.realtimeGroupBody\s*\{(?<body>[^}]*)\}/)?.groups?.body;
     const valueRule = tableStyles.match(/\.metricValueText\s*\{(?<body>[^}]*)\}/)?.groups?.body;
     const canvasRule = historyStyles.match(/\.historyChartCanvas,\s*\n\.historyChartState\s*\{(?<body>[^}]*)\}/)?.groups
@@ -56,7 +57,11 @@ describe('monitor metric visual contract', () => {
     expect(bodyRule).toMatch(/overflow:\s*auto/);
     expect(cardStyles).not.toMatch(/\.groupExpansion\s*\{/);
     expect(valueRule).toMatch(/text-overflow:\s*ellipsis/);
-    expect(canvasRule).toMatch(/height:\s*190px/);
+    expect(canvasRule).toMatch(/height:\s*var\(--monitor-chart-height,\s*190px\)/);
+    expect(historyStyles).not.toMatch(/--monitor-chart-height\s*:/);
+    expect(expandedStyles).toMatch(
+      /\.expandedHistory\s*\{[^}]*--monitor-chart-height:\s*clamp\(220px,\s*50vh,\s*520px\)/
+    );
     expect(trayRule).not.toMatch(/grid-template-columns/);
     expect(trayRule).toMatch(/position:\s*relative/);
     expect(trayRule).not.toMatch(/inset-inline-start|inset-inline-end|bottom/);

@@ -140,6 +140,40 @@ describe('MonitorDefinitionPage', () => {
     expect(screen.getByText('Select a monitor definition to inspect its current version.')).toBeInTheDocument();
   });
 
+  it('keeps the same editor through validation but starts new history for a new target or revision', () => {
+    function update(app: string, current: string, pending: 'validate' | null = null) {
+      owner.useController.mockReturnValue(
+        buildController({
+          workspace: {
+            kind: 'edit',
+            authority: { schemaVersion: 1, ...item, app, revision: current, definition: 'app: ' + app },
+            draft: { mode: 'update', expectedApp: app, definition: 'app: ' + app, revision: current },
+            failure: null,
+            pending,
+            validation: null,
+            writeRecovery: null
+          }
+        })
+      );
+    }
+    update('mysql', revision);
+    const { rerender } = renderPage();
+    const draft = () => screen.getByLabelText('Draft YAML');
+    const original = draft();
+    update('mysql', revision, 'validate');
+    rerender(shell(<MonitorDefinitionPage />));
+    expect(draft()).toBe(original);
+    expect(draft()).toBeDisabled();
+    update('mysql', 'b'.repeat(64));
+    rerender(shell(<MonitorDefinitionPage />));
+    const revised = draft();
+    expect(revised).not.toBe(original);
+    update('redis', 'b'.repeat(64));
+    rerender(shell(<MonitorDefinitionPage />));
+    expect(draft()).not.toBe(revised);
+    expect(draft()).toHaveValue('app: redis');
+  });
+
   it('renders editor validation, save, conflict refresh, and cancel actions', () => {
     const controller = buildController({
       workspace: {

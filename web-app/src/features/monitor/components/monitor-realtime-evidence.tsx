@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { Button } from 'antd';
 import { useTranslation } from 'react-i18next';
 
 import { OperationalStatePanel } from '@/shared/operational-page';
@@ -25,9 +26,11 @@ import { MonitorRealtimeTable } from './monitor-realtime-table';
 
 export function RealtimeEvidence({
   evidence,
+  retry,
   ...tableProps
 }: {
   evidence: MonitorMetricWorkbenchController['state']['realtime'];
+  retry?: (() => void) | undefined;
   group?: string | undefined;
   labels?: MonitorMetricLabels | undefined;
   metricOptions?: MonitorMetricWorkbenchController['state']['catalog']['options'] | undefined;
@@ -35,14 +38,28 @@ export function RealtimeEvidence({
   onSelectMetric?: ((metricKey: string) => void) | undefined;
 }) {
   const { t } = useTranslation();
-  if (evidence.kind === 'unavailable') {
-    return <OperationalStatePanel kind="unavailable" title={t('common.unavailable')} />;
+  if (evidence.kind === 'unavailable' || evidence.kind === 'error') {
+    const title = t(evidence.kind === 'unavailable' ? 'common.unavailable' : 'monitorMetrics.realtimeError');
+    return (
+      <OperationalStatePanel
+        presentation="embedded"
+        kind={evidence.kind}
+        title={title}
+        action={
+          retry && (
+            <Button size="small" onClick={retry}>
+              {t('common.retry')}
+            </Button>
+          )
+        }
+      />
+    );
   }
-  if (evidence.kind === 'error') {
-    return <OperationalStatePanel kind="error" title={t('common.routeError.description')} />;
+  if (evidence.kind === 'loading' && evidence.rows.length === 0) {
+    return <OperationalStatePanel presentation="embedded" kind="loading" title={t('monitorMetrics.loading')} />;
   }
   if (evidence.kind === 'empty') {
-    return <OperationalStatePanel kind="empty" title={t('monitorMetrics.empty')} />;
+    return <OperationalStatePanel presentation="embedded" kind="empty" title={t('monitorMetrics.empty')} />;
   }
   return <RealtimeTable rows={evidence.rows} pending={evidence.kind === 'loading'} {...tableProps} />;
 }

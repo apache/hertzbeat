@@ -15,7 +15,8 @@
  * limitations under the License.
  */
 
-import { Tag, Table, type TableProps } from 'antd';
+import { MonitorStatusTag } from './monitor-status-tag';
+import { Table, type TableProps } from 'antd';
 import type { SortOrder, TableRowSelection } from 'antd/es/table/interface';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
@@ -25,13 +26,7 @@ import { pageSelectionLabels, pageSelectionTitleCheckboxProps } from '@/shared/t
 
 import { isMonitorSortField, monitorStatusCodes } from '../model/monitor-contract';
 import type { MonitorListViewActions, MonitorListViewState } from '../model/monitor-list-model';
-import {
-  monitorStatusColor,
-  monitorStatusKey,
-  monitorPageSizes,
-  parseMonitorTimestamp,
-  type MonitorQuery
-} from '../model/monitor-model';
+import { monitorPageSizes, parseMonitorTimestamp, type MonitorQuery } from '../model/monitor-model';
 import { isMonitorRowDisappeared, type MonitorListRow } from '../model/monitor-list-snapshot';
 import { hasMonitorFilters } from '../model/monitor-query';
 
@@ -167,7 +162,7 @@ function columns(
       sortOrder: monitorTableSortOrder(query, 'status'),
       render: (value: number, row) => {
         const status = isMonitorRowDisappeared(row) ? monitorStatusCodes.unavailable : value;
-        return <Tag color={monitorStatusColor(status)}>{t(monitorStatusKey(status))}</Tag>;
+        return <MonitorStatusTag status={status} />;
       }
     },
     {

@@ -42,6 +42,7 @@ vi.mock('@refinedev/core', () => ({
 }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('react-router-dom', () => ({
+  useLocation: () => ({ key: 'list' }),
   useSearchParams: () => [new URLSearchParams('preset=false&pageIndex=0&pageSize=8'), refine.setParams]
 }));
 vi.mock('./use-notice-template-action-capabilities', () => ({

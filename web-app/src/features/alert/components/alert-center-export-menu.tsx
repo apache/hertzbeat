@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { rangePickerClassName, rangePickerPopup, usePickerEscape } from '@/shared/time/range-picker';
 import { DownOutlined, DownloadOutlined } from '@ant-design/icons';
 import { Button, DatePicker, Dropdown, Form, Modal, Typography } from 'antd';
 import type { Dayjs } from 'dayjs';
@@ -102,6 +103,7 @@ function AlertCenterExportRangeDialog({
   open: boolean;
 }) {
   const { t } = useTranslation();
+  const escape = usePickerEscape();
   const [timeRange, setTimeRange] = useState<DateRangeValue>(null);
   const exportRange = async () => {
     const [start, end] = timeRange ?? [];
@@ -127,7 +129,9 @@ function AlertCenterExportRangeDialog({
       <Form className={styles.exportRangeForm} layout="vertical">
         <Form.Item label={t('alert.export.updatedTime')}>
           <DatePicker.RangePicker
-            className={styles.exportRangePicker ?? ''}
+            {...rangePickerPopup}
+            {...escape}
+            className={rangePickerClassName(styles.exportRangePicker)}
             disabled={exporting}
             format="YYYY-MM-DD HH:mm:ss"
             showTime={{ format: 'HH:mm:ss' }}

@@ -16,10 +16,10 @@
  */
 
 import { skipToken, useQuery } from '@tanstack/react-query';
-import { useCallback, useContext, useEffect } from 'react';
-import { useLocation, useSearchParams } from 'react-router-dom';
+import { useCallback, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 
-import { ActiveLocationKey } from '@/shared/navigation/active-location-key';
+import { useOwnsLocation } from '@/shared/navigation/active-location-key';
 import { loadMonitorMetricCatalog } from '../api/monitor-api';
 import type { Monitor, MonitorDetailMetric } from '../model/monitor-contract';
 import {
@@ -34,7 +34,7 @@ import { monitorQueryKeys } from './monitor-query-keys';
 
 export function useMonitorMetricSelection(monitor: Monitor | undefined, embedded: MonitorDetailMetric[]) {
   const [params, setParams] = useSearchParams();
-  const { catalog, definitions } = useMonitorMetricCatalog(monitor, embedded);
+  const { catalog, definitions, retryCatalog } = useMonitorMetricCatalog(monitor, embedded);
   const requestedMetric = params.get('metric') ?? '';
   const requestedHistory = params.get('history');
   const history = parseMonitorMetricHistory(requestedHistory);
@@ -51,16 +51,20 @@ export function useMonitorMetricSelection(monitor: Monitor | undefined, embedded
     setParams
   });
   const urlActions = useMetricUrlActions({ catalog, history, metricKey, params, setParams });
-  return { catalog, definitions, history, metric, metricKey, urlActions };
+  return { catalog, definitions, retryCatalog, history, metric, metricKey, urlActions };
 }
 
 function useMonitorMetricCatalog(monitor: Monitor | undefined, embedded: MonitorDetailMetric[]) {
   const query = useQuery({
     queryKey: monitorQueryKeys.metricCatalog(monitor?.id, monitor?.app, monitor?.scrape),
-    queryFn: monitor ? ({ signal }) => loadMonitorMetricCatalog(monitor, signal) : skipToken
+    queryFn: monitor ? ({ signal }) => loadMonitorMetricCatalog(monitor, signal) : skipToken,
+    retry: false
   });
   return {
     catalog: catalogEvidence(query, embedded),
+    retryCatalog: () => {
+      if (monitor && !query.isFetching) void query.refetch();
+    },
     definitions: query.data?.metrics ?? embedded
   };
 }
@@ -81,13 +85,12 @@ function useCanonicalMetricParams(input: {
   setParams: ReturnType<typeof useSearchParams>[1];
 }) {
   const { monitor, catalog, requestedHistory, requestedMetric, metricKey, history, params, setParams } = input;
-  const entry = useLocation().key;
-  const activeLocationKey = useContext(ActiveLocationKey);
+  const ownsLocation = useOwnsLocation();
   useEffect(() => {
     const unavailable = ['loading', 'fallback', 'unavailable', 'error'].includes(catalog.kind);
     if (!monitor || unavailable) return;
     // A resolved catalog cannot own the next page's query string during a route transition.
-    if (activeLocationKey && activeLocationKey() !== entry) return;
+    if (!ownsLocation()) return;
     const validHistory = monitorMetricHistoryRanges.includes(requestedHistory as MonitorMetricHistory);
     if (requestedMetric === metricKey && validHistory) return;
     const next = new URLSearchParams(params);
@@ -95,18 +98,7 @@ function useCanonicalMetricParams(input: {
     else next.delete('metric');
     next.set('history', history);
     setParams(next, { replace: true });
-  }, [
-    activeLocationKey,
-    entry,
-    catalog.kind,
-    history,
-    metricKey,
-    monitor,
-    params,
-    requestedHistory,
-    requestedMetric,
-    setParams
-  ]);
+  }, [ownsLocation, catalog.kind, history, metricKey, monitor, params, requestedHistory, requestedMetric, setParams]);
 }
 
 function useMetricUrlActions(input: {

@@ -37,6 +37,11 @@ describe('monitor sticky toolbar scroll ownership', () => {
     expect(toolbarCss).toMatch(/top:\s*var\(--hb-shell-header-height,\s*52px\)/);
     expect(toolbarCss).toMatch(/background:\s*var\(--hb-bg-canvas\)/);
   });
+  it('lets sticky form actions follow the document without changing other page modes', () => {
+    expect(shellCss).toContain(
+      ".content:has([data-hb-operational-page][data-mode='form'] [data-hb-operational-form-actions])"
+    );
+  });
   it('shares the document scrollport with entity navigation but keeps table scrolling local to monitors', () => {
     expect(shellCss).toMatch(
       /\.content:has\(\[data-monitor-sticky-toolbar\]\),\s*\.content:has\(\[data-entity-detail-navigation\]\)\s*\{[^}]*overflow-x:\s*clip;[^}]*overflow-y:\s*visible/s

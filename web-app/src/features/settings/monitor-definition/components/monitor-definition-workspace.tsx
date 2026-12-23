@@ -44,7 +44,9 @@ export function MonitorDefinitionWorkspaceView(props: MonitorDefinitionWorkspace
     );
   }
   if (props.workspace.kind === 'view') return <DefinitionReadView {...props} workspace={props.workspace} />;
-  return <MonitorDefinitionEditor {...props} workspace={props.workspace} />;
+  const { draft } = props.workspace;
+  const documentKey = draft.mode === 'create' ? 'create' : JSON.stringify([draft.expectedApp, draft.revision]);
+  return <MonitorDefinitionEditor key={documentKey} {...props} workspace={props.workspace} />;
 }
 
 function DefinitionReadView(

@@ -30,6 +30,7 @@ import {
 } from '../model/monitor-detail-model';
 import { monitorHistoryDuration } from '../model/monitor-history-model';
 import { monitorHistoryLabel } from '../model/monitor-metric-labels';
+import { MonitorHistoryLegendButton } from './monitor-history-legend-button';
 import { HistoryAvailabilityBoundary, HistoryChartEvidence } from './monitor-history-chart';
 import { MonitorDashboardAction } from './monitor-dashboard-action';
 import styles from './monitor-history-overview.module.css';
@@ -159,15 +160,18 @@ function OverviewCard({
         if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
       }}
     >
-      <h3 title={title}>
-        {automatic ? (
-          title
-        ) : (
-          <Button type="link" aria-expanded={visible} onClick={() => setVisible(open => !open)}>
-            {title}
-          </Button>
-        )}
-      </h3>
+      <div className={styles.cardHeading}>
+        <h3 title={title}>
+          {automatic ? (
+            title
+          ) : (
+            <Button type="link" aria-expanded={visible} onClick={() => setVisible(open => !open)}>
+              {title}
+            </Button>
+          )}
+        </h3>
+        {active && <MonitorHistoryLegendButton chart={chart} title={title} />}
+      </div>
       {(automatic || visible) && (
         <div className={styles.plotSlot}>{active && <HistoryChartEvidence chart={chart} title={title} />}</div>
       )}

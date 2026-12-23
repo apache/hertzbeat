@@ -25,13 +25,100 @@ import type { MonitorMetricCatalogEvidence, MonitorMetricWorkbenchController } f
 import { MonitorMetricWorkbench } from './monitor-metric-workbench';
 
 const catalogCases: Array<[MonitorMetricCatalogEvidence, string]> = [
-  [{ kind: 'fallback', options: [], references: ['summary'] }, 'common.unavailable'],
+  [{ kind: 'fallback', options: [], references: ['summary'] }, 'monitorMetrics.catalogError'],
   [{ kind: 'unavailable', options: [] }, 'common.unavailable'],
-  [{ kind: 'error', options: [] }, 'common.routeError.description'],
+  [{ kind: 'error', options: [] }, 'monitorMetrics.catalogError'],
   [{ kind: 'empty', options: [] }, 'monitorMetrics.noCatalog']
 ];
 
 describe('MonitorMetricWorkbench', () => {
+  it('keeps metric browsing available without layout and favorite writes in read-only mode', () => {
+    renderWorkbench(controller({ readOnly: true }));
+    expect(screen.getByRole('button', { name: 'summary.value' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: i18n.t('monitorMetrics.favorite') })).toBeNull();
+    expect(screen.queryByRole('button', { name: i18n.t('monitorMetrics.layout.edit') })).toBeNull();
+  });
+
+  it('keeps a pending group visible until its first samples arrive', () => {
+    renderWorkbench(
+      controller({
+        realtimeGroups: [{ ...realtimeGroup('summary'), result: { kind: 'loading', rows: [] } }]
+      })
+    );
+    expect(screen.queryByText(i18n.t('monitorMetrics.noMatches'))).toBeNull();
+    expect(within(screen.getByRole('article')).getByText(i18n.t('monitorMetrics.loading'))).toBeVisible();
+    expect(screen.queryByText(i18n.t('monitorMetrics.live'))).toBeNull();
+  });
+
+  it('retries failed history independently and does not label a failed group as live', () => {
+    const value = controller({
+      realtimeGroups: [{ ...realtimeGroup('summary'), result: { kind: 'error', rows: [] } }],
+      selectedHistoryChart: historyChart('summary.value', { kind: 'error', rows: [] })
+    });
+    renderWorkbench(value);
+    const history = within(document.querySelector('[data-monitor-history-tray]') as HTMLElement);
+    expect(history.getByText(i18n.t('monitorMetrics.historyError'))).toBeVisible();
+    expect(screen.queryByText(i18n.t('monitorMetrics.live'))).toBeNull();
+    fireEvent.click(history.getByRole('button', { name: i18n.t('common.retry') }));
+    expect(value.actions.refreshHistoryChart).toHaveBeenCalledWith('summary.value');
+    expect(value.actions.retryRealtime).not.toHaveBeenCalled();
+    expect(value.actions.refresh).not.toHaveBeenCalled();
+  });
+
+  it('keeps an embedded group usable while the catalog can be retried locally', () => {
+    const value = controller({ catalog: { kind: 'fallback', references: ['summary'], options: [] } });
+    renderWorkbench(value);
+    expect(screen.getByRole('heading', { name: 'summary' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('common.retry') }));
+    expect(value.actions.retryCatalog).toHaveBeenCalledOnce();
+    expect(value.actions.refresh).not.toHaveBeenCalled();
+  });
+
+  it('does not present failed favorites as an empty collection or lose the selected grouping', () => {
+    const value = controller({ favoriteCollection: { kind: 'error' }, favorite: { kind: 'error' } });
+    renderWorkbench(value);
+    const warning = screen.getByText(i18n.t('monitorMetrics.favoritesError'));
+    expect(warning).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'summary' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('common.retry') }));
+    expect(value.actions.retryFavorites).toHaveBeenCalledOnce();
+    expect(value.actions.refresh).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('radio', { name: /Favorites/ }));
+    expect(screen.getAllByText(i18n.t('monitorMetrics.favoritesError'))).toHaveLength(1);
+    expect(screen.getByRole('radio', { name: i18n.t('monitorMetrics.favorites') })).toBeChecked();
+    expect(screen.queryByText(i18n.t('monitorMetrics.favoriteEmpty'))).toBeNull();
+  });
+
+  it('keeps empty history separate from a failed live group and never borrows another group’s field', () => {
+    const value = controller({
+      realtime: { kind: 'error', rows: [] },
+      realtimeGroups: [
+        { ...realtimeGroup('summary'), result: { kind: 'error', rows: [] } },
+        { ...realtimeGroup('other'), result: { kind: 'ready', rows: [metricRow('value', '31337')] } }
+      ],
+      selectedHistoryChart: historyChart('summary.value', { kind: 'empty', rows: [] })
+    });
+    renderWorkbench(value);
+    const history = document.querySelector('[data-monitor-history-tray]') as HTMLElement;
+    expect(history).not.toHaveTextContent('31337');
+    expect(history).not.toHaveTextContent(i18n.t('monitorMetrics.currentValue'));
+    expect(within(history).getByText(i18n.t('monitorMetrics.historyEmpty'))).toBeVisible();
+    expect(screen.getByText(i18n.t('monitorMetrics.realtimeError'))).toBeVisible();
+  });
+
+  it('does not reuse a current value from a different selection with the same field name', () => {
+    renderWorkbench(
+      controller({
+        metricKey: 'other.value',
+        realtime: { kind: 'ready', rows: [metricRow('value', '41412')] },
+        selectedHistoryChart: historyChart('summary.value', { kind: 'empty', rows: [] })
+      })
+    );
+    const tray = document.querySelector('[data-monitor-history-tray]');
+    expect(tray).not.toHaveTextContent('41412');
+    expect(tray).not.toHaveTextContent(i18n.t('monitorMetrics.currentValue'));
+  });
+
   it('keeps the history image download in the header disabled while history is loading', () => {
     renderWorkbench(controller({ selectedHistoryChart: historyChart('summary.value', { kind: 'loading', rows: [] }) }));
     expect(screen.getByRole('button', { name: i18n.t('monitorMetrics.saveImage') })).toBeDisabled();
@@ -431,15 +518,31 @@ describe('MonitorMetricWorkbench', () => {
 
   it.each([
     ['unavailable', 'common.unavailable'],
-    ['error', 'common.routeError.description'],
+    ['error', 'monitorMetrics.realtimeError'],
     ['empty', 'monitorMetrics.empty']
   ] as const)('renders distinct realtime group %s evidence', (kind, key) => {
-    renderWorkbench(controller({ realtimeGroups: [{ ...realtimeGroup('summary'), result: { kind, rows: [] } }] }));
+    const view = controller({ realtimeGroups: [{ ...realtimeGroup('summary'), result: { kind, rows: [] } }] });
+    renderWorkbench(view);
+    const retry = screen.queryByRole('button', { name: i18n.t('common.retry') });
+    if (kind === 'empty') expect(retry).toBeNull();
+    else {
+      fireEvent.click(retry!);
+      expect(view.actions.retryRealtime).toHaveBeenCalledWith('summary');
+      expect(view.actions.refresh).not.toHaveBeenCalled();
+    }
     expect(screen.getByText(i18n.t(key))).toBeInTheDocument();
   });
 
   it.each(catalogCases)('renders distinct catalog evidence %#', (catalog, key) => {
-    renderWorkbench(controller({ catalog, realtimeGroups: [] }));
+    const view = controller({ catalog, realtimeGroups: [] });
+    renderWorkbench(view);
+    const retry = screen.queryByRole('button', { name: i18n.t('common.retry') });
+    if (catalog.kind === 'empty') expect(retry).toBeNull();
+    else {
+      fireEvent.click(retry!);
+      expect(view.actions.retryCatalog).toHaveBeenCalledOnce();
+      expect(view.actions.refresh).not.toHaveBeenCalled();
+    }
     expect(screen.getByText(i18n.t(key)).closest('[data-state]')).toBeInTheDocument();
   });
 
@@ -547,8 +650,8 @@ describe('MonitorMetricWorkbench', () => {
   });
 
   it.each([
-    [{ kind: 'unavailable' as const }, 'common.unavailable'],
-    [{ kind: 'error' as const }, 'common.routeError.description'],
+    [{ kind: 'unavailable' as const }, 'monitorMetrics.favoritesError'],
+    [{ kind: 'error' as const }, 'monitorMetrics.favoritesError'],
     [{ kind: 'empty' as const, items: [] }, 'monitorMetrics.favoriteEmpty']
   ])('renders distinct favorites evidence %#', (favoriteCollection, key) => {
     renderWorkbench(controller({ favoriteCollection }));
@@ -565,6 +668,7 @@ function controller(
       catalog: { kind: 'ready', options: [{ key: 'summary.value', group: 'summary', field: 'value' }] },
       metricKey: 'summary.value',
       history: '30m',
+      readOnly: false,
       historySupported: true,
       refreshSeconds: 90,
       favorite: { kind: 'ready', value: false },
@@ -607,7 +711,11 @@ function controller(
       activateHistoryChart: vi.fn(),
       setHistoryChartRange: vi.fn(),
       setHistoryChartMode: vi.fn(),
+      retryRealtime: vi.fn(),
+      retryCatalog: vi.fn(),
+      retryFavorites: vi.fn(),
       refreshHistoryChart: vi.fn(),
+      retryInvestigation: vi.fn(),
       openInvestigationSignal: vi.fn(),
       loadMoreHistoryCharts: vi.fn(),
       refresh: vi.fn(),

@@ -117,13 +117,3 @@
   outline: 2px solid var(--hb-focus-ring);
   outline-offset: 2px;
 }
-
-@media (min-width: 801px) {
-  .monitorTotal {
-    position: absolute;
-    inset-inline-start: 0;
-    top: calc(-32px - var(--hb-space-4));
-    min-height: 32px;
-    align-items: center;
-  }
-}

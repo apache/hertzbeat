@@ -28,32 +28,31 @@ export function monitorDistribution(total: number, counts: number[]) {
 export function savedContinueItems(records: SavedQueryRecord[], favoriteKeys: string[], recentKeys: string[]) {
   const byKey = new Map(records.map(record => [record.viewKey, record]));
   const favorites = new Set(favoriteKeys);
-  return [...new Set(recentKeys)]
-    .flatMap(key => {
-      const record = byKey.get(key);
-      if (!record) return [];
-      const read = readSavedQuery(record);
-      return read.kind === 'ready'
-        ? [
-            {
-              record,
-              favorite: favorites.has(key),
-              target: buildExplorePath({
-                signal: record.signal,
-                savedView: key,
-                timeRange: 'last-15m',
-                ...(record.signal === 'logs' ? { searchSyntax: 'structured-v1' } : {})
-              })
-            }
-          ]
-        : [];
-    })
-    .slice(0, 3);
+  return [...new Set(recentKeys)].flatMap(key => {
+    const record = byKey.get(key);
+    if (!record) return [];
+    const read = readSavedQuery(record);
+    return read.kind === 'ready'
+      ? [
+          {
+            record,
+            favorite: favorites.has(key),
+            target: buildExplorePath({
+              signal: record.signal,
+              savedView: key,
+              timeRange: 'last-15m',
+              ...(record.signal === 'logs' ? { searchSyntax: 'structured-v1' } : {})
+            })
+          }
+        ]
+      : [];
+  });
 }
 
 export type DashboardOverview = {
   distribution: ReturnType<typeof monitorDistribution>;
   monitorState: 'ready' | 'error' | 'loading';
+  recentMonitors: import('@/features/monitor').Monitor[] | 'loading' | 'error';
   downMonitors: import('@/features/monitor').Monitor[];
   downState: 'ready' | 'error' | 'loading';
   alerts: AlertGroup[];

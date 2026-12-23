@@ -15,17 +15,16 @@
  * limitations under the License.
  */
 
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, renderHook, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { loadAlertSummary } from '@/features/alert';
+import { loadEntities, readEntityQuery } from '@/features/entity/queries';
+import { loadMonitors } from '@/features/monitor';
 
 const transport = vi.hoisted(() => ({ apiMessageGet: vi.fn() }));
 vi.mock('@/core/http/api-message', async original => ({
   ...(await original<typeof import('@/core/http/api-message')>()),
   apiMessageGet: transport.apiMessageGet
 }));
-
-import { useDashboardActivity } from './use-dashboard-activity';
 
 const emptyPage = { content: [], totalElements: 0, pageIndex: 0, pageSize: 10 };
 const emptyAlerts = {
@@ -39,13 +38,6 @@ const emptyAlerts = {
 const sources = ['monitors', 'alerts', 'services'] as const;
 const invalidCases = ['null response', 'missing response', 'missing total', 'null total'] as const;
 
-function sourceFor(path: string) {
-  if (path.startsWith('/api/monitors')) return 'monitors';
-  if (path.startsWith('/api/entities')) return 'services';
-  if (path === '/api/alerts/summary') return 'alerts';
-  throw new Error('Unexpected dashboard request');
-}
-
 function invalidWire(source: (typeof sources)[number], kind: (typeof invalidCases)[number]) {
   if (kind === 'null response') return null;
   if (kind === 'missing response') return undefined;
@@ -57,42 +49,37 @@ function invalidWire(source: (typeof sources)[number], kind: (typeof invalidCase
   return { ...wire, [totalKey]: null };
 }
 
-function renderActivity() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-  return renderHook(() => useDashboardActivity(), {
-    wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
-  });
-}
+const reads = {
+  monitors: () =>
+    loadMonitors({
+      search: '',
+      app: '',
+      status: '9',
+      labels: '',
+      sort: 'gmtUpdate',
+      order: 'desc',
+      pageIndex: 0,
+      pageSize: 10
+    }),
+  alerts: () => loadAlertSummary(),
+  services: () => loadEntities(readEntityQuery(new URLSearchParams({ type: 'service' })))
+};
 
-describe('Start wire evidence boundaries', () => {
+describe('Home data sources reject absent totals at the feature API boundary', () => {
   beforeEach(() => {
     transport.apiMessageGet.mockReset();
-    transport.apiMessageGet.mockImplementation((path: string) =>
-      Promise.resolve(sourceFor(path) === 'alerts' ? emptyAlerts : emptyPage)
-    );
   });
-  afterEach(cleanup);
 
-  it('accepts explicit zero totals through the real feature API parsers', async () => {
-    const view = renderActivity();
-    await waitFor(() => expect(view.result.current.refreshing).toBe(false));
-    for (const source of sources) expect(view.result.current[source]).toEqual({ kind: 'ready', count: 0 });
+  it.each(sources)('accepts an explicit zero from %s', async source => {
+    transport.apiMessageGet.mockResolvedValue(source === 'alerts' ? emptyAlerts : emptyPage);
+    await expect(reads[source]()).resolves.toMatchObject(source === 'alerts' ? { total: 0 } : { totalElements: 0 });
   });
 
   it.each(sources.flatMap(source => invalidCases.map(kind => ({ source, kind }))))(
-    'rejects $source $kind without inventing zero or crashing the page controller',
+    'rejects $source $kind without inventing zero',
     async ({ source, kind }) => {
-      transport.apiMessageGet.mockImplementation((path: string) => {
-        const requested = sourceFor(path);
-        if (requested === source) return Promise.resolve(invalidWire(source, kind));
-        return Promise.resolve(requested === 'alerts' ? emptyAlerts : emptyPage);
-      });
-      const view = renderActivity();
-      await waitFor(() => expect(view.result.current[source]).toEqual({ kind: 'error' }));
-      for (const other of sources.filter(value => value !== source)) {
-        expect(view.result.current[other]).toEqual({ kind: 'ready', count: 0 });
-      }
-      expect(view.result.current.firstUse).toBe(false);
+      transport.apiMessageGet.mockResolvedValue(invalidWire(source, kind));
+      await expect(reads[source]()).rejects.toThrow();
     }
   );
 });

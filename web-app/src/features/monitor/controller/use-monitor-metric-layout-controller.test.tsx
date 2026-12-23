@@ -44,7 +44,7 @@ describe('useMonitorMetricLayoutController', () => {
 
   it('falls back to automatic geometry without blocking metric data when the read is unavailable', async () => {
     api.loadMonitorMetricLayout.mockRejectedValue(new ApiMessageError('redacted', { status: 503 }));
-    const { result } = renderHook(() => useMonitorMetricLayoutController('mysql', ['basic', 'status']), {
+    const { result } = renderHook(() => useMonitorMetricLayoutController('mysql', ['basic', 'status'], true), {
       wrapper: wrapper()
     });
 
@@ -53,9 +53,33 @@ describe('useMonitorMetricLayoutController', () => {
     expect(result.current.state.editing).toBe(false);
   });
 
+  it('keeps the saved layout and retires old commands after read-only transitions and unmount', async () => {
+    api.loadMonitorMetricLayout.mockResolvedValue(saved());
+    const { result, rerender, unmount } = renderHook(
+      ({ canWrite }) => useMonitorMetricLayoutController('mysql', ['basic', 'status'], canWrite),
+      { wrapper: wrapper(), initialProps: { canWrite: true } }
+    );
+    await waitFor(() => expect(result.current.state.readState).toBe('ready'));
+    act(() => result.current.actions.beginEdit());
+    const active = result.current.actions;
+    rerender({ canWrite: false });
+    expect(result.current.state.hasSavedLayout).toBe(true);
+    expect(result.current.state.editing).toBe(false);
+    act(() => active.beginEdit());
+    await act(() => active.save());
+    await act(() => active.reset());
+    rerender({ canWrite: true });
+    expect(result.current.state.editing).toBe(false);
+    const restored = result.current.actions;
+    unmount();
+    await restored.reset();
+    expect(api.saveMonitorMetricLayout).not.toHaveBeenCalled();
+    expect(api.resetMonitorMetricLayout).not.toHaveBeenCalled();
+  });
+
   it('cancels an unsaved draft without changing the visible layout', async () => {
     api.loadMonitorMetricLayout.mockResolvedValue(saved());
-    const { result } = renderHook(() => useMonitorMetricLayoutController('mysql', ['basic', 'status']), {
+    const { result } = renderHook(() => useMonitorMetricLayoutController('mysql', ['basic', 'status'], true), {
       wrapper: wrapper()
     });
     await waitFor(() => expect(result.current.state.readState).toBe('ready'));
@@ -75,7 +99,7 @@ describe('useMonitorMetricLayoutController', () => {
   it('saves with the loaded revision and exits edit mode only after confirmation', async () => {
     api.loadMonitorMetricLayout.mockResolvedValue(saved());
     api.saveMonitorMetricLayout.mockResolvedValue({ ...saved(), revision: 'layout-r2' });
-    const { result } = renderHook(() => useMonitorMetricLayoutController('mysql', ['basic', 'status']), {
+    const { result } = renderHook(() => useMonitorMetricLayoutController('mysql', ['basic', 'status'], true), {
       wrapper: wrapper()
     });
     await waitFor(() => expect(result.current.state.readState).toBe('ready'));
@@ -104,7 +128,7 @@ describe('useMonitorMetricLayoutController', () => {
     };
     api.loadMonitorMetricLayout.mockResolvedValue(saved());
     api.saveMonitorMetricLayout.mockResolvedValue(savedReadback);
-    const { result } = renderHook(() => useMonitorMetricLayoutController('mysql', ['basic', 'status']), {
+    const { result } = renderHook(() => useMonitorMetricLayoutController('mysql', ['basic', 'status'], true), {
       wrapper: wrapper()
     });
     await waitFor(() => expect(result.current.state.readState).toBe('ready'));
@@ -132,7 +156,7 @@ describe('useMonitorMetricLayoutController', () => {
   it('keeps the draft open and reloads canonical state after a cross-tab conflict', async () => {
     api.loadMonitorMetricLayout.mockResolvedValue(saved());
     api.saveMonitorMetricLayout.mockRejectedValue(new ApiMessageError('redacted', { status: 409 }));
-    const { result } = renderHook(() => useMonitorMetricLayoutController('mysql', ['basic', 'status']), {
+    const { result } = renderHook(() => useMonitorMetricLayoutController('mysql', ['basic', 'status'], true), {
       wrapper: wrapper()
     });
     await waitFor(() => expect(result.current.state.readState).toBe('ready'));
@@ -150,7 +174,7 @@ describe('useMonitorMetricLayoutController', () => {
     api.loadMonitorMetricLayout.mockImplementation((application: string) => Promise.resolve(saved(application)));
     api.saveMonitorMetricLayout.mockReturnValue(save.promise);
     const { result, rerender } = renderHook(
-      ({ application }) => useMonitorMetricLayoutController(application, ['basic', 'status']),
+      ({ application }) => useMonitorMetricLayoutController(application, ['basic', 'status'], true),
       { initialProps: { application: 'mysql' }, wrapper: wrapper() }
     );
     await waitFor(() => expect(result.current.state.readState).toBe('ready'));
@@ -185,7 +209,7 @@ describe('useMonitorMetricLayoutController', () => {
     api.loadMonitorMetricLayout.mockImplementation((application: string) => Promise.resolve(saved(application)));
     api.saveMonitorMetricLayout.mockReturnValue(save.promise);
     const { result, rerender } = renderHook(
-      ({ application }) => useMonitorMetricLayoutController(application, ['basic', 'status']),
+      ({ application }) => useMonitorMetricLayoutController(application, ['basic', 'status'], true),
       { initialProps: { application: 'mysql' }, wrapper: wrapper() }
     );
     await waitFor(() => expect(result.current.state.readState).toBe('ready'));
@@ -213,7 +237,7 @@ describe('useMonitorMetricLayoutController', () => {
     api.loadMonitorMetricLayout.mockImplementation((application: string) => Promise.resolve(saved(application)));
     api.resetMonitorMetricLayout.mockReturnValue(reset.promise);
     const { result, rerender } = renderHook(
-      ({ application }) => useMonitorMetricLayoutController(application, ['basic', 'status']),
+      ({ application }) => useMonitorMetricLayoutController(application, ['basic', 'status'], true),
       { initialProps: { application: 'mysql' }, wrapper: wrapper() }
     );
     await waitFor(() => expect(result.current.state.readState).toBe('ready'));

@@ -22,6 +22,23 @@ import type { useMonitorInvestigation } from './use-monitor-investigation';
 import type { useMonitorMetricData } from './use-monitor-metric-data';
 import type { useMonitorMetricSources } from './use-monitor-metric-sources';
 
+type WorkbenchActions = Pick<
+  MonitorMetricWorkbenchController['actions'],
+  | 'toggleFavorite'
+  | 'toggleRealtimeFavorite'
+  | 'revealRealtimeGroup'
+  | 'loadMoreRealtimeGroups'
+  | 'activateHistoryChart'
+  | 'setHistoryChartRange'
+  | 'setHistoryChartMode'
+  | 'retryInvestigation'
+  | 'retryFavorites'
+  | 'retryRealtime'
+  | 'refreshHistoryChart'
+  | 'loadMoreHistoryCharts'
+  | 'refresh'
+>;
+
 export function buildWorkbenchActions(input: {
   monitor: Monitor | undefined;
   metric: Parameters<typeof useMonitorMetricData>[0]['metric'];
@@ -40,6 +57,17 @@ export function buildWorkbenchActions(input: {
     toggleRealtimeFavorite: (group: string) => {
       const current = input.realtimeGroups.find(item => item.group === group);
       return current ? input.favoriteMutation.toggle(group, current.favorite) : Promise.resolve();
+    },
+    retryInvestigation: () => {
+      void input.investigation.refetch();
+    },
+    retryFavorites: () => {
+      const { favorites } = input.queries;
+      if (favorites.isError && !favorites.isFetching) void favorites.refetch();
+    },
+    retryRealtime: (group: string) => {
+      const target = input.queries.realtimeGroups.find(item => item.group === group)?.query;
+      if (target?.isError && !target.isFetching) void target.refetch();
     },
     loadMoreRealtimeGroups: input.realtimeSelection.loadMore,
     revealRealtimeGroup: input.realtimeSelection.reveal,
@@ -61,19 +89,7 @@ export function buildWorkbenchActions(input: {
         input.metric?.group
       );
     }
-  } satisfies Pick<
-    MonitorMetricWorkbenchController['actions'],
-    | 'toggleFavorite'
-    | 'toggleRealtimeFavorite'
-    | 'revealRealtimeGroup'
-    | 'loadMoreRealtimeGroups'
-    | 'activateHistoryChart'
-    | 'setHistoryChartRange'
-    | 'setHistoryChartMode'
-    | 'refreshHistoryChart'
-    | 'loadMoreHistoryCharts'
-    | 'refresh'
-  >;
+  } satisfies WorkbenchActions;
 }
 
 function refreshMonitorMetricQueries(

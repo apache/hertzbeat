@@ -153,6 +153,7 @@ export type MonitorHistoryOverview = {
 export type MonitorMetricWorkbenchController = {
   historyOverview?: MonitorHistoryOverview;
   state: {
+    readOnly: boolean;
     dashboardMonitor?: { id: number; app: string } | undefined;
     metricLabels?: MonitorMetricLabels | undefined;
     catalog: MonitorMetricCatalogEvidence;
@@ -187,7 +188,11 @@ export type MonitorMetricWorkbenchController = {
     activateHistoryChart: (metricKey: string) => void;
     setHistoryChartRange: (metricKey: string, value: MonitorMetricHistory) => void;
     setHistoryChartMode: (metricKey: string, interval: boolean) => void;
+    retryRealtime: (group: string) => void;
+    retryCatalog: () => void;
+    retryFavorites: () => void;
     refreshHistoryChart: (metricKey: string) => void;
+    retryInvestigation: () => void;
     openInvestigationSignal: (signal: SignalKind) => void;
     loadMoreHistoryCharts: () => void;
     refresh: () => void;

@@ -36,13 +36,18 @@ export function useMonitorMetricData(input: {
 }) {
   const { monitor, metric, realtimeGroups, historyRequests, metricKey, refreshSeconds } = input;
   const refetchInterval = monitorDetailRefreshInterval(refreshSeconds);
-  // The selected-metric tray uses relative ranges. Overview charts use separate keys for their exact window.
-  // `enabled: false` still permits manual refetch; skipToken removes the unsafe query function entirely.
   const favorites = useQuery(favoriteMetricQueryOptions(monitor, refetchInterval));
-  const realtime = useQuery(realtimeMetricQueryOptions(monitor, metric, refetchInterval));
+  // The catalog can select a field after the embedded group has already loaded or failed.
+  // One observer per group keeps selection from issuing another request or refresh timer.
+  const selected = realtimeGroups.findIndex(group => group.group === metric?.group);
+  const standalone = useQuery(realtimeMetricQueryOptions(monitor, selected < 0 ? metric : undefined, refetchInterval));
   const realtimeGroupQueries = useQueries({
-    queries: realtimeGroups.map(group =>
-      realtimeMetricQueryOptions(monitor, realtimeGroupMetric(group.group), refetchInterval)
+    queries: realtimeGroups.map(({ group }) =>
+      realtimeMetricQueryOptions(
+        monitor,
+        metric?.group === group ? metric : realtimeGroupMetric(group),
+        refetchInterval
+      )
     )
   });
   const historyQueries = useQueries({
@@ -60,10 +65,10 @@ export function useMonitorMetricData(input: {
   const historyCharts = historyRequests.map((request, index) => ({ ...request, query: historyQueries[index]! }));
   return {
     favorites,
-    monitor,
-    realtime,
+    realtime: realtimeGroupQueries[selected] ?? standalone,
     realtimeGroups: realtimeGroups.map((group, index) => ({ group: group.group, query: realtimeGroupQueries[index]! })),
     historyCharts,
+    monitor,
     historical: historyCharts.find(item => item.metric.key === metricKey)?.query
   };
 }

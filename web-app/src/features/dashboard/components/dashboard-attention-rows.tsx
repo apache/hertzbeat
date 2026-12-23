@@ -72,7 +72,7 @@ export function DashboardDownRows({ monitors }: { monitors: DashboardOverview['d
           key={monitor.id}
           target={buildMonitorDetailPath(monitor.id)}
           name={monitor.name}
-          summary={monitor.description || '—'}
+          summary={monitor.description?.trim() ?? ''}
           meta={`${t('monitor.status.unavailable')} · ${monitor.app}`}
           updated={monitor.gmtUpdate}
           severity="unavailable"
@@ -101,9 +101,11 @@ function EventRow({ target, name, summary, meta, severity, updated, icon }: RowP
           <strong title={name}>{name}</strong>
           <small>{meta}</small>
         </span>
-        <span className={styles.issueText} title={summary}>
-          {summary}
-        </span>
+        {summary && (
+          <span className={styles.issueText} title={summary}>
+            {summary}
+          </span>
+        )}
       </span>
       <span className={styles.eventAside}>
         <EventTime value={updated} />
@@ -113,7 +115,7 @@ function EventRow({ target, name, summary, meta, severity, updated, icon }: RowP
   );
 }
 
-function EventTime({ value }: { value: RowProps['updated'] }) {
+export function EventTime({ value }: { value: RowProps['updated'] }) {
   const { t } = useTranslation();
   const serverTime = dashboardServerTime(value);
   if (!serverTime) return <RelativeEventTime value={value} />;

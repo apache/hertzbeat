@@ -16,6 +16,7 @@
  */
 
 .page {
+  container: start-page / inline-size;
   width: 100%;
   min-width: 0;
   font-size: 13px;
@@ -30,16 +31,22 @@
   gap: var(--hb-space-4);
 }
 .summary {
-  position: relative;
   display: grid;
   grid-template-columns: minmax(240px, 0.8fr) minmax(0, 1.4fr);
   gap: var(--hb-space-6);
   min-width: 0;
   align-items: stretch;
-  margin-bottom: var(--hb-space-2);
 }
 .signalSection {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--hb-space-2);
   min-width: 0;
+}
+.signalWindow {
+  color: var(--hb-text-secondary);
+  font-size: var(--hb-font-size-body);
+  line-height: var(--hb-line-height-body);
 }
 .signalGrid {
   display: grid;
@@ -60,12 +67,61 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.overview {
+  display: grid;
+  gap: var(--hb-space-4);
+  grid-template-columns: minmax(0, 1fr);
+}
+.bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--hb-space-2);
+  padding-bottom: var(--hb-space-4);
+}
+
+.page .bar > :global(.ant-tabs-nav) {
+  justify-self: start;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+}
+
+.page .bar :global(.ant-tabs-nav .ant-tabs-nav-list) {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+}
+
+.page .bar :global(.ant-tabs-tab) {
+  justify-content: center;
+  padding: var(--hb-space-2) var(--hb-space-3);
+  margin-inline: 0;
+  min-height: var(--hb-control-height);
+}
+
 .pageActions {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--hb-space-2);
-  min-height: 32px;
+}
+
+@container start-page (max-width: 580px) {
+  .bar {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .pageActions {
+    grid-column: 1 / -1;
+  }
+
+  .pageActions > :global(.ant-btn) {
+    flex: 1 1 auto;
+    white-space: normal;
+    min-height: var(--hb-control-height);
+    height: auto;
+  }
 }
 
 @media (max-width: 1200px) and (min-width: 801px) {

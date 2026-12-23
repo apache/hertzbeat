@@ -34,18 +34,17 @@ import type {
 } from '../model/monitor-detail-model';
 import { safeMonitorGrafanaUrl } from '../model/monitor-detail-model';
 import { MonitorDetailConfigurationDrawer } from './monitor-detail-metadata';
+import { MonitorStatusTag } from './monitor-status-tag';
 import { MonitorHelpLink } from './monitor-help-link';
 import styles from './monitor-detail-view.module.css';
 
 export function MonitorDetailView({
   state,
   actions,
-  metricWorkbench,
   signalView
 }: {
   state: MonitorDetailViewState;
   actions: MonitorDetailViewActions;
-  metricWorkbench?: ReactNode;
   signalView?: ReactNode;
 }) {
   if (state.detail.kind !== 'ready') {
@@ -57,7 +56,6 @@ export function MonitorDetailView({
       detail={state.detail.detail}
       state={state}
       actions={actions}
-      metricWorkbench={metricWorkbench}
       signalView={signalView}
     />
   );
@@ -67,27 +65,25 @@ function MonitorReadyDetailView({
   detail,
   state,
   actions,
-  metricWorkbench,
   signalView
 }: {
   detail: Extract<MonitorDetailEvidence, { kind: 'ready' }>['detail'];
   state: MonitorDetailViewState;
   actions: MonitorDetailViewActions;
-  metricWorkbench?: ReactNode;
   signalView?: ReactNode;
 }) {
   const { t } = useTranslation();
   const [configurationOpen, setConfigurationOpen] = useState(false);
   const { monitor } = detail;
   return (
-    <OperationalPage mode="workspace">
+    <OperationalPage mode="workspace" inset="compact">
       <OperationalPageHeader
         title={monitor.name}
         description={
           <span className={styles.identityContext}>
+            <MonitorStatusTag status={monitor.status} />
             <span>{monitor.app}</span>
-            <span aria-hidden="true">·</span>
-            <span>{monitor.instance}</span>
+            {monitor.instance && monitor.instance !== monitor.name && <span>{monitor.instance}</span>}
           </span>
         }
         actions={
@@ -103,7 +99,6 @@ function MonitorReadyDetailView({
           </>
         }
       />
-      {metricWorkbench}
       {signalView}
       <MonitorDetailConfigurationDrawer
         open={configurationOpen}
@@ -137,7 +132,7 @@ function MonitorDetailState({
   // server failures need an operator-controlled recovery action.
   const retryable = evidence.kind === 'unavailable' || evidence.kind === 'error';
   return (
-    <OperationalPage mode="workspace">
+    <OperationalPage mode="workspace" inset="compact">
       <OperationalPageHeader
         title={t('monitor.detail')}
         actions={<Button onClick={onBack}>{t('common.back')}</Button>}
