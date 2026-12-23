@@ -24,7 +24,7 @@ import type { CollectorRuntimeReport } from '../model/collector-runtime-report-m
 import { CollectorRuntimeReportFacts } from './collector-runtime-report-facts';
 
 const report: CollectorRuntimeReport = {
-  schemaVersion: 2,
+  schemaVersion: 3,
   enabled: true,
   state: 'RUNNING',
   desiredRevision: 8,

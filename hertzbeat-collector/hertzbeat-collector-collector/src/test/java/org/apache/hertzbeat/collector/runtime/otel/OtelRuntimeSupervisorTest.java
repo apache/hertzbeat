@@ -484,8 +484,7 @@ class OtelRuntimeSupervisorTest {
     }
 
     private ManagedOtelRuntimeConfig config(long revision, Duration interval) {
-        return new ManagedOtelRuntimeConfig(
-                ManagedOtelRuntimeConfig.CURRENT_SCHEMA_VERSION, revision, true, interval);
+        return ManagedOtelRuntimeConfig.hostMetrics(revision, interval);
     }
 
     private OtelRuntimeConfigTransaction.PreparedConfig preparedConfig(long desiredRevision, long activeRevision)

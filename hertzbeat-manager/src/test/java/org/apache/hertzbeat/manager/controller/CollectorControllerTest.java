@@ -167,8 +167,7 @@ public class CollectorControllerTest {
 
     @Test
     public void updateRuntimeConfig() throws Exception {
-        ManagedOtelRuntimeConfig config = new ManagedOtelRuntimeConfig(
-                ManagedOtelRuntimeConfig.CURRENT_SCHEMA_VERSION, 2, true, Duration.ofSeconds(30));
+        ManagedOtelRuntimeConfig config = ManagedOtelRuntimeConfig.hostMetrics(2, Duration.ofSeconds(30));
         when(runtimeConfigService.update("demo-collector", config)).thenReturn(config);
 
         this.mockMvc.perform(MockMvcRequestBuilders.put(
@@ -203,8 +202,13 @@ public class CollectorControllerTest {
                         accepted,
                         ManagedOtelRuntimeStatus.ObservedLong.available(7),
                         ManagedOtelRuntimeStatus.ObservedLong.available(6144),
-                        ManagedOtelRuntimeStatus.FileConsumerStatus.notApplicable()),
-                List.of());
+                        ManagedOtelRuntimeStatus.FileConsumerStatus.notApplicable(),
+                        ManagedOtelRuntimeStatus.SignalGauges.unavailable(),
+                        ManagedOtelRuntimeStatus.SignalGauges.unavailable(),
+                        ManagedOtelRuntimeStatus.SignalCounters.unavailable(),
+                        ManagedOtelRuntimeStatus.SignalCounters.unavailable()),
+                List.of(),
+                ManagedOtelRuntimeStatus.OtlpGatewayStatus.disabled());
     }
 
 

@@ -20,7 +20,7 @@ import { describe, expect, it } from 'vitest';
 import { classifyCollectorRuntimeApplication } from './collector-runtime-report-model';
 
 const report = {
-  schemaVersion: 2 as const,
+  schemaVersion: 3 as const,
   enabled: true,
   state: 'RUNNING' as const,
   desiredRevision: 8,
