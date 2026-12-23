@@ -18,6 +18,7 @@
 package org.apache.hertzbeat.warehouse.controller;
 
 import static org.apache.hertzbeat.common.constants.CommonConstants.FAIL_CODE;
+import static org.apache.hertzbeat.common.constants.CommonConstants.MONITOR_NOT_EXIST_CODE;
 import static org.springframework.http.MediaType.APPLICATION_JSON_VALUE;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -25,6 +26,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import org.apache.hertzbeat.common.entity.dto.Message;
 import org.apache.hertzbeat.common.entity.dto.MetricsData;
 import org.apache.hertzbeat.common.entity.dto.MetricsHistoryData;
+import org.apache.hertzbeat.common.observability.gateway.MonitorAccessGateway;
 import org.apache.hertzbeat.warehouse.service.MetricsDataService;
 import org.apache.hertzbeat.warehouse.service.WarehouseStorageStatus;
 import org.springframework.http.ResponseEntity;
@@ -46,8 +48,11 @@ public class MetricsDataController {
 
     private final MetricsDataService metricsDataService;
 
-    public MetricsDataController(MetricsDataService metricsDataService) {
+    private final MonitorAccessGateway monitorAccess;
+
+    public MetricsDataController(MetricsDataService metricsDataService, MonitorAccessGateway monitorAccess) {
         this.metricsDataService = metricsDataService;
+        this.monitorAccess = monitorAccess;
     }
 
     @GetMapping("/api/warehouse/storage/status")
@@ -69,6 +74,9 @@ public class MetricsDataController {
             @PathVariable Long monitorId,
             @Parameter(description = "Metrics Name", example = "cpu")
             @PathVariable String metrics) {
+        if (!monitorAccess.monitorExists(monitorId)) {
+            return ResponseEntity.ok(Message.fail(MONITOR_NOT_EXIST_CODE, "Monitor not exist."));
+        }
         MetricsData metricsData = metricsDataService.getMetricsData(monitorId, metrics);
         if (metricsData == null){
             return ResponseEntity.ok(Message.success("query metrics data is empty"));

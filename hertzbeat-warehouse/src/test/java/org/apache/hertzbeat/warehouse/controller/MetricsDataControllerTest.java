@@ -30,6 +30,7 @@ import org.apache.hertzbeat.common.constants.CommonConstants;
 import org.apache.hertzbeat.common.entity.dto.Field;
 import org.apache.hertzbeat.common.entity.dto.MetricsData;
 import org.apache.hertzbeat.common.entity.dto.MetricsHistoryData;
+import org.apache.hertzbeat.common.observability.gateway.MonitorAccessGateway;
 import org.apache.hertzbeat.warehouse.service.MetricsDataService;
 import org.apache.hertzbeat.warehouse.service.WarehouseStorageStatus;
 import org.junit.jupiter.api.BeforeEach;
@@ -58,9 +59,12 @@ class MetricsDataControllerTest {
     @Mock
     MetricsDataService metricsDataService;
 
+    @Mock
+    MonitorAccessGateway monitorAccess;
+
     @BeforeEach
     void setUp() {
-        metricsDataController = new MetricsDataController(metricsDataService);
+        metricsDataController = new MetricsDataController(metricsDataService, monitorAccess);
         this.mockMvc = MockMvcBuilders.standaloneSetup(metricsDataController).build();
     }
 
@@ -88,6 +92,14 @@ class MetricsDataControllerTest {
     }
 
     @Test
+    void foreignMonitorCannotReadRealtimeMetrics() throws Exception {
+        mockMvc.perform(MockMvcRequestBuilders.get("/api/monitor/42/metrics/cpu"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value((int) CommonConstants.MONITOR_NOT_EXIST_CODE));
+        org.mockito.Mockito.verifyNoInteractions(metricsDataService);
+    }
+
+    @Test
     void getMetricsData() throws Exception {
         final long monitorId = 343254354;
         final String metric = "cpu";
@@ -95,6 +107,7 @@ class MetricsDataControllerTest {
         final long time = System.currentTimeMillis();
         final String getUrl = "/api/monitor/" + monitorId + "/metrics/" + metric;
 
+        when(monitorAccess.monitorExists(monitorId)).thenReturn(true);
         when(metricsDataService.getMetricsData(eq(monitorId), eq(metric))).thenReturn(null);
         this.mockMvc.perform(MockMvcRequestBuilders.get(getUrl))
                 .andExpect(status().isOk())
