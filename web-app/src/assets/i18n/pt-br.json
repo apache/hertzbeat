@@ -118,6 +118,17 @@
       "externalTarget": "Destino externo"
     },
     "detail": {
+      "observedCall": "Chamada entre serviços",
+      "inferredCall": "Observado pelo chamador",
+      "viewCalls": "Ver mapa de chamadas",
+      "centerService": "Serviço central",
+      "loadRelations": "Carregar mais chamadas",
+      "direction": "Direção das dependências",
+      "directionUpstream": "Origem",
+      "directionDownstream": "Destino",
+      "both": "Ambas as direções",
+      "firstBatch": "Primeiro lote",
+      "openSample": "Abrir span de exemplo",
       "title": "Detalhes da seleção",
       "none": "Selecione um nó ou uma aresta para inspecionar suas evidências.",
       "identity": "Identidade",
