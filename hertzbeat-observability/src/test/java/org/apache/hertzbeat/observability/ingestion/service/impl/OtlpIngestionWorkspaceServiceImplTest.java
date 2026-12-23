@@ -28,6 +28,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -36,6 +37,7 @@ import static org.mockito.Mockito.when;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -65,9 +67,14 @@ import org.apache.hertzbeat.common.observability.gateway.ObservabilitySignalInta
 import org.apache.hertzbeat.common.observability.gateway.ObservabilityWorkspaceQueryGateway;
 import org.apache.hertzbeat.common.observability.model.EntityCanonicalIdentityRegistry;
 import org.apache.hertzbeat.observability.metrics.inventory.MetricInventoryRepository;
+import org.apache.hertzbeat.observability.metrics.service.CollectorScopedMetricsQueryService;
+import org.apache.hertzbeat.observability.metrics.service.impl.CollectorScopedMetricsQueryServiceImpl;
 import org.apache.hertzbeat.observability.traces.service.EntityTraceQueryService;
 import org.apache.hertzbeat.warehouse.repository.LogQueryRepository;
 import org.apache.hertzbeat.warehouse.repository.MetricQueryRepository;
+import org.apache.hertzbeat.warehouse.repository.PromqlMetricQueryRepository;
+import org.apache.hertzbeat.warehouse.db.GreptimePromqlQueryExecutor;
+import org.apache.hertzbeat.warehouse.db.GreptimeQueryGuard;
 import org.apache.hertzbeat.warehouse.db.GreptimeSqlQueryExecutor;
 import org.apache.hertzbeat.warehouse.store.history.tsdb.HistoryDataReader;
 import org.apache.hertzbeat.warehouse.store.history.tsdb.greptime.GreptimeProperties;
@@ -83,7 +90,11 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.test.web.client.response.MockRestResponseCreators;
+import org.springframework.web.client.RestTemplate;
 
 @ExtendWith(MockitoExtension.class)
 class OtlpIngestionWorkspaceServiceImplTest {
@@ -238,6 +249,174 @@ class OtlpIngestionWorkspaceServiceImplTest {
     private static String temporalGroupedMetricPromql(String function, String filter) {
         return METRIC_PROMQL_GROUP_BY + "(" + function
                 + "({hertzbeat_workspace_id=\"default\", " + filter + "}[5m]))";
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "Greptime-promql, gauge, , ms, sum, raw, ms,",
+            "Greptime-promql, gauge, , ms, avg, raw, ms,",
+            "Greptime-promql, gauge, , ms, sum, rollup_avg_60, ms,",
+            "Greptime-promql, gauge, , By, max, rollup_max_10, By,",
+            "Greptime-promql, gauge, , By, sum, rollup_min_10, By,",
+            "Greptime-promql, gauge, , By, avg, rollup_sum_10, By,",
+            "Greptime-promql, gauge, , By, max, nested_min_20_after_max_10, By,",
+            "Greptime-promql, gauge, , By, min, rollup_count_10, 1,",
+            "Greptime-promql, gauge, , By, max, nested_min_20_after_count_10, 1,",
+            "Greptime-promql, gauge, , By, avg, nested_count_20_after_max_10, 1,",
+            "Greptime-promql, gauge, , , max, nested_min_20_after_max_10,,",
+            "Greptime-promql, counter, cumulative, By, max, rollup_max_10,,",
+            "Prometheus, gauge, , By, max, nested_min_20_after_max_10,,",
+            "Greptime-promql, gauge, , ms, count, rollup_avg_60,,",
+            "Greptime-promql, gauge, , , sum, rollup_avg_60,,",
+            "Prometheus, gauge, , ms, sum, rollup_avg_60,,",
+            "Greptime-promql, counter, cumulative, ms, sum, rollup_avg_60,,",
+            "Greptime-promql, gauge, , ms, avg, delta, ms, delta",
+            "Greptime-promql, gauge, , ms, count, raw,,",
+            "Greptime-promql, gauge, , ms, sum, rate,,",
+            "Greptime-promql, histogram, cumulative, ms, sum, raw,,",
+            "Prometheus, gauge, , ms, sum, raw,,",
+            "Greptime-promql, counter, cumulative, {transaction}, sum, raw, {transaction}, cumulative",
+            "Greptime-promql, counter, cumulative, {transaction}, sum, increase, {transaction}, increase",
+            "Greptime-promql, counter, cumulative, {transaction}, sum, rate, {transaction}/s, rate",
+            "Greptime-promql, counter, cumulative, , sum, rate, , rate",
+            "Greptime-promql, counter, cumulative, {transaction}, sum, delta,,",
+            "Greptime-promql, counter, delta, {transaction}, sum, rate,,",
+            "Greptime-promql, counter, cumulative, {transaction}, count, raw,,",
+            "Greptime-promql, counter, cumulative, {transaction}, sum, rollup_sum_300,,"
+    })
+    void returnsDeclaredUnitsAndSemanticsOnlyForCompatibleSamples(String datasource, String instrument,
+            String temporality, String declaredUnit, String aggregation, String temporal, String expectedUnit, String semantics) {
+        String name = "checkout_latency";
+        var time = new DatasourceQueryData.MetricField("__ts__", "time", null);
+        var value = new DatasourceQueryData.MetricField("__value__", "number", null);
+        var labels = temporal.equals("raw") ? Map.of("__name__", name) : Map.of("service_name", "checkout");
+        var schema = new DatasourceQueryData.MetricSchema(List.of(time, value), labels, Map.of("existing", "value"));
+        var frame = new DatasourceQueryData.SchemaData(schema, Collections.singletonList(new Object[]{1500L, 47.0}));
+        var result = new DatasourceQueryData("otlp-metrics-console", 200, null, List.of(frame));
+        when(metricQueryRepository.hasPromqlExecutor()).thenReturn(true);
+        when(metricQueryRepository.queryPromqlRange(eq("otlp-metrics-console"), anyString(),
+                eq(1000L), eq(2000L), anyString())).thenReturn(
+                    new MetricQueryRepository.PromqlRangeQueryResult(datasource, result, null));
+        lenient().when(metricInventoryRepository.findMetadata(List.of(name))).thenReturn(Map.of(name,
+                new OtlpMetricsInventoryDto.Metadata("available", "opentelemetry", "declared", name, instrument,
+                        declaredUnit, temporality, null, "unknown", null)));
+
+        var console = otlpIngestionWorkspaceService.getMetricsConsole("team-a", null, null, 1000L, 2000L,
+                "checkout", null, null, name, null, null, aggregation, temporal, null, null, null);
+        var output = console.getResults().getFrames().getFirst().getSchema();
+        var fields = output.getFields();
+        assertEquals(expectedUnit, fields.get(1).getUnit());
+        assertEquals(semantics, output.getMeta().get("sampleSemantics"));
+        boolean gaugeRollup = "gauge".equals(instrument) && (temporal.startsWith("rollup_") || temporal.startsWith("nested_"));
+        assertEquals(gaugeRollup ? expectedUnit : null, output.getMeta().get(OtlpMetricsConsoleDto.GAUGE_ROLLUP_UNIT));
+        assertEquals("value", output.getMeta().get("existing"));
+        assertNull(fields.getFirst().getUnit());
+        assertNull(value.getUnit());
+    }
+
+    @Test
+    void rankedNativePercentileUsesTheSameScopedProjectionAsTheGraph() {
+        var empty = new DatasourceQueryData("otlp-metrics-rank", 200, null, List.of());
+        var result = new MetricQueryRepository.PromqlRangeQueryResult("Greptime-promql", empty, null);
+        when(metricQueryRepository.queryRankPopulation(argThat(expr -> expr.startsWith("histogram_quantile(")
+                && expr.contains("hertzbeat_workspace_id=\"team-a\"") && expr.contains("__name__=\"latency_ms\"")),
+                eq(60000L), eq(120000L), eq("10s"), eq(513))).thenReturn(result);
+        var graph = otlpIngestionWorkspaceService.getBoundedMetricsConsole("team-a", null, null, 60000L, 120000L,
+                "checkout", null, null, null, null, null, "latency_ms", null, "team", "histogram_p95", "rank_v1:5:max:desc:raw", "10", null, null);
+        assertEquals("rank", graph.getQueryMode());
+        assertTrue(graph.getResults().getFrames().isEmpty());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "0020,raw", "0085,raw", "2028,raw", "2029,raw",
+            "0020,nested_max_300_after_sum_60", "0085,nested_max_300_after_sum_60",
+            "2028,nested_max_300_after_sum_60", "2029,nested_max_300_after_sum_60"
+    })
+    void rankedPercentileProjectsNativeBucketsWithEscapedLabelValues(String hex, String temporal) {
+        long tick = 1_796_524_860_000L;
+        String filter = "team=\"exact\",team!=\"never\\u" + hex + "matches\"";
+        String excluded = "never" + Character.toString(Integer.parseInt(hex, 16)) + "matches";
+        var http = new RestTemplate();
+        var server = MockRestServiceServer.bindTo(http).build();
+        server.expect(request -> {
+            String query = request.getURI().getQuery();
+            assertTrue(query.contains("hertzbeat_workspace_id=\"team-a\""));
+            assertTrue(query.contains("team=\"exact\""));
+            assertTrue(query.contains("team!=\"" + excluded + "\""));
+        }).andRespond(request -> MockRestResponseCreators.withSuccess(
+                sparsePercentileResponse(request.getURI().getPath(), tick), MediaType.APPLICATION_JSON).createResponse(request));
+        var properties = mock(GreptimeProperties.class);
+        when(properties.httpEndpoint()).thenReturn("http://greptime");
+        try (var guard = new GreptimeQueryGuard(1, Duration.ofSeconds(5), Duration.ofMillis(100))) {
+            var repository = new PromqlMetricQueryRepository(List.of(new GreptimePromqlQueryExecutor(properties, http, guard)));
+            var workspace = new OtlpIngestionWorkspaceServiceImpl(entityTraceQueryService, workspaceQueryGateway, observabilitySignalIntakeGateway,
+                    new OtlpIngestionGuideFactory(false, 1157, 4317), logQueryRepository, repository, List.of(), List.of(), List.of(), List.of());
+            var request = new CollectorScopedMetricsQueryService.Request("team-a", null, null, tick, tick + 1000, "checkout", null, null,
+                    null, null, null, "latency_ms", filter, "team", "histogram_p95", "rank_v1:5:max:desc:" + temporal, null, null, null);
+            var graph = new CollectorScopedMetricsQueryServiceImpl(workspace).query(request);
+            assertEquals("rank", graph.getQueryMode());
+            var frames = graph.getResults().getFrames();
+            assertEquals(1, frames.size());
+            var frame = frames.getFirst();
+            assertEquals("exact", frame.getSchema().getLabels().get("team"));
+            assertEquals(1, frame.getData().size());
+            var point = frame.getData().getFirst();
+            assertEquals(tick, point[0]);
+            assertEquals(128.0, Double.parseDouble(point[1].toString()));
+            server.verify();
+        }
+    }
+
+    private static String sparsePercentileResponse(String path, long tick) {
+        if ("/v1/promql".equals(path)) {
+            // At scale zero the first bin ends at 128 and contains exactly 95 of the 100 observations.
+            return """
+                    {"output":[{"records":{"schema":{"column_schemas":[{"name":"team","data_type":"String"},
+                    {"name":"greptime_timestamp","data_type":"TimestampMillisecond"},{"name":"hist","data_type":"Struct<histogram>"}]},
+                    "rows":[["exact",%d,{"schema":0,"zero_threshold":0,"count_f64":100,"zero_count_f64":0,
+                    "positive_span_offsets":[7],"positive_span_lengths":[2],"positive_buckets_f64":[95,5],
+                    "negative_span_offsets":[],"negative_span_lengths":[],"negative_buckets_f64":[]}]],"total_rows":1}}]}
+                    """.formatted(tick);
+        }
+        assertEquals("/v1/prometheus/api/v1/query_range", path);
+        // The provider's scalar response for the same sparse histogram was 67,108,864.
+        return """
+                {"status":"success","data":{"resultType":"matrix","result":[{"metric":{"team":"exact","__name__":"latency_ms"},
+                "values":[[%d,"67108864.0"]]}]}}
+                """.formatted(tick / 1000);
+    }
+
+    @Test
+    void distributionDeclarationRequiresWorkspaceEvidence() {
+        var db = org.mockito.Mockito.mock(GreptimeSqlQueryExecutor.class);
+        var service = new OtlpIngestionWorkspaceServiceImpl(entityTraceQueryService, workspaceQueryGateway,
+                observabilitySignalIntakeGateway, new OtlpIngestionGuideFactory(false, 1157, 4317),
+                logQueryRepository, metricQueryRepository, List.of(metricInventoryRepository), List.of(), List.of(db), List.of());
+
+        assertThrows(org.apache.hertzbeat.common.support.exception.TelemetryStorageUnavailableException.class,
+                () -> service.getBoundedMetricsConsole("team-a", null, null, 60_000L, 120_000L, "checkout", null, null,
+                        null, null, null, "request_duration_bucket", null, "team", "histogram_p95", "distribution_window", null, "32", null));
+        verify(metricInventoryRepository).findReportedMetadata("team-a", "request_duration_bucket");
+        verify(metricInventoryRepository, never()).findMetadata(List.of("request_duration_bucket"));
+        verifyNoInteractions(db, metricQueryRepository);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"as_count", "as_rate"})
+    void typeModifierUsesLocalDeclarationsBeforeChoosingTheReader(String modifier) {
+        var db = org.mockito.Mockito.mock(GreptimeSqlQueryExecutor.class);
+        var service = new OtlpIngestionWorkspaceServiceImpl(entityTraceQueryService, workspaceQueryGateway,
+                observabilitySignalIntakeGateway, new OtlpIngestionGuideFactory(false, 1157, 4317),
+                logQueryRepository, metricQueryRepository, List.of(metricInventoryRepository), List.of(), List.of(db), List.of());
+
+        var console = service.getBoundedMetricsConsole("team-a", null, null, 60_000L, 120_000L, "checkout", null, null,
+                null, null, null, "finished_requests", null, "team", "sum", "rollup_type_v1:" + modifier + ":raw", "10", "32", null);
+        assertTrue(console.getResults().getFrames().isEmpty());
+        assertEquals("greptime-sql", console.getDatasource());
+        verify(metricInventoryRepository).findReportedMetadata("team-a", "finished_requests");
+        verify(metricInventoryRepository, never()).findMetadata(List.of("finished_requests"));
+        verifyNoInteractions(db, metricQueryRepository);
     }
 
     private static int countOccurrences(String value, String token) {
@@ -1266,6 +1445,28 @@ class OtlpIngestionWorkspaceServiceImplTest {
     }
 
     @Test
+    void scalarRollupInspectionUsesThePublicRequestWhileSeriesGroupingUsesAllNativeTags() {
+        var db = org.mockito.Mockito.mock(GreptimeSqlQueryExecutor.class);
+        var service = new OtlpIngestionWorkspaceServiceImpl(entityTraceQueryService, workspaceQueryGateway,
+                observabilitySignalIntakeGateway, new OtlpIngestionGuideFactory(false, 1157, 4317),
+                logQueryRepository, metricQueryRepository, List.of(metricInventoryRepository), List.of(), List.of(db), List.of());
+        List<Map<String, Object>> columns = List.of(
+                Map.of("column_name", "greptime_timestamp", "semantic_type", "TIMESTAMP", "data_type", "timestamp(3)"),
+                Map.of("column_name", "greptime_value", "semantic_type", "FIELD", "data_type", "double"),
+                Map.of("column_name", "hertzbeat_workspace_id", "semantic_type", "TAG", "data_type", "string"),
+                Map.of("column_name", "peer_only_dimension", "semantic_type", "TAG", "data_type", "string"));
+        when(db.executeStrict(anyString())).thenReturn(columns, List.of());
+        String control = "rollup_v2:{\"mode\":\"fixed\",\"aggregation\":\"avg\",\"intervalSeconds\":60}";
+        var console = service.getBoundedMetricsConsole(AuthTokenScopes.DEFAULT_WORKSPACE_ID, null, null,
+                60000L, 120000L, "checkout", "commerce", "prod", null, null, null, "gauge",
+                null, "team", "sum", control, null, "32", null);
+        assertEquals("rollup", console.getQueryMode());
+        assertFalse(console.getQuery().contains("peer_only_dimension"));
+        assertEquals(control, org.apache.hertzbeat.common.util.JsonUtil.fromJson(console.getQuery(), Map.class).get("temporalAggregation"));
+        verify(db).executeStrict(argThat(sql -> sql.startsWith("WITH samples") && sql.contains("peer_only_dimension")));
+    }
+
+    @Test
     void explicitMetricGroupingCollapsesEntityIdentityAfterProtectedSelection() {
         OtlpMetricsConsoleDto console = otlpIngestionWorkspaceService.getBoundedMetricsConsole(
                 AuthTokenScopes.DEFAULT_WORKSPACE_ID, null, null, 1_000L, 2_000L,
@@ -1486,91 +1687,46 @@ class OtlpIngestionWorkspaceServiceImplTest {
                 eq("otlp-metrics-console"), anyString(), eq(1_000L), eq(2_000L), eq("30s"), eq(32));
     }
 
-    @Test
-    void metricsConsoleUsesOperationNameWithHttpRouteFallback() {
-        observabilitySignalIntakeGateway.recordOtlpMetricIntake(
-                Map.of(
-                        "service.name", "checkout",
-                        "service.namespace", "commerce",
-                        "deployment.environment.name", "prod"
-                ),
-                2_000L,
-                "http_server_request_duration_count",
-                "sum",
-                "1",
-                14.0,
-                Map.of("http.route", "POST /checkout")
-        );
-        String operationNameQuery = groupedMetricPromql("__name__=\"http_server_request_duration_count\", "
-                + "service_name=\"checkout\", service_namespace=\"commerce\", deployment_environment_name=\"prod\", "
-                + "operation_name=\"POST /checkout\"");
-        String httpRouteQuery = groupedMetricPromql("__name__=\"http_server_request_duration_count\", "
-                + "service_name=\"checkout\", service_namespace=\"commerce\", deployment_environment_name=\"prod\", "
-                + "http_route=\"POST /checkout\"");
-        DatasourceQueryData emptyQueryData = new DatasourceQueryData("otlp-metrics-console", 200, null, List.of());
-        DatasourceQueryData httpRouteData = new DatasourceQueryData(
-                "otlp-metrics-console",
-                200,
-                null,
-                List.of(new DatasourceQueryData.SchemaData(
-                        new DatasourceQueryData.MetricSchema(
-                                List.of(
-                                        new DatasourceQueryData.MetricField("__ts__", "time", null),
-                                        new DatasourceQueryData.MetricField("__value__", "number", null)
-                                ),
-                                Map.of("__name__", "http_server_request_duration_count"),
-                                Map.of()
-                        ),
-                        Collections.singletonList(new Object[] {2_000L, 14.0})
-                ))
-        );
+    @ParameterizedTest
+    @ValueSource(strings = {"raw", "rollup_avg_60", "nested_max_120_after_avg_60"})
+    void operationAliasesShareOneSpatialAggregationAcrossFilterAlternatives(String temporal) {
         when(metricQueryRepository.hasPromqlExecutor()).thenReturn(true);
-        when(metricQueryRepository.queryPromqlRange(
-                eq("otlp-metrics-console"),
-                anyString(),
-                anyLong(),
-                anyLong(),
-                anyString()
-        )).thenAnswer(invocation -> {
-            String query = invocation.getArgument(1);
-            return promqlSuccess(httpRouteQuery.equals(query) ? httpRouteData : emptyQueryData);
-        });
+        when(metricQueryRepository.queryPromqlRange(eq("otlp-metrics-console"), anyString(),
+                eq(1_000L), eq(2_000L), eq("60s"), eq(32))).thenReturn(
+                        promqlSuccess(new DatasourceQueryData("otlp-metrics-console", 200, null, metricFrames(3))));
 
-        OtlpMetricsConsoleDto console = otlpIngestionWorkspaceService.getMetricsConsole(
-                null,
-                null,
-                1_000L,
-                2_000L,
-                "checkout",
-                "commerce",
-                "prod",
-                "http_server_request_duration_count",
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                "POST /checkout"
-        );
+        var console = otlpIngestionWorkspaceService.getBoundedMetricsConsole("home", null, null, 1_000L, 2_000L,
+                "checkout", "commerce", "prod", "collector-a", "node-a", null, "load",
+                "stage:edge OR stage:core OR stage:edge", "team", "sum", temporal, "60", "32", "/files");
 
-        assertEquals(httpRouteQuery, console.getQuery());
-        assertEquals("POST /checkout", console.getContext().getOperationName());
-        assertEquals(1, console.getStats().getNonEmptySeries());
-        verify(metricQueryRepository).queryPromqlRange(
-                eq("otlp-metrics-console"),
-                eq(operationNameQuery),
-                anyLong(),
-                anyLong(),
-                anyString()
-        );
-        verify(metricQueryRepository).queryPromqlRange(
-                eq("otlp-metrics-console"),
-                eq(httpRouteQuery),
-                anyLong(),
-                anyLong(),
-                anyString()
-        );
+        String scope = "{hertzbeat_workspace_id=\"home\", __name__=\"load\", service_name=\"checkout\", "
+                + "service_namespace=\"commerce\", deployment_environment_name=\"prod\", "
+                + "hertzbeat_collector_id=\"collector-a\", service_instance_id=\"node-a\", ";
+        List<String> inputs = new ArrayList<>();
+        for (String label : List.of("operation_name", "http_route")) {
+            for (String stage : List.of("edge", "core")) {
+                String selector = scope + label + "=\"/files\", stage=\"" + stage + "\"}";
+                inputs.add("raw".equals(temporal) ? selector : "avg_over_time(" + selector + "[60s])");
+            }
+        }
+        String grouped = "sum by (team, __name__) ((" + String.join(" or ", inputs) + "))";
+        String expected = temporal.startsWith("nested_") ? "max_over_time((" + grouped + ")[120s:60s])" : grouped;
+        assertEquals(expected, console.getQuery());
+        assertEquals("/files", console.getContext().getOperationName());
+        assertEquals(3, console.getStats().getNonEmptySeries());
+        verify(metricQueryRepository).queryPromqlRange(eq("otlp-metrics-console"), eq(expected),
+                eq(1_000L), eq(2_000L), eq("60s"), eq(32));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"/files, false", "/health, true"})
+    void operationScopeRespectsTheExactEndpoint(String endpoint, boolean needsOperationLabel) {
+        var console = otlpIngestionWorkspaceService.getBoundedMetricsConsole("home", null, null, 1000L, 2000L,
+                "checkout", null, null, null, null, endpoint, "load", null, "team", "sum", "raw", "60", "32", "/files");
+        String query = console.getQuery();
+        assertEquals(1, countOccurrences(query, "http_route=\"" + endpoint + "\""));
+        assertEquals(needsOperationLabel, query.contains("operation_name=\"/files\""));
+        assertFalse(query.contains(" or "));
     }
 
     @Test
@@ -2692,6 +2848,14 @@ class OtlpIngestionWorkspaceServiceImplTest {
         assertTrue(query.startsWith("max_over_time((sum by ("));
         assertTrue(query.contains("avg_over_time({hertzbeat_workspace_id=\"default\""));
         assertTrue(query.endsWith("[300s])))[1800s:300s])"));
+
+        var percentile = otlpIngestionWorkspaceService.getBoundedMetricsConsole(
+                AuthTokenScopes.DEFAULT_WORKSPACE_ID, null, null, 1_000L, 2_000L,
+                "checkout", "commerce", "prod", null, null, null,
+                "http_duration", null, null, "histogram_p95", "nested_max_1800_after_avg_300", "1800", "32", null);
+        assertTrue(percentile.getQuery().startsWith("max_over_time((histogram_quantile(0.95, sum by ("));
+        assertTrue(percentile.getQuery().contains("avg_over_time({hertzbeat_workspace_id=\"default\""));
+        assertTrue(percentile.getQuery().endsWith("[300s]))))[1800s:300s])"));
     }
 
     @Test
@@ -3543,6 +3707,33 @@ class OtlpIngestionWorkspaceServiceImplTest {
 
         assertEquals(businessQuery, console.getQuery());
         assertTrue(console.getStats().getNonEmptySeries() > 0);
+    }
+
+    @Test
+    void querylessOperationKeepsDedicatedScopeWhenTryingOtherRecentServices() {
+        for (String service : List.of("checkout", "orders")) {
+            observabilitySignalIntakeGateway.recordOtlpMetricIntake(Map.of("service.name", service),
+                    1500L, "load", "gauge", "ms", 14D, Map.of());
+        }
+        when(metricQueryRepository.hasPromqlExecutor()).thenReturn(true);
+        List<String> expressions = new ArrayList<>();
+        when(metricQueryRepository.queryPromqlRange(eq("otlp-metrics-console"), anyString(), anyLong(), anyLong(), anyString()))
+                .thenAnswer(call -> {
+                    expressions.add(call.getArgument(1));
+                    return promqlSuccess(new DatasourceQueryData("otlp-metrics-console", 200, null, List.of()));
+                });
+
+        otlpIngestionWorkspaceService.getMetricsConsole(AuthTokenScopes.DEFAULT_WORKSPACE_ID, null, null, 1000L, 2000L,
+                null, null, null, "collector-east", "one", "/orders", null, null, "team", "sum", "raw", "30", null, "pay");
+        for (String service : List.of("checkout", "orders")) {
+            assertTrue(expressions.stream().anyMatch(query -> query.contains("service_name=\"" + service + "\"")));
+        }
+        for (String query : expressions) {
+            for (String matcher : List.of("hertzbeat_workspace_id=\"default\"", "hertzbeat_collector_id=\"collector-east\"",
+                    "service_instance_id=\"one\"", "http_route=\"/orders\"", "operation_name=\"pay\"")) {
+                assertTrue(query.contains(matcher), query);
+            }
+        }
     }
 
     @Test

@@ -16,6 +16,7 @@
  */
 
 import { apiMessagePostWithErrorEnvelope } from '@/core/http/api-message';
+import { readLogRecordPage } from './log-record-page-api';
 import { DEFAULT_LOG_ANALYSIS, parseLogAnalysis } from '@/platform/perses';
 import { logFacetFieldSchema } from '@/shared/log-field';
 import type { LogExploreQuery } from '../model/explore-query';
@@ -167,8 +168,9 @@ function analysisInterval(parameters: Record<string, string>, requested: number 
 
 export async function loadSubqueryPage(query: LogExploreQuery, signal?: AbortSignal) {
   const request = buildSubqueryPageRequest(query);
-  const data = await apiMessagePostWithErrorEnvelope(SUBQUERY_ENDPOINT, request, { signal: signal ?? null });
-  return parseSubqueryPageResponse(data, request);
+  const { data, recordSources } = await readLogRecordPage(SUBQUERY_ENDPOINT, signal, request);
+  const page = parseSubqueryPageResponse(data, request);
+  return { ...page, result: { ...page.result, recordSources } };
 }
 
 export async function loadSubqueryTrend(query: LogExploreQuery, signal?: AbortSignal) {

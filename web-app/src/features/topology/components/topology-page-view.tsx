@@ -22,10 +22,11 @@ import { useTranslation } from 'react-i18next';
 import { OperationalPage, OperationalPageHeader, OperationalStatePanel } from '@/shared/operational-page';
 
 import type { TopologyPageActions, TopologyPageState } from '../model/topology-page-contract';
-import { entityRelationTopologySource } from '../model/topology-model';
+import { entityRelationTopologySource, serviceCallSource } from '../model/topology-model';
 import type { TopologyPresentation } from '../model/topology-view-model';
 import type { TopologyCanvasHandle, TopologyCanvasRuntimeState } from './topology-canvas';
 import { TopologyContextBand } from './topology-context-band';
+import type { CallEvidence } from './topology-inspector-elements';
 import { TopologyInspector } from './topology-detail-rail';
 import { TopologyEmptyEvidence } from './topology-empty-evidence';
 import { TopologyGraphColumn } from './topology-graph-column';
@@ -34,6 +35,7 @@ import { useCompactTopologyInspector } from './use-compact-topology-inspector';
 import styles from './topology-page.module.css';
 
 export type TopologyPageViewProps = {
+  renderCalls?: CallEvidence | undefined;
   state: Omit<TopologyPageState, 'interaction'>;
   actions: TopologyPageActions;
   interaction: TopologyPageState['interaction'];
@@ -59,6 +61,7 @@ export function TopologyPageView({
   onFit,
   onRefresh,
   onScaleChange = () => undefined,
+  renderCalls,
   onZoomIn,
   onZoomOut
 }: TopologyPageViewProps) {
@@ -83,6 +86,7 @@ export function TopologyPageView({
         onRefresh={onRefresh}
         onScaleChange={onScaleChange}
         onZoomIn={onZoomIn}
+        renderCalls={renderCalls}
         onZoomOut={onZoomOut}
       />
     </OperationalPage>
@@ -96,7 +100,13 @@ function TopologyEvidence(props: TopologyPageViewProps) {
     return <OperationalStatePanel kind="loading" title={t('topology.evidence.loading')} />;
   }
   if (state.evidence.kind === 'empty') {
-    return <TopologyEmptyEvidence {...props} scope={state.evidence.scope} />;
+    return (
+      <TopologyEmptyEvidence
+        {...props}
+        showServiceCalls={state.query?.sourceKind !== serviceCallSource}
+        scope={state.evidence.scope}
+      />
+    );
   }
   if (state.evidence.kind !== 'ready') {
     const recoverable = state.evidence.kind === 'unavailable' || state.evidence.kind === 'error';
@@ -144,6 +154,7 @@ function ReadyTopology({
   onFit,
   onRefresh,
   onScaleChange = () => undefined,
+  renderCalls,
   onZoomIn,
   onZoomOut,
   presentation
@@ -177,6 +188,7 @@ function ReadyTopology({
           onZoomOut={onZoomOut}
         />
         <TopologyInspector
+          renderCalls={renderCalls}
           compact={compactInspector}
           presentation={presentation}
           interaction={interaction}

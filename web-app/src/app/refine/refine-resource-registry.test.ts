@@ -117,6 +117,7 @@ describe('Refine shell resource registry', () => {
     expect(navigationChildren(tree, 'shell-resources')).toEqual(['entities', 'topology']);
     expect(navigationChildren(tree, 'shell-alerting')).toEqual([
       'alerts',
+      'incidents',
       'alert-rules',
       'alert-groups',
       'alert-inhibits',
@@ -134,7 +135,9 @@ describe('Refine shell resource registry', () => {
       'collectors',
       'tokens',
       'labels',
-      'object-store'
+      'object-store',
+      'log-archives',
+      'log-pipelines'
     ]);
   });
 

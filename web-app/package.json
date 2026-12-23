@@ -22,6 +22,9 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:browser:install": "playwright install chromium",
+    "test:browser:ui": "playwright test --config playwright.ui.config.ts",
+    "test:browser:preview": "playwright test --config playwright.preview.config.ts",
+    "test:browser:visual": "playwright test --config playwright.visual.config.ts",
     "test:browser": "playwright test",
     "smoke:production": "pnpm build && pnpm test:browser",
     "architecture": "node --test scripts/dependency-rules.test.mjs scripts/perses-boundary-contract.test.mjs scripts/source-conventions.test.mjs && depcruise --config dependency-cruiser.config.cjs --output-type err-long src && node scripts/check-architecture.mjs",
@@ -34,7 +37,8 @@
   },
   "knip": {
     "entry": [
-      "scripts/browser/live-log-sse-fixture.mjs"
+      "scripts/browser/live-log-sse-fixture.mjs",
+      "scripts/browser/serve-ui-build.mjs"
     ],
     "ignoreDependencies": [
       "@perses-dev/explore"
@@ -53,11 +57,14 @@
     "@codemirror/merge": "6.12.1",
     "@codemirror/state": "6.7.1",
     "@codemirror/view": "6.41.1",
+    "@dagrejs/dagre": "1.1.5",
     "@date-fns/tz": "1.5.0",
     "@emotion/react": "11.14.0",
     "@emotion/styled": "11.14.1",
+    "@hertzbeat/service-map-canvas": "workspace:*",
     "@hookform/resolvers": "3.10.0",
     "@lezer/highlight": "1.2.3",
+    "@lezer/json": "1.0.3",
     "@mui/material": "6.5.0",
     "@mui/x-data-grid": "7.29.13",
     "@perses-dev/client": "0.54.0",
@@ -86,6 +93,7 @@
     "echarts": "5.5.0",
     "i18next": "26.3.6",
     "immer": "10.2.0",
+    "js-sha256": "0.11.1",
     "lodash": "4.17.21",
     "react": "18.3.1",
     "react-dom": "18.3.1",

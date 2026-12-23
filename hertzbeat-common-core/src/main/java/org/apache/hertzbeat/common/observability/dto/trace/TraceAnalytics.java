@@ -26,9 +26,6 @@ import java.util.Set;
 public final class TraceAnalytics {
     private TraceAnalytics() { }
 
-    public static final String HTTP_CODE = "hertzbeat.http.status_code";
-    public static final String HTTP_CLASS = "hertzbeat.http.status_class";
-
     /** Exact boundary semantics shared by results and histogram brush. */
     public record Window(long start, long end, boolean endExclusive) {
         public Window {
@@ -53,7 +50,40 @@ public final class TraceAnalytics {
     @JsonInclude(JsonInclude.Include.ALWAYS)
     public record SpanRow(String traceId, String spanId, String parentSpanId, String serviceName,
                           String serviceNamespace, String environment, String operationName, String spanKind,
-                          String status, String startTimeUnixNano, String durationNanos) { }
+                          String status, String startTimeUnixNano, String durationNanos,
+                          @JsonInclude(JsonInclude.Include.NON_NULL) SpanDisplay display) {
+        public SpanRow(String traceId, String spanId, String parentSpanId, String serviceName,
+                       String serviceNamespace, String environment, String operationName, String spanKind,
+                       String status, String startTimeUnixNano, String durationNanos) {
+            this(traceId, spanId, parentSpanId, serviceName, serviceNamespace, environment, operationName,
+                    spanKind, status, startTimeUnixNano, durationNanos, null);
+        }
+
+        public SpanRow withDisplay(SpanDisplay value) {
+            return new SpanRow(traceId, spanId, parentSpanId, serviceName, serviceNamespace, environment,
+                    operationName, spanKind, status, startTimeUnixNano, durationNanos, value);
+        }
+    }
+
+    /** Observed execution time assigned to one service in nanoseconds. */
+    public record ServiceTime(String service, String nanos) { }
+
+    /** Complete timing partition or an explicit reason it is unavailable. */
+    public record Execution(String state, List<ServiceTime> services) {
+        public static Execution missing(String reason) {
+            return new Execution(reason, List.of());
+        }
+    }
+
+    /** Optional span list projection requested by a display-aware client. */
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    public record SpanDisplay(Integer httpStatus, Execution execution,
+                              @JsonInclude(JsonInclude.Include.NON_NULL) String httpMethod) { }
+
+    public static final String SPAN_DISPLAY_V2 = "v2";
+
+    public static final String HTTP_CODE = "hertzbeat.http.status_code";
+    public static final String HTTP_CLASS = "hertzbeat.http.status_class";
 
     /** Server-ordered span page. */
     public record SpanPage(List<SpanRow> content, long totalElements, int pageIndex, int pageSize, String sort) { }

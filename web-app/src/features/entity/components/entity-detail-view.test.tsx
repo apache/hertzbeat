@@ -16,6 +16,7 @@
  */
 
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -711,7 +712,8 @@ function renderResolvedView(
           topology
         }}
       />
-    </I18nextProvider>
+    </I18nextProvider>,
+    { wrapper: MemoryRouter }
   );
 }
 

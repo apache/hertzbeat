@@ -27,6 +27,16 @@ import {
 } from './route-registry';
 
 describe('route registry', () => {
+  it.each([
+    ['log-archives', 'logArchives.title'],
+    ['log-pipelines', 'logPipelines.title']
+  ] as const)('restricts %s direct entry to administrators', (id, labelKey) => {
+    expect(getAppRoute(id)).toMatchObject({
+      path: '/settings/storage/' + id,
+      resource: { labelKey, requiredRoles: ['ADMIN'] }
+    });
+  });
+
   it('keeps route ids and paths unique', () => {
     expect(applicationRootPath).toBe('/');
     expect(Object.entries(appRouteCatalog).every(([key, route]) => key === route.id)).toBe(true);
@@ -362,11 +372,14 @@ describe('route registry', () => {
     expect(routeRegistry.flatMap(route => (route.resource?.requiredRoles ? [route.id] : []))).toEqual([
       'ai-workspace',
       'ai-schedules',
+      'incidents',
       'instrumentation',
       'tokens',
       'plugins',
       'deployment-settings',
-      'labels'
+      'labels',
+      'log-archives',
+      'log-pipelines'
     ]);
   });
 

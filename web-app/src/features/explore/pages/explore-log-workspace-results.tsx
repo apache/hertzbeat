@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { LogFacetVisibilityButton } from '../components/explore-log-facet-visibility';
 import { ExploreLogTransactionWorkspace } from './explore-log-transaction-workspace';
 import { useLogWorkspaceSources } from '../controller/use-log-workspace-sources';
 import { ExploreLogComparisonResult } from '../components/explore-log-comparison-result';
@@ -24,6 +25,7 @@ import { readAnalysis, workspaceAnalysis } from '../controller/explore-log-works
 import type { ReactNode } from 'react';
 import type { TFunction } from 'i18next';
 import type { useExplorePageController } from '../controller/use-explore-page-controller';
+import { groupExportLoader } from '../controller/log-group-download';
 import { ExploreLogAnalysisResult } from '../components/explore-log-analysis-result';
 import { ExploreLogQuerySetResult } from '../components/explore-log-query-set-result';
 import { useCalculatedAnalysis } from '../controller/use-calculated-analysis';
@@ -125,6 +127,7 @@ function HistoricalLogWorkspace({ controller, t, children }: Props) {
     timeZone: query.timeZone,
     onUseAuto: useAutomaticInterval
   };
+  const loadAll = groupExportLoader(query, applied);
   const resultView = applied.querySet ? (
     <ExploreLogQuerySetResult
       load={querySet}
@@ -142,6 +145,7 @@ function HistoricalLogWorkspace({ controller, t, children }: Props) {
     />
   ) : applied.comparison?.formula ? (
     <ExploreLogFormulaOnlyResult
+      loadAll={loadAll}
       load={load}
       formula={applied.comparison.formula}
       hidden={applied.comparison.hidden ?? []}
@@ -149,12 +153,16 @@ function HistoricalLogWorkspace({ controller, t, children }: Props) {
       onTimeWindowChange={analysisNavigation(controller, load, window).onTimeWindowChange}
     />
   ) : (
-    <ExploreLogAnalysisResult
-      load={load}
-      {...resultProps}
-      representation={applied.representation}
-      {...analysisNavigation(controller, load, window)}
-    />
+    <>
+      {(load.state !== 'ready' || !load.data) && <LogFacetVisibilityButton />}
+      <ExploreLogAnalysisResult
+        loadAll={loadAll}
+        load={load}
+        {...resultProps}
+        representation={applied.representation}
+        {...analysisNavigation(controller, load, window)}
+      />
+    </>
   );
   return !valid ? null : applied.representation === 'logs' ? children : enabled ? resultView : children;
 }

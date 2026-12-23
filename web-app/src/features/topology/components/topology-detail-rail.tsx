@@ -24,10 +24,12 @@ import type { TopologyPageActions } from '../model/topology-page-contract';
 import type { TopologyQuery } from '../model/topology-model';
 import { resolveTopologyInspectorSelection } from '../model/topology-inspector-model';
 import type { TopologyInteraction, TopologyPresentation } from '../model/topology-view-model';
+import type { CallEvidence } from './topology-inspector-elements';
 import { TopologyInspectorContent } from './topology-inspector-content';
 import styles from './topology-inspector.module.css';
 
 type Props = {
+  renderCalls?: CallEvidence | undefined;
   compact: boolean;
   interaction: TopologyInteraction;
   presentation: TopologyPresentation;
@@ -36,16 +38,21 @@ type Props = {
   onClose: () => void;
 };
 
-export function TopologyInspector({ compact, interaction, presentation, query, actions, onClose }: Props) {
+export function TopologyInspector({ compact, interaction, presentation, query, actions, onClose, renderCalls }: Props) {
   const { t } = useTranslation();
   const selected = resolveTopologyInspectorSelection(interaction.selected, presentation);
   const title = t('topology.detail.title');
   const content = selected ? (
-    <TopologyInspectorContent selected={selected} window={query?.window} actions={actions} />
+    <TopologyInspectorContent
+      evidence={query && renderCalls?.(selected, query)}
+      selected={selected}
+      window={query?.window}
+      actions={actions}
+    />
   ) : null;
   if (compact) {
     return (
-      <Drawer open={Boolean(selected)} width="min(420px, 100vw)" title={title} onClose={onClose} destroyOnHidden>
+      <Drawer open={Boolean(selected)} width="min(420px, 100%)" title={title} onClose={onClose} destroyOnHidden>
         {content}
       </Drawer>
     );

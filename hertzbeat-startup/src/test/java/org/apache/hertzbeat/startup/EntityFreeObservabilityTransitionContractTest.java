@@ -91,17 +91,11 @@ class EntityFreeObservabilityTransitionContractTest {
         assertFalse(source("hertzbeat-warehouse/pom.xml").contains("<artifactId>hertzbeat-observability</artifactId>"));
         String initializer = source("hertzbeat-warehouse/src/main/java/org/apache/hertzbeat/warehouse/"
                 + "store/history/tsdb/greptime/GreptimeSignalInitializer.java");
-        assertTrue(initializer.contains("greptime/tables/hertzbeat_logs.sql"));
-        assertTrue(initializer.contains("greptime/pipelines/hertzbeat_otlp_log_v1.yaml"));
-        assertTrue(Files.isRegularFile(REPOSITORY_ROOT.resolve(
-                "hertzbeat-common-core/src/main/resources/greptime/pipelines/hertzbeat_otlp_log_v1.yaml")));
+        assertTrue(initializer.contains("GreptimeNativeLogs.validateStorage"));
+        assertTrue(initializer.contains("GreptimeNativeTraces.initialize"));
         assertFalse(Files.exists(REPOSITORY_ROOT.resolve(
-                "hertzbeat-warehouse/src/main/resources/greptime/pipelines/hertzbeat_otlp_log_v1.yaml")),
-                "duplicate resource must not shadow the canonical pipeline");
-        assertTrue(source(JAVA + "ingestion/forwarder/GreptimeTraceTableInitializer.java")
-                .contains("greptime/tables/hzb_traces.sql"));
-        assertTrue(source(OBSERVABILITY + "resources/greptime/tables/hzb_traces.sql")
-                .contains("CREATE TABLE IF NOT EXISTS hzb_traces"));
+                "hertzbeat-common-core/src/main/resources/greptime/pipelines/hertzbeat_otlp_log_v1.yaml")));
+        assertFalse(Files.exists(REPOSITORY_ROOT.resolve(OBSERVABILITY + "resources/greptime/tables/hzb_traces.sql")));
         assertTrue(source(JAVA + "ingestion/forwarder/GreptimeApmFlowInitializer.java")
                 .contains("greptime/flows/hertzbeat_apm_red_1m.sql"));
         assertFalse(Files.exists(REPOSITORY_ROOT.resolve(JAVA + "service/impl/GreptimeThreeSignalQueryService.java")));
@@ -112,16 +106,27 @@ class EntityFreeObservabilityTransitionContractTest {
         Set<String> baseline = observabilitySubset(rules(RUNTIME_RULES, "resourceRole"));
         assertEquals(Set.of(
                 "/api/ingestion/otlp/**===get===[admin]",
+                "/api/ingestion/otlp/normalization===put===[admin]",
+                "/api/ingestion/otlp/normalization/preview===post===[admin]",
                 "/api/ingestion/otlp/metrics/console===get===[admin]",
                 "/api/otlp/**===post===[admin,user]",
                 "/api/logs/**===get===[admin]",
+                "/api/logs/error-issues/*/lifecycle===put===[admin]",
+                "/api/logs/facets/catalog===put===[admin]",
+                "/api/logs/generated-metrics===put===[admin]",
+                "/api/logs/pipelines===put===[admin]",
+                "/api/logs/pipelines/preview===post===[admin]",
+                "/api/logs/archives===put===[admin]",
+                "/api/logs/archives/searches/**===put===[admin]",
                 "/api/logs/analysis/compare===post===[admin]",
+                "/api/logs/query-proposal===post===[admin]",
                 "/api/logs/sse/**===get===[admin]",
                 "/api/traces/**===get===[admin]",
                 "/api/otlp/v1/**===post===[admin,user]",
                 "/api/logs/otlp/**===post===[admin,user]",
                 "/api/logs/ingest/**===post===[admin,user]",
                 "/api/observability/logs===delete===[admin]",
+                "/api/traces/query-v2===post===[admin]",
                 "/api/logs===delete===[admin]",
                 "/api/observability/**===get===[admin]",
                 "/api/alert/sse/**===get===[admin]",
@@ -131,11 +136,16 @@ class EntityFreeObservabilityTransitionContractTest {
             assertEquals(Set.of(), observabilitySubset(rules(relativePath, "excludedResource")), relativePath);
             TirePathTree tree = new TirePathTree();
             tree.buildTree(new LinkedHashSet<>(rules(relativePath, "resourceRole")));
+            assertEquals("[admin]", tree.searchPathFilterRoles("/api/traces/query-v2===post"), relativePath);
             for (String path : List.of("/api/otlp/v1/logs", "/api/otlp/v1/metrics", "/api/otlp/v1/traces",
                     "/api/logs/otlp/v1/logs", "/api/logs/ingest/otlp")) {
                 assertEquals("[admin,user]", tree.searchPathFilterRoles(path + "===post"), relativePath + path);
             }
             assertEquals("[admin]", tree.searchPathFilterRoles("/api/alert/define/preview/query===get"), relativePath);
+            assertEquals("[admin]", tree.searchPathFilterRoles("/api/log-findings===get"), relativePath);
+            assertEquals("[admin]", tree.searchPathFilterRoles("/api/log-findings/key===put"), relativePath);
+            assertEquals("[admin]", tree.searchPathFilterRoles("/api/log-findings/key===delete"), relativePath);
+            assertEquals("[admin]", tree.searchPathFilterRoles("/api/logs/error-issues/id/lifecycle===put"), relativePath);
         }
     }
 
@@ -159,8 +169,8 @@ class EntityFreeObservabilityTransitionContractTest {
                 sdkHeaders("buildGreptimeOtlpLogHeaders", new SelfTelemetryProperties());
         Map<String, String> externalTraces =
                 sdkHeaders("buildGreptimeOtlpTraceHeaders", new SelfTelemetryProperties());
-        String nativeTraceSchema = source(OBSERVABILITY + "resources/greptime/tables/hzb_traces.sql");
-        assertTrue(nativeTraceSchema.contains("CREATE TABLE IF NOT EXISTS hzb_traces"));
+        String nativeTraceSchema = source("hertzbeat-warehouse/src/main/resources/greptime/tables/hertzbeat_otlp_traces.sql");
+        assertTrue(nativeTraceSchema.contains("CREATE TABLE IF NOT EXISTS hertzbeat_otlp_traces"));
         assertAll("retain the documented external/self telemetry database isolation",
                 () -> assertNotEquals(externalLogs.get("X-Greptime-DB-Name"),
                         logs.get("X-Greptime-DB-Name"),

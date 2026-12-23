@@ -1,0 +1,178 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+.intro,
+.traffic,
+.diagnostics,
+.remedy {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.traffic {
+  border-inline-start: 2px solid var(--hb-brand-accent);
+  padding-inline-start: 16px;
+  justify-items: start;
+}
+
+.optional {
+  font-size: var(--guide-body);
+  overflow-wrap: anywhere;
+}
+
+.optional > summary,
+.preview > summary {
+  cursor: pointer;
+  width: fit-content;
+  max-width: 100%;
+  font-weight: var(--hb-font-weight-medium);
+  color: var(--guide-copy);
+  padding-block: 3px;
+}
+
+.optional > summary:hover,
+.preview > summary:hover {
+  color: var(--hb-text-primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.preview > summary {
+  font-size: var(--guide-label);
+}
+
+.preview[open] > summary,
+.optional[open] > summary {
+  margin-bottom: 10px;
+}
+
+.stepNote {
+  font-size: var(--guide-body);
+  color: var(--guide-copy);
+  overflow-wrap: anywhere;
+}
+
+.optional[data-optional='script'] > div {
+  margin-block: 8px;
+}
+
+.optional[open] > summary {
+  color: color-mix(in srgb, var(--hb-brand-accent) 72%, var(--hb-text-primary));
+}
+
+.optional > summary:focus-visible,
+.preview > summary:focus-visible {
+  outline: 2px solid var(--hb-focus-ring);
+}
+
+.number {
+  color: var(--hb-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.remedy {
+  margin: 0;
+  padding-inline-start: 20px;
+}
+
+.actions,
+.links,
+.checkHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.links {
+  gap: 6px 16px;
+  border-bottom: 1px solid var(--hb-border);
+  padding-bottom: 14px;
+}
+
+.links :global(button.ant-btn) {
+  white-space: normal;
+  text-align: start;
+  height: auto;
+  padding-inline: 0;
+  color: var(--guide-copy);
+  font-size: var(--guide-label);
+}
+.index {
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50%;
+  color: color-mix(in srgb, var(--hb-brand-accent) 72%, var(--hb-text-primary));
+  background: var(--hb-bg-selected);
+  width: 20px;
+  height: 20px;
+  font-weight: var(--hb-font-weight-strong);
+}
+.preflight {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.preflight pre {
+  margin: 0;
+  padding: 12px;
+  font: inherit;
+  font-family: var(--hb-font-family-mono);
+  font-size: var(--guide-label);
+  background: var(--guide-code-bg);
+  border: 1px solid var(--hb-border);
+  border-radius: var(--hb-radius-control);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.checkHeader {
+  justify-content: space-between;
+}
+.task {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  margin-block: 12px 8px;
+  scroll-margin-top: var(--hb-space-4);
+}
+.task:focus-visible,
+.optional:focus-visible {
+  outline: 2px solid var(--hb-focus-ring);
+  outline-offset: 4px;
+}
+.intro a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.saveFirst {
+  display: none;
+}
+
+@media (max-width: 920px) {
+  .saveFirst {
+    display: block;
+  }
+
+  .saveFirst :global(.ant-btn) {
+    padding-inline: 0;
+    white-space: normal;
+    height: auto;
+    text-align: start;
+  }
+}

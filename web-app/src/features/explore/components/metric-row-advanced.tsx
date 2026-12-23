@@ -23,10 +23,14 @@ import { METRIC_TEMPORAL_AGGREGATIONS } from '../model/explore-parity-filter-mod
 import { MetricRowHints } from './metric-row-query-help';
 import { metricAdvancedSummary } from './metric-query-summary';
 import styles from './explore-metric-plan-editor.module.css';
+import { MetricReferenceControl } from './metric-reference-control';
+import type { MetricPlanEditorProps } from './explore-metric-plan-editor-props';
+
 export function MetricRowAdvanced({
   row,
-  update
-}: {
+  update,
+  referenceDialog
+}: Pick<MetricPlanEditorProps, 'referenceDialog'> & {
   row: MetricQueryRow;
   update: (patch: Partial<MetricQueryRow>) => void;
 }) {
@@ -53,6 +57,7 @@ export function MetricRowAdvanced({
       )}
       <div className={styles.advanced} hidden={!open} id={id}>
         <MetricAdvancedFields row={row} update={update} />
+        {referenceDialog && <MetricReferenceControl row={row} update={update} dialog={referenceDialog} />}
         <MetricRowHints row={row} />
       </div>
     </>

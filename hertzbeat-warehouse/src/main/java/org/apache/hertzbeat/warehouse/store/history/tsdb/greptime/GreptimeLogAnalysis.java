@@ -34,7 +34,7 @@ final class GreptimeLogAnalysis {
     static LogAnalysis.Result read(GreptimeSqlQueryExecutor executor, LogFacets.Window window,
                                    LogAnalysis.Request request, long intervalMs, String where) {
         try {
-            return map(executor.executeStrict(sql(request, intervalMs, where, "hertzbeat_logs")), window, request, intervalMs);
+            return map(executor.executeStrict(sql(request, intervalMs, where, GreptimeNativeLogs.SOURCE)), window, request, intervalMs);
         } catch (RuntimeException failure) {
             throw new TelemetryStorageUnavailableException();
         }
@@ -100,6 +100,7 @@ final class GreptimeLogAnalysis {
             throw new IllegalArgumentException("Missing or unbounded analysis result");
         }
         long total = number(rows.getFirst().get("matched"));
+        if ("hierarchy".equals(request.view())) { return GreptimeLogHierarchy.result(rows, total, window, request); }
         long ranked = number(rows.getFirst().get("ranked_count"));
         if (ranked > request.limit() + 1L) { throw new IllegalArgumentException("Invalid ranked count"); }
         Map<Object, LogAnalysis.Group> groups = new LinkedHashMap<>();
@@ -109,7 +110,7 @@ final class GreptimeLogAnalysis {
                 throw new IllegalArgumentException("Inconsistent population");
             }
             if (row.get("count") == null) { continue; }
-            var group = group(row, request);
+            var group = group(row, request, request.grouping() == null ? 0 : request.grouping().dimensions().size());
             Object id = group.keys() == null ? java.util.Arrays.asList(group.kind(), group.value()) : group.keys();
             var previous = groups.putIfAbsent(id, group);
             if (previous != null && (!"timeseries".equals(request.view()) || !previous.equals(group))) {
@@ -135,12 +136,12 @@ final class GreptimeLogAnalysis {
                 "timeseries".equals(request.view()) ? intervalMs : null, result, request.measure(), request.grouping(), request.additionalMeasures(), request.transform());
     }
 
-    private static LogAnalysis.Group group(Map<String, Object> row, LogAnalysis.Request request) {
+    static LogAnalysis.Group group(Map<String, Object> row, LogAnalysis.Request request, int depth) {
         long count = number(row.get("count"));
         var measurement = GreptimeLogMeasurement.read(row, "", request.measure());
         if (request.grouping() != null) {
             var keys = new ArrayList<LogAnalysis.GroupKey>();
-            for (int i = 0; i < request.grouping().dimensions().size(); i++) {
+            for (int i = 0; i < depth; i++) {
                 String kind = text(row, "k" + (i + 1));
                 String value = text(row, "v" + (i + 1));
                 keys.add(new LogAnalysis.GroupKey(request.grouping().dimensions().get(i).field(), kind, "value".equals(kind) ? value : null));
@@ -165,7 +166,7 @@ final class GreptimeLogAnalysis {
         return flags > 0;
     }
 
-    private static long number(Object value) {
+    static long number(Object value) {
         long result = Long.parseLong(String.valueOf(value));
         if (result < 0) { throw new IllegalArgumentException("Negative count"); }
         return result;

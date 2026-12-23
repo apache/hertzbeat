@@ -19,6 +19,8 @@ import { skipToken, useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 
+import { readLogMonitorDraft, type LogMonitorDraft } from '@/shared/navigation/log-monitor-draft';
+import { readMetricAlertDraft, type MetricAlertDraft } from '@/shared/navigation/metric-alert-draft';
 import { alertRoutePaths } from '@/shared/navigation/app-paths';
 
 import { loadAlertRule } from '../api/alert-rule-api';
@@ -47,7 +49,18 @@ export function useAlertRuleEditorRoute(mode: 'new' | 'edit') {
   const routeSource = `${mode}:${ruleId}:${location.key}:${requestedKind ?? 'missing'}`;
   const routeToken = useMemo(() => Symbol(routeSource), [routeSource]);
   const identity = useAlertRuleEditorIdentity(routeToken);
-  const initialDraft = useMemo(() => createInitialDraft(mode, requestedKind), [mode, requestedKind]);
+  const graph = useMemo(
+    () => (mode === 'new' && requestedKind === 'periodic' ? readMetricAlertDraft(location.state) : undefined),
+    [location.state, mode, requestedKind]
+  );
+  const logs = useMemo(
+    () => (mode === 'new' && requestedKind === 'periodic' ? readLogMonitorDraft(location.state) : undefined),
+    [location.state, mode, requestedKind]
+  );
+  const initialDraft = useMemo(
+    () => createInitialDraft(mode, requestedKind, graph, logs),
+    [mode, requestedKind, graph, logs]
+  );
   const [routeState, setRouteState] = useState<AlertRuleRouteState>(() =>
     freshAlertRuleRouteState(routeSource, routeToken, initialDraft)
   );
@@ -77,7 +90,8 @@ export function useAlertRuleEditorRoute(mode: 'new' | 'edit') {
     retryDetail: () =>
       mode === 'edit' && validId !== null ? detailQuery.refetch().then(() => undefined) : Promise.resolve(),
     cancel: () => {
-      void navigate(alertRoutePaths.rules);
+      if (logs || graph) void navigate((logs ?? graph)!.returnTo, { replace: true });
+      else void navigate(alertRoutePaths.rules);
     }
   };
 }
@@ -87,10 +101,40 @@ function parseAlertRuleKind(search: string): AlertRuleKind | null {
   return value === 'realtime' || value === 'periodic' ? value : null;
 }
 
-function createInitialDraft(mode: 'new' | 'edit', kind: AlertRuleKind | null) {
+function createInitialDraft(
+  mode: 'new' | 'edit',
+  kind: AlertRuleKind | null,
+  graph?: MetricAlertDraft,
+  logs?: LogMonitorDraft
+) {
   if (mode === 'edit' || kind === null) return null;
   const draft = createAlertRuleDraft();
-  return { ...draft, ...buildAlertRuleStrategyPatch(draft, kind, 'metric') };
+  if (logs)
+    return {
+      ...draft,
+      kind,
+      dataType: 'log' as const,
+      expr: JSON.stringify(logs.condition),
+      logMonitor: { end: logs.end, observed: logs.observed },
+      labelsText: 'severity:warning',
+      template: logs.condition.version === 2 ? '${alertname} · ${issueId}: ${__value__}' : '${alertname}: ${__value__}',
+      period: 60,
+      times: 1
+    };
+  const initial = { ...draft, ...buildAlertRuleStrategyPatch(draft, kind, 'metric') };
+  if (!graph) return initial;
+  return {
+    ...initial,
+    name: graph.name,
+    metricWindow: graph.datasource === 'metric_window',
+    expr: graph.expression,
+    template: ['${alertname}: ${__value__}', graph.unit].filter(Boolean).join(' '),
+    annotations: {
+      hertzbeat_metric_datasource: graph.provider,
+      ...(graph.source && { hertzbeat_metric_source: graph.source }),
+      ...(graph.unit && { hertzbeat_metric_unit: graph.unit })
+    }
+  };
 }
 
 function resolveCanonicalDraft(

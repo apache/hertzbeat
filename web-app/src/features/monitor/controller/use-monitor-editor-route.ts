@@ -15,8 +15,9 @@
  * limitations under the License.
  */
 
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams, type NavigateFunction } from 'react-router-dom';
+import { readCatalogMonitorContext } from '@/shared/navigation/catalog-monitor';
 
 import {
   normalizeMonitorScrape,
@@ -34,8 +35,13 @@ export function useMonitorEditorRoute(mode: MonitorEditorMode) {
   const [searchParams] = useSearchParams();
   const id = parseMonitorRouteId(monitorId);
   const rawScrape = searchParams.get('scrape');
+  const catalog = useMemo(
+    () => (mode === 'new' ? readCatalogMonitorContext(searchParams) : undefined),
+    [mode, searchParams]
+  );
 
   return {
+    catalog,
     id,
     mode,
     navigate,

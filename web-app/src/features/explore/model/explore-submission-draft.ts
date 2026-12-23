@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import type { ExploreQuery } from './explore-query';
+import { traceListId, type ExploreQuery } from './explore-query';
 import { traceSortValue } from './explore-parity-filter-model';
 import type {
   SharedExploreSubmissionDraft,
@@ -48,6 +48,7 @@ function logDraftFromQuery(query: Extract<ExploreQuery, { signal: 'logs' }>): Lo
   return {
     ...sharedDraftFromQuery(query),
     signal: 'logs',
+    logAskWindow: undefined,
     sort: query.sort ?? 'newest',
     logSort: query.logSort,
     logAnalysis: query.logAnalysis,
@@ -75,9 +76,10 @@ function traceDraftFromQuery(query: Extract<ExploreQuery, { signal: 'traces' }>)
   return {
     ...sharedDraftFromQuery(query),
     signal: 'traces',
+    traceOperation: query.traceOperation ?? '',
     traceStructure: query.traceStructure,
     sort: traceSortValue(query.sort),
-    traceId: query.traceId ?? '',
+    traceId: traceListId(query) ?? '',
     spanId: query.spanId ?? '',
     resourceFilter: query.resourceFilter ?? '',
     attributeFilter: query.attributeFilter ?? '',

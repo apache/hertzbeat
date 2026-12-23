@@ -16,11 +16,17 @@
  */
 
 import { useEffect, useRef } from 'react';
+import { serviceReturnState } from '@/shared/navigation/service-return-state';
+import { safeTopologyContext } from '@/features/topology/navigation';
 import { buildExplorePath, parseExploreQuery } from '../model/explore-model';
 import { exploreInvestigationRoute } from '../model/explore-investigation-model';
 import { traceBackgroundPath } from '../model/explore-detail-workspace-model';
 
-export function useTraceReturnFocus(path: string, navigate: (path: string) => void) {
+export function useTraceReturnFocus(
+  path: string,
+  navigate: (path: string, options?: { state: unknown }) => void | Promise<void>,
+  routeState?: unknown
+) {
   const origin = useRef<{ trigger: HTMLElement; host: HTMLElement | null; background: string } | null>(null);
   useEffect(() => {
     const pending = origin.current;
@@ -40,7 +46,9 @@ export function useTraceReturnFocus(path: string, navigate: (path: string) => vo
       const host = trigger.closest<HTMLElement>('[data-trace-results]');
       if (host) origin.current = { trigger, host, background: traceBackgroundPath(parsePath(next)) };
     }
-    navigate(next);
+    const state = serviceReturnState(next, routeState) ?? dependencyReturnState(next, routeState);
+    if (state) void navigate(next, { state });
+    else void navigate(next);
   };
 }
 function parsePath(path: string) {
@@ -51,4 +59,18 @@ function isTraceDetail(path: string) {
 }
 function canonicalPath(path: string) {
   return path.split('?')[0] === '/explore' ? buildExplorePath(parsePath(path)) : path;
+}
+
+function dependencyReturnState(path: string, state: unknown) {
+  const pending = (
+    state as {
+      serviceMapReturn?: { path?: unknown; dependencyResources?: unknown; serviceVersionComparison?: unknown };
+    } | null
+  )?.serviceMapReturn;
+  if (!pending || pending.path !== path || safeTopologyContext(path) !== path) return;
+  if (!pending.dependencyResources && !pending.serviceVersionComparison) return;
+  return {
+    ...(pending.dependencyResources ? { dependencyResources: pending.dependencyResources } : {}),
+    ...(pending.serviceVersionComparison ? { serviceVersionComparison: pending.serviceVersionComparison } : {})
+  };
 }

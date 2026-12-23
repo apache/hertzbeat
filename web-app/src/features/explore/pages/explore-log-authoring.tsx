@@ -33,7 +33,7 @@ import { useLogFacetCatalog } from '../controller/use-log-facets';
 import { useLogSearchSuggestions } from '../controller/use-log-search-suggestions';
 import { ExploreLogAuthoringRepresentation } from '../components/explore-log-authoring-representation';
 import { ExploreLogAddAuthoring } from '../components/explore-log-add-authoring';
-import { ExploreLogSubqueryDraft } from '../components/explore-log-subquery-authoring';
+import { ExploreLogFilterDraft } from './explore-log-filter-draft';
 import { ExploreRetiredLogReferenceNotice } from '../components/explore-retired-log-reference-notice';
 import { ExploreLogLegacyAuthoring } from './explore-log-legacy-authoring';
 import styles from '../components/explore-log-analysis.module.css';
@@ -85,7 +85,7 @@ function LogAuthoringContent(props: Props & { fields: LogFacetField[]; searchSug
         fields={fields}
         t={t}
       />
-      <ExploreLogSubqueryDraft
+      <ExploreLogFilterDraft
         submission={submission}
         t={t}
         onSubmit={onQuery}
@@ -100,6 +100,7 @@ function LogAuthoringContent(props: Props & { fields: LogFacetField[]; searchSug
         raw={query.logAnalysis}
         draftRaw={draft.logAnalysis}
         fields={fields}
+        groupedViews={draft.logCalculatedV2 === undefined && draft.logSubquery === undefined && !draft.logAggregation}
         extraFields={calculatedFieldIds(draft.logCalculatedV2)}
         onRepresentationChange={representation => {
           applyLogRepresentationChange(query.logAnalysis, representation, patch => submission.applyLogPatch(patch));

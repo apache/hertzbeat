@@ -52,7 +52,8 @@
   font-size: 12px;
 }
 .headerActions {
-  flex: 0 0 auto;
+  flex-wrap: wrap;
+  max-width: 100%;
 }
 .headerActions :global(.ant-btn) {
   border-radius: 9px;
@@ -73,6 +74,25 @@
   border-radius: 20px;
   background: var(--hb-bg-chrome);
   box-shadow: var(--hb-shadow-surface);
+}
+.findings {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--hb-space-2);
+}
+.findings details {
+  min-width: 0;
+  max-height: 22vh;
+  overflow: auto;
+}
+.findings summary {
+  cursor: pointer;
+}
+.findings pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .composer:focus-within {
   border-color: var(--hb-brand-accent);
@@ -105,10 +125,13 @@
     flex: 1;
   }
   .investigationHeader {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--hb-space-2);
     padding-inline: var(--hb-space-2);
   }
-  .investigationHeader {
-    align-items: flex-start;
+  .headerActions {
+    grid-column: 1 / -1;
   }
   .headerCopy > :global(.ant-typography-secondary) {
     display: none;

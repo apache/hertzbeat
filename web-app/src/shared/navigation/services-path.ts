@@ -16,6 +16,7 @@
  */
 
 import { applicationRoutePaths } from './app-paths';
+import { readFrontendActivity, writeFrontendActivity, type ServiceFrontendActivity } from './service-frontend-activity';
 import {
   parseQueryContext,
   writeQueryContext,
@@ -23,7 +24,27 @@ import {
   type QueryContext
 } from '@/shared/query-context';
 
+const insightSignals = ['apm', 'logs', 'profiling', 'infrastructure'] as const;
+export type ServiceInsightSignal = (typeof insightSignals)[number];
+
+export type ServiceEndpointSelection = {
+  traceId: string;
+  spanId: string;
+  errorsOnly: boolean;
+  page: number;
+  direction?: 'upstream' | 'downstream' | undefined;
+};
+
+export type ServiceSelection = 'logical' | 'deployment';
+
 export type ServicesQuery = QueryContext & {
+  observed?: boolean | undefined;
+  runtimeMetric?: string | undefined;
+  frontendActivity?: ServiceFrontendActivity | undefined;
+  insightSource?: ServiceInsightSignal | undefined;
+  resourcePage?: number | undefined;
+  resourceView?: 'database' | undefined;
+  endpointSelection?: ServiceEndpointSelection | undefined;
   view?: string | undefined;
   sort?: string | undefined;
   order?: string | undefined;
@@ -41,9 +62,64 @@ const textFields = ['search', 'environmentFilter', 'operation', 'view', 'sort', 
 export const serviceSortKeys = ['errorCount', 'errorRate', 'requestCount', 'latencyP95Ms', 'name'] as const;
 const directoryEnums = { view: ['performance', 'registered'], sort: serviceSortKeys, order: ['asc', 'desc'] } as const;
 
+const runtimeMetricName = /^[A-Za-z_:][A-Za-z0-9_:]*$/u;
+
+function readRuntimeMetric(params: URLSearchParams) {
+  const [name, ...rest] = params.getAll('runtimeMetric');
+  return !rest.length && name && runtimeMetricName.test(name) ? name : undefined;
+}
+
+function parseObservedResources(
+  params: URLSearchParams
+): Pick<
+  ServicesQuery,
+  | 'observed'
+  | 'runtimeMetric'
+  | 'resourcePage'
+  | 'resourceView'
+  | 'endpointSelection'
+  | 'frontendActivity'
+  | 'insightSource'
+> {
+  if (params.get('observed') !== 'true' || !params.get('serviceName')) return {};
+  const resourcePage = params.get('resourcePage');
+  const database = params.get('resourceView') === 'database';
+  const frontendActivity = readFrontendActivity(params);
+  const runtimeMetric = readRuntimeMetric(params);
+  const insightSource = insightSignals.find(signal => signal === params.get('insightSource'));
+  const endpointSelection = database ? undefined : parseEndpointSelection(params);
+  return {
+    observed: true,
+    ...(runtimeMetric ? { runtimeMetric } : {}),
+    ...(frontendActivity ? { frontendActivity } : {}),
+    ...(insightSource ? { insightSource } : {}),
+    ...(database ? { resourceView: 'database' } : {}),
+    ...(endpointSelection ? { endpointSelection } : {}),
+    ...(resourcePage && /^[1-9]\d*$/u.test(resourcePage) && Number(resourcePage) <= 2_147_483_647
+      ? { resourcePage: Number(resourcePage) }
+      : {})
+  };
+}
+
+function parseEndpointSelection(params: URLSearchParams): ServiceEndpointSelection | undefined {
+  const traceId = params.get('endpointTraceId');
+  const spanId = params.get('endpointSpanId');
+  if (!traceId || !spanId || !/^[0-9a-f]{32}$/u.test(traceId) || !/^[0-9a-f]{16}$/u.test(spanId)) return;
+  const page = params.get('endpointPage') ?? '';
+  const direction = params.get('endpointDirection');
+  return {
+    traceId,
+    spanId,
+    ...(direction === 'upstream' || direction === 'downstream' ? { direction } : {}),
+    errorsOnly: params.get('endpointErrors') === 'true',
+    page: /^\d{1,10}$/u.test(page) && Number(page) <= 2_147_483_647 ? Number(page) : 0
+  };
+}
+
 export function parseServicesQuery(params: URLSearchParams): ServicesQuery {
   const query: ServicesQuery = {
     ...parseQueryContext(params),
+    ...parseObservedResources(params),
     ...Object.fromEntries(textFields.flatMap(key => (params.get(key)?.trim() ? [[key, params.get(key)!.trim()]] : []))),
     ...(params.get('errorsOnly') === 'true' ? { errorsOnly: true } : {}),
     ...Object.fromEntries(
@@ -67,6 +143,7 @@ export function parseServicesQuery(params: URLSearchParams): ServicesQuery {
 
 export function buildServicesPath(query: ServicesQuery = {}) {
   const params = writeQueryContext(new URLSearchParams(), query);
+  writeObservedResources(params, query);
   textFields.forEach(key => {
     if (query[key]?.trim()) params.set(key, query[key].trim());
   });
@@ -75,6 +152,28 @@ export function buildServicesPath(query: ServicesQuery = {}) {
   for (const key of ['start', 'end'] as const) if (query[key] != null) params.set(key, String(query[key]));
   if (query.timeZone) params.set('timeZone', query.timeZone);
   return `${applicationRoutePaths.services}${params.size ? `?${params}` : ''}`;
+}
+
+function writeObservedResources(params: URLSearchParams, query: ServicesQuery) {
+  if (query.observed && query.serviceName) {
+    params.set('observed', 'true');
+    if (query.runtimeMetric && runtimeMetricName.test(query.runtimeMetric))
+      params.set('runtimeMetric', query.runtimeMetric);
+    if (query.frontendActivity) writeFrontendActivity(params, query.frontendActivity);
+    if (query.insightSource) params.set('insightSource', query.insightSource);
+    if (query.resourcePage) params.set('resourcePage', String(query.resourcePage));
+    if (query.resourceView) params.set('resourceView', query.resourceView);
+    if (!query.resourceView && query.endpointSelection) writeEndpointSelection(params, query.endpointSelection);
+  }
+}
+
+function writeEndpointSelection(params: URLSearchParams, selection: ServiceEndpointSelection) {
+  const { traceId, spanId, errorsOnly, page, direction } = selection;
+  params.set('endpointTraceId', traceId);
+  params.set('endpointSpanId', spanId);
+  if (errorsOnly) params.set('endpointErrors', 'true');
+  if (page > 0) params.set('endpointPage', String(page));
+  if (direction) params.set('endpointDirection', direction);
 }
 
 export function servicesExactWindow(query: ServicesQuery) {

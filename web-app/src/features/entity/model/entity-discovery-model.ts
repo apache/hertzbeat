@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import type { Monitor } from '@/features/monitor';
+import type { EntityMonitor } from './entity-contract';
 import { entityRoutePaths, parseInternalRouteUrl } from '@/shared/navigation/app-paths';
 import { safeEntityListPath } from './entity-query';
 
@@ -29,7 +29,7 @@ export class EntityDiscoveryContractError extends Error {
 }
 
 export type EntityDiscoveryQuery = { search: string; pageIndex: number; pageSize: number };
-export type EntityDiscoveryMonitor = Pick<Monitor, 'id' | 'name' | 'app' | 'instance' | 'status'>;
+export type EntityDiscoveryMonitor = Required<Pick<EntityMonitor, 'id' | 'name' | 'app' | 'instance' | 'status'>>;
 export type EntityDiscoveryCreateSource = { monitorId: number; monitorName: string };
 type EntityDiscoveryMatch = 'already_bound' | 'direct' | 'suggested';
 export type EntityDiscoveryCandidate = {

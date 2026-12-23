@@ -18,21 +18,38 @@
 import type { TFunction } from 'i18next';
 import type { useExplorePageController } from '../controller/use-explore-page-controller';
 import type { useMetricPlanEditor } from '../controller/use-metric-plan-editor';
-import type { useMetricInventory } from '../controller/use-metric-inventory';
+import { useMetricInventory } from '../controller/use-metric-inventory';
 import { ExploreMetricCatalog } from '../components/explore-metric-catalog';
 import { metricPlanFromQuery } from '@/platform/perses';
 import type { draftFromQuery } from '../model/explore-submission-model';
+import { lazy, Suspense } from 'react';
+import type { MetricCatalogSelection } from '../model/explore-metric-inventory';
+
+const MetricInventory = lazy(async () => {
+  const { MetricInventory } = await import('./metric-inventory');
+  return { default: MetricInventory };
+});
+
+export function QuickGraphCatalog(props: Omit<Parameters<typeof WorkspaceMetricCatalog>[0], 'inventory'>) {
+  const inventory = useMetricInventory(props.controller.query);
+  return <WorkspaceMetricCatalog {...props} inventory={inventory} />;
+}
+
 export function WorkspaceMetricCatalog({
   controller,
   metricEditor,
   inventory,
   t
 }: {
-  controller: ReturnType<typeof useExplorePageController>;
+  controller: Pick<ReturnType<typeof useExplorePageController>, 'query' | 'submission'>;
   metricEditor: ReturnType<typeof useMetricPlanEditor>;
   inventory: ReturnType<typeof useMetricInventory>;
   t: TFunction;
 }) {
+  const select: MetricCatalogSelection = (name, metadata) =>
+    metricEditor && !metricEditor.invalid
+      ? metricEditor.select(name, metadata)
+      : controller.submission.updateField({ field: 'query', value: name });
   return (
     <ExploreMetricCatalog
       model={inventory}
@@ -42,10 +59,11 @@ export function WorkspaceMetricCatalog({
           : controller.submission.draft.query
       }
       committedMetric={committedMetricName(controller.query, metricEditor)}
-      select={name =>
-        metricEditor && !metricEditor.invalid
-          ? metricEditor.select(name)
-          : controller.submission.updateField({ field: 'query', value: name })
+      select={select}
+      tools={
+        <Suspense fallback={null}>
+          <MetricInventory query={controller.query} select={select} />
+        </Suspense>
       }
       t={t}
     />

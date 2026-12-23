@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import type { TFunction } from 'i18next';
 import type { MetricConsole } from './explore-signal-contract';
 
 export const METRIC_INVENTORY_LIMIT = 100;
@@ -31,6 +32,26 @@ type MetricDeclaredMetadata = {
   sampleRole: 'unknown';
   sampleUnit: null;
 };
+export type MetricCatalogSelection = (name: string, metadata?: MetricDeclaredMetadata) => void;
+
+export function catalogMetricPatch(
+  metric: string,
+  row: { metric: string; autoWeight?: boolean | undefined },
+  metadata?: MetricDeclaredMetadata
+) {
+  if (
+    row.autoWeight !== false &&
+    metadata?.state === 'available' &&
+    metadata.source === 'opentelemetry' &&
+    metadata.quality === 'declared'
+  ) {
+    if (['counter', 'updowncounter', 'updown_counter', 'histogram', 'summary'].includes(metadata.declaredType ?? ''))
+      return { metric, autoWeight: undefined };
+    if (metadata.declaredType === 'gauge' && row.metric !== metric) return { metric, autoWeight: true };
+  }
+  return { metric };
+}
+
 export type MetricLabels = {
   context: MetricConsole['context'];
   source: 'greptime-labels';
@@ -39,14 +60,42 @@ export type MetricLabels = {
   truncated: boolean;
   items: string[];
 };
+export const queryActivityOptions = ['all', '30', '60', '90'] as const;
+export type QueryActivity = (typeof queryActivityOptions)[number];
+
+export const inventoryTypes = {
+  submissionType: ['gauge', 'count', 'rate', 'distribution', 'histogram', 'sum', 'summary', 'mixed', 'unknown'],
+  basis: ['reported', 'instrument', 'partial', 'unknown'],
+  temporality: ['instant', 'delta', 'cumulative', 'mixed', 'partial', 'unknown'],
+  queryValueType: ['number', 'histogram', 'mixed', 'unknown']
+} as const;
+type InventoryTypeInfo = { [K in keyof typeof inventoryTypes]: (typeof inventoryTypes)[K][number] };
+
 export type MetricInventory = {
-  context: MetricConsole['context'];
+  activityState?: 'ready' | 'no_history' | 'unavailable' | null | undefined;
+  activitySince?: number | null | undefined;
+  context:
+    | (NonNullable<MetricConsole['context']> & {
+        collectorId?: string | null | undefined;
+        instance?: string | null | undefined;
+        endpoint?: string | null | undefined;
+      })
+    | null;
   source: 'greptime-inventory';
   limit: number;
   truncated: boolean;
-  items: Array<{ metricName: string; family: string | null; metadata?: MetricDeclaredMetadata }>;
+  items: Array<{
+    metricName: string;
+    family: string | null;
+    lastSampleAt?: number | null | undefined;
+    activity?: { lastReceivedAt: number | null; lastQueriedAt: number | null } | null | undefined;
+    metadata?: MetricDeclaredMetadata;
+    originalNameAmbiguous?: boolean | undefined;
+    typeInfo?: InventoryTypeInfo | null | undefined;
+  }>;
 };
 export type MetricInventoryViewModel = {
+  activity?: QueryActivity | undefined;
   search: string;
   setSearch: (search: string) => void;
   state: 'loading' | 'error' | 'permission' | 'ready';
@@ -59,3 +108,11 @@ export type MetricLabelSuggestions = {
   items: string[];
   truncated: boolean;
 };
+
+export function catalogCountMessage(model: MetricInventoryViewModel, t: TFunction) {
+  const count = model.data?.items.length ?? 0;
+  if (model.activity && model.activity !== 'all' && !count) return t('explore.metricInventory.noActivityMatches');
+  if (model.search && !count) return t('explore.novice.catalogNoMatch');
+  if (model.data?.truncated) return t('exploreMetric.catalogTruncated', { count });
+  return t(count ? 'exploreMetric.catalogCount' : 'exploreMetric.catalogEmpty', { count });
+}

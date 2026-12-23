@@ -136,6 +136,22 @@
   --hb-page-title-line-height: 1.25;
   --hb-section-title-size: 14px;
   --hb-workbench-control-height: 32px;
+  --hb-control-height-regular: var(--hb-workbench-control-height);
+  --hb-control-height: var(--hb-control-height-regular);
+  --hb-control-height-touch: 36px;
+  --hb-font-size-body: 13px;
+  --hb-font-size-secondary: 12px;
+  --hb-line-height-body: 20px;
+  --hb-line-height-secondary: 18px;
+  --hb-font-weight-medium: 500;
+  --hb-font-weight-strong: 600;
+  --hb-toolbar-gap: var(--hb-space-2);
+  --hb-signal-rail: clamp(220px, 18vw, 260px);
+  --hb-form-row-gap: var(--hb-space-4);
+  --hb-field-help-gap: var(--hb-space-1);
+  --hb-group-gap: var(--hb-space-6);
+  --hb-drawer-inset: var(--hb-space-6);
+  --hb-page-inset-block: var(--hb-space-3);
   --hb-workbench-header-height: 36px;
   --hb-page-bg: var(--hb-bg-canvas);
   --hb-content-bg: var(--hb-bg-canvas);
@@ -248,6 +264,14 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  /* Ant measures its portal at two temporary positions before painting.
+     Even a short transition on top or left can return the staging position. */
+  .ant-dropdown,
+  .ant-popover,
+  .ant-select-dropdown {
+    transition-property: opacity, transform;
+  }
+
   *,
   *::before,
   *::after {
@@ -256,4 +280,30 @@ body {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+[data-hb-line-tabs] > button {
+  position: relative;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--hb-text-secondary);
+  cursor: pointer;
+}
+
+[data-hb-line-tabs] > button:is([aria-current='location'], [aria-current='page'], [aria-selected='true']) {
+  color: var(--hb-text-primary);
+}
+
+[data-hb-line-tabs] > button:is([aria-current='location'], [aria-current='page'], [aria-selected='true'])::after {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  border-block-end: 2px solid var(--hb-brand-accent);
+  content: '';
+  pointer-events: none;
+}
+
+:root [data-hb-line-tabs] > button:not(:disabled):focus-visible {
+  outline-offset: -2px;
 }

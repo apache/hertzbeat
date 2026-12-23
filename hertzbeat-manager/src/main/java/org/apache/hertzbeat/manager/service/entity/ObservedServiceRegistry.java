@@ -18,6 +18,7 @@
 package org.apache.hertzbeat.manager.service.entity;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,6 +38,18 @@ public class ObservedServiceRegistry {
     private final ObserveEntityDao entities;
     private final EntityIdentityQueryService identities;
     private final ServiceAssignmentDao assignments;
+
+    Map<ObservedService, ObserveEntity> resolve(String workspace, Collection<ObservedService> endpoints) {
+        var groups = matches(workspace, endpoints.stream().map(ObservedService::name).distinct().toList());
+        Map<ObservedService, ObserveEntity> resolved = new HashMap<>();
+        for (var endpoint : endpoints) {
+            var group = endpoint.peerTechnology() == null ? groups.get(endpoint.assignmentKey()) : null;
+            if (group != null && group.size() == 1) {
+                resolved.put(endpoint, group.getFirst());
+            }
+        }
+        return resolved;
+    }
 
     Map<Key, List<ObserveEntity>> matches(String workspace, List<String> names) {
         if (names.isEmpty()) {

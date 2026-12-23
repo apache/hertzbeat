@@ -25,15 +25,15 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import org.apache.hertzbeat.common.util.JsonUtil;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class ManagedOtelRuntimeConfigTest {
 
     @Test
     void acceptsVersionedHostMetricsIntent() {
-        ManagedOtelRuntimeConfig config = new ManagedOtelRuntimeConfig(
-                ManagedOtelRuntimeConfig.CURRENT_SCHEMA_VERSION, 7, true, Duration.ofSeconds(30));
+        ManagedOtelRuntimeConfig config = ManagedOtelRuntimeConfig.hostMetrics(7, Duration.ofSeconds(30));
 
         assertEquals(3, config.schemaVersion());
         assertEquals(7, config.revision());
@@ -45,11 +45,8 @@ class ManagedOtelRuntimeConfigTest {
     }
 
     @Test
-    void rejectsUnsupportedSchemaAndUnsafeIntervals() {
-        assertThrows(IllegalArgumentException.class,
-                () -> new ManagedOtelRuntimeConfig(4, 1, true, Duration.ofSeconds(30)));
-        assertThrows(IllegalArgumentException.class,
-                () -> new ManagedOtelRuntimeConfig(1, 1, true, Duration.ofSeconds(1)));
+    void rejectsUnsafeIntervals() {
+        assertThrows(IllegalArgumentException.class, () -> ManagedOtelRuntimeConfig.hostMetrics(1, Duration.ofSeconds(1)));
     }
 
     @Test
@@ -61,8 +58,11 @@ class ManagedOtelRuntimeConfigTest {
                 Duration.ofSeconds(30),
                 List.of(ManagedOtelRuntimeConfig.PrometheusTarget.basic(
                         "payments", URI.create("https://payments.internal:9464/metrics"), Duration.ofSeconds(30))),
-                List.of(new ManagedOtelRuntimeConfig.FileLogSource("payments", "payments-logs"))
-        );
+                List.of(new ManagedOtelRuntimeConfig.FileLogSource("payments", "payments-logs")),
+                "",
+                null,
+                null,
+                null);
 
         assertEquals("payments", config.prometheusTargets().getFirst().name());
         assertEquals("payments-logs", config.fileLogSources().getFirst().pathProfile());
@@ -170,7 +170,16 @@ class ManagedOtelRuntimeConfigTest {
                 "payments", URI.create("http://127.0.0.1:9464/metrics"), Duration.ofSeconds(30));
         assertThrows(IllegalArgumentException.class,
                 () -> new ManagedOtelRuntimeConfig(
-                        1, 9, true, Duration.ofSeconds(30), List.of(duplicate, duplicate), List.of()));
+                        ManagedOtelRuntimeConfig.CURRENT_SCHEMA_VERSION,
+                        9,
+                        true,
+                        Duration.ofSeconds(30),
+                        List.of(duplicate, duplicate),
+                        List.of(),
+                        "",
+                        null,
+                        null,
+                        null));
     }
 
     @Test
@@ -187,8 +196,8 @@ class ManagedOtelRuntimeConfigTest {
                         ManagedOtelRuntimeConfig.ResourceDetector.SYSTEM,
                         ManagedOtelRuntimeConfig.ResourceDetector.DOCKER,
                         ManagedOtelRuntimeConfig.ResourceDetector.EC2),
-                Set.of(ManagedOtelRuntimeConfig.TelemetryFilterPreset.HEALTH_CHECK_TRACES)
-        );
+                Set.of(ManagedOtelRuntimeConfig.TelemetryFilterPreset.HEALTH_CHECK_TRACES),
+                null);
 
         assertEquals("staging", config.environment());
         assertEquals(Set.of(
@@ -210,59 +219,14 @@ class ManagedOtelRuntimeConfigTest {
                 List.of(),
                 "production\nprocessors: injected",
                 Set.of(),
-                Set.of()
-        ));
+                Set.of(),
+                null));
     }
 
-    @Test
-    void rejectsGovernanceFieldsOnLegacySchema() {
+    @ParameterizedTest
+    @ValueSource(ints = {1, 2, 4})
+    void rejectsUnsupportedConfigurationEvenWithDefaultSettings(int version) {
         assertThrows(IllegalArgumentException.class, () -> new ManagedOtelRuntimeConfig(
-                1,
-                13,
-                true,
-                Duration.ofSeconds(30),
-                List.of(),
-                List.of(),
-                "staging",
-                Set.of(ManagedOtelRuntimeConfig.ResourceDetector.EC2),
-                Set.of(ManagedOtelRuntimeConfig.TelemetryFilterPreset.HEALTH_CHECK_TRACES)
-        ));
-    }
-
-    @Test
-    void readsConfigurationStoredBeforeResourceGovernanceFieldsWereAdded() {
-        ManagedOtelRuntimeConfig original = new ManagedOtelRuntimeConfig(
-                1, 12, true, Duration.ofSeconds(30), List.of(), List.of());
-        String currentJson = JsonUtil.toJson(original);
-        String legacyJson = currentJson.substring(0, currentJson.indexOf(",\"environment\"")) + "}";
-
-        ManagedOtelRuntimeConfig restored = JsonUtil.fromJson(legacyJson, ManagedOtelRuntimeConfig.class);
-
-        assertEquals(original.revision(), restored.revision());
-        assertEquals(Set.of(
-                ManagedOtelRuntimeConfig.ResourceDetector.ENV,
-                ManagedOtelRuntimeConfig.ResourceDetector.SYSTEM), restored.resourceDetectors());
-        assertEquals(Set.of(), restored.telemetryFilterPresets());
-    }
-
-    @Test
-    void readsSchemaTwoConfigurationStoredBeforeSourcePolicyFieldsWereAdded() {
-        ManagedOtelRuntimeConfig original = new ManagedOtelRuntimeConfig(
-                2, 14, true, Duration.ofSeconds(30), List.of(), List.of(), "staging", null, null);
-        String currentJson = JsonUtil.toJson(original);
-        String schemaTwoJson = currentJson.substring(0, currentJson.indexOf(",\"hostMetricsScrapers\"")) + "}";
-
-        ManagedOtelRuntimeConfig restored = JsonUtil.fromJson(schemaTwoJson, ManagedOtelRuntimeConfig.class);
-
-        assertEquals(14, restored.revision());
-        assertEquals(Set.of(
-                ManagedOtelRuntimeConfig.HostMetricsScraper.CPU,
-                ManagedOtelRuntimeConfig.HostMetricsScraper.DISK,
-                ManagedOtelRuntimeConfig.HostMetricsScraper.FILESYSTEM,
-                ManagedOtelRuntimeConfig.HostMetricsScraper.LOAD,
-                ManagedOtelRuntimeConfig.HostMetricsScraper.MEMORY,
-                ManagedOtelRuntimeConfig.HostMetricsScraper.NETWORK,
-                ManagedOtelRuntimeConfig.HostMetricsScraper.PAGING,
-                ManagedOtelRuntimeConfig.HostMetricsScraper.PROCESSES), restored.hostMetricsScrapers());
+                version, 12, true, Duration.ofSeconds(30), List.of(), List.of(), "", null, null, null));
     }
 }

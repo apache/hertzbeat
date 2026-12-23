@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import type { MetricReferenceJoin } from '@/shared/query-context/metric-reference-join';
 import type { MetricComposition } from '@/platform/perses';
 import type { TraceEvidence as TraceRow } from '@/shared/trace-evidence';
 import type { PagedCollection } from '@/shared/pagination';
@@ -36,6 +37,7 @@ export type TracePageResult = ExplorePageResult<TraceRow> & { query?: TraceQuery
 export type { TraceEvidence as TraceRow } from '@/shared/trace-evidence';
 
 type SharedLogRow = {
+  eventName?: string | null | undefined;
   severityNumber: number | null;
   severityText: string | null;
   body: JsonValue;
@@ -85,7 +87,7 @@ export type LogTrend = {
 };
 export type LogStatisticEvidence<T> = { kind: 'ready'; data: T } | { kind: 'error'; reason?: 'permission' };
 export type LogHistoryEvidence = {
-  page: ExplorePageResult<LogRow>;
+  page: ExplorePageResult<LogRow> & { recordSources?: (string | undefined)[] | undefined };
   overview: LogStatisticEvidence<LogOverview> | { kind: 'count_only'; data: { totalCount: number } };
   trend: LogStatisticEvidence<LogTrend>;
   calculated?: CalculatedPageResponse | undefined;
@@ -125,10 +127,10 @@ export type CalculatedPageResponse = {
 
 type MetricField = {
   name: string | null;
-  type: 'number' | 'string' | 'time' | 'bool' | null;
+  type: 'number' | 'string' | 'time' | 'bool' | 'histogram' | null;
   unit: string | null;
 };
-type MetricFrame = {
+export type MetricFrame = {
   schema: {
     fields: MetricField[] | null;
     labels: Record<string, string> | null;
@@ -136,9 +138,22 @@ type MetricFrame = {
   } | null;
   data: JsonValue[][] | null;
 };
+export type IncidentRead = {
+  params: Record<string, string>;
+  query: string;
+  queryMode: string | null;
+  datasource: string;
+  frames: MetricFrame[];
+};
 export type MetricConsole = {
+  incidentReads?: IncidentRead[];
   composition?: MetricComposition;
   context: {
+    semanticMode?: 'native' | 'combined' | undefined;
+    referenceJoin?: MetricReferenceJoin | undefined;
+    referenceRevision?: string | undefined;
+    semanticMetric?: string | undefined;
+    equivalentMetrics?: string[] | undefined;
     entityId: number | null;
     entityType: string | null;
     entityName: string | null;

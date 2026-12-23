@@ -18,6 +18,7 @@
 export { loadEntities, classifyEntityReadError } from '../api/entity-api';
 export { readEntityQuery } from '../model/entity-query';
 
+export { registeredMonitorService } from '../model/catalog-service-identity';
 export { loadEntityDetail } from '../api/entity-api';
 export { loadEntityRedSignal } from '../api/entity-signal-api';
 export type { EntitySummary, EntityDetail, EntityPage } from '../model/entity-contract';
@@ -25,3 +26,9 @@ export type { EntityRedSignal } from '../model/entity-signal-contract';
 
 export { parseEntitySummary } from '../api/entity-schema';
 export { redValuesSchema, redIdentitySchema } from '../api/entity-signal-schema';
+
+export { useEntityRegistration } from '../controller/use-entity-registration';
+export type { EntityRegistrationView } from '../model/entity-registration-model';
+
+export { useCatalogServiceOptions } from '../controller/use-catalog-service-options';
+export { entityQueryKeys } from '../controller/entity-query-keys';

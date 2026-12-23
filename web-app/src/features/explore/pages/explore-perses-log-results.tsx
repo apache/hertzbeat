@@ -17,6 +17,9 @@
 
 import { useTranslation } from 'react-i18next';
 import type { ExactTimeWindow } from '@/shared/query-context';
+import { LogExportMenu } from '../components/explore-log-export-menu';
+import { recordDownload } from '../controller/log-record-download';
+import { ExploreErrorIssues } from './explore-error-issues';
 import { ExploreLogContext } from './explore-log-context';
 import { ExploreLogResultToolbar } from '../components/explore-log-result-toolbar';
 import { SelectablePersesLogTable } from '../components/explore-selectable-log-table';
@@ -44,6 +47,31 @@ export function LogResults(props: LogResultsProps) {
       title={t('explore.signals.logs')}
       count={data.totalElements}
       leadingAction={<LogFacetVisibilityButton />}
+      exportAction={
+        evidenceCurrent &&
+        data.content.length > 0 && (
+          <LogExportMenu
+            t={t}
+            owner={data}
+            current="page"
+            download={(scope, format, signal) =>
+              recordDownload(
+                {
+                  page: data,
+                  query,
+                  window: timeWindow,
+                  columns: display.logColumns.columns,
+                  standardize: display.preferences.standardizeHeaders ?? true,
+                  t
+                },
+                scope,
+                format,
+                signal
+              )
+            }
+          />
+        )
+      }
       actions={
         <ExploreLogResultToolbar
           page={data}
@@ -61,6 +89,9 @@ export function LogResults(props: LogResultsProps) {
       }
     >
       <LogViewNotice display={display} />
+      {evidenceCurrent && !query.live && (
+        <ExploreErrorIssues query={query} window={timeWindow} revision={props.revision} />
+      )}
       <LogResultRows {...props} copyLabels={copyLabels} />
     </SignalResultFrame>
   );

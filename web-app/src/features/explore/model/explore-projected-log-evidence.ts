@@ -21,7 +21,11 @@ export function projectedLogEvidence(
   window: { from: number; to: number },
   revision: number,
   pageIndex: number,
-  page: { totalElements: number; rows: Array<{ log: LogHistoryEvidence['page']['content'][number] }> },
+  page: {
+    totalElements: number;
+    rows: Array<{ log: LogHistoryEvidence['page']['content'][number] }>;
+    recordSources?: LogHistoryEvidence['page']['recordSources'];
+  },
   trend?: {
     window: { start: number; end: number };
     result: { matchingTotal: number; intervalMs: number; buckets: Array<{ start: number; count: number }> };
@@ -35,6 +39,7 @@ export function projectedLogEvidence(
     data: {
       page: {
         content: rows.map(row => row.log),
+        ...(page.recordSources && { recordSources: page.recordSources }),
         totalElements,
         totalPages: Math.ceil(totalElements / 20),
         number: pageIndex,

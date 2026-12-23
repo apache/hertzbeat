@@ -30,6 +30,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -53,6 +54,23 @@ class DataSourceServiceTest {
     @BeforeEach
     void setUp() {
         dataSourceService = new DataSourceServiceImpl(null);
+    }
+
+    @Test
+    void advertisesOnlyTheNamedProvidersThatAcceptPromql() {
+        QueryExecutor timeseries = Mockito.mock(QueryExecutor.class);
+        when(timeseries.getDatasource()).thenReturn("timeseries");
+        when(timeseries.support("promql")).thenReturn(true);
+        QueryExecutor database = Mockito.mock(QueryExecutor.class);
+        when(database.getDatasource()).thenReturn("database");
+        when(database.support("sql")).thenReturn(true);
+        dataSourceService.setExecutors(List.of(database, timeseries));
+
+        Map<String, Object> status = dataSourceService.getAvailableExecutors();
+        assertEquals(Set.of("timeseries"), status.get("promqlExecutors"));
+        assertEquals(Set.of("database", "timeseries"), status.get("availableExecutors"));
+        assertEquals(true, status.get("hasSqlExecutor"));
+        assertEquals(true, status.get("hasPromqlExecutor"));
     }
 
     @Test
@@ -97,7 +115,7 @@ class DataSourceServiceTest {
 
         AlertExpressionException exception = assertThrows(AlertExpressionException.class,
                 () -> dataSourceService.queryPreview(
-                        "sql", "SELECT * FROM hertzbeat_logs", LOG_ALERT_THRESHOLD_TYPE_PERIODIC));
+                        "sql", "SELECT * FROM hertzbeat_otlp_logs", LOG_ALERT_THRESHOLD_TYPE_PERIODIC));
 
         assertEquals("Preview query execution failed", exception.getMessage());
     }
@@ -110,10 +128,10 @@ class DataSourceServiceTest {
         dataSourceService.setExecutors(List.of(mockExecutor));
 
         dataSourceService.queryPreview(
-                "sql", "SELECT * FROM hertzbeat_logs LIMIT 10; ", LOG_ALERT_THRESHOLD_TYPE_PERIODIC);
+                "sql", "SELECT * FROM hertzbeat_otlp_logs LIMIT 10; ", LOG_ALERT_THRESHOLD_TYPE_PERIODIC);
 
         verify(mockExecutor).executePreview(
-                "SELECT * FROM (SELECT * FROM hertzbeat_logs LIMIT 10) AS hertzbeat_preview LIMIT 100");
+                "SELECT * FROM (SELECT * FROM hertzbeat_otlp_logs LIMIT 10) AS hertzbeat_preview LIMIT 100");
         verify(mockExecutor, never()).execute(anyString());
     }
 
@@ -125,7 +143,7 @@ class DataSourceServiceTest {
 
         assertThrows(AlertExpressionException.class,
                 () -> dataSourceService.queryPreview(
-                        "sql", "DROP TABLE hertzbeat_logs", LOG_ALERT_THRESHOLD_TYPE_PERIODIC));
+                        "sql", "DROP TABLE hertzbeat_otlp_logs", LOG_ALERT_THRESHOLD_TYPE_PERIODIC));
 
         verify(mockExecutor, never()).executePreview(anyString());
         verify(mockExecutor, never()).execute(anyString());
@@ -139,7 +157,7 @@ class DataSourceServiceTest {
 
         assertThrows(AlertExpressionException.class,
                 () -> dataSourceService.queryPreview("sql",
-                        "SELECT * FROM (SELECT * FROM hertzbeat_logs) AS input", LOG_ALERT_THRESHOLD_TYPE_PERIODIC));
+                        "SELECT * FROM (SELECT * FROM hertzbeat_otlp_logs) AS input", LOG_ALERT_THRESHOLD_TYPE_PERIODIC));
         verify(mockExecutor, never()).executePreview(anyString());
         verify(mockExecutor, never()).execute(anyString());
     }
@@ -166,9 +184,9 @@ class DataSourceServiceTest {
         dataSourceService.setExecutors(List.of(mockExecutor));
 
         dataSourceService.query(
-                "sql", "SELECT * FROM hertzbeat_logs LIMIT 10;", LOG_ALERT_THRESHOLD_TYPE_PERIODIC);
+                "sql", "SELECT * FROM hertzbeat_otlp_logs LIMIT 10;", LOG_ALERT_THRESHOLD_TYPE_PERIODIC);
 
-        verify(mockExecutor).execute("SELECT * FROM hertzbeat_logs LIMIT 10;");
+        verify(mockExecutor).execute("SELECT * FROM hertzbeat_otlp_logs LIMIT 10;");
         verify(mockExecutor, never()).executePreview(anyString());
     }
 
@@ -775,7 +793,7 @@ class DataSourceServiceTest {
         when(mockExecutor.execute(anyString())).thenReturn(sqlData);
         dataSourceService.setExecutors(List.of(mockExecutor));
 
-        String validSql = "SELECT count(*) FROM hertzbeat_logs WHERE severity_text = 'ERROR'";
+        String validSql = "SELECT count(*) FROM hertzbeat_otlp_logs WHERE severity_text = 'ERROR'";
         List<Map<String, Object>> result = dataSourceService.query("sql", validSql);
 
         assertNotNull(result);
@@ -790,7 +808,7 @@ class DataSourceServiceTest {
         dataSourceService.setExecutors(List.of(mockExecutor));
 
         assertThrows(AlertExpressionException.class,
-                () -> dataSourceService.query("sql", "INSERT INTO hertzbeat_logs (body) VALUES ('test')"));
+                () -> dataSourceService.query("sql", "INSERT INTO hertzbeat_otlp_logs (body) VALUES ('test')"));
         verify(mockExecutor, never()).execute(anyString());
     }
 
@@ -801,7 +819,7 @@ class DataSourceServiceTest {
         dataSourceService.setExecutors(List.of(mockExecutor));
 
         assertThrows(AlertExpressionException.class,
-                () -> dataSourceService.query("sql", "DELETE FROM hertzbeat_logs WHERE id = 1"));
+                () -> dataSourceService.query("sql", "DELETE FROM hertzbeat_otlp_logs WHERE id = 1"));
         verify(mockExecutor, never()).execute(anyString());
     }
 
@@ -812,7 +830,7 @@ class DataSourceServiceTest {
         dataSourceService.setExecutors(List.of(mockExecutor));
 
         assertThrows(AlertExpressionException.class,
-                () -> dataSourceService.query("sql", "UPDATE hertzbeat_logs SET body = 'hacked' WHERE id = 1"));
+                () -> dataSourceService.query("sql", "UPDATE hertzbeat_otlp_logs SET body = 'hacked' WHERE id = 1"));
         verify(mockExecutor, never()).execute(anyString());
     }
 
@@ -823,7 +841,7 @@ class DataSourceServiceTest {
         dataSourceService.setExecutors(List.of(mockExecutor));
 
         assertThrows(AlertExpressionException.class,
-                () -> dataSourceService.query("sql", "DROP TABLE hertzbeat_logs"));
+                () -> dataSourceService.query("sql", "DROP TABLE hertzbeat_otlp_logs"));
         verify(mockExecutor, never()).execute(anyString());
     }
 
@@ -834,7 +852,7 @@ class DataSourceServiceTest {
         dataSourceService.setExecutors(List.of(mockExecutor));
 
         assertThrows(AlertExpressionException.class,
-                () -> dataSourceService.query("sql", "SELECT * FROM hertzbeat_logs UNION SELECT * FROM users"));
+                () -> dataSourceService.query("sql", "SELECT * FROM hertzbeat_otlp_logs UNION SELECT * FROM users"));
         verify(mockExecutor, never()).execute(anyString());
     }
 
@@ -845,7 +863,7 @@ class DataSourceServiceTest {
         dataSourceService.setExecutors(List.of(mockExecutor));
 
         assertThrows(AlertExpressionException.class,
-                () -> dataSourceService.query("sql", "SELECT * FROM hertzbeat_logs WHERE id IN (SELECT id FROM other_table)"));
+                () -> dataSourceService.query("sql", "SELECT * FROM hertzbeat_otlp_logs WHERE id IN (SELECT id FROM other_table)"));
         verify(mockExecutor, never()).execute(anyString());
     }
 
@@ -867,7 +885,7 @@ class DataSourceServiceTest {
         dataSourceService.setExecutors(List.of(mockExecutor));
 
         assertThrows(AlertExpressionException.class,
-                () -> dataSourceService.query("sql", "WITH cte AS (SELECT * FROM hertzbeat_logs) SELECT * FROM cte"));
+                () -> dataSourceService.query("sql", "WITH cte AS (SELECT * FROM hertzbeat_otlp_logs) SELECT * FROM cte"));
         verify(mockExecutor, never()).execute(anyString());
     }
 
@@ -881,7 +899,7 @@ class DataSourceServiceTest {
         when(mockExecutor.execute(anyString())).thenReturn(sqlData);
         dataSourceService.setExecutors(List.of(mockExecutor));
 
-        String complexSql = "SELECT count(*) AS errorCount FROM hertzbeat_logs "
+        String complexSql = "SELECT count(*) AS errorCount FROM hertzbeat_otlp_logs "
                 + "WHERE `timestamp` >= NOW() AND severity_text = 'ERROR' "
                 + "GROUP BY severity_text HAVING count(*) > 2 ORDER BY errorCount LIMIT 10";
 
@@ -913,7 +931,7 @@ class DataSourceServiceTest {
         dataSourceService.setExecutors(List.of(mockExecutor));
 
         assertThrows(AlertExpressionException.class,
-                () -> dataSourceService.query("sql", "SELEC * FORM hertzbeat_logs"));
+                () -> dataSourceService.query("sql", "SELEC * FORM hertzbeat_otlp_logs"));
         verify(mockExecutor, never()).execute(anyString());
     }
 
@@ -926,11 +944,11 @@ class DataSourceServiceTest {
         dataSourceService.setExecutors(List.of(mockExecutor));
 
         List<Map<String, Object>> rollupResult = dataSourceService.query("sql",
-                "SELECT service_name, SUM(calls_total) AS __value__ FROM hertzbeat_apm_red_1m "
+                "SELECT service_name, SUM(calls_total) AS __value__ FROM hertzbeat_apm_red_v2_1m "
                         + "WHERE time_window >= NOW() - INTERVAL '5 minutes' GROUP BY service_name",
                 TRACE_ALERT_THRESHOLD_TYPE_PERIODIC);
         List<Map<String, Object>> rawTraceResult = dataSourceService.query("sql",
-                "SELECT service_name, COUNT(*) AS __value__ FROM hzb_traces "
+                "SELECT service_name, COUNT(*) AS __value__ FROM hertzbeat_otlp_traces "
                         + "WHERE `timestamp` >= NOW() - INTERVAL '5 minutes' GROUP BY service_name",
                 TRACE_ALERT_THRESHOLD_TYPE_PERIODIC);
 
@@ -940,7 +958,7 @@ class DataSourceServiceTest {
     }
 
     @Test
-    void queryTraceScopeAllowsRawTraceFlattenedResourceFilters() {
+    void queryTraceScopeAllowsRawTraceResourceFilters() {
         List<Map<String, Object>> sqlData = List.of(new HashMap<>(Map.of("__value__", 1)));
         QueryExecutor mockExecutor = Mockito.mock(QueryExecutor.class);
         when(mockExecutor.support("sql")).thenReturn(true);
@@ -948,7 +966,7 @@ class DataSourceServiceTest {
         dataSourceService.setExecutors(List.of(mockExecutor));
 
         List<Map<String, Object>> result = dataSourceService.query("sql",
-                "SELECT service_name, span_name AS operation, span_kind, COUNT(*) AS __value__ FROM hzb_traces "
+                "SELECT service_name, span_name AS operation, span_kind, COUNT(*) AS __value__ FROM hertzbeat_otlp_traces "
                         + "WHERE service_name = 'checkout' "
                         + "AND \"resource_attributes.service.version\" = '1.2.3' "
                         + "AND span_status_code IN ('STATUS_CODE_ERROR', 'ERROR') "
@@ -966,10 +984,10 @@ class DataSourceServiceTest {
         dataSourceService.setExecutors(List.of(mockExecutor));
 
         assertThrows(AlertExpressionException.class,
-                () -> dataSourceService.query("sql", "SELECT * FROM hertzbeat_apm_red_1m",
+                () -> dataSourceService.query("sql", "SELECT * FROM hertzbeat_apm_red_v2_1m",
                         LOG_ALERT_THRESHOLD_TYPE_PERIODIC));
         assertThrows(AlertExpressionException.class,
-                () -> dataSourceService.query("sql", "SELECT * FROM hzb_traces",
+                () -> dataSourceService.query("sql", "SELECT * FROM hertzbeat_otlp_traces",
                         LOG_ALERT_THRESHOLD_TYPE_PERIODIC));
     }
 
@@ -1052,7 +1070,7 @@ class DataSourceServiceTest {
         dataSourceService.setExecutors(List.of(mockExecutor));
 
         assertThrows(AlertExpressionException.class,
-                () -> dataSourceService.query("sql", "SELECT * FROM hertzbeat_apm_red_1m"));
+                () -> dataSourceService.query("sql", "SELECT * FROM hertzbeat_apm_red_v2_1m"));
         verify(mockExecutor, never()).execute(anyString());
     }
 
@@ -1063,7 +1081,7 @@ class DataSourceServiceTest {
         dataSourceService.setExecutors(List.of(mockExecutor));
 
         assertThrows(AlertExpressionException.class,
-                () -> dataSourceService.query("sql", "DROP TABLE hertzbeat_apm_red_1m",
+                () -> dataSourceService.query("sql", "DROP TABLE hertzbeat_apm_red_v2_1m",
                         TRACE_ALERT_THRESHOLD_TYPE_PERIODIC));
         assertThrows(AlertExpressionException.class,
                 () -> dataSourceService.query("sql", "SELECT * FROM users",
@@ -1104,6 +1122,73 @@ class DataSourceServiceTest {
 
         assertThrows(AlertExpressionException.class,
                 () -> dataSourceService.query("promql", "metric_name"));
+    }
+
+    @Test
+    void scheduledAndPreviewUseTheNamedProviderAndExactPromqlLiteral() {
+        QueryExecutor first = Mockito.mock(QueryExecutor.class);
+        when(first.getDatasource()).thenReturn("Victoria-metrics-promql");
+        when(first.support("promql")).thenReturn(true);
+        QueryExecutor greptime = Mockito.mock(QueryExecutor.class);
+        when(greptime.getDatasource()).thenReturn("Greptime-promql");
+        when(greptime.support("promql")).thenReturn(true);
+        dataSourceService.setExecutors(List.of(first, greptime));
+
+        String query = "max_over_time(load{team=\"O\\x27Brien  Ops\",path=\"a\\\\b\\\"c\"}[5m])";
+        String rule = "promql('" + query + "') > -1.25e+0";
+        List<Map<String, Object>> rows = List.of(Map.of("team", "matched", "__value__", "-1"),
+                Map.of("team", "below", "__value__", "-2"));
+        when(greptime.executeStrict(query)).thenReturn(rows);
+        when(greptime.executePreview(query)).thenReturn(rows);
+        var matched = dataSourceService.calculate("promql", rule, "Greptime-promql");
+        assertEquals(2, matched.size());
+        assertEquals("-1", matched.getFirst().get("__value__"));
+        assertNull(matched.getLast().get("__value__"));
+        assertEquals(matched, dataSourceService.calculatePreview("promql", rule, "Greptime-promql"));
+        assertThrows(AlertExpressionException.class, () -> dataSourceService.calculatePreview("promql", rule, "absent-promql"));
+        assertThrows(AlertExpressionException.class, () -> dataSourceService.calculate("promql", rule, "absent-promql"));
+        dataSourceService.calculate("promql", "up");
+        verify(first).execute("up");
+        verify(first, never()).execute(query);
+        verify(first, never()).executePreview(query);
+    }
+
+    @Test
+    void missingOrNonfiniteMeasurementCannotBecomeMeasuredRecovery() {
+        QueryExecutor executor = Mockito.mock(QueryExecutor.class);
+        when(executor.support("promql")).thenReturn(true);
+        dataSourceService.setExecutors(List.of(executor));
+        when(executor.executePreview("load")).thenReturn(List.of(Map.of("team", "missing"),
+                Map.of("team", "stale", "__value__", "NaN"), Map.of("team", "infinite", "__value__", "+Inf"),
+                Map.of("team", "zero", "__value__", "0"), Map.of("team", "below", "__value__", "-2")));
+        var rows = dataSourceService.calculatePreview("promql", "promql('load') >= +0");
+        assertEquals(2, rows.size());
+        assertEquals("0", rows.getFirst().get("__value__"));
+        assertEquals("below", rows.getLast().get("team"));
+        assertNull(rows.getLast().get("__value__"));
+    }
+
+    @Test
+    void invalidExpressionsStayRejectedOnRepeatWithoutReadingTheProvider() {
+        QueryExecutor executor = Mockito.mock(QueryExecutor.class);
+        when(executor.support("promql")).thenReturn(true);
+        dataSourceService.setExecutors(List.of(executor));
+        for (String expression : List.of("promql('load') > 3)", "promql('load') > --1", "promql('load') > 1e999")) {
+            for (int attempt = 0; attempt < 2; attempt++) {
+                assertThrows(AlertExpressionException.class, () -> dataSourceService.calculatePreview("promql", expression));
+            }
+        }
+        verify(executor, never()).executePreview(anyString());
+    }
+
+    @Test
+    void comparisonMatchesTheTeamAcrossBothProviderTimestampFields() {
+        QueryExecutor executor = Mockito.mock(QueryExecutor.class);
+        when(executor.support("promql")).thenReturn(true);
+        when(executor.execute("orders")).thenReturn(List.of(Map.of("team", "a", "__ts__", 10, "__value__", 7)));
+        when(executor.execute("cart")).thenReturn(List.of(Map.of("team", "a", "__timestamp__", 20, "__value__", 6)));
+        dataSourceService.setExecutors(List.of(executor));
+        assertEquals(7, dataSourceService.calculate("promql", "orders > cart").getFirst().get("__value__"));
     }
 
     @Test

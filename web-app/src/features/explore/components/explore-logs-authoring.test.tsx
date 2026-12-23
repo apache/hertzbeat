@@ -31,13 +31,14 @@ const draft = draftFromQuery({ signal: 'logs', timeRange: 'last-30m' }) as LogEx
 afterEach(cleanup);
 
 describe('Logs advanced authoring drawers', () => {
-  it('offers only the Logs and Timeseries result views', () => {
+  it('keeps the calculated field editor on the Logs and Timeseries views', () => {
     const value = { ...DEFAULT_LOG_ANALYSIS, representation: 'timeseries' as const };
     const encoded = encodeLogAnalysis(value);
     render(
       <ExploreLogAuthoringRepresentation
         current={value}
         raw={encoded}
+        groupedViews={false}
         draftRaw={encoded}
         fields={[{ id: 'attribute:status', source: 'attribute', key: 'status' }]}
         onRepresentationChange={vi.fn()}

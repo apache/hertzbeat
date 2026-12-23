@@ -47,6 +47,8 @@ export { TRACE_COLUMNS, DEFAULT_TRACE_COLUMNS } from './runtime/perses-trace-dis
 export type { HertzBeatTraceColumn, HertzBeatTraceDisplay } from './runtime/perses-trace-display';
 
 export {
+  MIN_LOG_COLUMN_WIDTH,
+  MAX_LOG_COLUMN_WIDTH,
   MAX_LOG_COLUMNS,
   DEFAULT_LOG_COLUMNS,
   logColumnId,
@@ -72,6 +74,8 @@ export { loadHertzBeatTraceAnalytics, type TraceAnalyticsRequest } from './datas
 export { HertzBeatResponseContractError } from './datasource/hertzbeat-response-errors';
 export { TraceSpanRows } from './runtime/trace-span-rows';
 export { TraceGroupRows } from './runtime/trace-group-rows';
+export { metricDisplayScale, metricDisplayUnits } from './metrics/metric-display-unit';
+export { readRollupControl } from './metrics/metric-rollup-plan';
 export { visibleMetricSeries, parseMetricView, encodeMetricView, type MetricView } from './metrics/metric-view';
 export {
   EXPLORE_METRIC_AGGREGATIONS,
@@ -87,6 +91,7 @@ export {
   parseMetricPlan,
   encodeMetricPlan,
   metricPlanFromQuery,
+  updateMetricQueryRow,
   nextMetricReference,
   METRIC_ROLLUP_INTERVALS,
   metricTemporalControl,
@@ -95,6 +100,9 @@ export {
   type MetricPlan,
   type MetricQueryRow
 } from './metrics/metric-plan';
+export { SignalResultTable } from './runtime/signal-result-table';
+export { prepareMetricComparisons } from './metrics/metric-comparison-plan';
+export { mergeMetricWindows } from './metrics/metric-calendar-plan';
 export { type MetricSeries, type MetricResultState, metricNumber, metricPoints } from './metrics/metric-series';
 export { splitMetricSeries, metricSplitDomain } from './metrics/metric-split';
 export { shiftedMetricWindow, METRIC_TIME_SHIFT_OPTIONS } from './metrics/metric-time-shift';
@@ -177,6 +185,7 @@ export type { HertzBeatLogAnalysisQuery } from './datasource/hertzbeat-query-con
 export { logAnalysisPath, loadLogAnalysis } from './logs/log-analysis-client';
 export { logComparisonRequest, loadLogComparison } from './logs/log-comparison-client';
 export { logQuerySetRequest, loadLogQuerySet } from './logs/log-query-set-client';
+export { logQuerySetValues } from './logs/log-query-set-values';
 export {
   addLogFormula,
   addLogSource,
@@ -218,3 +227,6 @@ export { LogAnalysisEvidenceView } from './runtime/log-analysis/log-analysis-evi
 
 export { metricAxisBoundsValid, metricAxisDataExtent, type MetricAxisDomain } from './metrics/metric-axis-domain';
 export { metricAxisScaleValid } from './metrics/metric-axis-scale';
+export { metricLegendGroup, metricLegendNames } from './metrics/metric-display-data';
+export { observationControl } from './metrics/metric-rate-control';
+export { histogramSamples, shiftHistogramSamples } from './metrics/native-histogram';

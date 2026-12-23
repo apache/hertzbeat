@@ -30,6 +30,8 @@ import org.apache.hertzbeat.common.observability.dto.log.LogSearchExpression.Nes
 import org.apache.hertzbeat.common.observability.dto.log.LogSearchExpression.NestedNull;
 import org.apache.hertzbeat.common.observability.dto.log.LogSearchExpression.NestedNumber;
 import org.apache.hertzbeat.common.observability.dto.log.LogSearchExpression.NestedText;
+import org.apache.hertzbeat.common.observability.dto.log.LogSearchExpression.NumericCollection;
+import org.apache.hertzbeat.common.observability.dto.log.LogSearchExpression.TextCollection;
 import org.apache.hertzbeat.warehouse.db.GreptimeQueryGuard;
 import org.apache.hertzbeat.warehouse.db.GreptimeSqlQueryExecutor;
 import org.junit.jupiter.api.Test;
@@ -42,13 +44,13 @@ class GreptimeLogNestedNativeTest {
     private static final String SOURCE = """
             WITH scoped AS (SELECT id, parse_json(doc) AS log_attributes, parse_json(resource) AS resource_attributes
             FROM (VALUES
-              (1,'{"network.peers":[{"ip":"a","role":"b","code":299.5,"flag":false,"nil":null,"text":"","dot.key":"x[''q]"}]}',NULL),
-              (2,'{"network.peers":[{"ip":"a","role":"y"},{"ip":"z","role":"b"}]}',NULL),
-              (3,'{"network.peers":{"ip":"a","role":"b"}}',NULL),
-              (4,'{"network.peers":[[{"ip":"a","role":"b"}]]}',NULL),
-              (5,'{"network.peers":[{"ip":["a"],"role":["b"],"code":[299.5],"flag":[false],"nil":[null],"text":[""]}]}',NULL),
-              (6,'{"network.peers":[{"ip":{"k":"a"},"code":"299.5","flag":"false","nil":"null","text":false}]}',NULL),
-              (7,'{"network.peers":[null,2,{"ip":"a","role":"b","code":300,"dot.key":"x[[''q]]"}]}',NULL),
+              (1,'{"network.peers":[{"ip":"a","role":"b","code":299.5,"flag":false,"nil":null,"text":"","dot.key":"x[''q]"}],"v":"","codes":299.5}',NULL),
+              (2,'{"network.peers":[{"ip":"a","role":"y"},{"ip":"z","role":"b"}],"v":[""],"codes":[300]}',NULL),
+              (3,'{"network.peers":{"ip":"a","role":"b"},"v":false,"codes":[[300]]}',NULL),
+              (4,'{"network.peers":[[{"ip":"a","role":"b"}]],"v":0,"codes":[[100,450]]}',NULL),
+              (5,'{"network.peers":[{"ip":["a"],"role":["b"],"code":[299.5],"flag":[false],"nil":[null],"text":[""]}],"v":null,"codes":[100,450]}',NULL),
+              (6,'{"network.peers":[{"ip":{"k":"a"},"code":"299.5","flag":"false","nil":"null","text":false}],"v":" "}',NULL),
+              (7,'{"network.peers":[null,2,{"ip":"a","role":"b","code":300,"dot.key":"x[[''q]]"}],"v":["z",[""]]}',NULL),
               (8,'{"network.peers":[]}','{"network.peers":[{"ip":"a","role":"b"}]}'),
               (9,'{}',NULL), (10,NULL,NULL)
             ) AS logs(id,doc,resource))
@@ -74,6 +76,9 @@ class GreptimeLogNestedNativeTest {
             assertEquals(List.of(1), ids(executor, nested(new NestedText("dot.key", "x['q]"))));
             assertEquals(List.of(7), ids(executor, nested(new NestedText("dot.key", "x[['q]]"))));
             assertEquals(List.of(8), ids(executor, new Nested(new Field(Domain.RESOURCE, PEERS.key()), List.of(ip, role))));
+            assertEquals(List.of(1, 2), ids(executor, new TextCollection(new Field(Domain.ATTRIBUTE, "v"), "")));
+            assertEquals(List.of(1, 2), ids(executor, new NumericCollection(new Field(Domain.ATTRIBUTE, "codes"), 299, 300)));
+            assertEquals(List.of(1), ids(executor, new TextCollection(PEERS, "x['q]", List.of("dot.key"))));
         }
     }
 

@@ -24,12 +24,16 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
 import java.util.Map;
 import org.apache.hertzbeat.warehouse.db.GreptimeSqlQueryExecutor;
+import org.apache.hertzbeat.warehouse.repository.GreptimeServiceObservationRepository.RequestSample;
+import org.apache.hertzbeat.warehouse.repository.GreptimeServiceObservationRepository.RequestSamples;
 import org.apache.hertzbeat.warehouse.repository.GreptimeServiceObservationRepository.Scope;
 import org.junit.jupiter.api.Test;
 
@@ -42,32 +46,43 @@ class GreptimeServiceObservationRepositoryTest {
         when(executor.executeStrict(anyString())).thenAnswer(invocation -> {
             String sql = invocation.getArgument(0);
             if (sql.contains("information_schema.columns")) {
-                assertTrue(sql.contains("'hzb_traces'"));
-                return List.of(column("hzb_traces", "resource_attributes.hertzbeat.workspace_id"),
-                        column("hertzbeat_logs", "hertzbeat_workspace_id"), column("greptime_physical_table", "service_name"));
+                assertTrue(sql.contains("'hertzbeat_otlp_traces'"));
+                return List.of(column("hertzbeat_otlp_traces", "resource_attributes"),
+                        column("hertzbeat_otlp_logs", "resource_attributes"), column("greptime_physical_table", "service_name"));
             }
-            assertTrue(sql.contains("\"resource_attributes.hertzbeat.workspace_id\" = 'demo'"));
-            assertTrue(sql.contains("hertzbeat_workspace_id = 'demo'"));
+            assertTrue(sql.contains("json_get_string(resource_attributes, '$[\"hertzbeat.workspace_id\"]') = 'demo'"));
+            assertTrue(sql.contains("FROM hertzbeat_otlp_logs WHERE json_get_string(resource_attributes, '$[\"hertzbeat.workspace_id\"]') = 'demo'"));
             assertTrue(sql.contains("service_name = 'shop''s api'"));
-            assertTrue(sql.contains("COALESCE(\"resource_attributes.service.namespace\", '') = ''"));
-            assertTrue(sql.contains("COALESCE(\"resource_attributes.deployment.environment.name\", '') = 'dev'"));
+            assertTrue(sql.contains("COALESCE(json_get_string(resource_attributes, '$[\"service.namespace\"]'), '') = ''"));
+            assertTrue(sql.contains("COALESCE(json_get_string(resource_attributes, '$[\"deployment.environment.name\"]'), '') = 'dev'"));
             assertTrue(sql.contains("GROUP BY name, ns, env ORDER BY name"));
             assertTrue(sql.endsWith("LIMIT 2 OFFSET 1"));
             assertFalse(sql.contains("greptime_physical_table"));
-            return List.of(Map.of("name", "shop's api", "env", "dev", "logs", 1, "metrics", 0, "traces", 1));
+            return List.of(Map.of("name", "shop's api", "env", "dev", "logs", 1, "metrics", 0,
+                    "traces", 1, "requests", 10, "errors", 2));
         });
-        var rows = repository.find(new Scope("demo", 1, 2, "dev", "shop's api", null), 2, 1);
+        var rows = repository.find(new Scope("demo", 1, 2, null, "dev", "shop's api", null), 2, 1);
         assertEquals(List.of("logs", "traces"), rows.getFirst().signals());
+        assertEquals(10, rows.getFirst().requests());
+        assertEquals(2, rows.getFirst().errors());
     }
 
     @Test
     void boundsEveryQueryAndHandlesAnEmptyWarehouse() {
-        var scope = new Scope("demo", 1, 2, null, null, null);
-        assertThrows(IllegalArgumentException.class, () -> new Scope(" ", 1, 2, null, null, null));
-        assertThrows(IllegalArgumentException.class, () -> new Scope("demo", 1, Long.MAX_VALUE, null, null, null));
+        var scope = new Scope("demo", 1, 2, null, null, null, null);
+        assertThrows(IllegalArgumentException.class, () -> new Scope(" ", 1, 2, null, null, null, null));
+        assertThrows(IllegalArgumentException.class, () -> new Scope("demo", 1, Long.MAX_VALUE, null, null, null, null));
         assertThrows(IllegalArgumentException.class, () -> repository.find(scope, 102, 0));
         assertThrows(IllegalArgumentException.class, () -> repository.find(scope, 1, -1));
         assertTrue(repository.find(scope, 1, 0).isEmpty());
+    }
+
+    @Test
+    void endpointFlowUsesDistinctQuotedTraceIdsAsValues() {
+        var samples = new RequestSamples(3, 1, List.of(new RequestSample("a", "1", 1),
+                new RequestSample("a", "2", 1), new RequestSample("b'c", "3", 2)));
+        GreptimeEndpointFlow.read(executor, "shop", samples);
+        verify(executor).executeStrict(contains(GreptimeServiceSpans.tenant("shop") + " AND trace_id IN ('a','b''c')"));
     }
 
     private Map<String, Object> column(String table, String name) {

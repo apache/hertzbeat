@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+export { ServiceRuntimeMetrics } from './pages/service-runtime-metrics';
 export { ExplorePage } from './pages/explore-page';
 export { buildExplorePath } from './model/explore-url-model';
 export { loadCalculatedPage } from './api/explore-log-calculated-v2-api';
@@ -46,11 +47,14 @@ export { readSavedQuery } from './model/explore-saved-query-model';
 export type { MetricExploreQuery, TraceExploreQuery } from './model/explore-query';
 export { useSavedViewDirectoryPreferences } from './controller/use-saved-view-directory-preferences';
 export type { SavedQueryRecord } from './model/explore-saved-query-model';
-export { loadMetricSignal, loadLogStatistics } from './api/explore-api';
+export { loadMetricInventory, loadMetricSignal, loadLogStatistics } from './api/explore-api';
 export { loadTraceAnalytics, buildTraceAnalyticsPath } from './api/explore-trace-analytics-api';
 export { metricResultState } from './model/explore-signal-model';
 export type { MetricConsole, MetricSignalEvidence, LogTrend } from './model/explore-signal-contract';
 export type { LogOverview, LogStatisticEvidence } from './model/explore-signal-contract';
 
+export { useMetricReferenceAccess, useReferenceTableCatalog } from './controller/use-metric-reference-tables';
 export { loadErrorTraceSamples } from './api/explore-trace-samples-api';
 export type { TraceRow } from './model/explore-signal-contract';
+export { MetricIncidentsPage } from './pages/metric-incidents-page';
+export { QuickGraphEditor } from './pages/quick-graph-editor';

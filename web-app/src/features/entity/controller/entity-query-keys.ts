@@ -15,19 +15,33 @@
  * limitations under the License.
  */
 
+import type { CatalogMonitorContext } from '@/shared/navigation/catalog-monitor';
+import { entityRegistrationQueryKeys } from '../model/entity-registration-query';
 import type { EntityMonitorQuery } from '../model/entity-contract';
 import { normalizeEntityMonitorQuery } from '../model/entity-monitor-query';
 
 export const entityQueryKeys = {
+  dependencyDecisions: (operator: string, scope: import('../model/service-dependency').DependencyScope) =>
+    ['entities', 'dependency-decisions', operator, scope] as const,
+  registration: entityRegistrationQueryKeys.preview,
+  registrationApply: entityRegistrationQueryKeys.apply,
   all: ['entities'] as const,
   lists: () => [...entityQueryKeys.all, 'list'] as const,
   list: (scope: string) => [...entityQueryKeys.all, 'list', scope] as const,
   details: () => [...entityQueryKeys.all, 'detail'] as const,
   detail: (id: number | undefined) => [...entityQueryKeys.all, 'detail', id] as const,
-  signal: (id: number, signal: string, window: string, refreshRevision: number) =>
-    [...entityQueryKeys.detail(id), 'signal', signal, window, refreshRevision] as const,
+  signal: (id: number, signal: string, window: string, refreshRevision: number, source = 'external') =>
+    [...entityQueryKeys.detail(id), 'signal', signal, window, refreshRevision, source] as const,
+  monitorPages: (id: number | undefined) => [...entityQueryKeys.detail(id), 'monitors'] as const,
+  monitorCreation: (workspace: string | null | undefined, context: CatalogMonitorContext | undefined) =>
+    [
+      ...entityQueryKeys.detail(context?.entityId),
+      'monitor-create',
+      workspace,
+      context?.deployment ?? context?.identity
+    ] as const,
   monitors: (id: number | undefined, query: EntityMonitorQuery) =>
-    [...entityQueryKeys.detail(id), 'monitors', normalizeEntityMonitorQuery(query)] as const,
+    [...entityQueryKeys.monitorPages(id), normalizeEntityMonitorQuery(query)] as const,
   editor: (id: number | undefined) => [...entityQueryKeys.all, 'editor', id] as const,
   definitions: () => [...entityQueryKeys.all, 'definition'] as const,
   definition: (id: number | undefined, format: string) => [...entityQueryKeys.definitions(), id, format] as const,

@@ -70,6 +70,7 @@ export function pendingSavedViewChanges(model: SavedQueriesViewModel) {
 }
 
 export function hasUnappliedExploreDraft(query: ExploreQuery, draft: ExploreSubmissionDraft) {
+  if (draft.signal === 'logs' && draft.logAskWindow) return true;
   const submitted = buildSubmissionPatch(draft);
   const committed = buildSubmissionPatch(draftFromQuery(query));
   return (

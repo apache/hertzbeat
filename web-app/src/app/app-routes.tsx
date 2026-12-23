@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { lazy } from 'react';
 import { Navigate, type RouteObject } from 'react-router-dom';
 
 import { AuthGate } from '@/core/auth/auth-gate';
@@ -31,6 +32,7 @@ import {
 } from './administrative-route-pages';
 import { AuthenticatedRouteFailure } from './authenticated-route-failure';
 import { RefineRuntime } from './refine/refine-runtime';
+import { logSettingsRoute } from './log-settings-routes';
 import { ResourceRouteAccess } from './resource-route-access';
 import { LegacyRouteRedirect } from './legacy-route-redirect';
 import { applicationRootPath, getAppRoute, getAppRouteIdentity, legacyRouteCatalog } from './route-registry';
@@ -212,7 +214,10 @@ export const appRoutes: RouteObject[] = [
                 ...getAppRouteIdentity('services'),
                 lazy: async () => {
                   const { ServicesPage } = await import('@/features/services');
-                  return { Component: ServicesPage };
+                  const RuntimeMetrics = lazy(async () => ({
+                    default: (await import('@/features/explore')).ServiceRuntimeMetrics
+                  }));
+                  return { Component: () => <ServicesPage RuntimeMetrics={RuntimeMetrics} /> };
                 }
               },
               {
@@ -221,6 +226,19 @@ export const appRoutes: RouteObject[] = [
                   const { ExplorePage } = await import('@/features/explore');
                   return { Component: ExplorePage };
                 }
+              },
+              {
+                ...getAppRouteIdentity('incidents'),
+                element: <ResourceRouteAccess routeId="incidents" />,
+                children: [
+                  {
+                    index: true,
+                    lazy: async () => {
+                      const { MetricIncidentsPage } = await import('@/features/explore');
+                      return { Component: MetricIncidentsPage };
+                    }
+                  }
+                ]
               },
               {
                 ...getAppRouteIdentity('signal-dashboards'),
@@ -408,6 +426,8 @@ export const appRoutes: RouteObject[] = [
                   return { Component: ObjectStorePage };
                 }
               },
+              logSettingsRoute('log-archives'),
+              logSettingsRoute('log-pipelines'),
               {
                 ...getAppRouteIdentity('status-management'),
                 lazy: async () => {

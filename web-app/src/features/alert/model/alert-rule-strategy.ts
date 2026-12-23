@@ -19,8 +19,18 @@ import { alertRuleLabelValue, updateAlertRuleLabel, type AlertRuleDraft } from '
 import { createMetricAlertEditorDraft } from './alert-rule-metric-draft';
 import type { AlertRuleDataType, AlertRuleKind } from './alert-rule-types';
 
+function clearGraphBinding(draft: AlertRuleDraft) {
+  const window = draft.metricWindow ? { metricWindow: false } : {};
+  if (!draft.annotations?.hertzbeat_metric_datasource) return window;
+  const annotations = { ...draft.annotations };
+  delete annotations.hertzbeat_metric_datasource;
+  delete annotations.hertzbeat_metric_unit;
+  delete annotations.hertzbeat_metric_source;
+  return { ...window, annotations };
+}
+
 export const periodicLogStarterExpression =
-  "SELECT count(*) AS errorCount FROM hertzbeat_logs WHERE time_unix_nano >= NOW() - INTERVAL '30 second' AND severity_text = 'ERROR' HAVING count(*) > 2";
+  "SELECT count(*) AS errorCount FROM hertzbeat_otlp_logs WHERE timestamp >= NOW() - INTERVAL '30 second' AND severity_text = 'ERROR' HAVING count(*) > 2";
 
 /**
  * Retires expressions when the operator crosses evaluation grammars. The
@@ -47,6 +57,7 @@ export function buildAlertRuleStrategyPatch(
     ...(kind === 'realtime' && dataType === 'metric'
       ? { metricEditor: createMetricAlertEditorDraft(draft.authoringMode) }
       : {}),
+    ...clearGraphBinding(draft),
     strategyChanged: true
   };
 }

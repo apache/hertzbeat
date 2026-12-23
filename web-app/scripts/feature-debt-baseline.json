@@ -9,12 +9,7 @@
     {
       "rule": "feature-module-size",
       "path": "features/alert/components/alert-center-results.tsx",
-      "allowedMax": 226
-    },
-    {
-      "rule": "feature-module-size",
-      "path": "features/alert/components/alert-center-toolbar.tsx",
-      "allowedMax": 215
+      "allowedMax": 214
     },
     {
       "rule": "feature-module-size",
@@ -29,7 +24,7 @@
     {
       "rule": "feature-module-size",
       "path": "features/alert/components/alert-rule-fields.tsx",
-      "allowedMax": 475
+      "allowedMax": 455
     },
     {
       "rule": "feature-module-size",
@@ -54,7 +49,7 @@
     {
       "rule": "feature-module-size",
       "path": "features/alert/model/alert-rule-draft.ts",
-      "allowedMax": 359
+      "allowedMax": 356
     },
     {
       "rule": "feature-module-size",

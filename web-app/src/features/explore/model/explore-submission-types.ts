@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import type { LogAskWindow } from './log-ask';
 import type { ExploreQueryPatch } from './explore-query';
 
 export type SharedExploreSubmissionDraft = {
@@ -39,6 +40,7 @@ export type MetricExploreSubmissionDraft = SharedExploreSubmissionDraft & {
 
 export type LogExploreSubmissionDraft = SharedExploreSubmissionDraft & {
   signal: 'logs';
+  logAskWindow?: LogAskWindow | undefined;
   sort?: string | undefined;
   logSort?: string | undefined;
   logAnalysis?: string | undefined;
@@ -63,6 +65,7 @@ export type LogExploreSubmissionDraft = SharedExploreSubmissionDraft & {
 
 export type TraceExploreSubmissionDraft = SharedExploreSubmissionDraft & {
   signal: 'traces';
+  traceOperation?: string | undefined;
   traceStructure?: string | undefined;
   sort: string;
   traceId: string;
@@ -94,9 +97,10 @@ export type ExploreSubmissionError =
   | { field: 'aggregation'; code: 'unsupported_aggregation' }
   | { field: 'stepSeconds'; code: 'invalid_step' }
   | { field: 'minDurationMs' | 'maxDurationMs'; code: 'invalid_duration' }
+  | { field: 'maxDurationMs'; code: 'min_exceeds_max' }
   | { field: 'traceId'; code: 'invalid_trace_id' }
   | { field: 'spanId'; code: 'invalid_span_id' }
-  | { field: 'maxDurationMs'; code: 'min_exceeds_max' }
+  | { field: 'traceOperation'; code: 'invalid_trace_operation' }
   | { field: 'traceStructure'; code: 'invalid_trace_structure' | 'trace_structure_conflict' };
 
 type KeysOfUnion<T> = T extends unknown ? keyof T : never;
@@ -105,25 +109,28 @@ export type ExploreDraftField = Exclude<KeysOfUnion<ExploreSubmissionDraft>, 'si
 export type ExploreDraftFieldUpdate = {
   [Field in ExploreDraftField]: {
     field: Field;
-    value: Field extends
-      | 'logSort'
-      | 'logNumericRange'
-      | 'logTransactions'
-      | 'logCalculated'
-      | 'logCalculatedV2'
-      | 'logSubquery'
-      | 'logReferenceJoin'
-      | 'traceStructure'
-      ? string | undefined
-      : Field extends 'errorOnly' | 'hideInternal' | 'hideNoise'
-        ? boolean
-        : string;
+    value: Field extends 'logAskWindow'
+      ? LogAskWindow | undefined
+      : Field extends
+            | 'logSort'
+            | 'logNumericRange'
+            | 'logTransactions'
+            | 'logCalculated'
+            | 'logCalculatedV2'
+            | 'logSubquery'
+            | 'logReferenceJoin'
+            | 'traceStructure'
+        ? string | undefined
+        : Field extends 'errorOnly' | 'hideInternal' | 'hideNoise'
+          ? boolean
+          : string;
   };
 }[ExploreDraftField];
 
 export type ExploreSubmissionErrors = Partial<Record<ExploreSubmissionError['field'], ExploreSubmissionError['code']>>;
 
 export type ExploreSubmissionViewModel = {
+  criteriaKey?: string;
   draft: ExploreSubmissionDraft;
   errors: ExploreSubmissionErrors;
   updateField: (update: ExploreDraftFieldUpdate) => void;

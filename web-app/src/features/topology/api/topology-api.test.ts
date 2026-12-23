@@ -17,7 +17,7 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const http = vi.hoisted(() => ({ apiMessageGet: vi.fn() }));
+const http = vi.hoisted(() => ({ apiMessageGet: vi.fn(), apiMessagePost: vi.fn() }));
 vi.mock('@/core/http/api-message', async importOriginal => ({
   ...(await importOriginal<typeof import('@/core/http/api-message')>()),
   ...http
@@ -125,6 +125,162 @@ const graph = {
 
 describe('topology API', () => {
   beforeEach(() => vi.clearAllMocks());
+
+  const traceQuery = {
+    depth: 2,
+    environment: 'prod',
+    sourceKind: 'otlp-trace-call',
+    window: { from: 1000, to: 2000 },
+    hideInternal: false
+  } as const;
+  const profile = {
+    nodeId: '10',
+    identity: {
+      entityId: '10',
+      serviceName: 'checkout-api',
+      serviceNamespace: 'commerce',
+      deploymentEnvironment: 'prod'
+    },
+    profile: { technology: 'java', team: null, application: null, healthSource: null, evaluatedAt: null },
+    summary: {
+      requestRatePerSecond: 2,
+      requestCount: 2,
+      errorRate: 0,
+      errorCount: 0,
+      latencyAverageMs: 8,
+      latencyP95Ms: 9
+    }
+  };
+
+  it('hydrates only the focused graph in its exact window without querying the global service overview', async () => {
+    const { signal } = new AbortController();
+    http.apiMessageGet.mockResolvedValueOnce(graph).mockResolvedValue({ services: [], partial: true });
+    http.apiMessagePost.mockResolvedValueOnce({
+      services: [{ ...profile, nodeId: 'service:checkout' }],
+      partial: false
+    });
+    const result = await loadTopologyGraph({ ...traceQuery, focusEntityId: 10 }, signal);
+
+    expect(http.apiMessageGet).toHaveBeenCalledTimes(1);
+    expect(http.apiMessageGet).toHaveBeenCalledWith(expect.stringContaining('/api/topology?focusEntityId=10&'), {
+      signal
+    });
+    expect(http.apiMessagePost).toHaveBeenCalledTimes(1);
+    expect(http.apiMessagePost).toHaveBeenCalledWith(
+      '/api/entities/services/observations/map/profiles',
+      {
+        start: 1000,
+        end: 2000,
+        hideInternal: false,
+        services: [
+          { name: 'checkout-api', namespace: 'commerce', environment: 'prod' },
+          { name: 'payments-api', namespace: 'commerce', environment: 'prod' }
+        ]
+      },
+      { signal }
+    );
+    expect(result.nodes).toHaveLength(2);
+    expect(result.nodes[0]).toMatchObject({
+      id: '10',
+      entityId: 10,
+      focus: true,
+      redMetrics: { requestCount: 2, latencyP95Ms: 9 },
+      observation: { name: 'checkout-api', namespace: 'commerce', environment: 'prod', profile: { technology: 'java' } }
+    });
+    expect(result.edges).toEqual(graph.edges);
+  });
+
+  it.each([
+    { entityId: null },
+    { entityId: '99' },
+    { serviceName: 'something-else' },
+    { serviceNamespace: 'billing' },
+    { deploymentEnvironment: 'stage' }
+  ])('rejects a mismatched service profile for a focused resource (%o)', async mismatch => {
+    http.apiMessageGet.mockResolvedValueOnce(graph);
+    http.apiMessagePost.mockResolvedValueOnce({
+      services: [{ ...profile, nodeId: 'service:checkout', identity: { ...profile.identity, ...mismatch } }],
+      partial: false
+    });
+    const result = await loadTopologyGraph({ ...traceQuery, focusEntityId: 10 });
+    expect(result.nodes).toHaveLength(2);
+    expect(result.nodes[0]?.observation).toBeUndefined();
+    expect(result.nodes[0]?.redMetrics.requestCount).toBeNull();
+  });
+
+  it('never binds a mismatched deployment just because a returned node ID also names a registered entity', async () => {
+    http.apiMessageGet.mockResolvedValueOnce(graph);
+    http.apiMessagePost.mockResolvedValueOnce({
+      services: [{ ...profile, identity: { ...profile.identity, deploymentEnvironment: 'staging' } }],
+      partial: false
+    });
+    const result = await loadTopologyGraph({ ...traceQuery, focusEntityId: 10 });
+    expect(result.nodes[0]?.observation).toBeUndefined();
+    expect(result.nodes[0]?.environment).toBe('prod');
+  });
+
+  it('retains the focused edges and marks missing service metrics when the batch is unavailable', async () => {
+    http.apiMessageGet.mockResolvedValueOnce(graph).mockResolvedValue({ services: [profile], partial: false });
+    http.apiMessagePost.mockRejectedValueOnce(new ApiMessageError('unavailable', { status: 503 }));
+    const result = await loadTopologyGraph({ ...traceQuery, focusEntityId: 10 });
+    expect(result.partialReasons).toContain('service_profiles');
+    expect(result.nodes[0]?.redMetrics.requestCount).toBeNull();
+    expect(result.edges).toEqual(graph.edges);
+  });
+
+  it('still reads the global overview and only batches missing services on an unfocused map', async () => {
+    http.apiMessageGet
+      .mockResolvedValueOnce({ graph, nextCursor: null, sampleTimes: {} })
+      .mockResolvedValueOnce({ services: [profile], partial: false });
+    http.apiMessagePost.mockResolvedValueOnce({ services: [], partial: false });
+    const result = await loadTopologyGraph(traceQuery);
+    expect(http.apiMessageGet).toHaveBeenCalledWith(
+      '/api/entities/services/observations/map?start=1000&end=2000&hideInternal=false&environment=prod',
+      undefined
+    );
+    expect(http.apiMessagePost.mock.calls[0]?.[1].services).toEqual([
+      { name: 'payments-api', namespace: 'commerce', environment: 'prod' }
+    ]);
+    expect(result.nodes[0]?.redMetrics.requestCount).toBe(2);
+  });
+
+  it('loads observed services and their edge sample time without catalog IDs', async () => {
+    const nodes = graph.nodes.map((node, index) => ({ ...node, id: index ? 'peer:b' : 'service:a', entityId: null }));
+    const edge = {
+      ...graph.edges[0],
+      sourceNodeId: 'service:a',
+      targetNodeId: 'peer:b',
+      sourceEntityId: null,
+      targetEntityId: null
+    };
+    const batch = {
+      ...graph,
+      nodes,
+      edges: [edge],
+      partial: false,
+      partialReasons: [],
+      edgePage: { pageIndex: 0, pageSize: 0, totalElements: 1, hasNext: false }
+    };
+    http.apiMessagePost.mockResolvedValueOnce({ services: [], partial: false });
+    http.apiMessageGet
+      .mockResolvedValueOnce({ graph: batch, sampleTimes: { [edge.id!]: 1550 }, nextCursor: null })
+      .mockResolvedValueOnce({ services: [], partial: false });
+    const result = await loadTopologyGraph({
+      sourceKind: 'otlp-trace-call',
+      centerService: 'cart',
+      centerNamespace: 'shop',
+      depth: 2,
+      window: { from: 1000, to: 2000 }
+    });
+    const url = new URL(String(http.apiMessageGet.mock.calls[0]![0]), 'https://example.test');
+    expect(url.pathname).toBe('/api/topology/relations');
+    expect(Object.fromEntries(url.searchParams)).toMatchObject({
+      centerService: 'cart',
+      centerNamespace: 'shop',
+      depth: '2'
+    });
+    expect(result.edges[0]).toMatchObject({ sampleTime: 1550, sourceEntityId: null });
+  });
 
   it('forwards exact explicit filters and AbortSignal through apiMessageGet', async () => {
     http.apiMessageGet.mockResolvedValue(graph);

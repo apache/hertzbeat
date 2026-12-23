@@ -16,7 +16,12 @@
  */
 
 import { applicationRoutePaths, buildEntityDetailPath, parseInternalRouteUrl } from '@/shared/navigation/app-paths';
-import { buildSignalHandoffPath, type ExactTimeWindow } from '@/shared/query-context';
+import {
+  buildInvestigationSignalHandoffPath,
+  buildSignalHandoffPath,
+  type ExactTimeWindow,
+  type SignalKind
+} from '@/shared/query-context';
 
 import type { TopologyNode } from './topology-contract';
 import {
@@ -70,7 +75,9 @@ export function buildTopologyInvestigationPath({ entityId, environment, window }
   return `${applicationRoutePaths.topology}?${query.toString()}`;
 }
 
-function safeTopologyContext(value?: string | null) {
+export function safeTopologyContext(value?: string | null) {
+  if (!value?.startsWith(applicationRoutePaths.topology + '?') || value.length > 8192 || /[#\\\r\n]/u.test(value))
+    return undefined;
   const url = parseInternalRouteUrl(value);
   if (!url || url.pathname !== applicationRoutePaths.topology) return undefined;
   try {
@@ -89,15 +96,19 @@ function safeTopologyContext(value?: string | null) {
   }
 }
 
-export function buildTopologySignalPath(node: TopologyNode, window: ExactTimeWindow | undefined) {
+export function buildTopologySignalPath(
+  node: TopologyNode,
+  window: ExactTimeWindow | undefined,
+  timeZone?: string,
+  signal: SignalKind = 'metrics'
+) {
   if (!window || node.entityType !== 'service') return undefined;
-  return buildSignalHandoffPath(
-    'metrics',
-    {
-      serviceName: node.entityName,
-      ...(node.namespace ? { serviceNamespace: node.namespace } : {}),
-      ...(node.environment ? { environment: node.environment } : {})
-    },
-    window
-  );
+  const context = {
+    serviceName: node.entityName,
+    ...(node.namespace ? { serviceNamespace: node.namespace } : {}),
+    ...(node.environment ? { environment: node.environment } : {})
+  };
+  return timeZone
+    ? buildInvestigationSignalHandoffPath(signal, context, { ...window, timeZone })
+    : buildSignalHandoffPath(signal, context, window);
 }
