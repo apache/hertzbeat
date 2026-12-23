@@ -28,6 +28,8 @@ import {
   type ExploreQueryPatch
 } from '../model/explore-model';
 
+import { metricSessionFromLocation } from '../model/metric-session-entry';
+
 export function exploreQueryNavigation(
   query: ExploreQuery,
   context: QueryContext,
@@ -68,6 +70,10 @@ export function updateExploreSearch(
   if (signal === 'logs' && location.hash === '#saved-queries') {
     void navigate({ pathname: location.pathname, search: `?${nextSearch.toString()}`, hash: location.hash });
   } else {
-    setSearchParams(nextSearch);
+    const metricSession =
+      signal === 'metrics' && nextSearch.get('signal') === 'metrics' && !nextSearch.has('savedView')
+        ? metricSessionFromLocation(location.state)
+        : undefined;
+    setSearchParams(nextSearch, metricSession ? { state: { metricSession } } : undefined);
   }
 }

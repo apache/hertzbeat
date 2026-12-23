@@ -1860,6 +1860,29 @@
       "sampleCount": "{{count}} valid returned points",
       "scope": "Returned sample",
       "sampleSemantics": "Calculations use only valid finite points returned by this query, separately for each series. Latest uses the newest valid timestamp. Average is unweighted; sum adds sample values, not a time integral or counter increase. Missing points are not zero."
+    },
+    "desk": {
+      "sessionName": "Session name",
+      "renameSession": "Rename session",
+      "duplicateSession": "Duplicate session",
+      "copyLink": "Copy session link",
+      "removeSession": "Remove from history",
+      "copyName": "Copy of {{name}}",
+      "copyUnavailable": "Session history is full. Remove a session to keep a copy.",
+      "sessionActions": "Actions for {{name}}",
+      "hideSessions": "Collapse query sessions",
+      "showSessions": "Expand query sessions",
+      "sessions": "Query sessions",
+      "newQuery": "New query",
+      "searchSessions": "Search queries",
+      "pinned": "Pinned",
+      "recent": "Recent queries",
+      "pastMonth": "Past 30 days",
+      "undated": "Undated queries",
+      "pin": "Pin session",
+      "unpin": "Unpin session",
+      "noSessionsFound": "No matching query sessions.",
+      "discardSessionDraft": "Discard unapplied changes and switch query sessions?"
     }
   },
   "exploreSource": {

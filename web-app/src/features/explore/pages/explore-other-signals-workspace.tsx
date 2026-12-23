@@ -18,6 +18,7 @@
 import type { TFunction } from 'i18next';
 import type { ReactNode } from 'react';
 
+import { MetricSessionWorkspace } from './metric-session-workspace';
 import { ExploreSourceControl } from './explore-source-control';
 import { OperationalPage } from '@/shared/operational-page';
 import { ExploreResultAnnouncer } from '../components/explore-result-announcer';
@@ -59,6 +60,26 @@ export function ExploreOtherSignalsWorkspace({
   results
 }: Props) {
   const split = controller.query.signal !== 'metrics';
+  const panel = (
+    <section
+      className={workbenchStyles.signalPanel}
+      role="region"
+      id={`explore-panel-${controller.query.signal}`}
+      aria-labelledby={`explore-heading-${controller.query.signal}`}
+      data-layout="continuous"
+    >
+      <section
+        className={split ? workbenchStyles.splitQueryRegion : workbenchStyles.queryRegion}
+        data-explore-region="query"
+      >
+        <ExploreWorkspaceQuery
+          {...{ controller, t, editor, metricEditor, suggestions, traceAnalytics, inspectorAnalysis }}
+          results={split ? results : undefined}
+        />
+      </section>
+      {!split && results}
+    </section>
+  );
   return (
     <OperationalPage mode="workspace" inset="compact">
       <div
@@ -71,24 +92,13 @@ export function ExploreOtherSignalsWorkspace({
         {!controller.transactions.active && (
           <ExploreResultAnnouncer result={controller.result} queryIdentity={buildExplorePath(controller.query)} t={t} />
         )}
-        <section
-          className={workbenchStyles.signalPanel}
-          role="region"
-          id={`explore-panel-${controller.query.signal}`}
-          aria-labelledby={`explore-heading-${controller.query.signal}`}
-          data-layout="continuous"
-        >
-          <section
-            className={split ? workbenchStyles.splitQueryRegion : workbenchStyles.queryRegion}
-            data-explore-region="query"
-          >
-            <ExploreWorkspaceQuery
-              {...{ controller, t, editor, metricEditor, suggestions, traceAnalytics, inspectorAnalysis }}
-              results={split ? results : undefined}
-            />
-          </section>
-          {!split && results}
-        </section>
+        {controller.query.signal === 'metrics' ? (
+          <MetricSessionWorkspace query={controller.query} controller={controller} views={savedQueries}>
+            {panel}
+          </MetricSessionWorkspace>
+        ) : (
+          panel
+        )}
       </div>
     </OperationalPage>
   );

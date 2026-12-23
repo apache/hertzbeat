@@ -1860,6 +1860,29 @@
       "sampleCount": "本次回傳 {{count}} 個有效點",
       "scope": "回傳樣本",
       "sampleSemantics": "每條序列獨立計算，僅使用本次查詢回傳的有限有效點。最新值取最新有效時間點；平均值不按時間加權，總和是取樣值相加，不代表時間積分或計數器增量。缺失點不會視為零。"
+    },
+    "desk": {
+      "sessionName": "工作階段名稱",
+      "renameSession": "重新命名工作階段",
+      "duplicateSession": "複製工作階段",
+      "copyLink": "複製工作階段連結",
+      "removeSession": "從歷史記錄移除",
+      "copyName": "{{name}} 的副本",
+      "copyUnavailable": "工作階段記錄已滿，移除一筆後即可保留副本。",
+      "sessionActions": "{{name}} 的工作階段操作",
+      "hideSessions": "收合查詢工作階段",
+      "showSessions": "展開查詢工作階段",
+      "sessions": "查詢工作階段",
+      "newQuery": "新增查詢",
+      "searchSessions": "搜尋查詢",
+      "pinned": "已置頂",
+      "recent": "最近查詢",
+      "pastMonth": "過去 30 天",
+      "undated": "無存取日期",
+      "pin": "置頂工作階段",
+      "unpin": "取消置頂",
+      "noSessionsFound": "沒有符合的查詢工作階段。",
+      "discardSessionDraft": "捨棄尚未套用的變更並切換查詢工作階段？"
     }
   },
   "exploreSource": {
