@@ -94,6 +94,25 @@ class GreptimeServiceMapNativeTest {
         }
     }
 
+    @Test
+    void endpointFlowAndDependenciesResolveCrossWindowParentsWithinWorkspace() {
+        String parent = span(1, 1, 0, "CLIENT", "checkout", 980, "{}", "[]");
+        String child = span(1, 2, 1, "SERVER", "payment", 1003, "{}", "[]");
+        String foreign = span(1, 1, 0, "CLIENT", "other-service", 1004, "{}", "[]").replace("'shop'", "'other'");
+        try (var guard = guard()) {
+            var repository = new GreptimeServiceObservationRepository(fixture(guard, List.of(parent, child, foreign)));
+            var scope = new GreptimeServiceObservationRepository.Scope("shop", 1000, 1010, null, null, "payment", null);
+            String trace = "%032x".formatted(1);
+            String span = "%016x".formatted(2);
+            var flow = repository.endpointFlow(scope, trace, span);
+            assertEquals(1, flow.requests());
+            assertEquals(1, flow.flows().size());
+            assertEquals(List.of("checkout", "payment"), flow.flows().getFirst().visits().stream().map(visit -> visit.at().service()).toList());
+            var upstream = repository.endpointDependencies(scope, trace, span, GreptimeEndpointDependencies.Direction.upstream, 0);
+            assertEquals(List.of("checkout"), upstream.rows().stream().map(GreptimeEndpointDependencies.Relation::service).toList());
+        }
+    }
+
     private static GreptimeQueryGuard guard() {
         return new GreptimeQueryGuard(1, Duration.ofSeconds(20), Duration.ofSeconds(1));
     }
@@ -112,8 +131,10 @@ class GreptimeServiceMapNativeTest {
                     .replace("CAST(json_get(resource_attributes,'$') AS BYTEA) AS resource_attributes", "resource_attributes")
                     .replace(TRACE_TABLE_NAME, "fixture");
             String prefix = "WITH RECURSIVE fixture AS (" + nativeRows(rows) + ")";
-            return nativeExecutor.executeStrict(statement.startsWith("WITH RECURSIVE ")
-                    ? prefix + "," + statement.substring("WITH RECURSIVE ".length()) : prefix + " " + statement);
+            if (statement.startsWith("WITH ")) {
+                return nativeExecutor.executeStrict(prefix + "," + statement.replaceFirst("^WITH (?:RECURSIVE )?", ""));
+            }
+            return nativeExecutor.executeStrict(prefix + " " + statement);
         });
         return executor;
     }

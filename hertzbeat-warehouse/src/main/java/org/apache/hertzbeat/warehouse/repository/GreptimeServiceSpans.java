@@ -59,7 +59,13 @@ final class GreptimeServiceSpans {
         return observations(workspace, inWindow("timestamp", start, end));
     }
 
-    static String observationsForTraces(String workspace, String traceSelection) {
+    /** Endpoint samples already contain a bounded list of IDs. Keep them as literal scan predicates. */
+    static String observationsForTraceIds(String workspace, Collection<String> traceIds) {
+        String ids = traceIds.stream().distinct().map(GreptimePeerCalls::literal).collect(Collectors.joining(","));
+        return observations(workspace, "trace_id IN (" + ids + ")");
+    }
+
+    static String observationsForTraceQuery(String workspace, String traceSelection) {
         return uniqueObservations(workspace, GreptimeNativeTraces.acceptedTraceRows(traceSelection, tenant(workspace)));
     }
 
@@ -133,7 +139,7 @@ final class GreptimeServiceSpans {
                 range += " AND service_name IN (" + names + ")";
             }
             String selection = "SELECT trace_id FROM " + TRACE_TABLE_NAME + " WHERE " + tenant(workspace) + " AND " + range;
-            return "WITH RECURSIVE scoped AS " + observationsForTraces(workspace, selection);
+            return "WITH RECURSIVE scoped AS " + observationsForTraceQuery(workspace, selection);
         }
         return "WITH RECURSIVE scoped AS " + observations(workspace, range);
     }
@@ -142,7 +148,7 @@ final class GreptimeServiceSpans {
     static String reported(String workspace, Long start, Long end, boolean scopedProducers) {
         String producerSource = scopedProducers ? "scoped" : "producers";
         String producerCte = scopedProducers ? "" : ", producers AS "
-                + observationsForTraces(workspace, "SELECT producer_trace AS trace_id FROM message_refs");
+                + observationsForTraceQuery(workspace, "SELECT producer_trace AS trace_id FROM message_refs");
         String window = inWindow("c.timestamp", start, end);
         String direct = " FROM scoped c JOIN scoped p ON c.trace_id=p.trace_id AND c.parent_span_id=p.span_id";
         String linked = " FROM message_refs r JOIN scoped c ON c.trace_id=r.consumer_trace AND c.span_id=r.consumer_span"
