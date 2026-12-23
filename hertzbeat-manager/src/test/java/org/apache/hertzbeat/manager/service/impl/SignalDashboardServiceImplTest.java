@@ -75,6 +75,23 @@ class SignalDashboardServiceImplTest {
     private SignalDashboardServiceImpl signalDashboardService;
 
     @Test
+    void missingOwnerCannotBeClaimedOverwrittenOrDeleted() {
+        for (String owner : new String[] {null, "", " ", "team-b"}) {
+            SignalDashboardEntity existing = currentBoard();
+            existing.setWorkspaceId(owner);
+            when(signalDashboardDao.findByDashboardKey("empty")).thenReturn(Optional.of(existing));
+            SignalDashboard request = documentRequest();
+            request.setRevision(0L);
+            assertThrows(SignalDashboardConflictException.class,
+                    () -> signalDashboardService.upsertSignalDashboard("original", request));
+            assertThrows(SignalDashboardConflictException.class,
+                    () -> signalDashboardService.deleteSignalDashboard("original", "empty", 0));
+        }
+        verify(signalDashboardDao, never()).saveAndFlush(any());
+        verify(signalDashboardDao, never()).delete(any());
+    }
+
+    @Test
     void otherWorkspaceCannotDeleteEvenWithTheCorrectRevision() {
         var other = SignalDashboardEntity.builder().dashboardKey("hidden").workspaceId("other").revision(7L).build();
         when(signalDashboardDao.findByDashboardKey("hidden")).thenReturn(Optional.of(other));
@@ -93,7 +110,7 @@ class SignalDashboardServiceImplTest {
         assertEquals("empty", dashboards.getFirst().getDashboardKey());
         assertEquals(PersesDashboardDocumentValidator.VERSION, dashboards.getFirst().getVersion());
         assertEquals(documentRequest().getDocument(), dashboards.getFirst().getDocument());
-        assertEquals("installation", dashboards.getFirst().getSharingScope());
+        assertEquals("workspace", dashboards.getFirst().getSharingScope());
         verify(signalDashboardDao).findVisible("team-a");
     }
 
@@ -147,7 +164,7 @@ class SignalDashboardServiceImplTest {
 
     @Test
     void deleteSignalDashboardUsesSharedKey() {
-        SignalDashboardEntity entity = SignalDashboardEntity.builder().dashboardKey("signals-overview").revision(0L).build();
+        SignalDashboardEntity entity = SignalDashboardEntity.builder().workspaceId("team-a").dashboardKey("signals-overview").revision(0L).build();
         when(signalDashboardDao.findByDashboardKey("signals-overview")).thenReturn(Optional.of(entity));
         signalDashboardService.deleteSignalDashboard("operator", "signals-overview", 0);
         verify(signalDashboardDao).delete(entity);
@@ -242,7 +259,7 @@ class SignalDashboardServiceImplTest {
     }
 
     private SignalDashboardEntity currentBoard() {
-        return SignalDashboardEntity.builder().dashboardKey("empty").creator("original").title("Empty dashboard")
+        return SignalDashboardEntity.builder().workspaceId("team-a").dashboardKey("empty").creator("original").title("Empty dashboard")
                 .description("").tags("a,b").layout("[]").widgets("[]").version(PersesDashboardDocumentValidator.VERSION)
                 .document(documentRequest().getDocument().toString()).revision(0L).build();
     }

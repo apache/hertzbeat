@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
@@ -242,6 +243,61 @@ abstract class AbstractMigrationUpgradeTest {
         assertScheduleRowsScopedToOwner();
 
         assertSecondStartupChangesNothing();
+    }
+
+    @Test
+    @DisplayName("Unscoped 1.9.1 monitors and alert definitions belong only to the default workspace")
+    void assignsReleasedRowsToDefaultWorkspace() throws SQLException {
+        startFromLastReleasedState();
+        createReleasedTokenTable();
+        seedAlertDefine();
+        execute("INSERT INTO hzb_monitor (id, name, intervals, status, type) VALUES (101, 'old', 60, 0, 0)");
+
+        assertEquals(1, flyway().migrate().migrationsExecuted);
+        assertSecondStartupChangesNothing();
+
+        assertEquals("default", queryString("SELECT workspace_id FROM hzb_monitor WHERE id = 101"));
+        assertEquals("default", queryString("SELECT workspace_id FROM hzb_alert_define WHERE name = 'seeded'"));
+        assertSeededExprSurvived();
+    }
+
+    @Test
+    @DisplayName("V200 keeps a known owner, quarantines ambiguous monitors and assigns unscoped dashboards")
+    void assignsPreexistingRowsWithoutSharingAcrossWorkspaces() throws SQLException, IOException {
+        startFromLastReleasedState();
+        // These tables first ship in 2.0. Exercise the existing-table branch separately from the 1.9.1 fixture.
+        String sql = new ClassPathResource("db/migration/" + vendor() + "/V200__create_entity_foundation.sql")
+                .getContentAsString(StandardCharsets.UTF_8);
+        for (String table : List.of("hzb_entity", "hzb_entity_monitor_bind", "hzb_signal_dashboard")) {
+            int start = sql.indexOf("CREATE TABLE IF NOT EXISTS " + table + " (");
+            assertTrue(start >= 0, table);
+            execute(sql.substring(start, sql.indexOf(';', start)));
+        }
+        execute("""
+                INSERT INTO hzb_entity (id, entity_type, name, status, source, workspace_id)
+                VALUES (1, 'service', 'left', 'active', 'test', 'left'), (2, 'service', 'right', 'active', 'test', 'right')
+                """);
+        execute("""
+                INSERT INTO hzb_monitor (id, name, intervals, status, type)
+                VALUES (101, 'known', 60, 0, 0), (102, 'conflicting', 60, 0, 0), (103, 'orphan', 60, 0, 0)
+                """);
+        execute("""
+                INSERT INTO hzb_entity_monitor_bind (monitor_id, entity_id, bind_type, bind_source, status)
+                VALUES (101, 1, 'manual', 'test', 'ACTIVE'), (101, 2, 'manual', 'test', 'inactive'),
+                       (102, 1, 'manual', 'test', 'active'), (102, 2, 'manual', 'test', 'active'),
+                       (103, 3, 'manual', 'test', 'active')
+                """);
+        execute("""
+                INSERT INTO hzb_signal_dashboard (id, creator, dashboard_key, title, layout, widgets)
+                VALUES (77, 'operator', 'existing', 'Existing', '{}', '[]')
+                """);
+
+        assertEquals(1, flyway().migrate().migrationsExecuted);
+        assertSecondStartupChangesNothing();
+
+        assertEquals("left", queryString("SELECT workspace_id FROM hzb_monitor WHERE id = 101"));
+        assertEquals("2", queryString("SELECT COUNT(*) FROM hzb_monitor WHERE id IN (102, 103) AND workspace_id IS NULL"));
+        assertEquals("default", queryString("SELECT workspace_id FROM hzb_signal_dashboard WHERE id = 77"));
     }
 
     @Test
