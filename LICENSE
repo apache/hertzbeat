@@ -242,7 +242,7 @@ Web fonts
 
 Geist and Geist Mono are distributed under the SIL Open Font License 1.1.
 
-    web-app/public/fonts/geist/Geist-Variable.woff2
-    web-app/public/fonts/geist/GeistMono-Variable.woff2
+    web-app/public/assets/fonts/geist/Geist-Variable.woff2
+    web-app/public/assets/fonts/geist/GeistMono-Variable.woff2
     https://github.com/vercel/geist-font
     web-app/public/assets/licenses/LICENSE-geist.txt
