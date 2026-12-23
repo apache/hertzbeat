@@ -1,5 +1,11 @@
 {
   "common": {
+    "columns": {
+      "moveLeft": "Mover {{field}} para a esquerda",
+      "moveRight": "Mover {{field}} para a direita",
+      "reset": "Redefinir colunas",
+      "reorderHint": "Arraste o cabeçalho de uma coluna para reordená-la."
+    },
     "requiredField": "Preencha este campo obrigatório.",
     "resizeColumn": "Redimensionar {{field}}. Arraste a borda ou use Esquerda/Direita; Shift aumenta o passo.",
     "notFound": {
@@ -6004,6 +6010,8 @@
     }
   },
   "services": {
+    "showAllColumns": "Todas as colunas",
+    "compactColumns": "Colunas compactas",
     "title": "Serviços",
     "description": "Inspecione serviços registrados, RED de solicitações e operações de traces observadas.",
     "search": "Buscar serviços",
