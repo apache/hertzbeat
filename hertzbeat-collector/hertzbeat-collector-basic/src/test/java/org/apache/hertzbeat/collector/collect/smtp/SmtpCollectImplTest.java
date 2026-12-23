@@ -20,7 +20,12 @@ package org.apache.hertzbeat.collector.collect.smtp;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Duration;
+import java.util.List;
+import org.apache.hertzbeat.collector.collect.ScriptedServer;
 import org.apache.hertzbeat.collector.dispatch.DispatchConstants;
 import org.apache.hertzbeat.common.entity.job.Metrics;
 import org.apache.hertzbeat.common.entity.job.protocol.SmtpProtocol;
@@ -76,5 +81,49 @@ public class SmtpCollectImplTest {
     @Test
     void supportProtocol() {
         assertEquals(DispatchConstants.PROTOCOL_SMTP, smtpCollect.supportProtocol());
+    }
+
+    @Test
+    void collectFailsWhenServerNeverSendsGreeting() throws Exception {
+        try (ScriptedServer server = new ScriptedServer(null)) {
+            assertCollectTimesOut(server);
+        }
+    }
+
+    @Test
+    void collectFailsWhenServerStopsRespondingAfterGreeting() throws Exception {
+        try (ScriptedServer server = new ScriptedServer("220 ready")) {
+            assertCollectTimesOut(server);
+        }
+    }
+
+    @Test
+    void collectReturnsHeloResponse() throws Exception {
+        try (ScriptedServer server = new ScriptedServer("220 ready", "250 hello")) {
+            collectFrom(server);
+
+            assertEquals(CollectRep.Code.SUCCESS, builder.getCode(), builder.getMsg());
+            assertEquals(List.of("OK"), builder.getValues(0).getColumnsList());
+            assertTrue(server.awaitClientClosed());
+        }
+    }
+
+    private void assertCollectTimesOut(ScriptedServer server) throws Exception {
+        collectFrom(server);
+
+        assertEquals(CollectRep.Code.UN_CONNECTABLE, builder.getCode());
+        assertTrue(builder.getMsg().contains("timed out"), builder.getMsg());
+        assertTrue(server.awaitClientClosed(), "the connection should be closed");
+    }
+
+    private void collectFrom(ScriptedServer server) {
+        SmtpProtocol smtp = SmtpProtocol.builder()
+            .host(server.host())
+            .port(server.port())
+            .timeout("500")
+            .email("test@example.com")
+            .build();
+        Metrics metrics = Metrics.builder().smtp(smtp).aliasFields(List.of("response")).build();
+        assertTimeoutPreemptively(Duration.ofSeconds(5), () -> smtpCollect.collect(builder, metrics));
     }
 }

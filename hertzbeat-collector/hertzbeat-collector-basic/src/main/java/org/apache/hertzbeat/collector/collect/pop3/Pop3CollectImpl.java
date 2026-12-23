@@ -61,12 +61,14 @@ public class Pop3CollectImpl extends AbstractCollect {
         boolean ssl = Boolean.parseBoolean(pop3Protocol.getSsl());
         try {
             pop3Client = createPOP3Client(pop3Protocol, ssl);
+            connectAndLogin(pop3Client, pop3Protocol);
 
             if (pop3Client.isConnected()) {
                 long responseTime = System.currentTimeMillis() - startTime;
 
                 obtainPop3Metrics(builder, pop3Client, metrics.getAliasFields(),
                         responseTime);
+                pop3Client.logout();
             } else {
                 builder.setCode(CollectRep.Code.UN_CONNECTABLE);
                 builder.setMsg("Peer connect failed，Timeout " + pop3Protocol.getTimeout() + "ms");
@@ -79,7 +81,6 @@ public class Pop3CollectImpl extends AbstractCollect {
         } finally {
             if (pop3Client != null) {
                 try {
-                    pop3Client.logout();
                     pop3Client.disconnect();
                 } catch (IOException e) {
                     String errorMsg = CommonUtil.getMessageFromThrowable(e);
@@ -97,13 +98,12 @@ public class Pop3CollectImpl extends AbstractCollect {
     }
 
     /**
-     * create a POP3 connection【 with SSL encryption support 】
+     * create a POP3 client【 with SSL encryption support 】, without connecting it
      * @param pop3Protocol pop3 Protocol
      * @param ssl ssl
      * @return return
-     * @throws IOException IO Exception
      */
-    private POP3Client createPOP3Client(Pop3Protocol pop3Protocol, boolean ssl) throws Exception {
+    private POP3Client createPOP3Client(Pop3Protocol pop3Protocol, boolean ssl) {
         POP3Client pop3Client = null;
         // determine whether to use SSL-encrypted connections
         if (ssl) {
@@ -115,8 +115,20 @@ public class Pop3CollectImpl extends AbstractCollect {
         int timeout = Integer.parseInt(pop3Protocol.getTimeout());
         if (timeout > 0) {
             pop3Client.setConnectTimeout(timeout);
+            // also bound reads, otherwise a server that stops responding blocks the collector thread
+            pop3Client.setDefaultTimeout(timeout);
         }
         pop3Client.setCharset(StandardCharsets.UTF_8);
+        return pop3Client;
+    }
+
+    /**
+     * connect to the POP3 server and log in, the caller closes the client even if this fails
+     * @param pop3Client pop3 client
+     * @param pop3Protocol pop3 Protocol
+     * @throws Exception connect or authentication failure
+     */
+    private void connectAndLogin(POP3Client pop3Client, Pop3Protocol pop3Protocol) throws Exception {
         // connect to the POP3 server
         String host = pop3Protocol.getHost();
         int port = Integer.parseInt(pop3Protocol.getPort());
@@ -128,7 +140,6 @@ public class Pop3CollectImpl extends AbstractCollect {
         if (!isAuthenticated) {
             throw new Exception("Pop3 client authentication failed");
         }
-        return pop3Client;
     }
 
     /**

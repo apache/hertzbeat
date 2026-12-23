@@ -18,12 +18,14 @@
 package org.apache.hertzbeat.collector.collect.imap;
 
 import java.io.IOException;
+import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.net.DefaultSocketFactory;
 import org.apache.commons.net.imap.IMAPClient;
 import org.apache.commons.net.imap.IMAPSClient;
 import org.apache.hertzbeat.collector.collect.AbstractCollect;
@@ -74,11 +76,13 @@ public class ImapCollectImpl extends AbstractCollect {
 
         try {
             imapClient = createImapClient(imapProtocol, ssl);
+            connectAndLogin(imapClient, imapProtocol);
             // if Connected, then collect metrics
             if (imapClient.isConnected()) {
                 long responseTime = System.currentTimeMillis() - startTime;
                 String folderName = imapProtocol.getFolderName();
                 collectImapMetrics(builder, imapClient, metrics.getAliasFields(), folderName, responseTime);
+                imapClient.logout();
             } else {
                 builder.setCode(CollectRep.Code.UN_CONNECTABLE);
                 builder.setMsg("Peer connect failed，Timeout " + imapProtocol.getTimeout() + "ms");
@@ -91,7 +95,6 @@ public class ImapCollectImpl extends AbstractCollect {
         } finally {
             if (imapClient != null) {
                 try {
-                    imapClient.logout();
                     imapClient.disconnect();
                 } catch (IOException e) {
                     String errorMsg = CommonUtil.getMessageFromThrowable(e);
@@ -108,7 +111,7 @@ public class ImapCollectImpl extends AbstractCollect {
         return DispatchConstants.PROTOCOL_IMAP;
     }
 
-    private IMAPClient createImapClient(ImapProtocol imapProtocol, boolean ssl) throws Exception {
+    private IMAPClient createImapClient(ImapProtocol imapProtocol, boolean ssl) {
         IMAPClient imapClient = null;
         // determine whether to use SSL-encrypted connections
         imapClient = new IMAPSClient(true);
@@ -119,9 +122,27 @@ public class ImapCollectImpl extends AbstractCollect {
         int timeout = Integer.parseInt(imapProtocol.getTimeout());
         if (timeout > 0) {
             imapClient.setConnectTimeout(timeout);
+            // also bound reads, otherwise a server that stops responding blocks the collector thread
+            imapClient.setDefaultTimeout(timeout);
+            // IMAPSClient applies the default timeout only after the SSL handshake, so set it on the socket itself
+            imapClient.setSocketFactory(new DefaultSocketFactory() {
+                @Override
+                public Socket createSocket() throws IOException {
+                    Socket socket = super.createSocket();
+                    socket.setSoTimeout(timeout);
+                    return socket;
+                }
+            });
         }
         //set Charset
         imapClient.setCharset(StandardCharsets.US_ASCII);
+        return imapClient;
+    }
+
+    /**
+     * connect to the IMAP server and log in, the caller closes the client even if this fails
+     */
+    private void connectAndLogin(IMAPClient imapClient, ImapProtocol imapProtocol) throws Exception {
         // connect to the IMAP server
         String host = imapProtocol.getHost();
         int port = Integer.parseInt(imapProtocol.getPort());
@@ -133,8 +154,6 @@ public class ImapCollectImpl extends AbstractCollect {
         if (!isAuthenticated) {
             throw new Exception("IMAP client authentication failed");
         }
-        return imapClient;
-
     }
 
     private void collectImapMetrics(CollectRep.MetricsData.Builder builder, IMAPClient imapClient, List<String> aliasFields,
