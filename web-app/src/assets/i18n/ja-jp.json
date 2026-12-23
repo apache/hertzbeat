@@ -1621,6 +1621,7 @@
       "environmentEmpty": "環境なし"
     },
     "v3": {
+      "serverTime": "サーバー時刻 {{time}}",
       "otherStatus": "その他の状態",
       "firingGroups": "発火中のアラートグループ {{count}}件",
       "unavailableMonitors": "利用不可の監視 {{count}}件",
@@ -2883,7 +2884,8 @@
       "clearSaved": "保存済み認証情報を消去",
       "retainHint": "空欄のままにすると保存済み認証情報を保持します",
       "enterHint": "認証情報を入力",
-      "clearPending": "保存時に認証情報を消去します"
+      "clearPending": "保存時に認証情報を消去します",
+      "reenter": "宛先または認証方式が変更されました。認証情報を再入力してください。"
     },
     "types": {
       "sms": "SMS",
