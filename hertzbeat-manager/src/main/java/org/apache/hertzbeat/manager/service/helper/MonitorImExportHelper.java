@@ -21,9 +21,9 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.hertzbeat.common.constants.SignConstants;
 import org.apache.hertzbeat.common.util.FileUtil;
-import org.apache.hertzbeat.common.observability.gateway.AuthTokenRequestContext;
 import org.apache.hertzbeat.common.observability.gateway.AuthTokenScopes;
 import org.apache.hertzbeat.manager.service.ImExportService;
+import org.apache.hertzbeat.manager.service.entity.MonitorWorkspace;
 import org.apache.hertzbeat.manager.service.importtask.ImportTaskErrorCode;
 import org.apache.hertzbeat.manager.service.importtask.ImportTaskService;
 import org.apache.hertzbeat.manager.service.importtask.ImportTaskView;
@@ -78,7 +78,7 @@ public class MonitorImExportHelper {
     }
 
     public ImportTaskView importConfig(MultipartFile file) {
-        return importConfig(file, AuthTokenRequestContext.monitorCreationWorkspace());
+        return importConfig(file, MonitorWorkspace.current());
     }
 
     ImportTaskView importConfig(MultipartFile file, String workspaceId) {
@@ -87,7 +87,8 @@ public class MonitorImExportHelper {
         var type = FileUtil.getFileType(file);
         try {
             byte[] content = file.getBytes();
-            taskExecutor.execute(() -> executeImport(task.taskId(), normalizedWorkspaceId, type, content));
+            taskExecutor.execute(() -> MonitorWorkspace.runAsWorker(normalizedWorkspaceId,
+                    () -> executeImport(task.taskId(), type, content)));
         } catch (RuntimeException | java.io.IOException e) {
             log.warn("Monitor import task {} could not be scheduled ({})", task.taskId(), e.getClass().getSimpleName());
             return importTaskService.fail(task.taskId(), ImportTaskErrorCode.IMPORT_FAILED);
@@ -95,9 +96,7 @@ public class MonitorImExportHelper {
         return importTaskService.find(task.taskId(), normalizedWorkspaceId).orElse(task);
     }
 
-    private void executeImport(String taskId, String workspaceId, String type, byte[] content) {
-        String previousWorkspaceId = AuthTokenRequestContext.currentWorkspaceId();
-        AuthTokenRequestContext.bindWorkspaceId(workspaceId);
+    private void executeImport(String taskId, String type, byte[] content) {
         try {
             var imExportService = imExportServiceMap.get(type);
             if (imExportService == null) {
@@ -113,8 +112,6 @@ public class MonitorImExportHelper {
                     : ImportTaskErrorCode.IMPORT_FAILED;
             importTaskService.fail(taskId, errorCode);
             log.warn("Monitor import task {} failed ({})", taskId, e.getClass().getSimpleName());
-        } finally {
-            AuthTokenRequestContext.bindWorkspaceId(previousWorkspaceId);
         }
     }
 }
