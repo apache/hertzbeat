@@ -300,8 +300,7 @@
             "help/spark",
             "help/yarn",
             "help/dolphinscheduler",
-            "help/superset",
-            "help/storm"
+            "help/superset"
           ]
         },
         {
