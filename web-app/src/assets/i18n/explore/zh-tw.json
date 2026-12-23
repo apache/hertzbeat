@@ -1,5 +1,27 @@
 {
   "exploreTrace": {
+    "resultTools": {
+      "httpStatus": "HTTP 狀態碼",
+      "httpMethod": "HTTP 方法",
+      "execution": "整條鏈路耗時組成",
+      "timing": {
+        "incomplete": "Span 樹或時間資訊不完整",
+        "limit": "鏈路超過 256 個 Span",
+        "unavailable": "暫時無法讀取服務耗時"
+      },
+      "spanHeading": {
+        "duration": "耗時",
+        "httpMethod": "方法",
+        "httpStatus": "狀態碼",
+        "execution": "整條追蹤耗時"
+      },
+      "matchingSpans_one": "個符合的 Span",
+      "matchingSpans_other": "個符合的 Span",
+      "matchingTraces_one": "條符合的鏈路",
+      "matchingTraces_other": "條符合的鏈路",
+      "rowsPerPage": "每頁列數",
+      "export": "匯出"
+    },
     "httpStatus": "HTTP 狀態碼",
     "structure": {
       "modeLabel": "追蹤查詢模式",
@@ -96,7 +118,10 @@
       },
       "empty": "沒有符合的結果。請清除篩選或擴大時間範圍。",
       "traceBucketHint": "每條鏈路按目前時間窗內首個匹配 Span 的時間計數。縮小時間窗後，該鏈路可能透過其他 Span 再次匹配。",
-      "pageSubset": "顯示 {{total}} 個符合條件的 Span 中的 {{shown}} 個。"
+      "pageSubset": "顯示 {{total}} 個符合條件的 Span 中的 {{shown}} 個。",
+      "errorCount_zero": "{{count}} 筆錯誤",
+      "errorCount_one": "{{count}} 筆錯誤",
+      "errorCount_other": "{{count}} 筆錯誤"
     },
     "errorSpansOnly": "僅錯誤 Span",
     "errorTracesOnly": "僅錯誤鏈路",
@@ -115,6 +140,14 @@
       "missing": "排除條件仍包含缺失值。有界覆蓋範圍描述的是已觀測候選列。",
       "spanMeaning": "條件匹配同一個已觀測 Span。排除操作後，同一鏈路的其他 Span 仍可能匹配。",
       "rawLabel": "進階"
+    },
+    "searchBar": {
+      "findValues": "尋找值",
+      "hideFacet": "隱藏篩選欄位",
+      "restoreFacets": "顯示已隱藏欄位（{{count}}）",
+      "findFacets": "搜尋篩選欄位",
+      "noFields": "沒有相符的欄位",
+      "noValues": "沒有相符的值"
     }
   },
   "exploreInvestigation": {
@@ -247,6 +280,10 @@
     "metrics": {
       "red": "RED 摘要",
       "service": "服務指標",
+      "loadingService": "正在載入服務指標…",
+      "loadingRed": "正在載入請求、錯誤與延遲資料…",
+      "observedSpans": "根據此時窗內的伺服器端 Span",
+      "selectedService": "相符服務 · {{service}}",
       "requestRate": "請求速率",
       "errorRate": "錯誤率",
       "latencyP95": "P95 延遲",
@@ -273,6 +310,7 @@
       "no_data": "此時間窗內沒有符合的證據。返回結果後可調整查詢。",
       "not_found": "此時間窗內找不到所選記錄。請返回結果重新查詢。",
       "not_correlated": "此訊號沒有可用的關聯識別。",
+      "permission_denied": "目前帳號沒有此訊號的讀取權限。",
       "storage_unavailable": "訊號儲存不可用。儲存恢復後可重新整理重試。",
       "malformed_data": "儲存傳回的證據格式無效。請重新整理或檢查儲存回應。",
       "limit_exceeded": "查詢超過支援上限。請返回結果縮小時間窗或篩選範圍。",
@@ -881,7 +919,8 @@
       "later": "將 {{field}} 後移",
       "moveLeft": "將 {{field}} 左移",
       "moveRight": "將 {{field}} 右移",
-      "reorderHint": "拖曳欄標題即可調整欄位順序。",
+      "width": "{{field}}欄寬（px）",
+      "reorderHint": "拖曳把手可移動此欄，也可以先將焦點移到把手，再按左右方向鍵。",
       "actions": "所有欄位操作",
       "insertLeft": "在左側插入欄",
       "insertRight": "在右側插入欄",
@@ -1587,6 +1626,10 @@
     },
     "logCalculatedV2": {
       "formula": "公式",
+      "extractSelection": "擷取所選文字",
+      "selectionHint": "選取部分樣本文字以擷取，再選一處可新增另一個欄位。",
+      "tapToParse": "點選擷取",
+      "selectionUnavailable": "無法在規則限制內單獨擷取所選內容。請調整選取範圍或編輯模式。",
       "extraction": "擷取",
       "engine": "方式",
       "source": "來源欄位",
@@ -1631,6 +1674,7 @@
       },
       "functionDescriptions": {
         "abs": "絕對值",
+        "ceil": "向上取整",
         "ceiling": "向上取整",
         "floor": "向下取整",
         "min": "取最小數值",

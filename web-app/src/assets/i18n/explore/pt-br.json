@@ -1,5 +1,27 @@
 {
   "exploreTrace": {
+    "resultTools": {
+      "httpStatus": "Status HTTP",
+      "httpMethod": "Método HTTP",
+      "execution": "Tempo do trace por serviço",
+      "timing": {
+        "incomplete": "Árvore de spans ou tempos incompletos",
+        "limit": "O trace tem mais de 256 spans",
+        "unavailable": "Tempo de execução indisponível"
+      },
+      "spanHeading": {
+        "duration": "Duração",
+        "httpMethod": "Método",
+        "httpStatus": "Status",
+        "execution": "Tempo do trace"
+      },
+      "matchingSpans_one": "span correspondente",
+      "matchingSpans_other": "spans correspondentes",
+      "matchingTraces_one": "trace correspondente",
+      "matchingTraces_other": "traces correspondentes",
+      "rowsPerPage": "Linhas por página",
+      "export": "Exportar"
+    },
     "httpStatus": "Status HTTP",
     "structure": {
       "modeLabel": "Modo de consulta de traces",
@@ -96,7 +118,10 @@
       },
       "empty": "Nenhuma correspondência. Limpe os filtros ou amplie a janela de tempo.",
       "traceBucketHint": "Cada trace é contado no primeiro span correspondente nesta janela. Uma janela menor pode corresponder ao trace novamente por outro span.",
-      "pageSubset": "Exibindo {{shown}} de {{total}} spans correspondentes."
+      "pageSubset": "Exibindo {{shown}} de {{total}} spans correspondentes.",
+      "errorCount_zero": "{{count}} erros",
+      "errorCount_one": "{{count}} erro",
+      "errorCount_other": "{{count}} erros"
     },
     "errorSpansOnly": "Somente spans com erro",
     "errorTracesOnly": "Somente traces com erro",
@@ -115,6 +140,14 @@
       "missing": "Exclusões continuam incluindo valores ausentes. A cobertura limitada descreve as linhas candidatas observadas.",
       "spanMeaning": "Os filtros correspondem ao mesmo span observado. Outros spans do mesmo trace ainda podem corresponder após excluir uma operação.",
       "rawLabel": "Avançado"
+    },
+    "searchBar": {
+      "findValues": "Buscar valor",
+      "hideFacet": "Ocultar faceta",
+      "restoreFacets": "Restaurar campos ocultos ({{count}})",
+      "findFacets": "Buscar campos",
+      "noFields": "Nenhum campo correspondente",
+      "noValues": "Nenhum valor correspondente"
     }
   },
   "exploreInvestigation": {
@@ -247,6 +280,10 @@
     "metrics": {
       "red": "Resumo RED",
       "service": "Métricas do serviço",
+      "loadingService": "Carregando métricas do serviço…",
+      "loadingRed": "Carregando solicitações, erros e latência…",
+      "observedSpans": "Dos spans de servidor neste intervalo",
+      "selectedService": "Serviço correspondente · {{service}}",
       "requestRate": "Taxa de solicitações",
       "errorRate": "Taxa de erros",
       "latencyP95": "Latência P95",
@@ -273,6 +310,7 @@
       "no_data": "Nenhuma evidência correspondente nesta janela. Volte aos resultados para ajustar a consulta.",
       "not_found": "O registro selecionado não foi encontrado nesta janela. Volte aos resultados e consulte novamente.",
       "not_correlated": "Não há identidade de correlação disponível para este sinal.",
+      "permission_denied": "Você não tem acesso a este sinal.",
       "storage_unavailable": "O armazenamento de sinais está indisponível. Atualize após a recuperação.",
       "malformed_data": "O armazenamento retornou evidências malformadas. Atualize ou verifique a resposta do armazenamento.",
       "limit_exceeded": "A consulta excede o limite suportado. Volte aos resultados e reduza a janela ou os filtros.",
@@ -881,7 +919,8 @@
       "later": "Mover {{field}} depois",
       "moveLeft": "Mover {{field}} para a esquerda",
       "moveRight": "Mover {{field}} para a direita",
-      "reorderHint": "Arraste o cabeçalho de uma coluna para reordená-la.",
+      "width": "Largura de {{field}} (px)",
+      "reorderHint": "Arraste a alça para mover a coluna ou coloque o foco na alça e use as setas para a esquerda ou para a direita.",
       "actions": "Todas as ações de coluna",
       "insertLeft": "Inserir coluna à esquerda",
       "insertRight": "Inserir coluna à direita",
@@ -1587,6 +1626,10 @@
     },
     "logCalculatedV2": {
       "formula": "Fórmula",
+      "extractSelection": "Extrair seleção",
+      "selectionHint": "Selecione parte da amostra para extraí-la. Selecione outra parte para adicionar uma captura.",
+      "tapToParse": "Selecionar para extrair",
+      "selectionUnavailable": "Não foi possível isolar a seleção dentro dos limites da regra. Altere a seleção ou edite o padrão.",
       "extraction": "Extração",
       "engine": "Método",
       "source": "Campo de origem",
@@ -1631,6 +1674,7 @@
       },
       "functionDescriptions": {
         "abs": "Valor absoluto",
+        "ceil": "Arredondar para cima",
         "ceiling": "Arredondar para cima",
         "floor": "Arredondar para baixo",
         "min": "Menor valor numérico",

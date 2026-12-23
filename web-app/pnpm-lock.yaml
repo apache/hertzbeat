@@ -21,7 +21,7 @@ patchedDependencies:
     hash: 896b46571252233f13e5fc32c06d13ff72b7a0237cb407b8e60d3013d08f18f2
     path: patches/@perses-dev__timeseries-chart-plugin@0.13.0.patch
   '@perses-dev/trace-table-plugin@0.11.0':
-    hash: c60af0f495adb168f8b200a2938717499a44eecc0aedfb4458a7ecff5761b4d0
+    hash: f2994d6ac9e7fba84682ba8c5968607d22593f2a16a7416b12fea749127ef25d
     path: patches/@perses-dev__trace-table-plugin@0.11.0.patch
   '@perses-dev/tracing-gantt-chart-plugin@0.13.0':
     hash: bb29f463c3a62b74c22d08f1e89bcaa245b2e1affeda9150b411b9ada5ab7562
@@ -132,7 +132,7 @@ importers:
         version: 0.13.0(patch_hash=896b46571252233f13e5fc32c06d13ff72b7a0237cb407b8e60d3013d08f18f2)(@emotion/react@11.14.0(@types/react@18.3.28)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.28)(react@18.3.1))(@types/react@18.3.28)(react@18.3.1))(@hookform/resolvers@3.10.0(react-hook-form@7.62.0(react@18.3.1)))(@perses-dev/components@0.54.0(patch_hash=49862833546ab6b43f1025f48a0e0d06e28caa5e1b253224a85ee3df31bb6f39)(c35d1af9abf44fbd7e846f18f415c68a))(@perses-dev/dashboards@0.54.0(5da87865a4acb83dfcec0b3c898dc4f4))(@perses-dev/plugin-system@0.54.0(patch_hash=41c6eec53bb1d0f7e7d9c9f3f652aa6a74823851835084d834c630ff6087f82a)(5da87865a4acb83dfcec0b3c898dc4f4))(@perses-dev/spec@0.2.0)(date-fns-tz@3.2.0(date-fns@4.1.0))(date-fns@4.1.0)(echarts@5.5.0)(immer@10.2.0)(lodash@4.17.21)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(use-resize-observer@9.1.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
       '@perses-dev/trace-table-plugin':
         specifier: 0.11.0
-        version: 0.11.0(patch_hash=c60af0f495adb168f8b200a2938717499a44eecc0aedfb4458a7ecff5761b4d0)(a865e314ab7591ceec013e5b91339ddb)
+        version: 0.11.0(patch_hash=f2994d6ac9e7fba84682ba8c5968607d22593f2a16a7416b12fea749127ef25d)(a865e314ab7591ceec013e5b91339ddb)
       '@perses-dev/tracing-gantt-chart-plugin':
         specifier: 0.13.0
         version: 0.13.0(patch_hash=bb29f463c3a62b74c22d08f1e89bcaa245b2e1affeda9150b411b9ada5ab7562)(@emotion/react@11.14.0(@types/react@18.3.28)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.28)(react@18.3.1))(@types/react@18.3.28)(react@18.3.1))(@hookform/resolvers@3.10.0(react-hook-form@7.62.0(react@18.3.1)))(@perses-dev/components@0.54.0(patch_hash=49862833546ab6b43f1025f48a0e0d06e28caa5e1b253224a85ee3df31bb6f39)(c35d1af9abf44fbd7e846f18f415c68a))(@perses-dev/plugin-system@0.54.0(patch_hash=41c6eec53bb1d0f7e7d9c9f3f652aa6a74823851835084d834c630ff6087f82a)(5da87865a4acb83dfcec0b3c898dc4f4))(@perses-dev/spec@0.2.0)(date-fns-tz@3.2.0(date-fns@4.1.0))(date-fns@4.1.0)(echarts@5.5.0)(lodash@4.17.21)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(use-resize-observer@9.1.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
@@ -6749,7 +6749,7 @@ snapshots:
       react-dom: 18.3.1(react@18.3.1)
       use-resize-observer: 9.1.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
 
-  '@perses-dev/trace-table-plugin@0.11.0(patch_hash=c60af0f495adb168f8b200a2938717499a44eecc0aedfb4458a7ecff5761b4d0)(a865e314ab7591ceec013e5b91339ddb)':
+  '@perses-dev/trace-table-plugin@0.11.0(patch_hash=f2994d6ac9e7fba84682ba8c5968607d22593f2a16a7416b12fea749127ef25d)(a865e314ab7591ceec013e5b91339ddb)':
     dependencies:
       '@emotion/react': 11.14.0(@types/react@18.3.28)(react@18.3.1)
       '@emotion/styled': 11.14.1(@emotion/react@11.14.0(@types/react@18.3.28)(react@18.3.1))(@types/react@18.3.28)(react@18.3.1)

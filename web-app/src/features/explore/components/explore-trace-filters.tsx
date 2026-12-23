@@ -33,21 +33,9 @@ type Props = Pick<ExploreSubmissionViewModel, 'errors' | 'updateField'> & {
 
 export function ExploreTraceEssentialFilters({ draft, errors, t, updateField, appliedTraceView }: Props) {
   const spans = readTraceView(appliedTraceView)?.population === 'matched_spans';
-  const http = traceHttpStatusFilter(draft.attributeFilter);
   return (
     <>
-      <ExploreQueryField label={t('exploreTrace.httpStatus')}>
-        <Select
-          aria-label={t('exploreTrace.httpStatus')}
-          allowClear
-          showSearch
-          options={traceHttpStatusOptions}
-          value={http.status || undefined}
-          onChange={value =>
-            updateField({ field: 'attributeFilter', value: withTraceHttpStatus(http.attributes, value ?? '') })
-          }
-        />
-      </ExploreQueryField>
+      <TraceStatusField draft={draft} updateField={updateField} t={t} />
       {(['minDurationMs', 'maxDurationMs'] as const).map(field => {
         const minimum = field === 'minDurationMs';
         const label = t(minimum ? 'exploreTrace.minDuration' : 'exploreTrace.maxDuration');
@@ -57,6 +45,7 @@ export function ExploreTraceEssentialFilters({ draft, errors, t, updateField, ap
           <ExploreQueryField key={field} label={label}>
             <ExploreFilterField id={id} error={error} t={t}>
               <Input
+                id={id}
                 aria-label={label}
                 placeholder={label}
                 inputMode="numeric"
@@ -88,6 +77,25 @@ export function ExploreTraceEssentialFilters({ draft, errors, t, updateField, ap
         {t(spans ? 'exploreTrace.errorSpansOnly' : 'exploreTrace.errorTracesOnly')}
       </Checkbox>
     </>
+  );
+}
+
+function TraceStatusField({ draft, updateField, t }: Pick<Props, 'draft' | 'updateField' | 't'>) {
+  const http = traceHttpStatusFilter(draft.attributeFilter);
+  return (
+    <ExploreQueryField label={t('exploreTrace.httpStatus')}>
+      <Select
+        id="explore-trace-status"
+        aria-label={t('exploreTrace.httpStatus')}
+        allowClear
+        showSearch
+        options={traceHttpStatusOptions}
+        value={http.status || undefined}
+        onChange={value =>
+          updateField({ field: 'attributeFilter', value: withTraceHttpStatus(http.attributes, value ?? '') })
+        }
+      />
+    </ExploreQueryField>
   );
 }
 

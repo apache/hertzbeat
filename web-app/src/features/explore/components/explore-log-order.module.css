@@ -25,8 +25,18 @@
   font: inherit;
   gap: 4px;
   max-width: 100%;
+  min-width: 0;
   padding: 0;
   text-align: start;
+}
+.label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.header > span:last-child {
+  flex: none;
 }
 .header:focus-visible {
   outline: 2px solid var(--ant-color-primary);
@@ -43,7 +53,7 @@
   min-width: 0;
 }
 .controls > span {
-  font-size: 12px;
+  font-size: var(--hb-font-size-secondary);
   overflow-wrap: anywhere;
 }
 .controls :global(.ant-select) {
@@ -60,7 +70,7 @@
 }
 .pending :global(.ant-btn) {
   flex: 0 0 32px;
-  width: 32px;
-  height: 32px;
+  width: var(--hb-control-height);
+  height: var(--hb-control-height);
   padding: 0;
 }

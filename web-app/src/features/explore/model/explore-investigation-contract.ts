@@ -31,6 +31,7 @@ export type InvestigationEvidenceState = 'ready' | 'empty' | 'unavailable';
 type InvestigationReason =
   | 'observed'
   | 'no_data'
+  | 'permission_denied'
   | 'outside_retention'
   | 'not_found'
   | 'not_correlated'

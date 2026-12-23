@@ -1,5 +1,27 @@
 {
   "exploreTrace": {
+    "resultTools": {
+      "httpStatus": "HTTP 状态码",
+      "httpMethod": "HTTP 方法",
+      "execution": "整链耗时构成",
+      "timing": {
+        "incomplete": "Span 树或时间信息不完整",
+        "limit": "链路超过 256 个 Span",
+        "unavailable": "暂时无法读取服务耗时"
+      },
+      "spanHeading": {
+        "duration": "耗时",
+        "httpMethod": "方法",
+        "httpStatus": "状态码",
+        "execution": "整链耗时"
+      },
+      "matchingSpans_one": "个匹配 Span",
+      "matchingSpans_other": "个匹配 Span",
+      "matchingTraces_one": "条匹配链路",
+      "matchingTraces_other": "条匹配链路",
+      "rowsPerPage": "每页行数",
+      "export": "导出"
+    },
     "httpStatus": "HTTP 状态码",
     "structure": {
       "modeLabel": "追踪查询模式",
@@ -96,7 +118,10 @@
       },
       "empty": "没有匹配结果。请清除筛选或扩大时间窗。",
       "traceBucketHint": "每条链路按当前时间窗内首个匹配 Span 的时间计数。缩小时间窗后，该链路可能通过其他 Span 再次匹配。",
-      "pageSubset": "显示 {{total}} 个匹配 Span 中的 {{shown}} 个。"
+      "pageSubset": "显示 {{total}} 个匹配 Span 中的 {{shown}} 个。",
+      "errorCount_zero": "{{count}} 条错误",
+      "errorCount_one": "{{count}} 条错误",
+      "errorCount_other": "{{count}} 条错误"
     },
     "errorSpansOnly": "仅错误 Span",
     "errorTracesOnly": "仅错误链路",
@@ -115,6 +140,14 @@
       "missing": "排除条件仍包含缺失值。有界覆盖范围描述的是已观测候选行。",
       "spanMeaning": "条件匹配同一个已观测 Span。排除操作后，同一链路的其他 Span 仍可能匹配。",
       "rawLabel": "高级"
+    },
+    "searchBar": {
+      "findValues": "查找值",
+      "hideFacet": "隐藏筛选字段",
+      "restoreFacets": "显示已隐藏字段（{{count}}）",
+      "findFacets": "搜索筛选字段",
+      "noFields": "没有匹配的字段",
+      "noValues": "没有匹配的值"
     }
   },
   "exploreInvestigation": {
@@ -247,6 +280,10 @@
     "metrics": {
       "red": "RED 摘要",
       "service": "服务指标",
+      "loadingService": "正在加载服务指标…",
+      "loadingRed": "正在加载请求、错误和延迟数据…",
+      "observedSpans": "基于此时窗内的服务端 Span",
+      "selectedService": "匹配服务 · {{service}}",
       "requestRate": "请求速率",
       "errorRate": "错误率",
       "latencyP95": "P95 延迟",
@@ -273,6 +310,7 @@
       "no_data": "此时间窗内没有匹配证据。返回结果后可调整查询。",
       "not_found": "此时间窗内未找到所选记录。请返回结果重新查询。",
       "not_correlated": "此信号没有可用的关联标识。",
+      "permission_denied": "当前账号没有此信号的读取权限。",
       "storage_unavailable": "信号存储不可用。存储恢复后可刷新重试。",
       "malformed_data": "存储返回的证据格式无效。请刷新或检查存储响应。",
       "limit_exceeded": "查询超过支持上限。请返回结果缩小时间窗或过滤范围。",
@@ -881,7 +919,8 @@
       "later": "将 {{field}} 后移",
       "moveLeft": "将 {{field}} 左移",
       "moveRight": "将 {{field}} 右移",
-      "reorderHint": "拖动列标题可调整列顺序。",
+      "width": "{{field}}列宽（px）",
+      "reorderHint": "拖动手柄可移动此列，也可以聚焦手柄后按左右方向键。",
       "actions": "所有列操作",
       "insertLeft": "在左侧插入列",
       "insertRight": "在右侧插入列",
@@ -1587,6 +1626,10 @@
     },
     "logCalculatedV2": {
       "formula": "公式",
+      "extractSelection": "提取选中文本",
+      "selectionHint": "选中部分样本文本以提取，再选一处可添加另一个字段。",
+      "tapToParse": "点选提取",
+      "selectionUnavailable": "无法在规则限制内单独提取所选内容。请调整选区或编辑模式。",
       "extraction": "提取",
       "engine": "方式",
       "source": "源字段",
@@ -1631,6 +1674,7 @@
       },
       "functionDescriptions": {
         "abs": "绝对值",
+        "ceil": "向上取整",
         "ceiling": "向上取整",
         "floor": "向下取整",
         "min": "取最小数值",
