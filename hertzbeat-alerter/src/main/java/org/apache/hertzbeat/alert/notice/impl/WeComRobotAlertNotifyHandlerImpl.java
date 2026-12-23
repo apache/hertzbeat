@@ -59,7 +59,7 @@ final class WeComRobotAlertNotifyHandlerImpl extends AbstractAlertNotifyHandlerI
             headers.setContentType(MediaType.APPLICATION_JSON);
             String wechatId = receiver.getWechatId();
             if (!isValidWechatId(wechatId)) {
-                log.warn("Invalid WeChat ID: {}", wechatId);
+                log.warn("Invalid WeCom robot key");
                 throw new AlertNoticeException("Invalid WeChat ID provided.");
             }
             String webHookUrl = alerterProperties.getWeWorkWebhookUrl() + wechatId;
