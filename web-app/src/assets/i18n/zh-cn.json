@@ -930,6 +930,10 @@
     "failed": "未能完成调查发现请求。"
   },
   "exploreMetric": {
+    "distribution": "分布",
+    "histogram": "直方图",
+    "heatmap": "热力图",
+    "observations": "观测数 · {{count}}",
     "series": "序列",
     "value": "数值",
     "trend": "指标趋势",

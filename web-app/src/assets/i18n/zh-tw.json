@@ -930,6 +930,10 @@
     "failed": "無法完成調查發現請求。"
   },
   "exploreMetric": {
+    "distribution": "分布",
+    "histogram": "直方圖",
+    "heatmap": "熱度圖",
+    "observations": "觀測數 · {{count}}",
     "series": "序列",
     "value": "數值",
     "trend": "指標趨勢",

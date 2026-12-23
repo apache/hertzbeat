@@ -64,6 +64,30 @@ const messages = {
     'perses.query.contract': 'Contract'
   }
 };
+it('uses the saved distribution only in histogram chart panels', () => {
+  const histogram = {
+    ...series,
+    unit: 'count',
+    histogramUnit: 'ms',
+    histograms: [{ timestamp: 1788761069000, histogram: { count: 2, sum: '3', buckets: [] } }]
+  };
+  const result: MetricComposition = { ...data, sources: [{ refId: 'a', state: 'ready', series: [histogram] }] };
+  const props = {
+    query,
+    outcome: { state: 'ready' as const, data: result, truncated: false as const },
+    title: 'Latency',
+    messages,
+    runtimeIdentity: 'test'
+  };
+  const view = { mode: 'chart' as const, hidden: [], distribution: 'heatmap' as const };
+  const el = render(<DashboardMetricComposition {...props} view={view} />);
+  expect(el.container.querySelector('[data-distribution="heatmap"]')).toBeVisible();
+  expect(screen.queryByTestId('chart')).toBeNull();
+  el.rerender(<DashboardMetricComposition {...props} view={{ ...view, mode: 'table' }} />);
+  expect(screen.getByRole('table')).toBeVisible();
+  expect(el.container.querySelector('[data-distribution]')).toBeNull();
+});
+
 it('distinguishes all-hidden from no numeric outputs without mounting an empty chart', () => {
   render(
     <I18nextProvider i18n={i18n}>

@@ -18,7 +18,8 @@
 import { expect, type Page } from '@playwright/test';
 import { installBackendContract } from './production-browser-support';
 
-export async function openMetric(page: Page, paged = false, unit = 'm') {
+export type Histogram = { count: string; sum: string; buckets: [number, string, string, string][] };
+export async function installMetricConsole(page: Page, paged = false, unit = 'm', samples?: [Histogram, Histogram]) {
   const start = 1_750_000_000_000;
   const end = start + 60_000;
   const metric = 'test_water_level';
@@ -38,6 +39,9 @@ export async function openMetric(page: Page, paged = false, unit = 'm') {
             serviceName: null,
             serviceNamespace: null,
             environment: null,
+            collectorId: null,
+            instance: null,
+            endpoint: null,
             operationName: null
           },
           query: metric,
@@ -52,7 +56,7 @@ export async function openMetric(page: Page, paged = false, unit = 'm') {
                 schema: {
                   fields: [
                     { name: '__ts__', type: 'time', unit: null },
-                    { name: '__value__', type: 'number', unit }
+                    { name: '__value__', type: samples ? 'histogram' : 'number', unit }
                   ],
                   labels: paged
                     ? {
@@ -64,12 +68,17 @@ export async function openMetric(page: Page, paged = false, unit = 'm') {
                     : { __name__: metric, station: 'harbor' },
                   meta: null
                 },
-                data: paged
-                  ? Array.from({ length: 101 }, (_, index) => [start + index * 600, '0.392107'])
-                  : [
-                      [start, '2.5'],
-                      [end, '3.5']
+                data: samples
+                  ? [
+                      [start, samples[0]],
+                      [end, samples[1]]
                     ]
+                  : paged
+                    ? Array.from({ length: 101 }, (_, index) => [start + index * 600, '0.392107'])
+                    : [
+                        [start, '2.5'],
+                        [end, '3.5']
+                      ]
               }
             ]
           },
@@ -80,6 +89,11 @@ export async function openMetric(page: Page, paged = false, unit = 'm') {
       }
     })
   );
+  return { start, end, metric };
+}
+
+export async function openMetric(page: Page, paged = false, unit = 'm', samples?: [Histogram, Histogram]) {
+  const { start, end, metric } = await installMetricConsole(page, paged, unit, samples);
   const params = new URLSearchParams({
     signal: 'metrics',
     query: metric,

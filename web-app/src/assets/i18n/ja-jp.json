@@ -930,6 +930,10 @@
     "failed": "調査結果のリクエストを処理できませんでした。"
   },
   "exploreMetric": {
+    "distribution": "分布",
+    "histogram": "ヒストグラム",
+    "heatmap": "ヒートマップ",
+    "observations": "観測数 · {{count}}",
     "series": "系列",
     "value": "値",
     "trend": "メトリクストレンド",
