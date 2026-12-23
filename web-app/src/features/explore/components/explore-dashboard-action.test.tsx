@@ -105,7 +105,7 @@ describe('Explore add to Dashboard', () => {
     await screen.findByText('Destination');
     const { dashboardPanelHandoff } = router.state.location.state as { dashboardPanelHandoff: DashboardPanelHandoff };
     const document = parseHertzBeatDashboardDocument(dashboardPanelHandoff.document);
-    expect(document.spec.panels.explore?.spec.queries[0].spec.plugin.spec.query).toMatchObject({
+    expect(document.spec.panels.explore?.spec.queries[0]!.spec.plugin.spec.query).toMatchObject({
       signal: 'logs',
       queryKind: 'analysis',
       analysis: { representation: 'toplist' }

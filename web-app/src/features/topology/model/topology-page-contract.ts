@@ -27,6 +27,7 @@ export type TopologyPageEvidence =
   | { kind: 'ready'; presentation: TopologyPresentation };
 
 export type TopologyPageState = {
+  canSaveDashboard?: boolean;
   query?: TopologyQuery;
   evidence: TopologyPageEvidence;
   interaction: TopologyInteraction;

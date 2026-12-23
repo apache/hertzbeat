@@ -121,6 +121,7 @@ describe('ShellHeader logout', () => {
       .find(part => part.type === 'timeZoneName')!.value;
     expect(await screen.findByTestId('shell-time-policy')).toHaveTextContent(zone);
     expect(screen.getByTestId('shell-time-policy')).toHaveTextContent(zoneLabel);
+    expect(screen.getByTestId('shell-time-policy')).not.toHaveTextContent(zone + ' · ' + zone);
     expect(screen.getByTestId('location')).toHaveTextContent('/observability/dashboards' + search);
   });
 

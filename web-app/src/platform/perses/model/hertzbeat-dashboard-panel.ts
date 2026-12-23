@@ -15,14 +15,18 @@
  * limitations under the License.
  */
 
+import type { ServiceMapPanelScope } from '@/shared/navigation/service-map-panel';
+import type { EndpointChartScope } from '@/shared/navigation/endpoint-chart';
 import { validLogColumns, type LogColumn } from './log-column';
 import { validTraceColumns, type HertzBeatTraceColumn } from '../runtime/perses-trace-display';
 /* Licensed to the Apache Software Foundation (ASF) under the Apache License, Version 2.0. */
+import Ajv from 'ajv';
+import panelContract from '../../../../../hertzbeat-manager/src/main/resources/perses/panel-v1.json';
 import { z } from 'zod';
 import { metricViewSchema } from '../metrics/metric-view';
 
 import { dashboardQuerySchema } from './hertzbeat-dashboard-query';
-import { dashboardPlainTextSchema } from './hertzbeat-dashboard-text';
+import { dashboardLinksSchema, dashboardPlainTextSchema } from './hertzbeat-dashboard-text';
 
 export const dashboardDisplaySchema = z
   .object({
@@ -37,7 +41,32 @@ const emptyOptions = z.object({}).strict();
 const scalarOptions = z
   .object({ calculation: z.literal('last-number'), format: z.object({ unit: z.literal('decimal') }).strict() })
   .strict();
+const optionsValidator = new Ajv({ ownProperties: true, strictRequired: true, allowUnionTypes: true }).addSchema(
+  panelContract
+);
+function tableOption<T>(kind: 'actions' | 'selection') {
+  const validate = optionsValidator.getSchema(panelContract.$id + '#/definitions/' + kind)!;
+  return z.custom<T>(value => validate(value) === true).optional();
+}
+const tableTools = {
+  selection: tableOption<{ enabled?: boolean }>('selection'),
+  actions: tableOption<{ enabled?: boolean; actionsList: unknown[] }>('actions')
+};
+const validateMap = optionsValidator.getSchema(panelContract.$id + '#/definitions/HertzBeatServiceMap')!;
+const validateEndpointChart = optionsValidator.getSchema(panelContract.$id + '#/definitions/HertzBeatEndpointChart')!;
 const panelPluginSchema = z.discriminatedUnion('kind', [
+  z
+    .object({
+      kind: z.literal('HertzBeatServiceMap'),
+      spec: z.custom<ServiceMapPanelScope>(value => validateMap(value) === true)
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal('HertzBeatEndpointChart'),
+      spec: z.custom<EndpointChartScope>(value => validateEndpointChart(value) === true)
+    })
+    .strict(),
   z
     .object({
       kind: z.literal('TimeSeriesChart'),
@@ -56,12 +85,15 @@ const panelPluginSchema = z.discriminatedUnion('kind', [
   z
     .object({ kind: z.literal('GaugeChart'), spec: scalarOptions.extend({ max: z.number().positive().finite() }) })
     .strict(),
-  z.object({ kind: z.literal('Table'), spec: z.object({ density: z.literal('compact') }).strict() }).strict(),
+  z
+    .object({ kind: z.literal('Table'), spec: z.object({ ...tableTools, density: z.literal('compact') }).strict() })
+    .strict(),
   z
     .object({
       kind: z.literal('LogsTable'),
       spec: z
         .object({
+          ...tableTools,
           columns: z.custom<LogColumn[]>(validLogColumns).optional(),
           density: z.enum(['compact', 'comfortable']).optional(),
           allowWrap: z.boolean().optional(),
@@ -75,6 +107,7 @@ const panelPluginSchema = z.discriminatedUnion('kind', [
       kind: z.literal('TraceTable'),
       spec: z
         .object({
+          ...tableTools,
           columns: z.custom<HertzBeatTraceColumn[]>(validTraceColumns).optional(),
           density: z.enum(['compact', 'comfortable']).optional()
         })
@@ -113,15 +146,19 @@ export const dashboardPanelSchema = z
     kind: z.literal('Panel'),
     spec: z
       .object({
+        links: dashboardLinksSchema.optional(),
         display: dashboardDisplaySchema,
         plugin: panelPluginSchema,
-        queries: z.tuple([querySchema])
+        queries: z.array(querySchema).max(1)
       })
       .strict()
   })
   .strict()
   .refine(panel => {
+    if (panel.spec.plugin.kind === 'HertzBeatEndpointChart' || panel.spec.plugin.kind === 'HertzBeatServiceMap')
+      return panel.spec.queries.length === 0;
     const query = panel.spec.queries[0];
+    if (!query) return false;
     const plugin = query.spec.plugin;
     const analytical = plugin.spec.query;
     if (analytical.signal === 'logs' && analytical.queryKind === 'analysis') {

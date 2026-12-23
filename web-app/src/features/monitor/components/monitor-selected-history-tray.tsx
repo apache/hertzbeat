@@ -24,6 +24,7 @@ import { monitorHistoryLabel } from '../model/monitor-metric-labels';
 import { HistoryAvailabilityBoundary, HistoryChartEvidence, type HistoryChartImage } from './monitor-history-chart';
 import styles from './monitor-history-results.module.css';
 import { formatMetricTime, historyStatistics, selectedCurrentValue } from './monitor-history-values';
+import { MonitorDashboardAction } from './monitor-dashboard-action';
 import { SelectedHistoryControls } from './monitor-selected-history-controls';
 
 export function MonitorSelectedHistoryTray({
@@ -108,6 +109,15 @@ function SelectedHistoryHeader({
         </span>
         <time>{formatMetricTime(current.time)}</time>
       </div>
+      {state.dashboardMonitor && 'window' in state.investigation && chart.metric.historySupported !== false && (
+        <MonitorDashboardAction
+          monitor={state.dashboardMonitor}
+          window={state.investigation.window}
+          chart={chart}
+          options={state.catalog.options}
+          labels={state.metricLabels}
+        />
+      )}
       <SelectedHistoryControls
         chart={chart}
         actions={actions}

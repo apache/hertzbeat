@@ -17,6 +17,8 @@
 
 import { EndpointRequestDetails } from '../components/endpoint-request-details';
 import { EndpointFlowDisclosure } from './service-endpoint-flow';
+import { EndpointChartDashboardLink } from '../components/endpoint-chart-dashboard-link';
+import type { EndpointChartView } from '@/shared/navigation/endpoint-chart';
 import { useEndpointDependencies, useEndpointRequests } from '../controller/use-endpoint-requests';
 import { endpointSampleParams } from '../model/service-provider-scope';
 import type { EndpointRequestsProps } from '../model/services-model';
@@ -31,6 +33,10 @@ export function ServiceEndpointRequests(props: EndpointRequestsProps) {
   params?.set('page', String(selection.direction ? 0 : selection.page));
   params?.set('errorsOnly', String(!selection.direction && selection.errorsOnly));
   const requests = useEndpointRequests(params?.toString(), revision);
+  const dashboardLink = (view: EndpointChartView) =>
+    state.canExportCharts && requests.kind === 'ready' && requests.data.observed ? (
+      <EndpointChartDashboardLink query={state.query} resource={requests.data.resource} view={view} />
+    ) : undefined;
   return (
     <EndpointRequestDetails
       {...props}
@@ -41,9 +47,16 @@ export function ServiceEndpointRequests(props: EndpointRequestsProps) {
           <EndpointFlowDisclosure key={flowScope} scope={flowScope} revision={revision} query={state.query} />
         )
       }
-      requestTime={<ServiceRequestTime state={state} sample={selection} revision={revision} />}
+      requestTime={
+        <ServiceRequestTime state={state} sample={selection} revision={revision} dashboardLink={dashboardLink} />
+      }
     >
-      <ServiceEndpointLatency state={state} sample={selection} revision={revision} />
+      <ServiceEndpointLatency
+        state={state}
+        sample={selection}
+        revision={revision}
+        action={dashboardLink({ kind: 'latency' })}
+      />
     </EndpointRequestDetails>
   );
 }

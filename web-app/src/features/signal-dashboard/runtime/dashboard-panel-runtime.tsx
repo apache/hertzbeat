@@ -15,11 +15,13 @@
  * limitations under the License.
  */
 
+import { DashboardConfiguredResults } from './dashboard-configured-results';
+import { selectableDashboardTable } from '../model/dashboard-table-display';
 import { DashboardLogAnalysis } from './dashboard-log-analysis';
 import { DashboardPanelActions } from './dashboard-panel-actions';
 import { useTranslation } from 'react-i18next';
 import { dashboardLogDisplay, dashboardTraceDisplay } from '../model/dashboard-table-display';
-import type { ReactNode } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 import { DashboardTraceAnalytics } from './dashboard-trace-analytics';
 import { DashboardMetricPanel } from './dashboard-metric-panel';
 import { classifyExploreSignalError } from '@/features/explore';
@@ -32,8 +34,45 @@ import {
 import type { DashboardPanelRuntimeProps } from '../model/dashboard-panel-runtime-model';
 import { useDashboardPanelQuery } from './use-dashboard-panel-query';
 
-/** Query actions follow runtime state; the dashboard owns headings and the containing surface. */
+const EmbeddedServiceMap = lazy(async () => ({ default: (await import('@/features/topology')).EmbeddedServiceMap }));
+const EmbeddedEndpointChart = lazy(async () => ({
+  default: (await import('@/features/services')).EmbeddedEndpointChart
+}));
+
 export function DashboardPanelRuntime(props: DashboardPanelRuntimeProps) {
+  const plugin = props.panel.spec.plugin;
+  if (plugin.kind !== 'HertzBeatEndpointChart' && plugin.kind !== 'HertzBeatServiceMap')
+    return <QueryPanelRuntime {...props} />;
+  return (
+    <div className={props.className}>
+      {props.enabled ? (
+        <Suspense fallback={props.messages.loading}>
+          {plugin.kind === 'HertzBeatServiceMap' ? (
+            <EmbeddedServiceMap
+              scope={plugin.spec}
+              window={props.timeWindow}
+              timeZone={props.timeZone ?? 'UTC'}
+              revision={props.refreshRevision}
+              editing={props.rowAccess?.editing ?? false}
+            />
+          ) : (
+            <EmbeddedEndpointChart
+              scope={plugin.spec}
+              window={props.timeWindow}
+              timeZone={props.timeZone ?? 'UTC'}
+              revision={props.refreshRevision}
+            />
+          )}
+        </Suspense>
+      ) : (
+        props.messages.inactive
+      )}
+    </div>
+  );
+}
+
+/** Query actions follow runtime state; the dashboard owns headings and the containing surface. */
+function QueryPanelRuntime(props: DashboardPanelRuntimeProps) {
   const { result, resolution, runtimeIdentity } = useDashboardPanelQuery(props);
   const title = props.panel.spec.display.name;
   const state = (content: ReactNode, alert = false) => (
@@ -99,6 +138,7 @@ function ResolvedDashboardPanel({
   };
   const data = result;
   const plugin = props.panel.spec.plugin;
+  if (usesRowTools(props, data)) return <DashboardConfiguredResults props={props} row={data} />;
   if (data.kind === 'metrics' || data.kind === 'metric-composition')
     return <DashboardMetricPanel data={data} plugin={plugin} common={common} timeZone={props.timeZone} />;
   if (data.kind === 'log-analysis')
@@ -133,4 +173,15 @@ function ResolvedDashboardPanel({
   if (data.kind === 'trace-spans' || data.kind === 'trace-groups')
     return <DashboardTraceAnalytics {...data} display={dashboardTraceDisplay(plugin)} timeZone={props.timeZone} />;
   return <HertzBeatTracingGanttChartResult {...common} query={data.query} outcome={data.outcome} />;
+}
+
+function usesRowTools(
+  props: DashboardPanelRuntimeProps,
+  row: NonNullable<ReturnType<typeof useDashboardPanelQuery>['result']['data']>
+) {
+  return (
+    selectableDashboardTable(props.panel.spec.plugin) &&
+    row.outcome.state === 'ready' &&
+    ['metrics', 'metric-composition', 'logs', 'calculated-logs', 'trace-table'].includes(row.kind)
+  );
 }

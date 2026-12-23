@@ -22,6 +22,7 @@ import { useTranslation } from 'react-i18next';
 import styles from './topology-page.module.css';
 
 type Props = {
+  embedded?: boolean;
   scale: number;
   refreshing: boolean;
   onFit: () => void;
@@ -30,11 +31,11 @@ type Props = {
   onZoomOut: () => void;
 };
 
-export function TopologyCanvasControls({ scale, refreshing, onFit, onRefresh, onZoomIn, onZoomOut }: Props) {
+export function TopologyCanvasControls({ embedded, scale, refreshing, onFit, onRefresh, onZoomIn, onZoomOut }: Props) {
   const { t } = useTranslation();
   const scaleText = `${Number((scale * 100).toFixed(1))}%`;
   return (
-    <Space.Compact className={styles.canvasControls}>
+    <Space.Compact className={embedded ? styles.panelControls : styles.canvasControls}>
       <Button icon={<MinusOutlined />} aria-label={t('topology.canvas.zoomOut')} onClick={onZoomOut} />
       <Typography.Text className={styles.canvasScale!}>{scaleText}</Typography.Text>
       <Button icon={<PlusOutlined />} aria-label={t('topology.canvas.zoomIn')} onClick={onZoomIn} />

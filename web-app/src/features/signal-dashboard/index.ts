@@ -15,4 +15,5 @@
  * limitations under the License.
  */
 
+export { monitorDashboardBatchHandoff, monitorDashboardPanelLimit } from './model/monitor-dashboard-handoff';
 export { SignalDashboardsPage } from './pages/signal-dashboards-page';

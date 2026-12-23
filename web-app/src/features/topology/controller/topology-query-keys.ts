@@ -39,6 +39,8 @@ export const topologyQueryKeys = {
     [...topologyRootKey, 'dependency-resources', viewer, request] as const,
   dependencyTrends: (batch: import('../model/dependency-trend').DependencyBatch, viewer: readonly unknown[]) =>
     [...topologyRootKey, 'dependency-trends', viewer, batch] as const,
+  panelGraph: (query: TopologyQuery, revision: number) =>
+    [...topologyQueryKeys.graph(query, revision), 'panel'] as const,
   graph: (query: TopologyQuery, refreshRevision = 0) => {
     const canonical = parseTopologyQuery(writeTopologyQuery(query));
     return [

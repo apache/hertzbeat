@@ -16,6 +16,7 @@
  */
 
 import { expect, test } from '@playwright/test';
+import { serviceGraph } from './visual-service-map-fixture';
 import { installBackendContract } from './production-browser-support';
 
 const start = 1772500860000;
@@ -106,71 +107,3 @@ test('keeps an unsaved service target when the inspector changes presentation', 
     await expect(dialog.getByRole('button', { name: 'Save' })).toBeEnabled();
   }
 });
-
-function serviceGraph() {
-  const redMetrics = {
-    requestRatePerSecond: null,
-    requestCount: null,
-    errorRate: null,
-    errorCount: null,
-    latencyP95Ms: null,
-    latencyAvgMs: null
-  };
-  return {
-    apiBacked: true,
-    focusEntityId: 1,
-    depth: 1,
-    partial: false,
-    partialReasons: [],
-    edgePage: { pageIndex: 0, pageSize: 25, totalElements: 1, hasNext: false },
-    sourceKinds: ['otlp-trace-call'],
-    edges: [
-      {
-        id: 'edge-1',
-        relationId: 1,
-        sourceNodeId: 'checkout',
-        targetNodeId: 'cart',
-        sourceEntityId: 1,
-        targetEntityId: 2,
-        targetRef: null,
-        sampleTraceId: null,
-        sampleSpanId: null,
-        firstSeen: null,
-        lastSeen: null,
-        relationType: 'calls',
-        relationSource: 'otlp-trace-call',
-        status: 'observed',
-        score: null,
-        evidenceBadges: [],
-        redMetrics
-      }
-    ],
-    impactTimeline: [],
-    nodes: [
-      {
-        id: 'cart',
-        entityId: 2,
-        entityName: 'cart',
-        entityType: 'service',
-        namespace: 'commerce',
-        environment: 'canary',
-        health: 'healthy',
-        focus: false,
-        evidenceBadges: [],
-        redMetrics
-      },
-      {
-        id: 'checkout',
-        entityId: 1,
-        entityName: 'checkout',
-        entityType: 'service',
-        namespace: 'commerce',
-        environment: 'canary',
-        health: 'healthy',
-        focus: true,
-        evidenceBadges: [],
-        redMetrics
-      }
-    ]
-  };
-}

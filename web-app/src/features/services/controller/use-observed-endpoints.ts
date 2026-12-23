@@ -40,6 +40,7 @@ export function useObservedEndpoints(query: ServicesQuery) {
   const state: EndpointViewProps['state'] = {
     query,
     timeLabel: window ? formatShortLocalTimeRange(window.from, window.to, { timeZone: query.timeZone ?? 'UTC' }) : '',
+    canExportCharts: session?.roles.some(role => role === 'ADMIN' || role === 'USER') ?? false,
     validWindow: !!window,
     resources: serviceRead(result, enabled)
   };

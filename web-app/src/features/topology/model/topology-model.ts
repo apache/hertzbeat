@@ -26,10 +26,9 @@ import {
   type TopologyServiceScope
 } from './topology-service-scope';
 
-export type TopologyQuery = {
-  centerService?: string;
-  centerNodeId?: string;
-  centerNamespace?: string;
+import { readMapDisplay, mapDisplayFields, writeMapDisplay } from './service-map-query';
+import type { ServiceMapDisplay } from '@/shared/navigation/service-map-panel';
+export type TopologyQuery = Omit<ServiceMapDisplay, 'direction'> & {
   direction?: string;
   after?: string;
   timeZone?: string;
@@ -47,18 +46,9 @@ export type TopologyQuery = {
 export type TopologyFailure = { kind: 'permission' | 'unavailable' | 'contract' | 'error' };
 export type TopologyRouteSelection =
   { kind: 'none' } | { kind: 'node'; nodeId: string } | { kind: 'edge'; edgeId: string };
-export type TopologyScopePatch = {
-  centerService?: string | undefined;
-  centerNamespace?: string | undefined;
-  direction?: string | undefined;
-  after?: string | undefined;
-  window?: ExactTimeWindow | undefined;
-  focusEntityId?: number | undefined;
+type ScopeField = Exclude<keyof TopologyQuery, 'depth' | 'pageIndex' | 'pageSize' | 'centerNodeId' | 'timeZone'>;
+export type TopologyScopePatch = { [K in ScopeField]?: TopologyQuery[K] | undefined } & {
   depth?: TopologyQuery['depth'];
-  environment?: string | undefined;
-  sourceKind?: string | undefined;
-  relationType?: string | undefined;
-  hideInternal?: boolean | undefined;
 };
 
 const JAVA_INTEGER_MAX = 2_147_483_647;
@@ -73,6 +63,8 @@ export function parseTopologyQuery(params: URLSearchParams): TopologyQuery {
   const depth = readInteger(params, 'depth', 1, 2) ?? 1;
   const environment = readFilter(params, 'environment');
   const sourceKind = readFilter(params, 'sourceKind');
+  const display = sourceKind === serviceCallSource ? readMapDisplay(params) : {};
+  if (!display) throw new TopologyContractError();
   const relationType = readFilter(params, 'relationType');
   const hideInternal = readBoolean(params, 'hideInternal');
   const pageIndex = readInteger(params, 'pageIndex', 0, JAVA_INTEGER_MAX);
@@ -98,6 +90,7 @@ export function parseTopologyQuery(params: URLSearchParams): TopologyQuery {
       timeZone,
       window
     }),
+    ...display,
     ...serviceScope
   };
 }
@@ -135,6 +128,7 @@ export function writeTopologyQuery(query: TopologyQuery) {
   if (query.centerService && query.centerNodeId) next.set('centerNodeId', validSelectionId(query.centerNodeId));
   if (query.centerService && query.centerNamespace !== undefined) next.set('centerNamespace', query.centerNamespace);
   if (query.centerService) writeFilter(next, 'direction', query.direction);
+  if (query.sourceKind === serviceCallSource && !writeMapDisplay(next, query)) throw new TopologyContractError();
   writeFilter(next, 'after', query.after);
   writeFilter(next, 'timeZone', query.timeZone);
   writeFilter(next, 'relationType', query.relationType);
@@ -171,6 +165,12 @@ export function changeTopologyScope(query: TopologyQuery, patch: TopologyScopePa
   return {
     depth: next.depth,
     ...serviceScope,
+    ...(next.sourceKind === serviceCallSource && mapDisplayFields(next)),
+    ...(serviceScope.centerService &&
+      query.centerNodeId &&
+      !('centerService' in patch || 'centerNamespace' in patch || 'environment' in patch) && {
+        centerNodeId: query.centerNodeId
+      }),
     ...(patch.after && { after: patch.after }),
     ...omitUndefinedFields<Omit<TopologyQuery, 'depth' | 'pageIndex' | keyof TopologyServiceScope>>({
       environment: next.environment,
@@ -259,7 +259,7 @@ function validSelectionId(value: string) {
   return normalized;
 }
 
-function hasControlCharacter(value: string) {
+export function hasControlCharacter(value: string) {
   return [...value].some(character => {
     const code = character.codePointAt(0) ?? 0;
     return code < 32 || code === 127;

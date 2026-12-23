@@ -322,7 +322,7 @@ it('offers Cancel while fetching and Refresh after completion without a stale Re
 
 it('renders analytical group evidence through the real Dashboard runtime instead of raw log rows', async () => {
   const panel = structuredClone(props.panel);
-  Object.assign(panel.spec.queries[0].spec.plugin.spec, {
+  Object.assign(panel.spec.queries[0]!.spec.plugin.spec, {
     query: {
       signal: 'logs',
       queryKind: 'analysis',

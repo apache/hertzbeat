@@ -42,7 +42,7 @@ const original = {
   document: fixture
 };
 const imported = parseHertzBeatDashboardDocument(fixture);
-imported.spec.panels.logs!.spec.queries[0].spec.plugin.spec.query = {
+imported.spec.panels.logs!.spec.queries[0]!.spec.plugin.spec.query = {
   signal: 'logs',
   queryKind: 'table',
   search: 'Changed'
@@ -168,7 +168,12 @@ it('consumes an incoming panel once and keeps the committed exact window and emp
   );
   const document = parseHertzBeatDashboardDocument(fixture);
   document.spec.panels = { logs: document.spec.panels.logs! };
-  document.spec.layouts[0].spec.items = [{ x: 0, y: 0, width: 24, height: 8, content: { $ref: '#/spec/panels/logs' } }];
+  document.spec.layouts = [
+    {
+      kind: 'Grid',
+      spec: { items: [{ x: 0, y: 0, width: 24, height: 8, content: { $ref: '#/spec/panels/logs' as const } }] }
+    }
+  ];
   const router = mount('', {
     dashboardPanelHandoff: {
       version: 1,

@@ -137,6 +137,7 @@ function DashboardActions({ state, actions, openImport }: DashboardViewProps & {
 
 function DashboardReadState({ state, actions }: DashboardViewProps) {
   const { t } = useTranslation();
+  const count = state.incoming ? Object.keys(state.incoming.document.spec.panels).length : 0;
   const read = state.active ? readSignalDashboard(state.active) : undefined;
   const label = dashboardReadLabel(state.listState, read);
   if (state.selectedKey)
@@ -157,7 +158,9 @@ function DashboardReadState({ state, actions }: DashboardViewProps) {
     <>
       {state.incoming && (
         <section className={styles.incoming}>
-          <strong>{t('signalDashboard.chooseTarget')}</strong>
+          <strong>
+            {count > 1 ? t('signalDashboard.chooseTargets', { count }) : t('signalDashboard.chooseTarget')}
+          </strong>
           <Typography.Paragraph>{t('signalDashboard.addSourceWindow')}</Typography.Paragraph>
           <Space wrap>
             <Button disabled={!state.canWrite} onClick={() => actions.receive()}>

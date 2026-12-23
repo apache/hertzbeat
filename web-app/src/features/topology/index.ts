@@ -16,3 +16,4 @@
  */
 
 export { TopologyPage } from './pages/topology-page';
+export { EmbeddedServiceMap } from './pages/embedded-service-map';

@@ -17,8 +17,16 @@
 
 import { z } from 'zod';
 import { parseHertzBeatDashboardDocument, type HertzBeatDashboardDocument } from '@/platform/perses';
-import { safeDashboardExploreReturnPath } from '@/shared/navigation/signal-dashboard-paths';
+import {
+  safeDashboardExploreReturnPath,
+  safeMonitorDashboardReturnPath
+} from '@/shared/navigation/signal-dashboard-paths';
 import type { ExactTimeWindow } from '@/shared/query-context';
+
+import { appendDashboardPanel, isNativeMonitorPanel } from './signal-dashboard-authoring';
+import { readMapDashboardHandoff } from './service-map-dashboard-handoff';
+import { endpointHandoffSchema, readEndpointDashboardHandoff } from './endpoint-dashboard-handoff';
+import { monitorDashboardPanelLimit } from './monitor-dashboard-handoff';
 
 export type IncomingDashboardPanel = {
   document: HertzBeatDashboardDocument;
@@ -28,32 +36,84 @@ export type IncomingDashboardPanel = {
 const handoffSchema = z
   .object({
     version: z.literal(1),
-    document: z.unknown(),
+    document: z.unknown().optional(),
+    serviceMapTitle: z.string().trim().min(1).max(255).optional(),
+    endpointChart: endpointHandoffSchema.optional(),
     timeWindow: z
       .object({ from: z.number().int().positive().safe(), to: z.number().int().positive().safe() })
       .strict()
-      .refine(window => window.to > window.from && window.to - window.from <= 86400000),
+      .refine(window => window.to > window.from),
     returnTo: z.string()
   })
-  .strict();
+  .strict()
+  .refine(
+    input =>
+      [input.document, input.serviceMapTitle, input.endpointChart].filter(value => value !== undefined).length === 1
+  );
 
 export function readDashboardPanelHandoff(value: unknown): IncomingDashboardPanel | undefined {
   const parsed = handoffSchema.safeParse(value);
   if (!parsed.success) return undefined;
-  const returnTo = safeDashboardExploreReturnPath(parsed.data.returnTo);
+  if (parsed.data.serviceMapTitle)
+    return readMapDashboardHandoff(parsed.data.serviceMapTitle, parsed.data.timeWindow, parsed.data.returnTo);
+  if (parsed.data.timeWindow.to - parsed.data.timeWindow.from > 86400000) return;
+  if (parsed.data.endpointChart) {
+    try {
+      return readEndpointDashboardHandoff(parsed.data.endpointChart, parsed.data.timeWindow, parsed.data.returnTo);
+    } catch {
+      return undefined;
+    }
+  }
+  return readSignalHandoff(parsed.data);
+}
+
+function readSignalHandoff(input: z.infer<typeof handoffSchema>): IncomingDashboardPanel | undefined {
+  const monitorReturn = safeMonitorDashboardReturnPath(input.returnTo);
+  const returnTo = monitorReturn ?? safeDashboardExploreReturnPath(input.returnTo);
   if (!returnTo) return undefined;
   const params = new URLSearchParams(returnTo.split('?')[1]);
-  if (
-    Number(params.get('start')) !== parsed.data.timeWindow.from ||
-    Number(params.get('end')) !== parsed.data.timeWindow.to
-  )
+  if (Number(params.get('start')) !== input.timeWindow.from || Number(params.get('end')) !== input.timeWindow.to)
     return undefined;
   try {
-    const document = parseHertzBeatDashboardDocument(parsed.data.document);
-    return Object.keys(document.spec.panels).length === 1
-      ? { document, timeWindow: parsed.data.timeWindow, returnTo }
-      : undefined;
+    const document = parseHertzBeatDashboardDocument(input.document);
+    const panels = Object.values(document.spec.panels);
+    if (monitorReturn) {
+      if (!isMonitorBatch(panels, monitorReturn) || document.spec.timezone !== params.get('timeZone')) return;
+    } else if (
+      panels.length !== 1 ||
+      panels.some(
+        panel =>
+          isNativeMonitorPanel(panel) ||
+          panel.spec.plugin.kind === 'HertzBeatEndpointChart' ||
+          panel.spec.plugin.kind === 'HertzBeatServiceMap'
+      )
+    )
+      return;
+    return { document, timeWindow: input.timeWindow, returnTo };
   } catch {
     return undefined;
   }
+}
+
+function isMonitorBatch(panels: Array<HertzBeatDashboardDocument['spec']['panels'][string]>, returnTo: string) {
+  if (!panels.length || panels.length > monitorDashboardPanelLimit) return false;
+  const id = Number(returnTo.split('?')[0]!.split('/').at(-1));
+  return panels.every(panel => {
+    const query = panel.spec.queries[0]?.spec.plugin.spec.query;
+    if (
+      panel.spec.plugin.kind !== 'TimeSeriesChart' ||
+      panel.spec.queries.length !== 1 ||
+      query?.signal !== 'metrics' ||
+      query.queryKind !== 'time-series'
+    )
+      return false;
+    const source = query.metric.monitor;
+    return source?.mode === 'fixed' && source.ids.length === 1 && source.ids[0] === id;
+  });
+}
+
+export function appendDashboardHandoff(target: HertzBeatDashboardDocument, source: HertzBeatDashboardDocument) {
+  const ids = Object.keys(source.spec.panels);
+  if (ids.length + Object.keys(target.spec.panels).length > monitorDashboardPanelLimit) return undefined;
+  return ids.reduce((draft, id) => appendDashboardPanel(draft, source, crypto.randomUUID(), id), target);
 }
