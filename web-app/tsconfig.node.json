@@ -22,6 +22,8 @@
     "tests/browser/**/*.ts",
     "eslint.config.mjs",
     "scripts/locale-catalog-plugin.ts",
+    "playwright.telemetry.config.ts",
+    "playwright.release.config.ts",
     "playwright.ai.config.ts"
   ]
 }
