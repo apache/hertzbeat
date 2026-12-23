@@ -70,6 +70,7 @@ describe('bulletin page', () => {
     render(<BulletinPage />);
 
     expect(screen.getByRole('tab', { name: 'Ops' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tablist')).not.toContainElement(screen.getByRole('button', { name: 'common.actions' }));
     expect(screen.queryByText('bulletin.creator')).not.toBeInTheDocument();
     expect(screen.queryByText('bulletin.updated')).not.toBeInTheDocument();
   });

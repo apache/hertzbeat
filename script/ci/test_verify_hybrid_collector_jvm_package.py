@@ -23,7 +23,9 @@ import hashlib
 import io
 import json
 import os
+import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
 import time
@@ -96,6 +98,7 @@ def base_entries() -> dict[str, bytes]:
             b'CLASSPATH="$DEPLOY_DIR/$JAR_NAME:$LIB_PATH/*:$EXT_LIB_PATH/*"\n'
         ),
         f"{ROOT}/bin/shutdown.sh": SHUTDOWN_TEMPLATE.read_bytes(),
+        f"{ROOT}/bin/collector-process.sh": SHUTDOWN_TEMPLATE.with_name("collector-process.sh").read_bytes(),
         f"{ROOT}/bin/startup.bat": (
             b"@echo off\r\n"
             b"set LIB_PATH=%DEPLOY_DIR%\\lib\r\n"
@@ -215,6 +218,13 @@ class JvmPackageVerifierTest(unittest.TestCase):
         self.assertNotEqual(0, result.returncode)
         self.assertIn("lib/*", result.stderr)
 
+    def test_unix_archive_requires_collector_process_helper(self) -> None:
+        entries = base_entries()
+        del entries[f"{ROOT}/bin/collector-process.sh"]
+        result = self.verify(self.archive("missing-helper.tar.gz", entries), "generic")
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("collector-process.sh", result.stderr)
+
     def test_unix_archive_rejects_direct_sigkill_without_managed_child_cleanup(self) -> None:
         entries = base_entries()
         entries[f"{ROOT}/bin/shutdown.sh"] = (
@@ -229,8 +239,140 @@ class JvmPackageVerifierTest(unittest.TestCase):
         self.assertNotEqual(0, result.returncode)
         self.assertIn("graceful", result.stderr)
 
+    @unittest.skipUnless(sys.platform == "linux", "Checks Linux NUL-delimited JVM arguments")
+    def test_linux_collector_install_paths_and_local_listener(self) -> None:
+        home = self.root / "orders [test] collector"
+        (home / "bin").mkdir(parents=True)
+        (home / "config").mkdir()
+        (home / "config/logback-spring.xml").touch()
+        for name in ("startup.sh", "shutdown.sh", "restart.sh", "collector-process.sh"):
+            target = home / "bin" / name
+            target.write_text(
+                (SHUTDOWN_TEMPLATE.parent / name).read_text()
+                .replace("${project.artifactId}", "hertzbeat-collector-collector")
+                .replace("${project.build.finalName}", ROOT)
+            )
+            target.chmod(0o755)
+
+        # The isolated PATH contains no JVM, process tools or signal sender. Hide Bash's kill builtin too.
+        tools = self.root / "tools"
+        tools.mkdir()
+        for name in ("awk", "dirname", "mkdir", "wc", "date"):
+            (tools / name).symlink_to(shutil.which(name))
+        stubs = self.root / "stubs"
+        stubs.write_text(r"""
+enable -n kill
+java() { exit 95; }
+nohup() { printf '%s\0' "$@" >"$LAB/argv"; }
+sleep() {
+    wait  # Collect the background nohup stub deterministically.
+    if [[ -f "$LAB/slow" ]]; then SECONDS=$((SECONDS + 121)); fi
+    echo tick >>"$LAB/ticks"
+    [[ $(wc -l <"$LAB/ticks") -lt 5 ]] || exit 96
+}
+netstat() {
+    [[ $* == -tln ]] || return 1
+    [[ ! -f "$LAB/broken" ]] || return 2
+    echo 'tcp 0 0 127.0.0.1:11590 0.0.0.0:* LISTEN'
+    echo 'tcp 0 0 127.0.0.1:31159 127.0.0.1:1159 ESTABLISHED'
+    if [[ -f "$LAB/busy" ]]; then
+        echo 'tcp 0 0 127.0.0.1:1159 0.0.0.0:* LISTEN'
+    elif [[ -f "$LAB/ticks" && $(wc -l <"$LAB/ticks") -ge 2 ]]; then
+        echo 'tcp6 0 0 :::1159 :::* LISTEN'
+    fi
+}
+ps() {
+    if [[ "$*" == '-eo pid=,ppid=' ]]; then
+        printf '801 1\n802 1\n803 802\n804 801\n'
+    elif [[ -f "$LAB/processes" ]]; then
+        /bin/cat "$LAB/processes"
+    fi
+}
+cat() {
+    [[ "$1" == /proc/*/cmdline ]] || return 1
+    local pid=${1#/proc/}
+    /bin/cat "$LAB/${pid%/cmdline}"
+}
+kill() {
+    if [[ "$1" == -0 ]]; then [[ ! -f "$LAB/stopped-$2" ]]; return; fi
+    echo "$*" >>"$LAB/signals"
+    : >"$LAB/stopped-$2"
+}
+""")
+        caller = self.root / "caller"
+        caller.mkdir()
+        env = {"LAB": str(self.root), "PATH": str(tools), "BASH_ENV": str(stubs)}
+
+        def run(name, *args):
+            return subprocess.run(
+                ["/bin/bash", str(home / "bin" / name), *args], env=env, cwd=caller, capture_output=True, text=True
+            )
+
+        (self.root / "broken").touch()
+        result = run("startup.sh")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("netstat", result.stderr)
+        self.assertFalse((self.root / "argv").exists())
+        (self.root / "broken").unlink()
+        (self.root / "slow").touch()
+        result = run("startup.sh")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Timed out", result.stderr)
+        self.assertNotIn("Start Success", result.stdout)
+        self.assertFalse((self.root / "signals").exists())
+        (self.root / "slow").unlink()
+        (self.root / "ticks").unlink()
+
+        result = run("startup.sh")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual((self.root / "ticks").read_text().splitlines(), ["tick", "tick"])
+        argv = (self.root / "argv").read_bytes().decode().split("\0")[:-1]
+        self.assertEqual(argv[0], "java")
+        self.assertIn(f"-XX:HeapDumpPath={home}/logs", argv)
+        self.assertIn(f"-Dlogging.path={home}/logs", argv)
+        self.assertIn(f"-Dlogging.config={home}/config/logback-spring.xml", argv)
+        self.assertEqual(argv[-4:], [
+            f"-Dspring.config.location={home}/config/", "-cp", f"{home}/{ROOT}.jar:{home}/lib/*:{home}/ext-lib/*",
+            "org.apache.hertzbeat.collector.Collector",
+        ])
+        self.assertTrue((home / "logs/startup.log").is_file())
+        (self.root / "busy").touch()
+        result = run("startup.sh")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("port 1159 already used", result.stdout)
+        rows = []
+        for pid, args in [
+            (801, [a.replace(str(home), str(home) + "-other") for a in argv]),
+            (802, argv),
+            (805, [*argv[:-1], "other.Main"]),
+            (806, ["java", "other.Main", " ".join(argv[-4:])]),
+        ]:
+            rows.append(f"{pid} {' '.join(args)}\n")
+            (self.root / str(pid)).write_bytes(("\0".join(args) + "\0").encode())
+        (self.root / "processes").write_text("".join(rows))
+        self.assertIn("PID: 802\n", run("startup.sh", "status").stdout)
+        self.assertIn("already started", run("startup.sh").stdout)
+        result = run("shutdown.sh")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        # Only a second installation remains. Restart from outside bin with the bundled JVM and no logback file.
+        (self.root / "processes").write_text(rows[0])
+        self.assertIn("is stopped", run("startup.sh", "status").stdout)
+        self.assertNotEqual(run("restart.sh").returncode, 0)
+        (self.root / "ticks").unlink()
+        (self.root / "busy").unlink()
+        (home / "config/logback-spring.xml").unlink()
+        (home / "java/bin").mkdir(parents=True)
+        (home / "java/bin/java").touch()
+        result = run("restart.sh")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        bundled = (self.root / "argv").read_bytes().decode().split("\0")[:-1]
+        self.assertEqual(bundled, ["./java/bin/java", *[a for a in argv[1:] if not a.startswith("-Dlogging.config=")]])
+        self.assertEqual((self.root / "signals").read_text().splitlines(), ["-TERM 803", "-TERM 802"])
+
     def test_unix_shutdown_terminates_captured_managed_child(self) -> None:
-        shutdown = self.root / "shutdown.sh"
+        (self.root / "bin").mkdir()
+        shutil.copy(SHUTDOWN_TEMPLATE.parent / "collector-process.sh", self.root / "bin")
+        shutdown = self.root / "bin/shutdown.sh"
         shutdown.write_text(
             SHUTDOWN_TEMPLATE.read_text()
             .replace("${project.artifactId}", "hertzbeat-collector-collector")
@@ -262,12 +404,13 @@ class JvmPackageVerifierTest(unittest.TestCase):
         parent.chmod(0o755)
         process = subprocess.Popen(
             [
-                str(parent),
-                "apache-hertzbeat-collector-2.0.0.jar",
-                str(child),
-                str(marker),
-                str(child_pid_file),
+                # Give the shell fixture the same argv[0] and final JVM arguments as the packaged launcher.
+                "java", str(parent), ROOT, str(child), str(marker), str(child_pid_file),
+                f"-Dspring.config.location={self.root}/config/", "-cp",
+                f"{self.root}/{ROOT}.jar:{self.root}/lib/*:{self.root}/ext-lib/*",
+                "org.apache.hertzbeat.collector.Collector",
             ],
+            executable="/bin/bash",
             cwd=self.root,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
