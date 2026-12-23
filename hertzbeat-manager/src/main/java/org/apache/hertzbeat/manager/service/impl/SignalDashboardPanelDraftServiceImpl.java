@@ -42,14 +42,7 @@ public class SignalDashboardPanelDraftServiceImpl implements SignalDashboardPane
 
     private static final int MAX_TITLE_LENGTH = 255;
     private static final int MAX_DESCRIPTION_LENGTH = 512;
-    private static final int MAX_ROUTE_LENGTH = 2048;
     private static final int MAX_TEXT_LENGTH = 65535;
-    private static final Map<String, String> SIGNAL_ROUTE_PREFIXES = Map.of(
-            "logs", "/log/manage",
-            "traces", "/trace/manage",
-            "metrics", "/ingestion/otlp/metrics",
-            "alerts", "/alert"
-    );
     private static final Map<String, Set<String>> SIGNAL_VISUALIZATIONS = Map.of(
             "logs", Set.of("list", "time-series", "table"),
             "traces", Set.of("list", "trace", "time-series", "table"),
@@ -79,7 +72,7 @@ public class SignalDashboardPanelDraftServiceImpl implements SignalDashboardPane
         String normalizedSignal = normalizeSignal(draft.getSignal());
         String draftKey = normalizeDraftKey(draft.getDraftKey());
         String visualization = normalizeVisualization(normalizedSignal, draft.getVisualization());
-        String route = normalizeRoute(normalizedSignal, draft.getRoute());
+        String route = SignalAssetRoute.normalize(normalizedSignal, draft.getRoute());
         LocalDateTime now = LocalDateTime.now();
         SignalDashboardPanelDraftEntity entity = signalDashboardPanelDraftDao
                 .findByCreatorAndSignalAndDraftKey(normalizedCreator, normalizedSignal, draftKey)
@@ -111,7 +104,7 @@ public class SignalDashboardPanelDraftServiceImpl implements SignalDashboardPane
 
     private String normalizeSignal(String signal) {
         String normalized = requireText(signal, "signal").toLowerCase(Locale.ROOT);
-        if (!SIGNAL_ROUTE_PREFIXES.containsKey(normalized)) {
+        if (!SIGNAL_VISUALIZATIONS.containsKey(normalized)) {
             throw new IllegalArgumentException("Unsupported signal: " + signal);
         }
         return normalized;
@@ -129,15 +122,6 @@ public class SignalDashboardPanelDraftServiceImpl implements SignalDashboardPane
         String normalized = requireText(visualization, "visualization").toLowerCase(Locale.ROOT);
         if (!SIGNAL_VISUALIZATIONS.get(signal).contains(normalized)) {
             throw new IllegalArgumentException("Unsupported dashboard panel visualization: " + visualization);
-        }
-        return normalized;
-    }
-
-    private String normalizeRoute(String signal, String route) {
-        String normalized = limit(requireText(route, "route"), MAX_ROUTE_LENGTH, "route");
-        String expectedPrefix = SIGNAL_ROUTE_PREFIXES.get(signal);
-        if (!normalized.equals(expectedPrefix) && !normalized.startsWith(expectedPrefix + "?")) {
-            throw new IllegalArgumentException("Dashboard panel draft route does not match signal");
         }
         return normalized;
     }
