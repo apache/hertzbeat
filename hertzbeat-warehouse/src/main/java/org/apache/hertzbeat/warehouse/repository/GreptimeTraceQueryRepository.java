@@ -812,7 +812,8 @@ public class GreptimeTraceQueryRepository implements TraceQueryRepository {
             throw new IllegalArgumentException("Invalid service graph page");
         }
         var spans = new GreptimeServiceSpans(workspace, start, end, GreptimePeerCalls.fields(this::spanAttributeColumn));
-        return GreptimeServiceRelations.page(spans, environment, focus, hideInternal, after, this::queryRows);
+        return GreptimeCallScope.read(spans, this::queryRows, scope ->
+                GreptimeServiceRelations.page(scope, environment, focus, hideInternal, after, this::queryRows));
     }
 
     private List<Map<String, Object>> queryTraceServiceGraphRowsInternal(int limit,
