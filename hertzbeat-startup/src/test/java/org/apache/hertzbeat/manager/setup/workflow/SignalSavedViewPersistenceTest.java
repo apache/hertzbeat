@@ -53,12 +53,14 @@ import org.springframework.mock.env.MockEnvironment;
 import org.testcontainers.mysql.MySQLContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
-/** Actual saved-query repository CRUD against the shipped schema, including literal legacy TEXT. */
+/** Actual saved-query repository CRUD against the shipped schema, including literal TEXT. */
 class SignalSavedViewPersistenceTest {
     private static final String USER = "hertzbeat";
     private static final String PASSWORD = "test-only-password";
-    private static final String LEGACY_ROUTE = "/log/manage?query=legacy%20text";
-    private static final String LEGACY_PAYLOAD = "{\"createdAt\":1788666231854,\"unknown\":\"preserve\"}";
+    private static final String IMPORTED_ROUTE = "/explore?signal=logs";
+    private static final String IMPORTED_PAYLOAD = """
+            {"version":1,"query":{"signal":"logs","timeRange":"last-30m","query":"preserve","searchSyntax":"structured-v1"}}
+            """;
     private static final String QUERY_SNAPSHOT = "/explore?signal=logs&query=" + "escaped%20value%2B".repeat(100);
 
     @Test
@@ -101,11 +103,11 @@ class SignalSavedViewPersistenceTest {
                     + "(creator," + quote + column + quote + ",view_key,label,route,query_snapshot,payload) VALUES (?,?,?,?,?,?,?)")) {
                 insert.setString(1, "original");
                 insert.setString(2, "logs");
-                insert.setString(3, "legacy");
-                insert.setString(4, "Legacy");
-                insert.setString(5, LEGACY_ROUTE);
-                insert.setString(6, LEGACY_ROUTE);
-                insert.setString(7, LEGACY_PAYLOAD);
+                insert.setString(3, "imported");
+                insert.setString(4, "Imported");
+                insert.setString(5, IMPORTED_ROUTE);
+                insert.setString(6, IMPORTED_ROUTE);
+                insert.setString(7, IMPORTED_PAYLOAD);
                 insert.executeUpdate();
             }
         }
@@ -132,10 +134,10 @@ class SignalSavedViewPersistenceTest {
             try (SessionFactory factory = metadata.buildSessionFactory()) {
                 try (EntityManager reader = factory.createEntityManager()) {
                     reader.getTransaction().begin();
-                    SignalSavedViewEntity legacy = repository(reader).findBySignalAndViewKey("logs", "legacy").orElseThrow();
-                    assertEquals(LEGACY_ROUTE, legacy.getRoute());
-                    assertEquals(LEGACY_ROUTE, legacy.getQuerySnapshot());
-                    assertEquals(LEGACY_PAYLOAD, legacy.getPayload());
+                    SignalSavedViewEntity imported = repository(reader).findBySignalAndViewKey("logs", "imported").orElseThrow();
+                    assertEquals(IMPORTED_ROUTE, imported.getRoute());
+                    assertEquals(IMPORTED_ROUTE, imported.getQuerySnapshot());
+                    assertEquals(IMPORTED_PAYLOAD, imported.getPayload());
                     reader.getTransaction().commit();
                 }
                 for (String signal : List.of("metrics", "logs", "traces")) {
@@ -187,9 +189,9 @@ class SignalSavedViewPersistenceTest {
                 }
                 try (EntityManager reader = factory.createEntityManager()) {
                     reader.getTransaction().begin();
-                    SignalSavedViewEntity legacy = repository(reader).findBySignalAndViewKey("logs", "legacy").orElseThrow();
-                    assertEquals(LEGACY_PAYLOAD, legacy.getPayload());
-                    assertEquals(LEGACY_ROUTE, legacy.getQuerySnapshot());
+                    SignalSavedViewEntity imported = repository(reader).findBySignalAndViewKey("logs", "imported").orElseThrow();
+                    assertEquals(IMPORTED_PAYLOAD, imported.getPayload());
+                    assertEquals(IMPORTED_ROUTE, imported.getQuerySnapshot());
                     reader.getTransaction().commit();
                 }
             }
