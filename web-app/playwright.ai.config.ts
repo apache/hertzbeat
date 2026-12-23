@@ -26,7 +26,8 @@ export default defineConfig({
     'production-ai-history.spec.ts',
     'production-session-recovery.spec.ts',
     'production-locale-catalogs.spec.ts',
-    'production-shell-keyboard.spec.ts'
+    'production-shell-keyboard.spec.ts',
+    'topology-pagination-narrow.spec.ts'
   ],
   fullyParallel: false,
   workers: 1,

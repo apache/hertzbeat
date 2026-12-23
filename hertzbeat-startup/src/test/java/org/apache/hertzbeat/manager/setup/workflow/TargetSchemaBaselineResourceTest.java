@@ -90,6 +90,7 @@ class TargetSchemaBaselineResourceTest {
             "hzb_plugin_metadata",
             "hzb_plugin_param",
             "hzb_push_metrics",
+            "hzb_service_assignment",
             "hzb_signal_dashboard",
             "hzb_signal_dashboard_panel_draft",
             "hzb_signal_saved_view",

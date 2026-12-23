@@ -118,6 +118,17 @@
       "externalTarget": "外部目标"
     },
     "detail": {
+      "observedCall": "跨服务调用",
+      "inferredCall": "调用方观测",
+      "viewCalls": "查看调用关系图",
+      "centerService": "中心服务",
+      "loadRelations": "加载更多调用",
+      "direction": "依赖方向",
+      "directionUpstream": "上游",
+      "directionDownstream": "下游",
+      "both": "双向依赖",
+      "firstBatch": "首批关系",
+      "openSample": "打开示例 Span",
       "title": "选择详情",
       "none": "选择节点或边以检查其证据。",
       "identity": "身份信息",
@@ -1610,6 +1621,7 @@
       "environmentEmpty": "暂无环境"
     },
     "v3": {
+      "serverTime": "服务器时间 {{time}}",
       "otherStatus": "其他状态",
       "firingGroups": "{{count}}组触发告警",
       "unavailableMonitors": "{{count}}个不可用监控",
@@ -2872,7 +2884,8 @@
       "clearSaved": "清除已保存凭证",
       "retainHint": "留空以保留已保存凭证",
       "enterHint": "输入凭证",
-      "clearPending": "保存后将清除凭证"
+      "clearPending": "保存后将清除凭证",
+      "reenter": "目标地址或认证方式已更改，请重新输入凭证。"
     },
     "types": {
       "sms": "短信",

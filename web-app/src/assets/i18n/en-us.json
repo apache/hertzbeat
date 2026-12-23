@@ -118,6 +118,17 @@
       "externalTarget": "External target"
     },
     "detail": {
+      "observedCall": "Cross-service call",
+      "inferredCall": "Observed by caller",
+      "viewCalls": "View service map",
+      "centerService": "Center service",
+      "loadRelations": "Load more calls",
+      "direction": "Dependency direction",
+      "directionUpstream": "Upstream",
+      "directionDownstream": "Downstream",
+      "both": "Both directions",
+      "firstBatch": "First batch",
+      "openSample": "Open sample span",
       "title": "Selection details",
       "none": "Select a node or edge to inspect its evidence.",
       "identity": "Identity",
@@ -1610,6 +1621,7 @@
       "environmentEmpty": "No environments"
     },
     "v3": {
+      "serverTime": "Server time {{time}}",
       "otherStatus": "Other statuses",
       "firingGroups": "{{count}} firing alert groups",
       "unavailableMonitors": "{{count}} unavailable monitors",
@@ -2872,7 +2884,8 @@
       "clearSaved": "Clear saved credential",
       "retainHint": "Leave blank to keep the saved credential",
       "enterHint": "Enter a credential",
-      "clearPending": "The saved credential will be cleared"
+      "clearPending": "The saved credential will be cleared",
+      "reenter": "The destination or authentication type changed. Enter the credential again."
     },
     "types": {
       "sms": "SMS",

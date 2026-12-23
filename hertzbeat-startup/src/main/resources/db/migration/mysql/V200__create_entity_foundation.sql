@@ -678,3 +678,16 @@ SET @hzb_ai_ddl = IF((SELECT COUNT(*) FROM information_schema.columns WHERE tabl
 PREPARE hzb_ai_statement FROM @hzb_ai_ddl;
 EXECUTE hzb_ai_statement;
 DEALLOCATE PREPARE hzb_ai_statement;
+
+-- Service assignment
+CREATE TABLE IF NOT EXISTS hzb_service_assignment (
+    service_key VARCHAR(64) PRIMARY KEY,
+    workspace_id VARCHAR(128) NOT NULL,
+    service_name VARCHAR(128) NOT NULL,
+    service_namespace VARCHAR(128),
+    entity_id BIGINT,
+    assignment_mode VARCHAR(16) NOT NULL,
+    revision BIGINT NOT NULL,
+    FOREIGN KEY (entity_id) REFERENCES hzb_entity(id) ON DELETE SET NULL
+);
+CREATE INDEX idx_service_assignment_name ON hzb_service_assignment(workspace_id, service_name);

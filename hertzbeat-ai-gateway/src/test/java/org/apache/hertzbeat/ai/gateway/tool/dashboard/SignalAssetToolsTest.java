@@ -352,10 +352,11 @@ class SignalAssetToolsTest {
                 () -> {
                     for (String route :
                             List.of(
-                                    "https://evil.example/log/manage",
-                                    "//evil.example/log/manage",
-                                    "/log/manage/../admin",
-                                    "/trace/manage")) {
+                                    "https://evil.example/explore?signal=logs",
+                                    "//evil.example/explore?signal=logs",
+                                    "/explore/../admin?signal=logs",
+                                    "/log/manage",
+                                    "/explore?signal=traces")) {
                         assertThrows(
                                 IllegalArgumentException.class,
                                 () ->
