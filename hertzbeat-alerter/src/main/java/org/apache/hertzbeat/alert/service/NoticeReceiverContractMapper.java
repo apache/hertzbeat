@@ -220,6 +220,12 @@ public class NoticeReceiverContractMapper {
                     requireSame(target.getNtfyTopic(), existing.getNtfyTopic(), "ntfy topic");
                 }
             }
+            case 18 -> {
+                // A blank server means the default server, so clearing the URL is a change as well.
+                if (isReused(options.getBarkDeviceKey(), target.getBarkDeviceKey())) {
+                    requireSame(target.getBarkServerUrl(), existing.getBarkServerUrl(), "Bark server URL");
+                }
+            }
             default -> { }
         }
     }

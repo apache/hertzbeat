@@ -59,7 +59,6 @@ public class BarkAlertNotifyHandlerImpl extends AbstractAlertNotifyHandlerImpl {
     private static final String LEVEL_ACTIVE = "active";
     private static final String LEVEL_PASSIVE = "passive";
     private static final int BARK_SUCCESS_CODE = 200;
-    private static final String DEVICE_KEY_MASK = "******";
 
     /**
      * RestTemplate that never follows redirects: URL validation only covers the
@@ -94,7 +93,8 @@ public class BarkAlertNotifyHandlerImpl extends AbstractAlertNotifyHandlerImpl {
             }
             ResponseEntity<BarkPushResp> responseEntity = notificationRestTemplate.postForEntity(url, httpEntity, BarkPushResp.class);
             if (responseEntity.getStatusCode() != HttpStatus.OK) {
-                log.warn("Send Bark notification to {} failed with status {}", url, responseEntity.getStatusCode());
+                log.warn("Send Bark notification to {} failed with status {}", redactSecrets(url, receiver),
+                        responseEntity.getStatusCode());
                 throw new AlertNoticeException("Http StatusCode " + responseEntity.getStatusCode());
             }
             BarkPushResp body = responseEntity.getBody();
@@ -103,12 +103,11 @@ public class BarkAlertNotifyHandlerImpl extends AbstractAlertNotifyHandlerImpl {
             }
             if (body.getCode() != BARK_SUCCESS_CODE) {
                 throw new AlertNoticeException("Bark response code " + body.getCode() + ", message "
-                        + maskDeviceKey(body.getMessage(), receiver.getBarkDeviceKey()));
+                        + redactSecrets(body.getMessage(), receiver));
             }
-            log.debug("Send Bark notification to {} success", url);
+            log.debug("Send Bark notification to {} success", redactSecrets(url, receiver));
         } catch (Exception e) {
-            String deviceKey = receiver == null ? null : receiver.getBarkDeviceKey();
-            throw new AlertNoticeException("[Bark Notify Error] " + maskDeviceKey(e.getMessage(), deviceKey));
+            throw new AlertNoticeException("[Bark Notify Error] " + redactSecrets(e.getMessage(), receiver));
         }
     }
 
@@ -154,13 +153,6 @@ public class BarkAlertNotifyHandlerImpl extends AbstractAlertNotifyHandlerImpl {
     private String extractSeverity(GroupAlert alert) {
         Map<String, String> commonLabels = alert.getCommonLabels();
         return commonLabels == null ? null : commonLabels.get("severity");
-    }
-
-    private String maskDeviceKey(String message, String deviceKey) {
-        if (StringUtils.isEmpty(message) || StringUtils.isEmpty(deviceKey)) {
-            return message;
-        }
-        return StringUtils.replace(message, deviceKey, DEVICE_KEY_MASK);
     }
 
     /**

@@ -19,7 +19,7 @@ keywords: [open source monitoring tool, open source alerter, bark notification, 
 
 1. **Alarm notification -> Add receiver -> Bark**.
 2. **Bark device key**: paste the device key. It is stored as a secret.
-3. **Bark server URL**: leave it empty to use the official server `https://api.day.app`, or enter the address of your own bark-server, for example `https://bark.example.com`. Enter the server address only, without the device key.
+3. **Bark server URL**: leave it empty to use the official server `https://api.day.app`, or enter the address of your own bark-server, for example `https://bark.example.com`. Enter the server address only, without the device key. If you change this address later, enter the device key again: a saved key is only used with the server it was saved for.
 4. **Add a notification policy and associate the receiver**. A receiver does not receive alerts until a policy selects it.
 
 > HertzBeat sends the alert with `POST <server>/push` and puts the device key in the JSON body, so the key does not appear in the request URL.

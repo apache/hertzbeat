@@ -83,6 +83,7 @@ class NotifyHandlerSecretRedactionTest {
     private static final String NTFY_TOKEN = "tk_synthntfysecret0123456789abcd";
     private static final String WPUSH_TOKEN = "wpush-synth-apikey-0123456789";
     private static final String FEISHU_APP_SECRET = "synthFeiShuAppSecret0123456789abcd";
+    private static final String BARK_DEVICE_KEY = "synthBarkDeviceKey0123";
     private static final String WECOM_APP_SECRET = "synthWeComAppSecret0123456789abcdefghijkl";
 
     @Mock
@@ -119,8 +120,8 @@ class NotifyHandlerSecretRedactionTest {
     @BeforeEach
     void setUp() {
         AlerterProperties properties = new AlerterProperties();
-        // allowlisted so the Ntfy SSRF check passes without DNS resolution
-        properties.setInternalUrlAllowlist(List.of("ntfy.example.com"));
+        // allowlisted so the Ntfy and Bark SSRF checks pass without DNS resolution
+        properties.setInternalUrlAllowlist(List.of("ntfy.example.com", "bark.example.com"));
 
         SlackAlertNotifyHandlerImpl slack = new SlackAlertNotifyHandlerImpl(restTemplate);
         slack.alerterProperties = properties;
@@ -133,13 +134,16 @@ class NotifyHandlerSecretRedactionTest {
         NtfyAlertNotifyHandlerImpl ntfy = new NtfyAlertNotifyHandlerImpl();
         ntfy.alerterProperties = properties;
         ReflectionTestUtils.setField(ntfy, "notificationRestTemplate", notificationRestTemplate);
+        BarkAlertNotifyHandlerImpl bark = new BarkAlertNotifyHandlerImpl();
+        bark.alerterProperties = properties;
+        ReflectionTestUtils.setField(bark, "notificationRestTemplate", notificationRestTemplate);
         WpushAlertNotifyHandlerImpl wpush = new WpushAlertNotifyHandlerImpl();
         wpush.restTemplate = restTemplate;
         wpush.alerterProperties = properties;
         WeComAppAlertNotifyHandlerImpl weComApp = new WeComAppAlertNotifyHandlerImpl(restTemplate);
         weComApp.alerterProperties = properties;
         FeiShuAppAlertNotifyHandlerImpl feiShuApp = new FeiShuAppAlertNotifyHandlerImpl(restTemplate, properties);
-        List<AlertNotifyHandler> handlers = List.of(slack, telegram, discord, ntfy, wpush, weComApp, feiShuApp);
+        List<AlertNotifyHandler> handlers = List.of(slack, telegram, discord, ntfy, bark, wpush, weComApp, feiShuApp);
         dispatch = new AlertNoticeDispatch(workerPool, noticeConfigService, alertStoreHandler, handlers,
                 pluginRunner, emitterManager, eventPublisher);
 
@@ -283,6 +287,49 @@ class NotifyHandlerSecretRedactionTest {
     }
 
     @Test
+    void barkProviderErrorKeepsTheErrorButNotTheDeviceKey() {
+        BarkAlertNotifyHandlerImpl.BarkPushResp response = new BarkAlertNotifyHandlerImpl.BarkPushResp();
+        response.setCode(400);
+        response.setMessage("failed to get [" + BARK_DEVICE_KEY + "] device token from database");
+        when(notificationRestTemplate.postForEntity(anyString(), any(HttpEntity.class),
+                eq(BarkAlertNotifyHandlerImpl.BarkPushResp.class)))
+                .thenReturn(ResponseEntity.ok(response));
+
+        String error = sendTest(barkReceiver("https://bark.example.com"));
+
+        assertTrue(error.contains("400"), error);
+        assertTrue(error.contains("device token from database"), error);
+        assertNoSecret(error, BARK_DEVICE_KEY);
+    }
+
+    @Test
+    void barkHttpErrorKeepsTheStatusButNotTheDeviceKey() {
+        String body = "{\"code\":400,\"message\":\"failed to get [" + BARK_DEVICE_KEY + "] device token from database\"}";
+        when(notificationRestTemplate.postForEntity(anyString(), any(HttpEntity.class),
+                eq(BarkAlertNotifyHandlerImpl.BarkPushResp.class)))
+                .thenThrow(HttpClientErrorException.create("400 Bad Request: \"" + body + "\"", HttpStatus.BAD_REQUEST,
+                        "Bad Request", HttpHeaders.EMPTY, body.getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8));
+
+        String error = sendTest(barkReceiver("https://bark.example.com"));
+
+        assertTrue(error.contains("400 Bad Request"), error);
+        assertNoSecret(error, BARK_DEVICE_KEY);
+    }
+
+    @Test
+    void barkUnexpectedStatusKeepsTheStatusButNotTheDeviceKeyInTheServerUrl() {
+        when(notificationRestTemplate.postForEntity(anyString(), any(HttpEntity.class),
+                eq(BarkAlertNotifyHandlerImpl.BarkPushResp.class)))
+                .thenReturn(new ResponseEntity<>(HttpStatus.ACCEPTED));
+
+        String error = sendTest(barkReceiver("https://bark.example.com/" + BARK_DEVICE_KEY));
+
+        assertTrue(error.contains("202"), error);
+        assertTrue(logText().contains("failed with status 202"), logText());
+        assertNoSecret(error, BARK_DEVICE_KEY);
+    }
+
+    @Test
     void wpushProviderErrorKeepsTheErrorButNotTheApiKey() {
         NoticeReceiver receiver = receiver((byte) 16);
         receiver.setWpushToken(WPUSH_TOKEN);
@@ -373,6 +420,13 @@ class NotifyHandlerSecretRedactionTest {
     /**
      * Send the way the test-send api does and return the error it would see.
      */
+    private NoticeReceiver barkReceiver(String serverUrl) {
+        NoticeReceiver receiver = receiver((byte) 18);
+        receiver.setBarkServerUrl(serverUrl);
+        receiver.setBarkDeviceKey(BARK_DEVICE_KEY);
+        return receiver;
+    }
+
     private String sendTest(NoticeReceiver receiver) {
         AlertNoticeException exception = assertThrows(AlertNoticeException.class,
                 () -> dispatch.sendNoticeMsg(receiver, null, alert));

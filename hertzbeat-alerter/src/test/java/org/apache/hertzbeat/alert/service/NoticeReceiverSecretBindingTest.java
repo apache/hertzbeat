@@ -72,6 +72,7 @@ class NoticeReceiverSecretBindingTest {
     private static final byte DISCORD = 9;
     private static final byte FEISHU_APP = 14;
     private static final byte NTFY = 15;
+    private static final byte BARK = 18;
     private static final String STORED_SECRET = "synthetic-stored-secret";
     private static final String NEW_SECRET = "synthetic-new-secret";
     private static final String OTHER_URL = "https://other.example.com/alert";
@@ -122,7 +123,12 @@ class NoticeReceiverSecretBindingTest {
                 bound("ntfy server URL", ntfy("https://ntfy.example.com"), options -> options.setNtfyServerUrl(OTHER_URL),
                         NoticeReceiverOptions::setNtfyToken, NoticeReceiver::getNtfyToken),
                 bound("ntfy topic", ntfy("https://ntfy.example.com"), options -> options.setNtfyTopic("other-topic"),
-                        NoticeReceiverOptions::setNtfyToken, NoticeReceiver::getNtfyToken));
+                        NoticeReceiverOptions::setNtfyToken, NoticeReceiver::getNtfyToken),
+                bound("Bark server URL", bark(), options -> options.setBarkServerUrl(OTHER_URL),
+                        NoticeReceiverOptions::setBarkDeviceKey, NoticeReceiver::getBarkDeviceKey),
+                // a blank server URL sends to the default Bark server, which is another destination
+                bound("Bark server URL", bark(), options -> options.setBarkServerUrl(""),
+                        NoticeReceiverOptions::setBarkDeviceKey, NoticeReceiver::getBarkDeviceKey));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -302,5 +308,10 @@ class NoticeReceiverSecretBindingTest {
     private static NoticeReceiver ntfy(String serverUrl) {
         return NoticeReceiver.builder().id(ID).name("receiver").type(NTFY)
                 .ntfyServerUrl(serverUrl).ntfyTopic("alerts").ntfyToken(STORED_SECRET).build();
+    }
+
+    private static NoticeReceiver bark() {
+        return NoticeReceiver.builder().id(ID).name("receiver").type(BARK)
+                .barkServerUrl("https://bark.example.com").barkDeviceKey(STORED_SECRET).build();
     }
 }
