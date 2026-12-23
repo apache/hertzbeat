@@ -1,5 +1,8 @@
 {
   "common": {
+    "next": "次へ",
+    "reset": "リセット",
+    "add": "追加",
     "columns": {
       "moveLeft": "{{field}} を左へ移動",
       "moveRight": "{{field}} を右へ移動",
@@ -61,6 +64,11 @@
     "status": "ステータス"
   },
   "serviceMap": {
+    "health": "健全性",
+    "monitor": "現在の監視",
+    "alert": "現在のアラート",
+    "incident": "関連するインシデント",
+    "openDeployment": "サービスの詳細を開く",
     "relationBatch": "この期間にはさらに呼び出し関係があります。",
     "missingProfiles": "一部のサービス情報を取得できません。マップには観測された呼び出しを表示しています。",
     "collapseGroups": "グループを折りたたむ",
@@ -354,6 +362,7 @@
     }
   },
   "entityRegistration": {
+    "status": "登録状況",
     "action": "観測サービスを登録",
     "confirm": "選択した {{count}} 件を登録",
     "retry": "{{count}} 件を再試行",
@@ -402,6 +411,19 @@
     "declaredCount": "手動の宣言 {{count}} 件"
   },
   "entity": {
+    "catalog": {
+      "registeredResources": "登録済みリソース",
+      "registeredEmpty": "条件に一致する登録済みリソースはありません。",
+      "observed": "観測されたサービス",
+      "observedEmpty": "この期間に条件に一致するサービスのテレメトリーはありません。",
+      "signals": "テレメトリー信号",
+      "sharedService": "複数の環境にまたがる登録済みサービスを表示するには、環境フィルターを解除してください。",
+      "registrationConflictHint": "複数の登録済みリソースがこのサービスに一致します。リソースカタログで重複する識別情報を解決してください。",
+      "clearEnvironment": "環境フィルターを解除",
+      "registered": "登録済み",
+      "pendingRegistration": "未登録",
+      "observationTime": "観測期間"
+    },
     "results": {
       "total": "リソース数: {{count}}"
     },
@@ -936,6 +958,16 @@
     "failed": "調査結果のリクエストを処理できませんでした。"
   },
   "exploreMetric": {
+    "sampleSemantics": {
+      "cumulative": "累積値",
+      "increase": "5分間の増分",
+      "rate": "毎秒レート（直近5分）",
+      "delta": "5分間の差分"
+    },
+    "units": {
+      "transactions": "件",
+      "transactionsPerSecond": "件/秒"
+    },
     "distribution": "分布",
     "histogram": "ヒストグラム",
     "heatmap": "ヒートマップ",
@@ -982,7 +1014,6 @@
     "table": "テーブル",
     "resultDisplay": "結果表示",
     "receivedSamples": "受信したサンプル {{count}} 件",
-    "sampleLimit": "受信した {{received}} 件のうち最新の {{shown}} 件を表示",
     "exportCsv": "CSV をダウンロード",
     "exportCsvHelp": "現在表示中の系列から返された有効な全データ点を、表のプレビュー外も含めて整列後の UTC 表示時刻と出所情報付きで出力します。単位の空欄は不明を意味します。",
     "exportCsvTooLarge": "CSV が大きすぎます。時間範囲を狭めるか系列を非表示にして再試行してください。",
@@ -1009,6 +1040,7 @@
     },
     "defaultSum": "合計（既定）",
     "defaultRaw": "元のサンプル（既定）",
+    "windowLimit": "最大 {{duration}}",
     "panelWindowDays": "このパネルには {{count}} 日以内の期間を選択してください。",
     "identityGroupingHint": "集約でもサービスとエンティティを区別します。グループ化でラベルを追加できます。",
     "temporalWindowHint": "レート・増分・差分の参照期間は5分固定です。ステップは評価間隔です。",
@@ -1993,6 +2025,7 @@
         "project": "既存プロジェクトを計装"
       },
       "begin": "2 分間の確認を開始",
+      "collectorKeys": "新規インストールでは、起動環境に Manager と同じ COMMON_SECRET（16、24、32 バイトのいずれか）を設定します。Manager が CLUSTER_AUTH_ACTIVE_SECRET を使う場合は、その別の鍵（32 バイト以上）も設定します。既存の Collector の設定は維持します。ここに鍵を入力したり、取り込みトークンで代用したりしないでください。",
       "beforeCollector": "展開したディレクトリで前提条件を確認",
       "copyCheck": "確認コマンドをコピー",
       "checkCollector": "コレクターの実行ユーザーで OK を確認してから進みます。netstat がない場合は net-tools を、Java が同梱されていない場合は JDK 25 以降をインストールします。新規の場合は既定のポートが空いていることを確認し、設定を統合した場合は既存のインスタンスを再起動します。",
@@ -2307,6 +2340,11 @@
     "defaultPassword": "このアカウントは初期パスワードを使用しています。ログイン後に変更してください。続行するには再度送信します。"
   },
   "dashboard": {
+    "v4": {
+      "recent": "最近のアクセス",
+      "operations": "運用概要",
+      "recentMonitors": "最近更新された監視"
+    },
     "title": "ダッシュボード",
     "description": "監視の可用性と現在のアラート状況を確認します。",
     "start": {
@@ -2548,7 +2586,7 @@
       "unavailableMonitors": "利用不可の監視 {{count}}件",
       "monitorDistribution": "監視ステータスの分布",
       "monitorRemainder": "残り{{count}}件はこの3分類に含まれず、中立の区間として表示されます",
-      "monitorUnit": "件",
+      "monitorCount": "{{count}}件",
       "distribution": "監視状態の分布",
       "total": "合計",
       "allAlerts": "すべてのアラート",
@@ -2706,6 +2744,11 @@
     "saveImage": "チャート画像を保存",
     "saveImageError": "チャート画像を保存できませんでした。もう一度お試しください。",
     "favorites": "お気に入り",
+    "catalogError": "指標一覧を読み込めません",
+    "favoritesError": "お気に入りを読み込めません",
+    "realtimeError": "リアルタイム指標の取得に失敗しました",
+    "historyError": "履歴の取得に失敗しました",
+    "historyEmpty": "この期間にサンプルはありません。",
     "favoriteEmpty": "お気に入りのメトリクスはありません。",
     "favoriteSelect": "確認するお気に入りメトリクスを選択してください。",
     "favoriteUnavailable": "現在の監視定義では利用できません",
@@ -2761,6 +2804,8 @@
     "maximum": "最大",
     "average": "平均",
     "samples": "サンプル",
+    "enlargeHistory": "「{{title}}」のグラフを拡大して凡例を表示",
+    "historyLegendTitle": "{{title}} · {{count}} 系列",
     "refreshHistory": "履歴を更新",
     "investigation": {
       "open": "関連シグナル"
@@ -2799,6 +2844,8 @@
     }
   },
   "monitorSignals": {
+    "queryError": "アラートと関連シグナルの取得に失敗しました",
+    "partial": "関連シグナルの一部を読み込めませんでした。",
     "title": "モニターシグナルの証拠",
     "availability": "シグナルの可用性",
     "window": "調査ウィンドウ：{{start}} – {{end}} · {{timeZone}}",
@@ -3413,6 +3460,7 @@
     }
   },
   "systemConfig": {
+    "description": "公開アクセス、言語、タイムゾーンを設定します。",
     "title": "システム設定",
     "loading": "システム設定を読み込んでいます…",
     "readOnly": "システム設定を変更できるのは管理者のみです。",
@@ -3983,6 +4031,9 @@
     "secret": {
       "configured": "保存済みの認証情報が設定されています。",
       "clearSaved": "保存済み認証情報を消去",
+      "destinationChanged": "送信先または認証方式が変更されました。認証情報を再入力してください。",
+      "confirmDisable": "認証は無効です。保存済みの認証情報を削除する項目を選択してから保存してください。",
+      "disableFirst": "先に認証を無効にして認証情報を削除し、保存してから URL を変更してください。",
       "retainHint": "空欄のままにすると保存済み認証情報を保持します",
       "enterHint": "認証情報を入力",
       "clearPending": "保存時に認証情報を消去します"
@@ -6010,6 +6061,8 @@
     }
   },
   "services": {
+    "noHealthEvidence": "ヘルス評価はまだありません。関連付けた監視、発生中のアラート、またはサービスのインシデントが評価の根拠になります。",
+    "viewRegistration": "サービスの登録状況",
     "showAllColumns": "すべての列",
     "compactColumns": "列を絞る",
     "title": "サービス",
@@ -6083,7 +6136,9 @@
     "narrowScope": "検索または環境を絞り込んでください。一部のみのランキングは表示しません。",
     "performanceUnavailable": "サービスの観測を取得できません",
     "noRanking": "現在のランキングは表示されません。再試行するか登録済みサービスを開いてください。",
-    "performanceScope": "観測された SERVER リクエストを 60 秒のバケット単位で集計します。サンプリングの完全性は不明で、P95 は近似値です。観測なしは正常を意味しません。",
+    "allEnvironments": "すべての環境",
+    "allNamespaces": "すべての名前空間",
+    "performanceScope": "登録サービスで未指定の項目は全値を対象にし、SERVER リクエストを 60 秒のバケット単位で集計します。サンプリングの完全性は不明で、P95 は近似値です。データなしは正常を意味しません。",
     "resultCount": "一致するサービス: {{count}}",
     "sort": "全結果の並び順",
     "order": "並べ替え方向",
@@ -6469,7 +6524,6 @@
       "invalidPayload": "元の内容が無効、または形式が不明です。",
       "unsupportedVersion": "この保存済みクエリのバージョンには対応していません。",
       "invalidQuery": "保存された条件または時間モードを安全に復元できません。",
-      "legacyUnsupported": "一部の旧条件はクエリの意味を変えずに変換できません。元のレコードは保持されています。",
       "retiredReferenceJoin": "この保存済みクエリにはサポートされなくなった参照テーブル結合が含まれるため、開いたり実行したりしていません。"
     },
     "revisionConflict": "このクエリは別の場所で変更または削除されました。下書きは保持されています。最新版を再読み込みするか、コピーを保存してください。"
@@ -6529,14 +6583,15 @@
     "error": "ダッシュボードを読み込めません。更新して再試行してください。",
     "empty": "共有ダッシュボードはまだ保存されていません。",
     "document": "対応ドキュメント",
-    "legacy": "旧形式ダッシュボード：元の内容を保持しています。",
     "unavailable": "ダッシュボードが見つからないか、未対応のドキュメントです。",
     "state": "ドキュメントの状態",
     "updated": "メタデータ更新日時",
-    "upgrade": "空のダッシュボードを変換",
-    "upgradeExact": "編集前に、この空の変換結果を保存してください。元の断片は保持されます。",
     "import": "ダッシュボードをインポート",
     "export": "ドキュメントをエクスポート",
+    "sharing": {
+      "workspace": "このワークスペースで共有",
+      "installation": "インストール全体で共有"
+    },
     "exportOriginal": "元のデータをエクスポート",
     "importOpenDraft": "インポートの下書きを開く",
     "importPasteHint": "JSON を貼り付けたり編集したりできます。検証後に下書きを開けます。",
@@ -6568,10 +6623,12 @@
     "deleteConfirm": "この共有ダッシュボードを削除しますか？",
     "unsaved": "未保存の下書きです。クエリで定義を確認できます。キャンセルで変更を破棄し、再読み込みで保存済み内容を復元します。",
     "query": "クエリ",
+    "pendingQuery": "変更は未適用です。クエリを実行すると適用されます。",
     "applyFirst": "クエリを実行してパネル定義を確認してください。",
     "panels": "ダッシュボードのパネル",
     "noPanels": "パネルはありません。追加するか、Explore から対応クエリを送信してください。",
     "addPanel": "パネルを追加",
+    "addMetricPanel": "メトリクスパネルを追加",
     "monitorField": "監視項目のフィールド",
     "metricSource": "メトリクスのソース",
     "telemetryMetric": "テレメトリ（OTLP）",
@@ -6634,6 +6691,9 @@
     "newFromPanel": "選択内容からダッシュボードを作成",
     "returnSource": "元のクエリに戻る",
     "openExplore": "Explore を開く",
+    "lastSample": "最終サンプル",
+    "sampleGap": "新しいサンプルなし",
+    "returnedSamples": "取得サンプル（{{count}} 件） · {{range}}",
     "loadingPanel": "パネルを読み込み中…",
     "emptyPanel": "このクエリに一致するデータはありません。",
     "cancelled": "パネルのクエリをキャンセルしました。再試行できます。",
@@ -6683,7 +6743,14 @@
       "LogsTable": "ログテーブル",
       "TraceTable": "トレーステーブル",
       "TracingGanttChart": "トレースウォーターフォール",
-      "HertzBeatServiceMap": "サービスマップ"
+      "HertzBeatServiceMap": "サービスマップ",
+      "BarChart": "棒グラフ",
+      "PieChart": "円グラフ",
+      "HistogramChart": "ヒストグラム",
+      "HeatMapChart": "ヒートマップ",
+      "ScatterChart": "トレース散布図",
+      "TimeSeriesTable": "時系列テーブル",
+      "Markdown": "Markdown"
     },
     "gaugeMaximum": "ゲージの最大値",
     "queryFailures": {
@@ -6702,6 +6769,7 @@
       "compare": "比較する監視（任意）",
       "noPeers": "このワークスペースには同じ種類の監視が他にありません",
       "chooseMonitorFirst": "先に監視を選択",
+      "selectField": "モニター、メトリクスグループ、フィールドを選んでパネルをプレビューしてください。",
       "chooseGroupFirst": "先にメトリクスグループを選択",
       "group": "メトリクスグループ",
       "field": "メトリクス項目",
@@ -6723,7 +6791,52 @@
       "empty": "この時間範囲にはこの監視とワークスペースに属するサンプルがありません。所属を確認できない過去のサンプルは除外されます。",
       "invalid": "選択した監視タイプ、項目または次元は利用できません。",
       "windowLimit": "追加するには24時間以内の範囲を選択してください。"
-    }
+    },
+    "addQuery": "クエリを追加",
+    "removeQuery": "クエリを削除",
+    "dataQuery": "データクエリ",
+    "pieRadius": "円グラフの半径（%）",
+    "panelSettings": "設定",
+    "panelJson": "パネル JSON",
+    "jsonError": "{{line}} 行、{{column}} 列 · {{message}}",
+    "calculation": "集計方法",
+    "displayUnit": "表示単位",
+    "precision": "小数桁数",
+    "thresholds": "しきい値",
+    "baseColor": "基本色",
+    "ruleColor": "しきい値 {{n}} の色",
+    "thresholdAt": "しきい値 {{n}} の開始値",
+    "removeThreshold": "しきい値 {{n}} を削除",
+    "addThreshold": "しきい値を追加",
+    "calculations": {
+      "first": "最初",
+      "last": "最後",
+      "first-number": "最初の数値",
+      "last-number": "最後の数値",
+      "mean": "平均",
+      "sum": "合計",
+      "min": "最小",
+      "max": "最大"
+    },
+    "units": {
+      "decimal": "元の単位 / 数値",
+      "percent": "パーセント (0–100)",
+      "percent-decimal": "パーセント (0–1)",
+      "milliseconds": "ミリ秒",
+      "seconds": "秒",
+      "minutes": "分",
+      "hours": "時間",
+      "microseconds": "マイクロ秒",
+      "nanoseconds": "ナノ秒",
+      "bytes": "バイト",
+      "decbytes": "10進バイト",
+      "bits": "ビット"
+    },
+    "mixedUnits": "同じ元の単位のフィールドを選択してください",
+    "shapeMismatch": "このパネルには {{shape}} が必要です。",
+    "histogramData": "ネイティブヒストグラムのバケット",
+    "singleHistogramData": "単一のネイティブヒストグラム系列",
+    "traceTimingRequired": "散布図にはルートスパンの開始時刻と所要時間が必要です。"
   },
   "dashboard.v3.rotationCountdown": "自動切り替えまで",
   "dashboard.v3.traceSamplesLoading": "異常トレースを読み込み中",

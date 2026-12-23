@@ -17,6 +17,7 @@
 
 import { useEffect, useMemo, type PropsWithChildren } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { useOwnsLocation } from '@/shared/navigation/active-location-key';
 
 import {
   clearQueryContext,
@@ -27,9 +28,17 @@ import {
 } from './query-context-model';
 import { QueryContextState, type QueryContextValue } from './query-context-context';
 
+// Route models own the order of unrelated fields. Compare without reordering the live URL.
+function sortedSearch(search: string) {
+  const copy = new URLSearchParams(search);
+  copy.sort();
+  return copy.toString();
+}
+
 export function QueryContextProvider({ children, canonicalize = true }: PropsWithChildren<{ canonicalize?: boolean }>) {
   const [params, setParams] = useSearchParams();
   const location = useLocation();
+  const ownsLocation = useOwnsLocation();
   const navigate = useNavigate();
   const routeState = location.state as unknown;
   const context = useMemo(() => parseQueryContext(params), [params]);
@@ -38,13 +47,23 @@ export function QueryContextProvider({ children, canonicalize = true }: PropsWit
   const canonicalSearch = canonical.toString();
 
   useEffect(() => {
-    if (!canonicalize || currentSearch === canonicalSearch) return;
+    if (!canonicalize || currentSearch === canonicalSearch || !ownsLocation()) return;
+    if (sortedSearch(currentSearch) === sortedSearch(canonicalSearch)) return;
     // Router remains the only history owner; this replace only removes forbidden or non-canonical fields.
     void navigate(
       { pathname: location.pathname, search: canonicalSearch, hash: location.hash },
       { replace: true, state: routeState }
     );
-  }, [canonicalize, canonicalSearch, currentSearch, location.hash, location.pathname, navigate, routeState]);
+  }, [
+    canonicalize,
+    canonicalSearch,
+    currentSearch,
+    location.hash,
+    location.pathname,
+    navigate,
+    ownsLocation,
+    routeState
+  ]);
 
   const value = useMemo<QueryContextValue>(
     () => ({

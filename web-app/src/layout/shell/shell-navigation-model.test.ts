@@ -101,6 +101,19 @@ describe('shell navigation model', () => {
     expect(tree[0]?.children.map(item => item.name)).toEqual(['settings']);
   });
 
+  it('prunes empty sections after filtering roles, including nested empty sections', () => {
+    const tree = buildShellNavigation(
+      [
+        resource('workspace'),
+        resource('admin', undefined, 'workspace'),
+        resource('tokens', '/tokens', 'admin', 1, 'supported', ['ADMIN']),
+        resource('home', '/home')
+      ],
+      ['GUEST']
+    );
+    expect(tree.map(item => item.name)).toEqual(['home']);
+  });
+
   it('keeps a backend-owned application label as display data rather than an i18n key', () => {
     const [item] = buildShellNavigation([
       {

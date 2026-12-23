@@ -42,7 +42,8 @@ function sanitizeLocalTarget(value: string | null | undefined, depth: number): s
 
   try {
     const decodedTarget = decodeURI(target);
-    if (decodedTarget.includes('\\')) return null;
+    // Escaped quotes in a JSON query are data. Validate the destination path at each redirect level.
+    if (decodedTarget.split(/[?#]/u, 1)[0]?.includes('\\')) return null;
     const parsed = new URL(target, LOCAL_URL_BASE);
     const decodedPathname = decodeURIComponent(parsed.pathname);
     if (parsed.origin !== LOCAL_URL_BASE || /^\/(?:passport|login)(?:\/|$)/i.test(decodedPathname)) return null;

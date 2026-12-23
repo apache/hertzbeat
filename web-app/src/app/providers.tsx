@@ -29,7 +29,7 @@ import {
 } from '@/core/runtime-preferences';
 import { RuntimeThemeContext } from '@/core/runtime-theme-context';
 
-import { createHertzBeatTheme } from '@/shared/theme/hertzbeat-theme';
+import { applyDocumentTheme, createHertzBeatTheme } from '@/shared/theme/hertzbeat-theme';
 
 function RuntimeProviders({ children }: PropsWithChildren) {
   const { i18n: runtimeI18n } = useTranslation();
@@ -37,7 +37,7 @@ function RuntimeProviders({ children }: PropsWithChildren) {
   useEffect(() => syncDayjsLocale(runtimeI18n.resolvedLanguage), [runtimeI18n.resolvedLanguage]);
   const updateTheme = useCallback(
     (next: RuntimeTheme) => {
-      document.documentElement.dataset.theme = next;
+      applyDocumentTheme(next);
       persistSystemPreferences({ locale: readRuntimeLocale() ?? runtimeI18n.resolvedLanguage ?? 'en-US', theme: next });
       setRuntimeTheme(next);
     },
@@ -46,6 +46,7 @@ function RuntimeProviders({ children }: PropsWithChildren) {
   return (
     <RuntimeThemeContext.Provider value={{ theme: runtimeTheme, setTheme: updateTheme }}>
       <ConfigProvider
+        button={{ autoInsertSpace: false }}
         locale={resolveAntLocale(runtimeI18n.resolvedLanguage)}
         theme={createHertzBeatTheme(runtimeTheme)}
       >

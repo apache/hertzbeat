@@ -16,6 +16,8 @@
  */
 
 import { normalizeInvestigationTimeZone, type ExactTimeWindow } from '@/shared/query-context';
+import { calendarRangeMs, metricDayMs } from '../time/metric-calendar-range';
+import { serviceMapHistoryMs } from './service-map-history';
 import { applicationRoutePaths } from './app-paths';
 
 export const signalDashboardPath = '/observability/dashboards';
@@ -35,6 +37,7 @@ const routeFields = new Set([
   'end',
   'timeZone',
   'duration',
+  'calendarWindow',
   ...variableFields,
   ...variableFields.map(field => field + 'List')
 ]);
@@ -54,7 +57,8 @@ export function canonicalSignalDashboardPath(value: string | null | undefined): 
   const params = new URLSearchParams(value.slice(prefix.length));
   if (!validDashboardParameters(params)) return undefined;
 
-  return params.size ? `${signalDashboardPath}?${params}` : signalDashboardPath;
+  const search = params.toString();
+  return search ? `${signalDashboardPath}?${search}` : signalDashboardPath;
 }
 
 function validDashboardParameters(params: URLSearchParams) {
@@ -67,7 +71,14 @@ function validDashboardParameters(params: URLSearchParams) {
   if (duration !== null && !durations.has(duration)) return false;
   const zone = params.get('timeZone');
   if (zone !== null && normalizeInvestigationTimeZone(zone) !== zone) return false;
-  return !(params.has('start') || params.has('end')) || (duration === null && validExactWindow(params));
+  return validDashboardWindow(params, duration);
+}
+
+function validDashboardWindow(params: URLSearchParams, duration: string | null) {
+  const calendar = params.get('calendarWindow');
+  if (!params.has('start') && !params.has('end')) return calendar === null;
+  if (duration !== null || (calendar !== null && calendar !== '1')) return false;
+  return validExactWindow(params, calendar === '1' ? calendarRangeMs : serviceMapHistoryMs);
 }
 
 function validLists(params: URLSearchParams) {
@@ -96,14 +107,20 @@ function validVariableOverride(value: string | null) {
 }
 
 /** Navigation safety and a fixed investigation window; Explore retains ownership of query validation. */
-export function safeDashboardExploreReturnPath(value: string | null | undefined): string | undefined {
+export function safeDashboardExploreReturnPath(
+  value: string | null | undefined,
+  metricMaximum = metricDayMs
+): string | undefined {
   const prefix = `${applicationRoutePaths.explore}?`;
   if (!value?.startsWith(prefix) || value.length > 8192 || /[#\\\r\n]|%(?![0-9a-f]{2})/iu.test(value)) return undefined;
   const params = new URLSearchParams(value.slice(prefix.length));
   if (
     new Set(params.keys()).size !== [...params].length ||
     !['metrics', 'logs', 'traces'].includes(params.get('signal') ?? '') ||
-    !validExactWindow(params)
+    !validExactWindow(
+      params,
+      params.get('signal') === 'metrics' ? Math.min(metricMaximum, calendarRangeMs) : metricDayMs
+    )
   )
     return undefined;
   return `${prefix}${params}`;
@@ -113,11 +130,11 @@ export function safeMonitorDashboardReturnPath(value: string): string | undefine
   const path = /^(\/monitors\/[1-9]\d*)\?([^#\\\r\n]+)$/u.exec(value);
   if (!path || value.length > 1024) return undefined;
   const params = new URLSearchParams(path[2]);
-  if (params.size !== 3 || !validExactWindow(params)) return undefined;
+  if ([...params].length !== 3 || !validExactWindow(params)) return undefined;
   return path[1] + '?' + params.toString();
 }
 
-function validExactWindow(params: URLSearchParams) {
+function validExactWindow(params: URLSearchParams, maximum = metricDayMs) {
   const zone = params.get('timeZone');
   if (!zone || normalizeInvestigationTimeZone(zone) !== zone) return false;
   const start = params.get('start') ?? '';
@@ -125,5 +142,5 @@ function validExactWindow(params: URLSearchParams) {
   if (!/^[1-9]\d*$/u.test(start) || !/^[1-9]\d*$/u.test(end)) return false;
   const from = Number(start);
   const to = Number(end);
-  return Number.isSafeInteger(from) && Number.isSafeInteger(to) && from < to && to - from <= 86_400_000;
+  return Number.isSafeInteger(from) && Number.isSafeInteger(to) && from < to && to - from <= maximum;
 }

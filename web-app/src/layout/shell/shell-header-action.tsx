@@ -33,7 +33,7 @@ type ShellHeaderActionProps = {
  */
 export function ShellHeaderAction({ label, icon, disabled = false, onClick }: ShellHeaderActionProps) {
   return (
-    <Tooltip title={label}>
+    <Tooltip title={label} trigger={['hover', 'focus']}>
       <Button
         className={styles.headerAction ?? ''}
         type="text"

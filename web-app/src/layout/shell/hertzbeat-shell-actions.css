@@ -1,0 +1,89 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+.headerActions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  margin-left: auto;
+  flex: none;
+}
+
+.headerAction {
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
+  padding: 0;
+  color: var(--hb-text-secondary);
+}
+
+.headerActions :is(button.headerAction, button.accountButton):enabled:hover {
+  color: var(--hb-text-primary);
+  background: var(--hb-bg-hover);
+}
+
+.themeSwitch {
+  flex: 0 0 auto;
+  margin: 0 3px;
+}
+
+.themeSwitch :global(.anticon) {
+  font-size: 10px;
+}
+
+.accountButton {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  max-width: 128px;
+  padding: 0 6px;
+  color: var(--hb-text-secondary);
+  font-size: 12px;
+}
+
+.accountButton > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.aboutDialog :global(.ant-modal-body) {
+  display: grid;
+  gap: 16px;
+}
+
+.aboutDialog :global(.ant-typography) {
+  margin: 0;
+}
+
+.aboutIdentity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.aboutIdentity > div {
+  display: grid;
+  gap: 2px;
+}
+
+@media (max-width: 1180px) {
+  .accountButton > span:last-child {
+    display: none;
+  }
+}

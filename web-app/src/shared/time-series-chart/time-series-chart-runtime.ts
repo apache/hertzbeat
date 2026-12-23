@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import type { ExactTimeWindow } from '@/shared/query-context';
 import { LineChart } from 'echarts/charts';
 import { DataZoomComponent, GridComponent, LegendComponent, TooltipComponent } from 'echarts/components';
 import * as echarts from 'echarts/core';
@@ -27,6 +28,7 @@ export type TimeSeriesChartRenderInput = {
   title: string;
   unit?: string | undefined;
   series: TimeSeriesChartSeries[];
+  timeWindow?: ExactTimeWindow | undefined;
   presentation?: 'area' | 'line' | 'soft-area' | 'monitor-history' | undefined;
 };
 export type TimeSeriesChartRuntime = {
@@ -96,7 +98,7 @@ export function buildTimeSeriesChartOption(
       bottom: monitorHistory ? 20 : 48,
       containLabel: true
     },
-    xAxis: timeAxis(input.series, colors, monitorHistory),
+    xAxis: timeAxis(input, colors, monitorHistory),
     yAxis: valueAxis(input.unit, colors, input.presentation, input.series),
     dataZoom: [
       {
@@ -200,7 +202,8 @@ function chartSeries(
   });
 }
 
-function timeAxis(series: TimeSeriesChartSeries[], colors: ChartColors, monitorHistory: boolean) {
+function timeBounds({ timeWindow, series }: TimeSeriesChartRenderInput) {
+  if (timeWindow && timeWindow.from < timeWindow.to) return { first: timeWindow.from, last: timeWindow.to };
   let first: number | undefined;
   let last: number | undefined;
   for (const item of series) {
@@ -210,6 +213,11 @@ function timeAxis(series: TimeSeriesChartSeries[], colors: ChartColors, monitorH
       last = last === undefined ? timestamp : Math.max(last, timestamp);
     }
   }
+  return { first, last };
+}
+
+function timeAxis(input: TimeSeriesChartRenderInput, colors: ChartColors, monitorHistory: boolean) {
+  const { first, last } = timeBounds(input);
   const range = first === undefined || last === undefined ? 0 : Math.max(last - first, 0);
   return {
     type: 'time',

@@ -27,7 +27,7 @@ import { installBrowserRandomUuid } from '@/core/browser-random-uuid';
 import { initialLocale, initializeI18n, type SupportedLocale } from '@/core/i18n/i18n';
 import { readRuntimeTheme } from '@/core/runtime-preferences';
 import { RouteStateFrame } from '@/shared/route-state/route-state';
-import { createHertzBeatTheme } from '@/shared/theme/hertzbeat-theme';
+import { applyDocumentTheme, createHertzBeatTheme } from '@/shared/theme/hertzbeat-theme';
 
 import { AppProviders } from './providers';
 import { AppRouter } from './router';
@@ -41,7 +41,7 @@ const root = createRoot(container);
 async function bootstrap() {
   installBrowserRandomUuid();
   const theme = readRuntimeTheme();
-  document.documentElement.dataset.theme = theme;
+  applyDocumentTheme(theme);
   const messages = __HB_STARTUP_MESSAGES__[initialLocale()];
   function renderState(kind: 'loading' | 'error') {
     root.render(

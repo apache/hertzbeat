@@ -78,52 +78,67 @@ describe('ShellHeader logout', () => {
     exactTime.window = { from: 1_000, to: 2_000 };
   });
 
-  it('labels the browser timezone without changing the exact route window or preferences', async () => {
-    exactTime.headerMode = 'exact_window';
-    exactTime.window = { from: Date.parse('2026-10-03T09:03:00Z'), to: Date.parse('2026-10-03T09:33:00Z') };
-    const search =
-      '?dashboard=audit&start=' +
-      exactTime.window.from +
-      '&end=' +
-      exactTime.window.to +
-      '&timeZone=Asia%2FShanghai&varServiceName=checkout';
-    render(
-      <I18nextProvider i18n={i18n}>
-        <App>
-          <MemoryRouter initialEntries={['/observability/dashboards' + search]}>
-            <QueryClientProvider client={new QueryClient()}>
-              <SessionIdentityContext.Provider value={vi.fn()}>
-                <SessionContext.Provider
-                  value={{
-                    session: {
-                      authenticated: true,
-                      username: 'operator',
-                      roles: ['ADMIN'],
-                      workspaceId: 'a',
-                      expiresAt: null
-                    },
-                    loading: false,
-                    retry: vi.fn()
-                  }}
-                >
-                  <ShellHeader />
-                  <LocationProbe />
-                </SessionContext.Provider>
-              </SessionIdentityContext.Provider>
-            </QueryClientProvider>
-          </MemoryRouter>
-        </App>
-      </I18nextProvider>
-    );
-    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    const zoneLabel = new Intl.DateTimeFormat('en-US', { timeZoneName: 'short' })
-      .formatToParts(exactTime.window.to)
-      .find(part => part.type === 'timeZoneName')!.value;
-    expect(await screen.findByTestId('shell-time-policy')).toHaveTextContent(zone);
-    expect(screen.getByTestId('shell-time-policy')).toHaveTextContent(zoneLabel);
-    expect(screen.getByTestId('shell-time-policy')).not.toHaveTextContent(zone + ' · ' + zone);
-    expect(screen.getByTestId('location')).toHaveTextContent('/observability/dashboards' + search);
-  });
+  it.each([
+    ['/entities/7', true, 'Asia/Shanghai'],
+    ['/entities/7', true, 'Invalid/Zone'],
+    ['/observability/dashboards', false, 'Asia/Shanghai'],
+    ['/observability/services', false, 'Asia/Shanghai']
+  ] as const)(
+    'respects the exact window owner on %s without changing the URL or preferences',
+    async (route, showsWindow, routedZone) => {
+      exactTime.headerMode = 'exact_window';
+      exactTime.window = { from: Date.parse('2026-10-03T09:03:00Z'), to: Date.parse('2026-10-03T09:33:00Z') };
+      const search =
+        '?dashboard=audit&start=' +
+        exactTime.window.from +
+        '&end=' +
+        exactTime.window.to +
+        '&timeZone=' +
+        encodeURIComponent(routedZone) +
+        '&varServiceName=checkout';
+      render(
+        <I18nextProvider i18n={i18n}>
+          <App>
+            <MemoryRouter initialEntries={[route + search]}>
+              <QueryClientProvider client={new QueryClient()}>
+                <SessionIdentityContext.Provider value={vi.fn()}>
+                  <SessionContext.Provider
+                    value={{
+                      session: {
+                        authenticated: true,
+                        username: 'operator',
+                        roles: ['ADMIN'],
+                        workspaceId: 'a',
+                        expiresAt: null
+                      },
+                      loading: false,
+                      retry: vi.fn()
+                    }}
+                  >
+                    <ShellHeader />
+                    <LocationProbe />
+                  </SessionContext.Provider>
+                </SessionIdentityContext.Provider>
+              </QueryClientProvider>
+            </MemoryRouter>
+          </App>
+        </I18nextProvider>
+      );
+      if (!showsWindow) {
+        expect(screen.queryByTestId('shell-time-policy')).not.toBeInTheDocument();
+        expect(screen.getByTestId('location')).toHaveTextContent(route + search);
+        return;
+      }
+      const zone = routedZone === 'Invalid/Zone' ? Intl.DateTimeFormat().resolvedOptions().timeZone : routedZone;
+      const zoneLabel = new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: 'short' })
+        .formatToParts(exactTime.window.to)
+        .find(part => part.type === 'timeZoneName')!.value;
+      expect(await screen.findByTestId('shell-time-policy')).toHaveTextContent(zone);
+      expect(screen.getByTestId('shell-time-policy')).toHaveTextContent(zoneLabel);
+      expect(screen.getByTestId('shell-time-policy')).not.toHaveTextContent(zone + ' · ' + zone);
+      expect(screen.getByTestId('location')).toHaveTextContent(route + search);
+    }
+  );
 
   it.each([
     { overflow: true, left: 338, width: 38, expected: 113 },

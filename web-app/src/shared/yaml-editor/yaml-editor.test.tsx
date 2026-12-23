@@ -17,6 +17,7 @@
 
 // @vitest-environment jsdom
 
+import { undo, undoDepth } from '@codemirror/commands';
 import { EditorView } from '@codemirror/view';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -28,6 +29,56 @@ import { YamlDiffEditor, YamlEditor } from './yaml-editor';
 
 describe('YAML editors', () => {
   afterEach(cleanup);
+
+  it.each(['single', 'merge'])('keeps %s draft undo, selection and view during validation and theme changes', kind => {
+    const onChange = vi.fn();
+    const editor = (value: string, readOnly: boolean, theme: RuntimeTheme, label: string) => (
+      <RuntimeThemeContext.Provider value={{ theme, setTheme: vi.fn() }}>
+        {kind === 'single' ? (
+          <YamlEditor ariaLabel={label} value={value} readOnly={readOnly} onChange={onChange} />
+        ) : (
+          <YamlDiffEditor
+            originalAriaLabel="Original"
+            originalValue="original"
+            modifiedAriaLabel={label}
+            modifiedValue={value}
+            readOnly={readOnly}
+            onChange={onChange}
+          />
+        )}
+      </RuntimeThemeContext.Provider>
+    );
+    const node = (name: string) => EditorView.findFromDOM(screen.getByRole('textbox', { name }))!;
+    const { rerender } = render(editor('app: ', false, 'default', 'Definition'));
+    const before = node('Definition');
+    act(() => before.dispatch({ changes: { from: 5, insert: 'mysql' }, selection: { anchor: 10 } }));
+    expect(onChange).toHaveBeenLastCalledWith('app: mysql');
+    rerender(editor('app: mysql', true, 'default', 'Definition'));
+    const locked = node('Definition');
+    expect(locked.state.readOnly).toBe(true);
+    expect(locked.contentDOM.isContentEditable).not.toBe(true);
+    expect(locked.state.doc.toString()).toBe('app: mysql');
+    expect(undoDepth(locked.state)).toBe(1);
+    expect(locked).toBe(before);
+    expect(undo(locked)).toBe(false);
+    rerender(editor('app: mysql', false, 'dark', 'Draft'));
+    const resumed = node('Draft');
+    expect(resumed).toBe(before);
+    expect(resumed.state.readOnly).toBe(false);
+    expect(resumed.state.facet(EditorView.darkTheme)).toBe(true);
+    expect(resumed.state.selection.main.head).toBe(10);
+    expect(onChange).toHaveBeenCalledOnce();
+    act(() => {
+      expect(undo(resumed)).toBe(true);
+    });
+    expect(onChange).toHaveBeenLastCalledWith('app: ');
+    if (kind === 'merge') {
+      const original = node('Original');
+      expect(original.state.readOnly).toBe(true);
+      expect(original.state.doc.toString()).toBe('original');
+      expect(original.state.facet(EditorView.darkTheme)).toBe(true);
+    }
+  });
 
   it('uses one native merge view for aligned comparison and draft editing', () => {
     const onChange = vi.fn();

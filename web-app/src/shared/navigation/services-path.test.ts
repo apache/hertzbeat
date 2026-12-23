@@ -16,7 +16,12 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { buildServicesPath, canonicalServicesReturnPath, parseServicesQuery } from './services-path';
+import {
+  buildServicesPath,
+  canonicalServicesReturnPath,
+  parseServicesQuery,
+  servicesExactWindow
+} from './services-path';
 const scope = { start: 1000, end: 61000, timeZone: 'UTC', search: 'checkout', environmentFilter: 'prod', pageIndex: 2 };
 describe('service directory route enums', () => {
   it.each([{ view: 'unknown' }, { sort: 'risk' }, { order: 'down' }])(
@@ -53,4 +58,30 @@ it('keeps exact observed service filters, but drops invalid or unrelated evidenc
   expect(parseServicesQuery(params).frontendActivity).toBeUndefined();
   expect(parseServicesQuery(params).insightSource).toBeUndefined();
   expect(buildServicesPath({ ...scope, ...evidence })).toBe(buildServicesPath(scope));
+});
+
+it.each([
+  'start=9000000000000000&end=9000000000000010',
+  'start=1&end=2&start=2',
+  'start=1&end=3&timeZone=UTC&timeZone=CET',
+  'start=1&end=2&timeZone='
+])('keeps invalid evidence invalid when re-opening %s', search => {
+  const query = parseServicesQuery(new URLSearchParams(search));
+  expect(servicesExactWindow(query)).toBeUndefined();
+  expect(
+    servicesExactWindow(parseServicesQuery(new URL(buildServicesPath(query), 'https://example.test').searchParams))
+  ).toBeUndefined();
+});
+it('bounds the directory page to the server integer range', () => {
+  expect(parseServicesQuery(new URLSearchParams('pageIndex=2147483648')).pageIndex).toBeUndefined();
+});
+
+it('keeps the directory usable when a deployment link has a blank service name', () => {
+  const parsed = parseServicesQuery(
+    new URLSearchParams('view=registered&search=shop&observed=true&serviceName=+&resourcePage=3&runtimeMetric=test')
+  );
+  expect(parsed).toEqual({ view: 'registered', search: 'shop' });
+  expect(buildServicesPath({ ...parsed, observed: true, serviceName: '  ', resourcePage: 3 })).toBe(
+    buildServicesPath(parsed)
+  );
 });

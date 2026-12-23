@@ -63,7 +63,12 @@ vi.mock('@/shared/time', () => ({
 }));
 vi.mock('@/shared/navigation/app-paths', () => ({
   alertRoutePaths: { center: '/canonical-alerts' },
-  applicationRoutePaths: { lock: '/passport/lock', explore: '/explore' }
+  applicationRoutePaths: {
+    lock: '/passport/lock',
+    explore: '/explore',
+    services: '/observability/services',
+    topology: '/topology'
+  }
 }));
 vi.mock('@/shared/settings/settings-routes', () => ({
   settingsPaths: { system: '/canonical-settings' }
@@ -100,6 +105,33 @@ describe('useShellHeaderActionController', () => {
       expect(result.current.sharedTime).toEqual(sharedTime);
     }
   );
+
+  it.each([
+    ['/observability/services', ''],
+    ['/observability/services', '?start=1000&end=2000'],
+    ['/observability/services', '?entityId=7&start=1000&end=2000'],
+    ['/observability/dashboards', ''],
+    ['/observability/dashboards', '?dashboard=audit&start=1000&end=2000']
+  ])('leaves the time display with its local controls for %s%s', (pathname, search) => {
+    const { result, rerender } = renderHook(location => useShellHeaderActionController(location), {
+      initialProps: { pathname, search }
+    });
+    expect(result.current.showTimeControl).toBe(false);
+    rerender({ pathname: '/topology', search });
+    expect(result.current.showTimeControl).toBe(true);
+  });
+
+  it('uses a fixed service call window only on the scoped map', () => {
+    const pathname = '/topology';
+    const { result, rerender } = renderHook(location => useShellHeaderActionController(location), {
+      initialProps: { pathname, search: '?sourceKind=otlp-trace-call&start=1000&end=2000&timeZone=Asia%2FSeoul' }
+    });
+    expect(result.current.showTimeControl).toBe(false);
+    rerender({ pathname, search: '?sourceKind=otlp-trace-call' });
+    expect(result.current.showTimeControl).toBe(true);
+    rerender({ pathname, search: '?sourceKind=entity-relation&start=1000&end=2000' });
+    expect(result.current.showTimeControl).toBe(true);
+  });
 
   it('coordinates theme, explicit language selection, and route actions', async () => {
     const { result } = renderHook(() => useShellHeaderActionController());

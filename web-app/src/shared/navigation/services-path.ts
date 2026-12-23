@@ -70,7 +70,8 @@ function readRuntimeMetric(params: URLSearchParams) {
 }
 
 function parseObservedResources(
-  params: URLSearchParams
+  params: URLSearchParams,
+  serviceName: string | undefined
 ): Pick<
   ServicesQuery,
   | 'observed'
@@ -81,7 +82,7 @@ function parseObservedResources(
   | 'frontendActivity'
   | 'insightSource'
 > {
-  if (params.get('observed') !== 'true' || !params.get('serviceName')) return {};
+  if (params.get('observed') !== 'true' || !serviceName) return {};
   const resourcePage = params.get('resourcePage');
   const database = params.get('resourceView') === 'database';
   const frontendActivity = readFrontendActivity(params);
@@ -116,20 +117,29 @@ function parseEndpointSelection(params: URLSearchParams): ServiceEndpointSelecti
   };
 }
 
+function serviceRouteWindow(params: URLSearchParams): Pick<ServicesQuery, 'pageIndex' | 'start' | 'end' | 'timeZone'> {
+  const result: ServicesQuery = {};
+  const page = params.get('pageIndex');
+  if (page && /^[1-9]\d*$/u.test(page) && Number(page) <= 2_147_483_647) result.pageIndex = Number(page);
+  for (const key of ['start', 'end'] as const) {
+    if (!params.has(key)) continue;
+    result[key] = serviceTimeBound(params.getAll(key));
+  }
+  if (params.has('timeZone')) {
+    const [zone, ...rest] = params.getAll('timeZone');
+    result.timeZone = rest.length ? '' : (normalizeInvestigationTimeZone(zone) ?? '');
+  }
+  return result;
+}
+
 export function parseServicesQuery(params: URLSearchParams): ServicesQuery {
+  const context = parseQueryContext(params);
   const query: ServicesQuery = {
-    ...parseQueryContext(params),
-    ...parseObservedResources(params),
+    ...context,
+    ...parseObservedResources(params, context.serviceName),
     ...Object.fromEntries(textFields.flatMap(key => (params.get(key)?.trim() ? [[key, params.get(key)!.trim()]] : []))),
     ...(params.get('errorsOnly') === 'true' ? { errorsOnly: true } : {}),
-    ...Object.fromEntries(
-      ['pageIndex', 'start', 'end'].flatMap(key => {
-        const value = params.get(key);
-        if (value == null || (key === 'pageIndex' && !/^[1-9]\d*$/u.test(value))) return [];
-        return [[key, /^[1-9]\d*$/u.test(value) && Number.isSafeInteger(Number(value)) ? Number(value) : NaN]];
-      })
-    ),
-    ...(params.has('timeZone') ? { timeZone: params.get('timeZone')! } : {})
+    ...serviceRouteWindow(params)
   };
   for (const key of ['view', 'sort', 'order'] as const) {
     const value = query[key];
@@ -150,12 +160,13 @@ export function buildServicesPath(query: ServicesQuery = {}) {
   if (query.errorsOnly) params.set('errorsOnly', 'true');
   if (query.pageIndex) params.set('pageIndex', String(query.pageIndex));
   for (const key of ['start', 'end'] as const) if (query[key] != null) params.set(key, String(query[key]));
-  if (query.timeZone) params.set('timeZone', query.timeZone);
-  return `${applicationRoutePaths.services}${params.size ? `?${params}` : ''}`;
+  if (query.timeZone != null) params.set('timeZone', query.timeZone);
+  const search = params.toString();
+  return applicationRoutePaths.services + (search ? '?' + search : '');
 }
 
 function writeObservedResources(params: URLSearchParams, query: ServicesQuery) {
-  if (query.observed && query.serviceName) {
+  if (query.observed && params.has('serviceName')) {
     params.set('observed', 'true');
     if (query.runtimeMetric && runtimeMetricName.test(query.runtimeMetric))
       params.set('runtimeMetric', query.runtimeMetric);
@@ -183,6 +194,7 @@ export function servicesExactWindow(query: ServicesQuery) {
     Number.isSafeInteger(end) &&
     start! > 0 &&
     end! > start! &&
+    end! <= 8_640_000_000_000_000 &&
     end! - start! <= 86_400_000
     ? { from: start!, to: end! }
     : undefined;
@@ -196,4 +208,10 @@ export function canonicalServicesReturnPath(value: string | null | undefined) {
   if (query.entityId != null && !/^[1-9]\d*$/u.test(query.entityId)) return undefined;
   const canonical = buildServicesPath(query);
   return canonical === value ? canonical : undefined;
+}
+
+function serviceTimeBound([value, ...rest]: string[]) {
+  return value && !rest.length && /^[1-9]\d*$/u.test(value) && Number.isSafeInteger(Number(value))
+    ? Number(value)
+    : NaN;
 }

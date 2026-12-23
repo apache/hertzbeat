@@ -51,6 +51,16 @@ describe('locale catalog shape', () => {
     }
   );
 
+  it('provides physical operation contract copy in every locale', () => {
+    for (const catalog of Object.values(catalogFamilies.explore)) {
+      for (const key of ['identity', 'activate', 'incompatible', 'invalid'] as const) {
+        expect(catalog.exploreTrace.operation[key].trim()).not.toBe('');
+      }
+      expect(catalog.exploreTrace.operation.identity).toContain('span_name');
+      expect(catalog.exploreTrace.operation.identity).toContain('span.name');
+    }
+  });
+
   it('describes full-text search scope in every Explore locale', () => {
     for (const catalog of Object.values(catalogFamilies.explore)) {
       expect(catalog.explore.logAuthoring.fullTextHelp).toContain('*:');

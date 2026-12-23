@@ -17,7 +17,7 @@
 
 import { Typography } from 'antd';
 import { useId } from 'react';
-import type { AriaRole, PropsWithChildren, ReactNode } from 'react';
+import type { AriaRole, FocusEvent, PropsWithChildren, ReactNode } from 'react';
 
 import layout from './operational-layout.module.css';
 import styles from './operational-page.module.css';
@@ -36,10 +36,28 @@ export function OperationalPage({
 }>) {
   const className = alignControls ? `${styles.page} ${layout.aligned}` : styles.page;
   return (
-    <div className={className} data-hb-operational-page="" data-mode={mode} data-inset={inset}>
+    <div
+      className={className}
+      data-hb-operational-page=""
+      data-mode={mode}
+      data-inset={inset}
+      onFocusCapture={mode === 'form' ? revealCoveredField : undefined}
+    >
       {children}
     </div>
   );
+}
+
+// A focused field behind a sticky footer may still be inside the browser viewport.
+function revealCoveredField({ currentTarget, target }: FocusEvent<HTMLDivElement>) {
+  if (!currentTarget.contains(target) || !target.matches(':focus-visible')) return;
+  const actions = currentTarget.querySelector<HTMLElement>('[data-hb-operational-form-actions]');
+  if (!actions || actions.contains(target) || getComputedStyle(actions).position !== 'sticky') return;
+  const field = target.getBoundingClientRect();
+  const top = actions.getBoundingClientRect().top;
+  if (field.height > 0 && field.bottom > top && field.top < window.innerHeight) {
+    target.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+  }
 }
 
 export function OperationalPageHeading({
@@ -167,7 +185,7 @@ export function OperationalSection({
 
 export type OperationalStateKind =
   'loading' | 'empty' | 'no-match' | 'unsupported' | 'unavailable' | 'permission' | 'error';
-export type OperationalStatePresentation = 'accent' | 'quiet';
+export type OperationalStatePresentation = 'accent' | 'quiet' | 'embedded';
 
 export function OperationalStatePanel({
   kind,

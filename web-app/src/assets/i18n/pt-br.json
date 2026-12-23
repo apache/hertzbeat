@@ -1,5 +1,8 @@
 {
   "common": {
+    "next": "Avançar",
+    "reset": "Redefinir",
+    "add": "Adicionar",
     "columns": {
       "moveLeft": "Mover {{field}} para a esquerda",
       "moveRight": "Mover {{field}} para a direita",
@@ -61,6 +64,11 @@
     "status": "Status"
   },
   "serviceMap": {
+    "health": "Saúde",
+    "monitor": "Monitores atuais",
+    "alert": "Alertas atuais",
+    "incident": "Incidente vinculado",
+    "openDeployment": "Abrir detalhes do serviço",
     "relationBatch": "Há mais relações de chamada neste período.",
     "missingProfiles": "Alguns detalhes dos serviços estão indisponíveis. O mapa exibe as chamadas observadas.",
     "collapseGroups": "Recolher grupos",
@@ -354,6 +362,7 @@
     }
   },
   "entityRegistration": {
+    "status": "Status do registro",
     "action": "Registrar serviços observados",
     "confirm": "Registrar seleção ({{count}})",
     "retry": "Tentar novamente {{count}}",
@@ -402,6 +411,19 @@
     "declaredCount": "{{count}} declaradas"
   },
   "entity": {
+    "catalog": {
+      "registeredResources": "Recursos registrados",
+      "registeredEmpty": "Nenhum recurso registrado corresponde aos filtros atuais.",
+      "observed": "Serviços observados",
+      "observedEmpty": "Nenhum serviço correspondente enviou telemetria neste período.",
+      "signals": "Sinais de telemetria",
+      "sharedService": "Alguns serviços registrados abrangem vários ambientes. Limpe o filtro de ambiente para incluí-los.",
+      "registrationConflictHint": "Mais de um recurso registrado corresponde a este serviço. Resolva as identidades duplicadas no catálogo de recursos.",
+      "clearEnvironment": "Limpar filtro de ambiente",
+      "registered": "Registrado",
+      "pendingRegistration": "Pendente de registro",
+      "observationTime": "Período de observação"
+    },
     "results": {
       "total": "Recursos: {{count}}"
     },
@@ -936,6 +958,16 @@
     "failed": "Não foi possível concluir a solicitação do achado."
   },
   "exploreMetric": {
+    "sampleSemantics": {
+      "cumulative": "Acumulado",
+      "increase": "Aumento em 5 minutos",
+      "rate": "Por segundo nos últimos 5 minutos",
+      "delta": "Diferença em 5 minutos"
+    },
+    "units": {
+      "transactions": "transações",
+      "transactionsPerSecond": "transações/s"
+    },
     "distribution": "Distribuição",
     "histogram": "Histograma",
     "heatmap": "Mapa de calor",
@@ -982,7 +1014,6 @@
     "table": "Tabela",
     "resultDisplay": "Exibição do resultado",
     "receivedSamples": "{{count}} amostras recebidas",
-    "sampleLimit": "Exibindo as {{shown}} mais recentes de {{received}} amostras recebidas",
     "exportCsv": "Baixar CSV",
     "exportCsvHelp": "Exporta todos os pontos válidos retornados das séries visíveis, inclusive além da prévia da tabela, com horário de exibição alinhado em UTC e contexto da origem. Unidade em branco significa desconhecida.",
     "exportCsvTooLarge": "O CSV é muito grande. Reduza o período ou oculte algumas séries e tente novamente.",
@@ -1009,6 +1040,7 @@
     },
     "defaultSum": "Soma (padrão)",
     "defaultRaw": "Amostras brutas (padrão)",
+    "windowLimit": "Até {{duration}}",
     "panelWindowDays": "Selecione um intervalo de até {{count}} dias para este painel.",
     "identityGroupingHint": "A agregação mantém serviços e entidades separados; agrupar adiciona rótulos.",
     "temporalWindowHint": "Taxa, aumento e diferença usam uma janela fixa de 5 minutos; o passo define o intervalo de avaliação.",
@@ -1993,6 +2025,7 @@
         "project": "Instrumentar o projeto existente"
       },
       "begin": "Iniciar verificação de dois minutos",
+      "collectorKeys": "Em uma nova instalação, defina no ambiente de inicialização o mesmo COMMON_SECRET do Manager (16, 24 ou 32 bytes). Se o Manager usar CLUSTER_AUTH_ACTIVE_SECRET, forneça também essa chave independente (no mínimo 32 bytes). Preserve as configurações do Collector existente. Não insira as chaves aqui nem use o token de ingestão no lugar delas.",
       "beforeCollector": "Verifique os requisitos na pasta extraída",
       "copyCheck": "Copiar verificações",
       "checkCollector": "Execute com o usuário do Collector e aguarde OK. Se faltar netstat, instale net-tools. Se o pacote não incluir Java, use JDK 25 ou superior. Uma nova instalação exige as portas padrão livres. Após a mesclagem, reinicie a instância existente.",
@@ -2307,6 +2340,11 @@
     "defaultPassword": "Esta conta usa a senha padrão. Altere-a após entrar; envie novamente para continuar."
   },
   "dashboard": {
+    "v4": {
+      "recent": "Recentes",
+      "operations": "Visão geral de operações",
+      "recentMonitors": "Monitores atualizados recentemente"
+    },
     "title": "Painel",
     "description": "Veja a disponibilidade dos monitores e os alertas atuais.",
     "start": {
@@ -2548,7 +2586,7 @@
       "unavailableMonitors": "{{count}} monitores indisponíveis",
       "monitorDistribution": "Distribuição do estado dos monitores",
       "monitorRemainder": "{{count}} outros monitores estão fora destas três categorias e permanecem neutros",
-      "monitorUnit": "itens",
+      "monitorCount": "{{count}}",
       "distribution": "Distribuição dos monitores",
       "total": "Total",
       "allAlerts": "Ver todos os alertas",
@@ -2706,6 +2744,11 @@
     "saveImage": "Salvar imagem do gráfico",
     "saveImageError": "Não foi possível salvar a imagem do gráfico. Tente novamente.",
     "favorites": "Favoritos",
+    "catalogError": "Falha ao carregar o catálogo de métricas",
+    "favoritesError": "Falha ao carregar favoritos",
+    "realtimeError": "Falha na consulta em tempo real",
+    "historyError": "Falha na consulta do histórico",
+    "historyEmpty": "Sem amostras neste período.",
     "favoriteEmpty": "Nenhuma métrica favorita foi salva.",
     "favoriteSelect": "Selecione uma métrica favorita para consultar os dados.",
     "favoriteUnavailable": "Indisponível na definição atual do monitor",
@@ -2761,6 +2804,8 @@
     "maximum": "Máx.",
     "average": "Média",
     "samples": "Amostras",
+    "enlargeHistory": "Ampliar gráfico e ver legenda de {{title}}",
+    "historyLegendTitle": "{{title}} · {{count}} séries",
     "refreshHistory": "Atualizar histórico",
     "investigation": {
       "open": "Sinais relacionados"
@@ -2799,6 +2844,8 @@
     }
   },
   "monitorSignals": {
+    "queryError": "Falha ao consultar alertas e sinais relacionados",
+    "partial": "Não foi possível carregar todos os sinais relacionados.",
     "title": "Evidências de sinais do monitor",
     "availability": "Disponibilidade dos sinais",
     "window": "Janela da investigação: {{start}} – {{end}} · {{timeZone}}",
@@ -3413,6 +3460,7 @@
     }
   },
   "systemConfig": {
+    "description": "Gerencie o acesso público, o idioma e o fuso horário.",
     "title": "Configurações do sistema",
     "loading": "Carregando configurações do sistema…",
     "readOnly": "Somente administradores podem alterar as configurações do sistema.",
@@ -3983,6 +4031,9 @@
     "secret": {
       "configured": "Uma credencial salva está configurada.",
       "clearSaved": "Limpar credencial salva",
+      "destinationChanged": "O destino ou o método de autenticação mudou. Insira a credencial novamente.",
+      "confirmDisable": "A autenticação está desativada. Marque a opção para limpar a credencial armazenada antes de salvar.",
+      "disableFirst": "Primeiro salve com a autenticação desativada e a credencial removida. Em seguida, altere a URL.",
       "retainHint": "Deixe em branco para manter a credencial salva",
       "enterHint": "Insira uma credencial",
       "clearPending": "A credencial salva será removida"
@@ -6010,6 +6061,8 @@
     }
   },
   "services": {
+    "noHealthEvidence": "Ainda não há uma avaliação de saúde. Um monitor vinculado, um alerta ativo ou um incidente do serviço pode fornecer evidências.",
+    "viewRegistration": "Ver cadastro do serviço",
     "showAllColumns": "Todas as colunas",
     "compactColumns": "Colunas compactas",
     "title": "Serviços",
@@ -6083,7 +6136,9 @@
     "narrowScope": "Restrinja a busca ou o ambiente para comparar todos os serviços correspondentes. Não é exibida uma classificação parcial.",
     "performanceUnavailable": "Observações de serviços indisponíveis",
     "noRanking": "Nenhuma classificação atual é exibida. Tente novamente ou abra os serviços registrados.",
-    "performanceScope": "Solicitações SERVER observadas em intervalos completos de 60 segundos. A completude da amostragem é desconhecida e P95 é aproximado. Ausência de observações não indica integridade.",
+    "allEnvironments": "Todos os ambientes",
+    "allNamespaces": "Todos os namespaces",
+    "performanceScope": "Cada serviço registrado inclui todos os valores das dimensões não especificadas. São usados intervalos SERVER completos de 60 segundos. A completude da amostragem é desconhecida e o P95 é aproximado. A falta de dados não indica integridade.",
     "resultCount": "{{count}} serviços correspondentes",
     "sort": "Ordenar todos os resultados",
     "order": "Direção da ordenação",
@@ -6469,7 +6524,6 @@
       "invalidPayload": "O conteúdo original é inválido ou tem formato desconhecido.",
       "unsupportedVersion": "Esta versão de consulta salva não é compatível.",
       "invalidQuery": "As condições ou o modo de tempo salvos não podem ser restaurados com segurança.",
-      "legacyUnsupported": "Algumas condições antigas não podem ser convertidas sem alterar a consulta. O original foi mantido.",
       "retiredReferenceJoin": "Esta consulta salva usa uma associação com tabela de referência que não é mais compatível. Ela não foi aberta nem executada."
     },
     "revisionConflict": "Esta consulta foi alterada ou excluída em outro lugar. O rascunho foi mantido. Recarregue a versão atual ou salve uma cópia."
@@ -6529,14 +6583,15 @@
     "error": "Não foi possível carregar os painéis. Atualize para tentar novamente.",
     "empty": "Nenhum painel compartilhado foi salvo.",
     "document": "Documento compatível",
-    "legacy": "Painel antigo: o conteúdo original foi preservado.",
     "unavailable": "O painel não foi encontrado ou seu documento não é compatível.",
     "state": "Estado do documento",
     "updated": "Metadados atualizados",
-    "upgrade": "Atualizar painel vazio",
-    "upgradeExact": "Salve esta conversão vazia exata antes de editar. Os fragmentos originais serão preservados.",
     "import": "Importar painel",
     "export": "Exportar documento",
+    "sharing": {
+      "workspace": "Compartilhado neste espaço de trabalho",
+      "installation": "Compartilhado em toda a instalação"
+    },
     "exportOriginal": "Exportar original",
     "importOpenDraft": "Abrir rascunho de importação",
     "importPasteHint": "Você também pode colar ou editar o JSON. Abra o rascunho após a validação.",
@@ -6568,10 +6623,12 @@
     "deleteConfirm": "Excluir este painel compartilhado?",
     "unsaved": "Rascunho local não salvo. Consulte para visualizar definições; cancele para descartar. Atualizar restaura o conteúdo salvo.",
     "query": "Consultar",
+    "pendingQuery": "Há alterações pendentes. Execute a consulta para aplicá-las.",
     "applyFirst": "Execute a consulta para visualizar esta definição.",
     "panels": "Componentes do painel",
     "noPanels": "Ainda não há componentes. Adicione um ou envie uma consulta compatível do Explore.",
     "addPanel": "Adicionar componente",
+    "addMetricPanel": "Adicionar painel de métricas",
     "monitorField": "Campo de monitor",
     "metricSource": "Origem da métrica",
     "telemetryMetric": "Telemetria (OTLP)",
@@ -6634,6 +6691,9 @@
     "newFromPanel": "Criar painel com a seleção",
     "returnSource": "Voltar à consulta de origem",
     "openExplore": "Abrir Explore",
+    "lastSample": "Última amostra",
+    "sampleGap": "Sem amostra recente",
+    "returnedSamples": "Amostras retornadas ({{count}}) · {{range}}",
     "loadingPanel": "Carregando componente…",
     "emptyPanel": "Nenhum dado corresponde à consulta deste componente.",
     "cancelled": "Consulta cancelada. Tente novamente para consultar.",
@@ -6683,7 +6743,14 @@
       "LogsTable": "Tabela de logs",
       "TraceTable": "Tabela de traces",
       "TracingGanttChart": "Cascata de traces",
-      "HertzBeatServiceMap": "Mapa de serviços"
+      "HertzBeatServiceMap": "Mapa de serviços",
+      "BarChart": "Gráfico de barras",
+      "PieChart": "Gráfico de pizza",
+      "HistogramChart": "Histograma",
+      "HeatMapChart": "Mapa de calor",
+      "ScatterChart": "Dispersão de rastros",
+      "TimeSeriesTable": "Tabela temporal",
+      "Markdown": "Markdown"
     },
     "gaugeMaximum": "Máximo do medidor",
     "queryFailures": {
@@ -6702,6 +6769,7 @@
       "compare": "Comparar com (opcional)",
       "noPeers": "Nenhum outro monitor deste tipo neste espaço de trabalho",
       "chooseMonitorFirst": "Selecione um monitor primeiro",
+      "selectField": "Selecione o monitor, o grupo de métricas e o campo para visualizar o painel.",
       "chooseGroupFirst": "Selecione um grupo de métricas primeiro",
       "group": "Grupo de métricas",
       "field": "Campo da métrica",
@@ -6723,7 +6791,52 @@
       "empty": "Nenhuma amostra deste monitor e espaço de trabalho neste intervalo. Amostras antigas sem origem confirmada são excluídas.",
       "invalid": "O tipo de monitor, campo ou dimensão selecionado está indisponível.",
       "windowLimit": "Selecione um intervalo de até 24 horas para adicionar a métrica."
-    }
+    },
+    "addQuery": "Adicionar consulta",
+    "removeQuery": "Remover consulta",
+    "dataQuery": "Consulta de dados",
+    "pieRadius": "Raio do gráfico de pizza (%)",
+    "panelSettings": "Configurações",
+    "panelJson": "JSON do painel",
+    "jsonError": "Linha {{line}}, coluna {{column}} · {{message}}",
+    "calculation": "Cálculo",
+    "displayUnit": "Unidade de exibição",
+    "precision": "Casas decimais",
+    "thresholds": "Limites",
+    "baseColor": "Cor base",
+    "ruleColor": "Cor do limite {{n}}",
+    "thresholdAt": "Início do limite {{n}}",
+    "removeThreshold": "Remover limite {{n}}",
+    "addThreshold": "Adicionar limite",
+    "calculations": {
+      "first": "Primeiro",
+      "last": "Último",
+      "first-number": "Primeiro número",
+      "last-number": "Último número",
+      "mean": "Média",
+      "sum": "Soma",
+      "min": "Mínimo",
+      "max": "Máximo"
+    },
+    "units": {
+      "decimal": "Origem / decimal",
+      "percent": "Percentual (0–100)",
+      "percent-decimal": "Percentual (0–1)",
+      "milliseconds": "ms",
+      "seconds": "s",
+      "minutes": "min",
+      "hours": "h",
+      "microseconds": "µs",
+      "nanoseconds": "ns",
+      "bytes": "Bytes",
+      "decbytes": "Bytes decimais",
+      "bits": "Bits"
+    },
+    "mixedUnits": "Escolha campos com a mesma unidade de origem",
+    "shapeMismatch": "Este painel requer {{shape}}.",
+    "histogramData": "buckets de histograma nativo",
+    "singleHistogramData": "uma série de histograma nativo",
+    "traceTimingRequired": "O gráfico requer a hora inicial e a duração do span raiz."
   },
   "dashboard.v3.rotationCountdown": "Tempo até a rotação automática",
   "dashboard.v3.traceSamplesLoading": "Carregando rastros anômalos",

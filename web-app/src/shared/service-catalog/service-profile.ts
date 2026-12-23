@@ -36,6 +36,6 @@ export const serviceProfileSchema = z.object({
 
 export type ServiceProfile = z.output<typeof serviceProfileSchema>;
 
-export function serviceProfileHealth(profile?: ServiceProfile | null) {
+export function serviceProfileHealth(profile?: Pick<ServiceProfile, 'healthSource' | 'health'> | null) {
   return profile?.healthSource ? (profile.health ?? 'unknown') : 'unknown';
 }

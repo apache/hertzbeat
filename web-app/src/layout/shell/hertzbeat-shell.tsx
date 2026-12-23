@@ -19,8 +19,9 @@ import { useEffect, useState } from 'react';
 import { useResourceParams } from '@refinedev/core';
 import { Outlet, useLocation } from 'react-router-dom';
 
-import { applicationRoutePaths } from '@/shared/navigation/app-paths';
-import { signalDashboardPath } from '@/shared/navigation/signal-dashboard-paths';
+import { readNavigationCollapsed, persistNavigationCollapsed } from '@/core/runtime-preferences';
+import { applicationRoutePaths, entityRoutePaths } from '@/shared/navigation/app-paths';
+import { fixedMapTime, hasLocalTimeControls } from './shell-time-ownership';
 import { ShellInvestigationProvider } from '@/shared/investigation';
 import { QueryContextProvider } from '@/shared/query-context';
 import { GlobalTimeProvider, RouteTimeProvider, hasExactTimeWindowFields, type TimeOwnership } from '@/shared/time';
@@ -35,9 +36,10 @@ const NARROW_SHELL_QUERY = '(max-width: 768px)';
 
 export function HertzBeatShell() {
   const { pathname } = useLocation();
-  // Explore writes the whole query, including shared scope. A second replace can undo a return navigation.
+  // These routes own all search fields. A second replace can undo a detail or return navigation.
+  const ownsSearch = pathname === applicationRoutePaths.explore || pathname === entityRoutePaths.list;
   return (
-    <QueryContextProvider canonicalize={pathname !== applicationRoutePaths.explore}>
+    <QueryContextProvider canonicalize={!ownsSearch}>
       <GlobalTimeProvider>
         <RouteOwnedShell />
       </GlobalTimeProvider>
@@ -46,38 +48,39 @@ export function HertzBeatShell() {
 }
 
 function RouteOwnedShell() {
-  const [manualCollapsed, setManualCollapsed] = useState(false);
+  const [manualCollapsed, setManualCollapsed] = useState(readNavigationCollapsed);
+  const changeCollapsed = (collapsed: boolean) => {
+    setManualCollapsed(collapsed);
+    persistNavigationCollapsed(collapsed);
+  };
   const location = useLocation();
-  const narrowCollapsed = useNarrowNavigation();
+  const narrowCollapsed = useShellMedia(NARROW_SHELL_QUERY);
+  const compactStatus = useShellMedia('(max-width: 1180px)');
   const collapsed = manualCollapsed || narrowCollapsed;
   const { action, resource } = useResourceParams();
   const entityEvidence =
     resource?.name === 'entities' &&
     action === 'show' &&
     hasExactTimeWindowFields(new URLSearchParams(location.search));
-  const policy: TimeOwnership = entityEvidence
-    ? 'route_owned'
-    : resolveShellTimePolicy(readShellResourceMeta(resource?.meta?.shell), action);
+  const policy: TimeOwnership =
+    entityEvidence || fixedMapTime(location.pathname, location.search)
+      ? 'route_owned'
+      : resolveShellTimePolicy(readShellResourceMeta(resource?.meta?.shell), action);
   return (
     <RouteTimeProvider
       key={`${location.pathname}:${policy}`}
       policy={policy}
-      canonicalizeInvalidExact={
-        !entityEvidence &&
-        location.pathname !== applicationRoutePaths.explore &&
-        location.pathname !== applicationRoutePaths.services &&
-        location.pathname !== signalDashboardPath
-      }
+      canonicalizeInvalidExact={!entityEvidence && !hasLocalTimeControls(location.pathname, location.search)}
     >
       <ShellInvestigationProvider>
         <ShellQuickGraph>
           <div className={`${styles.shell} ${collapsed ? styles.shellCollapsed : ''}`}>
-            <ShellHeader />
+            <ShellHeader narrow={compactStatus} />
             <div className={styles.shellBody}>
               <ShellNavigation
                 collapsed={collapsed}
                 collapseLocked={narrowCollapsed}
-                onCollapsedChange={setManualCollapsed}
+                onCollapsedChange={changeCollapsed}
               />
               <main className={styles.content}>
                 <Outlet />
@@ -90,19 +93,17 @@ function RouteOwnedShell() {
   );
 }
 
-function useNarrowNavigation() {
-  const [narrow, setNarrow] = useState(() => matchesNarrowViewport());
+function useShellMedia(query: string) {
+  const [matches, setMatches] = useState(
+    () => typeof window.matchMedia === 'function' && window.matchMedia(query).matches
+  );
   useEffect(() => {
     if (typeof window.matchMedia !== 'function') return;
-    const media = window.matchMedia(NARROW_SHELL_QUERY);
-    const update = () => setNarrow(media.matches);
+    const media = window.matchMedia(query);
+    const update = () => setMatches(media.matches);
     update();
     media.addEventListener('change', update);
     return () => media.removeEventListener('change', update);
-  }, []);
-  return narrow;
-}
-
-function matchesNarrowViewport() {
-  return typeof window.matchMedia === 'function' && window.matchMedia(NARROW_SHELL_QUERY).matches;
+  }, [query]);
+  return matches;
 }

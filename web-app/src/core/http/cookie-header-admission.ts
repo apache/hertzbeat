@@ -15,6 +15,8 @@
  * limitations under the License.
  */
 
+import { requestAbortSignal } from './request-cancellation';
+
 const SESSION_COOKIE_LOCK = 'hertzbeat-ui-session-mutation';
 const HEADER_DEADLINE_MS = 30_000;
 type Mode = 'shared' | 'exclusive';
@@ -30,7 +32,7 @@ export function withCookieHeaderAdmission<T>(
   caller?: AbortSignal | null
 ): Promise<T> {
   const controller = new AbortController();
-  const signal = caller ? AbortSignal.any([caller, controller.signal]) : controller.signal;
+  const signal = requestAbortSignal(caller, controller.signal);
   const deadline = Date.now() + HEADER_DEADLINE_MS;
   const expire = () => controller.abort(new DOMException('Response headers timed out', 'TimeoutError'));
   const timer = setTimeout(expire, HEADER_DEADLINE_MS);

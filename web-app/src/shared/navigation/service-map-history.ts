@@ -17,3 +17,7 @@
 
 /** Service catalog and map history. Other Explore sources have their own limits. */
 export const serviceMapHistoryMs = 30 * 86_400_000;
+
+export function hasFixedServiceMapWindow(params: URLSearchParams) {
+  return params.get('sourceKind') === 'otlp-trace-call' && params.has('start') && params.has('end');
+}

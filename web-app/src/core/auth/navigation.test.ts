@@ -27,6 +27,19 @@ describe('authentication navigation', () => {
     expect(safeRedirectTarget('/passport/login')).toBeNull();
   });
 
+  it('reopens a metric composition with quoted label values after sign-in', () => {
+    const plan = {
+      version: 1,
+      queries: [{ refId: 'a', metric: 'queue', metricFilter: 'service_name="cart"' }],
+      formulas: []
+    };
+    const target =
+      '/explore?' + new URLSearchParams({ signal: 'metrics', metricPlan: JSON.stringify(plan) }).toString();
+    const redirect = new URL(loginHref(target), 'https://hertzbeat.local').searchParams.get('redirect');
+    expect(redirect).toBe(target);
+    expect(safeRedirectTarget(redirect)).toBe(target);
+  });
+
   it('encodes the requested route in the login URL', () => {
     expect(loginHref('/bulletin?search=db')).toBe(`${loginPath}?redirect=%2Fbulletin%3Fsearch%3Ddb`);
   });

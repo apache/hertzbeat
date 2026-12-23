@@ -19,6 +19,12 @@ import { theme, type ThemeConfig } from 'antd';
 
 import type { RuntimeTheme } from '@/core/runtime-preferences';
 
+export function applyDocumentTheme(runtimeTheme: RuntimeTheme) {
+  document.documentElement.dataset.theme = runtimeTheme;
+  const color = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  if (color) color.content = getHertzBeatVisualTokens(runtimeTheme).color.canvas;
+}
+
 export function createHertzBeatTheme(runtimeTheme: RuntimeTheme): ThemeConfig {
   const visual = getHertzBeatVisualTokens(runtimeTheme);
   return {

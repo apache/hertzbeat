@@ -1,5 +1,8 @@
 {
   "common": {
+    "next": "Next",
+    "reset": "Reset",
+    "add": "Add",
     "columns": {
       "moveLeft": "Move {{field}} left",
       "moveRight": "Move {{field}} right",
@@ -61,6 +64,11 @@
     "status": "Status"
   },
   "serviceMap": {
+    "health": "Health",
+    "monitor": "Current monitors",
+    "alert": "Current alerts",
+    "incident": "Linked status incident",
+    "openDeployment": "Open service details",
     "relationBatch": "More relationships are available in this window.",
     "missingProfiles": "Some service details could not be loaded. The map shows observed calls.",
     "collapseGroups": "Collapse groups",
@@ -354,6 +362,7 @@
     }
   },
   "entityRegistration": {
+    "status": "Registration status",
     "action": "Register observed services",
     "confirm": "Register selection ({{count}})",
     "retry": "Retry {{count}}",
@@ -402,6 +411,19 @@
     "declaredCount": "{{count}} declared"
   },
   "entity": {
+    "catalog": {
+      "registeredResources": "Registered resources",
+      "registeredEmpty": "No registered resources match the current filters.",
+      "observed": "Observed services",
+      "observedEmpty": "No matching services reported telemetry in this window.",
+      "signals": "Telemetry signals",
+      "sharedService": "Some registered services span multiple environments. Clear the environment filter to include them.",
+      "registrationConflictHint": "Multiple registered resources match this service. Resolve the duplicate identities in the resource catalog.",
+      "clearEnvironment": "Clear environment filter",
+      "registered": "Registered",
+      "pendingRegistration": "Pending registration",
+      "observationTime": "Observation window"
+    },
     "results": {
       "total": "Resources: {{count}}"
     },
@@ -936,6 +958,16 @@
     "failed": "Could not complete the finding request."
   },
   "exploreMetric": {
+    "sampleSemantics": {
+      "cumulative": "Cumulative",
+      "increase": "5-minute increase",
+      "rate": "Per second over 5 minutes",
+      "delta": "5-minute difference"
+    },
+    "units": {
+      "transactions": "transactions",
+      "transactionsPerSecond": "transactions/s"
+    },
     "distribution": "Distribution",
     "histogram": "Histogram",
     "heatmap": "Heatmap",
@@ -982,7 +1014,6 @@
     "table": "Table",
     "resultDisplay": "Result display",
     "receivedSamples": "{{count}} received samples",
-    "sampleLimit": "Showing latest {{shown}} of {{received}} received samples",
     "exportCsv": "Download CSV",
     "exportCsvHelp": "Exports all valid returned points from visible series, including points beyond the table preview, with aligned display time in UTC and source context. Blank units are unknown.",
     "exportCsvTooLarge": "The CSV is too large. Narrow the time window or hide some series and try again.",
@@ -1009,6 +1040,7 @@
     },
     "defaultSum": "sum (default)",
     "defaultRaw": "Raw samples (default)",
+    "windowLimit": "Up to {{duration}}",
     "panelWindowDays": "Choose a window of {{count}} days or less for this panel.",
     "identityGroupingHint": "Aggregation keeps service and entity identities separate; Group by adds labels.",
     "temporalWindowHint": "Rate, increase and delta use a fixed 5-minute lookback; Step changes evaluation spacing.",
@@ -1993,6 +2025,7 @@
         "project": "Instrument the existing target"
       },
       "begin": "Start two-minute check",
+      "collectorKeys": "For a new installation, provide the Manager’s COMMON_SECRET (16, 24 or 32 bytes) in the startup environment. If the Manager sets CLUSTER_AUTH_ACTIVE_SECRET, supply that separate key too (at least 32 bytes). Keep existing Collector settings. Never enter these keys here or substitute the intake token.",
       "beforeCollector": "Check prerequisites in the extracted directory",
       "copyCheck": "Copy checks",
       "checkCollector": "Run as the Collector user and wait for OK. Install net-tools if netstat is missing. Use JDK 25 or later if Java is not bundled. A new installation needs the default ports free. After a merge, restart the existing instance.",
@@ -2307,6 +2340,11 @@
     "defaultPassword": "This account is using the default password. Change it after signing in. Submit again to continue."
   },
   "dashboard": {
+    "v4": {
+      "recent": "Recent",
+      "operations": "Operations overview",
+      "recentMonitors": "Recently updated monitors"
+    },
     "title": "Dashboard",
     "description": "Monitor availability and current alert posture.",
     "start": {
@@ -2548,7 +2586,7 @@
       "unavailableMonitors": "{{count}} unavailable monitors",
       "monitorDistribution": "Monitor status distribution",
       "monitorRemainder": "{{count}} other monitors are outside these three categories and remain neutral",
-      "monitorUnit": "items",
+      "monitorCount": "{{count}}",
       "distribution": "Monitor distribution",
       "total": "Total",
       "allAlerts": "View all alerts",
@@ -2706,6 +2744,11 @@
     "saveImage": "Save chart image",
     "saveImageError": "Unable to save the chart image. Please try again.",
     "favorites": "Favorites",
+    "catalogError": "Metric catalog failed to load",
+    "favoritesError": "Favorites failed to load",
+    "realtimeError": "Live metric query failed",
+    "historyError": "Metric history query failed",
+    "historyEmpty": "No samples in this time range.",
     "favoriteEmpty": "No favorite metrics have been saved.",
     "favoriteSelect": "Select a favorite metric to inspect its data.",
     "favoriteUnavailable": "Unavailable in the current monitor definition",
@@ -2761,6 +2804,8 @@
     "maximum": "Max",
     "average": "Avg",
     "samples": "Samples",
+    "enlargeHistory": "Enlarge chart and view legend for {{title}}",
+    "historyLegendTitle": "{{title}} · {{count}} series",
     "refreshHistory": "Refresh history",
     "investigation": {
       "open": "Related signals"
@@ -2799,6 +2844,8 @@
     }
   },
   "monitorSignals": {
+    "queryError": "Could not load alerts and related signals",
+    "partial": "Some related signals could not be loaded.",
     "title": "Monitor signal evidence",
     "availability": "Signal availability",
     "window": "Investigation window: {{start}} – {{end}} · {{timeZone}}",
@@ -3413,6 +3460,7 @@
     }
   },
   "systemConfig": {
+    "description": "Manage public access, language and time zone settings.",
     "title": "System settings",
     "loading": "Loading system settings…",
     "readOnly": "Only administrators can change system settings.",
@@ -3983,6 +4031,9 @@
     "secret": {
       "configured": "A saved credential is configured.",
       "clearSaved": "Clear saved credential",
+      "destinationChanged": "The destination or authentication method changed. Enter the credential again.",
+      "confirmDisable": "Authentication is off. Select the option to clear the saved credential before saving.",
+      "disableFirst": "First save with authentication off and the credential cleared. Then change the URL.",
       "retainHint": "Leave blank to keep the saved credential",
       "enterHint": "Enter a credential",
       "clearPending": "The saved credential will be cleared"
@@ -6010,6 +6061,8 @@
     }
   },
   "services": {
+    "noHealthEvidence": "No health evaluation is available. A linked monitor, an active alert, or a service incident can provide evidence.",
+    "viewRegistration": "View service registration",
     "showAllColumns": "All columns",
     "compactColumns": "Compact columns",
     "title": "Services",
@@ -6083,7 +6136,9 @@
     "narrowScope": "Narrow the search or environment to rank all matching services. No partial ranking is displayed.",
     "performanceUnavailable": "Service observations unavailable",
     "noRanking": "No current ranking is shown. Retry or open registered services.",
-    "performanceScope": "Observed SERVER requests in 60-second buckets. Whole buckets are included; sampling completeness is unknown and P95 is approximate. Missing observations are not healthy status.",
+    "allEnvironments": "All environments",
+    "allNamespaces": "All namespaces",
+    "performanceScope": "Each registered service includes every value of its unspecified dimensions. Counts use whole 60-second SERVER buckets. Sampling completeness is unknown and P95 is approximate. Missing data does not imply health.",
     "resultCount": "{{count}} matching services",
     "sort": "Sort all results",
     "order": "Sort direction",
@@ -6469,7 +6524,6 @@
       "invalidPayload": "The original payload is invalid or has an unknown format.",
       "unsupportedVersion": "This saved-query version is not supported.",
       "invalidQuery": "The saved conditions or time mode cannot be restored safely.",
-      "legacyUnsupported": "Some legacy conditions cannot be converted without changing the query. The original is retained.",
       "retiredReferenceJoin": "This saved query uses a reference table join that is no longer supported. It was not opened or run."
     },
     "revisionConflict": "This query was changed or deleted elsewhere. Your draft is kept. Reload the latest version or save a copy."
@@ -6529,14 +6583,15 @@
     "error": "Dashboards could not be loaded. Refresh to retry.",
     "empty": "No shared dashboards have been saved.",
     "document": "Supported document",
-    "legacy": "Legacy dashboard: original content is preserved.",
     "unavailable": "This dashboard is missing or its document is unsupported.",
     "state": "Document state",
     "updated": "Metadata updated",
-    "upgrade": "Upgrade empty dashboard",
-    "upgradeExact": "Save this exact empty conversion before editing the dashboard. Original fragments remain preserved.",
     "import": "Import dashboard",
     "export": "Export document",
+    "sharing": {
+      "workspace": "Shared in this workspace",
+      "installation": "Shared across this installation"
+    },
     "exportOriginal": "Export original",
     "importOpenDraft": "Open import draft",
     "importPasteHint": "You can also paste or edit JSON. Open the draft once validation passes.",
@@ -6568,10 +6623,12 @@
     "deleteConfirm": "Delete this shared dashboard?",
     "unsaved": "Unsaved local draft. Query previews applied definitions; Cancel discards changes. Refresh restores saved content.",
     "query": "Query",
+    "pendingQuery": "Changes pending. Run Query to apply them.",
     "applyFirst": "Run Query to preview this panel definition.",
     "panels": "Dashboard panels",
     "noPanels": "No panels yet. Add a panel or send a supported query from Explore.",
     "addPanel": "Add panel",
+    "addMetricPanel": "Add a metric panel",
     "monitorField": "Monitor field",
     "metricSource": "Metric source",
     "telemetryMetric": "Telemetry (OTLP)",
@@ -6634,6 +6691,9 @@
     "newFromPanel": "Create dashboard from selection",
     "returnSource": "Return to source query",
     "openExplore": "Open Explore",
+    "lastSample": "Last sample",
+    "sampleGap": "No recent sample",
+    "returnedSamples": "Returned samples ({{count}}) · {{range}}",
     "loadingPanel": "Loading panel…",
     "emptyPanel": "No data matched this panel query.",
     "cancelled": "Panel query cancelled. Retry to query again.",
@@ -6683,7 +6743,14 @@
       "LogsTable": "Log table",
       "TraceTable": "Trace table",
       "TracingGanttChart": "Trace waterfall",
-      "HertzBeatServiceMap": "Service map"
+      "HertzBeatServiceMap": "Service map",
+      "BarChart": "Bar chart",
+      "PieChart": "Pie chart",
+      "HistogramChart": "Histogram",
+      "HeatMapChart": "Heatmap",
+      "ScatterChart": "Trace scatter",
+      "TimeSeriesTable": "Time series table",
+      "Markdown": "Markdown"
     },
     "gaugeMaximum": "Gauge maximum",
     "queryFailures": {
@@ -6702,6 +6769,7 @@
       "compare": "Compare with (optional)",
       "noPeers": "No other monitors of this type in this workspace",
       "chooseMonitorFirst": "Choose a monitor first",
+      "selectField": "Choose a monitor, metric group and field to preview this panel.",
       "chooseGroupFirst": "Choose a metric group first",
       "group": "Metric group",
       "field": "Metric field",
@@ -6723,7 +6791,52 @@
       "empty": "No samples owned by this monitor and workspace in this time range. Earlier samples without verified ownership are excluded.",
       "invalid": "The selected monitor type, field or dimension is unavailable.",
       "windowLimit": "Choose a range of 24 hours or less to add this metric."
-    }
+    },
+    "addQuery": "Add query",
+    "removeQuery": "Remove query",
+    "dataQuery": "Data query",
+    "pieRadius": "Pie radius (%)",
+    "panelSettings": "Settings",
+    "panelJson": "Panel JSON",
+    "jsonError": "Line {{line}}, column {{column}} · {{message}}",
+    "calculation": "Calculation",
+    "displayUnit": "Display unit",
+    "precision": "Decimal places",
+    "thresholds": "Thresholds",
+    "baseColor": "Base color",
+    "ruleColor": "Color for threshold {{n}}",
+    "thresholdAt": "Threshold {{n}} starts at",
+    "removeThreshold": "Remove threshold {{n}}",
+    "addThreshold": "Add threshold",
+    "calculations": {
+      "first": "First",
+      "last": "Last",
+      "first-number": "First number",
+      "last-number": "Last number",
+      "mean": "Mean",
+      "sum": "Sum",
+      "min": "Minimum",
+      "max": "Maximum"
+    },
+    "units": {
+      "decimal": "Source / decimal",
+      "percent": "Percent (0–100)",
+      "percent-decimal": "Percent (0–1)",
+      "milliseconds": "ms",
+      "seconds": "s",
+      "minutes": "min",
+      "hours": "h",
+      "microseconds": "µs",
+      "nanoseconds": "ns",
+      "bytes": "Bytes",
+      "decbytes": "Decimal bytes",
+      "bits": "Bits"
+    },
+    "mixedUnits": "Choose fields with the same source unit for this panel",
+    "shapeMismatch": "This panel requires {{shape}}.",
+    "histogramData": "native histogram buckets",
+    "singleHistogramData": "a single native histogram series",
+    "traceTimingRequired": "A trace needs a root start time and duration to appear in this chart."
   },
   "dashboard.v3.rotationCountdown": "Time until automatic rotation",
   "dashboard.v3.traceSamplesLoading": "Loading anomalous traces",

@@ -42,6 +42,19 @@ describe('shared time ownership model', () => {
     expect(refreshGlobalTime(state, 131_000)).toMatchObject({ anchorMs: 131_000, refreshRevision: 2 });
   });
 
+  it.each([30_000, 60_000])('restarts the %i ms countdown immediately when the range changes', interval => {
+    const enabled = updateGlobalAutoRefresh(createGlobalTimeState(100_000), interval, 100_000);
+    const ticking = tickGlobalTime(enabled, 119_000);
+    const changed = updateGlobalRange(ticking, '1h', 120_000);
+    expect(changed).toMatchObject({ anchorMs: 120_000, remainingMs: interval, refreshRevision: 0 });
+    expect(tickGlobalTime(changed, 121_000).remainingMs).toBe(interval - 1_000);
+    expect(tickGlobalTime(changed, 120_000 + interval).refreshRevision).toBe(1);
+  });
+
+  it('keeps the countdown absent when changing range with auto-refresh disabled', () => {
+    expect(updateGlobalRange(createGlobalTimeState(100_000), '1h', 120_000).remainingMs).toBeNull();
+  });
+
   it('lets route-owned time inherit once, then freeze an independent committed window', () => {
     const global = globalTimeWindow(createGlobalTimeState(2_000_000));
     let route = createRouteTimeState('route_owned', global);

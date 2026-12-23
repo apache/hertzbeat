@@ -217,7 +217,14 @@ export const appRoutes: RouteObject[] = [
                   const RuntimeMetrics = lazy(async () => ({
                     default: (await import('@/features/explore')).ServiceRuntimeMetrics
                   }));
-                  return { Component: () => <ServicesPage RuntimeMetrics={RuntimeMetrics} /> };
+                  const LogPatternSummary = lazy(async () => ({
+                    default: (await import('@/features/explore')).ServiceLogPatternSummary
+                  }));
+                  return {
+                    Component: () => (
+                      <ServicesPage RuntimeMetrics={RuntimeMetrics} LogPatternSummary={LogPatternSummary} />
+                    )
+                  };
                 }
               },
               {
