@@ -85,7 +85,7 @@ class SignalSavedViewControllerTest {
                 .when(signalSavedViewService).deleteSignalSavedView(USER, "logs", "shared", 1L);
         try (var ignored = bindUser(USER, "user")) {
             mockMvc.perform(put("/api/signal/saved-view").contentType(MediaType.APPLICATION_JSON)
-                    .content("{\"signal\":\"logs\",\"viewKey\":\"shared\",\"label\":\"Edit\",\"route\":\"/log/manage\",\"revision\":1}"))
+                    .content("{\"signal\":\"logs\",\"viewKey\":\"shared\",\"label\":\"Edit\",\"route\":\"/explore?signal=logs\",\"revision\":1}"))
                     .andExpect(status().isConflict()).andExpect(jsonPath("$.msg").value("signal_saved_view_revision_conflict"));
             mockMvc.perform(delete("/api/signal/saved-view/logs/shared").param("revision", "1"))
                     .andExpect(status().isConflict()).andExpect(jsonPath("$.msg").value("signal_saved_view_revision_conflict"));
@@ -103,7 +103,7 @@ class SignalSavedViewControllerTest {
                 .signal("logs")
                 .viewKey("checkout-errors")
                 .label("Checkout errors")
-                .route("/log/manage?search=timeout")
+                .route("/explore?signal=logs&query=timeout")
                 .build();
         when(signalSavedViewService.listSignalSavedViews(USER, "logs")).thenReturn(List.of(view));
 
@@ -112,7 +112,7 @@ class SignalSavedViewControllerTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.code").value((int) SUCCESS_CODE))
                     .andExpect(jsonPath("$.data[0].viewKey").value("checkout-errors"))
-                    .andExpect(jsonPath("$.data[0].route").value("/log/manage?search=timeout"));
+                    .andExpect(jsonPath("$.data[0].route").value("/explore?signal=logs&query=timeout"));
         }
 
         verify(signalSavedViewService).listSignalSavedViews(USER, "logs");
@@ -126,7 +126,7 @@ class SignalSavedViewControllerTest {
                 .signal("metrics")
                 .viewKey("checkout-p95")
                 .label("Checkout p95")
-                .route("/ingestion/otlp/metrics?query=http.server.duration")
+                .route("/explore?signal=metrics&query=http.server.duration")
                 .build();
         when(signalSavedViewService.upsertSignalSavedView(any(String.class), any(SignalSavedView.class))).thenReturn(saved);
 
@@ -138,7 +138,7 @@ class SignalSavedViewControllerTest {
                                       "signal": "metrics",
                                       "viewKey": "checkout-p95",
                                       "label": "Checkout p95",
-                                      "route": "/ingestion/otlp/metrics?query=http.server.duration"
+                                      "route": "/explore?signal=metrics&query=http.server.duration"
                                     }
                                     """))
                     .andExpect(status().isOk())
@@ -160,7 +160,7 @@ class SignalSavedViewControllerTest {
                                       "signal": "metrics",
                                       "viewKey": "checkout-p95",
                                       "label": "Checkout p95",
-                                      "route": "/ingestion/otlp/metrics?query=http.server.duration"
+                                      "route": "/explore?signal=metrics&query=http.server.duration"
                                     }
                                     """))
                     .andExpect(status().isOk())

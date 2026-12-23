@@ -24,7 +24,6 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.function.Supplier;
 
 import org.apache.hertzbeat.alert.dao.AlertSilenceDao;
@@ -124,9 +123,9 @@ public class AlarmSilenceReduce {
         }
 
         if (matched) {
-            int time = Optional.ofNullable(alertSilence.getTimes()).orElse(0);
-            alertSilence.setTimes(time + 1);
-            alertSilenceDao.save(alertSilence);
+            if (alertSilence.getId() != null) {
+                alertSilenceDao.incrementTimesById(alertSilence.getId());
+            }
             return false;
         }
         return true;

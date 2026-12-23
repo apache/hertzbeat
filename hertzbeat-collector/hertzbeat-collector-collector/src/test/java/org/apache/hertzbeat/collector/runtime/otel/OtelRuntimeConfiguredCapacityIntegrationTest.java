@@ -25,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -53,7 +54,9 @@ class OtelRuntimeConfiguredCapacityIntegrationTest {
         int pressureRequests = 0;
         long recoveryMillis = -1;
         ManagedOtelRuntimeStatus full = null;
-        List<Map<String, Object>> pressureObservations = new java.util.ArrayList<>();
+        List<Map<String, Object>> pressureObservations = new ArrayList<>();
+        List<String> accepted = new ArrayList<>();
+        String rejected = null;
         OtelRuntimeFaultBackend backend = new OtelRuntimeFaultBackend();
         try (backend) {
             backend.start();
@@ -80,13 +83,21 @@ class OtelRuntimeConfiguredCapacityIntegrationTest {
                 assertTrue(OtelRuntimeFaultLoadSupport.storageBytes(properties) > 0);
 
                 for (int request = 0; request < MAXIMUM_PRESSURE_REQUESTS && full == null; request++) {
-                    OtelRuntimeFaultLoadSupport.sendLoad(
-                            properties.getOtlpHttpEndpoint(), LoadProfile.METRICS, "capacity-pressure-" + request);
+                    String marker = "capacity-pressure-" + request;
+                    int status = OtelRuntimeFaultLoadSupport.sendCapacityProbe(properties.getOtlpHttpEndpoint(), marker);
                     pressureRequests++;
-                    full = awaitStorageFull(statusProvider, Duration.ofMillis(500));
-                    ManagedOtelRuntimeStatus sample = statusProvider.status();
+                    if (status == 200) {
+                        accepted.add(marker);
+                    } else {
+                        assertEquals(503, status, "storage exhaustion must be visible to the OTLP sender");
+                        rejected = marker;
+                        full = awaitStorageFull(statusProvider, Duration.ofSeconds(10));
+                        assertNotNull(full, "HTTP 503 must coincide with reported storage exhaustion");
+                    }
+                    ManagedOtelRuntimeStatus sample = full == null ? statusProvider.status() : full;
                     Map<String, Object> pressureObservation = new LinkedHashMap<>();
                     pressureObservation.put("pressureRequests", pressureRequests);
+                    pressureObservation.put("httpStatus", status);
                     pressureObservation.put("storageBytes", OtelRuntimeFaultLoadSupport.storageBytes(properties));
                     pressureObservation.put("failureCode", sample.failureCode().name());
                     pressureObservation.put("metricsQueueRequests", observedValue(
@@ -94,13 +105,14 @@ class OtelRuntimeConfiguredCapacityIntegrationTest {
                     pressureObservation.put("metricsEnqueueFailures", observedValue(
                             sample.telemetry().enqueueFailed().metrics()));
                     pressureObservation.put("diagnosticCode", new OtelRuntimeDiagnosticsReader(
-                            new OtelRuntimeFailureClassifier()).latestFailure(properties).name());
+                            new OtelRuntimeFailureClassifier()).read(properties, OtelRuntimeDiagnosticsReader.Cursor.START).latest().name());
                     pressureObservations.add(pressureObservation);
                     OtelRuntimeFaultLoadSupport.writeM7ThreeReport(
                             "configured-capacity-progress.json", pressureObservations);
                 }
 
-                assertNotNull(full, "official file_storage did not report its configured capacity exhaustion");
+                assertNotNull(rejected, "file_storage must reject a request at its configured capacity");
+                assertNotNull(full);
                 assertEquals(runtimePid, full.pid());
                 assertEquals(0, full.restartCount());
                 assertEquals(ManagedOtelRuntimeStatus.RuntimeState.RUNNING, full.state());
@@ -109,13 +121,16 @@ class OtelRuntimeConfiguredCapacityIntegrationTest {
                 long recoveryStarted = System.nanoTime();
                 backend.recover();
                 backend.awaitSuccessful(LoadProfile.METRICS, confirmedMarker, Duration.ofSeconds(90));
-                ManagedOtelRuntimeStatus drained = OtelRuntimeFaultLoadSupport.awaitDrained(
-                        statusProvider, LoadProfile.METRICS, Duration.ofSeconds(90));
+                assertEquals(512, backend.successfulOccurrences(OtelRuntimeFaultLoadSupport.metricPrefix(confirmedMarker)));
+                for (String marker : accepted) {
+                    backend.awaitSuccessful(LoadProfile.METRICS, marker, Duration.ofSeconds(90));
+                    assertEquals(OtelRuntimeFaultLoadSupport.ITEMS_PER_SIGNAL,
+                            backend.successfulOccurrences(OtelRuntimeFaultLoadSupport.metricPrefix(marker)));
+                }
                 recoveryMillis = Duration.ofNanos(System.nanoTime() - recoveryStarted).toMillis();
-                assertEquals(runtimePid, drained.pid());
-                assertEquals(0, drained.restartCount());
-                assertEquals(ManagedOtelRuntimeStatus.FailureCode.NONE, drained.failureCode());
 
+                // A rejected storage transaction can leave a gap in the queue index.
+                // The next successful enqueue wakes readers to skip the gap and drain.
                 OtelRuntimeFaultLoadSupport.sendItems(
                         properties.getOtlpHttpEndpoint(), LoadProfile.METRICS, recoveredMarker, 1);
                 backend.awaitSuccessful(LoadProfile.METRICS, recoveredMarker, Duration.ofSeconds(30));
@@ -123,6 +138,10 @@ class OtelRuntimeConfiguredCapacityIntegrationTest {
                         statusProvider, LoadProfile.METRICS, Duration.ofSeconds(30));
                 assertEquals(ManagedOtelRuntimeStatus.FailureCode.NONE, recovered.failureCode());
                 assertEquals(runtimePid, recovered.pid());
+                assertEquals(0, recovered.restartCount());
+                assertEquals(1, backend.successfulOccurrences(OtelRuntimeFaultLoadSupport.metricPrefix(recoveredMarker)));
+                assertFalse(backend.successfulPayloadContains(rejected));
+                assertEquals(0, backend.successfulOccurrences(OtelRuntimeFaultLoadSupport.metricPrefix(rejected)));
             } finally {
                 supervisor.close();
             }
@@ -136,6 +155,8 @@ class OtelRuntimeConfiguredCapacityIntegrationTest {
         Map<String, Object> observation = new LinkedHashMap<>();
         observation.put("configuredFileStorageLimitBytes", TEST_STORAGE_LIMIT_BYTES);
         observation.put("pressureRequests", pressureRequests);
+        observation.put("acceptedPressureBatchesDelivered", accepted.size());
+        observation.put("rejectedPressureBatch", rejected);
         observation.put("recoveryElapsedMs", recoveryMillis);
         observation.put("runtimeRestartCount", 0);
         observation.put("confirmedPreExhaustionItemDelivered", true);
