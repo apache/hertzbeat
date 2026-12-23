@@ -567,16 +567,17 @@ class MonitorServiceTest {
         job.setMetrics(new ArrayList<>());
         when(appService.getAppDefine(monitor.getApp())).thenReturn(job);
 
-        List<CollectRep.MetricsData> collectRep = new ArrayList<>();
-
-        CollectRep.MetricsData failCode = CollectRep.MetricsData.newBuilder()
-                .setCode(CollectRep.Code.TIMEOUT).setMsg("collect timeout").build();
-        collectRep.add(failCode);
-        when(collectJobScheduling.collectSyncJobData(job)).thenReturn(collectRep);
+        var failCode = org.mockito.Mockito.spy(CollectRep.MetricsData.newBuilder()
+                .setCode(CollectRep.Code.TIMEOUT).setMsg("collect timeout").build());
+        var otherGroup = mock(CollectRep.MetricsData.class);
+        when(collectJobScheduling.collectSyncJobData(job)).thenReturn(List.of(failCode, otherGroup));
 
         List<Param> params = Collections.singletonList(new Param());
         when(monitorDao.findByWorkspaceIdAndId("owner", 1L)).thenReturn(Optional.of(monitor));
-        assertThrows(MonitorDetectException.class, () -> monitorService.detectMonitor(monitor, params, null));
+        var failure = assertThrows(MonitorDetectException.class, () -> monitorService.detectMonitor(monitor, params, null));
+        assertEquals("collect timeout", failure.getMessage());
+        verify(failCode).close();
+        verify(otherGroup).close();
     }
 
     @Test
