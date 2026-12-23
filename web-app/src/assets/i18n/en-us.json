@@ -3121,6 +3121,7 @@
   },
   "systemConfig": {
     "title": "System settings",
+    "description": "Configure the shared language and time zone.",
     "loading": "Loading system settings…",
     "readOnly": "Only administrators can change system settings.",
     "recovery": "The saved settings could not be confirmed. Verify the current server settings before continuing.",
