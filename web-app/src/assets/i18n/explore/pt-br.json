@@ -193,7 +193,8 @@
       "openLogs": "Abrir logs",
       "openMetrics": "Abrir métricas",
       "openTopology": "Abrir topologia",
-      "focusTrace": "Focar no trace"
+      "focusTrace": "Focar no trace",
+      "openTraceById": "Ver trace por ID"
     },
     "logPreview": {
       "truncated": "Os valores dos atributos de {{count}} registro(s) mostram até os primeiros 4.096 caracteres. Abra o log para ver os valores completos: {{fields}}."
@@ -295,7 +296,8 @@
     "logs": {
       "anchor": "Âncora da investigação",
       "exactTrace": "Correlação exata do trace",
-      "nearbyScope": "Logs próximos ao registro selecionado nesta janela exata."
+      "nearbyScope": "Logs próximos ao registro selecionado nesta janela exata.",
+      "tracePreview": "Prévia do trace"
     },
     "metrics": {
       "red": "Resumo RED",
@@ -1104,7 +1106,13 @@
       "loading": "Carregando logs próximos…",
       "retry": "Tentar novamente",
       "invalid": "Este log não pode ser usado como referência de contexto.",
-      "staleHint": "A lista de logs está desatualizada. Atualize a lista antes de abrir o contexto próximo."
+      "staleHint": "A lista de logs está desatualizada. Atualize a lista antes de abrir o contexto próximo.",
+      "hostResource": "Host · {{name}}",
+      "containerResource": "Carga de trabalho do contêiner · {{name}}",
+      "browserSession": "Sessão do navegador · {{id}}",
+      "sessionLimit": "Exibindo as primeiras 50 atividades deste intervalo.",
+      "loadingRelated": "Carregando recursos relacionados…",
+      "relatedUnavailable": "Alguns recursos relacionados não puderam ser carregados."
     },
     "traceColumns": {
       "density": "Densidade das linhas",

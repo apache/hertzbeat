@@ -15,6 +15,8 @@
  * limitations under the License.
  */
 
+import { isLogRecordUid } from '@/shared/query-context/log-record-uid';
+import { safeDashboardExploreReturnPath } from '@/shared/navigation/signal-dashboard-paths';
 import {
   alertRoutePaths,
   applicationRoutePaths,
@@ -117,11 +119,20 @@ export function buildEntityDetailPath(id: number, query: EntityQuery) {
   return `${detail}?returnTo=${encodeURIComponent(returnTo)}`;
 }
 
+function safeLogRecordReturnPath(value: string, params: URLSearchParams) {
+  if (params.get('signal') !== 'logs' || !isLogRecordUid(params.get('logRecordUid'))) return null;
+  return safeDashboardExploreReturnPath(value);
+}
+
 export function safeEntityReturnTo(value: string | null) {
   const alertReturnTo = normalizeAlertCenterReturnTo(value);
   if (alertReturnTo) return alertReturnTo;
   if (value?.startsWith(entityRoutePaths.discovery)) return safeEntityDiscoveryPath(value);
   const url = parseInternalRouteUrl(value);
+  if (value && url) {
+    const logPath = safeLogRecordReturnPath(value, url.searchParams);
+    if (logPath) return logPath;
+  }
   if (url?.pathname === applicationRoutePaths.topology) return safeTopologyReturnTo(value);
   if (value && url?.pathname === applicationRoutePaths.services && url.searchParams.get('observed') === 'true') {
     return canonicalServicesReturnPath(value) ?? entityRoutePaths.list;

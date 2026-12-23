@@ -193,7 +193,8 @@
       "openLogs": "ログを開く",
       "openMetrics": "メトリクスを開く",
       "openTopology": "トポロジーを開く",
-      "focusTrace": "トレースにフォーカス"
+      "focusTrace": "トレースにフォーカス",
+      "openTraceById": "トレース ID で表示"
     },
     "logPreview": {
       "truncated": "{{count}} 件のログでは属性値を最大 4,096 文字まで表示しています。ログを開くと完全な値を確認できます：{{fields}}。"
@@ -295,7 +296,8 @@
     "logs": {
       "anchor": "調査アンカー",
       "exactTrace": "正確なトレース相関",
-      "nearbyScope": "この正確な時間範囲内で、選択したレコードに近いログです。"
+      "nearbyScope": "この正確な時間範囲内で、選択したレコードに近いログです。",
+      "tracePreview": "トレースのプレビュー"
     },
     "metrics": {
       "red": "RED 概要",
@@ -1104,7 +1106,13 @@
       "loading": "周辺ログを読み込み中…",
       "retry": "再試行",
       "invalid": "このログをコンテキストの基準に使用できません。",
-      "staleHint": "ログ一覧が古くなっています。周辺コンテキストを開く前に一覧を更新してください。"
+      "staleHint": "ログ一覧が古くなっています。周辺コンテキストを開く前に一覧を更新してください。",
+      "hostResource": "ホスト · {{name}}",
+      "containerResource": "コンテナのワークロード · {{name}}",
+      "browserSession": "ブラウザーセッション · {{id}}",
+      "sessionLimit": "この期間の最初の50件のアクティビティを表示しています。",
+      "loadingRelated": "関連リソースを読み込み中…",
+      "relatedUnavailable": "一部の関連リソースを読み込めませんでした。"
     },
     "traceColumns": {
       "density": "行の密度",
