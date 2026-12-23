@@ -19,6 +19,7 @@ package org.apache.hertzbeat.warehouse.store.history.tsdb.doris;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -26,7 +27,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.sql.Timestamp;
+import java.time.DateTimeException;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.TimeZone;
 import org.apache.http.HttpEntity;
 import org.apache.http.StatusLine;
@@ -66,6 +70,36 @@ class DorisStreamLoadWriterTest {
             assertEquals("2026-01-01 00:00:00.000",
                     blankWriter.formatRecordTime(Timestamp.from(SAMPLE_INSTANT)));
             assertEquals("2026-01-01 00:00:00.000", blankWriter.formatEpochNanos(toEpochNanos(SAMPLE_INSTANT)));
+        } finally {
+            TimeZone.setDefault(originalTimeZone);
+        }
+    }
+
+    @Test
+    void resolvesDorisSpecificTimeZoneAliases() {
+        assertEquals(ZoneId.of("Asia/Shanghai"), DorisStreamLoadWriter.resolveDorisTimeZone("CST"));
+        assertEquals(ZoneId.of("Asia/Shanghai"), DorisStreamLoadWriter.resolveDorisTimeZone("cst"));
+        assertEquals(ZoneOffset.UTC, DorisStreamLoadWriter.resolveDorisTimeZone("Z"));
+        assertEquals(ZoneOffset.ofHoursMinutes(8, 0), DorisStreamLoadWriter.resolveDorisTimeZone("+08:00"));
+        assertEquals(ZoneId.of("Asia/Shanghai"), DorisStreamLoadWriter.resolveDorisTimeZone("Asia/Shanghai"));
+    }
+
+    @Test
+    void rejectsUnsupportedTimeZoneId() {
+        assertThrows(DateTimeException.class, () -> DorisStreamLoadWriter.resolveDorisTimeZone("Not/AZone"));
+    }
+
+    @Test
+    void formatsWithCstAsShanghaiInsteadOfChicago() throws Exception {
+        TimeZone originalTimeZone = TimeZone.getDefault();
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
+            DorisStreamLoadWriter cstWriter = createWriter("CST");
+            assertEquals("2026-01-01 08:00:00.000",
+                    cstWriter.formatRecordTime(Timestamp.from(SAMPLE_INSTANT)));
+
+            HttpPut httpPut = executeSingleBatchAndCaptureRequest(cstWriter);
+            assertEquals("CST", httpPut.getFirstHeader("timezone").getValue());
         } finally {
             TimeZone.setDefault(originalTimeZone);
         }

@@ -47,11 +47,14 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
+import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -153,7 +156,7 @@ public class DorisStreamLoadWriter {
         this.streamLoadTimeZoneId = config.timezone() == null || config.timezone().isBlank()
                 ? null : config.timezone().trim();
         this.streamLoadTimeZone = streamLoadTimeZoneId == null
-                ? ZoneId.systemDefault() : ZoneId.of(streamLoadTimeZoneId);
+                ? ZoneId.systemDefault() : resolveDorisTimeZone(streamLoadTimeZoneId);
 
         this.feHost = parseHostFromJdbcUrl(jdbcUrl);
         this.feHttpPort = parseHttpPort(config.httpPort());
@@ -162,6 +165,26 @@ public class DorisStreamLoadWriter {
         this.httpClient = createHttpClient();
 
         log.info("[Doris StreamLoad] Writer initialized for {}.{}", databaseName, tableName);
+    }
+
+    /**
+     * Resolve a Doris timezone value to a JDK zone.
+     * Doris accepts abbreviated zones and is case insensitive, while the JDK is not:
+     * CST means Asia/Shanghai in Doris (not America/Chicago from ZoneId.SHORT_IDS), and Z means UTC.
+     */
+    static ZoneId resolveDorisTimeZone(String timeZoneId) {
+        try {
+            return ZoneId.of(timeZoneId);
+        } catch (DateTimeException ignored) {
+            switch (timeZoneId.toUpperCase(Locale.ROOT)) {
+                case "CST":
+                    return ZoneId.of("Asia/Shanghai");
+                case "Z":
+                    return ZoneOffset.UTC;
+                default:
+                    throw ignored;
+            }
+        }
     }
 
     private String parseHostFromJdbcUrl(String jdbcUrl) {
