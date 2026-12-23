@@ -21,9 +21,11 @@ import type { LogTransactionsResult } from './explore-log-transactions-result';
 import { logExportCsv, type LogExportCell } from './explore-log-export';
 
 export function transactionCsv(data: LogTransactionsResult) {
+  const instances = data.request.version === 2;
   return logExportCsv(
     [
       data.request.field.id,
+      ...(instances ? ['instanceId', 'startObserved', 'endObserved'] : []),
       'seedCount',
       'relatedCount',
       'firstTimeUnixNano',
@@ -33,6 +35,9 @@ export function transactionCsv(data: LogTransactionsResult) {
     ],
     data.items.map(item => [
       item.identity,
+      ...(item.instance
+        ? [item.instance.id, String(item.instance.startObserved), String(item.instance.endObserved)]
+        : []),
       item.seedCount,
       item.relatedCount,
       item.firstTimeUnixNano,
