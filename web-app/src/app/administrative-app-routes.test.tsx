@@ -40,13 +40,17 @@ const probes = vi.hoisted(() => ({
 vi.mock('@/features/ai-workspace', async () => {
   const React = await import('react');
   return {
-    AgentWorkspacePage: () => React.createElement('div', { 'data-testid': 'ai-workspace-page' }),
-    AgentSchedulePage: () => {
-      React.useEffect(() => {
-        probes.agentScheduleApi();
-      }, []);
-      return React.createElement('div', { 'data-testid': 'agent-schedules-page' });
-    }
+    loadAgentWorkspacePage: async () => ({
+      AgentWorkspacePage: () => React.createElement('div', { 'data-testid': 'ai-workspace-page' })
+    }),
+    loadAgentSchedulePage: async () => ({
+      AgentSchedulePage: () => {
+        React.useEffect(() => {
+          probes.agentScheduleApi();
+        }, []);
+        return React.createElement('div', { 'data-testid': 'agent-schedules-page' });
+      }
+    })
   };
 });
 

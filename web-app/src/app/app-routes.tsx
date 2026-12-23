@@ -19,6 +19,7 @@ import { lazy } from 'react';
 import { Navigate, type RouteObject } from 'react-router-dom';
 
 import { AuthGate } from '@/core/auth/auth-gate';
+import { loadAgentSchedulePage, loadAgentWorkspacePage } from '@/features/ai-workspace';
 import { RouteErrorBoundary } from '@/features/errors/route-error-boundary';
 import { SetupRouteRuntime } from '@/features/setup/route/setup-route-runtime';
 import { BasicLayout } from '@/layout/basic/basic-layout';
@@ -128,7 +129,7 @@ export const appRoutes: RouteObject[] = [
                   {
                     index: true,
                     lazy: async () => {
-                      const { AgentWorkspacePage } = await import('@/features/ai-workspace');
+                      const { AgentWorkspacePage } = await loadAgentWorkspacePage();
                       return { Component: AgentWorkspacePage };
                     }
                   }
@@ -141,7 +142,7 @@ export const appRoutes: RouteObject[] = [
                   {
                     index: true,
                     lazy: async () => {
-                      const { AgentSchedulePage } = await import('@/features/ai-workspace');
+                      const { AgentSchedulePage } = await loadAgentSchedulePage();
                       return { Component: AgentSchedulePage };
                     }
                   }

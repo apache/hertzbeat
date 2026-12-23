@@ -16,26 +16,44 @@
  */
 
 import type { AgentLogFinding } from '@/shared/investigation/agent-log-findings';
+import type { AgentWorkspaceViewModel } from '../model/agent-workspace-view-model';
+import { useOrdinaryConversation } from '../controller/agent-conversation-context';
+import { useVisibleAgentWorkspace } from '../controller/use-agent-workspace-controller';
 import { AgentProviderDialog } from '../components/agent-provider-dialog';
 import { AgentWorkspaceView } from '../components/agent-workspace-view';
 import {
   useAgentWorkspacePageController,
-  useAgentFindingsEntry
+  useAgentFindingsEntry,
+  useWorkspaceProviderDialog
 } from '../controller/use-agent-workspace-page-controller';
+import { RouteLoadingState } from '@/shared/route-state/route-state';
 import { applicationRoutePaths } from '@/shared/navigation/app-paths';
 import { useNavigate } from 'react-router-dom';
 
 export function AgentWorkspacePage() {
-  const { key, findings } = useAgentFindingsEntry();
+  const { key, findings, ordinary } = useAgentFindingsEntry();
+  const retained = useOrdinaryConversation(ordinary);
+  if (retained)
+    return retained.workspace ? <OrdinaryWorkspace workspace={retained.workspace} /> : <RouteLoadingState />;
   return <ScopedAgentWorkspace key={key} initialFindings={findings} />;
 }
 function ScopedAgentWorkspace({ initialFindings }: { initialFindings: AgentLogFinding[] | undefined }) {
+  const workspace = useAgentWorkspacePageController(initialFindings);
+  return <WorkspaceContent workspace={workspace} />;
+}
+
+function OrdinaryWorkspace({ workspace }: { workspace: AgentWorkspaceViewModel }) {
+  const visible = useVisibleAgentWorkspace(workspace);
+  return <WorkspaceContent workspace={visible} />;
+}
+
+function WorkspaceContent({ workspace }: { workspace: AgentWorkspaceViewModel }) {
   const navigate = useNavigate();
-  const controller = useAgentWorkspacePageController(initialFindings);
+  const controller = useWorkspaceProviderDialog();
   return (
     <>
       <AgentWorkspaceView
-        controller={controller.workspace}
+        controller={workspace}
         isAdmin={controller.isAdmin}
         onOpenProviders={controller.openProviders}
         onOpenSchedules={() => void navigate(applicationRoutePaths.aiSchedules)}

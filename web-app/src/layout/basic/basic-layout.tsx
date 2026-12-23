@@ -15,4 +15,13 @@
  * limitations under the License.
  */
 
-export { HertzBeatShell as BasicLayout } from '../shell/hertzbeat-shell';
+import { AgentConversationProvider } from '@/features/ai-workspace';
+import { HertzBeatShell } from '../shell/hertzbeat-shell';
+
+export function BasicLayout() {
+  return (
+    <AgentConversationProvider>
+      <HertzBeatShell />
+    </AgentConversationProvider>
+  );
+}

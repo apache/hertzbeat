@@ -15,8 +15,9 @@
  * limitations under the License.
  */
 
-export { AgentWorkspacePage } from './pages/agent-workspace-page';
-export { AgentSchedulePage } from './pages/agent-schedule-page';
+export { AgentConversationProvider } from './controller/agent-conversation-provider';
+export const loadAgentWorkspacePage = () => import('./pages/agent-workspace-page');
+export const loadAgentSchedulePage = () => import('./pages/agent-schedule-page');
 export { buildAgentWorkspacePath } from './model/agent-workspace-context';
 
 export { entityInvestigationTarget } from './model/agent-entity-investigation-context';
