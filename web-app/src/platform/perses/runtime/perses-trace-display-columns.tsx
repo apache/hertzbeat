@@ -26,16 +26,10 @@ import styles from './perses-trace-table.module.css';
 import { traceTableColumns } from './perses-trace-table-columns';
 import { requireTraceRow, traceLookup, type TraceTableHost } from './perses-trace-table-model';
 
-export function traceDisplayColumns(
-  host: TraceTableHost,
-  display: HertzBeatTraceDisplay,
-  t: TFunction,
-  preview: { column: HertzBeatTraceColumn; width: number } | undefined,
-  onPreview: (column: HertzBeatTraceColumn, width: number | undefined) => void
-): GridColDef<TraceTableRow>[] {
+function traceColumnDefinitions(host: TraceTableHost, t: TFunction) {
   const overrides = traceTableColumns(host, t);
   const rows = traceLookup(host.rows);
-  const definitions = {
+  return {
     traceName: { field: 'name', ...overrides.name },
     spanCount: { field: 'spanCount', ...overrides.spanCount },
     duration: { field: 'durationMs', ...overrides.durationMs },
@@ -60,11 +54,24 @@ export function traceDisplayColumns(
       valueGetter: (_, row) => requireTraceRow(rows, row).errorSpanCount
     }
   } satisfies Partial<Record<HertzBeatTraceColumn, GridColDef<TraceTableRow>>>;
+}
+
+export function traceDisplayColumns(
+  host: TraceTableHost,
+  display: HertzBeatTraceDisplay,
+  t: TFunction,
+  resize?: {
+    preview: { column: HertzBeatTraceColumn; width: number } | undefined;
+    onPreview: (column: HertzBeatTraceColumn, width: number | undefined) => void;
+  }
+): GridColDef<TraceTableRow>[] {
+  const definitions = traceColumnDefinitions(host, t);
   return display.columns.filter(isTraceListColumn).map(key => {
     const definition = definitions[key];
     const label = t(`explore.traceColumns.fields.${key}`);
     const controls = display.columnControls;
-    if (!controls) return { ...definition, headerName: label };
+    if (!controls || !resize) return { ...definition, headerName: label };
+    const { preview, onPreview } = resize;
     const width = preview?.column === key ? preview.width : controls.widths[key];
     return {
       ...definition,
