@@ -1610,6 +1610,7 @@
       "environmentEmpty": "環境なし"
     },
     "v3": {
+      "serverTime": "サーバー時刻 {{time}}",
       "otherStatus": "その他の状態",
       "firingGroups": "発火中のアラートグループ {{count}}件",
       "unavailableMonitors": "利用不可の監視 {{count}}件",

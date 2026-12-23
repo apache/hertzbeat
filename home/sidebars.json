@@ -296,7 +296,8 @@
             "help/seatunnel",
             "help/spark",
             "help/yarn",
-            "help/dolphinscheduler"
+            "help/dolphinscheduler",
+            "help/superset"
           ]
         },
         {

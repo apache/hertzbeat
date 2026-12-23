@@ -67,5 +67,7 @@ and its size falls below the saved offset. Previously seen prefix records can
 be delivered again. Truncation and regrowth between polls, or removal of an
 unread rotation, can lose data.
 
-A repeated delivery can produce another record with the same UID. Use the
-source ID, event time and observation time to compare matching records.
+A repeated delivery can produce another stored row with the same UID. For a
+new observation of the same source record, the investigation view may report
+ambiguous data. Use the source ID, event time and observation time to compare
+the matching rows in Logs.

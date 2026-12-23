@@ -96,7 +96,7 @@ public class NtfyAlertNotifyHandlerImpl extends AbstractAlertNotifyHandlerImpl {
             if (responseEntity.getStatusCode() == HttpStatus.OK) {
                 log.debug("Send ntfy notification to {} Success", url);
             } else {
-                log.warn("Send ntfy notification to {} Failed: {}", url, responseEntity.getBody());
+                log.warn("Send ntfy notification to {} Failed: {}", url, redactSecrets(responseEntity.getBody(), receiver));
                 throw new AlertNoticeException("Http StatusCode " + responseEntity.getStatusCode());
             }
         } catch (Exception e) {
