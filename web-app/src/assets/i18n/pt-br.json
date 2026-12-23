@@ -3375,6 +3375,7 @@
   },
   "systemConfig": {
     "title": "Configurações do sistema",
+    "description": "Configure o idioma e o fuso horário compartilhados.",
     "loading": "Carregando configurações do sistema…",
     "readOnly": "Somente administradores podem alterar as configurações do sistema.",
     "recovery": "Não foi possível confirmar as configurações salvas. Verifique as configurações atuais do servidor antes de continuar.",
