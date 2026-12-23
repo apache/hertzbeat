@@ -34,6 +34,7 @@ type Props = {
   display?: TraceFacetView | undefined;
   queryShortcuts?: boolean;
   load: TraceLoad<TraceFacet>;
+  sharedCoverage?: boolean | undefined;
   field: TraceFacetField;
   onFieldChange: (field: TraceFacetField) => void;
   retry: () => void;
@@ -81,7 +82,7 @@ export function ExploreTraceFacets(props: Props) {
             <div className={styles.fieldBody}>
               {field === key && controls}
               {field === key && <TraceAnalyticsState load={load} retry={retry} />}
-              {field === key && result && <TraceCoverage coverage={result.coverage} />}
+              {!props.sharedCoverage && field === key && result && <TraceCoverage coverage={result.coverage} />}
               {result && data?.field === key && (
                 <TraceFacetDetails
                   {...{ data, search, setSearch, action }}

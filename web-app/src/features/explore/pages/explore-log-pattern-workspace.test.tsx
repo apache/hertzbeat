@@ -20,7 +20,8 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import type { TFunction } from 'i18next';
 import { afterEach, expect, it, vi } from 'vitest';
 import { loadLogPatternSample } from '../api/explore-log-patterns-api';
-import { ExploreLogPatternWorkspace } from './explore-log-pattern-workspace';
+import { MemoryRouter } from 'react-router-dom';
+import { ExploreLogPatternWorkspace, ServiceLogPatternSummary } from './explore-log-pattern-workspace';
 
 vi.mock('../api/explore-log-patterns-api', () => ({
   buildLogPatternSamplePath: () => '/api/logs/list?proof=1',
@@ -100,4 +101,43 @@ it('opens the chosen variable, counts exact values, and filters raw members', as
       name: 'order 5 status=pending'
     })
   ).toBeVisible();
+});
+
+it('keeps counts visible on a service when every sampled message is excluded', async () => {
+  const content = [
+    {
+      logRecordUid: 'empty',
+      timeUnixNano: '1780000000000000000',
+      observedTimeUnixNano: null,
+      severityNumber: 9,
+      severityText: 'INFO',
+      body: ' ',
+      attributes: null,
+      droppedAttributesCount: null,
+      traceId: null,
+      spanId: null,
+      traceFlags: null,
+      resource: null,
+      resourceSchemaUrl: null,
+      instrumentationScope: null,
+      scopeSchemaUrl: null
+    }
+  ];
+  vi.mocked(loadLogPatternSample).mockResolvedValue({ content, totalElements: 1 });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <MemoryRouter>
+      <QueryClientProvider client={client}>
+        <ServiceLogPatternSummary
+          query={{ signal: 'logs', serviceName: 'orders', timeRange: 'last-30m', logAggregation: 'patterns' }}
+          window={{ from: 1000, to: 2000 }}
+        />
+      </QueryClientProvider>
+    </MemoryRouter>
+  );
+  expect(await screen.findByText('explore.logPatterns.empty')).toBeVisible();
+  expect(screen.getByText('explore.logPatterns.summary')).toBeVisible();
+  expect(screen.getByText('explore.logPatterns.excluded')).toBeVisible();
+  expect(screen.queryByRole('table')).toBeNull();
+  expect(screen.getByRole('link')).toHaveAttribute('href', expect.stringContaining('logAggregation=patterns'));
 });

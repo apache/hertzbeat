@@ -17,6 +17,7 @@
 
 import { Drawer, Grid } from 'antd';
 import { useEffect, useRef, type ReactNode } from 'react';
+import { useLogPanelDismiss } from './use-log-panel-dismiss';
 import styles from './explore-log-transactions.module.css';
 import frameStyles from './explore-log-transaction-frame.module.css';
 export function TransactionRailFrame({
@@ -30,6 +31,7 @@ export function TransactionRailFrame({
 }) {
   const narrow = Grid.useBreakpoint().md === false;
   const ref = useRef<HTMLElement>(null);
+  useLogPanelDismiss(ref, narrow ? undefined : onClose);
   useEffect(() => {
     if (!narrow) ref.current?.focus();
   }, [narrow]);

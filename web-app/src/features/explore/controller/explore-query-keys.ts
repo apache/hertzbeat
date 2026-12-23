@@ -22,8 +22,8 @@ import { exploreQueryContext, exploreUsesExactWindow, type ExploreQuery } from '
 import type { ExploreLogPreferenceScope } from '../model/explore-log-display-preferences';
 import type { QueryActivity } from '../model/explore-metric-inventory';
 
+const traceAnalyticsRootKey = ['explore-trace-analytics'] as const;
 const historyRootKey = ['explore-history'] as const;
-const metricInventoryRootKey = ['explore-metric-inventory'] as const;
 
 export const exploreQueryKeys = {
   incidentDirectories: (workspace: string) => ['incident-directory', workspace] as const,
@@ -48,7 +48,8 @@ export const exploreQueryKeys = {
   logComparison: (request: unknown) => ['explore', 'log-comparison', request] as const,
   logQuerySet: (request: unknown) => ['explore', 'log-query-set', request] as const,
   logAnalysis: (path: string) => ['explore-log-analysis', path] as const,
-  traceAnalytics: (path: string) => ['explore-trace-analytics', path] as const,
+  traceAnalyticsRoot: traceAnalyticsRootKey,
+  traceAnalytics: (path: string) => [...traceAnalyticsRootKey, path] as const,
   logFacetCatalog: (workspace: string, username: string) => ['explore-log-facet-catalog', workspace, username] as const,
   logFacets: (path: string) => ['explore-log-facets', path] as const,
   logFacetValues: (source: 'a' | 'b', path: string) => ['explore-log-facet-values', source, path] as const,
@@ -77,7 +78,7 @@ export const exploreQueryKeys = {
   logScopeSuggestions: (request: unknown) => ['explore-log-scope-suggestions', request] as const,
   metricInventoryScope: (query: ExploreQuery) =>
     [
-      ...metricInventoryRootKey,
+      'explore-metric-inventory',
       { context: queryContextScopeKey(exploreQueryContext(query)), source: query.source ?? 'external' }
     ] as const,
   metricInventory: (
@@ -118,13 +119,14 @@ export const exploreQueryKeys = {
       { traceId, spanId, source: source ?? 'external' }
     ] as const,
   logResourceContext: (
-    actor: import('../model/explore-log-display-preferences').ExploreLogPreferenceScope | undefined,
+    actor: ExploreLogPreferenceScope | undefined,
     uid: string,
     source: string | undefined,
     window: ExactTimeWindow,
     revision: number
   ) => ['explore-log-resource-context', actor, source ?? 'external', uid, window.from, window.to, revision] as const,
   logInvestigation: (
+    reader: ExploreLogPreferenceScope,
     context: QueryContext,
     window: ExactTimeWindow,
     logRecordUid: string,
@@ -133,7 +135,7 @@ export const exploreQueryKeys = {
   ) =>
     [
       ...scopedQueryKey(['explore-investigation', 'log'], context, window, refreshRevision),
-      { logRecordUid, source: source ?? 'external' }
+      { reader, logRecordUid, source: source ?? 'external' }
     ] as const,
   logFindings: (workspace: string, reader: string) => ['log-findings', workspace, reader] as const,
   logFindingsPage: (workspace: string, reader: string, page: number) =>
@@ -182,6 +184,8 @@ function historyRequestIdentity(query: ExploreQuery) {
       relativeTimeRange,
       query: query.query,
       traceId: query.traceId,
+      traceSearchId: query.traceSearchId,
+      traceOperation: query.traceOperation,
       spanId: query.spanId,
       traceStructure: query.traceStructure,
       resourceFilter: query.resourceFilter,

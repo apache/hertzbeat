@@ -19,7 +19,7 @@ import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { traceEvidenceFixture } from '@/test/trace-evidence-fixtures';
 import { saveBrowserDownload } from '@/shared/browser-download';
-import { ExploreTraceResultActions } from './explore-trace-result-actions';
+import { ExploreTraceResultActions, TraceCoverage } from './explore-trace-result-actions';
 vi.mock('@/shared/browser-download', async original => ({
   ...(await original<typeof import('@/shared/browser-download')>()),
   saveBrowserDownload: vi.fn()
@@ -43,4 +43,16 @@ describe('current-page trace export action', () => {
     view.rerender(<ExploreTraceResultActions data={{ ...data, content: [] }} evidenceCurrent />);
     expect(screen.getByRole('button')).toBeDisabled();
   });
+});
+
+it('names missing coverage and distinguishes bounded evidence from truncation', () => {
+  const view = render(<TraceCoverage query={undefined} />);
+  expect(screen.getByText('exploreTrace.coverage.unknown')).toBeVisible();
+  const query = { coverage: 'bounded' as const, sort: 'newest' as const, rowLimit: 100 };
+  view.rerender(<TraceCoverage query={{ ...query, truncated: null }} />);
+  expect(screen.getByText('exploreTrace.coverage.boundedUnknown')).toBeVisible();
+  view.rerender(<TraceCoverage query={{ ...query, truncated: false }} />);
+  expect(screen.getByText('exploreTrace.coverage.bounded')).toBeVisible();
+  view.rerender(<TraceCoverage query={{ ...query, truncated: true }} />);
+  expect(screen.getByText('exploreTrace.coverage.truncated')).toBeVisible();
 });

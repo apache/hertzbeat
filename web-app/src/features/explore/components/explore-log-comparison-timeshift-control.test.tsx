@@ -19,7 +19,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { TFunction } from 'i18next';
 import { ExploreLogComparisonTimeShiftControl } from './explore-log-comparison-timeshift-control';
-import { formatComparisonTimestamp } from '../model/explore-log-timeshift';
+import { formatComparisonTimestamp } from '@/platform/perses';
 import { ExploreLogComparisonFacetWindow } from './explore-log-comparison-windows';
 import { ExploreLogFacetSourceControls } from './explore-log-facet-source-controls';
 const t = ((key: string) => key) as TFunction;

@@ -18,6 +18,7 @@
 import dayjs, { type Dayjs } from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import { useRef, useState } from 'react';
+import { exploreWindowLimit } from '../model/explore-window-limit';
 import { formatWallTime, parseWallTime } from '../model/explore-time-input';
 import {
   exactTimeRangePatch,
@@ -79,7 +80,14 @@ function useRangeInput(original: { from: number; to: number }, zone: string, set
   };
 }
 
-export function useTimeEditor({ query, time, zone, updateScope }: ExploreTimeControlProps & { zone: string }) {
+export function useTimeEditor({
+  query,
+  time,
+  zone,
+  updateScope,
+  onRangeApplied
+}: ExploreTimeControlProps & { zone: string }) {
+  const maximum = exploreWindowLimit(query);
   const [fallback, setFallback] = useState(() => initialWindow(query, time));
   const [original, setOriginal] = useState(fallback);
   const [open, setOpen] = useState(false);
@@ -110,7 +118,8 @@ export function useTimeEditor({ query, time, zone, updateScope }: ExploreTimeCon
         from: parseWallTime(draft[0].format(dayjsFormat), zone, original.from),
         to: parseWallTime(draft[1].format(dayjsFormat), zone, original.to)
       },
-      zone
+      zone,
+      maximum
     );
     if (!patch) {
       setError(true);
@@ -118,10 +127,12 @@ export function useTimeEditor({ query, time, zone, updateScope }: ExploreTimeCon
     }
     updateScope(patch);
     close();
+    onRangeApplied?.();
   };
   const preset = (range: ExploreTimeRange) => {
     updateScope(presetTimeRangePatch(query, range));
     close();
+    onRangeApplied?.();
   };
-  return { visible, reset, open, error, close, openEditor, apply, preset, range };
+  return { visible, reset, open, error, close, openEditor, apply, preset, range, maximum };
 }

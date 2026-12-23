@@ -21,6 +21,7 @@ import { I18nextProvider } from 'react-i18next';
 import type { ReactNode } from 'react';
 import { i18n, initializeI18n, loadLocale } from '@/core/i18n/i18n';
 import type { TraceGroups, TraceSpanPage, TraceHistogram, TraceFacet } from '../model/explore-trace-analytics';
+import { TraceAnalyticsState } from './explore-trace-analytics-state';
 import { ExploreTraceGroups } from './explore-trace-groups';
 import { ExploreSpanTable } from './explore-span-table';
 import { ExploreTraceHistogram } from './explore-trace-histogram';
@@ -191,7 +192,7 @@ it('retains honest multiple-membership/missing counts but disables stale facet a
   expect(button).toBeDisabled();
   fireEvent.click(button);
   expect(run).not.toHaveBeenCalled();
-  expect(screen.getByText(i18n.t('explore.logFacets.refreshing'))).toBeInTheDocument();
+  expect(screen.getByText(i18n.t('exploreTrace.analytics.refreshing'))).toBeInTheDocument();
 });
 it('distinguishes unfilterable empty groups from missing and gives empty ready recovery', () => {
   const data: TraceGroups = {
@@ -244,3 +245,99 @@ it('keeps a zero-match histogram compact instead of mounting an empty chart', ()
   expect(screen.queryByRole('button', { name: 'Brush' })).not.toBeInTheDocument();
   expect(screen.getByRole('status')).toHaveTextContent(i18n.t('exploreTrace.analytics.empty'));
 });
+
+it('distinguishes first loading from retained refresh and stale analytics', () => {
+  const retry = vi.fn();
+  const view = subject(<TraceAnalyticsState load={{ state: 'loading' }} retry={retry} />);
+  expect(screen.getByRole('status')).toHaveTextContent(i18n.t('explore.states.loading'));
+  expect(screen.queryByText(i18n.t('explore.states.refreshing'))).not.toBeInTheDocument();
+  view.rerender(
+    <I18nextProvider i18n={i18n}>
+      <TraceAnalyticsState load={{ state: 'loading', data: { state: 'ready' } }} retry={retry} />
+    </I18nextProvider>
+  );
+  expect(screen.getByRole('status')).toHaveTextContent(i18n.t('exploreTrace.analytics.refreshing'));
+  view.rerender(
+    <I18nextProvider i18n={i18n}>
+      <TraceAnalyticsState load={{ state: 'error', data: { state: 'ready' } }} retry={retry} />
+    </I18nextProvider>
+  );
+  expect(screen.getByRole('alert')).toHaveTextContent(i18n.t('exploreTrace.analytics.stale'));
+  fireEvent.click(screen.getByRole('button', { name: i18n.t('common.retry') }));
+  expect(retry).toHaveBeenCalledOnce();
+});
+
+it.each([
+  [0, 0, '0 matches · 0 errors'],
+  [1, 0, '1 match · 0 errors'],
+  [1, 1, '1 match · 1 error'],
+  [2, 1, '2 matches · 1 error'],
+  [3, 2, '3 matches · 2 errors']
+] as const)('summarizes %i matches and %i errors independently', (totalCount, errorCount, summary) => {
+  const data: TraceHistogram = {
+    state: 'ready',
+    population: 'matched_traces',
+    window,
+    coverage,
+    data: { totalCount, errorCount, intervalMs: 2000, buckets: [{ ...window, count: totalCount, errorCount }] }
+  };
+  subject(<ExploreTraceHistogram load={{ state: 'ready', data }} retry={vi.fn()} onWindowChange={undefined} />);
+  expect(screen.getByText(summary)).toBeVisible();
+});
+
+it('keeps a zero-match histogram compact instead of mounting an empty chart', () => {
+  const data: TraceHistogram = {
+    state: 'ready',
+    window,
+    population: 'matched_spans',
+    coverage,
+    data: {
+      totalCount: 0,
+      errorCount: 0,
+      intervalMs: 2000,
+      buckets: [{ start: 1000, end: 3000, endExclusive: false, count: 0, errorCount: 0 }]
+    }
+  };
+  subject(<ExploreTraceHistogram load={{ state: 'ready', data }} retry={vi.fn()} onWindowChange={vi.fn()} />);
+  expect(screen.queryByRole('button', { name: 'Brush' })).not.toBeInTheDocument();
+  const empty = screen.getByText(i18n.t('exploreTrace.analytics.empty'));
+  const trend = screen.getByRole('heading', { name: i18n.t('exploreTrace.analytics.trend') }).closest('details')!;
+  expect(trend).not.toHaveAttribute('open');
+  expect(trend).toContainElement(empty);
+  expect(empty).not.toBeVisible();
+  fireEvent.click(trend.querySelector('summary')!);
+  expect(empty).toBeVisible();
+  expect(empty).toHaveAttribute('role', 'status');
+  expect(screen.queryByRole('button', { name: 'Brush' })).not.toBeInTheDocument();
+});
+
+it('announces trend failures and offers their retry only while the graph is expanded', () => {
+  const retry = vi.fn();
+  subject(<ExploreTraceHistogram load={{ state: 'error' }} retry={retry} onWindowChange={undefined} />);
+  const summary = screen.getByRole('heading', { name: i18n.t('exploreTrace.analytics.trend') }).closest('summary')!;
+  expect(summary).toHaveTextContent(i18n.t('exploreTrace.analytics.unavailable'));
+  expect(screen.getByRole('alert', { hidden: true })).not.toBeVisible();
+  const action = screen.getByText(i18n.t('common.retry'));
+  expect(action).not.toBeVisible();
+  fireEvent.click(summary);
+  expect(screen.getByRole('alert')).toBeVisible();
+  fireEvent.click(action);
+  expect(retry).toHaveBeenCalledOnce();
+  fireEvent.click(summary);
+  expect(action).not.toBeVisible();
+});
+
+it.each(['ready', 'permission', 'loading', 'idle'] as const)(
+  'only retries settled unavailable groups while %s',
+  state => {
+    const retry = vi.fn();
+    const data: TraceGroups = { state: 'unavailable', data: null, population: 'matched_spans', window, coverage: null };
+    subject(<ExploreTraceGroups load={{ state, data }} retry={retry} onGroup={vi.fn()} />);
+    const button = screen.queryByRole('button', { name: i18n.t('common.retry') });
+    if (state === 'ready') {
+      expect(button).toBeEnabled();
+      fireEvent.click(button!);
+      expect(retry).toHaveBeenCalledOnce();
+    } else expect(button).toBeNull();
+  }
+);

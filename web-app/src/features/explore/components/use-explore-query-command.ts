@@ -37,7 +37,7 @@ export function useExploreQueryCommand({
   history: RecentLogSearchesViewModel;
 }) {
   const { mode, lossless, changeMode } = useLogEditorMode(submission.draft);
-  const { queryRef, requestFocus } = useExploreSubmitFocus(submission);
+  const { queryRef, requestFocus, traceRail } = useExploreSubmitFocus(submission);
   const submit = (event: FormEvent) => {
     event.preventDefault();
     submission.submit();
@@ -46,6 +46,7 @@ export function useExploreQueryCommand({
   };
   return {
     queryRef,
+    traceRail,
     mode,
     lossless,
     changeMode,

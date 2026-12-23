@@ -40,6 +40,7 @@ import type { SavedQueriesViewModel } from '../model/explore-saved-query-view-mo
 import { ExploreLogsViewTrigger, ExploreLogsViewsRail } from '../components/explore-logs-saved-views';
 import { ExploreLogsPanel } from './explore-logs-panel';
 import { LogFindingsWorkspace } from './log-findings-workspace';
+import { ExploreActions } from './explore-actions';
 import { ExploreLogMonitorAction } from './explore-log-monitor-action';
 import { LogGeneratedMetricsAction } from './log-generated-metrics';
 import { LogFindingsTrigger, LogQueryFindingActions } from '../components/log-finding-actions';
@@ -93,6 +94,7 @@ export function ExploreLogsWorkspace({ controller, t, savedQueries, editor, ...p
                     <LogQueryFindingActions />
                     <LogGeneratedMetricsAction canWrite={savedQueries.canWrite} source={query.source} />
                     <ExploreLogMonitorAction query={query} result={controller.result} dirty={savedQueries.dirty} />
+                    <ExploreActions controller={controller} savedQueries={savedQueries} />
                   </>
                 }
               />

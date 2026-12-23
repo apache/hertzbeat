@@ -22,7 +22,7 @@ import type {
   MetricConsole,
   MetricSignalEvidence
 } from './explore-signal-contract';
-import type { TraceLoad } from './explore-trace-analytics';
+import type { TraceGroups, TraceSpanPage, TraceLoad } from './explore-trace-analytics';
 import type { MetricResultState } from './explore-signal-model';
 import type { ExactTimeWindow } from '@/shared/query-context';
 
@@ -37,6 +37,7 @@ export type ExploreFailureKind =
   | 'permission'
   | 'transport_error'
   | 'contract_error'
+  | 'trace_operation_incompatible'
   | 'invalid_query'
   | 'invalid_filter'
   | 'calculated_budget_exceeded'
@@ -79,11 +80,25 @@ export type ExplorePageResultState =
       evidence: ExploreCurrentResultState;
     };
 
-export function showTracePrimaryQueryState(result: ExplorePageResultState, load: TraceLoad<unknown>) {
-  if (result.kind === 'permission' || result.kind === 'invalid') return true;
+export function isRejectedEvidence(result: ExplorePageResultState) {
+  return result.kind === 'stale_error' && result.errorKind === 'permission';
+}
+
+export function visibleTraceTable(
+  result: ExplorePageResultState,
+  mode: 'list' | 'groups',
+  groups: TraceLoad<TraceGroups>,
+  spans: TraceLoad<TraceSpanPage>
+) {
+  const table = mode === 'groups' ? groups : spans;
+  return showTracePrimaryQueryState(result, table) ? undefined : table;
+}
+
+function showTracePrimaryQueryState(result: ExplorePageResultState, load: TraceLoad<unknown>) {
+  if (load.state === 'idle' || result.kind === 'permission' || result.kind === 'invalid') return true;
   if (result.kind === 'empty' && result.signal === 'traces' && result.data.query?.outsideRetention) return true;
   if (hasTraceQueryEvidence(result)) return false;
-  return load.state === 'idle' || (load.state === 'error' && !load.data);
+  return load.state === 'error' && !load.data;
 }
 
 export function hasTraceQueryEvidence(result: ExplorePageResultState) {

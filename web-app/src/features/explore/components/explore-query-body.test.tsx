@@ -27,6 +27,7 @@ it('places trace basics before facets while retaining other signal and structure
   const props = {
     t,
     submit: vi.fn(),
+    traceRail: { visible: true, toggle: vi.fn() },
     facets: <div>facet-content</div>,
     results: <div>result-content</div>,
     children: <div>basic-content</div>

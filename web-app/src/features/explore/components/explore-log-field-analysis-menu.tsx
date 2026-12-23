@@ -58,7 +58,13 @@ export function logAnalysisMenuItems(
         )}
       </span>
     ),
-    onClick: () => {
+    onClick: ({ domEvent }) => {
+      // Enter can also activate the settings button that receives focus as this menu closes.
+      if (domEvent.type === 'keydown') {
+        domEvent.preventDefault();
+        // The successful command unmounts the menu before its keyboard handler can inspect the list.
+        domEvent.stopPropagation();
+      }
       if (controls.onAnalyzeLogField?.(target, intent)) close();
     }
   }));

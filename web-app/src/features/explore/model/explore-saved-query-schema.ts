@@ -20,6 +20,7 @@ import { validLogNumericRange } from '@/shared/log-numeric-range';
 import { validLogSort } from './explore-log-order';
 import { z } from 'zod';
 import { parseLogTransactions } from './explore-log-transactions';
+import { exploreWindowLimit } from './explore-window-limit';
 import { parseLogCalculated } from './explore-log-calculated';
 import { validLogCalculatedV2, validLogExploreModes } from './explore-log-calculated-v2';
 import { parseLogSubquery } from './explore-log-subquery';
@@ -169,7 +170,7 @@ function validSavedTime(query: ExploreQuery) {
     query.start != null &&
     query.end != null &&
     query.start < query.end &&
-    query.end - query.start <= 86_400_000 &&
+    query.end - query.start <= exploreWindowLimit(query) &&
     query.timeZone != null &&
     query.windowMode !== 'preset' &&
     query.autoRefreshMs == null &&

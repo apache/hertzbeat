@@ -44,6 +44,7 @@ type Props = {
   actions: ReactNode;
   addAction?: ReactNode;
   draftPending: boolean;
+  scopeTrigger?: ReactNode;
 };
 
 export function ExploreLogsSearchControls({
@@ -59,7 +60,8 @@ export function ExploreLogsSearchControls({
   suggestedService,
   actions,
   addAction,
-  draftPending
+  draftPending,
+  scopeTrigger
 }: Props) {
   const errorId = useId();
   const comparison = readLogAnalysisDraft(draft.logAnalysis)?.comparison;
@@ -68,6 +70,7 @@ export function ExploreLogsSearchControls({
   return (
     <ExploreQueryRow className={styles.searchControls} data-log-command-fields>
       <div className={styles.searchInput} data-log-comparison-source="a">
+        {scopeTrigger}
         {(comparison || querySet) && <span className={styles.queryRef}>{primary?.refId ?? 'a'}</span>}
         <ExploreLogSearchInput
           invalid={Boolean(queryError)}

@@ -15,23 +15,22 @@
  * limitations under the License.
  */
 
+import { Button, Tooltip } from 'antd';
+import { QuestionCircleOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import type { MetricQueryRow } from '@/platform/perses';
-import styles from './explore-metric-plan-editor.module.css';
 
 export function MetricRowHints({ row }: { row: MetricQueryRow }) {
   const { t } = useTranslation();
+  const keys = [
+    row.nestedRollup ? 'exploreMetric.nestedRollupHint' : row.rollup ? 'exploreMetric.rollupHint' : undefined,
+    row.temporalAggregation && row.temporalAggregation !== 'raw' ? 'exploreMetric.temporalWindowHint' : undefined,
+    row.aggregation === 'count' ? 'exploreMetric.countSeriesHint' : undefined
+  ].filter((key): key is string => Boolean(key));
+  if (!keys.length) return null;
   return (
-    <details className={styles.syntaxHelp}>
-      <summary>{t('explore.metricComposition.queryHelp')}</summary>
-      <p className={styles.hint}>{t('exploreMetric.identityGroupingHint')}</p>
-      <p className={styles.hint}>{t('explore.metricComposition.scopeHint')}</p>
-      {row.rollup && !row.nestedRollup && <p className={styles.hint}>{t('exploreMetric.rollupHint')}</p>}
-      {row.nestedRollup && <p className={styles.hint}>{t('exploreMetric.nestedRollupHint')}</p>}
-      {row.temporalAggregation && row.temporalAggregation !== 'raw' && (
-        <p className={styles.hint}>{t('exploreMetric.temporalWindowHint')}</p>
-      )}
-      {row.aggregation === 'count' && <p className={styles.hint}>{t('exploreMetric.countSeriesHint')}</p>}
-    </details>
+    <Tooltip title={keys.map(key => t(key)).join(' ')} trigger={['hover', 'focus']}>
+      <Button type="text" aria-label={t('explore.metricComposition.queryHelp')} icon={<QuestionCircleOutlined />} />
+    </Tooltip>
   );
 }

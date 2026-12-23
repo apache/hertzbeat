@@ -17,6 +17,7 @@
 
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import type { ExploreSubmissionDraft } from '../model/explore-submission-types';
 import { useSession } from '@/core/auth/session-context';
 import { useSharedTimeOptional } from '@/shared/time';
 import { classifyExploreSignalError, loadMetricInventory } from '../api/explore-api';
@@ -28,26 +29,26 @@ import {
 } from '../model/explore-model';
 import {
   METRIC_INVENTORY_LIMIT,
+  metricCatalogScope,
   type MetricInventoryViewModel,
   type QueryActivity
 } from '../model/explore-metric-inventory';
 import type { InventoryNextPage } from '../model/metric-inventory-export';
 import { exploreQueryKeys } from './explore-query-keys';
 
+type InventoryOptions = {
+  draft?: ExploreSubmissionDraft;
+  filter?: Pick<MetricInventoryViewModel, 'search' | 'setSearch'>;
+  activity?: QueryActivity | undefined;
+};
+
 export function useMetricInventory(
-  query: ExploreQuery,
-  filter?: Pick<MetricInventoryViewModel, 'search' | 'setSearch'>,
-  activity?: QueryActivity
+  committed: ExploreQuery,
+  options: InventoryOptions = {}
 ): MetricInventoryViewModel & { nextPage: InventoryNextPage } {
   const { session } = useSession();
-  const [localSearch, setLocalSearch] = useState('');
-  const { search, setSearch } = filter ?? { search: localSearch, setSearch: setLocalSearch };
-  const [debounced, setDebounced] = useState('');
-  const trimmed = search.trim();
-  useEffect(() => {
-    const timeout = setTimeout(() => setDebounced(trimmed), 250);
-    return () => clearTimeout(timeout);
-  }, [trimmed]);
+  const { activity } = options;
+  const { query, search, setSearch, trimmed, settled } = useInventoryInput(committed, options);
   const { window, ready, refreshRevision } = useInventoryWindow(query);
   const { workspaceId, authenticated } = session ?? {};
   const identity = JSON.stringify(session ? [session.username, session.workspaceId, session.roles] : []);
@@ -72,12 +73,12 @@ export function useMetricInventory(
       query.signal === 'metrics' &&
       Boolean(authenticated) &&
       exploreHandoffState(query) !== 'invalid' &&
-      trimmed === debounced &&
+      settled &&
       ready,
     retry: false,
     staleTime: 0
   });
-  const pending = trimmed !== debounced || result.isPending || !ready;
+  const pending = !settled || result.isPending || !ready;
   return {
     activity,
     search,
@@ -90,6 +91,26 @@ export function useMetricInventory(
       void result.refetch();
     }
   };
+}
+
+function useInventoryInput(committed: ExploreQuery, { draft, filter }: InventoryOptions) {
+  const [localSearch, setLocalSearch] = useState('');
+  const { search, setSearch } = filter ?? { search: localSearch, setSearch: setLocalSearch };
+  const query = draft ? metricCatalogScope(committed, draft) : committed;
+  const trimmed = search.trim();
+
+  // Change the query key immediately to hide obsolete names. Only delay user input,
+  // never the initial request, route navigation, or an explicit refresh.
+  const scope = exploreQueryKeys.metricInventoryScope(query)[1].context;
+  const editing = query !== committed && scope !== exploreQueryKeys.metricInventoryScope(committed)[1].context;
+  const input = JSON.stringify([trimmed, editing ? scope : null]);
+  const [settled, setSettled] = useState(input);
+  useEffect(() => {
+    if (settled === input) return;
+    const timer = setTimeout(() => setSettled(input), 250);
+    return () => clearTimeout(timer);
+  }, [input, settled]);
+  return { query, search, setSearch, trimmed, settled: (!editing && !trimmed) || input === settled };
 }
 
 function useInventoryWindow(query: ExploreQuery) {

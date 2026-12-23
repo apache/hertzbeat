@@ -19,15 +19,12 @@ import { CloseOutlined } from '@ant-design/icons';
 import { Button, Tag } from 'antd';
 import type { TFunction } from 'i18next';
 
-import { readLogNumericRange } from '@/shared/log-numeric-range';
-import { QUERY_CONTEXT_FIELDS } from '@/shared/query-context';
-
-import { logGroupSelectionLabel } from '../model/explore-log-group-selection';
 import type { ExploreQuery, ExploreQueryPatch } from '../model/explore-model';
-import { readTraceView } from '../model/explore-trace-view';
+import { queryActiveFilters } from '../model/explore-active-filters';
 import { default as filterStyles, default as styles } from './explore-active-filters.module.css';
 
 type Props = {
+  editingScope?: Pick<ExploreQuery, 'serviceName' | 'environment'> | undefined;
   query: ExploreQuery;
   t: TFunction;
   updateQuery: (changes: ExploreQueryPatch) => void;
@@ -35,10 +32,11 @@ type Props = {
   removeFilters?: (keys: (keyof ExploreQueryPatch)[]) => void;
 };
 
-type ActiveFilter = { key: keyof ExploreQueryPatch; label: string; locked?: boolean };
-
-export function ExploreActiveFilters({ query, t, updateQuery, removeFilter, removeFilters }: Props) {
-  const { signalFilters, filters } = queryActiveFilters(query, t);
+export function ExploreActiveFilters({ query, t, updateQuery, removeFilter, removeFilters, editingScope }: Props) {
+  const { signalFilters, filters: applied } = queryActiveFilters(query, t);
+  const filters = applied.filter(
+    ({ key }) => !editingScope || (key !== 'serviceName' && key !== 'environment') || query[key] !== editingScope[key]
+  );
   const predicateKeys = signalFilters.filter(filter => !filter.locked).map(filter => filter.key);
   if (!filters.length) return null;
   return (
@@ -69,133 +67,4 @@ export function ExploreActiveFilters({ query, t, updateQuery, removeFilter, remo
       )}
     </div>
   );
-}
-
-function activeFilter(value: unknown, key: keyof ExploreQueryPatch, label: string, locked = false): ActiveFilter[] {
-  return value != null && value !== '' && value !== false ? [{ key, label, locked }] : [];
-}
-
-function signalActiveFilters(query: ExploreQuery, t: TFunction): ActiveFilter[] {
-  if (query.signal === 'metrics') {
-    if (query.metricPlan)
-      return activeFilter(
-        query.operationName,
-        'operationName',
-        t('explore.operationContext', { value: query.operationName })
-      );
-    return [
-      ...activeFilter(
-        query.operationName,
-        'operationName',
-        t('explore.operationContext', { value: query.operationName })
-      ),
-      ...contextFilter(query.metricFilter, 'metricFilter', t('exploreMetric.filter'), t),
-      ...contextFilter(query.groupBy, 'groupBy', t('exploreMetric.groupBy'), t),
-      ...contextFilter(query.aggregation, 'aggregation', t('exploreMetric.aggregation'), t),
-      ...activeFilter(
-        query.temporalAggregation,
-        'temporalAggregation',
-        t('exploreMetric.temporalAggregationContext', {
-          value: t(`exploreMetric.temporalAggregationValues.${query.temporalAggregation}`)
-        })
-      ),
-      ...contextFilter(query.step, 'step', t('exploreMetric.step'), t)
-    ];
-  }
-  const trace = activeFilter(query.traceId, 'traceId', t('explore.traceIdContext', { value: query.traceId }), true);
-  if (query.signal === 'logs') return logActiveFilters(query, t, trace);
-  const spans = readTraceView(query.traceView)?.population === 'matched_spans';
-  const errorLabel = t(spans ? 'exploreTrace.errorSpansOnly' : 'exploreTrace.errorTracesOnly');
-  return [
-    ...trace,
-    ...activeFilter(query.spanId, 'spanId', t('explore.spanIdContext', { value: query.spanId }), query.traceId != null),
-    ...contextFilter(query.resourceFilter, 'resourceFilter', t('exploreLog.resourceFilter'), t),
-    ...contextFilter(query.attributeFilter, 'attributeFilter', t('exploreTrace.attributeFilter'), t),
-    ...contextFilter(query.minDurationMs, 'minDurationMs', t('exploreTrace.minDuration'), t),
-    ...contextFilter(query.maxDurationMs, 'maxDurationMs', t('exploreTrace.maxDuration'), t),
-    ...activeFilter(query.errorOnly, 'errorOnly', errorLabel),
-    ...activeFilter(
-      query.spanScope,
-      'spanScope',
-      t('exploreTrace.spanScopeContext', {
-        value: query.spanScope ? t(`exploreTrace.spanScopeValues.${query.spanScope}`) : undefined
-      })
-    ),
-    ...activeFilter(query.hideInternal, 'hideInternal', t('exploreTrace.hideInternal'))
-  ];
-}
-
-function contextFilter(value: unknown, key: keyof ExploreQueryPatch, label: string, t: TFunction) {
-  return activeFilter(value, key, t('explore.filterContext', { label, value }));
-}
-
-function groupSelectionFilter(raw: string | undefined, t: TFunction): ActiveFilter[] {
-  if (raw === undefined) return [];
-  return [{ key: 'logGroupSelection', label: logGroupSelectionLabel(raw, t) }];
-}
-
-function numericRangeFilter(raw: string | undefined, t: TFunction): ActiveFilter[] {
-  if (raw === undefined) return [];
-  const range = readLogNumericRange(raw);
-  const label = range
-    ? `${t('explore.logNumericRange.title')}: ${range.field} [${range.min}, ${range.max}]`
-    : t('explore.logNumericRange.invalid');
-  return [{ key: 'logNumericRange', label }];
-}
-
-function logActiveFilters(query: Extract<ExploreQuery, { signal: 'logs' }>, t: TFunction, trace: ActiveFilter[]) {
-  return [
-    ...groupSelectionFilter(query.logGroupSelection, t),
-    ...numericRangeFilter(query.logNumericRange, t),
-    ...contextFilter(query.severityCategory, 'severityCategory', t('explore.severity'), t),
-    ...contextFilter(query.severityText, 'severityText', t('explore.originalSeverity'), t),
-    ...trace,
-    ...activeFilter(query.spanId, 'spanId', t('explore.spanIdContext', { value: query.spanId }), true),
-    ...contextFilter(query.resourceFilter, 'resourceFilter', t('exploreLog.resourceFilter'), t),
-    ...contextFilter(query.attributeFilter, 'attributeFilter', t('exploreLog.attributeFilter'), t),
-    ...activeFilter(query.hideInternal, 'hideInternal', t('exploreLog.hideInternal')),
-    ...activeFilter(query.hideNoise, 'hideNoise', t('exploreLog.hideNoise'))
-  ];
-}
-
-function queryActiveFilters(query: ExploreQuery, t: TFunction) {
-  const signalFilters = signalActiveFilters(query, t);
-  const filters = [
-    ...activeFilter(
-      query.serviceName,
-      'serviceName',
-      t('explore.serviceContext', { value: query.serviceName }),
-      query.signal === 'logs'
-    ),
-    ...activeFilter(
-      query.serviceNamespace,
-      'serviceNamespace',
-      t('explore.serviceNamespaceContext', { value: query.serviceNamespace }),
-      query.signal === 'logs'
-    ),
-    ...activeFilter(
-      query.environment,
-      'environment',
-      t('explore.environmentContext', { value: query.environment }),
-      query.signal === 'logs'
-    ),
-    ...activeFilter(
-      query.collectorId,
-      'collectorId',
-      t('explore.collectorContext', { value: query.collectorId }),
-      query.signal === 'logs'
-    ),
-    ...activeFilter(
-      query.instance,
-      QUERY_CONTEXT_FIELDS.instance,
-      t('explore.instanceContext', { value: query.instance })
-    ),
-    ...activeFilter(
-      query.endpoint,
-      QUERY_CONTEXT_FIELDS.endpoint,
-      t('explore.endpointContext', { value: query.endpoint })
-    ),
-    ...signalFilters
-  ];
-  return { signalFilters, filters };
 }

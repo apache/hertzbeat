@@ -24,21 +24,37 @@ const stateKeys = {
   ready: 'exploreTrace.analytics.unavailable',
   error: 'exploreTrace.analytics.unavailable',
   permission: 'common.permission.roleRequiredDescription',
-  loading: 'explore.states.refreshing'
+  loading: 'explore.states.loading'
 };
-export function TraceAnalyticsState({ load, retry }: { load: TraceLoad<{ state: string }>; retry: () => void }) {
-  const { t } = useTranslation();
+function analyticsStateKey(load: TraceLoad<{ state: string }>) {
   if (load.state === 'idle' || (load.state === 'ready' && load.data?.state === 'ready')) return null;
+  if (load.state === 'error' && load.incompatible) return 'exploreTrace.operation.incompatible';
   const retained = load.data?.state === 'ready' && ['loading', 'error'].includes(load.state);
-  const key = retained
+  return retained
     ? load.state === 'loading'
-      ? 'explore.logFacets.refreshing'
-      : 'explore.logFacets.stale'
+      ? 'exploreTrace.analytics.refreshing'
+      : 'exploreTrace.analytics.stale'
     : stateKeys[load.state];
+}
+
+export function TraceAnalyticsState({
+  load,
+  retry,
+  summary
+}: {
+  load: TraceLoad<{ state: string }>;
+  retry: () => void;
+  summary?: boolean;
+}) {
+  const { t } = useTranslation();
+  const key = analyticsStateKey(load);
+  if (!key) return null;
+  if (summary) return <span className={styles.summaryState}>{t(key)}</span>;
+  const canRetry = load.state === 'error' || (load.state === 'ready' && load.data?.state === 'unavailable');
   return (
     <p className={styles.hint} role={load.state === 'error' ? 'alert' : 'status'}>
       {t(key)}
-      {load.state === 'error' && (
+      {canRetry && (
         <Button size="small" onClick={retry}>
           {t('common.retry')}
         </Button>

@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import { DEFAULT_TRACE_VIEW, readTraceView } from '../model/explore-trace-view';
+import { useTraceResultDisplay } from '../components/use-trace-result-display';
 import { useContext, useMemo } from 'react';
 import { TraceResultContext } from '../components/trace-result-context';
 import { TraceFacetVisibilityButton } from '../components/explore-log-facet-visibility';
@@ -130,6 +130,7 @@ function TraceResultContent({
 }) {
   const { t } = useTranslation();
   const presentation = useContext(TraceResultContext);
+  const display = useTraceResultDisplay(query, presentation?.columnControls);
   if (data.totalElements === 0 && incomplete)
     return <ExploreMessageResult kind="unavailable" message={t('exploreTrace.structure.truncated')} />;
   if (data.totalElements === 0)
@@ -150,11 +151,7 @@ function TraceResultContent({
       traceLinks={navigation?.links}
       traceUnavailableLinks={navigation?.unavailableLinks}
       tracePagination={tracePagination({ data, query, openPath, ...props })}
-      traceDisplay={
-        presentation
-          ? { ...traceDisplay(query.traceView), columnControls: presentation.columnControls }
-          : traceDisplay(query.traceView)
-      }
+      traceDisplay={display}
       onTraceNavigate={openPath}
       variant="fill"
       messages={explorePersesMessages(t)}
@@ -164,8 +161,4 @@ function TraceResultContent({
 
 function browserTimeZone() {
   return Intl.DateTimeFormat().resolvedOptions().timeZone;
-}
-
-function traceDisplay(value: string | undefined) {
-  return readTraceView(value) ?? DEFAULT_TRACE_VIEW;
 }

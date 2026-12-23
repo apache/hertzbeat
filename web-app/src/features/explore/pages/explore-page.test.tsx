@@ -156,6 +156,49 @@ describe('ExplorePage instrumentation context boundary', () => {
     ).toBeEnabled();
   });
 
+  it('searches inventory in the current draft scope without executing the draft or changing its exact window', async () => {
+    api.loadMetricSignal.mockResolvedValue({ kind: 'selection_required' });
+    api.loadMetricInventory.mockResolvedValue({
+      context: null,
+      source: 'greptime-inventory',
+      limit: 100,
+      truncated: false,
+      items: [{ metricName: 'process_cpu_usage', family: null }]
+    });
+    renderPage('/explore?signal=metrics&serviceName=HertzBeat&start=1750000000000&end=1750001800000', true);
+    await screen.findByText(i18n.t('exploreMetric.selectMetric'));
+    const input = screen.getByRole('textbox', { name: en.explore.serviceName });
+    await waitFor(() => expect(api.loadMetricInventory).toHaveBeenCalled());
+    const initialRequests = api.loadMetricInventory.mock.calls.length;
+    fireEvent.change(input, { target: { value: 'checkout' } });
+    fireEvent.change(input, { target: { value: '  checkout-eu  ' } });
+    fireEvent.change(screen.getByRole('textbox', { name: en.explore.environment }), { target: { value: 'prod' } });
+    await waitFor(() =>
+      expect(api.loadMetricInventory.mock.calls.at(-1)?.[0]).toMatchObject({
+        serviceName: 'checkout-eu',
+        environment: 'prod',
+        start: 1750000000000,
+        end: 1750001800000
+      })
+    );
+    expect(api.loadMetricInventory).toHaveBeenCalledTimes(initialRequests + 1);
+    expect(locationParams()).toMatchObject({ serviceName: 'HertzBeat', start: '1750000000000', end: '1750001800000' });
+    expect(locationParams().query).toBeUndefined();
+    fireEvent.click(screen.getByText(i18n.t('exploreMetric.catalog')));
+    fireEvent.click(await screen.findByRole('button', { name: 'process_cpu_usage' }));
+    expect(api.loadMetricSignal).toHaveBeenCalledOnce();
+    fireEvent.click(querySubmitButton());
+    await waitFor(() =>
+      expect(locationParams()).toMatchObject({
+        query: 'process_cpu_usage',
+        serviceName: 'checkout-eu',
+        environment: 'prod',
+        start: '1750000000000',
+        end: '1750001800000'
+      })
+    );
+  });
+
   it('selects a catalog metric into the draft and commits only the explicit Query action', async () => {
     api.loadMetricSignal.mockResolvedValue({ kind: 'selection_required' });
     api.loadMetricInventory.mockResolvedValue({
@@ -1274,6 +1317,70 @@ describe('ExplorePage instrumentation context boundary', () => {
     expect(screen.getByRole('button', { name: /previous page/iu })).toBeEnabled();
     expect(locationParams()).toMatchObject({ serviceName: 'checkout', start: '1000', end: '2000' });
     expect(api.loadTraceSignal).toHaveBeenCalledTimes(2);
+  });
+
+  it('edits the structure search list locally while retaining its query', async () => {
+    api.loadTraceSignal.mockResolvedValue({
+      content: [traceRow()],
+      totalElements: 1,
+      totalPages: 1,
+      number: 0,
+      size: 20
+    });
+    const clause = { serviceName: 'checkout', operationName: null, status: null };
+    const traceStructure = JSON.stringify({
+      version: 1,
+      a: clause,
+      b: { ...clause, serviceName: 'payment' },
+      relation: 'direct'
+    });
+    renderPage('/explore?signal=traces&start=1000&end=2000&traceStructure=' + encodeURIComponent(traceStructure));
+    const grid = await screen.findByRole('grid');
+    const grip = grid.querySelector('[data-column-drag="traceName"]')!;
+    const header = grip.closest('[role="columnheader"]')!;
+    fireEvent.keyDown(header.querySelector('[data-column-resize]')!, { key: 'Home' });
+    expect(header).toHaveStyle({ width: '64px' });
+    fireEvent.keyDown(grip, { key: 'ArrowRight' });
+    await waitFor(() => expect(grid.querySelectorAll('[role="columnheader"]')[1]).toBe(header));
+    expect(locationParams()).toMatchObject({ traceStructure, start: '1000', end: '2000' });
+    expect(locationParams().traceView).toBeUndefined();
+  });
+
+  it('applies log visibility from the filter disclosure and preserves the requested window', async () => {
+    renderPage('/explore?signal=logs&start=1000&end=2000');
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('explore.addFilters') }));
+    const internal = screen.getByRole('checkbox', { name: i18n.t('exploreLog.hideInternal') });
+    const noise = screen.getByRole('checkbox', { name: i18n.t('exploreLog.hideNoise') });
+    expect(internal).not.toBeChecked();
+    expect(noise).not.toBeChecked();
+    fireEvent.click(noise);
+    fireEvent.click(querySubmitButton());
+    await waitFor(() => expect(locationParams()).toMatchObject({ hideNoise: 'true', start: '1000', end: '2000' }));
+    expect(locationParams().hideInternal).toBeUndefined();
+  });
+
+  it('retains resized and reordered log columns after dismissing a row from outside', async () => {
+    api.loadLogSignal.mockResolvedValue(logEvidence(logPage('editable log', 'not-a-trace-id')));
+    renderPage('/explore?signal=logs&start=1000&end=2000');
+    const row = await screen.findByRole('row', { name: /editable log/u });
+    const field = i18n.t('explore.logColumns.fields.time');
+    const header = screen.getByRole('columnheader', { name: field });
+    fireEvent.keyDown(within(header).getByRole('button', { name: i18n.t('explore.logColumns.resize', { field }) }), {
+      key: 'Home'
+    });
+    fireEvent.keyDown(
+      within(header).getByRole('button', { name: field + ': ' + i18n.t('explore.logColumns.reorderHint') }),
+      { key: 'ArrowRight' }
+    );
+    await waitFor(() => expect(JSON.parse(locationParams().logView!).columns[1]).toEqual({ kind: 'time', width: 64 }));
+    expect(header).toHaveAttribute('aria-colindex', '2');
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    const preferences = locationParams().logView;
+    fireEvent.click(row);
+    expect(screen.getByRole('dialog')).toHaveFocus();
+    fireEvent.click(document.querySelector('[data-signal-result-summary]')!);
+    await waitFor(() => expect(row).toHaveFocus());
+    expect(locationParams().logView).toBe(preferences);
   });
 
   it('keeps an initial zero-total trace result empty without a misleading native footer', async () => {

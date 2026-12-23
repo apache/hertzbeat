@@ -213,6 +213,56 @@ describe('Explore page controller', () => {
     }
   );
 
+  it('submits a Trace ID as a list filter while preserving the exact service scope', async () => {
+    const traceId = '0123456789abcdef0123456789abcdef';
+    const routed = renderController([
+      '/explore?signal=traces&serviceName=checkout&serviceNamespace=shop&environment=production' +
+        '&start=1000&end=2000&timeZone=UTC&spanScope=root'
+    ]);
+    await waitFor(() => expect(routed.current().result.kind).toBe('empty'));
+    act(() => routed.current().submission.updateField({ field: 'traceId', value: traceId }));
+    act(() => routed.current().submission.submit());
+    expect(routed.current().investigationRoute).toEqual({ kind: 'inactive' });
+    await waitFor(() => expect(api.loadTraceSignal).toHaveBeenCalledTimes(2));
+    expect(api.loadTraceSignal.mock.lastCall?.[0]).toMatchObject({
+      traceSearchId: traceId,
+      traceId: undefined,
+      serviceName: 'checkout',
+      serviceNamespace: 'shop',
+      environment: 'production',
+      start: 1_000,
+      end: 2_000,
+      timeZone: 'UTC',
+      spanScope: 'root'
+    });
+    const params = new URLSearchParams(routed.router.state.location.search);
+    expect(params.get('traceSearchId')).toBe(traceId);
+    expect(params.has('traceId')).toBe(false);
+    expect(buildSignalApiPath(routed.current().query)).toContain(`traceId=${traceId}`);
+  });
+
+  it('keeps a typed trace ID in the list without a time zone and clears only that filter', async () => {
+    const routed = renderController(['/explore?signal=traces&start=1000&end=2000&serviceName=checkout']);
+    await waitFor(() => expect(routed.current().result.kind).toBe('empty'));
+    const id = '0123456789abcdef0123456789abcdef';
+    act(() => routed.current().submission.updateField({ field: 'traceId', value: id }));
+    act(() => routed.current().submission.submit());
+    await waitFor(() => expect(routed.current().query).toMatchObject({ traceSearchId: id }));
+    expect(routed.current().investigationRoute).toEqual({ kind: 'inactive' });
+    await waitFor(() => expect(api.loadTraceSignal).toHaveBeenCalledTimes(2));
+    act(() => {
+      routed.current().submission.removeFilter('traceSearchId');
+    });
+    await waitFor(() => expect(api.loadTraceSignal).toHaveBeenCalledTimes(3));
+    expect(routed.current().query).toMatchObject({
+      signal: 'traces',
+      serviceName: 'checkout',
+      traceSearchId: undefined
+    });
+    expect(routed.current().submission.draft).toMatchObject({ traceId: '' });
+    expect(routed.router.state.location.search).not.toContain(id);
+  });
+
   it('retains the result query while changing and closing a focused trace', async () => {
     const source = '/explore?signal=traces&serviceName=checkout&errorOnly=true&start=1000&end=2000&sort=duration_desc';
     const routed = renderController([source]);
@@ -427,6 +477,60 @@ describe('Explore page controller', () => {
     await act(async () => exact.current().refresh());
     await waitFor(() => expect(api.loadMetricSignal.mock.calls.length).toBeGreaterThan(exactRequestCount));
     expect(api.loadMetricSignal.mock.lastCall?.[0]).toMatchObject({ start: 1000, end: 2000 });
+  });
+
+  it.each([
+    { range: 'relative', suffix: '', start: 7_000_000, end: 8_800_000 },
+    { range: 'fixed', suffix: '&start=1000&end=2000', start: 1000, end: 2000 }
+  ])('uses the $range history window when leaving the live log stream', async ({ suffix, start, end }) => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(8_000_000);
+    try {
+      const routed = renderController([
+        `/explore?signal=logs&mode=live&timeRange=last-30m&searchSyntax=structured-v1&query=status%3AERROR${suffix}`
+      ]);
+      expect(routed.current().result.kind).toBe('live');
+      clock.mockReturnValue(8_800_000);
+      act(() => routed.current().updateQuery({ live: undefined }));
+      await waitFor(() => expect(routed.current().result.kind).toBe('empty'));
+      expect(api.loadLogSignal).toHaveBeenCalledOnce();
+      expect(api.loadLogSignal.mock.lastCall?.[0]).toMatchObject({
+        start,
+        end,
+        query: 'status:ERROR',
+        searchSyntax: 'structured-v1'
+      });
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it.each([
+    { direction: -1, bounds: '' },
+    { direction: 1, bounds: '' },
+    { direction: -1, bounds: '&start=1000' },
+    { direction: 1, bounds: '&end=2000' },
+    { direction: -1, bounds: '&start=4000&end=2000' }
+  ])('opens a fresh preset history window on traversal $direction with "$bounds"', async ({ direction, bounds }) => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(8_000_000);
+    try {
+      const history = '/explore?signal=logs&timeRange=last-30m&query=status%3AERROR&searchSyntax=structured-v1';
+      const live = history + '&mode=live';
+      const target = history + bounds;
+      const routed = renderController(direction < 0 ? [target, live] : [live, target], direction < 0 ? 1 : 0);
+      expect(routed.current().result.kind).toBe('live');
+      clock.mockReturnValue(9_300_000);
+      await act(async () => routed.router.navigate(direction));
+      await waitFor(() => expect(routed.current().result.kind).toBe('empty'));
+      expect(api.loadLogSignal).toHaveBeenCalledOnce();
+      expect(routed.router.state.location.search).not.toMatch(/[?&](?:start|end)=/u);
+      expect(api.loadLogSignal.mock.calls[0]?.[0]).toMatchObject({
+        start: 7_500_000,
+        end: 9_300_000,
+        query: 'status:ERROR'
+      });
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it('resumes a fixed log window into route-owned sliding refresh', async () => {
@@ -790,6 +894,46 @@ describe('Explore page controller', () => {
     );
     expect(api.loadLogSignal).toHaveBeenCalledTimes(2);
     routed.unmount();
+  });
+
+  it.each([401, 403])('discards prior samples on HTTP %s until a new authorized response arrives', async status => {
+    const retry = deferred<ReturnType<typeof logEvidence>>();
+    api.loadLogSignal
+      .mockResolvedValueOnce(logEvidence(page([logRow({ body: 'prior' })])))
+      .mockRejectedValueOnce(new ApiMessageError('storage unavailable', { status: 503 }))
+      .mockRejectedValueOnce(new ApiMessageError('access denied', { status }))
+      .mockReturnValueOnce(retry.promise);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const unrelated = exploreQueryKeys.history(canonicalQuery('signal=traces'), cachedWindow, 0);
+    const previous = exploreQueryKeys.history(canonicalQuery('signal=logs&query=earlier'), cachedWindow, 0);
+    client.setQueryData(unrelated, 'unrelated');
+    client.setQueryData(previous, 'previous window');
+    const pending = deferred<string>();
+    const olderFetch = client.prefetchQuery({ queryKey: previous, queryFn: () => pending.promise });
+    const routed = renderController(['/explore?signal=logs&start=1000&end=2000'], 0, client);
+    await waitFor(() => expect(routed.current().result.kind).toBe('ready'));
+
+    act(() => void routed.current().refresh());
+    await waitFor(() =>
+      expect(routed.current().result).toMatchObject({
+        kind: 'stale_error',
+        errorKind: 'transport_error',
+        evidence: { data: { content: [{ body: 'prior' }] } }
+      })
+    );
+    act(() => void routed.current().refresh());
+    await waitFor(() => expect(routed.current().result).toEqual({ kind: 'permission' }));
+    pending.resolve('late result');
+    await olderFetch;
+    expect(client.getQueryData(previous)).toBeUndefined();
+    expect(client.getQueryData(unrelated)).toBe('unrelated');
+    act(() => void routed.current().refresh());
+    await waitFor(() => expect(api.loadLogSignal).toHaveBeenCalledTimes(4));
+    expect(routed.current().result).toEqual({ kind: 'loading' });
+    act(() => retry.resolve(logEvidence(page([logRow({ body: 'authorized' })]))));
+    await waitFor(() =>
+      expect(routed.current().result).toMatchObject({ kind: 'ready', data: { content: [{ body: 'authorized' }] } })
+    );
   });
 
   it('retains cached history after refresh failure only as stale error evidence', async () => {

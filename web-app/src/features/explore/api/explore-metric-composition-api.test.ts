@@ -18,6 +18,7 @@
 import { expect, it, vi } from 'vitest';
 import { compositionSeries, metricLegendNames } from '@/platform/perses';
 import { ApiMessageError } from '@/core/http/api-message';
+import { classifyExploreSignalError } from './explore-signal-api-model';
 import { loadMetricComposition } from './explore-metric-composition-api';
 import type { MetricExploreQuery } from '../model/explore-query';
 import type { MetricConsole } from '../model/explore-signal-contract';
@@ -181,6 +182,20 @@ it('does not execute invalid plans or fall back to a scalar query', async () => 
       loader
     )
   ).rejects.toThrow();
+  expect(loader).not.toHaveBeenCalled();
+});
+
+it.each([
+  '{broken',
+  JSON.stringify({ version: 1, queries: [{ refId: 'a', metric: 'cpu', step: 'bad' }], formulas: [] })
+])('identifies an invalid composition as input before making a request (%s)', async value => {
+  const loader = vi.fn();
+  const attempt = loadMetricComposition(
+    { signal: 'metrics', timeRange: 'last-30m', query: 'cpu', metricPlan: value },
+    { from: 1000, to: 2000 },
+    loader
+  );
+  await expect(attempt.catch(classifyExploreSignalError)).resolves.toBe('invalid_query');
   expect(loader).not.toHaveBeenCalled();
 });
 

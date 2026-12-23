@@ -26,6 +26,7 @@ import layout from './explore-query-layout.module.css';
 type Props = {
   query: ExploreQuery;
   draft: ExploreSubmissionViewModel['draft'];
+  traceRail: { visible: boolean; toggle: () => void };
   facets?: ReactNode;
   activeFilters?: ReactNode;
   results?: ReactNode;
@@ -34,14 +35,19 @@ type Props = {
   t: TFunction;
 };
 
-export function ExploreQueryBody({ query, draft, facets, activeFilters, results, children, submit, t }: Props) {
+export function ExploreQueryBody({
+  query,
+  draft,
+  traceRail,
+  facets,
+  activeFilters,
+  results,
+  children,
+  submit,
+  t
+}: Props) {
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [traceRailVisible, setTraceRailVisible] = useState(true);
-  const rail = {
-    visible: traceRailVisible,
-    toggle: () => setTraceRailVisible(value => !value),
-    controls: 'explore-trace-filters'
-  };
+  const rail = { ...traceRail, controls: 'explore-trace-filters' };
   const traceFilters = showTraceBasics(Boolean(results), query, draft);
   const compactLogFilters = Boolean(results) && query.signal === 'logs';
   return (
@@ -58,7 +64,7 @@ export function ExploreQueryBody({ query, draft, facets, activeFilters, results,
         </button>
       )}
       <form
-        {...filterRailAttributes(compactLogFilters, traceFilters, traceRailVisible)}
+        {...filterRailAttributes(compactLogFilters, traceFilters, traceRail.visible)}
         className={results ? layout.filterRail : undefined}
         data-trace-filter-rail={traceFilters || undefined}
         aria-label={t('explore.addFilters')}

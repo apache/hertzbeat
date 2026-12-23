@@ -26,7 +26,7 @@ import {
   explorePersesMessages,
   formulaOnlySeries,
   groupIdentity,
-  HertzBeatMetricTimeSeriesResult,
+  LogBucketChart,
   formulaOnlyValues,
   formatLogNumericValue
 } from '@/platform/perses';
@@ -165,7 +165,8 @@ function FormulaChart({
     return <p role="status">{t('explore.logAnalysis.singleBucket')}</p>;
   const result = formulaOnlySeries(data, formula, hidden, group => logAnalysisGroupLabel(group, t));
   return (
-    <HertzBeatMetricTimeSeriesResult
+    <LogBucketChart
+      intervalMs={data.intervalMs}
       title={t('explore.logAdd.formula', { ref: 'f1' })}
       ariaLabel={t('explore.logAdd.formula', { ref: 'f1' })}
       query={result.query}

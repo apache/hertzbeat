@@ -28,6 +28,8 @@ import type {
   HertzBeatTraceTableQueryOutcome
 } from '@/platform/perses';
 import { traceEvidenceSchema } from '@/shared/trace-evidence';
+import type { TFunction } from 'i18next';
+import { metricSampleLabel, metricUnitLabel } from './metric-sample-model';
 import type { ExactTimeWindow } from '@/shared/query-context';
 
 import { exploreEvidenceScopeKey } from './explore-model';
@@ -53,13 +55,15 @@ export function createExploreMetricPersesResult(
   console: MetricConsole,
   timeWindow: ExactTimeWindow,
   revision: number,
-  readySeries = metricSeries(console)
+  readySeries = metricSeries(console),
+  t?: TFunction
 ): Result<HertzBeatMetricQuery, ReadyMetric> {
   const group = metricLegendGroup(console.composition?.plan.queries, query.groupBy);
   const names = metricLegendNames(readySeries, group, console.composition?.plan.queries ?? [query]);
   const series = readySeries.map((item, index) => ({
     ...item,
-    displayName: names[index]!,
+    displayName: [names[index]!, t && metricSampleLabel(t, item.sampleSemantics)].filter(Boolean).join(' · '),
+    unit: t ? metricUnitLabel(t, item.unit) : item.unit,
     points: strictMetricPoints(item.points, item.allowsGaps)
   }));
   if (series.length === 0) throw new ExploreSignalContractError();

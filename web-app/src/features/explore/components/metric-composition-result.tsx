@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import { MetricNumberSettings } from './metric-number-result';
+import { metricOutputLabels, MetricNumberSettings } from '@/platform/perses';
 import { MetricChartSettings } from './metric-chart-settings';
 import { Button, Checkbox, Flex } from 'antd';
 import type { ReactNode } from 'react';
@@ -36,25 +36,33 @@ export function MetricCompositionControls({
 }) {
   const { t } = useTranslation();
   const failures = explorePersesMessages(t).failures;
+  const labels = metricOutputLabels(composition.plan);
   return (
     <div className={styles.actions}>
-      {composition.sources.map(source => (
-        <Checkbox
-          key={source.refId}
-          checked={!view.hidden.includes(source.refId)}
-          onChange={() => onChange(toggleOutput(view, source.refId))}
-        >
-          {source.refId} ·{' '}
-          {source.failure ? failures[source.failure.messageKey] : t(`explore.metricComposition.states.${source.state}`)}
-        </Checkbox>
-      ))}
+      {composition.sources.map(source => {
+        const name = labels.get(source.refId) ?? source.refId;
+        const ready = source.state === 'ready' && !source.failure;
+        const status = t(`explore.metricComposition.states.${source.state}`);
+        return (
+          <Checkbox
+            key={source.refId}
+            aria-label={ready ? `${name} · ${status}` : undefined}
+            checked={!view.hidden.includes(source.refId)}
+            onChange={() => onChange(toggleOutput(view, source.refId))}
+          >
+            {ready && name === source.refId ? name.toUpperCase() : name}
+            {!ready && <> · {source.failure ? failures[source.failure.messageKey] : status}</>}
+          </Checkbox>
+        );
+      })}
       {composition.formulas.map(formula => (
         <Checkbox
           key={formula.id}
           checked={!view.hidden.includes(formula.id)}
           onChange={() => onChange(toggleOutput(view, formula.id))}
         >
-          {formula.id} · {formula.expression} · {t(`explore.metricComposition.states.${formula.state}`)}
+          {labels.get(formula.id) ?? formula.id} · {formula.expression} ·{' '}
+          {t(`explore.metricComposition.states.${formula.state}`)}
           {formula.reason && ` (${t(`explore.metricComposition.reasons.${formula.reason}`)})`}
         </Checkbox>
       ))}

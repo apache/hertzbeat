@@ -18,7 +18,7 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
 import type { TFunction } from 'i18next';
-import { LogMeasureValue, LogAnalysisRankBar } from './explore-log-measure-value';
+import { LogMeasureValue, LogAnalysisRankBar } from '@/platform/perses';
 afterEach(cleanup);
 const t = ((key: string) => key) as TFunction;
 it('shows no_samples distinctly from a ready zero', () => {

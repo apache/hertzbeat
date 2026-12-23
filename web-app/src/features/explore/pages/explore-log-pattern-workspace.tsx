@@ -15,6 +15,12 @@
  * limitations under the License.
  */
 
+import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
+import { SignalResultTable } from '@/platform/perses';
+import { groupLogPatterns } from '../model/explore-log-patterns';
+import { patternDimensionLabel, defaultPatternSettings } from '../model/log-pattern-fields';
+import { buildExplorePath } from '../model/explore-url-model';
 import type { TFunction } from 'i18next';
 import { Button } from 'antd';
 import type { ExactTimeWindow } from '@/shared/query-context';
@@ -58,6 +64,79 @@ function PatternStatus({ message, retry, t }: { message: string; retry?: () => v
         <p>{message}</p>
         {retry && t && <Button onClick={retry}>{t('common.retry')}</Button>}
       </section>
+    </>
+  );
+}
+
+export function ServiceLogPatternSummary({
+  query,
+  window,
+  revision = 0
+}: {
+  query: LogExploreQuery;
+  window: ExactTimeWindow;
+  revision?: number;
+}) {
+  const { t } = useTranslation();
+  const { load } = useLogPatternSample(query, window, revision, 'patterns');
+  return (
+    <div className={styles.patternResults}>
+      {load.isPending || load.isFetching ? (
+        <p role="status">{t('explore.logPatterns.loading')}</p>
+      ) : load.isError ? (
+        <div role="alert">
+          {t('explore.logPatterns.error')}
+          <Button type="link" onClick={() => void load.refetch()}>
+            {t('common.retry')}
+          </Button>
+        </div>
+      ) : (
+        <ServicePatternSample {...groupLogPatterns(load.data.content, load.data.totalElements)} t={t} />
+      )}
+      <Link to={buildExplorePath(query)}>{t('entity.signals.openExplore')}</Link>
+    </div>
+  );
+}
+
+function ServicePatternSample({
+  groups,
+  total,
+  sampled,
+  excluded,
+  t
+}: ReturnType<typeof groupLogPatterns> & { t: TFunction }) {
+  const severity = defaultPatternSettings.groupBy.indexOf('severity');
+  const preview = groups.slice(0, 4);
+  const summary = groups.length > preview.length ? 'explore.logPatterns.servicePreview' : 'explore.logPatterns.summary';
+  return (
+    <>
+      <p>{t(summary, { count: groups.length, shown: preview.length, total, sampled })}</p>
+      {excluded > 0 && <p>{t('explore.logPatterns.excluded', { count: excluded })}</p>}
+      {groups.length ? (
+        <div className={styles.scroll}>
+          <SignalResultTable
+            aria-label={t('explore.logPatterns.title')}
+            editable={false}
+            columns={[
+              { id: 'pattern', label: t('explore.logPatterns.pattern') },
+              { id: 'severity', label: t('explore.logPatterns.severity') },
+              { id: 'count', label: t('explore.logPatterns.count'), numeric: true }
+            ]}
+          >
+            <tbody>
+              {preview.map(group => (
+                <SignalResultTable.Row key={group.key}>
+                  <td>{group.template}</td>
+                  <td>{patternDimensionLabel(group.dimensions[severity] ?? null)}</td>
+                  <td data-log-stat="true">{group.rows.length.toLocaleString()}</td>
+                </SignalResultTable.Row>
+              ))}
+            </tbody>
+          </SignalResultTable>
+        </div>
+      ) : (
+        <p role="status">{t('explore.logPatterns.empty')}</p>
+      )}
     </>
   );
 }

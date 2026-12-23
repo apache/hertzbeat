@@ -50,7 +50,7 @@ it('uses nominal seconds once, preserves null and zero and recognizes partial cl
 });
 
 it('bounds extreme raw numeric labels while preserving ordinary decimals', async () => {
-  const { formatLogNumericValue } = await import('./explore-log-throughput');
+  const { formatLogNumericValue } = await import('@/platform/perses');
   expect(formatLogNumericValue(Number.MAX_VALUE).length).toBeLessThan(24);
   expect(formatLogNumericValue(1e-12)).not.toBe('0');
   expect(formatLogNumericValue(1.25)).toBe('1.25');

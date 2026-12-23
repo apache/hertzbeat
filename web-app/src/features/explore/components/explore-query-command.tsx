@@ -57,7 +57,7 @@ export function ExploreQueryActions({
           />
         </Tooltip>
       )}
-      <Button className={styles.run ?? ''} type="primary" htmlType="submit" autoInsertSpace={false}>
+      <Button className={styles.run ?? ''} type="primary" htmlType="submit">
         {t('common.query')}
       </Button>
       {!compactReset && resetAvailable && (

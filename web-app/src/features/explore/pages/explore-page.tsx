@@ -23,10 +23,11 @@ import { LogReturnFocus, useLogReturnFocus } from '../components/use-log-return-
 import { lazy, Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { OperationalPage } from '@/shared/operational-page';
+import { OperationalPage, OperationalStatePanel } from '@/shared/operational-page';
 
 import { useExplorePageController } from '../controller/use-explore-page-controller';
 import { useTraceAnalytics } from '../controller/use-trace-analytics';
+import { useLogPreferenceScope } from '../controller/use-log-preference-scope';
 import { useLogScopeSuggestions } from '../controller/use-log-scope-suggestions';
 import { useLogQueryBuilder } from '../controller/use-log-query-builder';
 import { useLogInspectorAnalysis } from '../controller/use-log-inspector-analysis';
@@ -45,10 +46,11 @@ const ExploreFocusedLogPage = lazy(async () => ({
 export function ExplorePage() {
   const { t } = useTranslation();
   const controller = useExplorePageController();
-  const restoreLog = useLogReturnFocus(controller.focusedQuery);
+  const restoreLog = useLogReturnFocus(controller.focusedQuery, useLogPreferenceScope());
   const savedQueries = useExploreSavedQueries(
     controller.query,
     controller.submission.draft,
+    controller.savedViewContext,
     !controller.transactions.active || controller.transactions.state === 'ready'
   );
   if (controller.investigationRoute.kind === 'log' && controller.query.signal === 'logs') {
@@ -108,7 +110,10 @@ function ExploreHistoricalWorkspace({
     traceView => controller.updateQuery(traceViewPatch(controller.query, traceView)),
     controller.submission.draft
   );
-  const results = (
+  const { referenceError } = controller.savedViewContext;
+  const results = referenceError ? (
+    <OperationalStatePanel kind="unavailable" title={t(referenceError)} />
+  ) : (
     <ExploreWorkspaceResults
       controller={controller}
       t={t}

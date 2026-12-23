@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import { useEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
+import { useLayoutEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import { NavigationType, useLocation, useNavigationType } from 'react-router-dom';
 import type { ExploreQuery } from '../model/explore-model';
 import {
@@ -36,7 +36,8 @@ export function useExploreDraftSync(
   const previousLocationKey = useRef(location.key);
   const [criteriaKey, setCriteriaKey] = useState(location.key);
   const preserveSearchRef = useRef<('query' | 'searchSyntax')[]>([]);
-  useEffect(() => {
+  // A replacement route must not accept input against the previous draft or prompt to discard it.
+  useLayoutEffect(() => {
     const nextCommitted = draftFromQuery(query);
     const locationChanged = previousLocationKey.current !== location.key;
     const reset =

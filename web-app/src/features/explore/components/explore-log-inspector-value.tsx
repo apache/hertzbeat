@@ -22,22 +22,52 @@ import { useTranslation } from 'react-i18next';
 import { useEvidenceCopy } from './explore-evidence-copy';
 import styles from './explore-log-inspector-fields.module.css';
 
-export function InspectorValue({ fieldKey, value, preview }: { fieldKey: string; value: string; preview?: ReactNode }) {
+export function InspectorValue({
+  fieldKey,
+  value,
+  preview,
+  label,
+  disabled = false
+}: {
+  fieldKey: string;
+  value: string;
+  preview?: ReactNode;
+  label?: string;
+  disabled?: boolean;
+}) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const { copy, status } = useEvidenceCopy(value);
   return (
     <>
-      <span className={styles.valuePreview}>{preview ?? value}</span>
-      <Button type="link" className={styles.viewFull ?? ''} onClick={() => setOpen(true)}>
-        {t('explore.logFieldMenu.viewFull')}
+      {preview != null && <span className={styles.valuePreview}>{preview}</span>}
+      <Button
+        type="link"
+        disabled={disabled}
+        className={styles.viewFull ?? ''}
+        onClick={event => {
+          // Keep keyboard ownership while Ant moves focus into the dialog after its entrance.
+          event.currentTarget.focus({ preventScroll: true });
+          setOpen(true);
+        }}
+        onKeyDown={event => {
+          if (!open || event.key !== 'Escape') return;
+          event.preventDefault();
+          event.stopPropagation();
+          setOpen(false);
+        }}
+      >
+        {label ?? t('explore.logFieldMenu.viewFull')}
       </Button>
       <Modal
         title={fieldKey}
         width={880}
         open={open}
         onCancel={() => setOpen(false)}
-        onOk={() => void copy()}
+        okButtonProps={{ disabled }}
+        onOk={() => {
+          if (!disabled) void copy();
+        }}
         okText={t('explore.logFieldMenu.copy')}
         destroyOnHidden
       >

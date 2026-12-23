@@ -15,4 +15,27 @@
  * limitations under the License.
  */
 
-export { formatComparisonTimestamp } from '@/platform/perses';
+import { useTranslation } from 'react-i18next';
+import type { useEvidenceCopy } from './explore-evidence-copy';
+import styles from './explore-log-inspector.module.css';
+
+const copyStatusKeys = {
+  copied: 'explore.perses.logCopied',
+  failed: 'explore.perses.logCopyFailed'
+} as const;
+
+export function LogCopyStatus({ status, sequence }: Pick<ReturnType<typeof useEvidenceCopy>, 'status' | 'sequence'>) {
+  const { t } = useTranslation();
+  return (
+    <span
+      key={sequence}
+      className={styles.liveStatus}
+      role="status"
+      aria-label={t('explore.perses.copyStatus')}
+      aria-live="polite"
+      aria-atomic="true"
+    >
+      {status === 'idle' ? '' : t(copyStatusKeys[status])}
+    </span>
+  );
+}

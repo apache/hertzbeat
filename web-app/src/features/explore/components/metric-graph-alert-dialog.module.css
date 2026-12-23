@@ -24,8 +24,3 @@
 .fields :global(.ant-input-number) {
   width: 100%;
 }
-
-.outputMenu :global(.ant-select-item-option-content) {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}

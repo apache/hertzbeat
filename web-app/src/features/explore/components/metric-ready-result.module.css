@@ -32,11 +32,25 @@
 .disclosure {
   flex: none;
 }
+.chartLayer {
+  flex: none;
+  min-width: 0;
+}
+/* Keep the renderer sized across tabs, without contributing any layout or scroll area. */
+.chartLayer[inert] {
+  height: 0;
+  overflow: clip;
+  visibility: hidden;
+}
 .chart[data-variant='fill'] {
   min-height: 300px;
   height: 300px;
   flex: none;
 }
+.result[data-metric-expanded] .chart[data-variant='fill'] {
+  height: clamp(380px, 64dvh, 960px);
+}
+
 .toolbar {
   display: flex;
   flex: 1;
@@ -46,37 +60,14 @@
 }
 .count {
   color: var(--hb-text-muted);
-  font-size: 12px;
+  font-size: var(--ant-font-size);
 }
 .display {
   display: inline-flex;
   gap: var(--hb-space-1);
 }
-.display button,
-.queryActions button {
-  min-height: 32px;
-  padding: 0 var(--hb-space-2);
-  border: 1px solid transparent;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--hb-text-secondary);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-.display button[aria-pressed='true'] {
-  background: var(--hb-bg-hover);
-  border-color: var(--hb-border-subtle);
-}
-.display button:hover,
-.queryActions button:hover {
-  background: var(--hb-bg-hover);
-}
-.display button:focus-visible,
-.queryActions button:focus-visible,
 .disclosure summary:focus-visible,
 .disclosure pre:focus-visible,
-.seriesLabels:focus-visible,
 .tableViewport:focus-visible {
   outline: 2px solid var(--ant-color-primary);
   outline-offset: -2px;
@@ -113,9 +104,6 @@
 .table tbody tr:hover {
   background: var(--hb-bg-hover);
 }
-.numericValue {
-  white-space: nowrap;
-}
 .table th {
   position: sticky;
   top: 0;
@@ -133,35 +121,30 @@
   font-variant-numeric: tabular-nums;
   font-family: var(--hb-font-family-mono);
 }
-.seriesLabels {
-  display: grid;
-  max-height: 120px;
-  overflow: auto;
-  gap: var(--hb-space-2);
-  padding-block: var(--hb-space-2);
-  font-size: 12px;
-}
-.seriesLabels > div {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--hb-space-2);
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.seriesLabels strong {
-  font-weight: 600;
-}
-.seriesLabels span {
-  color: var(--hb-text-secondary);
-}
 .disclosure {
-  font-size: 12px;
+  font-size: var(--ant-font-size);
 }
 .disclosure summary {
-  min-height: 32px;
+  min-height: var(--hb-control-height);
   align-content: center;
   cursor: pointer;
   color: var(--hb-text-secondary);
+}
+.mapping {
+  display: grid;
+  grid-template-columns: fit-content(40%) minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--hb-space-1) var(--hb-space-2);
+  margin: 0;
+  padding-block: var(--hb-space-1);
+  overflow-wrap: anywhere;
+}
+.mapping dt {
+  font-weight: 600;
+}
+.mapping dd {
+  min-width: 0;
+  margin: 0;
 }
 .disclosure pre {
   margin: 0;
@@ -171,7 +154,8 @@
 }
 .queryActions {
   display: flex;
-  min-height: 32px;
+  flex-wrap: wrap;
+  min-height: var(--hb-control-height);
   align-items: center;
   gap: var(--hb-space-2);
   color: var(--hb-text-secondary);
@@ -184,11 +168,6 @@
   .chart[data-variant='fill'] {
     height: 320px;
   }
-  .display button,
-  .queryActions button,
-  .disclosure summary {
-    min-height: 36px;
-  }
   .toolbar {
     flex-wrap: wrap;
     justify-content: space-between;
@@ -198,9 +177,6 @@
   }
   .table th:nth-child(2) {
     width: 56px;
-  }
-  .numericValue {
-    font-size: 11px;
   }
 }
 

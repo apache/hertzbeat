@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { TFunction } from 'i18next';
 import { afterEach, expect, it, vi } from 'vitest';
 import { DEFAULT_LOG_ANALYSIS } from '@/platform/perses';
@@ -46,6 +46,37 @@ it('keeps timeseries controls in settings without inserting an authoring row', (
   fireEvent.click(screen.getByRole('button', { name: 'explore.logAnalysis.label' }));
   expect(screen.getByRole('combobox', { name: 'explore.logAnalysis.by' })).toBeInTheDocument();
 });
+it.each(['group', 'measure', 'graph'] as const)('focuses the intended Ant field for a %s handoff', async intent => {
+  const field = { id: 'attribute:duration', key: 'duration', source: 'attribute' as const };
+  const value = {
+    ...current,
+    field: fields[0]!.id,
+    measure: { function: 'avg' as const, field: field.id },
+    order: 'measure-desc' as const
+  };
+  const onFocused = vi.fn();
+  render(
+    <ExploreLogAuthoringRepresentation
+      current={value}
+      raw={JSON.stringify(value)}
+      draftRaw={JSON.stringify(value)}
+      fields={[...fields, field]}
+      onRepresentationChange={vi.fn()}
+      onSettingsApply={vi.fn()}
+      focusIntent={intent}
+      onFocused={onFocused}
+      t={t}
+    />
+  );
+  const settings = screen.getByRole('button', { name: 'explore.logAnalysis.label' });
+  expect(settings).toHaveFocus();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  fireEvent.click(settings);
+  const name = intent === 'group' ? 'explore.logAnalysis.by' : 'explore.logAnalysis.measureField';
+  await waitFor(() => expect(onFocused).toHaveBeenCalledTimes(1));
+  expect(screen.getByRole('combobox', { name })).toHaveFocus();
+});
+
 it('keeps a pending analysis draft out of the inline authoring area', () => {
   setup(true);
   expect(screen.queryByRole('combobox', { name: 'explore.logAnalysis.by' })).not.toBeInTheDocument();

@@ -16,7 +16,7 @@
  */
 
 import { parseMetricPlan, validateMetricPlan, parseLogAnalysis } from '@/platform/perses';
-import { validDraftOperation } from './explore-trace-operation';
+import { validDraftOperation, parseTraceOperation } from './explore-trace-operation';
 import { parseTraceStructure } from './explore-trace-structure';
 import { logModeError, logFilterError } from './explore-log-submission-validation';
 
@@ -137,10 +137,10 @@ function buildTraceSubmissionPatch(draft: TraceExploreSubmissionDraft): ExploreS
     patch: {
       ...sharedSubmissionPatch(draft),
       traceOperation: draft.traceOperation || undefined,
-      traceSearchId: undefined,
+      traceSearchId: traceId,
       traceStructure: undefined,
       traceStructureView: undefined,
-      traceId,
+      traceId: undefined,
       spanId,
       resourceFilter: normalizedValue(draft.resourceFilter),
       attributeFilter: normalizedValue(draft.attributeFilter),
@@ -187,7 +187,7 @@ function buildTraceStructureSubmission(draft: TraceExploreSubmissionDraft): Expl
 }
 
 function hasTraceStructureConflict(draft: TraceExploreSubmissionDraft) {
-  if (draft.traceOperation) return true;
+  if (draft.traceOperation && parseTraceOperation(draft.traceOperation)?.operationSet !== null) return true;
   return (
     [
       draft.serviceName,

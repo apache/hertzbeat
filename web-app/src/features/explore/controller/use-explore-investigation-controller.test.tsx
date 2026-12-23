@@ -33,14 +33,14 @@ vi.mock('../api/explore-investigation-api', () => ({
 vi.mock('@/shared/time', () => ({ useSharedTimeOptional: () => ({ refreshRevision: 3 }) }));
 
 const loadTrace = vi.mocked(loadTraceInvestigation);
-const sessionState = vi.hoisted(() => ({ workspaceId: 'default' }));
+const sessionState = vi.hoisted(() => ({ workspaceId: 'default', username: 'operator', authenticated: true }));
 vi.mock('@/core/auth/session-context', () => ({
   useSession: () => ({
     session: {
-      username: 'operator',
+      username: sessionState.username,
       workspaceId: sessionState.workspaceId,
       roles: ['ADMIN'],
-      authenticated: true
+      authenticated: sessionState.authenticated
     }
   })
 }));
@@ -53,6 +53,8 @@ describe('Explore focused investigation controllers', () => {
     loadTrace.mockReset();
     loadLog.mockReset();
     sessionState.workspaceId = 'default';
+    sessionState.username = 'operator';
+    sessionState.authenticated = true;
   });
 
   it('queries an exact Trace composite and exposes only parsed ready evidence', async () => {
@@ -165,6 +167,65 @@ describe('Explore focused investigation controllers', () => {
     loadLog.mockRejectedValueOnce(new ExploreInvestigationContractError());
     await act(() => result.current.refetch());
     await waitFor(() => expect(result.current.state.kind).toBe('contract_error'));
+  });
+
+  it.each(['source', 'workspaceId', 'username'] as const)(
+    'reloads the exact log context when %s changes, even inside its freshness interval',
+    async field => {
+      loadLog.mockResolvedValueOnce(logSnapshot()).mockImplementationOnce(() => new Promise(() => undefined));
+      const view = renderHook(
+        ({ source }: { source: string }) =>
+          useLogInvestigationController(
+            logQuery('signal=logs&logRecordUid=event-7&start=1000&end=2000&timeZone=UTC&source=' + source)
+          ),
+        { initialProps: { source: 'external' }, wrapper: wrapper() }
+      );
+      await waitFor(() => expect(view.result.current.evidenceCurrent).toBe(true));
+      if (field !== 'source') sessionState[field] = 'another';
+      view.rerender({ source: field === 'source' ? 'self' : 'external' });
+      expect(view.result.current.state.kind).toBe('loading');
+      expect(view.result.current.evidenceCurrent).toBe(false);
+      expect(loadLog).toHaveBeenCalledTimes(2);
+    }
+  );
+
+  it('ignores a late context response after the reader changes with the same UID and window', async () => {
+    const old = deferredDetail<ReturnType<typeof logSnapshot>>();
+    loadLog.mockReturnValueOnce(old.promise).mockResolvedValueOnce(logSnapshot());
+    const query = logQuery('signal=logs&logRecordUid=event-7&start=1000&end=2000&timeZone=UTC');
+    const view = renderHook(() => useLogInvestigationController(query), { wrapper: wrapper() });
+    await waitFor(() => expect(loadLog).toHaveBeenCalledOnce());
+    const signal = loadLog.mock.calls[0]![2]!;
+    sessionState.username = 'next-reader';
+    view.rerender();
+    expect(signal.aborted).toBe(true);
+    await waitFor(() => expect(view.result.current.evidenceCurrent).toBe(true));
+    const current = view.result.current.state;
+    await act(async () => {
+      old.reject(new Error('retired context'));
+      await old.promise.catch(() => undefined);
+    });
+    expect(view.result.current.state).toEqual(current);
+    expect(view.result.current.evidenceCurrent).toBe(true);
+  });
+
+  it('neither loads nor refetches context until an authenticated reader is available', async () => {
+    sessionState.authenticated = false;
+    const query = logQuery('signal=logs&logRecordUid=event-7&start=1000&end=2000&timeZone=UTC');
+    const view = renderHook(() => useLogInvestigationController(query), { wrapper: wrapper() });
+    expect(view.result.current.evidenceCurrent).toBe(false);
+    await view.result.current.refetch();
+    expect(loadLog).not.toHaveBeenCalled();
+    loadLog.mockResolvedValueOnce(logSnapshot());
+    sessionState.authenticated = true;
+    view.rerender();
+    await waitFor(() => expect(view.result.current.state.kind).toBe('ready'));
+    sessionState.authenticated = false;
+    view.rerender();
+    expect(view.result.current.state.kind).toBe('loading');
+    expect(view.result.current.evidenceCurrent).toBe(false);
+    await view.result.current.refetch();
+    expect(loadLog).toHaveBeenCalledOnce();
   });
 
   it('marks retained Log evidence stale until refetch succeeds and after failure', async () => {

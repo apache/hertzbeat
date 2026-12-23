@@ -55,13 +55,21 @@ export function ExploreLogsPanel(props: Props) {
   const { controller, t, results } = props;
   const { query, submission } = controller;
   const live = query.signal === 'logs' && query.live;
-  const [comparisonOpen, setComparisonOpen] = useState(false);
-  const [comparisonDiagnostic, setComparisonDiagnostic] = useState<LogSyntaxDiagnostic | undefined>();
+  const [comparison, setComparison] = useState<{
+    diagnostic: LogSyntaxDiagnostic | undefined;
+    trigger: HTMLElement | null;
+  }>();
   const [calculatedOpen, setCalculatedOpen] = useState(false);
   const facetVisibility = useLogFacetWorkspace();
-  const openComparison = (diagnostic?: LogSyntaxDiagnostic) => {
-    setComparisonDiagnostic(diagnostic);
-    setComparisonOpen(true);
+  const openComparison = (diagnostic?: LogSyntaxDiagnostic, trigger: Element | null = document.activeElement) => {
+    setComparison({ diagnostic, trigger: trigger instanceof HTMLElement ? trigger : null });
+  };
+  const closeComparison = () => {
+    const trigger = comparison?.trigger;
+    setComparison(undefined);
+    queueMicrotask(() => {
+      if (trigger?.isConnected) trigger.focus({ preventScroll: true });
+    });
   };
   return (
     <ExploreLogsRecoveryContext.Provider value={{ reviewSourceB: openComparison }}>
@@ -74,13 +82,17 @@ export function ExploreLogsPanel(props: Props) {
           data-layout="continuous"
         >
           <LogsQueryAuthoring {...props} {...{ openComparison, calculatedOpen, setCalculatedOpen }} />
-          <LogsTrendAndResults {...{ controller, t, results }} facetsVisible={facetVisibility.visible} />
-          {comparisonOpen && query.signal === 'logs' && submission.draft.signal === 'logs' && (
+          {controller.savedViewContext.referenceError ? (
+            results
+          ) : (
+            <LogsTrendAndResults {...{ controller, t, results }} facetsVisible={facetVisibility.visible} />
+          )}
+          {comparison && query.signal === 'logs' && submission.draft.signal === 'logs' && (
             <ExploreLogsComparisonDrawer
               draft={submission.draft}
               updateField={submission.updateField}
-              close={() => setComparisonOpen(false)}
-              diagnostic={comparisonDiagnostic}
+              close={closeComparison}
+              diagnostic={comparison.diagnostic}
               t={t}
             />
           )}

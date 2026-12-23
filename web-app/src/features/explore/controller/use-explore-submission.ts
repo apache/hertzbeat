@@ -16,9 +16,10 @@
  */
 
 import type { LogAskWindow } from '../model/log-ask';
+import { TRACE_OPERATION_EMPTY } from '../model/explore-trace-operation';
 import { useCallback, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 
-import { QUERY_CONTEXT_FIELDS } from '@/shared/query-context';
+import { clearedDraftField, draftFieldForQueryKey } from '../model/explore-draft-fields';
 
 import { mergeExploreQuery, type ExploreQuery, type ExploreQueryPatch } from '../model/explore-model';
 import {
@@ -108,7 +109,11 @@ export function useExploreSubmission(
 }
 
 function validatedSubmission(draft: ExploreSubmissionDraft, setErrors: (errors: ExploreSubmissionErrors) => void) {
-  const result = buildSubmissionPatch(draft);
+  const result = buildSubmissionPatch(
+    draft.signal === 'traces' && draft.traceStructure === undefined
+      ? { ...draft, traceOperation: draft.traceOperation || TRACE_OPERATION_EMPTY }
+      : draft
+  );
   if (result.valid) return result;
   setErrors(Object.fromEntries(result.errors.map(error => [error.field, error.code])));
   return undefined;
@@ -146,18 +151,16 @@ function removeSubmissionFilters(
     fields.reduce(
       (next, field) => ({
         ...next,
-        [field]:
-          field === 'logGroupSelection' || field === 'logSort' || field === 'logNumericRange'
-            ? undefined
-            : isBooleanDraftField(field)
-              ? false
-              : ''
+        [field]: clearedDraftField(field)
       }),
       draft
     )
   );
   setErrors(current => withoutErrors(current, fields));
-  onSubmitPatch({ ...Object.fromEntries(keys.map(key => [key, undefined])), pageIndex: undefined });
+  onSubmitPatch({
+    ...Object.fromEntries(keys.map(key => [key, key === 'traceOperation' ? TRACE_OPERATION_EMPTY : undefined])),
+    pageIndex: undefined
+  });
   return true;
 }
 
@@ -167,63 +170,4 @@ function withoutUpdatedFieldErrors(errors: ExploreSubmissionErrors, field: Explo
     fields.push('maxDurationMs');
   }
   return withoutErrors(errors, fields);
-}
-
-const sharedDraftFields: Partial<Record<keyof ExploreQueryPatch, ExploreDraftField>> = {
-  serviceName: 'serviceName',
-  serviceNamespace: 'serviceNamespace',
-  environment: 'environment',
-  [QUERY_CONTEXT_FIELDS.instance]: QUERY_CONTEXT_FIELDS.instance,
-  [QUERY_CONTEXT_FIELDS.endpoint]: QUERY_CONTEXT_FIELDS.endpoint,
-  query: 'query'
-};
-
-const signalDraftFields: Record<
-  ExploreSubmissionDraft['signal'],
-  Partial<Record<keyof ExploreQueryPatch, ExploreDraftField>>
-> = {
-  metrics: {
-    metricFilter: 'metricFilter',
-    groupBy: 'groupBy',
-    aggregation: 'aggregation',
-    temporalAggregation: 'temporalAggregation',
-    step: 'stepSeconds'
-  },
-  logs: {
-    sort: 'sort',
-    logSort: 'logSort',
-    logAnalysis: 'logAnalysis',
-    logCalculatedV2: 'logCalculatedV2',
-    searchSyntax: 'searchSyntax',
-    logGroupSelection: 'logGroupSelection',
-    logNumericRange: 'logNumericRange',
-    severityText: 'severityText',
-    severityCategory: 'severityCategory',
-    traceId: 'traceId',
-    spanId: 'spanId',
-    resourceFilter: 'resourceFilter',
-    attributeFilter: 'attributeFilter',
-    hideInternal: 'hideInternal',
-    hideNoise: 'hideNoise'
-  },
-  traces: {
-    traceStructure: 'traceStructure',
-    attributeFilter: 'attributeFilter',
-    sort: 'sort',
-    traceId: 'traceId',
-    resourceFilter: 'resourceFilter',
-    minDurationMs: 'minDurationMs',
-    maxDurationMs: 'maxDurationMs',
-    errorOnly: 'errorOnly',
-    spanScope: 'spanScope',
-    hideInternal: 'hideInternal'
-  }
-};
-
-function draftFieldForQueryKey(draft: ExploreSubmissionDraft, key: keyof ExploreQueryPatch) {
-  return sharedDraftFields[key] ?? signalDraftFields[draft.signal][key];
-}
-
-function isBooleanDraftField(field: ExploreDraftField) {
-  return field === 'errorOnly' || field === 'hideInternal' || field === 'hideNoise';
 }

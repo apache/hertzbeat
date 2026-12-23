@@ -111,6 +111,7 @@ function CurrentTrend({
   const current = result.kind === 'ready' || result.kind === 'empty';
   return (
     <ExploreLogStatistics
+      timeZone={query.timeZone}
       defaultCollapsed={readLogAnalysisDraft(query.logAnalysis)?.representation === 'timeseries'}
       statistics={evidence.statistics}
       timeWindow={evidence.window}

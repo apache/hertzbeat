@@ -47,9 +47,11 @@ export async function loadMetricComposition(
   loader: Loader,
   signal?: AbortSignal
 ): Promise<MetricConsole> {
-  const plan = metricPlanFromQuery(query);
-  if (validateMetricPlan(plan).length) throw new ExploreSignalContractError();
   if (signal?.aborted) throw signal.reason ?? new DOMException('Aborted', 'AbortError');
+  const plan = readQueryPlan(query);
+  if (!plan || validateMetricPlan(plan).length) {
+    throw new ApiMessageError('observability_query_context_invalid', { status: 400 });
+  }
   const composition = await executeMetricComposition(
     plan,
     (row, observations, selection, earlier) =>
@@ -77,6 +79,15 @@ export async function loadMetricComposition(
     errorMessage: null,
     composition
   };
+}
+
+// Decode the submitted input separately so that malformed server evidence still reports a contract error.
+function readQueryPlan(query: MetricExploreQuery) {
+  try {
+    return metricPlanFromQuery(query);
+  } catch {
+    return undefined;
+  }
 }
 
 async function loadSource(

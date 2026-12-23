@@ -163,14 +163,23 @@ it('forwards the native time-window callback only for ready timeseries evidence'
     />
   );
   expect(chart).toHaveBeenLastCalledWith(
-    expect.objectContaining({ onTimeWindowChange, timeWindowChangeEnabled: true })
+    expect.objectContaining({ onTimeWindowChange: expect.any(Function), timeWindowChangeEnabled: true })
   );
   const nativeProps = chart.mock.calls.at(-1)![0] as {
     onTimeWindowChange: (window: { from: number; to: number }) => void;
   };
   nativeProps.onTimeWindowChange({ from: 1200, to: 1600 });
   expect(onTimeWindowChange).toHaveBeenCalledWith({ from: 1200, to: 1600 });
+  nativeProps.onTimeWindowChange({ from: 0, to: 60000 });
+  nativeProps.onTimeWindowChange({ from: 60000, to: 130000 });
+  expect(onTimeWindowChange).toHaveBeenNthCalledWith(2, { from: 1000, to: 60000 });
+  expect(onTimeWindowChange).toHaveBeenNthCalledWith(3, { from: 60000, to: 120000 });
   onTimeWindowChange.mockClear();
+  nativeProps.onTimeWindowChange({ from: 100, to: 900 });
+  nativeProps.onTimeWindowChange({ from: 0, to: 130000 });
+  nativeProps.onTimeWindowChange({ from: Number.NaN, to: 1500 });
+  nativeProps.onTimeWindowChange({ from: 1200, to: 1500.5 });
+  expect(onTimeWindowChange).not.toHaveBeenCalled();
   for (const state of ['loading', 'unavailable'] as const) {
     chart.mockClear();
     view.rerender(

@@ -42,6 +42,7 @@ export function SelectablePersesLogTable(props: SelectionProps) {
     selectedIndex,
     selectedRow,
     selectedAt,
+    selectedRecordSource,
     selectTableRow,
     selectOrNavigate,
     closeInspectorAndCancelNavigation
@@ -75,6 +76,7 @@ export function SelectablePersesLogTable(props: SelectionProps) {
           selectedRow={selectedRow}
           selectedIndex={selectedIndex}
           selectedAt={selectedAt}
+          recordSource={selectedRecordSource}
           orderedRows={orderedRows}
           selectOrNavigate={selectOrNavigate}
           closeInspectorAndCancelNavigation={closeInspectorAndCancelNavigation}
@@ -96,7 +98,7 @@ function selectionProps(
   t: ReturnType<typeof useTranslation>['t'],
   onCalculateField: ((source: LogFacetField) => void) | undefined
 ) {
-  return logRowSelection(
+  const selection = logRowSelection(
     rows,
     props.query,
     props.logDisplay,
@@ -109,6 +111,7 @@ function selectionProps(
     props.calculated,
     onCalculateField
   );
+  return { ...selection, inspectionDisabled: !props.evidenceCurrent };
 }
 
 function useSelectableLogTable(props: SelectionProps) {
@@ -117,16 +120,17 @@ function useSelectableLogTable(props: SelectionProps) {
   const selectionScope = query.live
     ? runtimeIdentity
     : `${buildExplorePath({ ...query, pageIndex: undefined })}:${props.timeWindow.from}:${props.timeWindow.to}`;
-  const { hostRef, orderedRows, selectedIndex, selectedRow, selectedAt, selectRow, closeInspector } = useLogSelection(
+  const { selectRow, closeInspector, ...selection } = useLogSelection(
     rows,
     `${selectionScope}:${props.selectionReset ?? 0}`,
     evidenceCurrent,
     selectionOrder(props),
     props.onSelectionChange,
-    Boolean(query.live)
+    Boolean(query.live),
+    props.page?.recordSources
   );
   const { selectOrNavigate, cancelPendingNavigation } = usePagedLogSelection({
-    rows: orderedRows,
+    rows: selection.orderedRows,
     page: props.page,
     query,
     timeWindow: props.timeWindow,
@@ -149,11 +153,7 @@ function useSelectableLogTable(props: SelectionProps) {
     [cancelPendingNavigation, closeInspector]
   );
   return {
-    hostRef,
-    orderedRows,
-    selectedIndex,
-    selectedRow,
-    selectedAt,
+    ...selection,
     selectTableRow,
     selectOrNavigate,
     closeInspectorAndCancelNavigation

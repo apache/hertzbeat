@@ -49,11 +49,11 @@ export function LogResults(props: LogResultsProps) {
       count={data.totalElements}
       leadingAction={<LogFacetVisibilityButton />}
       exportAction={
-        evidenceCurrent &&
         data.content.length > 0 && (
           <LogExportMenu
             t={t}
             owner={data}
+            enabled={evidenceCurrent}
             current="page"
             download={(scope, format, signal) =>
               recordDownload(

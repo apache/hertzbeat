@@ -15,8 +15,8 @@
  * limitations under the License.
  */
 
-import { metricPoints, nativeHistogramJson, type MetricSeries } from '@/platform/perses';
-import { serializeCsv } from '@/shared/browser-download';
+import { metricNumber, nativeHistogramJson, type MetricSeries } from '@/platform/perses';
+import { metricCsvValue, serializeResultCsv } from './explore-result-csv';
 import type { ExactTimeWindow } from '@/shared/query-context';
 
 const MAX_CSV_BYTES = 8 * 1024 * 1024;
@@ -32,15 +32,20 @@ const headers = [
   'executed_query'
 ];
 
-/** Export the visible, returned samples without applying the 100-row table preview limit. */
+/** Export all returned samples for the visible series, across every table page. */
 export function metricResultCsv(
   series: readonly MetricSeries[],
   window: ExactTimeWindow,
   executedQuery: string | null
 ) {
-  const distributions = series.some(item => item.histograms?.length);
-  const columns = distributions ? [...headers, 'histogram_unit', 'histogram_json'] : headers;
-  const chunks = [serializeCsv([columns])];
+  const aliases = series.some(item => Boolean(item.alias));
+  const distributions = series.some(item => Boolean(item.histograms?.length));
+  const origins = series.some(item => item.sampleOrigins);
+  const columns = [...headers];
+  if (origins) columns.push('sample_origin');
+  if (aliases) columns.push('series_alias');
+  if (distributions) columns.push('histogram_unit', 'histogram_json');
+  const chunks = [serializeResultCsv([columns])];
   const encoder = new TextEncoder();
   let bytes = 3 + encoder.encode(chunks[0]).length; // The browser download adds a UTF-8 BOM.
   const start = new Date(window.from).toISOString();
@@ -52,17 +57,19 @@ export function metricResultCsv(
     for (const point of exportSamples(item)) {
       const chunk =
         '\r\n' +
-        serializeCsv([
+        serializeResultCsv([
           [
             new Date(point.timestamp).toISOString(),
             point.value,
-            item.refId ?? '',
+            item.refId,
             item.name,
-            item.unit ?? '',
+            item.unit,
             labels,
             start,
             end,
-            executedQuery ?? '',
+            executedQuery,
+            ...(origins ? [item.sampleOrigins?.[point.timestamp]] : []),
+            ...(aliases ? [item.alias] : []),
             ...(distributions ? [item.histogramUnit, point.histogram] : [])
           ]
         ]);
@@ -75,14 +82,20 @@ export function metricResultCsv(
 }
 
 function* exportSamples(series: MetricSeries) {
-  if (!series.histograms?.length) {
-    for (const point of metricPoints(series)) yield { ...point, histogram: '' };
-    return;
-  }
-  for (const { timestamp, histogram } of series.histograms) {
-    // Keep the reported digits when a spreadsheet or a JS number would round them.
-    const { reportedCount, count } = histogram;
-    const value = reportedCount ? "'" + reportedCount.replace(/^\+/u, '') : count >= 1e15 ? "'" + String(count) : count;
-    yield { timestamp, value, histogram: nativeHistogramJson(histogram) };
+  if (series.histograms?.length) {
+    for (const { timestamp, histogram } of series.histograms) {
+      // A reported decimal can round to a safe integer too. Keep its digits in the CSV.
+      const text = histogram.reportedCount?.replace(/^\+/u, '');
+      const value = metricCsvValue(text, histogram.count);
+      yield { timestamp, value, histogram: nativeHistogramJson(histogram) };
+    }
+  } else {
+    for (const point of series.points) {
+      if (!Array.isArray(point)) continue;
+      const timestamp = metricNumber(point[0]);
+      const numeric = metricNumber(point[1]);
+      if (timestamp != null && numeric != null)
+        yield { timestamp, value: metricCsvValue(point[1], numeric), histogram: '' };
+    }
   }
 }

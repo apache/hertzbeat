@@ -27,7 +27,7 @@ import { TraceFacetVisibilityButton } from '../components/explore-log-facet-visi
 import { TraceSearchResultTools } from './trace-search-result-tools';
 import { TRACE_COLUMNS, useSignalTableLayout, type HertzBeatTraceDisplay } from '@/platform/perses';
 import { encodeTraceView } from '../model/explore-trace-view';
-import { hasTraceQueryEvidence, showTracePrimaryQueryState } from '../model/explore-result-model';
+import { hasTraceQueryEvidence, visibleTraceTable } from '../model/explore-result-model';
 import { LogViewNotice } from '../components/explore-log-view-notice';
 import { buildExplorePath } from '../model/explore-model';
 import { readTraceFacetGroup, traceFacetAction } from '../model/explore-trace-facet-action';
@@ -55,8 +55,7 @@ export function ExploreTraceWorkspaceResults({ controller, analytics, children }
   const embedded = matchedList && hasTraceQueryEvidence(controller.result);
   const current = ['ready', 'empty'].includes(controller.result.kind);
   const primary =
-    matchedList ||
-    showTracePrimaryQueryState(controller.result, selected.mode === 'groups' ? analytics.groups : analytics.spans);
+    matchedList || !visibleTraceTable(controller.result, selected.mode, analytics.groups, analytics.spans);
   const controls = <TraceSearchResultTools analytics={analytics} reset={layout.reset} current={current && !primary} />;
   return (
     <>
@@ -64,6 +63,7 @@ export function ExploreTraceWorkspaceResults({ controller, analytics, children }
       <TraceResultsToolbar view={view} />
       <ExploreTraceHistogram
         load={histogram}
+        sharedCoverage={analytics.shared?.trend}
         retry={histogram.retry}
         onWindowChange={
           current

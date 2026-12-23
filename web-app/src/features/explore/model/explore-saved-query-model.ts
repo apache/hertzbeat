@@ -20,10 +20,12 @@ import { z } from 'zod';
 import { applicationRoutePaths } from '@/shared/navigation/app-paths';
 import { normalizeSavedQueryKey } from '@/shared/navigation/signal-route-paths';
 
-import { convertSavedQueryRoute } from './explore-saved-query-conversion';
+import { parseSavedQueryRoute } from './explore-saved-query-conversion';
 import { parseSavedExploreQuery } from './explore-saved-query-schema';
 import { normalizeExploreQuery } from './explore-url-model';
 import type { ExploreQuery, ExploreSignal } from './explore-query';
+
+export { isSavedViewReference } from './explore-saved-query-conversion';
 
 export type SavedQueryRecord = {
   id?: number | undefined;
@@ -40,41 +42,31 @@ export type SavedQueryRecord = {
   updateTime?: string | null | undefined;
 };
 export type SavedQueryRead =
-  | { kind: 'ready'; query: ExploreQuery; legacy: boolean }
+  | { kind: 'ready'; query: ExploreQuery }
   | {
       kind: 'unavailable';
-      reason: 'invalidPayload' | 'unsupportedVersion' | 'invalidQuery' | 'legacyUnsupported' | 'retiredReferenceJoin';
+      reason: 'invalidPayload' | 'unsupportedVersion' | 'invalidQuery' | 'retiredReferenceJoin';
     };
 
 const envelope = z.object({ version: z.literal(1), query: z.unknown() }).strict();
-const metadata = z.object({ createdAt: z.number().finite() }).strict();
 
 export function isSavedQueryKey(value: unknown): value is string {
   return typeof value === 'string' && normalizeSavedQueryKey(value) !== undefined;
 }
 
-export function isSavedViewReference(search: string) {
-  const params = new URLSearchParams(search);
-  return (
-    params.has('savedView') &&
-    [undefined, 'structured-v1'].includes(params.get('searchSyntax') ?? undefined) &&
-    [...params.keys()].every(key => ['signal', 'timeRange', 'savedView', 'searchSyntax'].includes(key))
-  );
-}
-
 export function readSavedQuery(record: SavedQueryRecord): SavedQueryRead {
   let payload: unknown;
-  if (record.payload?.trim()) {
+  if (record.payload != null) {
     try {
       payload = JSON.parse(record.payload);
     } catch {
       return unavailable('invalidPayload');
     }
     if (payload && typeof payload === 'object' && 'version' in payload) return readVersioned(record, payload);
-    if (!metadata.safeParse(payload).success) return unavailable('invalidPayload');
+    return unavailable('invalidPayload');
   }
-  const query = convertSavedQueryRoute(record.signal, record.route);
-  return query ? { kind: 'ready', query, legacy: true } : unavailable('legacyUnsupported');
+  const query = parseSavedQueryRoute(record.signal, record.route);
+  return query ? { kind: 'ready', query } : unavailable('invalidQuery');
 }
 
 export function buildSavedQueryPayload(
@@ -129,7 +121,7 @@ function readVersioned(record: SavedQueryRecord, value: object & Record<'version
   ) {
     return unavailable('invalidQuery');
   }
-  return { kind: 'ready', query, legacy: false };
+  return { kind: 'ready', query };
 }
 
 function unavailable(reason: Extract<SavedQueryRead, { kind: 'unavailable' }>['reason']): SavedQueryRead {

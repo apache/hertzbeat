@@ -15,19 +15,26 @@
  * limitations under the License.
  */
 
-import { Button, Grid, Input, Tooltip } from 'antd';
+import { Button, Grid, Input } from 'antd';
 import { useEffect, useRef } from 'react';
+import { metricUnitLabel } from '../model/metric-sample-model';
 import type { TFunction } from 'i18next';
-import { METRIC_SEARCH_MAX_LENGTH, type MetricInventoryViewModel } from '../model/explore-metric-inventory';
+import {
+  METRIC_SEARCH_MAX_LENGTH,
+  type MetricCatalogSelection,
+  type MetricInventoryViewModel
+} from '../model/explore-metric-inventory';
+import { MetricCatalogLabels, type MetricCatalogLabelProps } from './explore-metric-catalog-labels';
+import { MetricCatalogList } from './explore-metric-catalog-list';
 import styles from './explore-metric-catalog.module.css';
 import announcementStyles from './explore-result-announcer.module.css';
 
-type Props = {
+type Props = MetricCatalogLabelProps & {
   tools?: React.ReactNode;
   model: MetricInventoryViewModel;
   draftMetric: string;
   committedMetric: string | undefined;
-  select: (name: string) => void;
+  select: MetricCatalogSelection;
   t: TFunction;
 };
 export function ExploreMetricCatalog(props: Props) {
@@ -46,27 +53,16 @@ export function ExploreMetricCatalog(props: Props) {
         {props.tools}
         <SelectedMetadata model={model} name={draftMetric} t={t} />
       </div>
+      <MetricCatalogLabels labelKeys={props.labelKeys} groupBy={props.groupBy} onGroupBy={props.onGroupBy} t={t} />
       <CatalogStatus model={model} t={t} />
       <CatalogAnnouncement message={model.state === 'ready' ? catalogCountMessage(model, t) : ''} />
-      <div className={styles.list} role="list" aria-label={t('exploreMetric.catalog')}>
-        {model.data?.items.map(item => (
-          <div role="listitem" key={item.metricName}>
-            <Tooltip title={item.metricName} trigger={['hover', 'focus']} placement="right">
-              <button
-                type="button"
-                className={styles.metric}
-                aria-pressed={draftMetric === item.metricName}
-                data-committed={committedMetric === item.metricName}
-                onClick={() => select(item.metricName)}
-                title={item.metricName}
-              >
-                <span>{item.metricName}</span>
-                <CatalogMetadata item={item} t={t} />
-              </button>
-            </Tooltip>
-          </div>
-        ))}
-      </div>
+      <MetricCatalogList
+        items={model.data?.items}
+        draftMetric={draftMetric}
+        committedMetric={committedMetric}
+        select={select}
+        t={t}
+      />
     </div>
   );
   const count = <CatalogCount model={model} t={t} />;
@@ -153,25 +149,6 @@ function CatalogAnnouncement({ message }: { message: string }) {
   );
 }
 
-function CatalogMetadata({
-  item,
-  t
-}: {
-  item: NonNullable<MetricInventoryViewModel['data']>['items'][number];
-  t: TFunction;
-}) {
-  if (item.metadata?.state !== 'available') return null;
-  return (
-    <small
-      title={t('explore.metricComposition.declaredMetadata', {
-        type: item.metadata.declaredType ?? '—',
-        unit: item.metadata.declaredUnit ?? '—'
-      })}
-    >
-      {item.metadata.declaredType}
-    </small>
-  );
-}
 function SelectedMetadata({ model, name, t }: { model: MetricInventoryViewModel; name: string; t: TFunction }) {
   const item = model.data?.items.find(candidate => candidate.metricName === name);
   if (!item) return null;
@@ -184,7 +161,7 @@ function SelectedMetadata({ model, name, t }: { model: MetricInventoryViewModel;
           <p>
             {t('explore.metricComposition.declaredMetadata', {
               type: metadata.declaredType ?? '—',
-              unit: metadata.declaredUnit ?? '—'
+              unit: metricUnitLabel(t, metadata.declaredUnit) ?? '—'
             })}
           </p>
           <dl className={styles.metadataFacts}>

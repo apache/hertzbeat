@@ -15,11 +15,11 @@
  * limitations under the License.
  */
 
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import type { SharedTimeValue } from '@/shared/time';
 
-import type { ExploreQuery, ExploreQueryPatch } from '../model/explore-model';
+import { exploreUsesExactWindow, type ExploreQuery, type ExploreQueryPatch } from '../model/explore-model';
 
 export function useExploreRouteTime(
   query: ExploreQuery,
@@ -49,4 +49,34 @@ export function useExploreRouteTime(
         : null,
     [sharedTime, updateQuery]
   );
+}
+
+function logClockMode(query: ExploreQuery, canonical: boolean) {
+  if (query.signal !== 'logs') return 'other';
+  if (query.live) return 'live';
+  if (exploreUsesExactWindow(query)) return 'fixed';
+  return canonical ? 'preset' : 'normalizing';
+}
+
+export function usePendingLogHistoryClock(query: ExploreQuery, sharedTime: SharedTimeValue | null, canonical: boolean) {
+  const mode = logClockMode(query, canonical);
+  const live = mode === 'live';
+  const revision = sharedTime?.refreshRevision;
+  const [transition, setTransition] = useState<{ live: boolean; waitingAt?: number | undefined }>({ live });
+  // URL repair can switch from a route-local clock to the shared preset clock.
+  const normalizing = transition.live && mode === 'normalizing';
+
+  if (transition.live !== live && !normalizing) {
+    setTransition({ live, waitingAt: mode === 'preset' ? revision : undefined });
+  } else if (transition.waitingAt !== undefined && transition.waitingAt !== revision) {
+    setTransition({ live });
+  }
+
+  // Keep history disabled until the shared clock commits the relative window for this return.
+  const waiting = transition.waitingAt !== undefined && transition.waitingAt === revision;
+  const refresh = sharedTime?.requestRefresh;
+  useEffect(() => {
+    if (waiting) refresh?.();
+  }, [waiting, refresh]);
+  return normalizing || waiting;
 }

@@ -45,7 +45,7 @@ type Props = {
   evidenceCurrent: boolean;
   onBack: () => void;
   onRefresh: () => void;
-  onFocusTrace: () => void;
+  onFocusTrace: (target: 'trace' | 'span') => void;
   onOpenMetrics?: (() => void) | undefined;
   onOpenTopology?: (() => void) | undefined;
 };
@@ -54,9 +54,6 @@ export function ExploreLogInvestigationView(props: Props) {
   const { state, evidenceCurrent } = props;
   const { t } = useTranslation();
   const messages = investigationPrimitiveMessages(t);
-  const { snapshot, perses } = state;
-  const selectedLog = snapshot.selectedLog.state === 'ready' ? snapshot.selectedLog.log : null;
-  const nearbyPanel = readyLogs(snapshot.nearbyLogs.state, perses.logs);
   const metricsState = readyMetricsState(state);
   return (
     <section
@@ -66,15 +63,14 @@ export function ExploreLogInvestigationView(props: Props) {
     >
       <InvestigationContextBand window={state.route.window} onBack={props.onBack} onRefresh={props.onRefresh} />
       <LogAvailability
-        logs={snapshot.selectedLog.state}
+        logs={state.snapshot.selectedLog.state}
         traces={traceEvidenceState(state)}
         metrics={metricsState}
         topology={props.onOpenTopology ? 'ready' : 'unavailable'}
       />
       <LogEvidenceSection
         state={state}
-        selectedLog={selectedLog}
-        nearbyPanel={nearbyPanel}
+        onFocusTrace={props.onFocusTrace}
         messages={messages}
         evidenceCurrent={evidenceCurrent}
       />
@@ -117,36 +113,35 @@ function LogAvailability({
 
 function LogEvidenceSection({
   state,
-  selectedLog,
-  nearbyPanel,
+  onFocusTrace,
   messages,
   evidenceCurrent
-}: {
-  state: ReadyState;
-  selectedLog: ReadyState['snapshot']['selectedLog']['log'];
-  nearbyPanel: ReturnType<typeof readyLogs>;
+}: Pick<Props, 'state' | 'evidenceCurrent' | 'onFocusTrace'> & {
   messages: ReturnType<typeof investigationPrimitiveMessages>;
-  evidenceCurrent: boolean;
 }) {
   const { t } = useTranslation();
+  const { selectedLog: anchor, nearbyLogs } = state.snapshot;
+  const selectedLog = anchor.state === 'ready' ? anchor.log : null;
+  const nearbyPanel = readyLogs(nearbyLogs.state, state.perses.logs);
   return (
     <InvestigationSection title={t('explore.signals.logs')} evidenceCurrent={evidenceCurrent}>
-      <InvestigationLogPreviewNotice
-        rows={[
-          ...(selectedLog ? [selectedLog] : []),
-          ...(state.snapshot.nearbyLogs.state === 'ready'
-            ? [...state.snapshot.nearbyLogs.before, ...state.snapshot.nearbyLogs.after]
-            : [])
-        ]}
-      />
       {selectedLog ? (
         <div className={logStyles.logWorkspace}>
-          <InvestigationSelectedLog row={selectedLog} timeZone={state.route.window.timeZone} />
+          <InvestigationSelectedLog
+            key={selectedLog.logRecordUid}
+            row={selectedLog}
+            timeZone={state.route.window.timeZone}
+            evidenceCurrent={evidenceCurrent}
+            onFocusTrace={traceEvidenceState(state) === 'ready' ? () => onFocusTrace('span') : undefined}
+          />
           <section className={logStyles.nearbyLogs} aria-label={t('exploreInvestigation.sections.nearbyLogs')}>
             <header>
               <h3>{t('exploreInvestigation.sections.nearbyLogs')}</h3>
               <p>{t('exploreInvestigation.logs.nearbyScope')}</p>
             </header>
+            {nearbyLogs.state === 'ready' && (
+              <InvestigationLogPreviewNotice rows={[...nearbyLogs.before, ...nearbyLogs.after]} />
+            )}
             {nearbyPanel ? (
               <HertzBeatLogsTableResult
                 title={t('exploreInvestigation.sections.nearbyLogs')}
@@ -156,18 +151,12 @@ function LogEvidenceSection({
                 outcome={nearbyPanel.outcome}
               />
             ) : (
-              <InvestigationBlockState
-                state={nonReady(state.snapshot.nearbyLogs.state)}
-                reason={state.snapshot.nearbyLogs.reason}
-              />
+              <InvestigationBlockState state={nonReady(nearbyLogs.state)} reason={nearbyLogs.reason} />
             )}
           </section>
         </div>
       ) : (
-        <InvestigationBlockState
-          state={nonReady(state.snapshot.selectedLog.state)}
-          reason={state.snapshot.selectedLog.reason}
-        />
+        <InvestigationBlockState state={nonReady(anchor.state)} reason={anchor.reason} />
       )}
     </InvestigationSection>
   );

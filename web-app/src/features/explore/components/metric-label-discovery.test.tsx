@@ -26,6 +26,22 @@ beforeAll(async () => {
   await loadLocale('en-US');
 });
 afterEach(cleanup);
+it('offers filter syntax alongside scoped label suggestions', () => {
+  render(
+    <I18nextProvider i18n={i18n}>
+      <MetricLabelDiscovery
+        labelKeys={{ state: 'ready', items: ['pod'], truncated: false }}
+        filter=""
+        onFilter={vi.fn()}
+      />
+    </I18nextProvider>
+  );
+  const help = screen.getByText(i18n.t('explore.metricComposition.filterSyntax')).closest('details');
+  expect(help).not.toHaveAttribute('open');
+  expect(help).toHaveTextContent('tier IN (main,canary)');
+  expect(help).toHaveTextContent('tier NOT EXISTS');
+});
+
 it('appends a second literal condition without overwriting the first', () => {
   const onFilter = vi.fn();
   const props = {

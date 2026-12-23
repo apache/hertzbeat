@@ -16,7 +16,7 @@
  */
 
 import { Button, Dropdown } from 'antd';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { TFunction } from 'i18next';
 import {
   DEFAULT_LOG_ANALYSIS,
@@ -38,6 +38,7 @@ import styles from './explore-log-add-authoring.module.css';
 import { useLogCalculatedFromField } from './explore-log-calculated-from-field-context';
 
 type Props = {
+  askAction?: ReactNode;
   raw: string | undefined;
   searchSyntax: string | undefined;
   t: TFunction;
@@ -88,6 +89,7 @@ export function ExploreLogAddMenu(props: Props) {
     writeQuerySet(raw, query, searchSyntax, kind, onChange, onQueryChange);
   return (
     <span className={styles.actions} data-log-add-actions>
+      {props.askAction}
       {comparison && !querySet && <VisibilityButton source="a" comparison={comparison} change={change} t={t} />}
       {/* The opening scale can collapse the pressed menu item before pointerup in WebKit. */}
       <Dropdown

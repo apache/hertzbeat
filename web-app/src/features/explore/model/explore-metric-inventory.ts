@@ -16,7 +16,16 @@
  */
 
 import type { TFunction } from 'i18next';
+import type { ExploreQuery } from './explore-query';
+import type { ExploreSubmissionDraft } from './explore-submission-types';
+import { sharedSubmissionPatch } from './explore-submission-shared';
 import type { MetricConsole } from './explore-signal-contract';
+
+export function metricCatalogScope<T extends ExploreQuery>(query: T, draft: ExploreSubmissionDraft): T {
+  if (query.signal !== 'metrics' || draft.signal !== 'metrics') return query;
+  const { serviceName, serviceNamespace, environment, instance, endpoint } = sharedSubmissionPatch(draft);
+  return { ...query, serviceName, serviceNamespace, environment, instance, endpoint };
+}
 
 export const METRIC_INVENTORY_LIMIT = 100;
 export const METRIC_SEARCH_MAX_LENGTH = 128;
@@ -32,7 +41,8 @@ type MetricDeclaredMetadata = {
   sampleRole: 'unknown';
   sampleUnit: null;
 };
-export type MetricCatalogSelection = (name: string, metadata?: MetricDeclaredMetadata) => void;
+// A rejected selection leaves the full inventory open, with the current draft intact.
+export type MetricCatalogSelection = (name: string, metadata?: MetricDeclaredMetadata) => false | void;
 
 export function catalogMetricPatch(
   metric: string,

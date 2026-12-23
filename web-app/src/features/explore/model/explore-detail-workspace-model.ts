@@ -20,22 +20,37 @@ import { exploreInvestigationRoute } from './explore-investigation-model';
 import { buildExplorePath, mergeExploreQuery, normalizeExploreReturnTo, parseExploreQuery } from './explore-model';
 import { createTraceNavigation } from './explore-trace-navigation';
 import type { ExplorePageResultState } from './explore-result-model';
-import type { ExploreQuery } from './explore-query';
+import type { ExploreQuery, LogExploreQuery, TraceExploreQuery } from './explore-query';
+
+function investigationOrigin(query: ExploreQuery) {
+  const path = normalizeExploreReturnTo(query.returnTo);
+  const list = path?.startsWith(applicationRoutePaths.explore + '?')
+    ? parseExploreQuery(new URLSearchParams(path.split('?')[1]))
+    : undefined;
+  if (list && (list.source ?? 'external') !== (query.source ?? 'external')) return;
+  return { path, list };
+}
+
+function withoutSelection(query: ExploreQuery) {
+  return mergeExploreQuery(query, {
+    traceId: undefined,
+    spanId: undefined,
+    logRecordUid: undefined,
+    returnTo: undefined
+  });
+}
+
+export function backToResultsPath(query: TraceExploreQuery | LogExploreQuery) {
+  return investigationOrigin(query)?.path ?? buildExplorePath(withoutSelection(query));
+}
 
 export function traceBackgroundQuery(query: ExploreQuery): ExploreQuery {
   if (exploreInvestigationRoute(query).kind !== 'trace') return query;
-  const returnTo = normalizeExploreReturnTo(query.returnTo);
-  if (returnTo?.startsWith(applicationRoutePaths.explore + '?')) {
-    const source = parseExploreQuery(new URLSearchParams(returnTo.split('?')[1]));
-    if (
-      (source.source ?? 'external') === (query.source ?? 'external') &&
-      exploreInvestigationRoute(source).kind === 'inactive' &&
-      !(source.signal === 'logs' && source.live)
-    ) {
-      return source;
-    }
+  const list = investigationOrigin(query)?.list;
+  if (list && exploreInvestigationRoute(list).kind === 'inactive' && !(list.signal === 'logs' && list.live)) {
+    return list;
   }
-  return mergeExploreQuery(query, { traceId: undefined, spanId: undefined, returnTo: undefined });
+  return withoutSelection(query);
 }
 
 export function traceBackgroundPath(query: ExploreQuery) {

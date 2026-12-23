@@ -21,6 +21,7 @@ import { parseHertzBeatDashboardDocument } from '@/platform/perses';
 import { safeDashboardExploreReturnPath } from '@/shared/navigation/signal-dashboard-paths';
 import { buildExploreDashboardHandoff } from './explore-dashboard-handoff';
 import type { ExploreQuery } from './explore-query';
+import { TRACE_OPERATION_CONTRACT, TRACE_OPERATION_EMPTY } from './explore-trace-operation';
 import { DEFAULT_TRACE_VIEW, encodeTraceView } from './explore-trace-view';
 import { parseExploreQuery } from './explore-url-model';
 
@@ -130,16 +131,18 @@ describe('Explore Dashboard handoff', () => {
       ).state
     ).toBe('unsupported');
   });
-  it('persists all metric sources, formulas and visibility in the native document', () => {
+  it.each([
+    { mode: 'chart', hidden: ['a', 'b'] },
+    { mode: 'number', hidden: ['a', 'b'], numberCalculation: 'sum' }
+  ])('persists metric sources, formulas and visibility for the $mode document', view => {
     const plan = {
       version: 1,
       queries: [
         { refId: 'a', metric: 'requests_total' },
         { refId: 'b', metric: 'errors_total' }
       ],
-      formulas: [{ id: 'f1', expression: 'b / a' }]
+      formulas: [{ id: 'f1', expression: 'b / a', alias: 'Error ratio' }]
     };
-    const view = { mode: 'chart', hidden: ['a', 'b'] };
     const result = ready({
       signal: 'metrics',
       timeRange: 'last-30m',
@@ -321,6 +324,21 @@ describe('Explore Dashboard handoff', () => {
     });
   });
 
+  it('keeps simple operation searches eligible after clearing an operation set', () => {
+    const result = ready({
+      signal: 'traces',
+      timeRange: 'last-30m',
+      query: 'GET',
+      traceOperation: TRACE_OPERATION_EMPTY
+    });
+    expect(result.query).toMatchObject({ operationName: 'GET' });
+  });
+  it('can pin an inspected trace from a filtered list and return to the same list', () => {
+    const query = { signal: 'traces', timeRange: 'last-30m', traceSearchId: traceId, traceId } as const;
+    const result = ready(query);
+    expect(result.query).toEqual({ signal: 'traces', queryKind: 'gantt', traceId });
+    expect(readReturnTo(result.handoff.returnTo)).toMatchObject(query);
+  });
   it('pins a selected trace without claiming its context or filters affect Gantt execution', () => {
     const query: ExploreQuery = {
       signal: 'traces',
@@ -357,7 +375,21 @@ describe('Explore Dashboard handoff', () => {
   it.each([
     ['logs', { logRecordUid: 'selected-record' }],
     ['logs', { live: true }],
-    ['traces', { spanId }]
+    ['traces', { spanId }],
+    ['traces', { traceSearchId: traceId }],
+    ...['include', 'exclude'].map(
+      match =>
+        [
+          'traces',
+          {
+            query: 'GET',
+            traceOperation: JSON.stringify({
+              contract: TRACE_OPERATION_CONTRACT,
+              operationSet: { match, values: ['GET /failure'] }
+            })
+          }
+        ] as const
+    )
   ] as const)('rejects unsupported %s conditions %j without broadening the query', (signal, fields) => {
     const query = {
       signal,
@@ -437,6 +469,7 @@ describe('Trace panel population persistence', () => {
       traceView: encodeTraceView({
         ...DEFAULT_TRACE_VIEW,
         population: 'matched_spans',
+        spanPageSize: 73,
         mode,
         groupBy: 'operationName',
         density: 'comfortable'
@@ -445,6 +478,7 @@ describe('Trace panel population persistence', () => {
     const result = ready(query);
     expect(result.query).toMatchObject({
       queryKind: mode === 'groups' ? 'groups' : 'spans',
+      limit: mode === 'groups' ? 20 : 73,
       resourceFilter: query.resourceFilter,
       attributeFilter: query.attributeFilter,
       endExclusive: true

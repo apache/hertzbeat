@@ -18,15 +18,20 @@ import type { SpanFilterControls } from '../model/explore-span-filter';
 
 import { Button } from 'antd';
 import { SpanEvidenceTabs } from './explore-span-evidence-tabs';
-import { LeftOutlined, RightOutlined, CopyOutlined, CloseOutlined } from '@ant-design/icons';
+import {
+  LeftOutlined,
+  RightOutlined,
+  FullscreenOutlined,
+  FullscreenExitOutlined,
+  CloseOutlined
+} from '@ant-design/icons';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { HertzBeatTraceGanttQueryOutcome } from '@/platform/perses';
 import { formatShortLocalTime } from '@/shared/time';
 import { investigationDurationNanoToMillis } from '../model/explore-investigation-model';
 import { formatTraceDuration } from './trace-display';
-import { OtlpAttributeSection } from './otlp-attribute-list';
-import { useEvidenceCopy } from './explore-evidence-copy';
+import { spanErrorEvidence } from '../model/explore-error-evidence';
 import styles from './explore-investigation-trace.module.css';
 import { focusTraceInspector } from './explore-trace-inspector-focus';
 
@@ -34,20 +39,28 @@ type Span = NonNullable<Extract<HertzBeatTraceGanttQueryOutcome, { state: 'ready
 type Props = SpanFilterControls & {
   span: Span;
   spans: Span[];
-  focusRevision: number;
+  focusRequest: { spanId: string } | undefined;
   onSelect: (id: string | undefined) => void;
   onClose: () => void;
   onOpenLogs?: (() => void) | undefined;
-  logsDisabled?: boolean | undefined;
+  evidenceCurrent: boolean;
 };
 
 export function InvestigationSpanInspector(props: Props) {
   const { t } = useTranslation();
   const ref = useRef<HTMLElement>(null);
+  const [wide, setWide] = useState(false);
+  const error = spanErrorEvidence(props.span);
   const index = props.spans.findIndex(span => span.spanId === props.span.spanId);
+  const { focusRequest, span } = props;
+  const focused = useRef<typeof focusRequest>(undefined);
   useEffect(() => {
-    if (props.focusRevision && ref.current) focusTraceInspector(ref.current);
-  }, [props.focusRevision]);
+    // A route update can arrive after the inspector opens on the previous span.
+    if (!ref.current || !focusRequest || focusRequest.spanId !== span.spanId) return;
+    if (focused.current === focusRequest && document.activeElement !== ref.current) return;
+    focused.current = focusRequest;
+    return focusTraceInspector(ref.current);
+  }, [focusRequest, span.spanId]);
   return (
     <aside
       ref={ref}
@@ -55,6 +68,7 @@ export function InvestigationSpanInspector(props: Props) {
       role="region"
       aria-label={t('exploreInvestigation.trace.spanInspector')}
       className={styles.spanInspector}
+      data-inspector-wide={wide}
       data-trace-inspector-focus
       onKeyDown={event => {
         if (event.key === 'Escape') {
@@ -63,8 +77,13 @@ export function InvestigationSpanInspector(props: Props) {
         }
       }}
     >
-      <InspectorHeader {...props} index={index} />
+      <InspectorHeader {...props} index={index} wide={wide} toggleWidth={() => setWide(value => !value)} />
       <SpanTiming span={props.span} />
+      {error && (
+        <p className={styles.spanError} aria-label={t('exploreInvestigation.errorDetail')} data-span-error-evidence>
+          {error.message}
+        </p>
+      )}
       <SpanEvidenceTabs {...props} />
     </aside>
   );
@@ -97,46 +116,11 @@ function SpanTiming({ span }: { span: Span }) {
   );
 }
 
-function SpanFields({ span }: { span: Span }) {
+function InspectorHeader(props: Props & { index: number; wide: boolean; toggleWidth: () => void }) {
   const { t } = useTranslation();
-  return (
-    <div className={styles.selectedSpan}>
-      <OtlpAttributeSection
-        title={t('exploreInvestigation.trace.fields')}
-        value={{
-          [t('explore.serviceName')]: fieldValue(span.serviceName),
-          [t('explore.spanId')]: fieldValue(span.spanId),
-          [t('exploreInvestigation.trace.parentSpanId')]: fieldValue(span.parentSpanId),
-          [t('exploreTrace.status')]: fieldValue(span.status),
-          [t('exploreTrace.kind')]: fieldValue(span.spanKind),
-          [t('exploreTrace.scope')]: fieldValue(span.scopeName)
-        }}
-      />
-      {
-        <>
-          <OtlpAttributeSection title={t('exploreTrace.spanAttributes')} value={span.spanAttributes ?? undefined} />
-          <OtlpAttributeSection
-            title={t('exploreTrace.resourceAttributes')}
-            value={span.resourceAttributes ?? undefined}
-          />
-          {span.events?.length ? (
-            <OtlpAttributeSection title={t('exploreInvestigation.trace.events')} value={{ events: span.events }} />
-          ) : null}
-          {span.links?.length ? (
-            <OtlpAttributeSection title={t('exploreInvestigation.trace.links')} value={{ links: span.links }} />
-          ) : null}
-        </>
-      }
-    </div>
+  const widthLabel = t(
+    props.wide ? 'exploreInvestigation.trace.restoreWaterfall' : 'exploreInvestigation.trace.expandInspector'
   );
-}
-
-function fieldValue(value: string | null | undefined) {
-  return value ?? '—';
-}
-
-function InspectorHeader(props: Props & { index: number }) {
-  const { t } = useTranslation();
   return (
     <header className={styles.inspectorHeader}>
       <strong title={props.span.spanName ?? undefined}>
@@ -144,7 +128,7 @@ function InspectorHeader(props: Props & { index: number }) {
       </strong>
       <div>
         {props.onOpenLogs && (
-          <Button disabled={props.logsDisabled ?? false} onClick={props.onOpenLogs}>
+          <Button disabled={!props.evidenceCurrent} onClick={props.onOpenLogs}>
             {t('explore.relatedLogs')}
           </Button>
         )}
@@ -161,42 +145,18 @@ function InspectorHeader(props: Props & { index: number }) {
           icon={<RightOutlined />}
         />
         <Button
+          aria-label={widthLabel}
+          title={widthLabel}
+          aria-pressed={props.wide}
+          onClick={props.toggleWidth}
+          icon={props.wide ? <FullscreenExitOutlined /> : <FullscreenOutlined />}
+        />
+        <Button
           onClick={props.onClose}
           aria-label={t('exploreInvestigation.trace.closeInspector')}
           icon={<CloseOutlined />}
         />
       </div>
     </header>
-  );
-}
-
-export function SpanAttributeDetails({ span }: { span: Span }) {
-  const { t } = useTranslation();
-  const [json, setJson] = useState(false);
-  const serialized = JSON.stringify(span, null, 2);
-  const copy = useEvidenceCopy(serialized);
-  return (
-    <>
-      <div className={styles.attributeActions}>
-        <Button aria-pressed={json} onClick={() => setJson(value => !value)}>
-          {json ? t('exploreInvestigation.trace.fields') : 'JSON'}
-        </Button>
-        <Button
-          onClick={() => void copy.copy()}
-          aria-label={t('exploreInvestigation.trace.copySpan')}
-          icon={<CopyOutlined />}
-        />
-        <span role="status" aria-live="polite">
-          {copy.status === 'idle'
-            ? ''
-            : t(
-                copy.status === 'copied'
-                  ? 'exploreInvestigation.trace.copySuccess'
-                  : 'exploreInvestigation.trace.copyFailed'
-              )}
-        </span>
-      </div>
-      {json ? <pre className={styles.spanJson}>{serialized}</pre> : <SpanFields span={span} />}
-    </>
   );
 }

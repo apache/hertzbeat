@@ -146,6 +146,29 @@ it('removes only simple own-field clauses from a facet value scope', () => {
   expect(withoutSimpleFacetField('service:a OR service:b', 'service')).toBe('service:a OR service:b');
   expect(withoutSimpleFacetField('@region:"a OR b" AND service:api', '@region')).toBe('service:api');
 });
+it.each(['NOT ', '- ', '-'])('keeps unary %j with the excluded facet operand', prefix => {
+  const field = { id: 'builtin:severityCategory', source: 'builtin', key: 'severityCategory' } as const;
+  const rest = '(@ring:east OR @ring:west)';
+  const current = { ...draft, searchSyntax: 'structured-v1', query: `${rest} AND ${prefix}status:ERROR` };
+  expect(withoutSimpleFacetField(current.query, 'status')).toBe(rest);
+  expect(logFacetAction(current, scope, field, 'ERROR', '=')).toEqual({
+    selected: false,
+    update: { field: 'query', value: rest }
+  });
+  expect(logFacetAction(current, scope, field, 'INFO', '=', 'single')).toEqual({
+    selected: false,
+    update: { field: 'query', value: `${rest} AND status:"INFO"` }
+  });
+});
+it('preserves compound negation and literal text while removing a simple facet', () => {
+  for (const prefix of ['NOT NOT ', 'NOT -', '-NOT ', '--']) {
+    const condition = `${prefix}status:ERROR`;
+    expect(withoutSimpleFacetField(`${condition} AND status:INFO`, 'status')).toBe(condition);
+  }
+  for (const text of ['"NOT"', 'message:"NOT"', 'week-end-', 'cannot']) {
+    expect(withoutSimpleFacetField(`${text} status:ERROR`, 'status')).toBe(text);
+  }
+});
 it('does not weaken entity identity, invalid drafts, or unrepresentable literals', () => {
   const field = { id: 'resource:service.name', source: 'resource' as const, key: 'service.name' };
   expect(logFacetAction(draft, { ...scope, entityId: '1' }, field, 'checkout', '=')).toEqual({ selected: false });

@@ -50,18 +50,7 @@ export function buildSignalApiPath(query: ExploreQuery, now = Date.now()) {
 
 function metricTimeControl(query: MetricExploreQuery) {
   const selection = query.seriesOutliers ?? query.seriesRank;
-  if (
-    isMetricReceiptWindow(query) &&
-    query.query &&
-    !selection &&
-    !query.step &&
-    !query.referenceJoin &&
-    query.semantic_mode !== 'combined' &&
-    (!query.aggregation || query.aggregation === 'sum') &&
-    (!query.temporalAggregation || query.temporalAggregation === 'raw')
-  ) {
-    return 'rollup_samples:raw';
-  }
+  if (query.query && isMetricReceiptWindow(query)) return 'rollup_samples:raw';
   return selectionTimeControl(selection, query.temporalAggregation);
 }
 

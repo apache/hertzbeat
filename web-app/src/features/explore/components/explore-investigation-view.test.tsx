@@ -66,6 +66,48 @@ describe('focused Explore investigation presentation', () => {
     vi.restoreAllMocks();
   });
 
+  it('clears only the missing span when looking up its trace from the waterfall', () => {
+    const ready = traceReady();
+    const select = vi.fn();
+    renderTrace(
+      {
+        ...ready,
+        route: { ...ready.route, spanId: '1122334455667788' },
+        snapshot: {
+          ...ready.snapshot,
+          gantt: { ...ready.snapshot.gantt, state: 'empty', reason: 'not_found', detail: null }
+        },
+        perses: { ...ready.perses, gantt: undefined }
+      },
+      { onSelectSpan: select }
+    );
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('exploreInvestigation.actions.openTraceById') }));
+    expect(select).toHaveBeenCalledWith(undefined);
+  });
+
+  it('can look up the trace by ID when the selected log span is missing', () => {
+    const ready = logReady();
+    const focus = vi.fn();
+    ready.snapshot.trace = { ...ready.snapshot.trace, state: 'empty', reason: 'not_found', detail: null };
+    renderLog({ ...ready, perses: { ...ready.perses, gantt: undefined } }, { onFocusTrace: focus });
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('exploreInvestigation.actions.openTraceById') }));
+    expect(focus).toHaveBeenCalledWith('trace');
+  });
+
+  it.each(['outside_retention', 'no_data'] as const)('does not offer a missing span retry for %s', reason => {
+    const ready = logReady();
+    ready.snapshot.trace = { ...ready.snapshot.trace, state: 'empty', reason, detail: null };
+    renderLog({ ...ready, perses: { ...ready.perses, gantt: undefined } });
+    expect(screen.queryByRole('button', { name: i18n.t('exploreInvestigation.actions.openTraceById') })).toBeNull();
+  });
+
+  it('keeps the missing span action disabled while the log evidence is stale', () => {
+    const ready = logReady();
+    ready.snapshot.trace = { ...ready.snapshot.trace, state: 'empty', reason: 'not_found', detail: null };
+    renderLog({ ...ready, perses: { ...ready.perses, gantt: undefined } }, { evidenceCurrent: false });
+    expect(screen.getByRole('button', { name: i18n.t('exploreInvestigation.actions.openTraceById') })).toBeDisabled();
+  });
+
   it('offers waterfall, span attributes and related logs as one trace evidence tab set', () => {
     renderTrace(traceReady());
     expect(screen.getByRole('tab', { name: i18n.t('exploreInvestigation.trace.tabs.waterfall') })).toHaveAttribute(
@@ -76,6 +118,52 @@ describe('focused Explore investigation presentation', () => {
     expect(screen.getByRole('tabpanel')).toHaveTextContent('http.status_code');
     fireEvent.click(screen.getByRole('tab', { name: i18n.t('explore.relatedLogs') }));
     expect(screen.getByRole('tabpanel')).toContainElement(screen.getByTestId('perses-logs'));
+  });
+
+  it('offers a direct selection for a downstream exception when its ancestor also records the failure', () => {
+    const ready = traceReady();
+    const gantt = ready.perses.gantt;
+    if (gantt?.outcome.state !== 'ready' || !gantt.outcome.data.spans) throw new Error('Expected a waterfall');
+    const root = gantt.outcome.data.spans[0]!;
+    root.statusMessage = 'Request failed';
+    root.spanAttributes = { 'exception.message': 'Downstream request failed' };
+    const spanId = 'cdef0123456789ab';
+    gantt.outcome.data.spans.push({
+      ...root,
+      spanId,
+      parentSpanId: root.spanId,
+      spanName: 'Charge',
+      serviceName: 'payment',
+      statusMessage: null,
+      spanAttributes: { 'exception.message': 'Sample card expired' }
+    });
+    const select = vi.fn();
+    renderTrace(ready, { onSelectSpan: select });
+    fireEvent.click(
+      screen.getByRole('button', { name: i18n.t('exploreInvestigation.trace.inspectError', { span: 'Charge' }) })
+    );
+    expect(select).toHaveBeenCalledExactlyOnceWith(spanId);
+  });
+
+  it('shows a reported status only for a failed span and preserves inspector selection on expand', () => {
+    const ready = traceReady();
+    const outcome = ready.perses.gantt?.outcome;
+    if (outcome?.state !== 'ready' || !outcome.data.spans) throw new Error('Expected ready fixture');
+    const span = outcome.data.spans[0]!;
+    span.statusMessage = 'Request deadline exceeded';
+    renderTrace(ready);
+    const inspector = screen.getByRole('region', { name: i18n.t('exploreInvestigation.trace.spanInspector') });
+    const message = within(inspector).getByLabelText(i18n.t('exploreInvestigation.errorDetail'));
+    expect(message).toHaveTextContent('Request deadline exceeded');
+    const action = within(inspector).getByRole('button', {
+      name: i18n.t('exploreInvestigation.trace.expandInspector')
+    });
+    fireEvent.click(action);
+    expect(action).toHaveAttribute('aria-pressed', 'true');
+    expect(action).toHaveAccessibleName(i18n.t('exploreInvestigation.trace.restoreWaterfall'));
+    fireEvent.click(action);
+    expect(action).toHaveAttribute('aria-pressed', 'false');
+    expect(message).toBeInTheDocument();
   });
 
   it('TR02 13/14: local stats controls preserve the mounted waterfall and selected span without network work', () => {
@@ -240,6 +328,58 @@ describe('focused Explore investigation presentation', () => {
     expect(operation).toHaveFocus();
   });
 
+  it('expands the same inspector for full-width JSON and copying without losing selection', async () => {
+    renderTrace(traceReady());
+    const inspector = screen.getByRole('region', { name: i18n.t('exploreInvestigation.trace.spanInspector') });
+    expect(within(inspector).getByText('attributes.http.status_code')).toBeInTheDocument();
+    fireEvent.click(
+      within(inspector).getByRole('button', { name: i18n.t('exploreInvestigation.trace.expandInspector') })
+    );
+    expect(inspector).toHaveAttribute('data-inspector-wide', 'true');
+    const fieldSearch = within(inspector).getByRole('textbox', {
+      name: i18n.t('exploreInvestigation.trace.searchFields')
+    });
+    fireEvent.change(fieldSearch, { target: { value: 'status_code' } });
+    fireEvent.click(within(inspector).getByRole('button', { name: 'JSON' }));
+    expect(
+      within(inspector).getByRole('button', { name: i18n.t('exploreInvestigation.trace.copySpan') })
+    ).toBeEnabled();
+    expect(fieldSearch).toBeDisabled();
+    const raw = JSON.parse(inspector.querySelector('pre')!.textContent);
+    expect(raw).toMatchObject({
+      spanId: '0123456789abcdef',
+      startTimeUnixNano: '1750000000000000000',
+      spanAttributes: { 'http.status_code': '504' },
+      resourceAttributes: { 'service.name': 'checkout' }
+    });
+    fireEvent.click(within(inspector).getByRole('button', { name: 'JSON' }));
+    const original = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    const writeText = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('Denied'));
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    try {
+      const copy = within(inspector).getByRole('button', { name: i18n.t('exploreInvestigation.trace.copySpan') });
+      fireEvent.click(copy);
+      expect(await within(inspector).findByText(i18n.t('exploreInvestigation.trace.copySuccess'))).toBeVisible();
+      expect(writeText).toHaveBeenCalledExactlyOnceWith(JSON.stringify(raw, null, 2));
+      fireEvent.click(copy);
+      expect(await within(inspector).findByText(i18n.t('exploreInvestigation.trace.copyFailed'))).toBeVisible();
+    } finally {
+      if (original) Object.defineProperty(navigator, 'clipboard', original);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+    }
+    expect(fieldSearch).toBeEnabled();
+    expect(fieldSearch).toHaveValue('status_code');
+    expect(within(inspector).getByText('attributes.http.status_code')).toBeVisible();
+  });
+
+  it('disables copying stale evidence in both span views', () => {
+    renderTrace(traceReady(), { evidenceCurrent: false });
+    const copy = () => screen.getByRole('button', { name: i18n.t('exploreInvestigation.trace.copySpan') });
+    expect(copy()).toBeDisabled();
+    fireEvent.click(screen.getByRole('tab', { name: i18n.t('exploreInvestigation.trace.tabs.attributes') }));
+    expect(copy()).toBeDisabled();
+  });
+
   it('keeps waterfall compact and exact span attributes and JSON in the attributes tab', () => {
     renderTrace(traceReady());
     const inspector = screen.getByRole('region', { name: i18n.t('exploreInvestigation.trace.spanInspector') });
@@ -393,6 +533,45 @@ describe('focused Explore investigation presentation', () => {
     expect(runtime.metric).not.toHaveBeenCalled();
   });
 
+  it('shows the same source fields in the deep link field tree and JSON', () => {
+    const ready = logReady();
+    renderLog(ready);
+    const inspector = screen.getByRole('region', { name: i18n.t('explore.perses.logInspector') });
+    expect(inspector.querySelector('[data-field="resourceAttributes.service.name"]')).toHaveTextContent('checkout');
+    expect(inspector.querySelector('[data-field="identity.entityId"]')).toHaveTextContent('10');
+    expect(inspector.querySelector('[data-field="traceFlags"]')).toBeNull();
+    fireEvent.click(within(inspector).getByRole('tab', { name: 'JSON' }));
+    expect(JSON.parse(inspector.querySelector('pre')!.textContent)).toEqual(ready.snapshot.selectedLog.log);
+  });
+
+  it('copies only the selected investigation payload with its original field names', async () => {
+    const ready = logReady();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    const original = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    try {
+      renderLog(ready);
+      const inspector = screen.getByRole('region', { name: i18n.t('explore.perses.logInspector') });
+      fireEvent.click(within(inspector).getByRole('button', { name: 'Copy log' }));
+      expect(JSON.parse(writeText.mock.calls[0]![0] as string)).toEqual(ready.snapshot.selectedLog.log);
+      await within(inspector).findByText(i18n.t('explore.perses.logCopied'));
+      fireEvent.keyDown(within(inspector).getByRole('tab', { name: 'Fields' }), { key: 'c', metaKey: true });
+      expect(writeText).toHaveBeenCalledTimes(2);
+    } finally {
+      if (original) Object.defineProperty(navigator, 'clipboard', original);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+    }
+  });
+
+  it('prevents copying stale evidence and keeps the message in the selected log', () => {
+    renderLog(logReady(), { evidenceCurrent: false });
+    const inspector = screen.getByRole('region', { name: i18n.t('explore.perses.logInspector') });
+    expect(within(inspector).getByRole('region', { name: 'Message' })).toHaveTextContent('payment timeout');
+    expect(within(inspector).getByRole('button', { name: 'Copy log' })).toBeDisabled();
+    expect(within(inspector).getByRole('button', { name: 'Focus trace' })).toBeDisabled();
+    expect(within(inspector).getByRole('button', { name: 'View full message' })).toBeDisabled();
+  });
+
   it('keeps selected Log and nearby Logs together while using the controller callback for Trace focus', () => {
     const focusTrace = vi.fn();
     const openTopology = vi.fn();
@@ -416,13 +595,16 @@ describe('focused Explore investigation presentation', () => {
     expect(openTopology).toHaveBeenCalledOnce();
   });
 
-  it('shows partial completeness for the Log-first embedded Trace', () => {
+  it('shows partial completeness before mounting a Log-first trace preview', async () => {
     const ready = logReady();
     ready.snapshot.trace.detail!.partial = true;
     const gantt = ready.perses.gantt;
     if (gantt?.outcome.state === 'ready') gantt.outcome.truncated = true;
     renderLog(ready);
     expect(screen.getByText(i18n.t('exploreInvestigation.trace.loadedSpanLimitNotice'))).toBeVisible();
+    expect(runtime.gantt).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText(i18n.t('exploreInvestigation.logs.tracePreview')));
+    expect(await screen.findByTestId('perses-gantt')).toBeVisible();
   });
 
   it('shows preview metadata for selected and nearby Log attributes', () => {
@@ -436,9 +618,14 @@ describe('focused Explore investigation presentation', () => {
       }
     ];
     renderLog(ready);
-    expect(screen.getByText(/Attribute values for/)).toHaveTextContent('attributes.arguments');
-    expect(screen.getByText(/Attribute values for/)).toHaveTextContent('resourceAttributes.process.command_args');
-    expect(screen.getByText(/Attribute values for/)).toHaveTextContent('2');
+    const selected = screen.getByRole('complementary', { name: i18n.t('exploreInvestigation.sections.selectedLog') });
+    const nearby = screen.getByRole('region', { name: i18n.t('exploreInvestigation.sections.nearbyLogs') });
+    expect(within(selected).getByText(/Attribute values for/)).toHaveTextContent('attributes.arguments');
+    expect(within(nearby).getByText(/Attribute values for/)).toHaveTextContent(
+      'resourceAttributes.process.command_args'
+    );
+    expect(within(selected).getByText(/Attribute values for/)).not.toHaveTextContent('process.command_args');
+    expect(within(nearby).getByText(/Attribute values for/)).not.toHaveTextContent('attributes.arguments');
   });
 
   it('keeps Log Topology visible but honestly unavailable without a safe authoritative identity', () => {

@@ -31,8 +31,24 @@
 }
 .queryActionsMenu {
   display: grid;
-  max-width: 340px;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: var(--hb-space-3);
+  width: min(552px, calc(100vw - 56px));
+  max-height: calc(100dvh - 144px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.queryActionGroup {
+  display: grid;
+  align-content: start;
   gap: var(--hb-space-2);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+@media (max-width: 600px) {
+  .queryActionsMenu {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .menuControls {
   width: 100%;

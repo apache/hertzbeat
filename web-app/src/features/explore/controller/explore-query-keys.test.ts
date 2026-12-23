@@ -22,6 +22,7 @@ import type { QueryContext } from '@/shared/query-context';
 import type { ExploreQuery } from '../model/explore-model';
 import { exploreQueryKeys } from './explore-query-keys';
 
+const reader = { username: 'operator', workspaceId: 'default' };
 const context: QueryContext = {
   collectorId: 'collector-east',
   serviceName: 'checkout',
@@ -70,7 +71,7 @@ describe('Explore Query Key factory', () => {
       },
       { traceId: 'trace-1', spanId: 'span-1', source: 'external' }
     ]);
-    expect(exploreQueryKeys.logInvestigation(context, window, 'record-1', 5)).toEqual([
+    expect(exploreQueryKeys.logInvestigation(reader, context, window, 'record-1', 5)).toEqual([
       'explore-investigation',
       'log',
       {
@@ -78,7 +79,7 @@ describe('Explore Query Key factory', () => {
         window: '1000:2000',
         refreshRevision: 5
       },
-      { logRecordUid: 'record-1', source: 'external' }
+      { reader, logRecordUid: 'record-1', source: 'external' }
     ]);
   });
 
@@ -122,11 +123,11 @@ describe('Explore Query Key factory', () => {
     expect(exploreQueryKeys.traceInvestigation(context, window, 'trace-1', 'span-1', 4, 'self')).not.toEqual(
       exploreQueryKeys.traceInvestigation(context, window, 'trace-1', 'span-1', 4)
     );
-    expect(exploreQueryKeys.logInvestigation(context, window, 'record-1', 5, 'external')).toEqual(
-      exploreQueryKeys.logInvestigation(context, window, 'record-1', 5)
+    expect(exploreQueryKeys.logInvestigation(reader, context, window, 'record-1', 5, 'external')).toEqual(
+      exploreQueryKeys.logInvestigation(reader, context, window, 'record-1', 5)
     );
-    expect(exploreQueryKeys.logInvestigation(context, window, 'record-1', 5, 'self')).not.toEqual(
-      exploreQueryKeys.logInvestigation(context, window, 'record-1', 5)
+    expect(exploreQueryKeys.logInvestigation(reader, context, window, 'record-1', 5, 'self')).not.toEqual(
+      exploreQueryKeys.logInvestigation(reader, context, window, 'record-1', 5)
     );
   });
 

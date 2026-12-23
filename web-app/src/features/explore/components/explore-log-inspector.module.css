@@ -31,6 +31,16 @@
   animation: inspector-enter 140ms ease-out;
 }
 
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 19;
+}
+
+.backdrop + .inspector {
+  width: min(540px, calc(100vw - var(--hb-space-4) * 3));
+}
+
 .header {
   display: flex;
   flex-wrap: wrap;

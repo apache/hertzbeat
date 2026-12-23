@@ -34,13 +34,15 @@ type ResultSnapshot = {
 export function ExploreResultAnnouncer({
   result,
   queryIdentity,
+  populationCount,
   t
 }: {
   result: ExplorePageResultState;
   queryIdentity: string;
+  populationCount?: number | null | undefined;
   t: TFunction;
 }) {
-  const snapshot = completedResultSnapshot(result, queryIdentity);
+  const snapshot = completedResultSnapshot(result, queryIdentity, populationCount);
   const previous = useRef<ResultSnapshot | undefined>(undefined);
   const announcedKey = useRef<string | undefined>(undefined);
   const liveRegion = useRef<HTMLSpanElement>(null);
@@ -111,7 +113,12 @@ function isSameQuery(
   return prior?.queryIdentity === queryIdentity && prior.signal === signal;
 }
 
-function completedResultSnapshot(result: ExplorePageResultState, queryIdentity: string): ResultSnapshot | undefined {
+function completedResultSnapshot(
+  result: ExplorePageResultState,
+  queryIdentity: string,
+  populationCount: number | null | undefined
+): ResultSnapshot | undefined {
+  if (populationCount === null) return undefined;
   if (result.kind === 'metric') {
     if (result.state.kind !== 'ready' && result.state.kind !== 'empty') return undefined;
     return {
@@ -122,10 +129,11 @@ function completedResultSnapshot(result: ExplorePageResultState, queryIdentity: 
     };
   }
   if (result.kind !== 'ready' && result.kind !== 'empty') return undefined;
+  const count = populationCount ?? result.data.totalElements;
   return {
-    key: `${queryIdentity}:${result.signal}:${result.revision}:${result.window.from}:${result.window.to}`,
+    key: `${queryIdentity}:${result.signal}:${result.revision}:${result.window.from}:${result.window.to}:${count}`,
     queryIdentity,
     signal: result.signal,
-    count: result.data.totalElements
+    count
   };
 }

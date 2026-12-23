@@ -70,7 +70,7 @@ function scanFilter(raw: string, index: number, quote: string, depth: number, cl
   const separator = filterSeparator(raw, index, depth, clauses);
   return { quote, depth, index: separator && c !== ',' ? index + 4 : index, separator };
 }
-export function splitLegacyFilter(raw: string, clauses: boolean) {
+function splitLegacyFilter(raw: string, clauses: boolean) {
   const items: string[] = [];
   let start = 0,
     depth = 0,

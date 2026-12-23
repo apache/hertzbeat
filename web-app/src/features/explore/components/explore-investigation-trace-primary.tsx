@@ -26,7 +26,9 @@ import {
 } from '@/platform/perses';
 import type { InvestigationPersesResults } from '../model/explore-investigation-contract';
 import { investigationDurationNanoToMillis } from '../model/explore-investigation-model';
-import { InvestigationSpanInspector, SpanAttributeDetails } from './explore-investigation-span-inspector';
+import { InvestigationSpanInspector } from './explore-investigation-span-inspector';
+import { TraceErrorAction } from './explore-trace-error-action';
+import { SpanAttributeDetails } from './explore-span-attribute-details';
 import { LOADED_SPAN_LIMIT } from '../model/trace-operation-statistics';
 import { formatTraceDuration } from './trace-display';
 import styles from './explore-investigation-trace.module.css';
@@ -50,7 +52,7 @@ export function InvestigationTracePrimary(props: Props) {
   const detail = props.panel.outcome.data;
   const spans = detail.spans ?? [];
   const selected = spans.find(span => span.spanId === props.selectedSpanId);
-  const { open, focusRevision, container, select, close } = useInspectorControls(props);
+  const { open, focusRequest, container, select, close } = useInspectorControls(props);
   return (
     <div
       ref={container}
@@ -58,6 +60,7 @@ export function InvestigationTracePrimary(props: Props) {
       data-trace-waterfall
       style={{ '--trace-row-count': spans.length } as CSSProperties}
     >
+      <TraceErrorAction spans={spans} onSelect={select} />
       <div className={styles.tracePrimary}>
         <HertzBeatTracingGanttChartResult
           className={styles.ganttRuntime}
@@ -81,11 +84,11 @@ export function InvestigationTracePrimary(props: Props) {
               spanFilterPending={props.spanFilterPending}
               span={selected}
               spans={spans}
-              focusRevision={focusRevision}
+              focusRequest={focusRequest}
               onSelect={select}
               onClose={close}
               onOpenLogs={props.onOpenLogs}
-              logsDisabled={!props.evidenceCurrent}
+              evidenceCurrent={props.evidenceCurrent}
             />
           ) : (
             <aside className={styles.inspectorPlaceholder}>{t('exploreInvestigation.trace.selectSpan')}</aside>
@@ -150,8 +153,10 @@ function TraceSampleStatus({ partial, loaded }: { partial: boolean; loaded: numb
 
 export function TraceSpanAttributes({
   detail,
-  selectedSpanId
+  selectedSpanId,
+  evidenceCurrent
 }: {
+  evidenceCurrent: boolean;
   detail: GanttPanel['outcome']['data'];
   selectedSpanId?: string | undefined;
 }) {
@@ -161,14 +166,14 @@ export function TraceSpanAttributes({
   return (
     <section aria-label={t('exploreInvestigation.trace.spanInspector')}>
       <h3>{selected.spanName ?? t('explore.perses.traceTable.unnamedSpan')}</h3>
-      <SpanAttributeDetails span={selected} />
+      <SpanAttributeDetails span={selected} evidenceCurrent={evidenceCurrent} />
     </section>
   );
 }
 
 function useInspectorControls(props: Props) {
   const [open, setOpen] = useState(props.inspectorInitiallyOpen ?? false);
-  const [focusRevision, setFocusRevision] = useState(0);
+  const [focusRequest, setFocusRequest] = useState<{ spanId: string }>();
   const trigger = useRef<HTMLElement | null>(null);
   const container = useRef<HTMLDivElement>(null);
   const restoreRequested = useRef(false);
@@ -178,18 +183,20 @@ function useInspectorControls(props: Props) {
     const fallback = container.current?.querySelector<HTMLElement>(`[data-span-trigger="${props.selectedSpanId}"]`);
     (trigger.current?.isConnected ? trigger.current : fallback)?.focus();
   }, [open, props.selectedSpanId]);
-  const select = (spanId: string | undefined) => {
+  const select = (spanId: string | undefined, action?: HTMLElement) => {
     if (!spanId) return;
-    if (document.activeElement instanceof HTMLElement && document.activeElement.hasAttribute('data-span-trigger')) {
-      trigger.current = document.activeElement;
-      setFocusRevision(value => value + 1);
+    const target = action ?? document.activeElement;
+    if (target instanceof HTMLElement && (action || target.hasAttribute('data-span-trigger'))) {
+      trigger.current = target;
+      setFocusRequest({ spanId });
     }
     setOpen(true);
     props.onSelectSpan(spanId);
   };
   const close = () => {
     restoreRequested.current = true;
+    setFocusRequest(undefined);
     setOpen(false);
   };
-  return { open, focusRevision, container, select, close };
+  return { open, focusRequest, container, select, close };
 }

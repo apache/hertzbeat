@@ -15,18 +15,22 @@
  * limitations under the License.
  */
 
-import { useEffect } from 'react';
-import type { useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { useOwnsLocation } from '@/shared/navigation/active-location-key';
 import { useSession } from '@/core/auth/session-context';
 import { buildExplorePath, type ExploreQuery } from '../model/explore-model';
 import { readSavedQuery, isSavedViewReference, type SavedQueryRecord } from '../model/explore-saved-query-model';
+import type { SavedQueryGroup } from '../model/explore-saved-query-view-model';
 import { useSavedQueryCatalog } from './use-saved-query-catalog';
 import { useSavedViewDirectoryPreferences } from './use-saved-view-directory-preferences';
 
-export function useSavedQueryActiveContext(query: ExploreQuery, open: boolean) {
+export function useSavedQueryActiveContext(query: ExploreQuery) {
+  const open = useLocation().hash === '#saved-queries';
   const { session } = useSession();
   const canWrite = hasSavedViewWriteRole(session?.roles);
-  const catalog = useSavedQueryCatalog(open || Boolean(query.savedView));
+  const [quickOpen, setQuickOpen] = useState(false);
+  const catalog = useSavedQueryCatalog(open || Boolean(query.savedView), quickOpen ? query.signal : undefined);
   const directoryRecords = catalog.groups.flatMap(item => item.records);
   const catalogReady = catalog.groups.every(item => item.state === 'ready');
   const group = catalog.groups.find(item => item.signal === query.signal)!;
@@ -37,7 +41,8 @@ export function useSavedQueryActiveContext(query: ExploreQuery, open: boolean) {
     catalogReady,
     readyRecordKey(active)
   );
-  return { session, canWrite, catalog, group, active, directory };
+  const reference = useSavedViewReference(active, group.state);
+  return { open, setQuickOpen, session, canWrite, catalog, group, active, directory, ...reference };
 }
 
 export function hasSavedViewWriteRole(roles: string[] | undefined) {
@@ -52,24 +57,38 @@ function readyRecordKey(record: SavedQueryRecord | undefined) {
   return record && readSavedQuery(record).kind === 'ready' ? record.viewKey : undefined;
 }
 
-export function useSavedViewReference(
-  active: SavedQueryRecord | undefined,
-  search: string,
-  navigate: ReturnType<typeof useNavigate>
-) {
+function useSavedViewReference(active: SavedQueryRecord | undefined, state: SavedQueryGroup['state']) {
+  const { pathname, search, hash } = useLocation();
+  const navigate = useNavigate();
+  const ownsLocation = useOwnsLocation();
+  const reference = isSavedViewReference(search);
+  const current = pathname + search;
+  const target = reference && active ? resolvedViewPath(active, pathname, search) : undefined;
   useEffect(() => {
-    if (!active || !isSavedViewReference(search)) return;
-    const result = readSavedQuery(active);
-    if (result.kind === 'unavailable' && result.reason === 'retiredReferenceJoin') {
-      const params = new URLSearchParams(search);
-      params.set('logReferenceJoin', 'retired');
-      void navigate({ search: params.toString() }, { replace: true });
-      return;
-    }
-    if (result.kind !== 'ready') return;
-    void navigate(buildExplorePath({ ...result.query, savedView: active.viewKey }), {
-      replace: true,
-      state: { replaceExploreQuery: true }
-    });
-  }, [active, search, navigate]);
+    if (!target || target === current || !ownsLocation()) return;
+    void navigate(target + hash, { replace: true, state: { replaceExploreQuery: true } });
+  }, [target, current, hash, navigate, ownsLocation]);
+  // A time-only record can resolve to the same URL. Wait for the record, not a change of URL.
+  const referenceBlocked = reference && !target && state !== 'loading';
+  return {
+    holdHistory: reference && target !== current,
+    referenceError: referenceBlocked ? referenceErrorMessage(active, state) : undefined
+  };
+}
+
+function referenceErrorMessage(active: SavedQueryRecord | undefined, state: SavedQueryGroup['state']) {
+  if (state !== 'ready') return `exploreSaved.states.${state}` as const;
+  const result = active && readSavedQuery(active);
+  return result?.kind === 'unavailable'
+    ? (`exploreSaved.reasons.${result.reason}` as const)
+    : 'exploreSaved.activeUnavailable';
+}
+
+function resolvedViewPath(active: SavedQueryRecord, pathname: string, search: string) {
+  const result = readSavedQuery(active);
+  if (result.kind === 'ready') return buildExplorePath({ ...result.query, savedView: active.viewKey });
+  if (result.reason !== 'retiredReferenceJoin') return undefined;
+  const params = new URLSearchParams(search);
+  params.set('logReferenceJoin', 'retired');
+  return pathname + '?' + params.toString();
 }

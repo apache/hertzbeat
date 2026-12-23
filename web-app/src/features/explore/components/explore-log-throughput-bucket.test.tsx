@@ -18,7 +18,7 @@
 import { render, screen, cleanup } from '@testing-library/react';
 import { afterEach, it, expect } from 'vitest';
 import type { TFunction } from 'i18next';
-import { LogThroughputBucket } from './explore-log-throughput-bucket';
+import { LogThroughputBucket } from '@/platform/perses';
 const t = ((key: string, args?: { count?: number; seconds?: number }) =>
   `${key}${args?.count !== undefined ? ` ${args.count}` : ''}${args?.seconds !== undefined ? ` ${args.seconds}` : ''}`) as TFunction;
 afterEach(cleanup);

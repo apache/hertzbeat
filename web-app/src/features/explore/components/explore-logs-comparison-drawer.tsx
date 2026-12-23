@@ -22,6 +22,7 @@ import { useEffect, useRef, useState, type Dispatch, type RefObject, type SetSta
 import { DEFAULT_LOG_ANALYSIS, validLogAnalysis } from '@/platform/perses';
 import { readLogAnalysisDraft } from '../model/explore-log-analysis';
 import type { ExploreSubmissionViewModel, LogExploreSubmissionDraft } from '../model/explore-submission-model';
+import { focusLogSyntaxDiagnostic } from './focus-log-syntax-diagnostic';
 import { ExploreLogComparisonEditor } from './explore-log-comparison-editor';
 import type { LogSyntaxDiagnostic } from '../model/explore-log-filter-failure';
 
@@ -36,22 +37,20 @@ type Props = {
 export function ExploreLogsComparisonDrawer({ draft, updateField, close, diagnostic, t }: Props) {
   const [raw, setRaw] = useState(() => initialComparisonDraft(draft));
   const [recovered, setRecovered] = useState(false);
+  const [opened, setOpened] = useState(false);
   const editor = useRef<HTMLDivElement>(null);
   const valid = validLogAnalysis(raw);
   const malformedOriginal = draft.logAnalysis !== undefined && readLogAnalysisDraft(draft.logAnalysis) === undefined;
   const needsReset = malformedOriginal && !recovered;
   useEffect(() => {
-    if (!diagnostic) return;
-    const input = editor.current?.querySelector<HTMLInputElement>(
-      '[data-log-comparison-source="b"] input[data-log-search-input]'
-    );
-    if (!input) return;
-    input.focus();
-    if (input.value === diagnostic.expression) input.setSelectionRange(diagnostic.start, diagnostic.end);
-  }, [diagnostic, needsReset]);
+    if (!opened || needsReset || editor.current?.contains(document.activeElement)) return;
+    if (focusLogSyntaxDiagnostic(editor.current, diagnostic, 'b')) return;
+    editor.current?.querySelector<HTMLElement>('[data-log-comparison-source="b"] [data-log-search-input]')?.focus();
+  }, [opened, diagnostic, needsReset]);
   return (
     <Drawer
       open
+      afterOpenChange={setOpened}
       width={680}
       title={t('explore.logComparison.label')}
       onClose={close}

@@ -77,11 +77,10 @@ export function encodeTraceOperation(state: TraceOperationState) {
   return raw;
 }
 
-export function validTraceQueryMode(
-  query: { traceOperation?: string | undefined; traceStructure?: string | undefined },
-  structureValid: boolean
-) {
-  if (!structureValid) return false;
+export function validTraceOperationScope(query: {
+  traceOperation?: string | undefined;
+  traceStructure?: string | undefined;
+}) {
   if (query.traceOperation === undefined) return true;
   return !!parseTraceOperation(query.traceOperation) && query.traceStructure === undefined;
 }

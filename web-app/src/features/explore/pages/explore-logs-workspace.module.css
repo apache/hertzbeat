@@ -129,6 +129,9 @@
   flex: 1 1 auto;
   min-height: 0;
 }
+.resultPane > :global([data-explore-region='results']):has(> [data-state]) {
+  row-gap: var(--hb-toolbar-gap);
+}
 .workspace :global([data-log-index]) {
   font-size: 13px;
 }

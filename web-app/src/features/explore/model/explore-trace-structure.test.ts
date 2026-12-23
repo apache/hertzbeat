@@ -19,6 +19,7 @@ import { describe, expect, it } from 'vitest';
 import { buildSignalApiPath, buildTraceStructureAnalysisPath } from '../api/explore-api';
 import { parseTraceStructure } from './explore-trace-structure';
 import { buildExplorePath, parseExploreQuery } from './explore-url-model';
+import { TRACE_OPERATION_EMPTY } from './explore-trace-operation';
 import { parseSavedExploreQuery } from './explore-saved-query-schema';
 import { buildSubmissionPatch, draftFromQuery } from './explore-submission-model';
 import { exploreHandoffState, validTraceStructureQuery, type TraceExploreQuery } from './explore-query';
@@ -66,6 +67,25 @@ describe('trace structure route contract', () => {
     };
     expect(validTraceStructureQuery(scoped)).toBe(false);
     expect(() => buildSignalApiPath(scoped)).toThrow();
+  });
+
+  it('accepts switching from an unfiltered operation query but rejects active predicates', () => {
+    const draft = draftFromQuery({ signal: 'traces', timeRange: 'last-30m', traceOperation: TRACE_OPERATION_EMPTY });
+    if (draft.signal !== 'traces') throw new Error('Unexpected signal');
+    const structure = { ...draft, traceStructure: descriptor };
+    expect(buildSubmissionPatch(structure)).toMatchObject({
+      valid: true,
+      patch: { traceStructure: descriptor, traceOperation: undefined, traceSearchId: undefined }
+    });
+    for (const traceOperation of [
+      '{',
+      JSON.stringify({
+        contract: 'trace-operation-set/v1',
+        operationSet: { match: 'include', values: ['A'] }
+      })
+    ]) {
+      expect(buildSubmissionPatch({ ...structure, traceOperation })).toMatchObject({ valid: false });
+    }
   });
 
   it('round-trips the applied structure through URL, draft and saved-query contracts', () => {

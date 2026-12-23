@@ -18,6 +18,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { TFunction } from 'i18next';
+import { ExploreLogSearchInput } from './explore-log-search-input';
 import { ExploreLogComparisonResult } from './explore-log-comparison-result';
 import { ExploreLogsRecoveryContext } from './explore-logs-recovery-context';
 import { comparisonValues } from '@/platform/perses';
@@ -123,7 +124,7 @@ it('preserves unsupported b filter reason and focuses only the named source edit
     <div data-explore-query-layout>
       <input data-log-search-input data-testid="a-query" />
       <div data-log-comparison-source="b">
-        <input data-log-search-input data-testid="b-query" />
+        <ExploreLogSearchInput value="service:" syntax="structured-v1" onChange={vi.fn()} t={t} />
       </div>
       <ExploreLogComparisonResult
         load={{
@@ -139,7 +140,7 @@ it('preserves unsupported b filter reason and focuses only the named source edit
   expect(screen.getByText('explore.logAuthoring.cidr_unsupported')).toBeVisible();
   expect(screen.queryByRole('button', { name: 'common.retry' })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'explore.logComparison.review' }));
-  expect(screen.getByTestId('b-query')).toHaveFocus();
+  expect(screen.getByRole('combobox', { name: 'explore.queryLabels.logs' })).toHaveFocus();
 });
 it('opens the Logs source B editor for invalid filter recovery', () => {
   const reviewSourceB = vi.fn();
@@ -152,8 +153,9 @@ it('opens the Logs source B editor for invalid filter recovery', () => {
       />
     </ExploreLogsRecoveryContext.Provider>
   );
-  fireEvent.click(screen.getByRole('button', { name: 'explore.logComparison.review' }));
-  expect(reviewSourceB).toHaveBeenCalledWith(diagnostic);
+  const review = screen.getByRole('button', { name: 'explore.logComparison.review' });
+  fireEvent.click(review);
+  expect(reviewSourceB).toHaveBeenCalledWith(diagnostic, review);
 });
 it('does not guess a source for a shared filter failure', () => {
   render(

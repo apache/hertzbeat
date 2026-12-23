@@ -21,7 +21,7 @@ import { LogGroupToolbar } from './log-group-toolbar';
 import { LogGroupExport } from './explore-log-group-export';
 import { Button } from 'antd';
 import type { TFunction } from 'i18next';
-import { HertzBeatMetricTimeSeriesResult, createNativeLogTrendResult, explorePersesMessages } from '@/platform/perses';
+import { LogBucketChart, createNativeLogTrendResult, explorePersesMessages } from '@/platform/perses';
 import type { ExactTimeWindow } from '@/shared/query-context';
 import type { CalculatedAnalysisResponse } from '../model/explore-calculated-analysis-contract';
 import styles from './explore-log-analysis.module.css';
@@ -96,7 +96,8 @@ function AnalysisEvidence({
         <>
           {series && (
             <div className={calculatedStyles.groupedChart}>
-              <HertzBeatMetricTimeSeriesResult
+              <LogBucketChart
+                intervalMs={interval!}
                 title={t('explore.logAnalysis.timeseries')}
                 ariaLabel={t('explore.logAnalysis.timeseries')}
                 query={series.query}

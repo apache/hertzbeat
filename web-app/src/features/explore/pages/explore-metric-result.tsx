@@ -17,6 +17,7 @@
 
 import type { MetricView } from '@/platform/perses';
 
+import { buildExploreSharePath } from '../model/explore-share-link';
 import { buildExplorePath } from '../model/explore-url-model';
 import { useTranslation } from 'react-i18next';
 import type { ExactTimeWindow } from '@/shared/query-context';
@@ -58,6 +59,7 @@ export function ExploreMetricResult({
   return (
     <>
       <DeclaringMetricResult
+        chartPath={appliedChartPath(query, result, evidenceCurrent)}
         alertReturnPath={
           canDeclare && result.window
             ? buildExplorePath({ ...query, start: result.window.from, end: result.window.to, windowMode: undefined })
@@ -79,5 +81,15 @@ export function ExploreMetricResult({
         <MetricExemplarEvidence query={query} window={result.window} revision={result.revision} />
       )}
     </>
+  );
+}
+
+function appliedChartPath(query: MetricExploreQuery, result: Props['result'], evidenceCurrent: boolean) {
+  if (!evidenceCurrent || result.state.kind !== 'ready') return undefined;
+  return buildExploreSharePath(
+    query,
+    'exact',
+    result.window,
+    query.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
   );
 }

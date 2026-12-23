@@ -15,4 +15,33 @@
  * limitations under the License.
  */
 
-export { LogMeasureValue, LogAnalysisRankBar } from '@/platform/perses';
+.trigger {
+  flex: none;
+}
+.fields {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--hb-toolbar-gap) var(--hb-space-4);
+  flex-wrap: wrap;
+  padding-block-start: var(--hb-toolbar-gap);
+}
+.fields > [data-explore-essential-filters] {
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+  flex: 1 1 420px;
+  gap: var(--hb-toolbar-gap);
+  margin-block: 0;
+}
+.fields > [role='group'] {
+  min-height: var(--hb-workbench-control-height);
+  align-items: center;
+  margin-inline-start: 0;
+}
+@container log-command (width < 860px) {
+  .trigger {
+    width: var(--hb-workbench-control-height);
+    padding-inline: 0;
+  }
+  .trigger .label {
+    display: none;
+  }
+}

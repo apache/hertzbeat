@@ -28,7 +28,7 @@ type Props = SpanFilterControls & {
   span: Span;
   spans: Span[];
   onSelect: (id: string | undefined) => void;
-  logsDisabled?: boolean | undefined;
+  evidenceCurrent: boolean;
 };
 
 export function SpanEvidenceTabs(props: Props) {
@@ -42,6 +42,7 @@ export function SpanEvidenceTabs(props: Props) {
           label: t('exploreInvestigation.trace.fields'),
           children: (
             <SpanSearchFields
+              evidenceCurrent={props.evidenceCurrent}
               span={props.span}
               onAddSpanFilter={props.onAddSpanFilter}
               onApplySpanFilters={props.onApplySpanFilters}
@@ -55,7 +56,7 @@ export function SpanEvidenceTabs(props: Props) {
           label: t('exploreInvestigation.trace.relationships.tab'),
           children: (
             <SpanRelationships
-              disabled={props.logsDisabled}
+              disabled={!props.evidenceCurrent}
               span={props.span}
               spans={props.spans}
               onSelect={props.onSelect}

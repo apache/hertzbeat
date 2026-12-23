@@ -108,9 +108,9 @@ function ComparisonStatus({ load, t }: { load: LogComparisonLoad; t: TFunction }
         )}
         <p>{logFilterFailureDescription(t, load.invalidFilter?.reason, load.invalidFilter?.diagnostic)}</p>
         <Button
-          onClick={() => {
+          onClick={event => {
             if (load.invalidFilter?.source === 'b' && recovery) {
-              recovery.reviewSourceB(load.invalidFilter.diagnostic);
+              recovery.reviewSourceB(load.invalidFilter.diagnostic, event.currentTarget);
               return;
             }
             if (focusLogSyntaxDiagnostic(region.current, load.invalidFilter?.diagnostic, load.invalidFilter?.source))
@@ -137,9 +137,7 @@ function ComparisonStatus({ load, t }: { load: LogComparisonLoad; t: TFunction }
 function focusComparisonQuery(region: HTMLDivElement | null, source: 'a' | 'b' | undefined) {
   const workspace = region?.closest('[data-explore-query-layout]');
   const query = source
-    ? workspace?.querySelector<HTMLInputElement>(
-        `[data-log-comparison-source="${source}"] input[data-log-search-input]`
-      )
+    ? workspace?.querySelector<HTMLElement>(`[data-log-comparison-source="${source}"] [data-log-search-input]`)
     : undefined;
   if (query) {
     query.focus();

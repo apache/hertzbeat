@@ -26,6 +26,7 @@ import { timeRangeMilliseconds } from '../model/explore-model';
 import type { HistoricalEvidence } from '../model/explore-result-model';
 import { projectedLogEvidence } from '../model/explore-projected-log-evidence';
 import { exploreQueryKeys } from './explore-query-keys';
+import { loadAuthorizedEvidence } from './load-authorized-evidence';
 
 type ExactWindow = { from: number; to: number } | undefined;
 
@@ -63,7 +64,8 @@ export function useExploreHistory(
 function historyQueryOptions(query: ExploreQuery, window: ExactWindow, refreshRevision: number) {
   return queryOptions({
     queryKey: exploreQueryKeys.history(query, window, refreshRevision),
-    queryFn: ({ signal }) => loadHistorical(query, window, refreshRevision, signal),
+    queryFn: context =>
+      loadAuthorizedEvidence(context, signal => loadHistorical(query, window, refreshRevision, signal), query.signal),
     retry: false,
     staleTime: 0
   });

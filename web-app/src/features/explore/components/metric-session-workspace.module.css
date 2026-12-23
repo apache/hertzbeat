@@ -27,6 +27,12 @@
 .workspace:has(.rail[data-collapsed='true']) {
   grid-template-columns: calc(var(--session-control-height) + var(--hb-space-2)) minmax(0, 1fr);
 }
+.workspace:has(.main [data-metric-expanded]) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.workspace:has(.main [data-metric-expanded]) > .rail {
+  display: none;
+}
 .main {
   display: flex;
   flex-direction: column;

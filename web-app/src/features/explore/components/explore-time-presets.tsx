@@ -15,6 +15,8 @@
  * limitations under the License.
  */
 
+import { useTranslation } from 'react-i18next';
+import { metricDayMs, formatMetricWindowLimit } from '@/shared/time/metric-calendar-range';
 import { Button } from 'antd';
 import type { TFunction } from 'i18next';
 import { EXPLORE_TIME_RANGES, type ExploreQuery, type ExploreTimeRange } from '../model/explore-model';
@@ -28,9 +30,15 @@ type Props = {
   cancel: () => void;
   apply: () => void;
   error: boolean;
+  maximum: number;
 };
 
-export function TimePresets({ query, t, zone, choose, cancel, apply, error }: Props) {
+export function TimePresets({ query, t, zone, choose, cancel, apply, error, maximum }: Props) {
+  const { i18n } = useTranslation();
+  const extended = maximum > metricDayMs;
+  const limit = extended
+    ? t('exploreMetric.windowLimit', { duration: formatMetricWindowLimit(maximum, i18n.language) })
+    : t('explore.timeControl.limit');
   return (
     <div className={styles.footer}>
       <div className={styles.presets}>
@@ -47,12 +55,12 @@ export function TimePresets({ query, t, zone, choose, cancel, apply, error }: Pr
       </div>
       {error && (
         <span className={styles.footerError} role="alert">
-          {t('explore.timeControl.invalid')}
+          {t(extended ? 'explore.timeControl.invalidInterval' : 'explore.timeControl.invalid')}
         </span>
       )}
       <div className={styles.footerNote}>
         <small>
-          {t('explore.timeControl.zone', { zone })} · {t('explore.timeControl.limit')}
+          {t('explore.timeControl.zone', { zone })} · {limit}
         </small>
         <div className={styles.footerActions}>
           <Button size="small" onClick={cancel}>

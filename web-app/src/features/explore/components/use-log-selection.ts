@@ -20,13 +20,23 @@ import type { LogInspectorAnalysisControls } from '../model/explore-log-inspecto
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { orderHertzBeatLogRowsForPerses } from '@/platform/perses';
 import type { LogRow } from '../model/explore-signal-contract';
+
+type LogSelection = { identity: string; row: LogRow; at: number; source: string | undefined };
+
+function resolveSelection(rows: LogRow[], selection: LogSelection | undefined, live: boolean | undefined) {
+  const index = rows.findIndex(row => row === selection?.row);
+  // Keep an inspected live record even if the bounded buffer evicts it.
+  return { selectedIndex: index >= 0 ? index : undefined, selectedRow: live ? selection?.row : rows[index] };
+}
+
 export function useLogSelection(
   rows: LogRow[],
   runtimeIdentity: string,
   evidenceCurrent: boolean,
   sort: 'newest' | 'oldest' | 'preserve',
   onSelectionChange?: () => void,
-  retainLiveSnapshot?: boolean
+  retainLiveSnapshot?: boolean,
+  recordSources?: readonly (string | undefined)[]
 ) {
   const hostRef = useRef<HTMLDivElement>(null);
   const orderedRows = useMemo(
@@ -34,25 +44,23 @@ export function useLogSelection(
     [rows, sort]
   );
   useReturnedLogRow(hostRef, orderedRows, evidenceCurrent);
-  const [selection, setSelection] = useState<{ identity: string; row: LogRow; at: number }>();
+  const [selection, setSelection] = useState<LogSelection>();
   const currentSelection =
     selection?.identity === runtimeIdentity && (rows.length > 0 || retainLiveSnapshot) ? selection : undefined;
   // Drop stale snapshots before rendering a cleared stream or another authority scope.
   if (selection && !currentSelection) setSelection(undefined);
-  const index = orderedRows.findIndex(row => row === currentSelection?.row);
-  const selectedIndex = index >= 0 ? index : undefined;
-  // Retain one inspected live snapshot even when the bounded buffer evicts it.
-  const retainedRow = retainLiveSnapshot ? currentSelection?.row : undefined;
-  const selectedRow = selectedIndex == null ? retainedRow : orderedRows[selectedIndex];
+  const { selectedRow, selectedIndex } = resolveSelection(orderedRows, currentSelection, retainLiveSnapshot);
   const selectRow = useCallback(
     (index: number) => {
       const row = orderedRows[index];
       if (evidenceCurrent && row) {
         onSelectionChange?.();
-        setSelection({ identity: runtimeIdentity, row, at: Date.now() });
+        // Sorting can move a row, and equal JS numbers can have distinct original JSON tokens.
+        const source = recordSources?.[rows.indexOf(row)];
+        setSelection({ identity: runtimeIdentity, row, at: Date.now(), source });
       }
     },
-    [evidenceCurrent, orderedRows, runtimeIdentity, onSelectionChange]
+    [evidenceCurrent, orderedRows, runtimeIdentity, onSelectionChange, rows, recordSources]
   );
   const closeInspector = useCallback(
     (restoreFocus = true) => {
@@ -62,7 +70,16 @@ export function useLogSelection(
     },
     [selectedIndex]
   );
-  return { hostRef, orderedRows, selectedIndex, selectedRow, selectedAt: selection?.at, selectRow, closeInspector };
+  return {
+    hostRef,
+    orderedRows,
+    selectedIndex,
+    selectedRow,
+    selectedAt: currentSelection?.at,
+    selectedRecordSource: selectedRow ? currentSelection?.source : undefined,
+    selectRow,
+    closeInspector
+  };
 }
 
 export function inspectorAnalysisControls(

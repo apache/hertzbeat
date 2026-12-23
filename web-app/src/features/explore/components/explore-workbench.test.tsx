@@ -67,6 +67,31 @@ describe('Explore workbench', () => {
     }
   );
 
+  it.each(['metrics', 'logs', 'traces'] as const)(
+    'groups the %s view, source and time actions by visible heading',
+    signal => {
+      render(
+        <I18nextProvider i18n={i18n}>
+          <ExploreWorkbench
+            query={{ signal, timeRange: 'last-30m' }}
+            t={i18n.t}
+            updateQuery={vi.fn()}
+            actions={<button>Saved queries</button>}
+            sourceControl={<button>Telemetry source</button>}
+            timeToolbar={<button>Time range</button>}
+          />
+        </I18nextProvider>
+      );
+      const group = screen.getByRole('group', { name: i18n.t(`explore.signals.${signal}`) });
+      expect(
+        within(group)
+          .getAllByRole('button')
+          .map(item => item.textContent)
+      ).toEqual(['Saved queries', 'Telemetry source', 'Time range']);
+      expect(screen.queryByRole('tablist', { name: i18n.t('explore.signalsNavigation') })).not.toBeInTheDocument();
+    }
+  );
+
   it('keeps one accessible query command region with query, time, refresh, and Run controls', () => {
     const updateQuery = vi.fn();
     render(

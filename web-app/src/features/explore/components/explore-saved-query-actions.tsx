@@ -23,6 +23,8 @@ import type { SavedQueriesViewModel } from '../model/explore-saved-query-view-mo
 import { ExploreSavedQueryDrawer } from './explore-saved-query-drawer';
 import { ExploreSavedQueryEditor } from './explore-saved-query-editor';
 import styles from './explore-saved-queries.module.css';
+import { dismissViewList } from './dismiss-logs-views';
+import { SignalViewList } from './explore-logs-saved-views';
 import { ExploreViewTrigger } from './explore-view-trigger';
 import { savedViewTriggerLabel } from './saved-view-trigger-label';
 
@@ -59,6 +61,12 @@ function CompactQueryActions({ model, children }: { model: SavedQueriesViewModel
   useEffect(() => {
     if (open) menuRef.current?.focus();
   }, [open]);
+  const { setQuickOpen } = model;
+  useEffect(() => {
+    if (!open || !setQuickOpen) return;
+    setQuickOpen(true);
+    return () => setQuickOpen(false);
+  }, [open, setQuickOpen]);
   const label = savedViewTriggerLabel(model, t);
   let warning: string | undefined;
   if (model.activeUnavailable && !model.activeLoading) warning = t('exploreSaved.activeUnavailable');
@@ -66,7 +74,7 @@ function CompactQueryActions({ model, children }: { model: SavedQueriesViewModel
   return (
     <Popover
       trigger="click"
-      placement="bottomRight"
+      placement="bottom"
       open={open}
       onOpenChange={setOpen}
       content={
@@ -76,16 +84,14 @@ function CompactQueryActions({ model, children }: { model: SavedQueriesViewModel
           role="dialog"
           aria-label={t('exploreSaved.queryActions')}
           tabIndex={-1}
-          onKeyDown={event => {
-            if (event.key !== 'Escape') return;
-            event.stopPropagation();
-            setOpen(false);
-            triggerRef.current?.focus();
-          }}
+          onKeyDown={event => dismissViewList(event, () => setOpen(false), triggerRef.current)}
         >
-          <SavedQueryStatus model={model} />
-          <SavedQueryControls model={model} compact onAction={() => setOpen(false)} />
-          <div className={styles.secondaryActions}>{children}</div>
+          {open && <SignalViewList key={model.query.signal} quick model={model} />}
+          <div className={styles.queryActionGroup}>
+            <SavedQueryStatus model={model} />
+            <SavedQueryControls model={model} compact onAction={() => setOpen(false)} />
+            <div className={styles.secondaryActions}>{children}</div>
+          </div>
         </div>
       }
     >

@@ -54,6 +54,7 @@ export function ExplorePersesLogPanel(props: ExplorePersesLogPanelProps) {
     : undefined;
   const statisticsView = (
     <ExploreLogStatistics
+      timeZone={query.timeZone}
       statistics={statistics}
       timeWindow={timeWindow}
       runtimeIdentity={result.runtimeIdentity}

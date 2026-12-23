@@ -427,3 +427,32 @@ it('shows and reapplies a Shanghai wall time inside the browser time zone spring
   fireEvent.click(await screen.findByRole('button', { name: i18n.t('explore.timeControl.apply') }));
   expect(updateScope).toHaveBeenCalledWith(expect.objectContaining({ start, end, timeZone: 'Asia/Shanghai' }));
 });
+
+it('shows the calendar plan limit and applies a multi-day metric range without losing milliseconds', async () => {
+  const updateScope = vi.fn();
+  const start = Date.UTC(2025, 0, 1) + 120;
+  const end = start + 31 * 86_400_000;
+  const rollupPlan = {
+    mode: 'calendar',
+    unit: 'week',
+    alignment: 'tuesday',
+    aggregation: 'sum',
+    timeZone: 'America/New_York'
+  };
+  const metricPlan = JSON.stringify({
+    version: 1,
+    queries: [{ refId: 'a', metric: 'test_water_level', rollupPlan }],
+    formulas: []
+  });
+  render(
+    <ExploreTimeControl
+      query={{ signal: 'metrics', timeRange: 'last-30m', start, end, timeZone: 'UTC', metricPlan }}
+      t={i18n.t}
+      updateScope={updateScope}
+    />
+  );
+  fireEvent.click(screen.getAllByRole('textbox', { name: 'Time range' })[0]!);
+  expect(await screen.findByText(/Up to 366 days/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Apply time' }));
+  expect(updateScope).toHaveBeenCalledWith(expect.objectContaining({ start, end, timeZone: 'UTC' }));
+});

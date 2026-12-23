@@ -14,7 +14,6 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { buildMetricSampleSnapshot } from '../model/metric-sample-model';
 import { useTranslation } from 'react-i18next';
 import { HertzBeatTimeZoneProvider, parseMetricView, visibleMetricSeries, type MetricSeries } from '@/platform/perses';
 import type { MetricConsole } from '../model/explore-signal-contract';
@@ -45,7 +44,6 @@ export function IncidentMetricView({
       <MetricResultVisualization
         {...{
           display: view.mode,
-          snapshot: buildMetricSampleSnapshot(series),
           series,
           allSeries,
           view,
