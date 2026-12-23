@@ -33,7 +33,6 @@ type Props = {
   onChange: (value: LogAnalysisState) => boolean | void;
   pending: boolean;
   invalid: boolean;
-  unsupported?: boolean | undefined;
   rawDraft: string | undefined;
   focusIntent?: LogInspectorAnalysisIntent | undefined;
   onFocused?: (() => void) | undefined;
@@ -48,7 +47,6 @@ export function ExploreLogAnalysisSettings({
   onChange,
   pending,
   invalid,
-  unsupported = false,
   rawDraft,
   focusIntent,
   onFocused,
@@ -58,18 +56,17 @@ export function ExploreLogAnalysisSettings({
   const [open, setOpen] = useState(false);
   const [local, setLocal] = useState(value);
   const malformedDraft = rawDraft !== undefined && !validLogAnalysis(rawDraft);
-  const requiresRecovery = malformedDraft || unsupported;
-  const [recovered, setRecovered] = useState(!requiresRecovery);
+  const [recovered, setRecovered] = useState(!malformedDraft);
   const handledIntent = useRef<LogInspectorAnalysisIntent | undefined>(undefined);
   const controls = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (focusIntent && handledIntent.current !== focusIntent) {
       setLocal(value);
-      setRecovered(!requiresRecovery);
+      setRecovered(!malformedDraft);
       setOpen(true);
     }
     handledIntent.current = focusIntent;
-  }, [focusIntent, requiresRecovery, value]);
+  }, [focusIntent, malformedDraft, value]);
   useAnalysisFieldFocus(open, focusIntent, controls, onFocused);
   const close = () => setOpen(false);
   return (
@@ -84,7 +81,7 @@ export function ExploreLogAnalysisSettings({
             icon={<SettingOutlined aria-hidden />}
             onClick={() => {
               setLocal(value);
-              setRecovered(!requiresRecovery);
+              setRecovered(!malformedDraft);
               setOpen(true);
             }}
           />
@@ -92,7 +89,7 @@ export function ExploreLogAnalysisSettings({
       )}
       {open && (
         <SettingsDrawer
-          {...{ close, recovered, local, onChange, t, malformedDraft, unsupported }}
+          {...{ close, recovered, local, onChange, t, malformedDraft }}
           {...{ setLocal, setRecovered, fields, extraFields, controls }}
         />
       )}
@@ -107,7 +104,6 @@ type SettingsDrawerProps = {
   onChange: (value: LogAnalysisState) => boolean | void;
   t: TFunction;
   malformedDraft: boolean;
-  unsupported: boolean;
   setLocal: Dispatch<SetStateAction<LogAnalysisState>>;
   setRecovered: Dispatch<SetStateAction<boolean>>;
   fields: LogFacetField[];
@@ -121,7 +117,6 @@ function SettingsDrawer({
   onChange,
   t,
   malformedDraft,
-  unsupported,
   setLocal,
   setRecovered,
   fields,
@@ -136,9 +131,9 @@ function SettingsDrawer({
       onClose={close}
       footer={<AnalysisSettingsFooter {...{ close, recovered, local, onChange, t }} />}
     >
-      {(malformedDraft || unsupported) && !recovered && (
+      {malformedDraft && !recovered && (
         <p role="alert">
-          {t(unsupported ? 'explore.logAnalysis.legacyUnsupported' : 'explore.logAnalysis.invalid')}{' '}
+          {t('explore.logAnalysis.invalid')}{' '}
           <Button
             onClick={() => {
               setLocal({ ...DEFAULT_LOG_ANALYSIS });

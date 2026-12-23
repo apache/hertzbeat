@@ -131,7 +131,7 @@ describe('ExplorePage instrumentation context boundary', () => {
     expect(await screen.findByText(i18n.t('explore.logAuthoring.syntaxIssue.unclosed_quote'))).toBeVisible();
   });
 
-  it('keeps legacy extra measures intact until an explicit reset and blocks Run and Save', async () => {
+  it('runs and saves a legacy table with its original extra measures', async () => {
     const legacy = JSON.stringify({
       version: 1,
       representation: 'table',
@@ -141,22 +141,19 @@ describe('ExplorePage instrumentation context boundary', () => {
       additionalMeasures: [{ function: 'avg', field: 'attribute:duration' }]
     });
     renderPage(`/explore?signal=logs&start=1000&end=2000&logAnalysis=${encodeURIComponent(legacy)}`, true);
-    expect(await screen.findByText(i18n.t('explore.logAnalysis.legacyUnsupported'))).toBeVisible();
-    expect(querySubmitButton()).toBeDisabled();
+    expect(await screen.findByRole('button', { name: i18n.t('explore.logAnalysis.table') })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    expect(querySubmitButton()).toBeEnabled();
     fireEvent.submit(screen.getByRole('form', { name: i18n.t('explore.queryToolbar') }));
-    expect(locationParams().logAnalysis).toBe(legacy);
+    expect(JSON.parse(locationParams().logAnalysis!)).toEqual(JSON.parse(legacy));
     fireEvent.click(screen.getByRole('button', { name: i18n.t('exploreSaved.myView') }));
     expect(
       within(await screen.findByRole('complementary', { name: i18n.t('exploreSaved.views') })).getByRole('button', {
         name: i18n.t('exploreSaved.saveAs')
       })
-    ).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: i18n.t('explore.logAnalysis.label') }));
-    expect(screen.getByRole('button', { name: i18n.t('common.confirm') })).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: i18n.t('explore.logAnalysis.reset') }));
-    fireEvent.click(screen.getByRole('button', { name: i18n.t('common.confirm') }));
-    await waitFor(() => expect(locationParams().logAnalysis).not.toBe(legacy));
-    expect(querySubmitButton()).toBeEnabled();
+    ).toBeEnabled();
   });
 
   it('selects a catalog metric into the draft and commits only the explicit Query action', async () => {
@@ -677,7 +674,7 @@ describe('ExplorePage instrumentation context boundary', () => {
       })
     ).toBeInTheDocument();
     const display = screen.getByRole('group', { name: i18n.t('explore.logAnalysis.representation') });
-    for (const view of ['logs', 'timeseries', 'table', 'toplist']) {
+    for (const view of ['logs', 'timeseries', 'table', 'toplist', 'pie', 'treemap']) {
       expect(within(display).getByRole('button', { name: i18n.t(`explore.logAnalysis.${view}`) })).toBeInTheDocument();
     }
     expect(screen.queryByRole('button', { name: i18n.t('explore.logAnalysis.label') })).not.toBeInTheDocument();

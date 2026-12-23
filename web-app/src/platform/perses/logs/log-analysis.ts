@@ -42,6 +42,7 @@ import {
   validGroupingKeys,
   groupIdentity
 } from './log-grouping';
+import { validHierarchy } from './log-analysis-hierarchy';
 import { z } from 'zod';
 import { logFacetFieldSchema as fieldSchema } from '@/shared/log-field';
 const count = z.number().int().nonnegative().safe();
@@ -50,7 +51,7 @@ export const logAnalysisDraftSchema = z
     version: z.literal(1),
     intervalMs: z.number().optional(),
     transform: z.literal('throughput').optional(),
-    representation: z.enum(['logs', 'table', 'toplist', 'timeseries']),
+    representation: z.enum(['logs', 'table', 'toplist', 'timeseries', 'pie', 'treemap']),
     field: logAnalysisFieldIdSchema.optional(),
     measure: optionalLogMeasureSchema,
     additionalMeasures: z.array(logMeasureSchema).optional(),
@@ -119,7 +120,7 @@ export const logAnalysisResultSchema = z
     measure: optionalLogMeasureSchema,
     additionalMeasures: additionalMeasuresSchema,
     grouping: logGroupingSchema.optional(),
-    view: z.enum(['groups', 'timeseries']),
+    view: z.enum(['groups', 'timeseries', 'hierarchy']),
     transform: z.literal('throughput').optional(),
     limit: z.number().int().min(1).max(100),
     order: logAnalysisOrderSchema,
@@ -127,23 +128,19 @@ export const logAnalysisResultSchema = z
     matchingTotal: count,
     truncated: z.boolean(),
     intervalMs: count.positive().nullable(),
-    groups: z.array(groupSchema).max(100)
+    groups: z.array(groupSchema).max(400)
   })
   .strict()
   .refine(result => {
     if (result.transform !== undefined && result.view !== 'timeseries') return false;
     if (!validAdditionalResult(result) || !validLogIntervalGrid(result.window, result.intervalMs)) return false;
     if (!validMeasureOrder(result) || !validGroupingControls(result)) return false;
-    if (
-      result.window.end <= result.window.start ||
-      result.groups.length > result.limit ||
-      (result.view === 'timeseries') !== (result.intervalMs !== null)
-    )
+    if (result.window.end <= result.window.start || (result.view === 'timeseries') !== (result.intervalMs !== null))
       return false;
-    if (result.groups.reduce((sum, group) => sum + group.count, 0) > result.matchingTotal) return false;
-    if (new Set(result.groups.map(groupIdentity)).size !== result.groups.length) return false;
+    const hierarchy = result.view === 'hierarchy';
+    if (!validPopulation(result)) return false;
     return result.groups.every(group => {
-      if (!validGroupingKeys(result.grouping, group.keys)) return false;
+      if (!hierarchy && !validGroupingKeys(result.grouping, group.keys)) return false;
       if (!validAdditionalMeasurements(result.additionalMeasures, group.additionalMeasurements, group.count))
         return false;
       if (
@@ -158,7 +155,7 @@ export const logAnalysisResultSchema = z
           group.measurement!.sampleCount
       )
         return false;
-      if (result.view === 'groups') return group.buckets.length === 0;
+      if (result.view !== 'timeseries') return group.buckets.length === 0;
       return (
         group.buckets.reduce((sum, bucket) => sum + bucket.count, 0) === group.count &&
         group.buckets.every(
@@ -173,3 +170,28 @@ export const logAnalysisResultSchema = z
   });
 export type LogAnalysisResult = z.infer<typeof logAnalysisResultSchema>;
 export type LogAnalysisGroup = LogAnalysisResult['groups'][number];
+
+function validPopulation(data: {
+  view: string;
+  groups: z.infer<typeof groupSchema>[];
+  matchingTotal: number;
+  limit: number;
+  grouping?: z.infer<typeof logGroupingSchema> | undefined;
+}) {
+  if (data.view === 'hierarchy') return validHierarchy(data.groups, data.grouping, data.matchingTotal);
+  return (
+    data.groups.length <= data.limit &&
+    data.groups.reduce((sum, group) => sum + group.count, 0) <= data.matchingTotal &&
+    new Set(data.groups.map(groupIdentity)).size === data.groups.length
+  );
+}
+export function hasLogGroupResults(
+  data: { groups: unknown[]; matchingTotal?: number; view?: string },
+  representation: LogAnalysisState['representation']
+) {
+  return (
+    data.groups.length > 0 ||
+    (Boolean(data.matchingTotal) &&
+      (data.view === 'hierarchy' || representation === 'pie' || representation === 'treemap'))
+  );
+}

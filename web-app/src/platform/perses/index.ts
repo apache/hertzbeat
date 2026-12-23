@@ -156,6 +156,7 @@ export { metricDisplayData } from './metrics/metric-display-data';
 export { metricSourceOutcome } from './datasource/hertzbeat-metric-composition';
 
 export {
+  hasLogGroupResults,
   logAnalysisDraftSchema,
   type LogAnalysisState,
   DEFAULT_LOG_ANALYSIS,

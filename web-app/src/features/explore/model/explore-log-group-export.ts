@@ -53,7 +53,13 @@ function groupRows(data: LogAnalysisResult, dimensions: string[], group: LogAnal
   if (data.view !== 'timeseries') {
     const additional = group.additionalMeasurements ?? [];
     return [
-      [...identity, group.count, ...measurementCells(group.measurement), ...additional.flatMap(measurementCells)]
+      [
+        ...(data.view === 'hierarchy' ? [keys.length] : []),
+        ...identity,
+        group.count,
+        ...measurementCells(group.measurement),
+        ...additional.flatMap(measurementCells)
+      ]
     ];
   }
   return group.buckets.map(bucket => {
@@ -69,6 +75,7 @@ export function analysisCsv(data: LogAnalysisResult) {
   const measures = [...(data.measure ? [data.measure] : []), ...(data.additionalMeasures ?? [])];
   const series = data.view === 'timeseries';
   const headers = [
+    ...(data.view === 'hierarchy' ? ['depth'] : []),
     ...dimensions.flatMap(field => [field, field + '.kind']),
     ...(series ? ['bucketStartMs', 'intervalMs'] : []),
     'count',
@@ -84,7 +91,13 @@ export function analysisCsv(data: LogAnalysisResult) {
 
 export function completeLogGroups(data: LogAnalysisResult | CalculatedAnalysisResponse['result']) {
   if (data.truncated) return false;
-  const groups = data.groups;
+  let groups = data.groups;
+  if (data.view === 'hierarchy') {
+    // Prefix counts overlap. Only the deepest keys represent disjoint groups.
+    const depth = data.grouping?.dimensions.length;
+    if (!depth) return false;
+    groups = data.groups.filter(group => group.keys?.length === depth);
+  }
   return groups.reduce((total, group) => total + group.count, 0) === data.matchingTotal;
 }
 
@@ -92,5 +105,5 @@ export type LoadAllLogGroups = (data: LogAnalysisResult, signal: AbortSignal) =>
 
 export function resolveAllGroupExport(data: LogAnalysisResult, loadAll?: LoadAllLogGroups) {
   if (!data.truncated) return completeLogGroups(data);
-  return loadAll;
+  return data.view === 'hierarchy' ? undefined : loadAll;
 }
