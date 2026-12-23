@@ -135,9 +135,12 @@ jobs:
     - name: Install isolated browser runtime
       working-directory: web-app
       run: pnpm exec playwright install --with-deps chromium
-    - name: Verify production AI history, session recovery and five locales
+    - name: Verify production browser workflows with the preview and SSE fixtures
       working-directory: web-app
-      run: pnpm test:browser:ai
+      run: pnpm test:browser
+    - name: Verify session cookie ordering with its isolated HTTP fixture
+      working-directory: web-app
+      run: pnpm test:browser:ordering
 
   browser-checks:
     runs-on: ubuntu-24.04
