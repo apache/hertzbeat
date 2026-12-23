@@ -185,6 +185,24 @@ describe('official Gantt host controls', () => {
     expect(trigger(second)).toHaveAttribute('aria-pressed', 'true');
     expect(fills()).toEqual(expected);
   });
+  it('shows status from the actual span, selection and a readable duration at the right edge', () => {
+    const evidence = structuredClone(trace);
+    const [root, child] = evidence.resourceSpans[0]!.scopeSpans[0]!.spans;
+    root!.attributes = [{ key: 'http.response.status_code', value: { intValue: '200' } }];
+    child!.attributes = [{ key: 'http.status_code', value: { stringValue: '503' } }];
+    render(
+      <ThemeProvider theme={theme}>
+        <ChartsProvider chartsTheme={createHertzBeatChartsTheme(theme)}>
+          <HertzBeatTracingGanttAdapter data={{ trace: evidence }} selectedSpanId={first} onSpanSelect={vi.fn()} />
+        </ChartsProvider>
+      </ThemeProvider>
+    );
+    const label = screen.getByRole('button', { name: new RegExp(first) });
+    expect(label).toHaveAttribute('aria-pressed', 'true');
+    expect(label).toHaveTextContent('200');
+    expect(screen.getByRole('button', { name: new RegExp(second) })).toHaveTextContent('503');
+    expect(screen.getAllByTestId('span-duration-bar')[0]?.nextElementSibling).toHaveStyle({ left: '100%' });
+  });
   it('focuses a subtree and resets without changing full trace data', () => {
     const subject = (focusedSpanId?: string) => (
       <ThemeProvider theme={theme}>

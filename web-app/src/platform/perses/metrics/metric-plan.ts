@@ -43,8 +43,8 @@ import {
 import { parseMetricFormula } from './metric-formula';
 
 const text = z.string().max(1024).optional();
-const METRIC_PLAN_ROW_LIMIT = 4;
-const METRIC_ALIAS_LIMIT = 64;
+export const METRIC_PLAN_ROW_LIMIT = 4;
+export const METRIC_ALIAS_LIMIT = 64;
 const alias = z.string().max(METRIC_ALIAS_LIMIT).optional();
 const rowSchema = z
   .object({

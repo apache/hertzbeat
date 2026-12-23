@@ -36,7 +36,7 @@ import type { ExactTimeWindow } from '@/shared/query-context';
 
 import { HERTZBEAT_SNAPSHOT_QUERY_KIND } from '../plugins/hertzbeat-snapshot-query';
 import { createHertzBeatPersesTheme } from './hertzbeat-perses-theme';
-import { createHertzBeatChartsTheme } from './hertzbeat-perses-charts-theme';
+import { canvasFontFamily, createHertzBeatChartsTheme } from './hertzbeat-perses-charts-theme';
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: false, retry: false, staleTime: Number.POSITIVE_INFINITY } }
@@ -61,6 +61,8 @@ type PersesRuntimeProviderProps = {
   pluginLoader: PluginLoader;
   contentSurface?: boolean | undefined;
   compactChart?: boolean | undefined;
+  chartAppearance?: 'workbench' | undefined;
+  consistentSeries?: import('@perses-dev/spec').TimeSeriesData['series'] | undefined;
   compactChartCountAxisMax?: number | undefined;
   enableChartPinning?: boolean | undefined;
   onTimeWindowChange?: ((window: ExactTimeWindow) => void) | undefined;
@@ -73,24 +75,25 @@ export function PersesRuntimeProviders({
   pluginLoader,
   contentSurface = false,
   compactChart = false,
+  consistentSeries,
+  chartAppearance,
   compactChartCountAxisMax,
   enableChartPinning = false,
   onTimeWindowChange,
   timeWindowChangeEnabled = true
 }: PersesRuntimeProviderProps) {
-  const { theme } = useRuntimeTheme();
-  const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
   const { persesTimeRange, refreshInterval, setRefreshInterval, updateTimeRange } = usePersesTimeRange(
     timeWindow,
     timeWindowChangeEnabled,
     onTimeWindowChange
   );
-  const muiTheme = useMemo(() => createHertzBeatPersesTheme(theme, contentSurface), [theme, contentSurface]);
-  const chartsTheme = useMemo(
-    () => createHertzBeatChartsTheme(muiTheme, compactChart, reducedMotion, compactChartCountAxisMax),
-    [muiTheme, compactChart, reducedMotion, compactChartCountAxisMax]
-  );
-
+  const { muiTheme, chartsTheme } = useChartThemes({
+    contentSurface,
+    compactChart,
+    compactChartCountAxisMax,
+    consistentSeries,
+    chartAppearance
+  });
   return (
     <ThemeProvider theme={muiTheme}>
       <ChartsProvider chartsTheme={chartsTheme} enablePinning={enableChartPinning}>
@@ -135,6 +138,41 @@ function exactWindow(value: TimeRangeValue): ExactTimeWindow | undefined {
 
 function sameWindow(current: ExactTimeWindow, next: ExactTimeWindow) {
   return current.from === next.from && current.to === next.to;
+}
+
+function useChartThemes({
+  contentSurface,
+  chartAppearance,
+  compactChart,
+  compactChartCountAxisMax,
+  consistentSeries
+}: Pick<
+  PersesRuntimeProviderProps,
+  'contentSurface' | 'chartAppearance' | 'compactChart' | 'compactChartCountAxisMax' | 'consistentSeries'
+>) {
+  const { theme } = useRuntimeTheme();
+  const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
+  const muiTheme = useMemo(
+    () => createHertzBeatPersesTheme(theme, contentSurface, chartAppearance),
+    [theme, contentSurface, chartAppearance]
+  );
+  // The resolved stack may change with the document language while the MUI theme stays the same.
+  const fontFamily = canvasFontFamily(muiTheme);
+  const chartsTheme = useMemo(
+    () =>
+      createHertzBeatChartsTheme(
+        muiTheme,
+        compactChart,
+        reducedMotion,
+        compactChartCountAxisMax,
+        chartAppearance,
+        consistentSeries,
+        fontFamily
+      ),
+    [muiTheme, compactChart, reducedMotion, compactChartCountAxisMax, chartAppearance, consistentSeries, fontFamily]
+  );
+
+  return { muiTheme, chartsTheme };
 }
 
 function usePersesTimeRange(

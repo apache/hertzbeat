@@ -21,7 +21,7 @@ import type { LogQuerySet } from '../../logs/log-query-set';
 import { logQuerySetValues } from '../../logs/log-query-set-values';
 import { logAnalysisGroupLabel } from './log-grouping-display';
 import { createLogTrendPersesResult } from './log-chart-adapter';
-import { HertzBeatMetricTimeSeriesResult } from '../hertzbeat-perses-primitives';
+import { LogBucketChart } from './log-bucket-chart';
 import { explorePersesMessages } from './log-chart-messages';
 import { logAnalysisUnitKey } from '../../logs/log-analysis-unit';
 import { formatLogNumericValue } from './log-throughput-display';
@@ -66,7 +66,8 @@ export function LogQuerySetEvidence({
       ) : (
         <>
           {data.intervalMs !== null && values.groups[0]!.buckets.length > 1 ? (
-            <HertzBeatMetricTimeSeriesResult
+            <LogBucketChart
+              intervalMs={data.intervalMs}
               title={t('explore.logAnalysis.label')}
               ariaLabel={t('explore.logAnalysis.label')}
               query={chart.query}

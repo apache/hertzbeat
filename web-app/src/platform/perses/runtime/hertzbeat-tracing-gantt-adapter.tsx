@@ -20,6 +20,7 @@ import { ChartsThemeContext, useChartsContext } from '@perses-dev/components';
 import type { TraceData } from '@perses-dev/spec';
 import { useMemo, useState } from 'react';
 import { Button } from 'antd';
+import { renderTraceSpanLabel } from './trace-gantt-span-label';
 import { useTranslation } from 'react-i18next';
 import { HertzBeatTraceToolbar, type TraceDisplayOptions } from './hertzbeat-trace-toolbar';
 import styles from './hertzbeat-tracing-gantt-adapter.module.css';
@@ -97,6 +98,8 @@ function GanttWorkspace(props: Props) {
             displayOptions={{
               ...view,
               ...traceSearchLabels(t),
+              renderSpanLabel: renderTraceSpanLabel,
+              durationGutter: 52,
               durationLabel: t('exploreInvestigation.trace.duration'),
               emptyLabel: t('explore.traceTools.noMatches')
             }}

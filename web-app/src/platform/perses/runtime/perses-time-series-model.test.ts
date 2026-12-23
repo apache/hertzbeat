@@ -32,6 +32,15 @@ const metricSeries: HertzBeatTimeSeries[] = [
 ];
 
 describe('Perses time-series adapter', () => {
+  it('preserves explicit anomaly edges without treating an ordinary alias as a boundary', () => {
+    const anomalyBand = { pair: 'F1:checkout', edge: 'lower' as const };
+    const lower = { ...metricSeries[0]!, displayName: 'baseline', anomalyBand };
+    const ordinary = { ...metricSeries[0]!, displayName: 'F1.anomalies.upper' };
+    const { series } = toPersesTimeSeriesData([lower, ordinary]);
+    expect(series[0]).toMatchObject({ anomalyBand, formattedName: 'baseline', name: lower.key });
+    expect(series[1]).not.toHaveProperty('anomalyBand');
+  });
+
   it('retains independently timed native samples and breaks only a missed collection interval', () => {
     const points = (times: number[]) => times.map(timestamp => ({ timestamp, value: 0 }));
     const fast = { ...metricSeries[0]!, collectionIntervalMs: 1000, points: points([1000, 2003, 2999, 6000]) };

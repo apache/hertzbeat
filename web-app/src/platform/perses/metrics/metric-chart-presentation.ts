@@ -15,7 +15,23 @@
  * limitations under the License.
  */
 
-import { metricDisplayScale, metricNumber, type MetricSeries, type MetricView } from '@/platform/perses';
+import { metricAxisDataExtent, type MetricAxisDomain } from './metric-axis-domain';
+import { metricAxisScaleValid } from './metric-axis-scale';
+import { metricDisplayScale } from './metric-display-unit';
+import { metricNumber, metricPoints, type MetricSeries } from './metric-series';
+import type { MetricView } from './metric-view';
+
+export function metricChartScaleValid(
+  series: MetricSeries[],
+  domain: MetricAxisDomain | undefined,
+  display?: 'line' | 'bar'
+) {
+  return metricAxisScaleValid(
+    domain ?? {},
+    metricAxisDataExtent(series.flatMap(item => metricPoints(item).map(point => point.value))),
+    display === 'bar'
+  );
+}
 
 // Keep samples, saved limits and exports in the reported unit. Only the plotted copy is scaled.
 export function metricChartPresentation(series: MetricSeries[], view: MetricView | undefined) {

@@ -26,6 +26,9 @@ import {
 import useResizeObserver from 'use-resize-observer';
 import { forwardRef, type AnchorHTMLAttributes, type ReactNode, type ComponentProps } from 'react';
 import { RouterProvider } from '@perses-dev/plugin-system';
+import { useTranslation } from 'react-i18next';
+import { useRuntimeTheme } from '@/core/runtime-theme-context';
+import { monitorSnapshotOptions, type MonitorSnapshot } from './dashboard-monitor-options';
 import { validDashboardLink } from '../model/hertzbeat-dashboard-text';
 import { DashboardTableDisplay, type DashboardTableProjection } from './dashboard-table-display';
 import { DataQueriesContext, type DataQueriesContextType } from '@perses-dev/plugin-system';
@@ -38,6 +41,8 @@ import styles from './perses-time-series.module.css';
 type DashboardSnapshotProps = {
   definition: PanelDefinition;
   samples: unknown[];
+  monitor?: MonitorSnapshot | undefined;
+  consistentSeries?: import('@perses-dev/spec').TimeSeriesData['series'] | undefined;
   table?: DashboardTableProjection | undefined;
   rowTools?: ((rows: unknown[]) => ReactNode) | undefined;
   timeWindow: ExactTimeWindow;
@@ -47,6 +52,8 @@ type DashboardSnapshotProps = {
 export default function PersesDashboardSnapshot({
   definition,
   samples,
+  monitor,
+  consistentSeries,
   timeWindow,
   rowTools,
   table
@@ -67,17 +74,22 @@ export default function PersesDashboardSnapshot({
     errors: [],
     refetchAll: () => undefined
   };
-  const options = { ...definition.spec.plugin.spec };
+  const { theme } = useRuntimeTheme();
+  const { t } = useTranslation();
+  const { kind, spec } = definition.spec.plugin;
+  const options = { ...spec };
   delete options.actions;
+  const display = monitor ? monitorSnapshotOptions(kind, options, { ...monitor, theme, t }) : options;
   const safeDefinition = {
     ...definition,
-    spec: { ...definition.spec, plugin: { kind: definition.spec.plugin.kind, spec: options } }
+    spec: { ...definition.spec, plugin: { kind, spec: display } }
   };
   return (
     <div className={styles.frame} data-perses-runtime-state="ready" data-dashboard-plugin={definition.spec.plugin.kind}>
       <PersesRuntimeProviders
         timeWindow={timeWindow}
         pluginLoader={hertzBeatPersesMultiSignalPluginLoader}
+        consistentSeries={consistentSeries}
         contentSurface
       >
         <RouterProvider RouterComponent={DashboardAnchor} navigate={navigateToLink}>

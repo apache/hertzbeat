@@ -15,7 +15,8 @@
  * limitations under the License.
  */
 
-import { metricPoints, type MetricSeries, type MetricView } from '@/platform/perses';
+import { metricPoints, type MetricSeries } from './metric-series';
+import type { MetricView } from './metric-view';
 import { metricSampleTotal } from './metric-sample-total';
 export type MetricNumberCalculation = NonNullable<MetricView['numberCalculation']>;
 export type MetricNumberSummary = {

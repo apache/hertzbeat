@@ -53,11 +53,19 @@ export type MetricComposition = {
   sources: MetricSourceResult[];
   formulas: MetricFormulaResult[];
 };
-export function compositionSeries(composition: MetricComposition) {
-  const aliases = new Map([
-    ...composition.plan.queries.map(row => [row.refId, row.alias?.trim()] as const),
-    ...composition.plan.formulas.map(row => [row.id, row.alias?.trim()] as const)
+function metricAliases(plan: MetricPlan) {
+  return new Map([
+    ...plan.queries.map(row => [row.refId, row.alias?.trim()] as const),
+    ...plan.formulas.map(row => [row.id, row.alias?.trim()] as const)
   ]);
+}
+
+export function metricOutputLabels(plan: MetricPlan) {
+  return new Map([...metricAliases(plan)].map(([ref, alias]) => [ref, alias ? [ref, alias].join(' · ') : ref]));
+}
+
+export function compositionSeries(composition: MetricComposition) {
+  const aliases = metricAliases(composition.plan);
   return [...composition.sources, ...composition.formulas].flatMap(result => {
     const alias = aliases.get('refId' in result ? result.refId : result.id);
     const weighted = 'refId' in result && result.provenance?.queryMode === 'weighted';

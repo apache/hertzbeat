@@ -16,7 +16,12 @@
  */
 
 export { queryHertzBeatData, HERTZBEAT_QUERY_LIMITS } from './datasource/hertzbeat-query-client';
-export { orderHertzBeatLogRowsForPerses, toPersesLogData, toPersesTraceSearchData } from './runtime/perses-signal-data';
+export {
+  orderHertzBeatLogRowsForPerses,
+  toPersesLogData,
+  toPersesTraceSearchData,
+  toPersesTraceDetailData
+} from './runtime/perses-signal-data';
 export {
   dashboardGrids,
   dashboardLayoutSchema,
@@ -51,6 +56,12 @@ export {
 } from './runtime/hertzbeat-perses-primitives';
 
 export { toPersesTimeSeriesData } from './runtime/perses-time-series-model';
+export {
+  supportsAdditionalPanelQuery,
+  dashboardPanelQueryPairs,
+  dashboardPanelSchema
+} from './model/hertzbeat-dashboard-panel';
+export type { ThresholdOptions } from '@perses-dev/components';
 export const loadDashboardSnapshot = () => import('./runtime/perses-dashboard-snapshot');
 export {
   hertzBeatDashboardProblem,
@@ -60,7 +71,7 @@ export {
 
 export { hertzBeatQuerySchema } from './datasource/hertzbeat-query-contract';
 
-export { useSignalTableLayout } from './runtime/use-signal-table-layout';
+export { orderedSignalColumns, useSignalTableLayout } from './runtime/use-signal-table-layout';
 export { TRACE_COLUMNS, DEFAULT_TRACE_COLUMNS, isTraceListColumn } from './runtime/perses-trace-display';
 export type { HertzBeatTraceColumn, HertzBeatTraceDisplay } from './runtime/perses-trace-display';
 
@@ -92,8 +103,8 @@ export { loadHertzBeatTraceAnalytics, type TraceAnalyticsRequest } from './datas
 export { HertzBeatResponseContractError } from './datasource/hertzbeat-response-errors';
 export { TraceSpanRows } from './runtime/trace-span-rows';
 export { TraceGroupRows } from './runtime/trace-group-rows';
-export { metricDisplayScale, metricDisplayUnits } from './metrics/metric-display-unit';
-export { readRollupControl } from './metrics/metric-rollup-plan';
+export { metricDisplayScale } from './metrics/metric-display-unit';
+export { metricControlWindowLimit, readRollupControl } from './metrics/metric-rollup-plan';
 export { visibleMetricSeries, parseMetricView, encodeMetricView, type MetricView } from './metrics/metric-view';
 export {
   EXPLORE_METRIC_AGGREGATIONS,
@@ -102,16 +113,26 @@ export {
   isMetricQueryName,
   type OptionalExploreField
 } from './metrics/metric-fields';
-export { compositionSeries, type MetricSourceResult, type MetricComposition } from './metrics/metric-composition';
+export {
+  compositionSeries,
+  metricOutputLabels,
+  type MetricSourceResult,
+  type MetricComposition
+} from './metrics/metric-composition';
 export { evaluateMetricComposition } from './metrics/metric-evaluation';
+export { MetricSampleTable } from './metrics/metric-sample-table';
+export { reduceMetricNumber } from './metrics/metric-number-model';
+export { MetricNumberResult, MetricNumberSettings } from './metrics/metric-number-result';
+export { MetricRollupFields } from './metrics/metric-rollup-fields';
+export { MetricAliasField, MetricAddRowButton } from './metrics/metric-plan-controls';
 export { parseMetricFormula, evaluateMetricFormula } from './metrics/metric-formula';
 export {
+  metricWindowLimit,
   parseMetricPlan,
   encodeMetricPlan,
   metricPlanFromQuery,
   updateMetricQueryRow,
   nextMetricReference,
-  METRIC_ROLLUP_INTERVALS,
   metricTemporalControl,
   metricOutputStep,
   validateMetricPlan,
@@ -122,7 +143,10 @@ export { SignalResultTable } from './runtime/signal-result-table';
 export { prepareMetricComparisons } from './metrics/metric-comparison-plan';
 export { mergeMetricWindows } from './metrics/metric-calendar-plan';
 export { type MetricSeries, type MetricResultState, metricNumber, metricPoints } from './metrics/metric-series';
-export { splitMetricSeries, metricSplitDomain } from './metrics/metric-split';
+export { useMetricViewChange } from './metrics/use-metric-view-change';
+export { MetricGraphOptions } from './metrics/metric-graph-options';
+export { MetricSplitLabelField } from './metrics/metric-split-label-field';
+export { splitMetricSeries, metricSplitDomain, metricSplitTitle } from './metrics/metric-split';
 export { shiftedMetricWindow, METRIC_TIME_SHIFT_OPTIONS } from './metrics/metric-time-shift';
 export {
   traceHistogramSchema,
@@ -152,6 +176,7 @@ export {
   summarizeMetricSeries,
   formatMetricSeriesLabels
 } from './metrics/metric-sample-model';
+export { metricChartPresentation, metricChartScaleValid } from './metrics/metric-chart-presentation';
 export { metricDisplayData } from './metrics/metric-display-data';
 export { metricSourceOutcome } from './datasource/hertzbeat-metric-composition';
 
@@ -242,6 +267,7 @@ export { explorePersesMessages } from './runtime/log-analysis/log-chart-messages
 
 export { createLogTrendPersesResult as createNativeLogTrendResult } from './runtime/log-analysis/log-chart-adapter';
 
+export { LogBucketChart } from './runtime/log-analysis/log-bucket-chart';
 export { LogAnalysisEvidenceView } from './runtime/log-analysis/log-analysis-evidence-view';
 
 export { metricAxisBoundsValid, metricAxisDataExtent, type MetricAxisDomain } from './metrics/metric-axis-domain';
@@ -249,4 +275,12 @@ export { metricAxisScaleValid } from './metrics/metric-axis-scale';
 export { metricLegendGroup, metricLegendNames } from './metrics/metric-display-data';
 export { observationControl } from './metrics/metric-rate-control';
 export { NativeHistogramChart } from './runtime/native-histogram-chart';
-export { histogramSamples, nativeHistogramJson, shiftHistogramSamples } from './metrics/native-histogram';
+export { dashboardMetricPresentation } from './runtime/dashboard-metric-presentation';
+export { presentDashboardQueryChart, type DashboardChartQuery } from './runtime/dashboard-query-chart';
+export { sourceFormat } from './metrics/metric-display-unit';
+export {
+  hasHistogramSeries,
+  histogramSamples,
+  nativeHistogramJson,
+  shiftHistogramSamples
+} from './metrics/native-histogram';

@@ -80,6 +80,18 @@ export default defineConfig({
     manifest: true,
     chunkSizeWarningLimit: bundleLimits.chunkWarningKilobytes,
     rolldownOptions: {
+      // @antv/g imports this UMD factory for ImageExporter. G6 renders and
+      // exports its canvas without ImageExporter. Drop only the unused
+      // initializer, keeping the module whenever a caller consumes it.
+      treeshake: {
+        moduleSideEffects: [
+          {
+            test: /[\\/]node_modules[\\/]html2canvas[\\/]dist[\\/]html2canvas\.js$/,
+            sideEffects: false,
+            external: false
+          }
+        ]
+      },
       output: {
         // Size-based vendor splitting can create circular chunks around CommonJS
         // packages. Preserve source initialization order so the production bundle

@@ -29,6 +29,16 @@ it('gives service and resource fields flexible tracks while keeping the time min
   expect(grid).toContain('minmax(106px,');
   expect(grid).toContain('minmax(200px,');
 });
+it('keeps metadata flexible when the message is hidden and respects resized fields', () => {
+  const columns = [
+    { id: 'service', label: 'Service', kind: 'service' },
+    { id: 'pod', label: 'Pod', kind: 'field', width: 240 },
+    { id: 'host', label: 'Host', kind: 'field' }
+  ] as const;
+  expect(logColumnGrid([...columns])).toBe('minmax(106px, 0.7fr) 240px minmax(138px, 1fr)');
+  expect(logColumnMinimumWidth([...columns])).toBe(106 + 240 + 138 + 24 + 2 * 12);
+});
+
 it('distinguishes empty custom fields from missing values without changing the supplied value', () => {
   const row = document.createElement('div');
   row.append(document.createElement('div'));

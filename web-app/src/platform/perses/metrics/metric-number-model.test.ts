@@ -16,7 +16,7 @@
  */
 
 import { expect, it } from 'vitest';
-import type { MetricSeries } from '@/platform/perses';
+import type { MetricSeries } from './metric-series';
 import { reduceMetricNumber } from './metric-number-model';
 const series = (points: unknown[][]): MetricSeries => ({ key: 'a', name: 'cpu', labels: {}, unit: 's', points });
 it('keeps empty, all-null and nonfinite samples empty even for count', () => {

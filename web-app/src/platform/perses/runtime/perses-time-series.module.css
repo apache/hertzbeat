@@ -37,3 +37,19 @@
   max-width: 100%;
   overflow: auto;
 }
+
+/* The plugin's preformatted rows otherwise push readings beyond narrow dashboard panels. */
+.frame[data-dashboard-plugin='TimeSeriesTable'] :global(.data-table) > tbody > tr > td {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.frame[data-dashboard-plugin='TimeSeriesTable'] :global(.data-table) > tbody > tr > td:last-child {
+  min-width: min(10rem, 40cqi);
+  text-align: end;
+}
+
+.frame[data-dashboard-plugin='Markdown'] {
+  overflow-wrap: anywhere;
+}

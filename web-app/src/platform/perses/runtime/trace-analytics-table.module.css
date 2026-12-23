@@ -117,6 +117,9 @@
   inset-inline-start: 0;
   inset-inline-end: auto;
 }
+.table[data-span-table] th [data-column-resize] {
+  inset-inline-end: 0;
+}
 .table[data-span-table] td {
   height: 32px;
   padding: 0 6px;

@@ -22,7 +22,7 @@ import { MAX_LOG_COLUMN_WIDTH, MIN_LOG_COLUMN_WIDTH } from '../model/log-column'
 type Layout = { order: string[]; widths: Record<string, number> };
 const emptyLayout: Layout = { order: [], widths: {} };
 
-function orderedSignalColumns<K extends string>(columns: readonly K[], preference: readonly string[]): K[] {
+export function orderedSignalColumns<K extends string>(columns: readonly K[], preference: readonly string[]): K[] {
   const available = new Set<string>(columns);
   const first = preference.filter(id => available.delete(id)) as K[];
   return [...first, ...columns.filter(id => available.has(id))];

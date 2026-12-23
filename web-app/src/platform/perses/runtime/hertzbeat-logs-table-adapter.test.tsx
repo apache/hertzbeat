@@ -26,6 +26,99 @@ import { HertzBeatLogsTableAdapter } from './hertzbeat-logs-table-adapter';
 afterEach(cleanup);
 
 describe('HertzBeatLogsTableAdapter', () => {
+  it('keeps virtual rows in the log grid when Perses renders its hidden-header panel', () => {
+    render(
+      <HertzBeatLogsTableAdapter
+        ariaLabel="Logs"
+        controlsId="log-inspector"
+        getAriaLabel={() => 'Checkout failed'}
+        onSelect={vi.fn()}
+      >
+        <section aria-labelledby="Panel-0-header" aria-describedby="Panel-0-header">
+          <figure>
+            <div data-virtuoso-scroller="true" tabIndex={0}>
+              <div data-log-index="0">Checkout failed</div>
+            </div>
+          </figure>
+        </section>
+      </HertzBeatLogsTableAdapter>
+    );
+    const row = screen.getByRole('row', { name: 'Checkout failed' });
+    expect(screen.getByRole('rowgroup')).toContainElement(row);
+    expect(row.closest('section')).not.toHaveAttribute('aria-labelledby');
+    expect(row.closest('figure')).toHaveAttribute('role', 'presentation');
+    expect(row).not.toHaveAttribute('aria-expanded');
+    expect(row).toHaveAttribute('aria-haspopup', 'dialog');
+    expect(row).toHaveAttribute('tabindex', '0');
+  });
+  it('preserves the semantics of a panel with a real heading', () => {
+    render(
+      <HertzBeatLogsTableAdapter
+        ariaLabel="Logs"
+        controlsId="log-inspector"
+        getAriaLabel={() => 'Record'}
+        onSelect={vi.fn()}
+      >
+        <section aria-labelledby="Panel-visible-header">
+          <h2 id="Panel-visible-header">Service logs</h2>
+          <figure>
+            <div data-virtuoso-scroller="true" tabIndex={0}>
+              <div data-log-index="0">Record</div>
+            </div>
+          </figure>
+        </section>
+      </HertzBeatLogsTableAdapter>
+    );
+    expect(screen.getByRole('region', { name: 'Service logs' })).toContainElement(screen.getByRole('figure'));
+  });
+
+  it('only advertises and opens the inspector while the retained page has a current target', () => {
+    const onSelect = vi.fn();
+    const onCopy = vi.fn();
+    const renderRows = (inspectionDisabled: boolean, selectedIndex?: number) => (
+      <HertzBeatLogsTableAdapter
+        ariaLabel="Historical logs"
+        controlsId="log-inspector"
+        inspectionDisabled={inspectionDisabled}
+        selectedIndex={selectedIndex}
+        getAriaLabel={() => 'Log record'}
+        onSelect={onSelect}
+      >
+        <div data-log-index="0">
+          <div>
+            <time dateTime="2026-09-04T15:18:00.123Z">Time</time>
+            <div>
+              <p>Log message</p>
+              <button onClick={onCopy}>Copy message</button>
+            </div>
+          </div>
+        </div>
+      </HertzBeatLogsTableAdapter>
+    );
+    const view = render(renderRows(false));
+    const row = screen.getByRole('row', { name: 'Log record' });
+    expect(row).toHaveAttribute('aria-haspopup', 'dialog');
+    view.rerender(renderRows(true));
+    expect(row).not.toHaveAttribute('aria-haspopup');
+    expect(row).not.toHaveAttribute('data-hertzbeat-log-trigger');
+    expect(row).toHaveAttribute('tabindex', '0');
+    fireEvent.click(row);
+    expect(fireEvent.keyDown(row, { key: 'Enter' })).toBe(true);
+    expect(fireEvent.keyDown(row, { key: ' ' })).toBe(true);
+    expect(onSelect).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Copy message' }));
+    expect(onCopy).toHaveBeenCalledOnce();
+
+    view.rerender(renderRows(true, 0));
+    expect(row).toHaveAttribute('aria-selected', 'true');
+    expect(row).toHaveAttribute('aria-controls', 'log-inspector');
+    expect(row).not.toHaveAttribute('data-hertzbeat-log-trigger');
+
+    view.rerender(renderRows(false));
+    expect(row).toHaveAttribute('aria-haspopup', 'dialog');
+    fireEvent.keyDown(row, { key: 'Enter' });
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith(0, row);
+  });
   it('makes official Perses rows keyboard reachable and reports the selected row without replacing the table', () => {
     const onSelect = vi.fn();
     const view = render(
@@ -70,7 +163,7 @@ describe('HertzBeatLogsTableAdapter', () => {
     expect(screen.getByText('WARN')).toBeVisible();
     expect(screen.getByText('INFO')).toBeVisible();
     expect(second).toHaveAttribute('aria-selected', 'true');
-    expect(second).toHaveAttribute('aria-expanded', 'true');
+    expect(second).not.toHaveAttribute('aria-expanded');
     expect(second).toHaveAttribute('aria-controls', 'log-inspector');
     expect(view.container.querySelectorAll('[data-log-index]')).toHaveLength(2);
 

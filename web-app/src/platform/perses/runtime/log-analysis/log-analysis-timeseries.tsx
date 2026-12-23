@@ -18,7 +18,7 @@
 import { LogAnalysisBucketDetails } from './log-analysis-bucket-details';
 import { normalizeLogBucketValue } from '../../logs/log-throughput';
 import { groupIdentity } from '../../logs/log-grouping';
-import { HertzBeatMetricTimeSeriesResult } from '../hertzbeat-perses-primitives';
+import { LogBucketChart } from './log-bucket-chart';
 import { type LogAnalysisGroup, type LogAnalysisResult } from '../../logs/log-analysis';
 
 import type { ReactNode } from 'react';
@@ -59,7 +59,8 @@ export function ExploreLogAnalysisTimeseries({
           {t('explore.logAnalysis.throughput')} · {unit} · {t('explore.logAnalysis.throughputHint')}
         </p>
       )}
-      <HertzBeatMetricTimeSeriesResult
+      <LogBucketChart
+        intervalMs={data.intervalMs!}
         className={styles.chart}
         timeSeriesCompact={false}
         timeSeriesTimestamp={
