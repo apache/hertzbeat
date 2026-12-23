@@ -31,6 +31,7 @@ import org.apache.hertzbeat.common.config.VirtualThreadProperties;
 import org.apache.hertzbeat.common.entity.dto.CollectorInfo;
 import org.apache.hertzbeat.common.entity.message.ClusterMsg;
 import org.apache.hertzbeat.common.queue.CommonDataQueue;
+import org.apache.hertzbeat.common.util.AesUtil;
 import org.apache.hertzbeat.manager.scheduler.CollectorJobScheduler;
 import org.apache.hertzbeat.manager.maintenance.CollectorLifecycleMaintenanceParticipant;
 import org.apache.hertzbeat.manager.scheduler.SchedulerProperties;
@@ -144,7 +145,12 @@ public class ManageServer {
         nettyServerConfig.setPort(schedulerProperties.getServer().getPort());
         nettyServerConfig.setIdleStateEventTriggerTime(schedulerProperties.getServer().getIdleStateEventTriggerTime());
         NettyEventListener nettyEventListener = new ManageNettyEventListener();
-        this.remotingServer = new NettyRemotingServer(nettyServerConfig, nettyEventListener, threadPool);
+        this.remotingServer = new NettyRemotingServer(
+                nettyServerConfig,
+                nettyEventListener,
+                threadPool,
+                schedulerProperties.getServer().getAuthentication(),
+                AesUtil::getDefaultSecretKey);
 
         // register processor
         this.remotingServer.registerProcessor(ClusterMsg.MessageType.HEARTBEAT, new HeartbeatProcessor(this));
