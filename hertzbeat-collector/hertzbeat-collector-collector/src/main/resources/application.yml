@@ -59,7 +59,8 @@ collector:
     ip: ${COLLECTOR_IP:}
   otel-runtime:
     enabled: ${HERTZBEAT_OTEL_RUNTIME_ENABLED:false}
-    home: ${HERTZBEAT_HOME:.}
+    # A bare dot can bind to the servlet document root instead of the Collector installation.
+    home: ${HERTZBEAT_HOME:${user.dir:.}}
     binary: ${HERTZBEAT_OTEL_RUNTIME_BINARY:}
     collector-id: ${IDENTITY:}
     workspace-id: ${HERTZBEAT_WORKSPACE_ID:default}

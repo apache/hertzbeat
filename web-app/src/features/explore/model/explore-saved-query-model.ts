@@ -104,7 +104,7 @@ export function savedQueryConditions(query: ExploreQuery): ExploreQuery {
   const normalized = normalizeExploreQuery(query);
   const fields = { ...normalized } as ExploreQuery & { pageIndex?: number; savedView?: string };
   delete fields.returnTo;
-  if (fields.signal === 'logs') delete fields.traceReturnTo;
+  if (fields.signal !== 'traces') delete fields.traceReturnTo;
   delete fields.servicesReturnTo;
   delete fields.dashboardReturnTo;
   delete fields.pageIndex;

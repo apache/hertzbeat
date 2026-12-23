@@ -120,6 +120,17 @@
       "externalTarget": "外部ターゲット"
     },
     "detail": {
+      "observedCall": "サービス間呼び出し",
+      "inferredCall": "呼び出し元で観測",
+      "viewCalls": "呼び出しマップを表示",
+      "centerService": "中心サービス",
+      "loadRelations": "呼び出しをさらに表示",
+      "direction": "依存関係の方向",
+      "directionUpstream": "上流",
+      "directionDownstream": "下流",
+      "both": "両方向",
+      "firstBatch": "最初のグループ",
+      "openSample": "サンプルスパンを開く",
       "title": "選択の詳細",
       "none": "ノードまたはエッジを選択して証拠を確認します。",
       "identity": "識別情報",
@@ -2240,6 +2251,7 @@
       "environmentEmpty": "環境なし"
     },
     "v3": {
+      "serverTime": "サーバー時刻 {{time}}",
       "otherStatus": "その他の状態",
       "firingGroups": "発火中のアラートグループ {{count}}件",
       "unavailableMonitors": "利用不可の監視 {{count}}件",
@@ -3505,7 +3517,8 @@
       "clearSaved": "保存済み認証情報を消去",
       "retainHint": "空欄のままにすると保存済み認証情報を保持します",
       "enterHint": "認証情報を入力",
-      "clearPending": "保存時に認証情報を消去します"
+      "clearPending": "保存時に認証情報を消去します",
+      "reenter": "宛先または認証方式が変更されました。認証情報を再入力してください。"
     },
     "types": {
       "sms": "SMS",

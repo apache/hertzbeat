@@ -19,18 +19,19 @@ package org.apache.hertzbeat.collector.collect.rocketmq;
 
 import com.alibaba.fastjson.JSONObject;
 import com.google.common.collect.Lists;
+import com.jayway.jsonpath.DocumentContext;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.collections.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hertzbeat.collector.collect.AbstractCollect;
 import org.apache.hertzbeat.collector.dispatch.DispatchConstants;
@@ -251,7 +252,7 @@ public class RocketmqSingleCollectImpl extends AbstractCollect {
      * @param rocketmqCollectData rocketmq data
      * @throws Exception when rpc error
      */
-    private void collectConsumerData(DefaultMQAdminExt mqAdminExt, RocketmqCollectData rocketmqCollectData) throws Exception {
+    void collectConsumerData(DefaultMQAdminExt mqAdminExt, RocketmqCollectData rocketmqCollectData) throws Exception {
         Set<String> consumerGroupSet = new HashSet<>();
         try {
             // get consumerGroup
@@ -260,19 +261,20 @@ public class RocketmqSingleCollectImpl extends AbstractCollect {
                 SubscriptionGroupWrapper subscriptionGroupWrapper = mqAdminExt.getAllSubscriptionGroup(brokerData.selectBrokerAddr(), 3000L);
                 consumerGroupSet.addAll(subscriptionGroupWrapper.getSubscriptionGroupTable().keySet());
             }
+            consumerGroupSet.removeAll(SYSTEM_GROUP_SET);
 
             List<RocketmqCollectData.ConsumerInfo> consumerInfoList = Collections.synchronizedList(Lists.newArrayList());
             rocketmqCollectData.setConsumerInfoList(consumerInfoList);
+            if (consumerGroupSet.isEmpty()) {
+                return;
+            }
             CountDownLatch countDownLatch = new CountDownLatch(consumerGroupSet.size());
             for (String consumerGroup : consumerGroupSet) {
-                if (SYSTEM_GROUP_SET.contains(consumerGroup)) {
-                    continue;
-                }
                 executeConsumerTask(() -> {
-                    RocketmqCollectData.ConsumerInfo consumerInfo = new RocketmqCollectData.ConsumerInfo();
-                    consumerInfoList.add(consumerInfo);
-                    consumerInfo.setConsumerGroup(consumerGroup);
                     try {
+                        RocketmqCollectData.ConsumerInfo consumerInfo = new RocketmqCollectData.ConsumerInfo();
+                        consumerInfoList.add(consumerInfo);
+                        consumerInfo.setConsumerGroup(consumerGroup);
                         ConsumeStats consumeStats = null;
                         try {
                             consumeStats = mqAdminExt.examineConsumeStats(consumerGroup);
@@ -347,22 +349,31 @@ public class RocketmqSingleCollectImpl extends AbstractCollect {
      *
      * @param rocketmqCollectData rocketmq data
      * @param builder             metrics data builder
-     * @param aliasFields         alia fields
+     * @param aliasFields         alias fields in output order
      * @param parseScript         JSON base path
      */
-    private void fillBuilder(RocketmqCollectData rocketmqCollectData, CollectRep.MetricsData.Builder builder, List<String> aliasFields, String parseScript) {
+    void fillBuilder(RocketmqCollectData rocketmqCollectData, CollectRep.MetricsData.Builder builder,
+                     List<String> aliasFields, String parseScript) {
+        if (StringUtils.isEmpty(parseScript)) {
+            return;
+        }
         String dataJson = JSONObject.toJSONString(rocketmqCollectData);
-        List<Object> results = JsonPathParser.parseContentWithJsonPath(dataJson, parseScript);
+        DocumentContext document = JsonPathParser.parseDocument(dataJson);
+        List<Object> results = document.read(parseScript);
+        if (results.isEmpty()) {
+            return;
+        }
+
+        // Each field path returns a whole column, so evaluate it once for all rows.
+        List<List<Object>> columns = new ArrayList<>(aliasFields.size());
+        for (String aliasField : aliasFields) {
+            columns.add(document.read(parseScript + aliasField));
+        }
         for (int i = 0; i < results.size(); i++) {
             CollectRep.ValueRow.Builder valueRowBuilder = CollectRep.ValueRow.newBuilder();
-            for (String aliasField : aliasFields) {
-                List<Object> valueList = JsonPathParser.parseContentWithJsonPath(dataJson, parseScript + aliasField);
-                if (CollectionUtils.isNotEmpty(valueList) && valueList.size() > i) {
-                    Object value = valueList.get(i);
-                    valueRowBuilder.addColumn(value == null ? CommonConstants.NULL_VALUE : String.valueOf(value));
-                } else {
-                    valueRowBuilder.addColumn(CommonConstants.NULL_VALUE);
-                }
+            for (List<Object> column : columns) {
+                Object value = i < column.size() ? column.get(i) : null;
+                valueRowBuilder.addColumn(Objects.toString(value, CommonConstants.NULL_VALUE));
             }
             builder.addValueRow(valueRowBuilder.build());
         }
