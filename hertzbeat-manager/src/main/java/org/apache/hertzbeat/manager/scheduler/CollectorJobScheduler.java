@@ -19,22 +19,25 @@ package org.apache.hertzbeat.manager.scheduler;
 
 import com.google.protobuf.ByteString;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hertzbeat.collector.dispatch.entrance.internal.CollectJobService;
-import org.apache.hertzbeat.collector.dispatch.entrance.internal.CollectResponseEventListener;
 import org.apache.hertzbeat.common.constants.CommonConstants;
+import org.apache.hertzbeat.common.constants.MetricDataConstants;
 import org.apache.hertzbeat.common.entity.dto.CollectorInfo;
 import org.apache.hertzbeat.common.entity.job.Job;
 import org.apache.hertzbeat.common.entity.manager.Collector;
@@ -71,7 +74,7 @@ public class CollectorJobScheduler implements CollectorScheduling, CollectJobSch
     // Cache and assignment mutations are serialized on this scheduler, including rebalance dispatch.
     private final Map<Long, Long> monitorJobIds = new ConcurrentHashMap<>(16);
 
-    private final Map<Long, CollectResponseEventListener> eventListeners = new ConcurrentHashMap<>(16);
+    private final Map<String, CompletableFuture<List<CollectRep.MetricsData>>> pendingInvocations = new ConcurrentHashMap<>();
 
     @Autowired
     private CollectorDao collectorDao;
@@ -318,43 +321,8 @@ public class CollectorJobScheduler implements CollectorScheduling, CollectJobSch
         }
         if (CommonConstants.MAIN_COLLECTOR_NODE.equals(node.getIdentity())) {
             return collectJobService.collectSyncJobData(job);
-        } else {
-            List<CollectRep.MetricsData> metricsData = new LinkedList<>();
-            CountDownLatch countDownLatch = new CountDownLatch(1);
-
-            // Register listener BEFORE sending to avoid race where response arrives before registration
-            CollectResponseEventListener listener = new CollectResponseEventListener() {
-                @Override
-                public void response(List<CollectRep.MetricsData> responseMetrics) {
-                    if (responseMetrics != null) {
-                        metricsData.addAll(responseMetrics);
-                    }
-                    countDownLatch.countDown();
-                }
-            };
-            eventListeners.put(job.getMonitorId(), listener);
-
-            ClusterMsg.Message message = ClusterMsg.Message.newBuilder()
-                    .setType(ClusterMsg.MessageType.ISSUE_ONE_TIME_TASK)
-                    .setDirection(ClusterMsg.Direction.REQUEST)
-                    .setMsg(ByteString.copyFromUtf8(JsonUtil.toJson(job)))
-                    .build();
-            boolean result = this.manageServer.sendMsg(node.getIdentity(), message);
-
-            try {
-                if (result) {
-                    try {
-                        countDownLatch.await(120, TimeUnit.SECONDS);
-                    } catch (Exception e) {
-                        log.info("The sync task runs for 120 seconds with no response and returns");
-                    }
-                }
-            } finally {
-                // Always remove listener to prevent memory leak
-                eventListeners.remove(job.getMonitorId());
-            }
-            return metricsData;
         }
+        return collectRemote(job, node.getIdentity());
     }
 
     @Override
@@ -371,38 +339,47 @@ public class CollectorJobScheduler implements CollectorScheduling, CollectJobSch
         if (CommonConstants.MAIN_COLLECTOR_NODE.equals(node.getIdentity())) {
             return collectJobService.collectSyncJobData(job);
         }
-        List<CollectRep.MetricsData> metricsData = new LinkedList<>();
-        CountDownLatch countDownLatch = new CountDownLatch(1);
-        // Register listener BEFORE sending to avoid race where response arrives before registration
-        CollectResponseEventListener listener = new CollectResponseEventListener() {
-            @Override
-            public void response(List<CollectRep.MetricsData> responseMetrics) {
-                if (responseMetrics != null) {
-                    metricsData.addAll(responseMetrics);
-                }
-                countDownLatch.countDown();
-            }
-        };
-        eventListeners.put(job.getMonitorId(), listener);
+        return collectRemote(job, node.getIdentity());
+    }
+
+    private List<CollectRep.MetricsData> collectRemote(Job job, String identity) {
+        // A monitor may be tested concurrently, even with the same job object.
+        Job request = job.clone();
+        // 1.9.1 collectors key temporary listeners by job ID and echo job metadata in the response.
+        request.setId(SnowFlakeIdGenerator.generateId());
+        String correlation = UUID.randomUUID().toString();
+        if (request.getMetadata() == null) {
+            request.setMetadata(new HashMap<>());
+        }
+        request.getMetadata().put(MetricDataConstants.COLLECTION_CORRELATION_ID, correlation);
         ClusterMsg.Message message = ClusterMsg.Message.newBuilder()
                 .setType(ClusterMsg.MessageType.ISSUE_ONE_TIME_TASK)
                 .setDirection(ClusterMsg.Direction.REQUEST)
-                .setMsg(ByteString.copyFromUtf8(JsonUtil.toJson(job)))
+                .setMsg(ByteString.copyFromUtf8(JsonUtil.toJson(request)))
                 .build();
-        boolean result = this.manageServer.sendMsg(node.getIdentity(), message);
+        var reply = new CompletableFuture<List<CollectRep.MetricsData>>();
+        pendingInvocations.put(correlation, reply);
+        boolean delivered = false;
         try {
-            if (result) {
-                try {
-                    countDownLatch.await(120, TimeUnit.SECONDS);
-                } catch (Exception e) {
-                    log.info("The sync task runs for 120 seconds with no response and returns");
-                }
+            if (!manageServer.sendMsg(identity, message)) {
+                return List.of();
             }
+            var results = reply.get(120, TimeUnit.SECONDS);
+            delivered = true;
+            return results;
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return List.of();
+        } catch (ExecutionException | TimeoutException failure) {
+            log.warn("Remote one-time collection did not complete for monitor {}", job.getMonitorId());
+            return List.of();
         } finally {
-            // Always remove listener to prevent memory leak
-            eventListeners.remove(job.getMonitorId());
+            pendingInvocations.remove(correlation, reply);
+            if (!delivered) {
+                // The receiver may already have removed this entry when the wait ended.
+                reply.thenAccept(rows -> rows.forEach(CollectRep.MetricsData::close));
+            }
         }
-        return metricsData;
     }
 
     @Override
@@ -525,12 +502,13 @@ public class CollectorJobScheduler implements CollectorScheduling, CollectJobSch
         if (CollectionUtils.isEmpty(metricsDataList)) {
             return;
         }
-        CollectRep.MetricsData metricsData = metricsDataList.get(0);
-        long monitorId = metricsData.getId();
-        CollectResponseEventListener eventListener = eventListeners.remove(monitorId);
-        if (Objects.nonNull(eventListener)) {
-            eventListener.response(metricsDataList);
+        String correlation = metricsDataList.get(0).getMetadataValue(MetricDataConstants.COLLECTION_CORRELATION_ID);
+        var pending = correlation == null ? null : pendingInvocations.remove(correlation);
+        if (pending == null) {
+            metricsDataList.forEach(CollectRep.MetricsData::close);
+            return;
         }
+        pending.complete(List.copyOf(metricsDataList));
     }
 
     public void setManageServer(ManageServer manageServer) {

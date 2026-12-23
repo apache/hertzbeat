@@ -18,12 +18,14 @@
 package org.apache.hertzbeat.manager.scheduler;
 
 import org.apache.hertzbeat.common.constants.CommonConstants;
+import org.apache.hertzbeat.common.constants.MetricDataConstants;
 import org.apache.hertzbeat.common.entity.dto.CollectorInfo;
 import org.apache.hertzbeat.common.entity.job.Job;
 import org.apache.hertzbeat.common.entity.manager.CollectorMonitorBind;
 import org.apache.hertzbeat.common.entity.manager.Monitor;
 import org.apache.hertzbeat.common.entity.message.ClusterMsg;
 import org.apache.hertzbeat.common.entity.message.CollectRep;
+import org.apache.hertzbeat.common.util.ArrowUtil;
 import org.apache.hertzbeat.common.util.JsonUtil;
 import org.apache.hertzbeat.manager.config.PrometheusProxyConfig;
 import org.apache.hertzbeat.manager.dao.CollectorDao;
@@ -43,16 +45,23 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -122,6 +131,138 @@ public class CollectorJobSchedulerTest {
     }
 
     @Test
+    void concurrentRemoteOneTimeRunsForSameMonitorReceiveTheirOwnResponses() throws Exception {
+        ConsistentHash.Node remote = new ConsistentHash.Node("collector-remote", "public", "127.0.0.1",
+                System.currentTimeMillis(), null);
+        when(consistentHash.preDispatchJob("77")).thenReturn(remote);
+        ManageServer manageServer = mock(ManageServer.class);
+        collectorJobScheduler.setManageServer(manageServer);
+        var sent = new LinkedBlockingQueue<Job>();
+        doAnswer(invocation -> {
+            Job request = JsonUtil.fromJson(invocation.getArgument(1, ClusterMsg.Message.class).getMsg().toStringUtf8(),
+                    Job.class);
+            sent.add(request);
+            return true;
+        }).when(manageServer).sendMsg(eq("collector-remote"), any(ClusterMsg.Message.class));
+
+        // Both calls wait for a reply. The common pool may have only one worker.
+        var callers = Executors.newFixedThreadPool(2);
+        String key = MetricDataConstants.COLLECTION_CORRELATION_ID;
+        var metadata = Map.of("instance", "db", key, "caller-value");
+        Job sharedJob = Job.builder().id(9L).monitorId(77L).metadata(metadata).build();
+        try {
+            var first = callers.submit(() -> collectorJobScheduler.collectSyncJobData(sharedJob));
+            Job firstRequest = sent.poll(5, TimeUnit.SECONDS);
+            assertNotNull(firstRequest);
+            var second = callers.submit(() -> collectorJobScheduler.collectSyncJobData(sharedJob));
+            Job secondRequest = sent.poll(5, TimeUnit.SECONDS);
+            assertNotNull(secondRequest);
+
+            // 1.9.1 keys temporary listeners by job ID and echoes the job metadata in the result.
+            assertNotEquals(firstRequest.getId(), secondRequest.getId());
+            for (Job request : List.of(firstRequest, secondRequest)) {
+                assertNotEquals(sharedJob.getId(), request.getId());
+                assertEquals(77L, request.getMonitorId());
+                assertEquals("db", request.getMetadata().get("instance"));
+                assertNotNull(request.getMetadata().get(key));
+                assertNotEquals("caller-value", request.getMetadata().get(key));
+            }
+            assertNotEquals(firstRequest.getMetadata().get(key), secondRequest.getMetadata().get(key));
+            assertEquals(9L, sharedJob.getId());
+            assertEquals(metadata, sharedJob.getMetadata());
+
+            collectorJobScheduler.collectSyncJobResponse(List.of(CollectRep.MetricsData.newBuilder().setId(77L).build()));
+            collectorJobScheduler.collectSyncJobResponse(List.of(oneTimeResponse(secondRequest, "second")));
+            collectorJobScheduler.collectSyncJobResponse(List.of(oneTimeResponse(secondRequest, "late duplicate")));
+            collectorJobScheduler.collectSyncJobResponse(List.of(oneTimeResponse(firstRequest, "first")));
+
+            try (var firstRow = first.get(5, TimeUnit.SECONDS).get(0);
+                    var secondRow = second.get(5, TimeUnit.SECONDS).get(0)) {
+                assertEquals("first", firstRow.getValues().get(0).getColumns(0));
+                assertEquals("second", secondRow.getValues().get(0).getColumns(0));
+            }
+        } finally {
+            callers.shutdownNow();
+        }
+    }
+
+    @Test
+    void explicitCollectorCanReplyDuringSendOrDeclineTheRequest() {
+        ConsistentHash.Node remote = new ConsistentHash.Node("selected", "public", "127.0.0.1",
+                System.currentTimeMillis(), null);
+        when(consistentHash.getNode("selected")).thenReturn(remote);
+        ManageServer server = mock(ManageServer.class);
+        collectorJobScheduler.setManageServer(server);
+        when(server.sendMsg(eq("selected"), any(ClusterMsg.Message.class))).thenReturn(false).thenAnswer(invocation -> {
+            String payload = invocation.getArgument(1, ClusterMsg.Message.class).getMsg().toStringUtf8();
+            assertFalse(JsonUtil.fromJson(payload).has("correlationId"));
+            Job request = JsonUtil.fromJson(payload, Job.class);
+            assertNotNull(request.getMetadata().get(MetricDataConstants.COLLECTION_CORRELATION_ID));
+            var responses = new ArrayList<>(List.of(oneTimeResponse(request, "accepted")));
+            var received = ArrowUtil.deserializeMetricsData(ArrowUtil.serializeMetricsData(responses));
+            collectorJobScheduler.collectSyncJobResponse(received);
+            received.clear();
+            return true;
+        });
+        Job job = Job.builder().monitorId(77L).build();
+        assertTrue(collectorJobScheduler.collectSyncJobData(job, "selected").isEmpty());
+        var results = collectorJobScheduler.collectSyncJobData(job, "selected");
+        try (var data = results.get(0)) {
+            assertEquals("accepted", data.getValues().get(0).getColumns(0));
+        }
+        org.junit.jupiter.api.Assertions.assertNull(job.getMetadata());
+    }
+
+    @Test
+    void unmatchedRemoteRepliesReleaseEveryArrowTable() {
+        var untagged = mock(CollectRep.MetricsData.class);
+        var expired = mock(CollectRep.MetricsData.class);
+        var otherGroup = mock(CollectRep.MetricsData.class);
+        when(expired.getMetadataValue(anyString())).thenReturn("expired");
+        collectorJobScheduler.collectSyncJobResponse(List.of(untagged));
+        collectorJobScheduler.collectSyncJobResponse(List.of(expired, otherGroup));
+        verify(untagged).close();
+        verify(expired).close();
+        verify(otherGroup).close();
+    }
+
+    @Test
+    void replyReceivedWhileSendFailsHasNoCallerToReleaseIt() {
+        ConsistentHash.Node remote = new ConsistentHash.Node("selected", "public", "127.0.0.1",
+                System.currentTimeMillis(), null);
+        when(consistentHash.getNode("selected")).thenReturn(remote);
+        ManageServer server = mock(ManageServer.class);
+        collectorJobScheduler.setManageServer(server);
+        var abandoned = mock(CollectRep.MetricsData.class);
+        when(server.sendMsg(eq("selected"), any(ClusterMsg.Message.class))).thenAnswer(invocation -> {
+            Job request = JsonUtil.fromJson(invocation.getArgument(1, ClusterMsg.Message.class).getMsg().toStringUtf8(),
+                    Job.class);
+            String key = MetricDataConstants.COLLECTION_CORRELATION_ID;
+            assertNotNull(request.getMetadata());
+            when(abandoned.getMetadataValue(key)).thenReturn(request.getMetadata().get(key));
+            collectorJobScheduler.collectSyncJobResponse(List.of(abandoned));
+            return false;
+        });
+        Job job = Job.builder().monitorId(77L).build();
+        assertTrue(collectorJobScheduler.collectSyncJobData(job, "selected").isEmpty());
+        verify(abandoned).close();
+    }
+
+    private static CollectRep.MetricsData oneTimeResponse(Job request, String result) {
+        return CollectRep.MetricsData.newBuilder().setId(request.getMonitorId())
+                .addField(resultField())
+                .addMetadataAll(request.getMetadata())
+                .addValueRow(new CollectRep.ValueRow(List.of(result))).build();
+    }
+
+    private static CollectRep.Field resultField() {
+        CollectRep.Field field = new CollectRep.Field();
+        field.setName("result");
+        field.setType(1);
+        return field;
+    }
+
+    @Test
     public void testCollectorGoOnlineJobMetadataNotEmpty() {
         String identity = "collector-1";
         CollectorInfo collectorInfo = CollectorInfo.builder().ip("127.0.0.1").mode("public").version("1.0.0").build();
@@ -163,6 +304,7 @@ public class CollectorJobSchedulerTest {
         Job job = JsonUtil.fromJson(message.getMsg().toStringUtf8(), Job.class);
         assertNotNull(job);
         assertNotNull(job.getMetadata());
+        assertFalse(job.getMetadata().containsKey(MetricDataConstants.COLLECTION_CORRELATION_ID));
         assertEquals("test-monitor", job.getMetadata().get(CommonConstants.LABEL_INSTANCE_NAME));
         assertEquals("127.0.0.1:8080", job.getMetadata().get(CommonConstants.LABEL_INSTANCE));
     }
