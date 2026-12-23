@@ -231,6 +231,9 @@ class GreptimeServiceRelationsPublicApiE2eTest extends GreptimeThreeSignalE2eSup
         assertThat(service.at("/identity/entityId").asText()).isEqualTo(Long.toString(id));
         assertThat(service.at("/identity/deploymentEnvironment").asText()).isEqualTo(PRODUCTION);
         assertThat(service.path("nodeId").asText()).isNotBlank();
+        var reversed = send(get(root + "/map?start=" + end + "&end=" + start, token));
+        assertThat(reversed.statusCode()).isEqualTo(400);
+        assertThat(OBJECT_MAPPER.readTree(reversed.body()).path("msg").asText()).isEqualTo("Invalid service observation scope");
         var page = authenticatedGet(root + "/map", window, token);
         assertThat(page.path("services")).anyMatch(row -> row.path("nodeId").equals(service.path("nodeId")));
         assertThat(page.path("services")).allMatch(row -> PRODUCTION.equals(row.at("/identity/deploymentEnvironment").asText()));
