@@ -2505,6 +2505,7 @@
       "environmentEmpty": "暂无环境"
     },
     "v3": {
+      "serverTime": "服务器时间 {{time}}",
       "otherStatus": "其他状态",
       "firingGroups": "{{count}}组触发告警",
       "unavailableMonitors": "{{count}}个不可用监控",
@@ -3945,7 +3946,8 @@
       "clearSaved": "清除已保存凭证",
       "retainHint": "留空以保留已保存凭证",
       "enterHint": "输入凭证",
-      "clearPending": "保存后将清除凭证"
+      "clearPending": "保存后将清除凭证",
+      "reenter": "目标地址或认证方式已更改，请重新输入凭证。"
     },
     "types": {
       "sms": "短信",
