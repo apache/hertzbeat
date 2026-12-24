@@ -21,13 +21,16 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -44,6 +47,7 @@ import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -327,6 +331,47 @@ class EntityMutationWorkflowServiceTest {
             if (TransactionSynchronizationManager.isSynchronizationActive()) {
                 TransactionSynchronizationManager.clearSynchronization();
             }
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void queuedMutationReferenceLockKeepsMapEntryUntilWaiterReleases() throws Exception {
+        Map<?, ?> locks = (Map<?, ?>) ReflectionTestUtils.getField(
+                entityMutationWorkflowService, "mutationReferenceLocks");
+        Object firstHandle = ReflectionTestUtils.invokeMethod(
+                entityMutationWorkflowService, "acquireMutationReferenceLock", "entity-name:checkout");
+        Object lockEntry = locks.get("entity-name:checkout");
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        CountDownLatch waitingAcquired = new CountDownLatch(1);
+        CountDownLatch releaseWaiting = new CountDownLatch(1);
+        try {
+            Future<?> waitingMutation = executor.submit(() -> {
+                Object handle = ReflectionTestUtils.invokeMethod(
+                        entityMutationWorkflowService, "acquireMutationReferenceLock", "entity-name:checkout");
+                waitingAcquired.countDown();
+                releaseWaiting.await();
+                ReflectionTestUtils.invokeMethod(
+                        entityMutationWorkflowService, "releaseMutationLocks", List.of(handle));
+                return null;
+            });
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(1);
+            while (System.nanoTime() < deadline
+                    && !Integer.valueOf(2).equals(ReflectionTestUtils.getField(lockEntry, "references"))) {
+                TimeUnit.MILLISECONDS.sleep(10);
+            }
+            assertEquals(2, ReflectionTestUtils.getField(lockEntry, "references"));
+
+            ReflectionTestUtils.invokeMethod(
+                    entityMutationWorkflowService, "releaseMutationLocks", List.of(firstHandle));
+            assertTrue(waitingAcquired.await(2, TimeUnit.SECONDS));
+            assertSame(lockEntry, locks.get("entity-name:checkout"));
+
+            releaseWaiting.countDown();
+            waitingMutation.get(2, TimeUnit.SECONDS);
+            assertTrue(locks.isEmpty());
+        } finally {
+            releaseWaiting.countDown();
             executor.shutdownNow();
         }
     }
