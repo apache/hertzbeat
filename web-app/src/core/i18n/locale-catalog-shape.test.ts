@@ -51,6 +51,15 @@ describe('locale catalog shape', () => {
     }
   );
 
+  it('localizes the catalog return action in every root locale', () => {
+    expect(enRoot.catalogIntake.back).toBe(enRoot.entity.discovery.back);
+    expect(zhCnRoot.catalogIntake.back).toBe(zhCnRoot.entity.discovery.back);
+    expect(zhTwRoot.catalogIntake.back).toBe(zhTwRoot.entity.discovery.back);
+    expect(jaRoot.catalogIntake.back).toBe(jaRoot.entity.discovery.back);
+    expect(ptRoot.catalogIntake.back).toBe(ptRoot.entity.discovery.back);
+    expect(enRoot.catalogIntake.back).toBe('Back to resource catalog');
+  });
+
   it('describes full-text search scope in every Explore locale', () => {
     for (const catalog of Object.values(catalogFamilies.explore)) {
       expect(catalog.explore.logAuthoring.fullTextHelp).toContain('*:');

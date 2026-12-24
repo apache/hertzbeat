@@ -29,6 +29,7 @@ const controller = vi.hoisted(() => ({
   initializationRetrying: false,
   hasFlowBack: false,
   canContinueSource: false,
+  catalogReturnPath: undefined as string | undefined,
   tokenAcknowledgementRequired: false,
   sourceDirectoryRevision: 0,
   reset: vi.fn(),
@@ -58,6 +59,7 @@ afterEach(() => {
   controller.initializationRetrying = false;
   controller.hasFlowBack = false;
   controller.canContinueSource = false;
+  controller.catalogReturnPath = undefined;
   controller.tokenAcknowledgementRequired = false;
   vi.clearAllMocks();
 });
@@ -112,6 +114,21 @@ describe('InstrumentationPage immersive onboarding shell', () => {
     fireEvent.click(screen.getByRole('button', { name: 'instrumentation.v2.startOver' }));
     expect(controller.goBack).not.toHaveBeenCalled();
     expect(controller.reset).not.toHaveBeenCalled();
+  });
+
+  it('returns to the resource catalog when onboarding was opened from a catalog intake', () => {
+    controller.catalogReturnPath = '/entities';
+    render(
+      <MemoryRouter initialEntries={['/observability/integration']}>
+        <Routes>
+          <Route path="/observability/integration" element={<InstrumentationPage />} />
+          <Route path="/entities" element={<div>resource catalog destination</div>} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'catalogIntake.back' }));
+    expect(screen.getByText('resource catalog destination')).toBeVisible();
   });
 
   it('renders catalog failure as an operational recovery region while Exit remains available', () => {

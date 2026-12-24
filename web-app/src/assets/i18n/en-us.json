@@ -177,6 +177,9 @@
       "edge": "Edge"
     }
   },
+  "catalogIntake": {
+    "back": "Back to resource catalog"
+  },
   "entity": {
     "results": {
       "total": "Resources: {{count}}"
