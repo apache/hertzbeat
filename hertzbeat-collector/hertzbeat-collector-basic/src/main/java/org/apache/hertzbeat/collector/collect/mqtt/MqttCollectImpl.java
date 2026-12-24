@@ -80,9 +80,10 @@ public class MqttCollectImpl extends AbstractCollect {
     public void collect(Builder builder, Metrics metrics) {
         MqttProtocol mqttProtocol = metrics.getMqtt();
         Map<Object, String> data = new HashMap<>();
+        MqttAsyncClient client = null;
 
         try {
-            MqttAsyncClient client = buildMqttClient(mqttProtocol);
+            client = buildMqttClient(mqttProtocol);
             long responseTime = connectClient(client, mqttProtocol);
             testSubscribeAndPublish(client, mqttProtocol, data);
             convertToMetricsData(builder, metrics, responseTime, data);
@@ -91,6 +92,22 @@ public class MqttCollectImpl extends AbstractCollect {
             logger.error("MQTT collection error: {}", e.getMessage(), e);
             builder.setCode(CollectRep.Code.FAIL);
             builder.setMsg("Collection failed: " + e.getMessage());
+            closeConnection(client);
+        }
+    }
+
+    /**
+     * Drop the connection of a failed collection. When the broker never answers CONNECT, the client
+     * stays in the connecting state, where disconnect() is rejected and the socket and threads stay alive.
+     */
+    private void closeConnection(MqttAsyncClient client) {
+        if (client == null) {
+            return;
+        }
+        try {
+            client.disconnectForcibly(0, 0, false);
+        } catch (Exception e) {
+            logger.warn("Failed to close MQTT connection: {}", e.getMessage());
         }
     }
 

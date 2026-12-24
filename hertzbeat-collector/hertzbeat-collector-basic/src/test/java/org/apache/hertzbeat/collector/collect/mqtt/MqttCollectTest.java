@@ -21,9 +21,18 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import org.apache.hertzbeat.collector.dispatch.DispatchConstants;
 import org.apache.hertzbeat.common.entity.job.Metrics;
 import org.apache.hertzbeat.common.entity.job.protocol.MqttProtocol;
+import org.apache.hertzbeat.common.entity.message.CollectRep;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -103,5 +112,60 @@ class MqttCollectTest {
     // Verify supportProtocol method returns correct MQTT constant
     void supportProtocolShouldReturnMqttConstant() {
         assertEquals(DispatchConstants.PROTOCOL_MQTT, mqttCollect.supportProtocol());
+    }
+
+    @Test
+    // A broker that accepts the connection but never answers CONNECT must not keep the socket open
+    void collectShouldCloseConnectionWhenBrokerNeverAnswers() throws Exception {
+        assertConnectionClosed(new byte[0], CollectRep.Code.FAIL);
+    }
+
+    @Test
+    // CONNACK return code 5: not authorized
+    void collectShouldCloseConnectionWhenBrokerRejectsLogin() throws Exception {
+        assertConnectionClosed(new byte[] {0x20, 0x02, 0x00, 0x05}, CollectRep.Code.FAIL);
+    }
+
+    @Test
+    void collectShouldCloseConnectionAfterSuccess() throws Exception {
+        assertConnectionClosed(new byte[] {0x20, 0x02, 0x00, 0x00}, CollectRep.Code.SUCCESS);
+    }
+
+    /**
+     * Collect once from a local broker that sends the given reply to CONNECT, then check that
+     * the client has closed its connection by the time collect returns, or shortly after.
+     */
+    private void assertConnectionClosed(byte[] connectReply, CollectRep.Code expectedCode) throws Exception {
+        try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+            CompletableFuture<Void> closedByClient = CompletableFuture.runAsync(() -> serveOnce(server, connectReply));
+            metrics.setAliasFields(List.of("responseTime", "canSubscribe"));
+            metrics.setMqtt(mqttBuilder
+                    .host(server.getInetAddress().getHostAddress())
+                    .port(String.valueOf(server.getLocalPort()))
+                    .protocol("MQTT")
+                    .clientId("hertzbeat-test")
+                    .timeout("1000")
+                    .build());
+            CollectRep.MetricsData.Builder builder = CollectRep.MetricsData.newBuilder();
+
+            mqttCollect.collect(builder, metrics);
+
+            assertEquals(expectedCode, builder.getCode(), builder.getMsg());
+            assertDoesNotThrow(() -> closedByClient.get(5, TimeUnit.SECONDS), "connection was left open");
+        }
+    }
+
+    private static void serveOnce(ServerSocket server, byte[] connectReply) {
+        try (Socket socket = server.accept()) {
+            InputStream in = socket.getInputStream();
+            byte[] buffer = new byte[256];
+            int read = in.read(buffer);
+            socket.getOutputStream().write(connectReply);
+            while (read != -1) {
+                read = in.read(buffer);
+            }
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
     }
 }
