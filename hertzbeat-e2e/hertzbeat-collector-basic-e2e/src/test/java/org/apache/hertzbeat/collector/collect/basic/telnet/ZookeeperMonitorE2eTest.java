@@ -27,7 +27,7 @@ import org.apache.hertzbeat.common.entity.job.Metrics;
 import org.apache.hertzbeat.common.entity.job.protocol.Protocol;
 import org.apache.hertzbeat.common.entity.job.protocol.TelnetProtocol;
 import org.apache.hertzbeat.common.entity.message.CollectRep;
-import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -55,8 +55,10 @@ public class ZookeeperMonitorE2eTest extends AbstractCollectE2eTest {
     private static final Integer ZOOKEEPER_PORT = 2181;
     private static GenericContainer<?> zookeeperContainer;
 
-    @AfterAll
-    public static void tearDown() {
+    private String timeout;
+
+    @AfterEach
+    public void tearDown() {
         if (zookeeperContainer != null) {
             zookeeperContainer.stop();
         }
@@ -110,6 +112,7 @@ public class ZookeeperMonitorE2eTest extends AbstractCollectE2eTest {
         protocol.setHost(zookeeperContainer.getHost());
         protocol.setPort(String.valueOf(zookeeperContainer.getMappedPort(ZOOKEEPER_PORT)));
         protocol.setCmd(metricsDef.getTelnet().getCmd());
+        protocol.setTimeout(timeout);
         return protocol;
     }
 
@@ -123,6 +126,21 @@ public class ZookeeperMonitorE2eTest extends AbstractCollectE2eTest {
             metricsDef = CollectUtil.replaceCryPlaceholderToMetrics(metricsDef, configmapFromPreCollectData.size() > 0 ? configmapFromPreCollectData.get(0) : new HashMap<>());
             CollectRep.MetricsData metricsData = validateMetricsCollection(metricsDef, metricsDef.getName());
             configmapFromPreCollectData = CollectUtil.getConfigmapFromPreCollectData(metricsData);
+        }
+    }
+
+    @Test
+    public void testServerStopsResponding() {
+        timeout = "1000";
+        Metrics metricsDef = appService.getAppDefine("zookeeper").getMetrics().get(0);
+        // a paused server still accepts connections, but never answers
+        zookeeperContainer.getDockerClient().pauseContainerCmd(zookeeperContainer.getContainerId()).exec();
+        try {
+            CollectRep.MetricsData.Builder metricsData = Assertions.assertTimeoutPreemptively(Duration.ofSeconds(10),
+                    () -> collectMetrics(metricsDef), "the collector ignored its timeout");
+            Assertions.assertEquals(CollectRep.Code.UN_CONNECTABLE, metricsData.getCode(), metricsData.getMsg());
+        } finally {
+            zookeeperContainer.getDockerClient().unpauseContainerCmd(zookeeperContainer.getContainerId()).exec();
         }
     }
 }
