@@ -654,6 +654,10 @@ SET @hzb_ai_ddl = IF((SELECT COUNT(*) FROM information_schema.tables WHERE table
 PREPARE hzb_ai_statement FROM @hzb_ai_ddl;
 EXECUTE hzb_ai_statement;
 DEALLOCATE PREPARE hzb_ai_statement;
+SET @hzb_ai_ddl = IF((SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='hzb_notice_receiver')=1 AND (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='hzb_notice_receiver' AND column_name='push_plus_token')=0, 'ALTER TABLE hzb_notice_receiver ADD COLUMN push_plus_token VARCHAR(300)', 'SELECT 1');
+PREPARE hzb_ai_statement FROM @hzb_ai_ddl;
+EXECUTE hzb_ai_statement;
+DEALLOCATE PREPARE hzb_ai_statement;
 
 -- Align native Boolean storage with the current MySQL Hibernate mapping.
 SET @hzb_ai_ddl = IF((SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='hzb_entity_identity' AND column_name='primary_identity' AND data_type<>'bit')=1, 'ALTER TABLE hzb_entity_identity MODIFY COLUMN primary_identity BIT(1) NOT NULL DEFAULT 0 COMMENT ''Whether primary identity''', 'SELECT 1');

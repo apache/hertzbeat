@@ -51,6 +51,7 @@ class NoticeReceiverMaskUtilTest {
         receiver.setNtfyToken("tk_AgQdq7mVBoFD37zQVN29RhuMzNIz2");
         receiver.setWpushToken("wpush-test-apikey-xxxx");
         receiver.setTeamsWebHookUrl("https://prod-00.westus.logic.azure.com/workflows/xxx/triggers/manual/paths/invoke?sig=t0k3");
+        receiver.setPushPlusToken("pushplus-token-1234567890wxyz");
         return receiver;
     }
 
@@ -72,6 +73,7 @@ class NoticeReceiverMaskUtilTest {
         assertEquals(SECRET_MASK + "NIz2", masked.getNtfyToken());
         assertEquals(SECRET_MASK + "xxxx", masked.getWpushToken());
         assertEquals(SECRET_MASK + "t0k3", masked.getTeamsWebHookUrl());
+        assertEquals(SECRET_MASK + "wxyz", masked.getPushPlusToken());
 
         assertEquals(receiver.getId(), masked.getId());
         assertEquals(receiver.getName(), masked.getName());
@@ -128,6 +130,7 @@ class NoticeReceiverMaskUtilTest {
         assertEquals("wpush-test-apikey-xxxx", incoming.getWpushToken());
         assertEquals("https://prod-00.westus.logic.azure.com/workflows/xxx/triggers/manual/paths/invoke?sig=t0k3",
                 incoming.getTeamsWebHookUrl());
+        assertEquals("pushplus-token-1234567890wxyz", incoming.getPushPlusToken());
     }
 
     @Test
@@ -213,13 +216,14 @@ class NoticeReceiverMaskUtilTest {
                 + "I/O error on POST request for \"https://prod-00.westus.logic.azure.com/workflows/xxx/triggers/manual/paths/invoke\"; "
                 + "Invalid webhook URL: " + receiver.getHookUrl() + "; "
                 + "key " + receiver.getWechatId() + "; "
-                + "token " + receiver.getServerChanToken();
+                + "token " + receiver.getServerChanToken() + "; "
+                + "pushplus " + receiver.getPushPlusToken();
 
         String redacted = NoticeReceiverMaskUtil.redactSecrets(message, receiver);
 
         for (String secret : new String[] {receiver.getTgBotToken(), receiver.getSlackWebHookUrl(),
             "logic.azure.com/workflows/xxx", "h00k-path-secret", receiver.getWechatId(),
-            receiver.getServerChanToken()}) {
+            receiver.getServerChanToken(), receiver.getPushPlusToken()}) {
             assertFalse(redacted.contains(secret), secret);
         }
         assertTrue(redacted.startsWith("I/O error on POST request for \"https://api.telegram.org/bot"

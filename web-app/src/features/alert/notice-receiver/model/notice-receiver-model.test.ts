@@ -59,6 +59,23 @@ describe('notice receiver model', () => {
     });
   });
 
+  it('supports PushPlus receivers with a required token', () => {
+    const draft = {
+      ...createNoticeReceiverDraft(),
+      name: 'PushPlus',
+      type: 18 as const,
+      pushPlusToken: 'pushplus-token'
+    };
+
+    expect(validateNoticeReceiverDraft(draft)).toEqual([]);
+    expect(buildNoticeReceiverPayload(draft)).toEqual({
+      name: 'PushPlus',
+      type: 18,
+      options: { pushPlusToken: 'pushplus-token' }
+    });
+    expect(validateNoticeReceiverDraft({ ...draft, pushPlusToken: '' })).toContain('pushPlusToken');
+  });
+
   it('retains, replaces, and explicitly clears only active-type secrets', () => {
     const evidence = {
       id: 7,

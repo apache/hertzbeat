@@ -3540,7 +3540,8 @@
       "ntfy": "Ntfy",
       "unknown": "未知",
       "wpush": "WPUSH",
-      "teams": "Microsoft Teams"
+      "teams": "Microsoft Teams",
+      "pushPlus": "PushPlus"
     },
     "larkReceiveTypes": {
       "0": "使用者",
@@ -3584,7 +3585,8 @@
       "wpushToken": "WPUSH API Key",
       "wpushChannel": "WPUSH 渠道",
       "wpushTopicCode": "WPUSH 主題碼",
-      "teamsWebHookUrl": "Microsoft Teams Workflows Webhook 地址"
+      "teamsWebHookUrl": "Microsoft Teams Workflows Webhook 地址",
+      "pushPlusToken": "PushPlus 權杖"
     }
   },
   "noticeTemplates": {

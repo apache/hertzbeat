@@ -56,7 +56,9 @@ final class AgentSharedConfigurationReadSemantics {
                     "serverChanToken",
                     "gotifyToken",
                     "ntfyToken",
-                    "wpushToken");
+                    "wpushToken",
+                    "teamsWebHookUrl",
+                    "pushPlusToken");
 
     static boolean supports(String tool) {
         return TOOLS.contains(tool);
@@ -194,7 +196,7 @@ final class AgentSharedConfigurationReadSemantics {
                 || configured.size() > SECRETS.size()
                 || !configured.stream().allMatch(SECRETS::contains)) return false;
         int n = new BigDecimal(type.toString()).intValueExact();
-        if (n < 0 || n > 16) return false;
+        if (n < 0 || n > 18) return false;
         for (String field : SECRETS) {
             Object secret = options.get(field);
             if (secret != null && !"[REDACTED]".equals(secret)) return false;

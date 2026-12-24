@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -239,6 +240,22 @@ class AgentSharedConfigurationReadTest {
                         "notice.receiver_list",
                         Map.of("page", 1, "size", 1),
                         invoke("notice.receiver_list", Map.of("page", 0, "size", 1))));
+    }
+
+    @Test
+    void pushPlusReceiverMetadataIsAcceptedAndItsTokenRemainsSecret() {
+        Map<String, Object> receiver = new HashMap<>();
+        receiver.put("id", 7);
+        receiver.put("name", "pushplus-receiver");
+        receiver.put("type", 18);
+        receiver.put("typeKey", "push-plus");
+        receiver.put("options", Map.of());
+        receiver.put("configuredSecrets", List.of("pushPlusToken"));
+
+        assertTrue(AgentSharedConfigurationReadSemantics.receiver(receiver));
+
+        receiver.put("options", Map.of("pushPlusToken", "plaintext-token"));
+        assertFalse(AgentSharedConfigurationReadSemantics.receiver(receiver));
     }
 
     @Test

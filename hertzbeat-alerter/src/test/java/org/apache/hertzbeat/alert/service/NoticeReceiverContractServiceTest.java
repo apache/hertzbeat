@@ -18,6 +18,7 @@
 package org.apache.hertzbeat.alert.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -30,6 +31,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.apache.hertzbeat.alert.dto.NoticeReceiverMutationResponse;
 import org.apache.hertzbeat.alert.dto.NoticeReceiverOptions;
 import org.apache.hertzbeat.alert.dto.NoticeReceiverRequest;
+import org.apache.hertzbeat.alert.dto.NoticeReceiverResponse;
 import org.apache.hertzbeat.common.entity.alerter.NoticeReceiver;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -115,6 +117,25 @@ class NoticeReceiverContractServiceTest {
 
         assertEquals("missing", result.status());
         verify(noticeConfigService, never()).editReceiver(any(NoticeReceiver.class));
+    }
+
+    @Test
+    void pushPlusReceiverStoresTokenAsSecretAndRequiresIt() {
+        NoticeReceiverContractMapper mapper = new NoticeReceiverContractMapper();
+        NoticeReceiverRequest request = request(null, (byte) 18);
+        request.getOptions().setPushPlusToken("pushplus-token-1234567890wxyz");
+
+        NoticeReceiver entity = mapper.toEntity(request, null);
+        NoticeReceiverResponse response = mapper.toResponse(entity);
+
+        assertEquals((byte) 18, entity.getType());
+        assertEquals("pushplus-token-1234567890wxyz", entity.getPushPlusToken());
+        assertEquals("push-plus", response.typeKey());
+        assertTrue(response.configuredSecrets().contains("pushPlusToken"));
+        assertNull(response.options().getPushPlusToken());
+
+        NoticeReceiverRequest missingToken = request(null, (byte) 18);
+        assertThrows(IllegalArgumentException.class, () -> mapper.toEntity(missingToken, null));
     }
 
     private NoticeReceiverRequest request(Long id, byte type) {

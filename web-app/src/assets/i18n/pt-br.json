@@ -3540,7 +3540,8 @@
       "ntfy": "Ntfy",
       "unknown": "Desconhecido",
       "wpush": "WPUSH",
-      "teams": "Microsoft Teams"
+      "teams": "Microsoft Teams",
+      "pushPlus": "PushPlus"
     },
     "larkReceiveTypes": {
       "0": "Usuário",
@@ -3584,7 +3585,8 @@
       "wpushToken": "Chave API do WPUSH",
       "wpushChannel": "Canal WPUSH",
       "wpushTopicCode": "Código do tópico WPUSH",
-      "teamsWebHookUrl": "URL do webhook do Microsoft Teams Workflows"
+      "teamsWebHookUrl": "URL do webhook do Microsoft Teams Workflows",
+      "pushPlusToken": "Token PushPlus"
     }
   },
   "noticeTemplates": {
