@@ -21,12 +21,16 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -44,6 +48,7 @@ import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -82,6 +87,9 @@ class EntityMutationWorkflowServiceTest {
 
     @Mock
     private EntityWorkspaceAccessService entityWorkspaceAccessService;
+
+    @Mock
+    private EntityIdentityReadModelService entityIdentityReadModelService;
 
     @Test
     void addEntityRunsCatalogIdentitiesBindsRelationsStatusThenLifecycleActivity() {
@@ -156,6 +164,85 @@ class EntityMutationWorkflowServiceTest {
         inOrder.verify(entityStatusRefreshService).refreshEntityStatus(current);
         inOrder.verify(entityActivityWriteModelService)
                 .recordEntityLifecycleActivity(8L, "source_update", current);
+    }
+
+    @Test
+    void modifyEntityHoldsOldAndNewReferenceLocksUntilTransactionCompletion() throws Exception {
+        EntityDto updateDto = new EntityDto();
+        ObserveEntity update = ObserveEntity.builder()
+                .id(8L)
+                .type("service")
+                .namespace("product-design")
+                .name("checkout-api")
+                .build();
+        updateDto.setEntity(update);
+        updateDto.setIdentities(List.of(EntityIdentity.builder()
+                .identityKey("service.name")
+                .identityValue("checkout-api")
+                .primaryIdentity(true)
+                .build()));
+        ObserveEntity current = ObserveEntity.builder()
+                .id(8L)
+                .type("service")
+                .namespace("product-design")
+                .name("checkout")
+                .build();
+        when(entityWorkspaceAccessService.requireAccessibleEntityForMutation(8L)).thenReturn(current);
+        when(entityIdentityReadModelService.findIdentities(8L)).thenReturn(List.of(EntityIdentity.builder()
+                .identityKey("service.name")
+                .identityValue("checkout")
+                .primaryIdentity(true)
+                .build()));
+        EntityDto oldNameDto = new EntityDto();
+        oldNameDto.setEntity(ObserveEntity.builder()
+                .type("service")
+                .namespace("product-design")
+                .name("checkout")
+                .build());
+        EntityDto newNameDto = new EntityDto();
+        newNameDto.setEntity(ObserveEntity.builder()
+                .type("service")
+                .namespace("product-design")
+                .name("checkout-api")
+                .build());
+        when(entityWorkspaceAccessService.findAccessibleEntityByNameForRequestWorkspace(anyString()))
+                .thenReturn(Optional.empty());
+        when(entityWorkspaceAccessService.findAccessibleEntityByReferenceForRequestWorkspace(
+                anyString(), anyString(), anyString())).thenReturn(Optional.empty());
+        when(entityCoreWriteModelService.createEntity(any(ObserveEntity.class), anyString()))
+                .thenAnswer(invocation -> {
+                    ObserveEntity input = invocation.getArgument(0);
+                    return ObserveEntity.builder()
+                            .id(99L)
+                            .type(input.getType())
+                            .namespace(input.getNamespace())
+                            .name(input.getName())
+                            .build();
+                });
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            entityMutationWorkflowService.modifyEntity(updateDto);
+            Future<Long> oldNameAdd = executor.submit(() -> entityMutationWorkflowService.addEntity(oldNameDto));
+            Future<Long> newNameAdd = executor.submit(() -> entityMutationWorkflowService.addEntity(newNameDto));
+
+            TimeUnit.MILLISECONDS.sleep(150);
+            assertFalse(oldNameAdd.isDone());
+            assertFalse(newNameAdd.isDone());
+
+            TransactionSynchronizationManager.getSynchronizations()
+                    .forEach(synchronization -> synchronization.afterCompletion(TransactionSynchronization.STATUS_COMMITTED));
+            TransactionSynchronizationManager.clearSynchronization();
+
+            assertEquals(99L, oldNameAdd.get(2, TimeUnit.SECONDS));
+            assertEquals(99L, newNameAdd.get(2, TimeUnit.SECONDS));
+        } finally {
+            if (TransactionSynchronizationManager.isSynchronizationActive()) {
+                TransactionSynchronizationManager.clearSynchronization();
+            }
+            executor.shutdownNow();
+        }
     }
 
     @Test
@@ -329,6 +416,129 @@ class EntityMutationWorkflowServiceTest {
             }
             executor.shutdownNow();
         }
+    }
+
+    @Test
+    void modifyEntityReadsCurrentStateUnderEntityIdLock() {
+        EntityDto updateDto = new EntityDto();
+        ObserveEntity update = ObserveEntity.builder()
+                .id(8L)
+                .type("service")
+                .namespace("product-design")
+                .name("checkout-api")
+                .build();
+        updateDto.setEntity(update);
+        ObserveEntity current = ObserveEntity.builder()
+                .id(8L)
+                .type("service")
+                .namespace("product-design")
+                .name("checkout")
+                .build();
+        Map<?, ?> locks = (Map<?, ?>) ReflectionTestUtils.getField(
+                entityMutationWorkflowService, "mutationReferenceLocks");
+        when(entityWorkspaceAccessService.requireAccessibleEntityForMutation(8L)).thenAnswer(invocation -> {
+            assertTrue(locks.containsKey("entity-id:8"));
+            return current;
+        });
+        when(entityIdentityReadModelService.findIdentities(8L)).thenAnswer(invocation -> {
+            assertTrue(locks.containsKey("entity-id:8"));
+            return List.of();
+        });
+        when(entityWorkspaceAccessService.findAccessibleEntityByNameForRequestWorkspace("checkout-api"))
+                .thenReturn(Optional.empty());
+        when(entityWorkspaceAccessService.findAccessibleEntityByReferenceForRequestWorkspace(
+                "service", "product-design", "checkout-api")).thenReturn(Optional.empty());
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            entityMutationWorkflowService.modifyEntity(updateDto);
+
+            assertTrue(locks.containsKey("entity-id:8"));
+            TransactionSynchronizationManager.getSynchronizations()
+                    .forEach(synchronization -> synchronization.afterCompletion(
+                            TransactionSynchronization.STATUS_COMMITTED));
+            TransactionSynchronizationManager.clearSynchronization();
+
+            assertFalse(locks.containsKey("entity-id:8"));
+            assertTrue(locks.isEmpty());
+        } finally {
+            if (TransactionSynchronizationManager.isSynchronizationActive()) {
+                TransactionSynchronizationManager.clearSynchronization();
+            }
+        }
+    }
+
+    @Test
+    void modifyEntityRejectsConflictingNameBeforeWrite() {
+        EntityDto updateDto = new EntityDto();
+        ObserveEntity update = ObserveEntity.builder()
+                .id(8L)
+                .type("service")
+                .namespace("product-design")
+                .name("checkout-api")
+                .build();
+        updateDto.setEntity(update);
+        ObserveEntity current = ObserveEntity.builder().id(8L).name("checkout").build();
+        when(entityWorkspaceAccessService.requireAccessibleEntityForMutation(8L)).thenReturn(current);
+        when(entityWorkspaceAccessService.findAccessibleEntityByNameForRequestWorkspace("checkout-api"))
+                .thenReturn(Optional.of(ObserveEntity.builder().id(44L).build()));
+
+        IllegalArgumentException thrown = assertThrows(IllegalArgumentException.class,
+                () -> entityMutationWorkflowService.modifyEntity(updateDto));
+
+        assertEquals("Entity already exists: checkout-api.", thrown.getMessage());
+        verify(entityCoreWriteModelService, never()).saveEntityCore(any(), any(), any());
+    }
+
+    @Test
+    void modifyEntityRejectsConflictingReferenceBeforeWrite() {
+        EntityDto updateDto = new EntityDto();
+        ObserveEntity update = ObserveEntity.builder()
+                .id(8L)
+                .type("service")
+                .namespace("product-design")
+                .name("checkout-api")
+                .build();
+        updateDto.setEntity(update);
+        ObserveEntity current = ObserveEntity.builder().id(8L).name("checkout").build();
+        when(entityWorkspaceAccessService.requireAccessibleEntityForMutation(8L)).thenReturn(current);
+        when(entityWorkspaceAccessService.findAccessibleEntityByNameForRequestWorkspace("checkout-api"))
+                .thenReturn(Optional.empty());
+        when(entityWorkspaceAccessService.findAccessibleEntityByReferenceForRequestWorkspace(
+                "service", "product-design", "checkout-api"))
+                .thenReturn(Optional.of(ObserveEntity.builder().id(44L).build()));
+
+        IllegalArgumentException thrown = assertThrows(IllegalArgumentException.class,
+                () -> entityMutationWorkflowService.modifyEntity(updateDto));
+
+        assertEquals("Entity already exists: service product-design/checkout-api.", thrown.getMessage());
+        verify(entityCoreWriteModelService, never()).saveEntityCore(any(), any(), any());
+    }
+
+    @Test
+    void modifyEntityAllowsKeepingOwnNameAndReference() {
+        EntityDto updateDto = new EntityDto();
+        ObserveEntity update = ObserveEntity.builder()
+                .id(8L)
+                .type("service")
+                .namespace("product-design")
+                .name("checkout")
+                .build();
+        updateDto.setEntity(update);
+        ObserveEntity current = ObserveEntity.builder()
+                .id(8L)
+                .type("service")
+                .namespace("product-design")
+                .name("checkout")
+                .build();
+        when(entityWorkspaceAccessService.requireAccessibleEntityForMutation(8L)).thenReturn(current);
+        when(entityWorkspaceAccessService.findAccessibleEntityByNameForRequestWorkspace("checkout"))
+                .thenReturn(Optional.of(current));
+        when(entityWorkspaceAccessService.findAccessibleEntityByReferenceForRequestWorkspace(
+                "service", "product-design", "checkout")).thenReturn(Optional.of(current));
+
+        entityMutationWorkflowService.modifyEntity(updateDto);
+
+        verify(entityCoreWriteModelService).saveEntityCore(current, update, current.getSource());
     }
 
     @Test

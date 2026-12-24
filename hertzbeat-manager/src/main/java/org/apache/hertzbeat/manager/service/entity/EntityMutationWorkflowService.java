@@ -17,10 +17,12 @@
 
 package org.apache.hertzbeat.manager.service.entity;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -57,6 +59,7 @@ public class EntityMutationWorkflowService {
     private final EntityDefinitionDraftService entityDefinitionDraftService;
     private final EntityValidationService entityValidationService;
     private final EntityWorkspaceAccessService entityWorkspaceAccessService;
+    private final EntityIdentityReadModelService entityIdentityReadModelService;
 
     public EntityMutationWorkflowService(EntityCoreWriteModelService entityCoreWriteModelService,
                                          EntityIdentityWriteModelService entityIdentityWriteModelService,
@@ -66,7 +69,8 @@ public class EntityMutationWorkflowService {
                                          EntityActivityWriteModelService entityActivityWriteModelService,
                                          EntityDefinitionDraftService entityDefinitionDraftService,
                                          EntityValidationService entityValidationService,
-                                         EntityWorkspaceAccessService entityWorkspaceAccessService) {
+                                         EntityWorkspaceAccessService entityWorkspaceAccessService,
+                                         EntityIdentityReadModelService entityIdentityReadModelService) {
         this.entityCoreWriteModelService = entityCoreWriteModelService;
         this.entityIdentityWriteModelService = entityIdentityWriteModelService;
         this.entityMonitorBindService = entityMonitorBindService;
@@ -76,6 +80,7 @@ public class EntityMutationWorkflowService {
         this.entityDefinitionDraftService = entityDefinitionDraftService;
         this.entityValidationService = entityValidationService;
         this.entityWorkspaceAccessService = entityWorkspaceAccessService;
+        this.entityIdentityReadModelService = entityIdentityReadModelService;
     }
 
     public long addEntity(EntityDto entityDto) {
@@ -87,7 +92,7 @@ public class EntityMutationWorkflowService {
     }
 
     public void modifyEntity(EntityDto entityDto) {
-        modifyEntity(entityDto, true);
+        withModifyMutationReferenceLocks(entityDto, entityDto.getEntity().getId(), true);
     }
 
     public long addEntityByDefinition(EntityDefinitionRequest definitionRequest) {
@@ -149,24 +154,35 @@ public class EntityMutationWorkflowService {
     }
 
     private <T> T withMutationReferenceLocks(List<EntityDto> entityDtos, Supplier<T> supplier) {
-        List<String> lockKeys = mutationLockKeys(entityDtos);
+        return withMutationReferenceLocks(entityDtos, Collections.emptyList(), supplier);
+    }
+
+    private <T> T withMutationReferenceLocks(List<EntityDto> entityDtos, List<String> extraLockKeys,
+                                             Supplier<T> supplier) {
+        Set<String> lockKeySet = new HashSet<>(mutationLockKeys(entityDtos));
+        lockKeySet.addAll(extraLockKeys);
+        List<String> lockKeys = lockKeySet.stream().sorted().toList();
         if (lockKeys.isEmpty()) {
             return supplier.get();
         }
-        List<ReentrantLock> locks = lockKeys.stream()
-                .map(key -> mutationReferenceLocks.computeIfAbsent(key, ignored -> new ReentrantLock()))
-                .toList();
-        locks.forEach(ReentrantLock::lock);
-        boolean releaseAfterTransaction = TransactionSynchronizationManager.isSynchronizationActive();
-        if (releaseAfterTransaction) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCompletion(int status) {
-                    releaseMutationLocks(lockKeys, locks);
-                }
-            });
-        }
+        List<ReentrantLock> locks = new ArrayList<>(lockKeys.size());
+        boolean releaseAfterTransaction = false;
         try {
+            for (String lockKey : lockKeys) {
+                ReentrantLock lock = mutationReferenceLocks.computeIfAbsent(
+                        lockKey, ignored -> new ReentrantLock());
+                locks.add(lock);
+                lock.lock();
+            }
+            if (TransactionSynchronizationManager.isSynchronizationActive()) {
+                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                    @Override
+                    public void afterCompletion(int status) {
+                        releaseMutationLocks(lockKeys, locks);
+                    }
+                });
+                releaseAfterTransaction = true;
+            }
             return supplier.get();
         } finally {
             if (!releaseAfterTransaction) {
@@ -286,7 +302,7 @@ public class EntityMutationWorkflowService {
         try {
             EntityDto entityDto = entityDefinitionDraftService.parseEntityDefinition(definitionRequest, entityId);
             entityValidationService.validate(entityDto, true);
-            modifyEntity(entityDto, false);
+            withModifyMutationReferenceLocks(entityDto, entityId, false);
             entityActivityWriteModelService.recordDefinitionActivity(
                     entityId,
                     ACTIVITY_TYPE_DEFINITION_UPDATE,
@@ -318,9 +334,46 @@ public class EntityMutationWorkflowService {
         return entity.getId();
     }
 
-    private void modifyEntity(EntityDto entityDto, boolean recordLifecycleActivity) {
+    private void withModifyMutationReferenceLocks(EntityDto entityDto, long entityId, boolean recordLifecycleActivity) {
+        withMutationReferenceLocks(Collections.emptyList(), List.of("entity-id:" + entityId), () -> {
+            ObserveEntity existingEntity = entityWorkspaceAccessService.requireAccessibleEntityForMutation(entityId);
+            EntityDto existingDto = new EntityDto();
+            existingDto.setEntity(existingEntity);
+            existingDto.setIdentities(entityIdentityReadModelService.findIdentities(entityId));
+            withMutationReferenceLocks(List.of(entityDto, existingDto), () -> {
+                requireModifiableEntityReferences(entityId, entityDto);
+                modifyEntity(entityDto, existingEntity, recordLifecycleActivity);
+                return null;
+            });
+            return null;
+        });
+    }
+
+    private void requireModifiableEntityReferences(long entityId, EntityDto entityDto) {
+        ObserveEntity update = entityDto == null ? null : entityDto.getEntity();
+        if (update == null || !StringUtils.hasText(update.getType()) || !StringUtils.hasText(update.getName())) {
+            return;
+        }
+        String entityName = update.getName().trim();
+        entityWorkspaceAccessService.findAccessibleEntityByNameForRequestWorkspace(entityName)
+                .filter(existing -> !Long.valueOf(entityId).equals(existing.getId()))
+                .ifPresent(existing -> {
+                    throw new IllegalArgumentException("Entity already exists: " + entityName + ".");
+                });
+        Optional<ObserveEntity> conflictingReference = StringUtils.hasText(update.getNamespace())
+                ? entityWorkspaceAccessService.findAccessibleEntityByReferenceForRequestWorkspace(
+                        update.getType(), update.getNamespace(), update.getName())
+                : entityWorkspaceAccessService.findAccessibleEntityByReferenceForRequestWorkspace(
+                        update.getType(), update.getName());
+        conflictingReference
+                .filter(existing -> !Long.valueOf(entityId).equals(existing.getId()))
+                .ifPresent(existing -> {
+                    throw new IllegalArgumentException("Entity already exists: " + displayReference(update) + ".");
+                });
+    }
+
+    private void modifyEntity(EntityDto entityDto, ObserveEntity entity, boolean recordLifecycleActivity) {
         ObserveEntity update = entityDto.getEntity();
-        ObserveEntity entity = entityWorkspaceAccessService.requireAccessibleEntityForMutation(update.getId());
         String lifecycleActivityType = recordLifecycleActivity
                 ? entityActivityWriteModelService.resolveModifyLifecycleActivityType(
                         entity, update, entityDto.getMonitorBinds())
