@@ -224,7 +224,7 @@ class SignalSecurityChainHttpTest {
             case "saved-read" -> get("/api/signal/saved-view/logs");
             case "saved-put" -> put("/api/signal/saved-view").contentType(MediaType.APPLICATION_JSON)
                     .content("{\"signal\":\"logs\",\"viewKey\":\"synthetic\",\"label\":\"Fixture\","
-                            + "\"route\":\"/log/manage\",\"revision\":1}");
+                            + "\"route\":\"/explore?signal=logs\",\"revision\":1}");
             case "saved-delete" -> delete("/api/signal/saved-view/logs/synthetic").param("revision", "1");
             default -> throw new IllegalArgumentException(endpoint);
         };

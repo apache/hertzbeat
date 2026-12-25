@@ -72,7 +72,7 @@ class SignalSavedViewServiceImplTest {
     @Test
     void negativeRevisionIsInvalidBeforeLookup() {
         var request = SignalSavedView.builder().signal("logs").viewKey("shared").label("Edit")
-                .route("/log/manage").revision(-1L).build();
+                .route("/explore?signal=logs").revision(-1L).build();
         assertThrows(IllegalArgumentException.class, () -> signalSavedViewService.upsertSignalSavedView("operator", request));
         verifyNoInteractions(signalSavedViewDao);
     }
@@ -80,10 +80,10 @@ class SignalSavedViewServiceImplTest {
     @Test
     void staleWritesDeletesAndResurrectionCannotReplaceNewerContent() {
         var existing = SignalSavedViewEntity.builder().signal("logs").viewKey("shared").revision(2L)
-                .label("Newer").route("/log/manage").payload("{\"opaque\":true}").build();
+                .label("Newer").route("/explore?signal=logs").payload("{\"opaque\":true}").build();
         when(signalSavedViewDao.findBySignalAndViewKey("logs", "shared")).thenReturn(Optional.of(existing));
         var stale = SignalSavedView.builder().signal("logs").viewKey("shared").label("Stale")
-                .route("/log/manage").revision(1L).build();
+                .route("/explore?signal=logs").revision(1L).build();
         assertThrows(SignalSavedViewConflictException.class, () -> signalSavedViewService.upsertSignalSavedView("operator", stale));
         assertEquals("Newer", existing.getLabel());
         assertEquals("{\"opaque\":true}", existing.getPayload());
@@ -102,7 +102,7 @@ class SignalSavedViewServiceImplTest {
                 .viewKey("checkout-errors")
                 .label("Checkout errors")
                 .description("Errors by service")
-                .route("/log/manage?search=timeout")
+                .route("/explore?signal=logs&query=timeout")
                 .querySnapshot("{\"search\":\"timeout\"}")
                 .payload("{\"source\":\"server\"}")
                 .createTime(LocalDateTime.now().minusMinutes(1))
@@ -116,7 +116,7 @@ class SignalSavedViewServiceImplTest {
         assertEquals(1, views.size());
         assertEquals("checkout-errors", views.get(0).getViewKey());
         assertEquals("teammate", views.get(0).getCreator());
-        assertEquals("/log/manage?search=timeout", views.get(0).getRoute());
+        assertEquals("/explore?signal=logs&query=timeout", views.get(0).getRoute());
         verify(signalSavedViewDao).findBySignalOrderByUpdateTimeDesc("logs");
     }
 
@@ -147,9 +147,8 @@ class SignalSavedViewServiceImplTest {
                 .viewKey("checkout-p95")
                 .label("Checkout p95")
                 .description("Latency panel")
-                .route("/ingestion/otlp/metrics?query=http.server.duration")
+                .route("/explore?signal=metrics&query=http.server.duration")
                 .querySnapshot("{\"query\":\"http.server.duration\"}")
-                .payload("{\"scope\":\"service\"}")
                 .build();
         when(signalSavedViewDao.findBySignalAndViewKey("metrics", "checkout-p95"))
                 .thenReturn(Optional.empty());
@@ -164,7 +163,7 @@ class SignalSavedViewServiceImplTest {
         assertEquals(7L, saved.getId());
         assertEquals("metrics", saved.getSignal());
         assertEquals("checkout-p95", saved.getViewKey());
-        assertEquals("/ingestion/otlp/metrics?query=http.server.duration", saved.getRoute());
+        assertEquals("/explore?signal=metrics&query=http.server.duration", saved.getRoute());
         ArgumentCaptor<SignalSavedViewEntity> captor = ArgumentCaptor.forClass(SignalSavedViewEntity.class);
         verify(signalSavedViewDao).saveAndFlush(captor.capture());
         assertEquals("operator", captor.getValue().getCreator());
@@ -206,17 +205,21 @@ class SignalSavedViewServiceImplTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"logs,/log/manage", "traces,/trace/manage", "metrics,/ingestion/otlp/metrics"})
-    void upsertKeepsExactLegacyRouteCompatibility(String signal, String route) {
-        when(signalSavedViewDao.saveAndFlush(any(SignalSavedViewEntity.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
-        for (String legacyRoute : List.of(route, route + "?query=timeout&range=last-1h")) {
-            SignalSavedView saved = signalSavedViewService.upsertSignalSavedView("operator", SignalSavedView.builder()
-                    .signal(signal).viewKey("legacy").label("Legacy query").route(legacyRoute)
-                    .payload("{\"createdAt\":1780000000000}").build());
-            assertEquals(legacyRoute, saved.getRoute());
-            assertEquals("{\"createdAt\":1780000000000}", saved.getPayload());
-        }
+    @CsvSource({"logs,/log/manage", "traces,/trace/manage", "metrics,/metrics/manage", "metrics,/ingestion/otlp/metrics"})
+    void rejectsSavedQueriesUsingPageAliases(String signal, String route) {
+        SignalSavedView request = SignalSavedView.builder().signal(signal).viewKey("alias").label("Alias")
+                .route(route + "?query=timeout").build();
+        assertThrows(IllegalArgumentException.class, () -> signalSavedViewService.upsertSignalSavedView("operator", request));
+        verifyNoInteractions(signalSavedViewDao);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{\"createdAt\":1780000000000}", "{\"version\":1}", "{\"version\":1,\"query\":{\"signal\":\"traces\"}}"})
+    void rejectsUnversionedAndMismatchedSavedQueryPayloads(String payload) {
+        SignalSavedView request = SignalSavedView.builder().signal("logs").viewKey("query").label("Query")
+                .route("/explore?signal=logs").payload(payload).build();
+        assertThrows(IllegalArgumentException.class, () -> signalSavedViewService.upsertSignalSavedView("operator", request));
+        verifyNoInteractions(signalSavedViewDao);
     }
 
     @ParameterizedTest
@@ -229,7 +232,7 @@ class SignalSavedViewServiceImplTest {
             "/explore?signal=logs#result", "/explore?signal=logs#", "/explore/extra?signal=logs",
             "/explore/../explore?signal=logs", "/%65xplore?signal=logs", "/explore%3Fsignal=logs",
             "/explore%5C?signal=logs", "/explore\\?signal=logs", "/explore?signal=logs\\",
-            "/log/manage?query=timeout#result", "/log/manage/extra?signal=logs"
+            "/explore?signal=logs&query=timeout#result", "/log/manage/extra?signal=logs"
     })
     void rejectAmbiguousOrNonLocalRouteBeforeStorageLookup(String route) {
         SignalSavedView request = SignalSavedView.builder()
@@ -250,7 +253,7 @@ class SignalSavedViewServiceImplTest {
                 .signal("traces")
                 .viewKey("slow-checkout")
                 .label("Old")
-                .route("/trace/manage")
+                .route("/explore?signal=traces")
                 .createTime(LocalDateTime.now().minusDays(1))
                 .updateTime(LocalDateTime.now().minusDays(1))
                 .build();
@@ -263,12 +266,12 @@ class SignalSavedViewServiceImplTest {
                 .viewKey("slow-checkout")
                 .label("Slow checkout")
                 .revision(2L)
-                .route("/trace/manage?serviceName=checkout")
+                .route("/explore?signal=traces&serviceName=checkout")
                 .build());
 
         assertEquals(3L, saved.getId());
         assertEquals("Slow checkout", saved.getLabel());
-        assertEquals("/trace/manage?serviceName=checkout", saved.getRoute());
+        assertEquals("/explore?signal=traces&serviceName=checkout", saved.getRoute());
         assertEquals("teammate", existing.getCreator());
     }
 
@@ -278,7 +281,7 @@ class SignalSavedViewServiceImplTest {
                 .signal("logs")
                 .viewKey("wrong-route")
                 .label("Wrong")
-                .route("/trace/manage?serviceName=checkout")
+                .route("/explore?signal=traces&serviceName=checkout")
                 .build();
 
         assertThrows(IllegalArgumentException.class,
@@ -291,7 +294,7 @@ class SignalSavedViewServiceImplTest {
                 .signal("logs")
                 .viewKey("bad key")
                 .label("Bad")
-                .route("/log/manage")
+                .route("/explore?signal=logs")
                 .build();
 
         assertThrows(IllegalArgumentException.class,
@@ -304,8 +307,8 @@ class SignalSavedViewServiceImplTest {
                 .signal("logs")
                 .viewKey("bad-payload")
                 .label("Bad payload")
-                .route("/log/manage?search=timeout")
-                .querySnapshot("/log/manage?search=timeout")
+                .route("/explore?signal=logs&query=timeout")
+                .querySnapshot("/explore?signal=logs&query=timeout")
                 .payload("{\"createdAt\":1780740000000")
                 .build();
 
@@ -349,10 +352,12 @@ class SignalSavedViewServiceImplTest {
     }
 
     private String boundedText(String field, int bytes, boolean multibyte) {
-        int contentBytes = bytes - ("payload".equals(field) ? 12 : 0);
+        String prefix = "{\"version\":1,\"query\":{\"signal\":\"logs\",\"query\":\"";
+        String suffix = "\"}}";
+        int contentBytes = bytes - ("payload".equals(field) ? prefix.length() + suffix.length() : 0);
         String value = multibyte ? "\u00e9".repeat(contentBytes / 2) + "a".repeat(contentBytes % 2)
                 : "a".repeat(contentBytes);
-        return "payload".equals(field) ? "{\"query\":\"" + value + "\"}" : value;
+        return "payload".equals(field) ? prefix + value + suffix : value;
     }
 
     @Test
