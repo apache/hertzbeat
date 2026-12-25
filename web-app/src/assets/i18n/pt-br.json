@@ -2289,6 +2289,7 @@
       "environmentEmpty": "Nenhum ambiente"
     },
     "v3": {
+      "serverTime": "Hora do servidor {{time}}",
       "otherStatus": "Outros estados",
       "firingGroups": "{{count}} grupos de alertas ativos",
       "unavailableMonitors": "{{count}} monitores indisponíveis",
@@ -3158,6 +3159,7 @@
   },
   "systemConfig": {
     "title": "Configurações do sistema",
+    "description": "Configure o idioma e o fuso horário compartilhados.",
     "loading": "Carregando configurações do sistema…",
     "readOnly": "Somente administradores podem alterar as configurações do sistema.",
     "recovery": "Não foi possível confirmar as configurações salvas. Verifique as configurações atuais do servidor antes de continuar.",
@@ -3554,7 +3556,8 @@
       "clearSaved": "Limpar credencial salva",
       "retainHint": "Deixe em branco para manter a credencial salva",
       "enterHint": "Insira uma credencial",
-      "clearPending": "A credencial salva será removida"
+      "clearPending": "A credencial salva será removida",
+      "reenter": "O destino ou o tipo de autenticação mudou. Informe a credencial novamente."
     },
     "types": {
       "sms": "SMS",
