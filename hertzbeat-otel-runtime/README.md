@@ -20,6 +20,8 @@ The runtime combines active collection with standard OTLP ingestion:
   scrape endpoints, and approved local log files.
 - The upstream OTLP receiver accepts application metrics, logs, and traces over
   loopback gRPC `4317` and HTTP `4318` by default.
+- An optional loopback HTTP receiver accepts custom metric series and
+  distribution sketches from a local Datadog Agent.
 
 All signals share the same bounded processors and direct exporter. Applications
 still need an OpenTelemetry SDK or agent to create traces. Bundled automatic
@@ -36,21 +38,20 @@ configuration explicitly enables them. Filtering is limited to product-owned
 presets such as health-check traces, and the server cannot send raw OTTL.
 
 The direct exporter uses a bounded 2,048-request persistent queue with four
-consumers. Failed deliveries back off without an elapsed-time cutoff, and queued
-data resumes from the owner-only file-storage directory after a runtime restart.
+consumers. It persists incoming requests before batching them for export
+(1,024 items or five seconds). Failed deliveries back off without an elapsed-time
+cutoff. Queued data resumes from the owner-only file-storage directory after a
+runtime restart.
 When the queue or storage is full, new input is rejected instead of growing
 memory or disk usage without a bound.
 
-For standalone collection from application JSON files or retained Docker
-logs, see the [JSON log profiles](config/log-sources/README.md).
-
 ## Build and validate
 
-Go 1.26.12 is pinned in `go.mod`. The Makefile selects that toolchain for
+Go 1.27.5 is pinned in `go.mod`. The Makefile selects that toolchain for
 OCB, cross-platform binaries and release checks. Go can download its verified
 toolchain if it is not cached. GitHub Actions uses the same `go-version-file`.
-The builder and collector components use release 0.165.0. The corresponding
-stable providers use 1.71.0. `builder-config.yaml` pins the transport dependencies.
+The builder and collector components use release 0.167.0. The OTLP receiver and
+stable providers use 1.73.0. `builder-config.yaml` pins the transport dependencies.
 
 ```shell
 make validate
@@ -84,24 +85,61 @@ configuration without credentials, validates it, waits for loopback health,
 and then reports its own runtime state. A runtime failure degrades only this
 optional data plane; Java agentless collection continues.
 
-### Optional local Datadog Agent metrics
+### Local Datadog Agent metrics
 
-With the managed runtime enabled, set `HERTZBEAT_DATADOG_METRICS_PORT` to an
-available TCP port on the Collector host, for example `18126`. The equivalent
-Collector property is `collector.otel-runtime.datadog-metrics-port`. Restart
-the Collector after changing it. The default value `0` disables the receiver.
+Set `HERTZBEAT_DATADOG_METRICS_PORT` on the HertzBeat Collector to an available
+TCP port, such as `18126`, and enable the managed runtime as shown above. The
+default value of `0` disables this receiver. The receiver binds to
+`127.0.0.1` and exports through the Collector's configured HertzBeat workspace.
 
-Set `dd_url` to `http://127.0.0.1:18126` for a dedicated Agent on the same
-host and restart that Agent. Use the port selected above. The receiver binds
-only to loopback, disables Agent metadata forwarding and joins the existing
-metrics pipeline. Logs and traces continue to use their existing receivers.
+For a Datadog Agent dedicated to this destination on the same host, set these
+fields in `datadog.yaml` and restart the Agent. The Agent requires a locally
+configured API key. A placeholder is sufficient for the loopback receiver.
 
-The managed receiver adds `hertzbeat_metric_submission` to describe the source
-type and reporting interval. A count reported every 20 seconds carries
-`count/20`. A rate of 0.6 per second over 10 seconds becomes a delta sum
-of 6 with `rate/10`. Gauges with a declared cadence from 1 through 86,400
-seconds carry `gauge/<seconds>`. A sketch carries `distribution`. Storage
-and query support for sketches depends on the configured backend.
+```yaml
+api_key: '00000000000000000000000000000000'
+dd_url: http://127.0.0.1:18126
+use_dogstatsd: true
+dogstatsd_port: 8125
+```
+
+Send DogStatsD datagrams to the Agent's UDP port, or install a custom check
+under its normal `checks.d` and `conf.d` directories. The Agent flushes the
+measurements to the Collector over HTTP. Applications can also post Datadog
+metric series to `/api/v1/series` on the same TCP port. In HertzBeat, open
+Metrics Explore in the destination workspace and search for the metric after
+the Agent flush. The receiver forwards metric series and sketches through
+the shared metrics pipeline. Agent metadata forwarding is disabled.
+
+The receiver rejects sketches when the bucket keys and counts differ in
+length. It strips reserved submission tags from service checks sent to
+`/api/v1/check_run` and preserves application tags.
+
+For Agent counts and rates, the data-point attribute `hertzbeat_metric_submission`
+records the submitted type and reporting interval in seconds, such as `count/20`
+or `rate/10`. A rate of 0.6 per second over 10 seconds produces a delta sum of
+6. A count keeps its submitted value. A missing cadence produces `count` or
+`rate`. V2 treats zero as an omitted interval. V1 converts a rate with an
+explicit zero or null interval to zero, so `rate/0` identifies this unusable
+declaration. Type modifiers support declared cadences from 1 through 86,400
+seconds. A gauge with a declared interval in that range carries `gauge/<seconds>`.
+In Metrics Explore, choose Sum, group by the desired labels and add
+`weighted(a)` to weight each physical gauge by its observed share of a graph
+bucket. Each sum group needs one declared interval and samples on each
+physical series must agree with its cadence. Missing slots receive no
+interpolated value. The receiver reserves the submission
+attribute for its own declarations.
+
+The managed receiver records `hertzbeat_metric_submission=distribution` on sketches
+received at `/api/beta/sketches` or `/api/v1/sketches`. The manager stores this declaration as
+`datadog/sketch` on delta exponential histogram samples from the Datadog
+translator scope. Metrics Explore displays DISTRIBUTION when the selected
+samples carry that declaration and the workspace has an accepted sketch
+receipt. The raw query returns a histogram. Older unmarked histograms retain
+their OTLP instrument type. Mixed marked and unmarked samples show partial
+coverage. Use the documented native distribution storage profile for counts,
+sums and buckets. GreptimeDB 1.3.1 retains the scalar series and omits these sketches.
+[Native distribution Compose profile](../script/docker-compose/hertzbeat-postgresql-greptimedb/README.md#receive-otlp-delta-exponential-histograms)
 
 ### OTLP Agent and Gateway modes
 

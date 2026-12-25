@@ -50,14 +50,15 @@ public class PrometheusMatrixParser extends AbstractPrometheusParse {
     @Override
     public void parse(String resp, List<String> aliasFields, HttpProtocol http, CollectRep.MetricsData.Builder builder) {
         PromVectorOrMatrix promVectorOrMatrix = JsonUtil.fromJson(resp, PromVectorOrMatrix.class);
-        if (promVectorOrMatrix == null){
+        if (promVectorOrMatrix == null || promVectorOrMatrix.getData() == null || promVectorOrMatrix.getData().getResult() == null) {
             return;
         }
         List<PromVectorOrMatrix.Result> result = promVectorOrMatrix.getData().getResult();
         for (PromVectorOrMatrix.Result r : result) {
+            if (r.getValues() == null) {
+                continue;
+            }
             for (List<Object> value : r.getValues()) {
-                boolean setTimeFlag = false;
-                boolean setValueFlag = false;
                 CollectRep.ValueRow.Builder valueRowBuilder = CollectRep.ValueRow.newBuilder();
                 for (String aliasField : aliasFields) {
                     if (!CollectUtil.assertPromRequireField(aliasField) || CollectUtil.isValueAsLabel(aliasField, r.getMetric())) {
@@ -69,20 +70,29 @@ public class PrometheusMatrixParser extends AbstractPrometheusParse {
                         }
                     } else {
                         if (CommonConstants.PROM_TIME.equals(aliasField)) {
-                            for (Object o : value) {
-                                if (o instanceof Double time) {
-                                    valueRowBuilder.addColumn(String.valueOf(BigDecimal.valueOf(time * 1000)));
-                                    setTimeFlag = true;
+                            boolean setTimeFlag = false;
+                            if (value != null) {
+                                for (Object o : value) {
+                                    if (o instanceof Number time) {
+                                        BigDecimal millis = new BigDecimal(time.toString())
+                                                .multiply(BigDecimal.valueOf(1000))
+                                                .stripTrailingZeros();
+                                        valueRowBuilder.addColumn(millis.toPlainString());
+                                        setTimeFlag = true;
+                                    }
                                 }
                             }
                             if (!setTimeFlag) {
                                 valueRowBuilder.addColumn(CommonConstants.NULL_VALUE);
                             }
                         } else {
-                            for (Object o : value) {
-                                if (o instanceof String str) {
-                                    valueRowBuilder.addColumn(str);
-                                    setValueFlag = true;
+                            boolean setValueFlag = false;
+                            if (value != null) {
+                                for (Object o : value) {
+                                    if (o instanceof String str) {
+                                        valueRowBuilder.addColumn(str);
+                                        setValueFlag = true;
+                                    }
                                 }
                             }
                             if (!setValueFlag) {
