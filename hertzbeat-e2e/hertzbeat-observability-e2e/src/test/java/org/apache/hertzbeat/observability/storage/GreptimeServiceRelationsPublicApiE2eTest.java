@@ -148,6 +148,22 @@ class GreptimeServiceRelationsPublicApiE2eTest extends GreptimeThreeSignalE2eSup
             JsonNode page = authenticatedGet(RELATION_ROUTE, parameters, token);
             assertRelationPage(page, startedAt, windowEnd);
         });
+        JsonNode catalog = authenticatedGet("/api/entities/services/observations",
+                Map.of("start", Long.toString(startedAt), "end", Long.toString(windowEnd),
+                        "environment", PRODUCTION), token);
+        assertThat(catalog.path("services")).isNotEmpty();
+        int paymentDeployments = 0;
+        for (JsonNode entry : catalog.path("services")) {
+            JsonNode observation = entry.path("observation");
+            assertThat(observation.path("environment").asText()).isEqualTo(PRODUCTION);
+            if (PAYMENT_SERVICE.equals(observation.path("name").asText())) {
+                assertThat(observation.path("namespace").asText()).isEqualTo(SHOP_NAMESPACE);
+                assertThat(observation.path("requests").asLong()).isEqualTo(1L);
+                assertThat(observation.path("signals").get(0).asText()).isEqualTo("traces");
+                paymentDeployments++;
+            }
+        }
+        assertThat(paymentDeployments).isEqualTo(1);
     }
 
     @Test
