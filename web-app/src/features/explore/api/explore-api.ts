@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { loadTraceOperationList } from './explore-trace-operation-api';
 import { logStatisticEvidence } from './log-statistic-evidence';
 import { loadMetricComposition } from './explore-metric-composition-api';
 import { apiMessageGet } from '@/core/http/api-message';
@@ -90,6 +91,10 @@ export async function loadLogStatistics(query: LogExploreQuery, signal?: AbortSi
 }
 
 export async function loadTraceSignal(query: TraceExploreQuery, signal?: AbortSignal) {
+  if (query.traceOperation !== undefined) {
+    const window = resolveSignalWindow(query, Date.now());
+    return loadTraceOperationList(query, { from: window.start, to: window.end }, signal);
+  }
   const pageIndex = query.pageIndex ?? 0;
   return parseTracePage(
     await apiMessageGet(buildSignalApiPath(query), requestSignal(signal)),
