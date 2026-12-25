@@ -2252,6 +2252,7 @@
       "environmentEmpty": "暫無環境"
     },
     "v3": {
+      "serverTime": "伺服器時間 {{time}}",
       "otherStatus": "其他狀態",
       "firingGroups": "{{count}}組觸發告警",
       "unavailableMonitors": "{{count}}個不可用監控",
@@ -3121,6 +3122,7 @@
   },
   "systemConfig": {
     "title": "系統設定",
+    "description": "設定全域語言與時區。",
     "loading": "正在載入系統設定…",
     "readOnly": "只有管理員可以修改系統設定。",
     "recovery": "無法確認已儲存的設定，請先核對伺服器目前設定再繼續。",
@@ -3517,7 +3519,8 @@
       "clearSaved": "清除已儲存憑證",
       "retainHint": "留空以保留已儲存憑證",
       "enterHint": "輸入憑證",
-      "clearPending": "儲存後將清除憑證"
+      "clearPending": "儲存後將清除憑證",
+      "reenter": "目標位址或驗證方式已變更，請重新輸入憑證。"
     },
     "types": {
       "sms": "簡訊",

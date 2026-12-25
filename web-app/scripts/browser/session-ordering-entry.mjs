@@ -15,26 +15,14 @@
  * limitations under the License.
  */
 
-package org.apache.hertzbeat.common.entity.dto;
-
-import io.swagger.v3.oas.annotations.media.Schema;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
-
-/**
- * collector info
- */
-@Data
-@Builder
-@AllArgsConstructor
-@NoArgsConstructor
-@Schema(description = "manager server info")
-public class ServerInfo {
-
-    /**
-     * the aes secret key value for aes encode decode
-     */
-    private String aesSecret;
+import { registerBrowserSessionRefreshCoordinator } from '@/core/http/http-client';
+import { refreshSession } from '@/core/auth/session-api';
+export { apiFetch, apiStreamFetch } from '@/core/http/http-client';
+export { openBrowserEventStream } from '@/core/http/event-stream';
+export { loginSession, logoutSession } from '@/core/auth/session-api';
+export function installRefresh() {
+  registerBrowserSessionRefreshCoordinator(async () => {
+    await refreshSession();
+    return { status: 'renewed' };
+  });
 }
