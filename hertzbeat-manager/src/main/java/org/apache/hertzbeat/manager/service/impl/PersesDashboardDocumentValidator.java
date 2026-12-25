@@ -17,6 +17,10 @@
 
 package org.apache.hertzbeat.manager.service.impl;
 
+import org.apache.hertzbeat.common.observability.query.MetricReferenceJoin;
+import com.networknt.schema.Schema;
+import com.networknt.schema.SchemaRegistry;
+import com.networknt.schema.SpecificationVersion;
 import java.nio.charset.StandardCharsets;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -24,11 +28,10 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-import org.apache.hertzbeat.common.observability.query.MetricReferenceJoin;
-import org.apache.hertzbeat.observability.metrics.governance.MetricGovernance;
-import org.apache.hertzbeat.observability.metrics.rollup.MetricRollupPlan;
 import org.apache.hertzbeat.observability.logs.query.LogCalculatedParser;
 import org.apache.hertzbeat.observability.logs.query.LogSearchParser;
+import org.apache.hertzbeat.observability.metrics.governance.MetricGovernance;
+import org.apache.hertzbeat.observability.metrics.rollup.MetricRollupPlan;
 import org.apache.hertzbeat.common.observability.dto.log.LogSort;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -46,6 +49,16 @@ public class PersesDashboardDocumentValidator {
             .enable(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY)
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
 
+    private static final Schema PANEL_SCHEMA = loadPanelSchema();
+
+    private static Schema loadPanelSchema() {
+        try (var input = java.util.Objects.requireNonNull(PersesDashboardDocumentValidator.class.getResourceAsStream("/perses/panel-v1.json"))) {
+            return SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_7).getSchema(input);
+        } catch (java.io.IOException ex) {
+            throw new ExceptionInInitializerError(ex);
+        }
+    }
+
     public void validate(String key, JsonNode document) {
         require(document != null && document.toString().getBytes(StandardCharsets.UTF_8).length <= 65535);
         object(document, "kind", "metadata", "spec");
@@ -60,7 +73,26 @@ public class PersesDashboardDocumentValidator {
             require(tags(document).length() <= 512 && metadata.get("tags").toString().length() <= 512);
         }
         JsonNode spec = document.path("spec");
-        object(spec, "display", "duration", "variables", "panels", "layouts", "refreshInterval", "timezone");
+        object(spec, "display", "duration", "variables", "panels", "layouts", "refreshInterval", "timezone", "monitorSelector", "links", "annotations");
+        if (spec.has("annotations")) {
+            array(spec.get("annotations"), 0, 1);
+            for (JsonNode annotation : spec.get("annotations")) {
+                object(annotation, "display", "plugin");
+                var display = annotation.path("display");
+                object(display, "name", "description", "color", "hidden");
+                text(display.path("name"), 1, 128);
+                optionalText(display, "description", 256);
+                if (display.has("color")) {
+                    require(display.path("color").asText("").matches("#[0-9a-fA-F]{6}"));
+                }
+                optionalBooleans(display, "hidden");
+                var plugin = annotation.path("plugin");
+                object(plugin, "kind", "spec");
+                literal(plugin.path("kind"), "HertzBeatAlertEvents");
+                object(plugin.path("spec"));
+            }
+        }
+        links(spec);
         display(spec.path("display"));
         choice(spec.path("duration"), "15m", "30m", "1h", "6h", "24h");
         if (spec.has("refreshInterval")) {
@@ -71,14 +103,27 @@ public class PersesDashboardDocumentValidator {
             require(Set.of("EST", "MST", "HST").contains(zone.toUpperCase(Locale.ROOT))
                     || ZoneId.getAvailableZoneIds().stream().anyMatch(known -> known.equalsIgnoreCase(zone)));
         }
+        if (spec.has("monitorSelector")) {
+            JsonNode selector = spec.get("monitorSelector");
+            object(selector, "app", "defaultId");
+            nativeKey(selector.path("app"));
+            positiveMonitorId(selector.path("defaultId"));
+        }
         Set<String> variables = variables(spec.path("variables"));
         JsonNode panels = spec.path("panels");
         require(panels.isObject() && panels.size() <= 24);
         for (String panelId : panels.propertyNames()) {
             require(panelId.matches("[A-Za-z0-9_-]{1,128}") && !"__proto__".equals(panelId));
-            panel(panels.get(panelId), variables);
+            JsonNode panel = panels.get(panelId);
+            panel(panel, variables);
+            for (JsonNode query : panel.at("/spec/queries")) {
+                JsonNode source = query.at("/spec/plugin/spec/query/metric/monitor");
+                if ("follow".equals(source.path("mode").asText())) {
+                    require(source.path("app").equals(spec.path("monitorSelector").path("app")));
+                }
+            }
         }
-        layout(spec.path("layouts"), panels);
+        layout(spec.path("layouts"), panels, variables);
     }
 
     public String title(JsonNode document) {
@@ -111,32 +156,43 @@ public class PersesDashboardDocumentValidator {
             } else {
                 require("ListVariable".equals(kind));
                 object(spec, "name", "defaultValue", "allowMultiple", "allowAllValue", "plugin");
-                require(spec.path("allowMultiple").isBoolean() && !spec.path("allowMultiple").booleanValue());
-                require(spec.path("allowAllValue").isBoolean() && !spec.path("allowAllValue").booleanValue());
+                require(spec.path("allowMultiple").isBoolean());
+                require(spec.path("allowAllValue").isBoolean());
                 JsonNode plugin = spec.path("plugin");
                 object(plugin, "kind", "spec");
                 literal(plugin.path("kind"), "StaticListVariable");
                 object(plugin.path("spec"), "values");
                 Set<String> values = uniqueStrings(plugin.path("spec").path("values"), 1, 100, 256);
-                require(values.contains(text(spec.path("defaultValue"), 1, 256)));
+                var initial = spec.path("defaultValue");
+                if (initial.isArray()) {
+                    require(spec.path("allowMultiple").booleanValue() && values.containsAll(uniqueStrings(initial, 1, 100, 256)));
+                } else if ("$__all".equals(initial.asText(""))) {
+                    require(spec.path("allowAllValue").booleanValue());
+                } else {
+                    require(values.contains(text(initial, 1, 256)));
+                }
             }
         }
         return names;
     }
 
-    private void tableDisplay(JsonNode options, boolean logs) {
+    private void tableDisplay(JsonNode options, boolean logs, boolean resizable) {
         optionalChoice(options, "density", "compact", "comfortable");
         if (!options.has("columns")) {
             return;
         }
         JsonNode columns = options.get("columns");
-        array(columns, 1, logs ? 8 : 7);
+        array(columns, 1, logs ? 8 : 10);
         Set<String> seen = new java.util.HashSet<>();
         boolean required = false;
         for (JsonNode column : columns) {
             String identity;
             if (logs) {
-                object(column, "kind", "scope", "path");
+                object(column, "kind", "scope", "path", "width");
+                if (column.has("width")) {
+                    require(resizable);
+                    integer(column.get("width"), 64, 2000);
+                }
                 choice(column.path("kind"), "time", "severity", "service", "message", "traceId", "spanId", "field");
                 String kind = column.path("kind").asString();
                 required |= "message".equals(kind);
@@ -152,10 +208,10 @@ public class PersesDashboardDocumentValidator {
                     }
                     identity += ":" + scope + ":" + column.path("path");
                 } else {
-                    object(column, "kind");
+                    object(column, "kind", "width");
                 }
             } else {
-                choice(column, "traceName", "service", "spanCount", "errorCount", "duration", "startTime", "traceId");
+                choice(column, "traceName", "service", "spanCount", "errorCount", "duration", "startTime", "traceId", "httpMethod", "httpStatus", "execution");
                 identity = column.asString();
                 required |= "traceName".equals(identity);
             }
@@ -172,69 +228,42 @@ public class PersesDashboardDocumentValidator {
         object(panel, "kind", "spec");
         literal(panel.path("kind"), "Panel");
         JsonNode spec = panel.path("spec");
-        object(spec, "display", "plugin", "queries");
+        object(spec, "display", "plugin", "queries", "links");
+        links(spec);
         display(spec.path("display"));
         JsonNode plugin = spec.path("plugin");
         object(plugin, "kind", "spec");
         String kind = text(plugin.path("kind"), 1, 64);
         JsonNode options = plugin.path("spec");
-        String queryType;
-        String queryPlugin;
-        switch (kind) {
-            case "TimeSeriesChart" -> {
-                object(options, "visual", "metricView");
-                if (options.has("metricView")) {
-                    metricView(options.get("metricView"));
-                }
-                if (options.has("visual")) {
-                    object(options.get("visual"), "display");
-                    choice(options.get("visual").path("display"), "line", "bar");
-                }
-                queryType = "TimeSeriesQuery";
-                queryPlugin = "HertzBeatTimeSeriesQuery";
-            }
-            case "StatChart", "GaugeChart" -> {
-                object(options, "calculation", "format", "max");
-                literal(options.path("calculation"), "last-number");
-                JsonNode format = options.path("format");
-                object(format, "unit");
-                literal(format.path("unit"), "decimal");
-                if ("GaugeChart".equals(kind)) {
-                    JsonNode max = options.path("max");
-                    require(max.isNumber() && Double.isFinite(max.doubleValue()) && max.doubleValue() > 0);
-                } else {
-                    require(!options.has("max"));
-                }
-                queryType = "TimeSeriesQuery";
-                queryPlugin = "HertzBeatTimeSeriesQuery";
-            }
-            case "Table" -> {
-                object(options, "density");
-                literal(options.path("density"), "compact");
-                queryType = "TimeSeriesQuery";
-                queryPlugin = "HertzBeatTimeSeriesQuery";
-            }
-            case "LogsTable" -> {
-                object(options, "allowWrap", "showTime", "columns", "density");
-                tableDisplay(options, true);
-                optionalBooleans(options, "allowWrap", "showTime");
-                queryType = "LogQuery";
-                queryPlugin = "HertzBeatLogQuery";
-            }
-            case "TraceTable", "TracingGanttChart" -> {
-                if ("TraceTable".equals(kind)) {
-                    object(options, "columns", "density");
-                    tableDisplay(options, false);
-                } else {
-                    object(options);
-                }
-                queryType = "TraceQuery";
-                queryPlugin = "HertzBeatTraceQuery";
-            }
-            default -> throw invalid();
+        require(PANEL_SCHEMA.validate(plugin).isEmpty());
+        if (options.has("metricView")) {
+            metricView(options.get("metricView"));
         }
-        array(spec.path("queries"), 1, 1);
-        JsonNode query = spec.path("queries").get(0);
+        if ("LogsTable".equals(kind) || "TraceTable".equals(kind)) {
+            tableDisplay(options, "LogsTable".equals(kind), false);
+        }
+        JsonNode queries = spec.path("queries");
+        if (Set.of("Markdown", "HertzBeatServiceMap", "HertzBeatEndpointChart").contains(kind)) {
+            array(queries, 0, 0);
+            return;
+        }
+        String queryType = switch (kind) {
+            case "LogsTable" -> "LogQuery";
+            case "TraceTable", "TracingGanttChart", "ScatterChart" -> "TraceQuery";
+            default -> "TimeSeriesQuery";
+        };
+        boolean multiple = !Set.of("HeatMapChart", "TracingGanttChart").contains(kind);
+        array(queries, 1, multiple ? 24 : 1);
+        for (JsonNode query : queries) {
+            panelQuery(query, queryType, kind, options, variables, queries.size());
+        }
+        for (JsonNode override : options.path("querySettings")) {
+            require(override.path("queryIndex").asInt() < queries.size());
+        }
+    }
+
+    private void panelQuery(JsonNode query, String queryType, String kind, JsonNode options, Set<String> variables, int count) {
+        String queryPlugin = "HertzBeat" + queryType;
         object(query, "kind", "spec");
         literal(query.path("kind"), queryType);
         object(query.path("spec"), "plugin");
@@ -245,8 +274,18 @@ public class PersesDashboardDocumentValidator {
         integer(embedded.path("spec").path("version"), 1, 1);
         JsonNode querySpec = embedded.path("spec").path("query");
         if ("logs".equals(querySpec.path("signal").asText()) && "analysis".equals(querySpec.path("queryKind").asText())) {
+            require(count == 1);
             if ("LogsTable".equals(kind)) { object(options); }
             else { object(options, "visual"); }
+        }
+        if ("TraceTable".equals(kind) && !"spans".equals(querySpec.path("queryKind").asText())) {
+            for (JsonNode column : options.path("columns")) {
+                require(!Set.of("httpMethod", "httpStatus", "execution").contains(column.asText()));
+            }
+        }
+        if (count > 1 && !"metrics".equals(querySpec.path("signal").asText())) {
+            literal(querySpec.path("queryKind"), "table");
+            require(!querySpec.has("logSort") && !querySpec.has("logCalculatedV2"));
         }
         query(querySpec, kind, variables);
     }
@@ -259,7 +298,7 @@ public class PersesDashboardDocumentValidator {
             return;
         }
         switch (panelKind) {
-            case "TimeSeriesChart", "StatChart", "GaugeChart", "Table" -> {
+            case "TimeSeriesChart", "StatChart", "GaugeChart", "Table", "BarChart", "PieChart", "HistogramChart", "HeatMapChart", "TimeSeriesTable" -> {
                 if ("composition".equals(query.path("queryKind").asText())) {
                     object(query, "signal", "queryKind", "context", "plan", "operationName", "limit");
                     literal(query.path("signal"), "metrics");
@@ -272,9 +311,19 @@ public class PersesDashboardDocumentValidator {
                 literal(query.path("signal"), "metrics");
                 literal(query.path("queryKind"), "time-series");
                 JsonNode metric = query.path("metric");
-                object(metric, "name", "aggregation", "temporalAggregation", "stepSeconds", "operationName", "metricFilter", "groupBy");
+                if (metric.has("monitor")) {
+                    object(query, "signal", "queryKind", "metric", "context");
+                    require(!query.has("context") || query.path("context").isEmpty());
+                    object(metric, "name", "monitor");
+                    nativeKey(metric.path("name"));
+                    nativeMonitor(metric.path("monitor"));
+                    break;
+                }
+                object(metric, "name", "aggregation", "temporalAggregation", "stepSeconds", "operationName", "metricFilter", "groupBy", "semantic_mode", "referenceJoin");
+                referenceJoin(metric);
+                optionalChoice(metric, "semantic_mode", "native", "combined");
                 require(text(metric.path("name"), 1, 256).matches("[A-Za-z_:][A-Za-z0-9_:.-]{0,255}"));
-                optionalChoice(metric, "aggregation", "avg", "sum", "min", "max", "count");
+                optionalChoice(metric, "aggregation", MetricGovernance.AGGREGATIONS.toArray(String[]::new));
                 optionalChoice(metric, "temporalAggregation", "raw", "rate", "increase", "delta");
                 optionalInteger(metric, "stepSeconds", 1, 86400);
                 optionalText(metric, "operationName", 512);
@@ -292,9 +341,9 @@ public class PersesDashboardDocumentValidator {
                 literal(query.path("queryKind"), "table");
                 optionalChoice(query, "searchSyntax", "structured-v1", "structured-v2");
                 optionalText(query, "search", query.has("searchSyntax") ? 8192 : 512);
-                require(query.has("logCalculatedV2") == "structured-v2".equals(query.path("searchSyntax").asString("")));
+                require(query.has("logCalculatedV2") == "structured-v2".equals(query.path("searchSyntax").asText("")));
                 if (query.has("searchSyntax") && !query.has("logCalculatedV2")) {
-                    LogSearchParser.parse(query.path("search").asString(""));
+                    LogSearchParser.parse(query.path("search").asText(""));
                 }
                 optionalChoice(query, "sort", "newest", "oldest");
                 if (query.has("logNumericRange")) {
@@ -325,7 +374,8 @@ public class PersesDashboardDocumentValidator {
                     calculatedLogPanel(query);
                 }
             }
-            case "TraceTable" -> {
+            case "TraceTable", "ScatterChart" -> {
+                if ("ScatterChart".equals(panelKind)) { literal(query.path("queryKind"), "table"); }
                 object(query, "signal", "queryKind", "context", "operationName", "errorOnly", "minDurationMs",
                         "maxDurationMs", "spanScope", "hideInternal", "endExclusive", "limit", "sort",
                         "resourceFilter", "attributeFilter", "population", "groupBy", "orderBy");
@@ -369,6 +419,37 @@ public class PersesDashboardDocumentValidator {
         }
     }
 
+    private void nativeMonitor(JsonNode source) {
+        boolean fixed = "fixed".equals(source.path("mode").asText());
+        if (fixed) {
+            object(source, "mode", "app", "group", "dimension", "ids");
+            JsonNode ids = source.path("ids");
+            array(ids, 1, 32);
+            Set<Long> distinct = new HashSet<>();
+            for (JsonNode id : ids) {
+                positiveMonitorId(id);
+                require(distinct.add(id.asLong()));
+            }
+        } else {
+            literal(source.path("mode"), "follow");
+            object(source, "mode", "app", "group", "dimension");
+        }
+        nativeKey(source.path("app"));
+        nativeKey(source.path("group"));
+        if (source.has("dimension")) {
+            nativeKey(source.path("dimension"));
+        }
+    }
+
+    private void nativeKey(JsonNode node) {
+        require(text(node, 1, 256).matches("[^\\p{C}\\s]+"));
+    }
+
+    private void positiveMonitorId(JsonNode node) {
+        require(node.isIntegralNumber() && node.canConvertToLong() && node.asLong() > 0
+                && node.asLong() <= 9007199254740991L);
+    }
+
     private void calculatedLogPanel(JsonNode query) {
         require(!query.has("limit") || integer(query.get("limit"), 20, 20) == 20);
         JsonNode scope = query.path("context");
@@ -378,58 +459,65 @@ public class PersesDashboardDocumentValidator {
                 && scope.has("serviceNamespace") && scope.has("environment"));
         String raw = text(query.path("logCalculatedV2"), 1, 16384);
         try {
-            JsonNode authored = JSON.readTree(raw);
-            object(authored, "version", "nextFieldSeq", "fields");
-            integer(authored.path("version"), 2, 2);
-            long nextFieldSeq = integer(authored.path("nextFieldSeq"), 1, 10000);
-            array(authored.path("fields"), 1, 8);
-            for (JsonNode field : authored.path("fields")) {
-                String id = text(field.path("id"), 2, 5);
-                require(id.matches("c[1-9][0-9]{0,3}") && Long.parseLong(id.substring(1)) < nextFieldSeq);
-            }
-            ObjectNode definitions = (ObjectNode) authored.deepCopy();
-            definitions.remove("nextFieldSeq");
-            ObjectNode request = JSON.createObjectNode();
-            request.put("version", 2);
-            request.set("calculatedFields", definitions);
-            ObjectNode parameters = request.putObject("parameters");
-            parameters.put("start", "1").put("end", "2").put("searchSyntax", "structured-v2");
-            if (query.has("search")) { parameters.put("search", query.path("search").asString()); }
-            ObjectNode operation = request.putObject("operation");
-            operation.put("kind", "page").put("pageIndex", 0).put("pageSize", 20);
-            ObjectNode sort = operation.putObject("sort");
-            if (query.has("logSort")) {
-                JsonNode panelSort = query.get("logSort");
-                sort.put("field", panelSort.path("field").asString());
-                sort.put("direction", panelSort.path("direction").asString());
-                if (!sort.path("field").asString().startsWith("calculated:")) {
-                    sort.put("type", panelSort.path("type").asString());
-                }
-            } else {
-                sort.put("field", "timestamp");
-                sort.put("direction", "oldest".equals(query.path("sort").asString()) ? "asc" : "desc");
-            }
+            var request = calculatedPageRequest(raw, query.path("search").asString(null), query.get("logSort"),
+                    query.path("sort").asString(null), 1, 2);
             LogCalculatedParser.query(request.toString());
         } catch (RuntimeException invalid) {
             throw invalid();
         }
     }
 
+    ObjectNode calculatedPageRequest(String raw, String search, JsonNode fieldSort, String order, long start, long end) {
+        JsonNode authored = JSON.readTree(raw);
+        object(authored, "version", "nextFieldSeq", "fields");
+        integer(authored.path("version"), 2, 2);
+        long nextFieldSeq = integer(authored.path("nextFieldSeq"), 1, 10000);
+        array(authored.path("fields"), 1, 8);
+        for (JsonNode field : authored.path("fields")) {
+            String id = text(field.path("id"), 2, 5);
+            require(id.matches("c[1-9][0-9]{0,3}") && Long.parseLong(id.substring(1)) < nextFieldSeq);
+        }
+        ObjectNode definitions = (ObjectNode) authored;
+        definitions.remove("nextFieldSeq");
+        ObjectNode request = JSON.createObjectNode().put("version", 2);
+        request.set("calculatedFields", definitions);
+        ObjectNode parameters = request.putObject("parameters");
+        parameters.put("start", Long.toString(start)).put("end", Long.toString(end)).put("searchSyntax", "structured-v2");
+        if (search != null) { parameters.put("search", search); }
+        ObjectNode sort = request.putObject("operation").put("kind", "page").put("pageIndex", 0).put("pageSize", 20).putObject("sort");
+        if (fieldSort == null) {
+            sort.put("field", "timestamp").put("direction", "oldest".equals(order) ? "asc" : "desc");
+        } else {
+            sort.set("field", fieldSort.path("field"));
+            sort.set("direction", fieldSort.path("direction"));
+            if (!fieldSort.path("field").asString("").startsWith("calculated:")) {
+                sort.set("type", fieldSort.path("type"));
+            }
+        }
+        return request;
+    }
+
     private void returnView(JsonNode view) {
         object(view, "version", "columns", "density", "wrap");
+        logView(view, false);
+        String serialized = view.toString();
+        require(StandardCharsets.UTF_8.newEncoder().canEncode(serialized));
+        require(ExploreEvidenceDocument.componentLength(serialized) <= 6000);
+    }
+
+    void findingView(JsonNode view) {
+        object(view, "version", "columns", "density", "wrap", "rowHeight", "contentDisplay", "showContent", "standardizeHeaders", "showTimeline");
+        optionalChoice(view, "rowHeight", "small", "medium", "large");
+        optionalChoice(view, "contentDisplay", "message", "attributes", "stack");
+        optionalBooleans(view, "showContent", "standardizeHeaders", "showTimeline");
+        logView(view, true);
+    }
+
+    private void logView(JsonNode view, boolean resizable) {
         require(view.path("version").isNumber() && view.path("version").decimalValue().compareTo(java.math.BigDecimal.ONE) == 0);
         require(view.has("columns") && view.path("wrap").isBoolean());
         choice(view.path("density"), "compact", "comfortable");
-        tableDisplay(view, true);
-        String serialized = view.toString();
-        require(StandardCharsets.UTF_8.newEncoder().canEncode(serialized));
-        int encodedLength = 0;
-        for (byte value : serialized.getBytes(StandardCharsets.UTF_8)) {
-            int character = Byte.toUnsignedInt(value);
-            encodedLength += character >= 'a' && character <= 'z' || character >= 'A' && character <= 'Z'
-                    || character >= '0' && character <= '9' || "-_.!~*'()".indexOf(character) >= 0 ? 1 : 3;
-        }
-        require(encodedLength <= 6000);
+        tableDisplay(view, true, resizable);
     }
 
     private void referenceJoin(JsonNode row) {
@@ -528,12 +616,23 @@ public class PersesDashboardDocumentValidator {
     }
 
     void metricView(JsonNode view) {
-        object(view, "mode", "hidden", "splitBy", "splitRankBy", "splitLimit", "splitOrder", "splitScale");
-        choice(view.path("mode"), "chart", "split", "table");
+        object(view, "distribution", "chart", "numberCalculation", "mode", "hidden", "splitBy", "splitRankBy", "splitLimit", "splitOrder", "splitScale");
+        if (view.has("chart")) {
+            metricChart(view.get("chart"));
+        }
+        optionalChoice(view, "numberCalculation", "latest", "min", "max", "avg", "sum", "count");
+        optionalChoice(view, "distribution", "histogram", "heatmap");
+        choice(view.path("mode"), "chart", "split", "table", "number");
         array(view.path("hidden"), 0, 8);
         view.path("hidden").forEach(ref -> require(text(ref, 1, 2).matches("[a-z]|f[1-4]")));
         if (view.has("splitBy")) {
-            text(view.get("splitBy"), 0, 128);
+            JsonNode labels = view.get("splitBy");
+            if (labels.isArray()) {
+                require(view.toString().length() <= 2048);
+                uniqueStrings(labels, 1, 2048, 128);
+            } else {
+                text(labels, 0, 128);
+            }
         }
         if (view.has("splitRankBy")) {
             require(text(view.get("splitRankBy"), 1, 2).matches("[a-z]|f[1-4]"));
@@ -541,6 +640,26 @@ public class PersesDashboardDocumentValidator {
         optionalInteger(view, "splitLimit", 1, 12);
         optionalChoice(view, "splitOrder", "top", "bottom");
         optionalChoice(view, "splitScale", "uniform", "independent");
+    }
+
+    private void metricChart(JsonNode chart) {
+        object(chart, "display", "legend", "lineStyle", "lineWidth", "min", "max", "palette", "displayUnit");
+        optionalChoice(chart, "palette", "classic", "consistent");
+        optionalChoice(chart, "displayUnit", "auto", "source", "ms", "s", "B", "KiB", "MiB");
+        optionalChoice(chart, "display", "line", "bar");
+        optionalChoice(chart, "lineStyle", "solid", "dashed", "dotted");
+        optionalInteger(chart, "lineWidth", 1, 3);
+        optionalBooleans(chart, "legend");
+        for (String field : List.of("min", "max")) {
+            if (chart.has(field)) {
+                var bound = chart.get(field);
+                require(bound.isNumber() && Double.isFinite(bound.doubleValue()));
+            }
+        }
+        if (chart.has("min") && chart.has("max")) {
+            double span = chart.get("max").doubleValue() - chart.get("min").doubleValue();
+            require(span > 0 && Double.isFinite(span));
+        }
     }
 
     private void context(JsonNode context, Set<String> variables) {
@@ -566,18 +685,75 @@ public class PersesDashboardDocumentValidator {
         }
     }
 
-    private void layout(JsonNode layouts, JsonNode panels) {
-        array(layouts, 1, 1);
-        JsonNode layout = layouts.get(0);
-        object(layout, "kind", "spec");
-        literal(layout.path("kind"), "Grid");
-        object(layout.path("spec"), "items");
-        JsonNode items = layout.path("spec").path("items");
-        array(items, panels.size(), panels.size());
+    private void links(JsonNode owner) {
+        if (!owner.has("links")) { return; }
+        var links = owner.get("links");
+        array(links, 0, 24);
+        for (JsonNode link : links) {
+            object(link, "name", "url", "tooltip", "targetBlank", "renderVariables");
+            optionalBooleans(link, "targetBlank", "renderVariables");
+            if (link.has("name")) { text(link.get("name"), 0, 128); }
+            if (link.has("tooltip")) { text(link.get("tooltip"), 0, 256); }
+            var url = link.path("url");
+            require(url.isString() && url.asString().length() <= 2048
+                    && url.asString().matches("^(?:https?://[^/\\\\\\s]+(?:/|$)|/(?!/))[^\\\\\\p{Cntrl}]*$"));
+        }
+    }
+
+    private void layout(JsonNode layouts, JsonNode panels, Set<String> variables) {
+        array(layouts, 1, 24);
         Set<String> references = new HashSet<>();
+        int grids = 0;
+        for (JsonNode layout : layouts) {
+            object(layout, "kind", "spec");
+            choice(layout.path("kind"), "Grid", "Tabs");
+            JsonNode grid = layout.path("spec");
+            boolean tabs = "Tabs".equals(layout.path("kind").asString());
+            if (tabs) {
+                object(grid, "display", "tabs", "defaultTab");
+                array(grid.path("tabs"), 1, 24);
+                optionalInteger(grid, "defaultTab", 0, grid.path("tabs").size() - 1);
+                for (JsonNode tab : grid.path("tabs")) {
+                    object(tab, "name", "items");
+                    String title = text(tab.path("name"), 1, 128);
+                    require(!title.isBlank() && trimmed(title));
+                    gridItems(tab.path("items"), panels, references, variables);
+                    grids++;
+                }
+            } else {
+                object(grid, "display", "items", "repeatVariable");
+                if (grid.has("repeatVariable")) { require(variables.contains(grid.get("repeatVariable").asText(""))); }
+                gridItems(grid.path("items"), panels, references, variables);
+                grids++;
+            }
+            require(grids <= 24);
+            if (grid.has("display")) {
+                JsonNode display = grid.path("display");
+                object(display, "title", "collapse");
+                String title = text(display.path("title"), 1, 128);
+                require(!title.isBlank() && trimmed(title));
+                if (display.has("collapse")) {
+                    object(display.get("collapse"), "open");
+                    require(display.get("collapse").path("open").isBoolean());
+                }
+            }
+
+        }
+        require(references.size() == panels.size());
+    }
+
+    private void gridItems(JsonNode items, JsonNode panels, Set<String> references, Set<String> variables) {
+        array(items, 0, 24);
         List<long[]> rectangles = new ArrayList<>();
         for (JsonNode item : items) {
-            object(item, "x", "y", "width", "height", "content");
+            object(item, "x", "y", "width", "height", "content", "repeatVariable");
+            if (item.has("repeatVariable")) {
+                var repeat = item.get("repeatVariable");
+                object(repeat, "value", "maxPer", "alignment");
+                require(variables.contains(repeat.path("value").asText("")));
+                optionalInteger(repeat, "maxPer", 1, 24);
+                optionalChoice(repeat, "alignment", "horizontal", "vertical");
+            }
             long x = integer(item.path("x"), 0, 23);
             long y = integer(item.path("y"), 0, 1000);
             long width = integer(item.path("width"), 1, 24);

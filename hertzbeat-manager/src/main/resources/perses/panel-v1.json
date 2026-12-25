@@ -1,0 +1,2035 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "urn:hertzbeat:perses:panel:v1",
+  "$comment": "Perses shared 0.54.0 and the panel versions pinned in web-app/package.json. HertzBeat validates metricView and table columns using its signal contracts.",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "TimeSeriesChart"
+        },
+        "spec": {
+          "$ref": "#/definitions/TimeSeriesChart"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "spec"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "GaugeChart"
+        },
+        "spec": {
+          "$ref": "#/definitions/GaugeChart"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "spec"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "StatChart"
+        },
+        "spec": {
+          "$ref": "#/definitions/StatChart"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "spec"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "BarChart"
+        },
+        "spec": {
+          "$ref": "#/definitions/BarChart"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "spec"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "PieChart"
+        },
+        "spec": {
+          "$ref": "#/definitions/PieChart"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "spec"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "HistogramChart"
+        },
+        "spec": {
+          "$ref": "#/definitions/HistogramChart"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "spec"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "HeatMapChart"
+        },
+        "spec": {
+          "$ref": "#/definitions/HeatMapChart"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "spec"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "ScatterChart"
+        },
+        "spec": {
+          "$ref": "#/definitions/ScatterChart"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "spec"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "Markdown"
+        },
+        "spec": {
+          "$ref": "#/definitions/Markdown"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "spec"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "Table"
+        },
+        "spec": {
+          "$ref": "#/definitions/Table"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "spec"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "TimeSeriesTable"
+        },
+        "spec": {
+          "$ref": "#/definitions/TimeSeriesTable"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "spec"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "LogsTable"
+        },
+        "spec": {
+          "$ref": "#/definitions/LogsTable"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "spec"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "TraceTable"
+        },
+        "spec": {
+          "$ref": "#/definitions/TraceTable"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "spec"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "TracingGanttChart"
+        },
+        "spec": {
+          "$ref": "#/definitions/TracingGanttChart"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "spec"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "HertzBeatEndpointChart"
+        },
+        "spec": {
+          "$ref": "#/definitions/HertzBeatEndpointChart"
+        }
+      },
+      "required": ["kind", "spec"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "HertzBeatServiceMap"
+        },
+        "spec": {
+          "$ref": "#/definitions/HertzBeatServiceMap"
+        }
+      },
+      "required": [
+        "kind",
+        "spec"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "definitions": {
+    "calculation": {
+      "enum": [
+        "first",
+        "last",
+        "first-number",
+        "last-number",
+        "mean",
+        "sum",
+        "min",
+        "max"
+      ]
+    },
+    "format": {
+      "type": "object",
+      "properties": {
+        "unit": {
+          "enum": [
+            "decimal",
+            "bits",
+            "decbits",
+            "bytes",
+            "decbytes",
+            "nanoseconds",
+            "microseconds",
+            "milliseconds",
+            "seconds",
+            "minutes",
+            "hours",
+            "days",
+            "weeks",
+            "months",
+            "years",
+            "percent",
+            "percent-decimal",
+            "%",
+            "bits/sec",
+            "decbits/sec",
+            "bytes/sec",
+            "decbytes/sec",
+            "counts/sec",
+            "events/sec",
+            "messages/sec",
+            "ops/sec",
+            "packets/sec",
+            "reads/sec",
+            "records/sec",
+            "requests/sec",
+            "rows/sec",
+            "writes/sec",
+            "aud",
+            "cad",
+            "chf",
+            "cny",
+            "eur",
+            "gbp",
+            "hkd",
+            "inr",
+            "jpy",
+            "krw",
+            "nok",
+            "nzd",
+            "sek",
+            "sgd",
+            "usd",
+            "celsius",
+            "fahrenheit",
+            "datetime-iso",
+            "datetime-us",
+            "datetime-local",
+            "date-iso",
+            "date-us",
+            "date-local",
+            "time-local",
+            "time-iso",
+            "time-us",
+            "relative-time",
+            "unix-timestamp",
+            "unix-timestamp-ms"
+          ]
+        },
+        "decimalPlaces": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 20
+        },
+        "shortValues": {
+          "type": "boolean"
+        },
+        "timeZone": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "color": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^(#[0-9a-fA-F]{3,8}|[a-zA-Z]+|rgba?\\([0-9., %]+\\)|hsla?\\([0-9., %]+\\))$"
+    },
+    "link": {
+      "type": "string",
+      "maxLength": 2048,
+      "pattern": "^(https?://[^/\\\\\\s]+/|https?://[^/\\\\\\s]+$|/(?!/))[^\\\\\\u0000-\\u001f]*$"
+    },
+    "style": {
+      "enum": [
+        "solid",
+        "dashed",
+        "dotted"
+      ]
+    },
+    "palette": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "enum": [
+            "auto",
+            "categorical"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "mode"
+      ]
+    },
+    "thresholds": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "enum": [
+            "absolute",
+            "percent"
+          ]
+        },
+        "defaultColor": {
+          "$ref": "#/definitions/color"
+        },
+        "max": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "number"
+              },
+              "color": {
+                "$ref": "#/definitions/color"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "value"
+            ]
+          },
+          "maxItems": 128
+        }
+      },
+      "additionalProperties": false
+    },
+    "legend": {
+      "type": "object",
+      "properties": {
+        "position": {
+          "enum": [
+            "bottom",
+            "right"
+          ]
+        },
+        "size": {
+          "enum": [
+            "small",
+            "medium"
+          ]
+        },
+        "mode": {
+          "enum": [
+            "list",
+            "table"
+          ]
+        },
+        "values": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/calculation"
+          },
+          "maxItems": 128
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "position"
+      ]
+    },
+    "mappingResult": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": [
+            "string",
+            "number"
+          ]
+        },
+        "color": {
+          "$ref": "#/definitions/color"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "value"
+      ]
+    },
+    "selection": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "mapping": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "Value"
+            },
+            "spec": {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": [
+                    "string",
+                    "number"
+                  ]
+                },
+                "result": {
+                  "$ref": "#/definitions/mappingResult"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "value",
+                "result"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "spec"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "Range"
+            },
+            "spec": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "type": "number"
+                },
+                "to": {
+                  "type": "number"
+                },
+                "result": {
+                  "$ref": "#/definitions/mappingResult"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "result"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "spec"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "Regex"
+            },
+            "spec": {
+              "type": "object",
+              "properties": {
+                "pattern": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 512
+                },
+                "result": {
+                  "$ref": "#/definitions/mappingResult"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "pattern",
+                "result"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "spec"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "Misc"
+            },
+            "spec": {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "enum": [
+                    "empty",
+                    "null",
+                    "NaN",
+                    "true",
+                    "false"
+                  ]
+                },
+                "result": {
+                  "$ref": "#/definitions/mappingResult"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "value",
+                "result"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "spec"
+          ]
+        }
+      ]
+    },
+    "condition": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "Value"
+            },
+            "spec": {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 512
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "value"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "spec"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "Range"
+            },
+            "spec": {
+              "type": "object",
+              "properties": {
+                "min": {
+                  "type": "number"
+                },
+                "max": {
+                  "type": "number"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "spec"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "Regex"
+            },
+            "spec": {
+              "type": "object",
+              "properties": {
+                "expr": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 512
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "expr"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "spec"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "Misc"
+            },
+            "spec": {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "enum": [
+                    "empty",
+                    "null",
+                    "NaN",
+                    "true",
+                    "false"
+                  ]
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "value"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "spec"
+          ]
+        }
+      ]
+    },
+    "cell": {
+      "type": "object",
+      "properties": {
+        "condition": {
+          "$ref": "#/definitions/condition"
+        },
+        "text": {
+          "type": "string"
+        },
+        "prefix": {
+          "type": "string"
+        },
+        "suffix": {
+          "type": "string"
+        },
+        "textColor": {
+          "$ref": "#/definitions/color"
+        },
+        "backgroundColor": {
+          "$ref": "#/definitions/color"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "condition"
+      ]
+    },
+    "transform": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "JoinByColumnValue"
+            },
+            "spec": {
+              "type": "object",
+              "properties": {
+                "columns": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 128
+                },
+                "disabled": {
+                  "type": "boolean"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "columns"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "spec"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "MergeColumns"
+            },
+            "spec": {
+              "type": "object",
+              "properties": {
+                "columns": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 128
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 512
+                },
+                "disabled": {
+                  "type": "boolean"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "columns",
+                "name"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "spec"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "MergeIndexedColumns"
+            },
+            "spec": {
+              "type": "object",
+              "properties": {
+                "column": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 512
+                },
+                "disabled": {
+                  "type": "boolean"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "column"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "spec"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "MergeSeries"
+            },
+            "spec": {
+              "type": "object",
+              "properties": {
+                "disabled": {
+                  "type": "boolean"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "spec"
+          ]
+        }
+      ]
+    },
+    "querySettings": {
+      "type": "object",
+      "properties": {
+        "queryIndex": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 23
+        },
+        "colorMode": {
+          "enum": [
+            "fixed",
+            "fixed-single"
+          ]
+        },
+        "colorValue": {
+          "$ref": "#/definitions/color"
+        },
+        "lineStyle": {
+          "$ref": "#/definitions/style"
+        },
+        "areaOpacity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "format": {
+          "$ref": "#/definitions/format"
+        },
+        "negativeY": {
+          "type": "boolean"
+        },
+        "stack": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "queryIndex"
+      ]
+    },
+    "column": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "header": {
+          "type": "string"
+        },
+        "headerDescription": {
+          "type": "string"
+        },
+        "cellDescription": {
+          "type": "string"
+        },
+        "plugin": {
+          "$ref": "#/definitions/embeddedChart"
+        },
+        "format": {
+          "$ref": "#/definitions/format"
+        },
+        "align": {
+          "enum": [
+            "left",
+            "center",
+            "right"
+          ]
+        },
+        "enableSorting": {
+          "type": "boolean"
+        },
+        "sort": {
+          "enum": [
+            "asc",
+            "desc"
+          ]
+        },
+        "width": {
+          "oneOf": [
+            {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            {
+              "const": "auto"
+            }
+          ]
+        },
+        "hide": {
+          "type": "boolean"
+        },
+        "cellSettings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/cell"
+          },
+          "maxItems": 128
+        },
+        "dataLink": {
+          "type": "object",
+          "properties": {
+            "url": {
+              "$ref": "#/definitions/link"
+            },
+            "title": {
+              "type": "string"
+            },
+            "openNewTab": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "url",
+            "openNewTab"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ]
+    },
+    "embeddedChart": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "StatChart"
+            },
+            "spec": {
+              "$ref": "#/definitions/StatChartOptions"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "spec"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "GaugeChart"
+            },
+            "spec": {
+              "$ref": "#/definitions/GaugeChartOptions"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "spec"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "TimeSeriesChart"
+            },
+            "spec": {
+              "$ref": "#/definitions/TimeSeriesChart"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "spec"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "BarChart"
+            },
+            "spec": {
+              "$ref": "#/definitions/BarChartOptions"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "spec"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "PieChart"
+            },
+            "spec": {
+              "$ref": "#/definitions/PieChartOptions"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "spec"
+          ]
+        }
+      ]
+    },
+    "TimeSeriesChart": {
+      "type": "object",
+      "properties": {
+        "legend": {
+          "$ref": "#/definitions/legend"
+        },
+        "tooltip": {
+          "type": "object",
+          "properties": {
+            "enablePinning": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        },
+        "yAxis": {
+          "type": "object",
+          "properties": {
+            "show": {
+              "type": "boolean"
+            },
+            "label": {
+              "type": "string"
+            },
+            "format": {
+              "$ref": "#/definitions/format"
+            },
+            "min": {
+              "type": "number"
+            },
+            "max": {
+              "type": "number"
+            },
+            "logBase": {
+              "enum": [
+                2,
+                10
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "thresholds": {
+          "$ref": "#/definitions/thresholds"
+        },
+        "visual": {
+          "type": "object",
+          "properties": {
+            "display": {
+              "enum": [
+                "line",
+                "bar"
+              ]
+            },
+            "lineWidth": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10
+            },
+            "lineStyle": {
+              "$ref": "#/definitions/style"
+            },
+            "areaOpacity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "showPoints": {
+              "enum": [
+                "auto",
+                "always"
+              ]
+            },
+            "palette": {
+              "$ref": "#/definitions/palette"
+            },
+            "pointRadius": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 6
+            },
+            "stack": {
+              "enum": [
+                "all",
+                "none"
+              ]
+            },
+            "connectNulls": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        },
+        "querySettings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/querySettings"
+          },
+          "maxItems": 128
+        },
+        "metricView": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": false
+    },
+    "GaugeChart": {
+      "type": "object",
+      "allOf": [
+        {
+          "$ref": "#/definitions/GaugeChartOptions"
+        }
+      ],
+      "properties": {
+        "calculation": {}
+      },
+      "required": [
+        "calculation"
+      ]
+    },
+    "StatChart": {
+      "type": "object",
+      "allOf": [
+        {
+          "$ref": "#/definitions/StatChartOptions"
+        }
+      ],
+      "properties": {
+        "calculation": {}
+      },
+      "required": [
+        "calculation"
+      ]
+    },
+    "BarChart": {
+      "type": "object",
+      "allOf": [
+        {
+          "$ref": "#/definitions/BarChartOptions"
+        }
+      ],
+      "properties": {
+        "calculation": {}
+      },
+      "required": [
+        "calculation"
+      ]
+    },
+    "PieChart": {
+      "type": "object",
+      "allOf": [
+        {
+          "$ref": "#/definitions/PieChartOptions"
+        }
+      ],
+      "properties": {
+        "calculation": {},
+        "radius": {}
+      },
+      "required": [
+        "calculation",
+        "radius"
+      ]
+    },
+    "HistogramChart": {
+      "type": "object",
+      "properties": {
+        "format": {
+          "$ref": "#/definitions/format"
+        },
+        "min": {
+          "type": "number"
+        },
+        "max": {
+          "type": "number"
+        },
+        "thresholds": {
+          "$ref": "#/definitions/thresholds"
+        },
+        "logBase": {
+          "enum": [
+            2,
+            10
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "HeatMapChart": {
+      "type": "object",
+      "properties": {
+        "yAxisFormat": {
+          "$ref": "#/definitions/format"
+        },
+        "countFormat": {
+          "$ref": "#/definitions/format"
+        },
+        "showVisualMap": {
+          "type": "boolean"
+        },
+        "min": {
+          "type": "number"
+        },
+        "max": {
+          "type": "number"
+        },
+        "logBase": {
+          "enum": [
+            2,
+            10
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "ScatterChart": {
+      "type": "object",
+      "properties": {
+        "sizeRange": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "link": {
+          "$ref": "#/definitions/link"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Markdown": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "maxLength": 32768
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "text"
+      ]
+    },
+    "Table": {
+      "type": "object",
+      "properties": {
+        "density": {
+          "enum": [
+            "compact",
+            "standard",
+            "comfortable"
+          ]
+        },
+        "defaultColumnWidth": {
+          "oneOf": [
+            {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            {
+              "const": "auto"
+            }
+          ]
+        },
+        "defaultColumnHeight": {
+          "oneOf": [
+            {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            {
+              "const": "auto"
+            }
+          ]
+        },
+        "defaultColumnHidden": {
+          "type": "boolean"
+        },
+        "pagination": {
+          "type": "boolean"
+        },
+        "enableFiltering": {
+          "type": "boolean"
+        },
+        "columnSettings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/column"
+          },
+          "maxItems": 128
+        },
+        "cellSettings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/cell"
+          },
+          "maxItems": 128
+        },
+        "transforms": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/transform"
+          },
+          "maxItems": 128
+        },
+        "selection": {
+          "$ref": "#/definitions/selection"
+        },
+        "actions": {
+          "$ref": "#/definitions/actions"
+        }
+      },
+      "additionalProperties": false
+    },
+    "TimeSeriesTable": {
+      "type": "object",
+      "properties": {
+        "selection": {
+          "$ref": "#/definitions/selection"
+        },
+        "actions": {
+          "$ref": "#/definitions/actions"
+        }
+      },
+      "additionalProperties": false
+    },
+    "LogsTable": {
+      "type": "object",
+      "properties": {
+        "allowWrap": {
+          "type": "boolean"
+        },
+        "enableDetails": {
+          "type": "boolean"
+        },
+        "showTime": {
+          "type": "boolean"
+        },
+        "rowHeight": {
+          "enum": [
+            "small",
+            "medium",
+            "large"
+          ]
+        },
+        "contentDisplay": {
+          "enum": [
+            "message",
+            "attributes",
+            "stack"
+          ]
+        },
+        "showContent": {
+          "type": "boolean"
+        },
+        "standardizeHeaders": {
+          "type": "boolean"
+        },
+        "showTimeline": {
+          "type": "boolean"
+        },
+        "showAll": {
+          "type": "boolean"
+        },
+        "showSelectionHints": {
+          "type": "boolean"
+        },
+        "selection": {
+          "$ref": "#/definitions/selection"
+        },
+        "columns": {
+          "type": "array"
+        },
+        "density": {
+          "enum": [
+            "compact",
+            "comfortable"
+          ]
+        },
+        "actions": {
+          "$ref": "#/definitions/actions"
+        }
+      },
+      "additionalProperties": false
+    },
+    "TraceTable": {
+      "type": "object",
+      "properties": {
+        "visual": {
+          "type": "object",
+          "properties": {
+            "palette": {
+              "$ref": "#/definitions/palette"
+            }
+          },
+          "additionalProperties": false
+        },
+        "links": {
+          "type": "object",
+          "properties": {
+            "trace": {
+              "$ref": "#/definitions/link"
+            }
+          },
+          "additionalProperties": false
+        },
+        "selection": {
+          "$ref": "#/definitions/selection"
+        },
+        "columns": {
+          "type": "array"
+        },
+        "density": {
+          "enum": [
+            "compact",
+            "comfortable"
+          ]
+        },
+        "actions": {
+          "$ref": "#/definitions/actions"
+        }
+      },
+      "additionalProperties": false
+    },
+    "TracingGanttChart": {
+      "type": "object",
+      "properties": {
+        "visual": {
+          "type": "object",
+          "properties": {
+            "palette": {
+              "type": "object",
+              "properties": {
+                "mode": {
+                  "enum": [
+                    "auto",
+                    "categorical",
+                    "status"
+                  ]
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "mode"
+              ]
+            },
+            "spanList": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        },
+        "links": {
+          "type": "object",
+          "properties": {
+            "trace": {
+              "$ref": "#/definitions/link"
+            },
+            "span": {
+              "$ref": "#/definitions/link"
+            },
+            "attributes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 512
+                  },
+                  "link": {
+                    "$ref": "#/definitions/link"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "name",
+                  "link"
+                ]
+              },
+              "maxItems": 128
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "webhookAction": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "webhook"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 128,
+          "minLength": 1
+        },
+        "confirmMessage": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "icon": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "batchMode": {
+          "const": "individual"
+        },
+        "url": {
+          "type": "string",
+          "maxLength": 2048,
+          "pattern": "^https?://"
+        },
+        "method": {
+          "enum": [
+            "GET",
+            "POST",
+            "PUT",
+            "PATCH",
+            "DELETE"
+          ]
+        },
+        "contentType": {
+          "enum": [
+            "none",
+            "text",
+            "json"
+          ]
+        },
+        "headers": {
+          "type": "object",
+          "maxProperties": 16,
+          "propertyNames": {
+            "pattern": "^[A-Za-z][A-Za-z0-9-]{0,63}$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 2048
+          }
+        },
+        "bodyTemplate": {
+          "type": "string",
+          "maxLength": 8192
+        },
+        "credentialRef": {
+          "type": "string",
+          "maxLength": 128,
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "name",
+        "batchMode",
+        "url",
+        "method",
+        "contentType"
+      ]
+    },
+    "actions": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "actionsList": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/webhookAction"
+          },
+          "maxItems": 16
+        },
+        "displayInHeader": {
+          "type": "boolean"
+        },
+        "displayWithItem": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "actionsList"
+      ]
+    },
+    "StatChartOptions": {
+      "type": "object",
+      "properties": {
+        "calculation": {
+          "$ref": "#/definitions/calculation"
+        },
+        "format": {
+          "$ref": "#/definitions/format"
+        },
+        "metricLabel": {
+          "type": "string"
+        },
+        "thresholds": {
+          "$ref": "#/definitions/thresholds"
+        },
+        "sparkline": {
+          "type": "object",
+          "properties": {
+            "color": {
+              "$ref": "#/definitions/color"
+            },
+            "width": {
+              "type": "number"
+            }
+          },
+          "additionalProperties": false
+        },
+        "valueFontSize": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "mappings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/mapping"
+          },
+          "maxItems": 128
+        },
+        "colorMode": {
+          "enum": [
+            "none",
+            "value",
+            "background_solid"
+          ]
+        },
+        "legendMode": {
+          "enum": [
+            "auto",
+            "on",
+            "off"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "GaugeChartOptions": {
+      "type": "object",
+      "properties": {
+        "calculation": {
+          "$ref": "#/definitions/calculation"
+        },
+        "format": {
+          "$ref": "#/definitions/format"
+        },
+        "max": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "thresholds": {
+          "$ref": "#/definitions/thresholds"
+        },
+        "legend": {
+          "type": "object",
+          "properties": {
+            "show": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "BarChartOptions": {
+      "type": "object",
+      "properties": {
+        "calculation": {
+          "$ref": "#/definitions/calculation"
+        },
+        "format": {
+          "$ref": "#/definitions/format"
+        },
+        "sort": {
+          "enum": [
+            "asc",
+            "desc"
+          ]
+        },
+        "mode": {
+          "enum": [
+            "value",
+            "percentage"
+          ]
+        },
+        "orientation": {
+          "enum": [
+            "vertical",
+            "horizontal"
+          ]
+        },
+        "groupBy": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 128
+        },
+        "isStacked": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "PieChartOptions": {
+      "type": "object",
+      "properties": {
+        "calculation": {
+          "$ref": "#/definitions/calculation"
+        },
+        "format": {
+          "$ref": "#/definitions/format"
+        },
+        "sort": {
+          "enum": [
+            "asc",
+            "desc"
+          ]
+        },
+        "mode": {
+          "enum": [
+            "value",
+            "percentage"
+          ]
+        },
+        "showLabels": {
+          "type": "boolean"
+        },
+        "radius": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "colorPalette": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/color"
+          },
+          "maxItems": 128
+        },
+        "legend": {
+          "type": "object",
+          "properties": {
+            "position": {
+              "enum": [
+                "bottom",
+                "right"
+              ]
+            },
+            "mode": {
+              "enum": [
+                "list",
+                "table"
+              ]
+            },
+            "size": {
+              "enum": [
+                "small",
+                "medium"
+              ]
+            },
+            "values": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "abs",
+                  "relative"
+                ]
+              },
+              "maxItems": 128
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "position"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "endpointDimension": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[^\\x00-\\x20\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\x00-\\x20\\x7f-\\x9f])?$"
+    },
+    "HertzBeatEndpointChart": {
+      "type": "object",
+      "required": ["version", "serviceName", "resource", "view"],
+      "additionalProperties": false,
+      "properties": {
+        "version": { "const": 1 },
+        "serviceName": { "$ref": "#/definitions/endpointDimension" },
+        "serviceNamespace": { "$ref": "#/definitions/endpointDimension" },
+        "environment": { "$ref": "#/definitions/endpointDimension" },
+        "resource": { "type": "string", "maxLength": 4096, "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]*$" },
+        "view": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["kind"],
+              "additionalProperties": false,
+              "properties": { "kind": { "const": "latency" } }
+            },
+            {
+              "type": "object",
+              "required": ["kind", "mode", "group"],
+              "additionalProperties": false,
+              "properties": {
+                "kind": { "const": "request-time" },
+                "mode": { "enum": ["average", "total", "share"] },
+                "group": { "enum": ["service", "resource"] }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "HertzBeatServiceMap": {
+      "type": "object",
+      "required": [
+        "version",
+        "sourceKind"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "sourceKind": {
+          "const": "otlp-trace-call"
+        },
+        "environment": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[^\\x00-\\x1f\\x7f]+$"
+        },
+        "relationType": {
+          "const": "trace-call"
+        },
+        "depth": {
+          "enum": [
+            1,
+            2
+          ]
+        },
+        "focusEntityId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "hideInternal": {
+          "type": "boolean"
+        },
+        "pageSize": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        },
+        "centerService": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[^\\x00-\\x1f\\x7f]+$"
+        },
+        "monitorHealth": {
+          "enum": ["healthy", "degraded", "critical", "paused", "unknown"]
+        },
+        "deployment": {
+          "enum": ["deployedInWindow"]
+        },
+        "incidentState": {
+          "enum": ["ongoing", "resolved"]
+        },
+        "nodeOrigin": {
+          "enum": ["reported", "inferred"]
+        },
+        "technology": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[^\\x00-\\x1f\\x7f]+$"
+        },
+        "team": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[^\\x00-\\x1f\\x7f]+$"
+        },
+        "centerNodeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "pattern": "^[^\\x00-\\x1f\\x7f]+$"
+        },
+        "centerNamespace": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128,
+          "pattern": "^[^\\x00-\\x1f\\x7f]*$"
+        },
+        "search": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[^\\x00-\\x1f\\x7f]+$"
+        },
+        "direction": {
+          "enum": [
+            "both",
+            "upstream",
+            "downstream"
+          ]
+        },
+        "groupBy": {
+          "enum": [
+            "team",
+            "application"
+          ]
+        }
+      }
+    }
+  }
+}

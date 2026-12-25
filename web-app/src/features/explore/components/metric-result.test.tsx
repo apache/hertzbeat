@@ -21,6 +21,8 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { i18n, initializeI18n, loadLocale } from '@/core/i18n/i18n';
 
+import { formatShortLocalTime } from '@/shared/time';
+
 import type { MetricConsole } from '../model/explore-signal-contract';
 import { metricSeries, type MetricResultState } from '../model/explore-signal-model';
 import { MetricResult } from './metric-result';
@@ -65,6 +67,24 @@ describe('MetricResult', () => {
     await initializeI18n();
     await loadLocale('en-US');
   });
+
+  it.each(['Asia/Seoul', 'UTC'])(
+    'renders samples in the shared query time zone %s without changing the instant',
+    timeZone => {
+      render(
+        <I18nextProvider i18n={i18n}>
+          <Subject data={metricData} timeZone={timeZone} state={{ kind: 'ready', series: metricSeries(metricData) }} />
+        </I18nextProvider>
+      );
+      fireEvent.click(screen.getByRole('button', { name: i18n.t('exploreMetric.table') }));
+      const table = screen.getByRole('table', { name: i18n.t('explore.samples') });
+      const timestamp = 1_750_000_060_000;
+      const instant = new Date(timestamp).toISOString();
+      const cell = within(table).getByLabelText(instant);
+      expect(cell).toHaveAttribute('datetime', instant);
+      expect(cell).toHaveTextContent(formatShortLocalTime(timestamp, { milliseconds: true, timeZone }));
+    }
+  );
 
   it('shows a populated series as a trend and inspectable samples', () => {
     render(
@@ -225,11 +245,13 @@ function Subject({
   data,
   state,
   retry = vi.fn(),
+  timeZone,
   metricName = 'http.server.duration'
 }: {
   data: MetricConsole;
   state: MetricResultState;
   retry?: () => Promise<void>;
+  timeZone?: string;
   metricName?: string;
 }) {
   const { t } = useTranslation();
@@ -239,7 +261,7 @@ function Subject({
       state={state}
       retry={retry}
       t={t}
-      query={{ signal: 'metrics', timeRange: 'last-30m', query: metricName }}
+      query={{ signal: 'metrics', timeRange: 'last-30m', timeZone, query: metricName }}
       timeWindow={{ from: 1_750_000_000_000, to: 1_750_000_060_000 }}
       revision={0}
     />

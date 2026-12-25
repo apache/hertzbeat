@@ -27,6 +27,7 @@ import { GlobalTimeProvider, RouteTimeProvider, type TimeOwnership } from '@/sha
 
 import { ShellHeader } from './shell-header';
 import { ShellNavigation } from './shell-navigation';
+import { ShellQuickGraph } from './shell-quick-graph';
 import { readShellResourceMeta, resolveShellTimePolicy } from './shell-navigation-model';
 import styles from './hertzbeat-shell.module.css';
 
@@ -62,19 +63,21 @@ function RouteOwnedShell() {
       }
     >
       <ShellInvestigationProvider>
-        <div className={`${styles.shell} ${collapsed ? styles.shellCollapsed : ''}`}>
-          <ShellHeader />
-          <div className={styles.shellBody}>
-            <ShellNavigation
-              collapsed={collapsed}
-              collapseLocked={narrowCollapsed}
-              onCollapsedChange={setManualCollapsed}
-            />
-            <main className={styles.content}>
-              <Outlet />
-            </main>
+        <ShellQuickGraph>
+          <div className={`${styles.shell} ${collapsed ? styles.shellCollapsed : ''}`}>
+            <ShellHeader />
+            <div className={styles.shellBody}>
+              <ShellNavigation
+                collapsed={collapsed}
+                collapseLocked={narrowCollapsed}
+                onCollapsedChange={setManualCollapsed}
+              />
+              <main className={styles.content}>
+                <Outlet />
+              </main>
+            </div>
           </div>
-        </div>
+        </ShellQuickGraph>
       </ShellInvestigationProvider>
     </RouteTimeProvider>
   );

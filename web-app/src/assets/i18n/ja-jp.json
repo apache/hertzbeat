@@ -784,7 +784,8 @@
     "temporalWindowHint": "レート・増分・差分の参照期間は5分固定です。ステップは評価間隔です。",
     "countSeriesHint": "Countは集約対象の系列数です。リクエスト数や観測数ではありません。",
     "bucketHint": "バケット境界 le を保持します。バケット系列は遅延値や分位値ではありません。",
-    "bucketHelp": "ヒストグラムのバケット境界"
+    "bucketHelp": "ヒストグラムのバケット境界",
+    "data": "データ"
   },
   "exploreLog": {
     "mode": "ログモード",
@@ -6192,5 +6193,19 @@
   "dashboard.v3.traceSamplesUnsupported": "このバックエンドは異常トレースの検索に対応していません",
   "dashboard.v3.traceSamplesMissing": "この時間範囲では異常サンプルを取得できませんでした",
   "dashboard.v3.errorSpans": "エラースパン {{count}}",
-  "aiWorkspace.composer.tooLarge": "メッセージの上限は32,768文字または48 KiBです。下書きは保持されています。短くしてから送信してください。"
+  "aiWorkspace.composer.tooLarge": "メッセージの上限は32,768文字または48 KiBです。下書きは保持されています。短くしてから送信してください。",
+  "incident": {
+    "directory": "ワークスペースのインシデント",
+    "declare": "インシデントを宣言",
+    "name": "インシデント名",
+    "severity": "重大度",
+    "unknown": "重大度未定",
+    "firstSignal": "最初のシグナル · 保存済みグラフ",
+    "openGraph": "ライブグラフに戻る",
+    "empty": "このワークスペースにはインシデントがありません。",
+    "missing": "インシデントが見つかりません。",
+    "changed": "グラフまたは宣言が変更されました。グラフを開き直して測定値を確認してください。",
+    "limit": "グラフが保存容量を超えています。期間を短くするか、グループを減らしてください。",
+    "failed": "インシデントのリクエストを完了できませんでした。"
+  }
 }
