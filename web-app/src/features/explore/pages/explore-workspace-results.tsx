@@ -55,6 +55,7 @@ export function ExploreWorkspaceResults({
   const dirty = JSON.stringify(controller.submission.draft) !== JSON.stringify(draftFromQuery(controller.query));
   const result = (
     <ExploreResultPanel
+      canDeclareIncident={metrics && !dirty}
       {...inspectorAnalysis.controls}
       logOrder={logOrderControls(controller.query, controller.submission)}
       query={controller.query}

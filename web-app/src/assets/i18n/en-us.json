@@ -5856,5 +5856,19 @@
   "dashboard.v3.traceSamplesUnsupported": "Anomalous trace queries are unsupported by this backend",
   "dashboard.v3.traceSamplesMissing": "No anomalous samples were retrieved for this window",
   "dashboard.v3.errorSpans": "Error spans {{count}}",
-  "aiWorkspace.composer.tooLarge": "Message exceeds the limit (32,768 characters or 48 KiB). Your draft is retained; shorten it before sending."
+  "aiWorkspace.composer.tooLarge": "Message exceeds the limit (32,768 characters or 48 KiB). Your draft is retained; shorten it before sending.",
+  "incident": {
+    "directory": "Workspace incidents",
+    "declare": "Declare incident",
+    "name": "Incident title",
+    "severity": "Severity",
+    "unknown": "Unknown severity",
+    "firstSignal": "First signal · retained graph",
+    "openGraph": "Return to live graph",
+    "empty": "No incidents in this workspace.",
+    "missing": "Incident not found.",
+    "changed": "The graph or declaration changed. Reopen the graph and review its measurements.",
+    "limit": "This graph is too large to retain. Narrow its range or groups.",
+    "failed": "Could not complete the incident request."
+  }
 }
