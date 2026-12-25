@@ -878,6 +878,13 @@
       "filterUnsupported": "This field type or nested path cannot be filtered by the current query engine.",
       "collectionAnyMember": "Matches a scalar or any immediate array member at each path level."
     },
+    "logExport": {
+      "action": "Export",
+      "page": "Current page",
+      "results": "Returned results",
+      "source": "Source JSON",
+      "failed": "Could not download the results. Try again."
+    },
     "logAnalysis": {
       "label": "Log analysis",
       "representation": "Show as",

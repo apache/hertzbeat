@@ -15,10 +15,23 @@
  * limitations under the License.
  */
 
-import type { ExactTimeWindow } from '@/shared/query-context';
+import { normalizeInvestigationTimeZone, type ExactTimeWindow } from '@/shared/query-context';
 import { hasExactTimeWindowFields, parseExactTimeWindow, writeExactTimeWindow } from '@/shared/time';
 
+import { entityRelationTopologySource, serviceCallSource } from './topology-service-source';
+import {
+  changedTopologyServiceScope,
+  omitUndefinedFields,
+  parseTopologyServiceScope,
+  type TopologyServiceScope
+} from './topology-service-scope';
+
 export type TopologyQuery = {
+  centerService?: string;
+  centerNamespace?: string;
+  direction?: string;
+  after?: string;
+  timeZone?: string;
   focusEntityId?: number;
   depth: 1 | 2;
   environment?: string;
@@ -34,6 +47,11 @@ export type TopologyFailure = { kind: 'permission' | 'unavailable' | 'contract' 
 export type TopologyRouteSelection =
   { kind: 'none' } | { kind: 'node'; nodeId: string } | { kind: 'edge'; edgeId: string };
 export type TopologyScopePatch = {
+  centerService?: string | undefined;
+  centerNamespace?: string | undefined;
+  direction?: string | undefined;
+  after?: string | undefined;
+  window?: ExactTimeWindow | undefined;
   focusEntityId?: number | undefined;
   depth?: TopologyQuery['depth'];
   environment?: string | undefined;
@@ -45,7 +63,7 @@ export type TopologyScopePatch = {
 const JAVA_INTEGER_MAX = 2_147_483_647;
 export const topologyDepthValues = [1, 2] as const;
 export const topologyPageSizes = [25, 50, 100] as const;
-export const entityRelationTopologySource = 'entity-relation';
+export { entityRelationTopologySource, serviceCallSource };
 const topologyDefaultPageSize = topologyPageSizes[0];
 const topologySelectionIdLimit = 512;
 
@@ -58,19 +76,49 @@ export function parseTopologyQuery(params: URLSearchParams): TopologyQuery {
   const hideInternal = readBoolean(params, 'hideInternal');
   const pageIndex = readInteger(params, 'pageIndex', 0, JAVA_INTEGER_MAX);
   const pageSize = readInteger(params, 'pageSize', 1, 200);
-  const window = parseExactTimeWindow(params);
-  if (hasExactTimeWindowFields(params) && !window) throw new TopologyContractError();
+  const serviceScope = parseTopologyServiceScope(params);
+  const after = readFilter(params, 'after');
+  const timeZone = normalizeInvestigationTimeZone(params.get('timeZone'));
+  validateTopologyQuery(params, serviceScope.direction, after, timeZone);
+  const window = parseTopologyWindow(params);
   return {
     depth: depth as 1 | 2,
-    ...(focusEntityId === undefined ? {} : { focusEntityId }),
-    ...(environment ? { environment } : {}),
-    ...(sourceKind ? { sourceKind } : {}),
-    ...(window ? { window } : {}),
-    ...(relationType ? { relationType } : {}),
-    ...(hideInternal === undefined ? {} : { hideInternal }),
-    ...(pageIndex === undefined ? {} : { pageIndex }),
-    ...(pageSize === undefined ? {} : { pageSize })
+    ...omitUndefinedFields<Omit<TopologyQuery, 'depth' | keyof TopologyServiceScope>>({
+      after,
+      environment,
+      focusEntityId,
+      hideInternal,
+      pageIndex,
+      pageSize,
+      relationType,
+      sourceKind,
+      timeZone,
+      window
+    }),
+    ...serviceScope
   };
+}
+
+function validateTopologyQuery(
+  params: URLSearchParams,
+  direction: string | undefined,
+  after: string | undefined,
+  timeZone: string | undefined
+) {
+  if (direction && !['both', 'upstream', 'downstream'].includes(direction)) throw new TopologyContractError();
+  if (after && !/^[0-9a-f-]{36}\.[dp][0-9a-f]{64}$/u.test(after)) throw new TopologyContractError();
+  if (params.has('timeZone') && !timeZone) throw new TopologyContractError();
+}
+
+function parseTopologyWindow(params: URLSearchParams) {
+  const window = parseExactTimeWindow(params);
+  if (hasExactTimeWindowFields(params) && !window) throw new TopologyContractError();
+  return window;
+}
+
+/** The two topology endpoints have different backend defaults for an omitted filter. */
+export function topologyDefaultHideInternal(sourceKind: string | undefined) {
+  return sourceKind === serviceCallSource;
 }
 
 export function writeTopologyQuery(query: TopologyQuery) {
@@ -80,6 +128,11 @@ export function writeTopologyQuery(query: TopologyQuery) {
   writeFilter(params, 'environment', query.environment);
   writeFilter(params, 'sourceKind', query.sourceKind);
   const next = query.window ? writeExactTimeWindow(params, query.window) : params;
+  writeFilter(next, 'centerService', query.centerService);
+  if (query.centerService && query.centerNamespace !== undefined) next.set('centerNamespace', query.centerNamespace);
+  if (query.centerService) writeFilter(next, 'direction', query.direction);
+  writeFilter(next, 'after', query.after);
+  writeFilter(next, 'timeZone', query.timeZone);
   writeFilter(next, 'relationType', query.relationType);
   if (query.hideInternal !== undefined) {
     if (typeof query.hideInternal !== 'boolean') throw new TopologyContractError();
@@ -110,16 +163,22 @@ export function writeTopologySelection(params: URLSearchParams, selection: Topol
 
 export function changeTopologyScope(query: TopologyQuery, patch: TopologyScopePatch): TopologyQuery {
   const next = { ...query, ...patch };
+  const serviceScope: TopologyServiceScope = changedTopologyServiceScope(next);
   return {
     depth: next.depth,
-    ...(next.focusEntityId === undefined ? {} : { focusEntityId: next.focusEntityId }),
-    ...(next.environment === undefined ? {} : { environment: next.environment }),
-    ...(next.sourceKind === undefined ? {} : { sourceKind: next.sourceKind }),
-    ...(next.window === undefined ? {} : { window: next.window }),
-    ...(next.relationType === undefined ? {} : { relationType: next.relationType }),
-    ...(next.hideInternal === undefined ? {} : { hideInternal: next.hideInternal }),
-    pageIndex: 0,
-    ...(next.pageSize === undefined ? {} : { pageSize: next.pageSize })
+    ...serviceScope,
+    ...(patch.after && { after: patch.after }),
+    ...omitUndefinedFields<Omit<TopologyQuery, 'depth' | 'pageIndex' | keyof TopologyServiceScope>>({
+      environment: next.environment,
+      focusEntityId: next.focusEntityId,
+      hideInternal: next.hideInternal,
+      pageSize: next.pageSize,
+      relationType: next.relationType,
+      sourceKind: next.sourceKind,
+      timeZone: next.timeZone,
+      window: next.window
+    }),
+    pageIndex: 0
   };
 }
 

@@ -22,6 +22,9 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:browser:install": "playwright install chromium",
+    "test:browser:ui": "playwright test --config playwright.ui.config.ts",
+    "test:browser:preview": "playwright test --config playwright.preview.config.ts",
+    "test:browser:visual": "playwright test --config playwright.visual.config.ts",
     "test:browser": "playwright test",
     "smoke:production": "pnpm build && pnpm test:browser",
     "architecture": "node --test scripts/dependency-rules.test.mjs scripts/perses-boundary-contract.test.mjs scripts/source-conventions.test.mjs && depcruise --config dependency-cruiser.config.cjs --output-type err-long src && node scripts/check-architecture.mjs",
@@ -30,11 +33,15 @@
     "dead-code": "knip",
     "verify": "pnpm toolchain:check && pnpm architecture && pnpm i18n:check && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm budget && pnpm dead-code && pnpm diff:check",
     "prepare": "if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then pnpm hooks:install; fi",
+    "test:browser:ordering": "playwright test --config playwright.ordering.config.ts",
     "test:browser:ai": "playwright test --config playwright.ai.config.ts"
   },
   "knip": {
     "entry": [
-      "scripts/browser/live-log-sse-fixture.mjs"
+      "scripts/browser/session-ordering-fixture.mjs",
+      "scripts/browser/session-ordering-entry.mjs",
+      "scripts/browser/live-log-sse-fixture.mjs",
+      "scripts/browser/serve-ui-build.mjs"
     ],
     "ignoreDependencies": [
       "@perses-dev/explore"

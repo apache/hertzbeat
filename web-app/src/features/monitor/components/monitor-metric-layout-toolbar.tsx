@@ -54,7 +54,6 @@ function LayoutViewToolbar({
         <span className={styles.layoutReadWarning}>{t('monitorMetrics.layout.localFallback')}</span>
       ) : null}
       <Button
-        size="small"
         icon={<EditOutlined />}
         aria-label={t('monitorMetrics.layout.edit')}
         onClick={() => {
@@ -88,16 +87,13 @@ function LayoutEditToolbar({
             void actions.reset();
           }}
         >
-          <Button size="small" disabled={state.saving}>
-            {t('monitorMetrics.layout.reset')}
-          </Button>
+          <Button disabled={state.saving}>{t('monitorMetrics.layout.reset')}</Button>
         </Popconfirm>
-        <Button size="small" disabled={state.saving} onClick={actions.cancelEdit}>
+        <Button disabled={state.saving} onClick={actions.cancelEdit}>
           {t('common.cancel')}
         </Button>
         <Button
           type="primary"
-          size="small"
           loading={state.saving}
           onClick={() => {
             void actions.save();

@@ -21,7 +21,14 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { TopologyPageActions } from '../model/topology-page-contract';
-import { topologyDepthValues, type TopologyQuery, type TopologyScopePatch } from '../model/topology-model';
+import { ServiceCallEntry } from './service-call-entry';
+import {
+  serviceCallSource,
+  topologyDepthValues,
+  topologyDefaultHideInternal,
+  type TopologyQuery,
+  type TopologyScopePatch
+} from '../model/topology-model';
 import styles from './topology-page.module.css';
 
 type Props = {
@@ -43,6 +50,7 @@ export function TopologyToolbar({ query, changeScope }: Props) {
       >
         {t('topology.toolbar.filter')}
       </Button>
+      {query.sourceKind !== serviceCallSource && <ServiceCallEntry changeScope={changeScope} />}
       {expanded ? <TopologyScopeFields query={query} changeScope={changeScope} /> : null}
     </section>
   );
@@ -52,16 +60,20 @@ function TopologyScopeFields({ query, changeScope }: Pick<Props, 'query' | 'chan
   const { t } = useTranslation();
   return (
     <div id="topology-filter-surface" className={styles.canvasFilterFields}>
-      <InputNumber<number>
-        min={1}
-        max={Number.MAX_SAFE_INTEGER}
-        precision={0}
-        step={1}
-        value={query.focusEntityId ?? null}
-        aria-label={t('topology.toolbar.focusEntity')}
-        placeholder={t('topology.toolbar.focusEntity')}
-        onChange={value => changeScope({ focusEntityId: normalizeFocusEntityId(value) })}
-      />
+      {query.sourceKind === serviceCallSource && query.focusEntityId === undefined ? (
+        <ServiceScope query={query} changeScope={changeScope} />
+      ) : (
+        <InputNumber<number>
+          min={1}
+          max={Number.MAX_SAFE_INTEGER}
+          precision={0}
+          step={1}
+          value={query.focusEntityId ?? null}
+          aria-label={t('topology.toolbar.focusEntity')}
+          placeholder={t('topology.toolbar.focusEntity')}
+          onChange={value => changeScope({ focusEntityId: normalizeFocusEntityId(value) })}
+        />
+      )}
       <Select
         value={query.depth}
         aria-label={t('topology.toolbar.depth')}
@@ -91,7 +103,7 @@ function TopologyScopeFields({ query, changeScope }: Pick<Props, 'query' | 'chan
       />
       <Space size={6}>
         <Switch
-          checked={query.hideInternal ?? false}
+          checked={query.hideInternal ?? topologyDefaultHideInternal(query.sourceKind)}
           aria-label={t('topology.toolbar.hideInternal')}
           onChange={hideInternal => changeScope({ hideInternal })}
         />
@@ -126,5 +138,51 @@ function ScopeInput({
       onBlur={event => changeScope({ [field]: event.target.value.trim() || undefined })}
       onPressEnter={event => event.currentTarget.blur()}
     />
+  );
+}
+
+function ServiceScope({ query, changeScope }: Props) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <Input
+        key={query.centerService ?? ''}
+        allowClear
+        defaultValue={query.centerService}
+        aria-label={t('topology.detail.centerService')}
+        placeholder={t('topology.detail.centerService')}
+        onPressEnter={event => event.currentTarget.blur()}
+        onBlur={event => {
+          const centerService = event.target.value.trim() || undefined;
+          if (centerService !== query.centerService) changeScope({ centerService, centerNamespace: undefined });
+        }}
+      />
+      {query.centerService && (
+        <>
+          <Input
+            key={query.centerService + ':' + query.centerNamespace}
+            allowClear
+            defaultValue={query.centerNamespace}
+            aria-label={t('topology.detail.namespace')}
+            placeholder={t('topology.detail.namespace')}
+            onPressEnter={event => event.currentTarget.blur()}
+            onBlur={event => {
+              const centerNamespace = event.target.value.trim() || undefined;
+              if (centerNamespace !== query.centerNamespace) changeScope({ centerNamespace });
+            }}
+          />
+          <Select
+            value={query.direction ?? 'both'}
+            aria-label={t('topology.detail.direction')}
+            options={[
+              { value: 'both', label: t('topology.detail.both') },
+              { value: 'upstream', label: t('topology.detail.directionUpstream') },
+              { value: 'downstream', label: t('topology.detail.directionDownstream') }
+            ]}
+            onChange={direction => changeScope({ direction })}
+          />
+        </>
+      )}
+    </>
   );
 }

@@ -152,6 +152,8 @@ public class OtelRuntimeConfigRenderer {
         appendPrometheusReceivers(yaml, sources.prometheusTargets());
         appendFileLogReceivers(yaml, sources.fileLogSources());
         OtelRuntimeGovernance.appendProcessors(yaml, desiredConfig, properties);
+        // Let the persistent queue own batching. A processor can flush its last batch after
+        // the exporter has started shutting down, leaving it queued until the next start.
         yaml.append("""
                 exporters:
                   otlphttp:
@@ -172,6 +174,10 @@ public class OtelRuntimeConfigRenderer {
                       sizer: requests
                       queue_size: 2048
                       storage: file_storage
+                      batch:
+                        sizer: items
+                        min_size: 1024
+                        flush_timeout: 5s
                 """.formatted(exporterTimeoutSeconds));
         yaml.append("""
                 extensions:

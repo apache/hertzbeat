@@ -46,7 +46,8 @@ import {
   traceSpanScopeValue
 } from './explore-parity-filter-model';
 import type { ExploreQuery, ExploreQueryPatch, ExploreSignal, ExploreTimeRange } from './explore-query';
-import { encodeLogAnalysis, parseLogAnalysis } from '@/platform/perses';
+import { normalizeLogView } from './explore-log-analysis';
+import { parseLogAnalysis } from '@/platform/perses';
 
 export const EXPLORE_TIME_RANGES: ExploreTimeRange[] = ['last-15m', 'last-30m', 'last-1h', 'last-6h', 'last-24h'];
 
@@ -157,11 +158,7 @@ export function normalizeExploreQuery(
     ...normalizeExploreTimeEvidence(query)
   };
   if (query.signal === 'metrics')
-    return {
-      ...shared,
-      signal: 'metrics',
-      ...metricQueryFields(query)
-    };
+    return { ...shared, signal: 'metrics', traceReturnTo: query.traceReturnTo, ...metricQueryFields(query) };
   const traceContext = {
     ...shared,
     returnTo: focusedReturnTo(query),
@@ -178,7 +175,7 @@ export function normalizeExploreQuery(
       signal: 'logs',
       ...logQueryFields({
         ...query,
-        logAnalysis: normalizeLegacyLogRepresentation(query.logAnalysis),
+        logAnalysis: normalizeLogView(query),
         live: historyOnlyLogQuery(query) ? undefined : query.live
       }),
       ...migrateVisibleLegacyLogFilters(query)
@@ -215,20 +212,6 @@ function historyOnlyLogQuery(query: ExploreQueryPatch) {
     query.logSubquery !== undefined ||
     query.logReferenceJoin !== undefined
   );
-}
-
-function normalizeLegacyLogRepresentation(raw: string | undefined) {
-  if (!raw) return raw;
-  try {
-    const state = parseLogAnalysis(raw);
-    if (state.representation !== 'table' && state.representation !== 'toplist') return raw;
-    // Extra table measures cannot be represented by either remaining view.
-    if (state.additionalMeasures?.length) return raw;
-    const compatible = { ...state, representation: state.comparison ? ('timeseries' as const) : ('logs' as const) };
-    return encodeLogAnalysis(compatible);
-  } catch {
-    return raw;
-  }
 }
 
 export function normalizeExploreReturnTo(value: string | null | undefined): string | undefined {

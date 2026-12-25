@@ -187,13 +187,16 @@ class OtelRuntimeSourcePolicyTest {
 
     private static ManagedOtelRuntimeConfig configWithProfile(String profile) {
         return new ManagedOtelRuntimeConfig(
-                1,
+                ManagedOtelRuntimeConfig.CURRENT_SCHEMA_VERSION,
                 1,
                 true,
                 Duration.ofSeconds(30),
                 List.of(),
-                List.of(new ManagedOtelRuntimeConfig.FileLogSource("payments", profile))
-        );
+                List.of(new ManagedOtelRuntimeConfig.FileLogSource("payments", profile)),
+                "",
+                null,
+                null,
+                null);
     }
 
     private static ManagedOtelRuntimeConfig configWithPrometheus(String secretRef, String tlsProfile) {

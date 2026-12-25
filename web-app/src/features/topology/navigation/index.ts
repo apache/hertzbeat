@@ -18,6 +18,7 @@
 export {
   buildTopologyFocusPath,
   buildTopologyInvestigationPath,
+  safeTopologyContext,
   safeTopologyReturnTo
 } from '../model/topology-navigation-model';
 export { materializeTopologyInvestigation } from '../model/topology-agent-handoff';

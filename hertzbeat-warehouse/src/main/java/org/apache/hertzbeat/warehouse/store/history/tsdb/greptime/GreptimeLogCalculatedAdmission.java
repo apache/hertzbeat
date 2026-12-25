@@ -169,6 +169,7 @@ final class GreptimeLogCalculatedAdmission {
             case LogSearchExpression.Not not -> rawSearch(not.child());
             case LogSearchExpression.Term term -> term.field().domain() != LogSearchExpression.Domain.CALCULATED;
             case LogSearchExpression.Nested ignored -> true;
+            case LogSearchExpression.Cidr ignored -> true;
             case LogSearchExpression.NumericCollection collection ->
                     collection.field().domain() != LogSearchExpression.Domain.CALCULATED;
             case LogSearchExpression.TextCollection collection ->

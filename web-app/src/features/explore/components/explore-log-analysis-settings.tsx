@@ -87,9 +87,7 @@ export function ExploreLogAnalysisSettings({
               setRecovered(!requiresRecovery);
               setOpen(true);
             }}
-          >
-            {t('explore.logAnalysis.label')}
-          </Button>
+          />
         </Tooltip>
       )}
       {open && (
@@ -133,7 +131,6 @@ function SettingsDrawer({
   return (
     <Drawer
       open
-      autoFocus={false}
       width={640}
       title={t('explore.logAnalysis.label')}
       onClose={close}
@@ -181,7 +178,7 @@ function AnalysisSettingsFooter({
   t: TFunction;
 }) {
   return (
-    <>
+    <div className={styles.footer}>
       <Button onClick={close}>{t('common.cancel')}</Button>
       <Button
         type="primary"
@@ -192,7 +189,7 @@ function AnalysisSettingsFooter({
       >
         {t('common.confirm')}
       </Button>
-    </>
+    </div>
   );
 }
 
