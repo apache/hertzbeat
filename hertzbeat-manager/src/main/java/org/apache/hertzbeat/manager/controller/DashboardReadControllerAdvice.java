@@ -29,17 +29,24 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
- * Safe failure boundary for Dashboard monitor and alert summary reads.
+ * Maps dashboard endpoint failures to their HTTP status without exposing storage details.
  */
 @Slf4j
 @Order(Ordered.HIGHEST_PRECEDENCE)
-@RestControllerAdvice(assignableTypes = {SummaryController.class, AlertSummaryController.class})
+@RestControllerAdvice(assignableTypes = {SummaryController.class, AlertSummaryController.class,
+        DashboardActionController.class, DashboardAlertEventController.class})
 public class DashboardReadControllerAdvice {
 
     private static final String STORAGE_UNAVAILABLE_MESSAGE = "Dashboard data is temporarily unavailable.";
     private static final String LOAD_FAILED_MESSAGE = "Dashboard data could not be loaded.";
+
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<Message<Void>> status(ResponseStatusException exception) {
+        return ResponseEntity.status(exception.getStatusCode()).body(Message.fail(FAIL_CODE, exception.getReason()));
+    }
 
     @ExceptionHandler(DataAccessException.class)
     public ResponseEntity<Message<Void>> storageUnavailable(DataAccessException exception) {
