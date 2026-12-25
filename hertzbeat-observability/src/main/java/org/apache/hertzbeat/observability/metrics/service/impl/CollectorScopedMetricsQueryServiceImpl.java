@@ -82,11 +82,15 @@ public class CollectorScopedMetricsQueryServiceImpl implements CollectorScopedMe
         String limit = resolveSeriesLimit(request.limit(), maxSeries);
         String scopedFilter = applyCollectorFilter(request.filter(), collectorId);
         queryContextScope.validateMetricFilter(scopedFilter);
-        OtlpMetricsConsoleDto result = workspaceService.getBoundedMetricsConsole(
+        var scoped = new Request(
                 workspaceId, request.entityId(), request.entityType(), start, end, request.serviceName(),
                 request.serviceNamespace(), request.environment(), collectorId, queryContextScope.instance(),
                 queryContextScope.endpoint(), query, scopedFilter, request.groupBy(), aggregation,
                 temporalAggregation, step, limit, request.operationName());
+        OtlpMetricsConsoleDto result = readBounded(scoped, start, temporalAggregation);
+        if (!StringUtils.hasText(request.step()) && "raw".equals(temporalAggregation)) {
+            result = includeUnalignedEnd(scoped, result);
+        }
         sanitizeAndBoundResponse(result, maxSeries);
         if (result != null && result.getContext() != null) {
             result.getContext().setCollectorId(collectorId);
@@ -94,6 +98,28 @@ public class CollectorScopedMetricsQueryServiceImpl implements CollectorScopedMe
             result.getContext().setEndpoint(queryContextScope.endpoint());
         }
         return result;
+    }
+
+    private OtlpMetricsConsoleDto readBounded(Request scoped, long start, String temporal) {
+        return workspaceService.getBoundedMetricsConsole(
+                scoped.workspaceId(), scoped.entityId(), scoped.entityType(), start, scoped.end(), scoped.serviceName(), scoped.serviceNamespace(),
+                scoped.environment(), scoped.collectorId(), scoped.instance(), scoped.endpoint(), scoped.query(), scoped.filter(), scoped.groupBy(),
+                scoped.aggregation(), temporal, scoped.step(), scoped.limit(), scoped.operationName());
+    }
+
+    private OtlpMetricsConsoleDto includeUnalignedEnd(Request scoped, OtlpMetricsConsoleDto result) {
+        // PromQL evaluates start + n * step. An isolated sample in the final partial step
+        // can be the only data in an exact trace window. Probe that instant once, within the same scope.
+        if (result == null || !"promql".equals(result.getQueryMode()) || !"no_matching_metrics".equals(result.getEmptyStateReason())
+                || (scoped.end() - scoped.start()) % (Long.parseLong(scoped.step()) * 1_000L) == 0) {
+            return result;
+        }
+        var last = readBounded(scoped, scoped.end(), "raw");
+        if (last == null || "no_matching_metrics".equals(last.getEmptyStateReason())) {
+            return result;
+        }
+        last.setContext(result.getContext());
+        return last;
     }
 
     @Override
