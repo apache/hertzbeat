@@ -119,7 +119,13 @@ const metricMetadataSchema = z
 
 const metricInventorySchema: z.ZodType<MetricInventory> = z
   .object({
-    context: metricContextSchema.nullable(),
+    context: metricContextSchema
+      .extend({
+        collectorId: z.string().nullish(),
+        instance: z.string().nullish(),
+        endpoint: z.string().nullish()
+      })
+      .nullable(),
     source: z.literal('greptime-inventory'),
     limit: z.number().int().min(1).max(200),
     truncated: z.boolean(),
@@ -127,11 +133,20 @@ const metricInventorySchema: z.ZodType<MetricInventory> = z
       z.object({
         metricName: z.string().min(1),
         family: nullableStringSchema,
-        metadata: metricMetadataSchema
+        metadata: metricMetadataSchema,
+        lastSampleAt: nonNegativeIntegerSchema.nullish()
       })
     )
   })
-  .refine(inventory => inventory.items.length <= inventory.limit);
+  .refine(inventory => inventory.items.length <= inventory.limit)
+  .refine(({ items, context }) =>
+    items.every(
+      ({ lastSampleAt }) =>
+        lastSampleAt == null ||
+        ((context?.start == null || lastSampleAt >= context.start) &&
+          (context?.end == null || lastSampleAt <= context.end))
+    )
+  );
 
 export function parseMetricInventory(value: unknown) {
   const result = metricInventorySchema.safeParse(value);

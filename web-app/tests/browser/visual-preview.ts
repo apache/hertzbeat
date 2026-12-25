@@ -64,12 +64,9 @@ async function preview(page: Page, id: string, name: string) {
   if (id === 'instrumentation-config') {
     const service = page.getByRole('textbox', { name: /服务名称|Service name/i }).first();
     await service.fill('checkout-demo');
-    const platform = page.getByRole('combobox', { name: /平台|Platform/i });
-    await platform.focus();
-    await platform.press('ArrowDown');
-    await platform.press('ArrowDown');
-    await platform.press('Enter');
-    await expect(page.locator('.ant-select-selection-item').filter({ hasText: 'Linux ARM64' })).toBeVisible();
+    const platform = page.getByRole('radio', { name: 'Linux ARM64' });
+    await platform.check();
+    await expect(platform).toBeChecked();
     await settleVisualPage(page);
     await frame(page, name + '-edited');
   }
