@@ -44,8 +44,9 @@ export type HertzBeatVisualTokens = {
   spacing: number;
 };
 
-const sansFontFamily = 'Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-const monoFontFamily = '"DejaVu Sans Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace';
+const sansFontFamily =
+  "Geist, -apple-system, BlinkMacSystemFont, 'SF Pro Text', var(--hb-font-cjk, system-ui), sans-serif";
+const monoFontFamily = "'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace";
 
 export function getHertzBeatVisualTokens(runtimeTheme: RuntimeTheme): HertzBeatVisualTokens {
   return {
