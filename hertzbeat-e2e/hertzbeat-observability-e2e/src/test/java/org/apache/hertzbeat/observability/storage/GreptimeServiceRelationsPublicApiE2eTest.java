@@ -611,6 +611,50 @@ class GreptimeServiceRelationsPublicApiE2eTest extends GreptimeThreeSignalE2eSup
                 .collect(Collectors.toSet());
     }
 
+    @Test
+    void normalizationPreviewIsReadOnlyAndConfirmedRevisionAppliesToNewSpans() throws Exception {
+        initializeAdministrator();
+        String token = login();
+        String path = "/api/ingestion/otlp/normalization";
+        long start = System.currentTimeMillis() - 1_000L;
+        long end = start + 60_000L;
+        String original = "rename-fixture-origin";
+        String renamed = "rename-fixture-target";
+        var scope = Map.of("start", Long.toString(start), "end", Long.toString(end), "environment", "preview");
+        sendPreviewSpan(token, original, start + 100L, "a100000000000001");
+        await().atMost(Duration.ofSeconds(30)).pollInterval(Duration.ofSeconds(1)).untilAsserted(() ->
+                assertThat(authenticatedGet("/api/entities/services/observations", scope, token).path("services"))
+                        .anyMatch(row -> original.equals(row.path("observation").path("name").asText())));
+
+        var rule = Map.of("id", "review", "kind", "SERVICE", "enabled", true, "pattern", original, "replacement", renamed);
+        var draft = Map.of("revision", 0, "rules", List.of(rule), "tagRules", List.of());
+        var preview = Map.of("start", start, "end", end, "search", original, "environment", "preview", "policy", draft);
+        var response = send(postJson(path + "/preview", OBJECT_MAPPER.writeValueAsBytes(preview), token));
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(OBJECT_MAPPER.readTree(response.body()).path("data").path("rows"))
+                .anyMatch(row -> original.equals(row.path("input").path("service").asText())
+                        && renamed.equals(row.path("output").path("service").asText()));
+        assertThat(authenticatedGet(path, Map.of(), token).path("revision").asLong(-1)).isZero();
+        var update = authorize(request(path).header("Content-Type", "application/json")
+                .PUT(HttpRequest.BodyPublishers.ofByteArray(OBJECT_MAPPER.writeValueAsBytes(draft))), token).build();
+        assertThat(send(update).statusCode()).isEqualTo(200);
+        assertThat(send(update).statusCode()).isEqualTo(409);
+        assertThat(authenticatedGet(path, Map.of(), token).path("revision").asLong()).isEqualTo(1);
+        sendPreviewSpan(token, original, start + 200L, "a100000000000002");
+        await().atMost(Duration.ofSeconds(30)).pollInterval(Duration.ofSeconds(1)).untilAsserted(() -> {
+            var services = authenticatedGet("/api/entities/services/observations", scope, token).path("services");
+            assertThat(services).anyMatch(row -> renamed.equals(row.path("observation").path("name").asText()));
+            assertThat(services).anyMatch(row -> original.equals(row.path("observation").path("name").asText()));
+        });
+    }
+
+    private void sendPreviewSpan(String token, String name, long timestamp, String spanId) throws Exception {
+        var span = baseSpan("a100000000000000" + spanId, spanId, null, "GET /preview",
+                Span.SpanKind.SPAN_KIND_SERVER, timestamp, 2L).build();
+        postSignal("traces", ExportTraceServiceRequest.newBuilder()
+                .addResourceSpans(resourceSpans(name, SHOP_NAMESPACE, "preview", span)).build().toByteArray(), token);
+    }
+
     private ExportTraceServiceRequest reportedCall(long timeMillis) {
         Span client = baseSpan(REPORTED_TRACE_ID, REPORTED_CLIENT_SPAN_ID, null, "POST /payments",
                 Span.SpanKind.SPAN_KIND_CLIENT, timeMillis, 8L).build();

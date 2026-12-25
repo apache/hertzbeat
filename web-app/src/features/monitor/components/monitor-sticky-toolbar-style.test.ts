@@ -37,9 +37,9 @@ describe('monitor sticky toolbar scroll ownership', () => {
     expect(toolbarCss).toMatch(/top:\s*var\(--hb-shell-header-height,\s*52px\)/);
     expect(toolbarCss).toMatch(/background:\s*var\(--hb-bg-canvas\)/);
   });
-  it('changes overflow only when the monitor command band is mounted', () => {
+  it('shares the document scrollport with entity navigation but keeps table scrolling local to monitors', () => {
     expect(shellCss).toMatch(
-      /\.content:has\(\[data-monitor-sticky-toolbar\]\)\s*\{[^}]*overflow-x:\s*clip;[^}]*overflow-y:\s*visible/s
+      /\.content:has\(\[data-monitor-sticky-toolbar\]\),\s*\.content:has\(\[data-entity-detail-navigation\]\)\s*\{[^}]*overflow-x:\s*clip;[^}]*overflow-y:\s*visible/s
     );
     expect(shellCss).toMatch(
       /\.content:has\(\[data-monitor-sticky-toolbar\]\)\s+\[data-hb-operational-result-region\]\s*\{[^}]*overflow-x:\s*auto/s
