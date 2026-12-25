@@ -15,7 +15,9 @@
  * limitations under the License.
  */
 
+import { metricReferenceContext } from '@/shared/query-context/metric-reference-join';
 import { z } from 'zod';
+import { metricTelemetryContext } from '@/shared/query-context/metric-telemetry-source';
 
 import { ExploreSignalContractError, type MetricConsole } from '../model/explore-signal-contract';
 import type { MetricInventory } from '../model/explore-metric-inventory';
@@ -29,6 +31,8 @@ import {
 } from './explore-wire-schema';
 
 export const metricContextSchema = z.object({
+  ...metricTelemetryContext,
+  ...metricReferenceContext,
   entityId: nullableNonNegativeIntegerSchema,
   entityType: nullableStringSchema,
   entityName: nullableStringSchema,
@@ -42,11 +46,11 @@ export const metricContextSchema = z.object({
 
 const metricFieldSchema = z.object({
   name: nullableStringSchema,
-  type: z.enum(['number', 'string', 'time', 'bool']).nullable(),
+  type: z.enum(['number', 'string', 'time', 'bool', 'histogram']).nullable(),
   unit: nullableStringSchema
 });
 
-const metricFrameSchema = z.object({
+export const metricFrameSchema = z.object({
   schema: z
     .object({
       fields: z.array(metricFieldSchema).nullable(),

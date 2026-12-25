@@ -6031,5 +6031,19 @@
   "dashboard.v3.traceSamplesUnsupported": "Este backend não suporta consultas de rastros anômalos",
   "dashboard.v3.traceSamplesMissing": "Nenhuma amostra anômala foi obtida nesta janela",
   "dashboard.v3.errorSpans": "Spans com erro {{count}}",
-  "aiWorkspace.composer.tooLarge": "A mensagem excede o limite (32.768 caracteres ou 48 KiB). O rascunho foi mantido; reduza-o antes de enviar."
+  "aiWorkspace.composer.tooLarge": "A mensagem excede o limite (32.768 caracteres ou 48 KiB). O rascunho foi mantido; reduza-o antes de enviar.",
+  "incident": {
+    "directory": "Incidentes do espaço de trabalho",
+    "declare": "Declarar incidente",
+    "name": "Título do incidente",
+    "severity": "Gravidade",
+    "unknown": "Gravidade desconhecida",
+    "firstSignal": "Primeiro sinal · gráfico preservado",
+    "openGraph": "Voltar ao gráfico ao vivo",
+    "empty": "Nenhum incidente neste espaço de trabalho.",
+    "missing": "Incidente não encontrado.",
+    "changed": "O gráfico ou a declaração mudou. Reabra o gráfico e confira as medições.",
+    "limit": "O gráfico excede o limite de armazenamento. Reduza o período ou os grupos.",
+    "failed": "Não foi possível concluir a solicitação de incidente."
+  }
 }
