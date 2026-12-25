@@ -38,9 +38,28 @@ for required_file in $required_files; do
   fi
 done
 
-if ! grep -Fqx 'go 1.26.12' "$runtime_dir/go.mod" \
+if ! grep -Fqx 'go 1.27.5' "$runtime_dir/go.mod" \
     || ! grep -Fq 'export GOTOOLCHAIN := go$(GO_VERSION)' "$runtime_dir/Makefile"; then
-  echo "runtime builds must select the reviewed Go 1.26.12 toolchain" >&2
+  echo "runtime builds must select the reviewed Go 1.27.5 toolchain" >&2
+  exit 1
+fi
+
+# Collector components use different version lines as they reach stability.
+if ! grep -Fqx 'OCB_VERSION ?= v0.167.0' "$runtime_dir/Makefile" \
+    || ! grep -Fqx '  - gomod: go.opentelemetry.io/collector/receiver/otlpreceiver v1.73.0' "$runtime_dir/builder-config.yaml" \
+    || ! grep -Fqx '  "otelCoreVersion": "0.167.0",' "$runtime_dir/runtime-manifest.json" \
+    || ! grep -Fqx '  "otelContribVersion": "0.167.0",' "$runtime_dir/runtime-manifest.json"; then
+  echo "runtime manifest, builder and OTLP receiver must use their reviewed Collector release tags" >&2
+  exit 1
+fi
+
+if command -v sha256sum >/dev/null 2>&1; then
+  inventory=$(sha256sum "$runtime_dir/builder-config.yaml" | cut -d' ' -f1)
+else
+  inventory=$(shasum -a 256 "$runtime_dir/builder-config.yaml" | cut -d' ' -f1)
+fi
+if ! grep -Fq "\"componentInventorySha256\": \"$inventory\"" "$runtime_dir/runtime-manifest.json"; then
+  echo "componentInventorySha256 must match builder-config.yaml" >&2
   exit 1
 fi
 
