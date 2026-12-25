@@ -17,11 +17,13 @@
 
 package org.apache.hertzbeat.collector.util;
 
+import com.jayway.jsonpath.DocumentContext;
 import com.jayway.jsonpath.PathNotFoundException;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -77,5 +79,22 @@ class JsonPathParserTest {
     void parseRowWithJsonPathHandlesNullDocumentAndEmptyPath() {
         assertTrue(JsonPathParser.parseRowWithJsonPath(null, "$.status").isEmpty());
         assertTrue(JsonPathParser.parseRowWithJsonPath(row(), "").isEmpty());
+    }
+
+    @Test
+    void parseDocumentKeepsParseContentWithJsonPathSemantics() {
+        DocumentContext document = JsonPathParser.parseDocument(ROW_JSON);
+        List<Object> names = document.read("$.status.containerStatuses.*name");
+        assertEquals(JsonPathParser.parseContentWithJsonPath(ROW_JSON, "$.status.containerStatuses.*name"), names);
+        List<Object> missingLeaf = document.read("$.status.containerStatuses.*image");
+        assertEquals(1, missingLeaf.size());
+        assertNull(missingLeaf.get(0));
+        assertThrows(PathNotFoundException.class, () -> document.read("$.spec.nodeName"));
+    }
+
+    @Test
+    void parseDocumentReturnsNullForEmptyContent() {
+        assertNull(JsonPathParser.parseDocument(null));
+        assertNull(JsonPathParser.parseDocument(""));
     }
 }
