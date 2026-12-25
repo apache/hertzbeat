@@ -213,7 +213,8 @@ public final class NoticeReceiverMaskUtil {
         return submitted.equals(maskValue(stored));
     }
 
-    private static boolean isMaskValue(String value) {
+    /** Whether the value has the form of a mask, whichever secret it was made from. */
+    public static boolean isMaskValue(String value) {
         return value != null
                 && value.startsWith(SECRET_MASK)
                 && (value.length() == SECRET_MASK.length()

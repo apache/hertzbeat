@@ -31,6 +31,21 @@ import java.util.stream.IntStream;
 /** Durable pure batch phase policy, with no model, native service or database effects. */
 class AgentMonitorBatchTest {
     @Test
+    void singleCreationUsesNativePlanWithoutChangingOrdinarySingleRouting() {
+        var single = goal(1);
+        assertEquals(false, AgentMonitorBatch.requiresPlan(single));
+        assertThrows(IllegalArgumentException.class,
+                () -> new AgentMonitorBatch("ordinary-single").initialize(single));
+        var batch = new AgentMonitorBatch("native-single");
+        batch.enableNativeBulk();
+        batch.initialize(single);
+        assertEquals(1, batch.snapshot().items().size());
+        var resumed = new AgentMonitorBatch("native-single");
+        resumed.restore(single, batch.snapshot());
+        assertEquals(batch.snapshot(), resumed.snapshot());
+    }
+
+    @Test
     void finalProgressRetainsOnlyFixedFailureCodes() {
         var batch = new AgentMonitorBatch("run");
         batch.enableNativeBulk();
