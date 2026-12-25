@@ -86,7 +86,10 @@ public class AgentNoticeToolService {
             name = "notice.receiver_update_metadata",
             description =
                     "Update a receiver name and selected non-secret destination fields, preserving"
-                        + " all credential values server-side.")
+                        + " all credential values server-side. A receiver with a saved credential"
+                        + " rejects a new Telegram chat or thread, Discord channel, ntfy topic, or"
+                        + " webhook authentication type; those need the credential again in the"
+                        + " native receiver editor.")
     @AgentToolPolicy(
             access = AgentToolAccess.USER,
             risk = AgentToolRisk.CHANGE,

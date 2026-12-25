@@ -63,6 +63,7 @@ export type LogExploreSubmissionDraft = SharedExploreSubmissionDraft & {
 
 export type TraceExploreSubmissionDraft = SharedExploreSubmissionDraft & {
   signal: 'traces';
+  traceOperation?: string | undefined;
   traceStructure?: string | undefined;
   sort: string;
   traceId: string;
@@ -94,6 +95,7 @@ export type ExploreSubmissionError =
   | { field: 'aggregation'; code: 'unsupported_aggregation' }
   | { field: 'stepSeconds'; code: 'invalid_step' }
   | { field: 'minDurationMs' | 'maxDurationMs'; code: 'invalid_duration' }
+  | { field: 'traceOperation'; code: 'invalid_trace_operation' }
   | { field: 'traceId'; code: 'invalid_trace_id' }
   | { field: 'spanId'; code: 'invalid_span_id' }
   | { field: 'maxDurationMs'; code: 'min_exceeds_max' }

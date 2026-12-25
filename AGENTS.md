@@ -7,6 +7,48 @@ and AI-assisted contribution requirements.
 For work in `web-app/`, follow [web-app/AGENTS.md](web-app/AGENTS.md), which
 contains the frontend-specific architecture and verification guidance.
 
+## Compatibility follows published releases
+
+- Check the official Apache release record and the corresponding source or
+  binary before keeping an older behavior. Compare it with the target in
+  `pom.xml`. A PR, RC, snapshot or preview alone creates no compatibility
+  obligation.
+- For a feature that has never shipped, maintain a single current
+  implementation. Update producers, consumers, entry points, configuration,
+  UI, documentation, examples, fixtures and tests together. Remove superseded
+  routes, aliases, flags, fallbacks, migrations and compatibility adapters
+  introduced only during development. Test rejection of obsolete input when
+  it could otherwise be accepted silently.
+- Preserve supported upgrade paths from published releases and contracts still
+  in use. Verify callers and the owner of each protocol independently. A number
+  in an external standard or a different component does not establish an
+  earlier HertzBeat release.
+
+## Database versions follow the release cycle
+
+- Before changing any database file, check the latest **published** HertzBeat
+  version on the [Apache release page](https://hertzbeat.apache.org/docs/download/)
+  or in the [Apache release archive](https://archive.apache.org/dist/hertzbeat/).
+  Compare it with the current target in the root pom.xml (`hzb.version`).
+  Record both versions. Neither an RC, a snapshot, a local tag list nor the
+  highest SQL filename establishes what has been published.
+- Use the project's release numbering convention (1.9.1 → 191, 2.0.0 → 200,
+  2.0.1 → 201). The current unreleased target is the **only** version for new
+  database changes and the upper bound for all database files. Do not advance
+  the number until that target has officially shipped and the next target is
+  set. If release records and the target disagree, resolve the discrepancy
+  before assigning a version. Never infer the next version by adding one.
+- For example, with 1.9.1 (191) released and 2.0.0 (200) in development,
+  fold every change into 200. No 201 or higher files are allowed. When 2.0.1
+  (201) is in development, fold changes into 201. No 202 or higher files are
+  allowed until 2.0.1 ships. These are examples, not fixed version numbers.
+- Keep H2, MySQL and PostgreSQL baselines and upgrade scripts in sync for
+  the same target. Apply the same limit to fixtures, tests, inventories and
+  release instructions. Preserve published migrations verbatim. Do not invent
+  a migration for a release that shipped without a schema change. Test fresh
+  installations and upgrades from the actual previous release on all three
+  databases using isolated data.
+
 ## Project map
 
 - `hertzbeat-startup/` launches the Spring Boot application;
