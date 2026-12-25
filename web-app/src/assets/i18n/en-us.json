@@ -735,7 +735,8 @@
     "temporalWindowHint": "Rate, increase and delta use a fixed 5-minute lookback; Step changes evaluation spacing.",
     "countSeriesHint": "Count counts contributing series, not requests or observations.",
     "bucketHint": "Bucket boundaries (le) are retained. Bucket series are not latency values or percentiles.",
-    "bucketHelp": "Histogram bucket boundaries"
+    "bucketHelp": "Histogram bucket boundaries",
+    "data": "Data"
   },
   "exploreLog": {
     "mode": "Log mode",
