@@ -17,6 +17,8 @@
 
 package org.apache.hertzbeat.manager.controller;
 
+import jakarta.validation.constraints.NotBlank;
+import org.apache.hertzbeat.warehouse.repository.GreptimeServiceObservationRepository;
 import static org.springframework.http.MediaType.APPLICATION_JSON_VALUE;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -93,6 +95,25 @@ public class TopologyController {
                         trustedWorkspaceId, focusEntityId, depth, environment, sourceKind, start, end,
                         relationType, hideInternal, pageIndex, pageSize));
         return ResponseEntity.ok(Message.success(graph));
+    }
+
+    @GetMapping("/service")
+    public ResponseEntity<Message<EntityTopologyGraphInfo>> serviceDependencies(
+            @RequestParam @NotBlank @Size(max = 128) String centerService,
+            @RequestParam(required = false) @Size(max = 128) String centerNamespace,
+            @RequestParam(defaultValue = "both") @Pattern(regexp = "both|upstream|downstream") String direction,
+            @RequestParam(defaultValue = "1") @Min(1) @Max(2) int depth,
+            @RequestParam(required = false) String environment, @RequestParam long start, @RequestParam long end,
+            @RequestParam(defaultValue = "true") boolean hideInternal, @RequestParam(required = false) String relationType,
+            @RequestParam(defaultValue = "0") Integer pageIndex, @RequestParam(defaultValue = "25") Integer pageSize) {
+        if (start < 0 || end <= start || end - start > GreptimeServiceObservationRepository.MAX_WINDOW_MILLIS) {
+            throw new ObservabilityQueryRequestException();
+        }
+        String workspace = currentWorkspace();
+        return ResponseEntity.ok(Message.success(queryAdmissionService.execute("topology",
+                () -> entityTopologyQueryService.serviceDependencies(workspace, environment, start, end,
+                        new ServiceGraphFocus(centerService, centerNamespace, direction, depth),
+                        hideInternal, relationType, pageIndex, pageSize))));
     }
 
     @GetMapping("/relations")
