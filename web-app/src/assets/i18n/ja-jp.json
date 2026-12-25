@@ -50,6 +50,10 @@
     "bulletin": "監視ボード",
     "status": "ステータス"
   },
+  "serviceMap": {
+    "relationBatch": "この期間にはさらに呼び出し関係があります。",
+    "missingProfiles": "一部のサービス情報を取得できません。マップには観測された呼び出しを表示しています。"
+  },
   "topology": {
     "title": "トポロジー",
     "context": {
@@ -731,7 +735,8 @@
     "temporalWindowHint": "レート・増分・差分の参照期間は5分固定です。ステップは評価間隔です。",
     "countSeriesHint": "Countは集約対象の系列数です。リクエスト数や観測数ではありません。",
     "bucketHint": "バケット境界 le を保持します。バケット系列は遅延値や分位値ではありません。",
-    "bucketHelp": "ヒストグラムのバケット境界"
+    "bucketHelp": "ヒストグラムのバケット境界",
+    "data": "データ"
   },
   "exploreLog": {
     "mode": "ログモード",

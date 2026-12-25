@@ -50,6 +50,10 @@
     "bulletin": "Bulletin",
     "status": "Status"
   },
+  "serviceMap": {
+    "relationBatch": "More relationships are available in this window.",
+    "missingProfiles": "Some service details could not be loaded. The map shows observed calls."
+  },
   "topology": {
     "title": "Topology",
     "context": {
@@ -731,7 +735,8 @@
     "temporalWindowHint": "Rate, increase and delta use a fixed 5-minute lookback; Step changes evaluation spacing.",
     "countSeriesHint": "Count counts contributing series, not requests or observations.",
     "bucketHint": "Bucket boundaries (le) are retained. Bucket series are not latency values or percentiles.",
-    "bucketHelp": "Histogram bucket boundaries"
+    "bucketHelp": "Histogram bucket boundaries",
+    "data": "Data"
   },
   "exploreLog": {
     "mode": "Log mode",
