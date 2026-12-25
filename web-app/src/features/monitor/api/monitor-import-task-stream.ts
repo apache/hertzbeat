@@ -16,16 +16,20 @@
  */
 
 import { openBrowserEventStream } from '@/core/http/event-stream';
+import { shareShellNotifications } from '@/core/http/event-stream-notifications';
 
 import { parseMonitorImportTaskReread } from './monitor-import-task-schema';
 
 const managerSseEndpoint = '/api/manager/sse/subscribe';
 const importTaskEventNames = ['manager-ready', 'IMPORT_TASK_EVENT'] as const;
+const retryUnavailableMs = 30_000;
+type CanonicalReread = (eventName: (typeof importTaskEventNames)[number] | 'resync') => void;
 
 export function openMonitorImportTaskStream(handlers: {
-  onCanonicalReread: (eventName: (typeof importTaskEventNames)[number]) => void;
+  scope?: string | undefined;
+  onCanonicalReread: CanonicalReread;
 }) {
-  let stream: ReturnType<typeof openBrowserEventStream> | undefined;
+  let stream: { close: () => void } | undefined;
   const close = () => {
     stream?.close();
     stream = undefined;
@@ -33,17 +37,12 @@ export function openMonitorImportTaskStream(handlers: {
   const update = () => {
     if (document.visibilityState === 'hidden') close();
     else
-      stream ??= openBrowserEventStream(managerSseEndpoint, {
-        eventNames: importTaskEventNames,
-        onOpen: () => undefined,
-        onRetrying: () => undefined,
-        onUnavailable: () => undefined,
-        onEvent: (eventName, payload) => {
-          if (parseMonitorImportTaskReread(payload)) {
-            handlers.onCanonicalReread(eventName as (typeof importTaskEventNames)[number]);
-          }
-        }
-      });
+      stream ??= shareShellNotifications(
+        handlers.scope,
+        'monitor-imports',
+        notifyPeers => subscribeToImports(handlers.onCanonicalReread, notifyPeers),
+        () => handlers.onCanonicalReread('resync')
+      );
   };
   document.addEventListener('visibilitychange', update);
   update();
@@ -51,6 +50,37 @@ export function openMonitorImportTaskStream(handlers: {
     close: () => {
       document.removeEventListener('visibilitychange', update);
       close();
+    }
+  };
+}
+
+function subscribeToImports(reread: CanonicalReread, notifyPeers: () => void) {
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  let stream: ReturnType<typeof openBrowserEventStream>;
+  const changed: CanonicalReread = reason => {
+    notifyPeers();
+    reread(reason);
+  };
+  const connect = () => {
+    stream = openBrowserEventStream(managerSseEndpoint, {
+      eventNames: importTaskEventNames,
+      onOpen: () => undefined,
+      onRetrying: () => undefined,
+      onUnavailable: () => {
+        stream.close();
+        retry = setTimeout(connect, retryUnavailableMs);
+        changed('resync');
+      },
+      onEvent: (eventName, payload) => {
+        if (parseMonitorImportTaskReread(payload)) changed(eventName as (typeof importTaskEventNames)[number]);
+      }
+    });
+  };
+  connect();
+  return {
+    close() {
+      clearTimeout(retry);
+      stream.close();
     }
   };
 }
