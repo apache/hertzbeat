@@ -137,7 +137,15 @@ export type MetricFrame = {
   } | null;
   data: JsonValue[][] | null;
 };
+export type IncidentRead = {
+  params: Record<string, string>;
+  query: string;
+  queryMode: string | null;
+  datasource: string;
+  frames: MetricFrame[];
+};
 export type MetricConsole = {
+  incidentReads?: IncidentRead[];
   composition?: MetricComposition;
   context: {
     semanticMode?: 'native' | 'combined' | undefined;
