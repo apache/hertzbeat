@@ -119,6 +119,23 @@ class AlertDefineServiceTest {
     }
 
     @Test
+    void validateRejectsNonPositivePeriodForRealtimeLog() {
+        AlertDefine missingPeriod = AlertDefine.builder()
+                .id(1L).type(LOG_ALERT_THRESHOLD_TYPE_REALTIME).expr("1 > 0").build();
+        AlertDefine zeroPeriod = AlertDefine.builder()
+                .id(1L).type(LOG_ALERT_THRESHOLD_TYPE_REALTIME).expr("1 > 0").period(0).build();
+        AlertDefine negativePeriod = AlertDefine.builder()
+                .id(1L).type(LOG_ALERT_THRESHOLD_TYPE_REALTIME).expr("1 > 0").period(-5).build();
+        AlertDefine validPeriod = AlertDefine.builder()
+                .id(1L).type(LOG_ALERT_THRESHOLD_TYPE_REALTIME).expr("1 > 0").period(60).build();
+
+        assertDoesNotThrow(() -> alertDefineService.validate(missingPeriod, false));
+        assertThrows(IllegalArgumentException.class, () -> alertDefineService.validate(zeroPeriod, false));
+        assertThrows(IllegalArgumentException.class, () -> alertDefineService.validate(negativePeriod, true));
+        assertDoesNotThrow(() -> alertDefineService.validate(validPeriod, false));
+    }
+
+    @Test
     void addAlertDefine() {
         assertDoesNotThrow(() -> this.alertDefineService.addAlertDefine(alertDefine));
         when(alertDefineDao.saveAndFlush(alertDefine)).thenThrow(new RuntimeException());
@@ -221,7 +238,7 @@ class AlertDefineServiceTest {
 
     @Test
     void getDefinePreviewSupportsPeriodicTraceSql() {
-        String expr = "SELECT service_name, 0.2 AS __value__ FROM hertzbeat_apm_red_1m";
+        String expr = "SELECT service_name, 0.2 AS __value__ FROM hertzbeat_apm_red_v2_1m";
         Map<String, Object> row = Map.of("service_name", "checkout", "__value__", 0.2D);
         when(dataSourceService.queryPreview(eq("sql"), eq(expr), eq(TRACE_ALERT_THRESHOLD_TYPE_PERIODIC)))
                 .thenReturn(List.of(row));
@@ -235,8 +252,8 @@ class AlertDefineServiceTest {
 
     @Test
     void getDefinePreviewPreservesPeriodicLogAndTraceExecutionFailures() {
-        String logExpr = "SELECT * FROM hertzbeat_logs";
-        String traceExpr = "SELECT __value__ FROM hertzbeat_apm_red_1m";
+        String logExpr = "SELECT * FROM hertzbeat_otlp_logs";
+        String traceExpr = "SELECT __value__ FROM hertzbeat_apm_red_v2_1m";
         AlertExpressionException safeFailure = new AlertExpressionException("Preview query execution failed");
         when(dataSourceService.queryPreview("sql", logExpr, LOG_ALERT_THRESHOLD_TYPE_PERIODIC))
                 .thenThrow(safeFailure);
@@ -296,7 +313,7 @@ class AlertDefineServiceTest {
 
     @Test
     void getDefinePreviewRejectsPeriodicTraceSqlWithoutValueColumn() {
-        String expr = "SELECT service_name FROM hertzbeat_apm_red_1m";
+        String expr = "SELECT service_name FROM hertzbeat_apm_red_v2_1m";
         when(dataSourceService.queryPreview(eq("sql"), eq(expr), eq(TRACE_ALERT_THRESHOLD_TYPE_PERIODIC)))
                 .thenReturn(List.of(Map.of("service_name", "checkout")));
 

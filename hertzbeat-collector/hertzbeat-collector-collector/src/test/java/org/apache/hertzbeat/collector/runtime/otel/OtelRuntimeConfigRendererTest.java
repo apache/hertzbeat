@@ -73,6 +73,19 @@ class OtelRuntimeConfigRendererTest {
     }
 
     @Test
+    void bindsRevisionWithoutAllowingTheRuntimeSchemaToBeDowngraded() {
+        OtelRuntimeProperties properties = new OtelRuntimeProperties();
+        var source = new MapConfigurationPropertySource(Map.of(
+                "collector.otel-runtime.config-schema", 1,
+                "collector.otel-runtime.config-revision", 42));
+
+        new Binder(source).bind("collector.otel-runtime", Bindable.ofInstance(properties));
+
+        assertEquals(42, properties.desiredConfig().revision());
+        assertEquals(ManagedOtelRuntimeConfig.CURRENT_SCHEMA_VERSION, properties.desiredConfig().schemaVersion());
+    }
+
+    @Test
     void rendersHostMetricsPipelineWithoutWritingSecrets() throws Exception {
         OtelRuntimeProperties properties = new OtelRuntimeProperties();
         properties.setHome(tempDir);
@@ -80,7 +93,6 @@ class OtelRuntimeConfigRendererTest {
         properties.setToken("secret-must-stay-in-environment");
         properties.setHealthPort(13247);
         properties.setInternalTelemetryPort(18888);
-        properties.setConfigSchema(ManagedOtelRuntimeConfig.CURRENT_SCHEMA_VERSION);
         properties.setConfigRevision(42);
         properties.setHostMetricsInterval(Duration.ofSeconds(30));
 
@@ -103,7 +115,7 @@ class OtelRuntimeConfigRendererTest {
         assertFalse(yaml.contains("filter/health_checks:"));
         assertTrue(yaml.contains("attributes/sanitize:"));
         assertTrue(yaml.contains("action: delete"));
-        assertTrue(yaml.contains("processors: [memory_limiter, resource_detection, resource, attributes/sanitize, batch]"));
+        assertTrue(yaml.contains("processors: [memory_limiter, resource_detection, resource, attributes/sanitize]"));
         assertTrue(yaml.contains("endpoint: 127.0.0.1:13247"));
         assertTrue(yaml.contains("level: basic"));
         assertTrue(yaml.contains("host: '127.0.0.1'"));
@@ -141,6 +153,24 @@ class OtelRuntimeConfigRendererTest {
         if (Files.getFileStore(storageDirectory).supportsFileAttributeView("posix")) {
             assertEquals("rwx------", PosixFilePermissions.toString(Files.getPosixFilePermissions(storageDirectory)));
         }
+    }
+
+    @Test
+    void persistsAcceptedSignalsBeforeBatchingForGracefulShutdown() throws Exception {
+        var properties = new OtelRuntimeProperties();
+        properties.setHome(tempDir);
+        properties.setConfig(Path.of("conf/runtime.yaml"));
+
+        String yaml = Files.readString(new OtelRuntimeConfigRenderer().render(properties));
+        assertFalse(yaml.contains("send_batch_size:"));
+        assertEquals(1, occurrences(yaml, "batch:"));
+        assertTrue(yaml.contains("""
+                      storage: file_storage
+                      batch:
+                        sizer: items
+                        min_size: 1024
+                        flush_timeout: 5s
+                """));
     }
 
     @Test
@@ -235,8 +265,8 @@ class OtelRuntimeConfigRendererTest {
                         ManagedOtelRuntimeConfig.ResourceDetector.SYSTEM,
                         ManagedOtelRuntimeConfig.ResourceDetector.DOCKER,
                         ManagedOtelRuntimeConfig.ResourceDetector.EC2),
-                Set.of(ManagedOtelRuntimeConfig.TelemetryFilterPreset.HEALTH_CHECK_TRACES)
-        ));
+                Set.of(ManagedOtelRuntimeConfig.TelemetryFilterPreset.HEALTH_CHECK_TRACES),
+                null));
 
         String yaml = Files.readString(new OtelRuntimeConfigRenderer().render(properties));
 
@@ -246,7 +276,7 @@ class OtelRuntimeConfigRendererTest {
         assertTrue(yaml.contains("error_mode: ignore"));
         assertTrue(yaml.contains("attributes[\"http.route\"] == \"/health\""));
         String filteredProcessors = "memory_limiter, resource_detection, resource, attributes/sanitize, "
-                + "filter/health_checks, batch";
+                + "filter/health_checks";
         assertTrue(yaml.contains("traces:\n      receivers: [otlp]\n      processors: [" + filteredProcessors + "]"));
         assertFalse(yaml.contains("metrics:\n      receivers: [hostmetrics, otlp]\n      processors: ["
                 + filteredProcessors + "]"));
@@ -382,6 +412,7 @@ class OtelRuntimeConfigRendererTest {
         assertTrue(yaml.contains("read_timeout: 15s"));
         assertTrue(yaml.contains("write_timeout: 15s"));
         assertTrue(yaml.contains("        keepalive:\n          idle_timeout: 30s\n"));
+        assertFalse(yaml.contains("\n        idle_timeout:"));
         assertEquals(2, occurrences(yaml, "auth:\n          authenticator: bearertokenauth"));
         assertEquals(2, occurrences(yaml, "cert_file: '" + certificate.toRealPath() + "'"));
         assertEquals(2, occurrences(yaml, "key_file: '" + privateKey.toRealPath() + "'"));

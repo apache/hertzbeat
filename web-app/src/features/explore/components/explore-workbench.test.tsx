@@ -17,6 +17,7 @@ import { useRecentLogSearches } from '../controller/use-recent-log-searches';
  */
 
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { I18nextProvider, useTranslation } from 'react-i18next';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -50,6 +51,21 @@ describe('Explore workbench', () => {
     localStorage.clear();
     vi.useRealTimers();
   });
+
+  it.each(['metrics', 'logs', 'traces'] as const)(
+    'shows the onboarding demo origin only for a marked %s link',
+    signal => {
+      for (const hash of ['#onboarding-demo', '#saved-queries', '']) {
+        const page = render(
+          <MemoryRouter initialEntries={['/explore?signal=' + signal + hash]}>
+            <ExploreWorkbench query={{ signal, timeRange: 'last-30m' }} t={i18n.t} updateQuery={vi.fn()} />
+          </MemoryRouter>
+        );
+        expect(Boolean(screen.queryByText('From onboarding demo'))).toBe(hash === '#onboarding-demo');
+        page.unmount();
+      }
+    }
+  );
 
   it('keeps one accessible query command region with query, time, refresh, and Run controls', () => {
     const updateQuery = vi.fn();

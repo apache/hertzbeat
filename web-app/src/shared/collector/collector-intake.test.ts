@@ -25,18 +25,36 @@ import {
 } from './collector-intake';
 
 describe('Collector intake advertisement request', () => {
+  it('rejects a Server destination as both a Collector write and a saved advertisement', () => {
+    const request = {
+      schemaVersion: 1,
+      gateway: 'server',
+      capabilities: ['otlp_grpc'],
+      otlpHttpEndpoint: null,
+      otlpGrpcEndpoint: 'https://server.example.test:4317'
+    };
+
+    expect(parseCollectorIntakeAdvertisementRequest(request)).toBeNull();
+    expect(
+      parseCollectorInstrumentationIntake(
+        { ...request, collectorId: 'edge', state: 'available', authorizationHeader: 'Authorization', errorCode: null },
+        'edge'
+      )
+    ).toEqual({ status: 'unavailable', errorCode: 'intake_advertisement_invalid' });
+  });
+
   it('accepts only the exact frozen v1 capability and endpoint shape', () => {
     expect(
       parseCollectorIntakeAdvertisementRequest({
         schemaVersion: 1,
-        gateway: 'server',
+        gateway: 'collector',
         capabilities: ['otlp_http_protobuf', 'otlp_grpc'],
         otlpHttpEndpoint: 'https://telemetry.example.test/v1/metrics',
         otlpGrpcEndpoint: 'https://telemetry.example.test:4317'
       })
     ).toEqual({
       schemaVersion: 1,
-      gateway: 'server',
+      gateway: 'collector',
       capabilities: ['otlp_http_protobuf', 'otlp_grpc'],
       otlpHttpEndpoint: 'https://telemetry.example.test/v1/metrics',
       otlpGrpcEndpoint: 'https://telemetry.example.test:4317'
@@ -147,7 +165,7 @@ describe('Collector intake safe state', () => {
       status: 'available',
       schemaVersion: 1,
       collectorId: 'edge',
-      gateway: 'server',
+      gateway: 'collector',
       authorizationHeader: 'Authorization',
       ...intake
     });
@@ -173,7 +191,7 @@ describe('Collector intake safe state', () => {
         status: 'available',
         schemaVersion: 1,
         collectorId: 'edge',
-        gateway: 'server',
+        gateway: 'collector',
         capabilities: ['otlp_grpc'],
         otlpHttpEndpoint: null,
         otlpGrpcEndpoint: 'https://telemetry.example.test:4317',
@@ -200,7 +218,7 @@ function availableIntake(intake: {
     schemaVersion: 1,
     collectorId: 'edge',
     state: 'available',
-    gateway: 'server',
+    gateway: 'collector',
     authorizationHeader: 'Authorization',
     errorCode: null,
     ...intake

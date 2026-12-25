@@ -28,6 +28,7 @@ import org.apache.hertzbeat.common.entity.grafana.GrafanaDashboard;
 import org.apache.hertzbeat.common.entity.job.Job;
 import org.apache.hertzbeat.common.entity.job.Metrics;
 import org.apache.hertzbeat.common.entity.manager.Monitor;
+import org.apache.hertzbeat.common.observability.gateway.AuthTokenRequestContext;
 import org.apache.hertzbeat.common.entity.manager.Param;
 import org.apache.hertzbeat.common.entity.message.CollectRep;
 import org.apache.hertzbeat.common.support.event.MonitorDeletedEvent;
@@ -176,6 +177,10 @@ public class MonitorServiceImpl implements MonitorService {
     @Transactional(rollbackFor = Exception.class)
     public void addMonitor(Monitor monitor, List<Param> params, String collector, GrafanaDashboard grafanaDashboard)
             throws RuntimeException {
+        String requestWorkspace = AuthTokenRequestContext.monitorCreationWorkspace();
+        if (StringUtils.hasText(requestWorkspace)) {
+            monitor.setWorkspaceId(requestWorkspace);
+        }
         applyScheduleContract(monitor);
         // Apply for monitor id
         long monitorId = SnowFlakeIdGenerator.generateId();
@@ -481,6 +486,7 @@ public class MonitorServiceImpl implements MonitorService {
             throw new IllegalArgumentException("The Monitor " + monitorId + " not exists");
         }
         Monitor preMonitor = queryOption.get();
+        monitor.setWorkspaceId(preMonitor.getWorkspaceId());
         if (!preMonitor.getApp().equals(monitor.getApp())) {
             // The type of monitoring cannot be modified
             throw new IllegalArgumentException("Can not modify monitor's app type");
@@ -903,23 +909,7 @@ public class MonitorServiceImpl implements MonitorService {
         appDefine.setAnnotations(monitor.getAnnotations());
         appDefine.setSd(true);
         MonitorJobConfigmapMapper.apply(params, appDefine);
-        List<CollectRep.MetricsData> collectRep;
-        if (collector != null) {
-            collectRep = collectJobScheduling.collectSyncJobData(appDefine, collector);
-        } else {
-            collectRep = collectJobScheduling.collectSyncJobData(appDefine);
-        }
-        monitor.setStatus(CommonConstants.MONITOR_UP_CODE);
-        // If the detection result fails, a detection exception is thrown
-        if (collectRep == null || collectRep.isEmpty()) {
-            monitor.setStatus(CommonConstants.MONITOR_DOWN_CODE);
-            throw new MonitorDetectException("Collect Timeout No Response");
-        }
-        if (collectRep.get(0).getCode() != CollectRep.Code.SUCCESS) {
-            monitor.setStatus(CommonConstants.MONITOR_DOWN_CODE);
-            throw new MonitorDetectException(collectRep.get(0).getMsg());
-        }
-        collectRep.forEach(CollectRep.MetricsData::close);
+        collectAndCheckAvailability(monitor, appDefine, collector);
     }
 
     private void detectMonitorDirectly(Monitor monitor, List<Param> params, String collector) {
@@ -945,23 +935,26 @@ public class MonitorServiceImpl implements MonitorService {
         List<Metrics> availableMetrics = appDefine.getMetrics().stream()
                 .filter(item -> item.getPriority() == 0).collect(Collectors.toList());
         appDefine.setMetrics(availableMetrics);
-        List<CollectRep.MetricsData> collectRep;
-        if (collector != null) {
-            collectRep = collectJobScheduling.collectSyncJobData(appDefine, collector);
-        } else {
-            collectRep = collectJobScheduling.collectSyncJobData(appDefine);
-        }
-        monitor.setStatus(CommonConstants.MONITOR_UP_CODE);
+        collectAndCheckAvailability(monitor, appDefine, collector);
+    }
 
-        // If the detection result fails, a detection exception is thrown
-        if (collectRep == null || collectRep.isEmpty()) {
+    private void collectAndCheckAvailability(Monitor monitor, Job job, String collector) {
+        List<CollectRep.MetricsData> results = collector == null
+                ? collectJobScheduling.collectSyncJobData(job)
+                : collectJobScheduling.collectSyncJobData(job, collector);
+        if (results == null || results.isEmpty()) {
             monitor.setStatus(CommonConstants.MONITOR_DOWN_CODE);
             throw new MonitorDetectException("Collect Timeout No Response");
         }
-        if (collectRep.get(0).getCode() != CollectRep.Code.SUCCESS) {
-            monitor.setStatus(CommonConstants.MONITOR_DOWN_CODE);
-            throw new MonitorDetectException(collectRep.get(0).getMsg());
+        try {
+            var first = results.get(0);
+            if (first.getCode() != CollectRep.Code.SUCCESS) {
+                monitor.setStatus(CommonConstants.MONITOR_DOWN_CODE);
+                throw new MonitorDetectException(first.getMsg());
+            }
+            monitor.setStatus(CommonConstants.MONITOR_UP_CODE);
+        } finally {
+            results.forEach(CollectRep.MetricsData::close);
         }
-        collectRep.forEach(CollectRep.MetricsData::close);
     }
 }

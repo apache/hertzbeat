@@ -52,3 +52,13 @@ export function responseGate() {
   });
   return { pending, release };
 }
+
+export function scrollPositions(item: Locator) {
+  return item.evaluate(el => {
+    const positions = [window.scrollX, window.scrollY];
+    for (let node = el.parentElement; node; node = node.parentElement) {
+      if (/(auto|scroll)/u.test(getComputedStyle(node).overflow)) positions.push(node.scrollLeft, node.scrollTop);
+    }
+    return positions;
+  });
+}

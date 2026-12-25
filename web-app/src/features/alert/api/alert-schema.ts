@@ -31,6 +31,7 @@ import {
   type AlertRecord,
   type ServerLocalDateTime
 } from '../model/alert-model';
+import { matchesAlertServiceLabel } from '../model/alert-service-labels';
 
 const safeIntegerSchema = z.number().refine(Number.isSafeInteger, 'Expected a safe integer');
 const positiveIntegerSchema = safeIntegerSchema.refine(value => value > 0, 'Expected a positive integer');
@@ -96,12 +97,6 @@ const alertGroupPageSchema = z.object({
   pageIndex: nonNegativeIntegerSchema,
   pageSize: positiveIntegerSchema
 });
-
-const alertScopeLabelKeys = {
-  serviceName: ['service.name', 'service', 'serviceName', 'job', 'instance'],
-  serviceNamespace: ['service.namespace', 'serviceNamespace', 'service_namespace'],
-  environment: ['deployment.environment.name', 'environment', 'deployment.environment']
-} as const;
 
 export function parseAlertSummary(value: unknown): AlertSummary {
   try {
@@ -188,16 +183,10 @@ function validatePageEnvelope<T extends { id: number }>(
 function matchesRequestedAlertScope(source: z.output<typeof alertGroupSchema>, query: AlertQuery) {
   return (
     (!query.status || source.status === query.status) &&
-    matchesRequestedLabel(source, query.serviceName, alertScopeLabelKeys.serviceName) &&
-    matchesRequestedLabel(source, query.serviceNamespace, alertScopeLabelKeys.serviceNamespace) &&
-    matchesRequestedLabel(source, query.environment, alertScopeLabelKeys.environment)
+    matchesAlertServiceLabel('serviceName', query.serviceName, source.commonLabels, source.groupLabels) &&
+    matchesAlertServiceLabel('serviceNamespace', query.serviceNamespace, source.commonLabels, source.groupLabels) &&
+    matchesAlertServiceLabel('environment', query.environment, source.commonLabels, source.groupLabels)
   );
-}
-
-function matchesRequestedLabel(source: z.output<typeof alertGroupSchema>, requested: string, keys: readonly string[]) {
-  const expected = requested.trim();
-  if (!expected) return true;
-  return [source.commonLabels, source.groupLabels].some(labels => keys.some(key => labels?.[key]?.trim() === expected));
 }
 
 function mapAlertGroup(source: z.output<typeof alertGroupSchema>): AlertGroup {

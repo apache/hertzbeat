@@ -33,7 +33,7 @@ public abstract class GreptimeE2eSupport extends TrustedStartupSupport {
 
     @SuppressWarnings("resource")
     protected static final GenericContainer<?> GREPTIME = new GenericContainer<>(
-            DockerImageName.parse("greptime/greptimedb:v1.0.1"))
+            DockerImageName.parse("greptime/greptimedb:v1.3.2"))
             .withExposedPorts(HTTP_PORT, GRPC_PORT)
             .withCommand("standalone", "start",
                     "--http-addr", "0.0.0.0:" + HTTP_PORT,

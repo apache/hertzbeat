@@ -24,6 +24,12 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.opentelemetry.proto.collector.logs.v1.ExportLogsPartialSuccess;
+import io.opentelemetry.proto.collector.logs.v1.ExportLogsServiceRequest;
+import io.opentelemetry.proto.collector.logs.v1.ExportLogsServiceResponse;
+import java.util.List;
+import java.util.Map;
+import org.apache.hertzbeat.common.entity.log.LogEntry;
 import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -76,6 +82,32 @@ class GreptimeOtlpSignalStorageTest {
     }
 
     @Test
+    void queuedLogBatchPreservesIdentityAndChecksTheNativeAcknowledgement() throws Exception {
+        var rejected = ExportLogsServiceResponse.newBuilder().setPartialSuccess(
+                ExportLogsPartialSuccess.newBuilder().setRejectedLogRecords(1)).build().toByteArray();
+        when(restTemplate.exchange(any(String.class), eq(HttpMethod.POST), any(HttpEntity.class), eq(byte[].class)))
+                .thenReturn(ResponseEntity.ok(new byte[0]), ResponseEntity.ok(rejected), ResponseEntity.ok(new byte[]{-1}));
+        var entry = LogEntry.builder().observedTimeUnixNano(1234L).eventName("checkout")
+                .traceId("01".repeat(16)).spanId("02".repeat(8)).body("ready")
+                .attributes(Map.of("log.record.uid", "uid-1", "attempt", 0L))
+                .resource(Map.of("hertzbeat.workspace_id", "team-a")).build();
+        storage.writeLogEntries(List.of(entry));
+        ArgumentCaptor<HttpEntity<byte[]>> sent = ArgumentCaptor.forClass(HttpEntity.class);
+        verify(restTemplate).exchange(any(String.class), eq(HttpMethod.POST), sent.capture(), eq(byte[].class));
+        var resource = ExportLogsServiceRequest.parseFrom(sent.getValue().getBody()).getResourceLogs(0);
+        var record = resource.getScopeLogs(0).getLogRecords(0);
+        assertThat(resource.getResource().getAttributes(0).getValue().getStringValue()).isEqualTo("team-a");
+        assertThat(record.getEventName()).isEqualTo("checkout");
+        assertThat(record.getTimeUnixNano()).isZero();
+        assertThat(record.getObservedTimeUnixNano()).isEqualTo(1234L);
+        assertThat(record.getTraceId().size()).isEqualTo(16);
+        assertThat(record.getAttributesList()).anyMatch(a -> a.getKey().equals("log.record.uid")
+                && a.getValue().getStringValue().equals("uid-1"));
+        assertThatThrownBy(() -> storage.writeLogEntries(List.of(entry))).hasMessageContaining("rejected 1");
+        assertThatThrownBy(() -> storage.writeLogEntries(List.of(entry))).hasMessageContaining("acknowledgement");
+    }
+
+    @Test
     void shouldSelectWarehouseOwnedTraceAndLogSchemas() {
         when(restTemplate.exchange(any(String.class), eq(HttpMethod.POST), any(HttpEntity.class), eq(byte[].class)))
                 .thenReturn(ResponseEntity.ok(new byte[0]));
@@ -89,13 +121,13 @@ class GreptimeOtlpSignalStorageTest {
         verify(restTemplate).exchange(eq("http://127.0.0.1:4000/v1/otlp/v1/logs"), eq(HttpMethod.POST),
                 requests.capture(), eq(byte[].class));
         assertThat(requests.getAllValues().get(0).getHeaders().getFirst("X-Greptime-Trace-Table-Name"))
-                .isEqualTo("hertzbeat_traces");
+                .isEqualTo("hertzbeat_otlp_traces");
         assertThat(requests.getAllValues().get(0).getHeaders().getFirst("X-Greptime-Pipeline-Name"))
-                .isEqualTo("greptime_trace_v1");
+                .isEqualTo("greptime_trace_v2");
         assertThat(requests.getAllValues().get(1).getHeaders().getFirst("X-Greptime-Log-Table-Name"))
-                .isEqualTo("hertzbeat_logs");
+                .isEqualTo("hertzbeat_otlp_logs");
         assertThat(requests.getAllValues().get(1).getHeaders().getFirst("X-Greptime-Log-Pipeline-Name"))
-                .isEqualTo("hertzbeat_otlp_log_v1");
+                .isNull();
     }
 
     @Test

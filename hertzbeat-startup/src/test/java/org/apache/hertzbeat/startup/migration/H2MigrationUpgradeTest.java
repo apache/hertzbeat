@@ -63,6 +63,17 @@ class H2MigrationUpgradeTest extends AbstractMigrationUpgradeTest {
     }
 
     @Override
+    protected void loadHistoricalSchema() throws SQLException {
+        super.loadHistoricalSchema();
+        // Adapt the empty MySQL fixture to the historical H2 monitor and history mappings.
+        execute("ALTER TABLE hzb_monitor DROP COLUMN schedule_type, cron_expression");
+        execute("ALTER TABLE hzb_monitor ALTER COLUMN scrape VARCHAR(255)");
+        execute("ALTER TABLE hzb_monitor ALTER COLUMN type DROP NOT NULL");
+        execute("ALTER TABLE hzb_monitor ADD CHECK (intervals >= 10)");
+        execute("ALTER TABLE hzb_history ALTER COLUMN dou DOUBLE PRECISION");
+    }
+
+    @Override
     protected String declaredType(String table, String column) throws SQLException {
         return queryString("SELECT DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS "
                         + "WHERE TABLE_NAME = ? AND COLUMN_NAME = ?",
