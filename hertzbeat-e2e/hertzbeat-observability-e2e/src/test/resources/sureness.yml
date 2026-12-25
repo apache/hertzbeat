@@ -198,6 +198,7 @@ resourceRole:
   - /api/ingestion/otlp/normalization===put===[admin]
   - /api/ingestion/otlp/normalization/preview===post===[admin]
   - /api/otlp/v1/**===post===[admin,user]
+  - /api/traces/query-v2===post===[admin]
   - /api/observability/logs===delete===[admin]
   - /api/observability/**===get===[admin]
   - /api/logs===delete===[admin]
