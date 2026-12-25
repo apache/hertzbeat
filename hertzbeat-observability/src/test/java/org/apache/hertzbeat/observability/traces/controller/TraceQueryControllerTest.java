@@ -92,6 +92,16 @@ class TraceQueryControllerTest {
     }
 
     @Test
+    void rejectsAnUnsupportedSpanDisplayBeforeQuerying() {
+        for (String value : List.of("true", "v1", "invalid")) {
+            var request = get("/api/traces/spans").param("start", "100").param("end", "200").param("spanDisplay", value);
+            Exception failure = assertThrows(Exception.class, () -> mockMvc.perform(request));
+            assertInstanceOf(ObservabilityQueryRequestException.class, failure.getCause());
+        }
+        verifyNoInteractions(entityTraceQueryService);
+    }
+
+    @Test
     void rejectsInvalidDurationRangesOnListAndAnalyticsBeforeReadingStorage() {
         for (Map<String, String> invalidRange : List.of(
                 Map.of("minDurationMs", "-1"),
