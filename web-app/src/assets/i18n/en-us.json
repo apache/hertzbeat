@@ -120,6 +120,17 @@
       "externalTarget": "External target"
     },
     "detail": {
+      "observedCall": "Cross-service call",
+      "inferredCall": "Observed by caller",
+      "viewCalls": "View service map",
+      "centerService": "Center service",
+      "loadRelations": "Load more calls",
+      "direction": "Dependency direction",
+      "directionUpstream": "Upstream",
+      "directionDownstream": "Downstream",
+      "both": "Both directions",
+      "firstBatch": "First batch",
+      "openSample": "Open sample span",
       "title": "Selection details",
       "none": "Select a node or edge to inspect its evidence.",
       "identity": "Identity",
@@ -2240,6 +2251,7 @@
       "environmentEmpty": "No environments"
     },
     "v3": {
+      "serverTime": "Server time {{time}}",
       "otherStatus": "Other statuses",
       "firingGroups": "{{count}} firing alert groups",
       "unavailableMonitors": "{{count}} unavailable monitors",
@@ -3109,6 +3121,7 @@
   },
   "systemConfig": {
     "title": "System settings",
+    "description": "Configure the shared language and time zone.",
     "loading": "Loading system settings…",
     "readOnly": "Only administrators can change system settings.",
     "recovery": "The saved settings could not be confirmed. Verify the current server settings before continuing.",
@@ -3505,7 +3518,8 @@
       "clearSaved": "Clear saved credential",
       "retainHint": "Leave blank to keep the saved credential",
       "enterHint": "Enter a credential",
-      "clearPending": "The saved credential will be cleared"
+      "clearPending": "The saved credential will be cleared",
+      "reenter": "The destination or authentication type changed. Enter the credential again."
     },
     "types": {
       "sms": "SMS",
@@ -3862,7 +3876,7 @@
         "except": "EXCEPT is not allowed",
         "subquery": "Subqueries are not allowed",
         "from": "SQL query must contain FROM clause",
-        "table": "Only the hertzbeat_logs table is allowed",
+        "table": "Only the hertzbeat_otlp_logs table is allowed",
         "parentheses": "Mismatched parentheses"
       }
     },

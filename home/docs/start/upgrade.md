@@ -42,7 +42,7 @@ For rollback, stop the new writer and restore the matching old artifact, configu
 
 ## Saved queries and Dashboards
 
-Saved queries and Dashboards remain installation-shared assets with existing administrator/user write permissions. Reopening or listing historical records does not silently rewrite them.
+Saved queries and dashboards remain shared across the installation. Only enabled accounts with the `admin` role can view or change them in the console. Before upgrading, [review administrator access](./account-modify.md) for the people who maintain these records. Listing or reopening existing records leaves them unchanged.
 
 - Current saved queries store a versioned query document, preserving relative or exact time mode. Payload and legacy query snapshots are limited to 65,535 UTF-8 bytes. Convertible old routes can be reopened; invalid or unsupported records remain available for raw export rather than being overwritten.
 - New Dashboards use the supported standard Perses document as their content source. Native revisions reject stale updates/deletes. Only a recognized, empty legacy composition with lossless metadata can be upgraded automatically on an explicit save; nonempty legacy widget/draft references are not reconstructed into guessed queries. See the [Dashboard guide](../help/perses_dashboard.md).
@@ -55,3 +55,48 @@ MySQL requires keyword quoting for the saved-view `signal` column. The native co
 Automatic service attribution now requires meaningful service-name or instance evidence and rejects known contradictory service scope. Namespace/environment alone cannot attach unrelated telemetry to a service. This affects newly ingested data; previously stored attribution is not automatically rewritten. Workspace-validated explicit manual identity hints are a separate contract.
 
 Keep installation, restart, metadata restore and telemetry restore evidence distinct. Local success does not establish GA readiness, scale performance, an SLO, or complete parity with previous frontends or other observability products.
+
+## Cluster Authentication Upgrade
+
+Before upgrading to a version that requires authenticated Manager and
+Collector messages:
+
+1. Back up the metadata database and your existing secret configuration.
+2. Establish the AES `COMMON_SECRET` shared by Manager and every standalone
+   Collector:
+   - For a fresh installation, generate a valid 32-byte value with
+     `openssl rand -hex 16`.
+   - For an existing installation, preserve its current valid
+     `common.secret` exactly. If Manager previously bootstrapped the AES value
+     into the database, recover that existing `aesSecret` through restricted
+     administrator access and move it into the deployment secret manager.
+     Do not replace it with a newly generated value during an ordinary upgrade;
+     changing it can make encrypted data unreadable.
+3. Generate a separate cluster authentication secret. Its 64-character output
+   is deliberately independent and is not a valid replacement for
+   `COMMON_SECRET`.
+
+   ```shell
+   openssl rand -hex 32
+   ```
+
+4. Provision the same `COMMON_SECRET` and the same independent
+   `CLUSTER_AUTH_ACTIVE_SECRET` on Manager and every standalone Collector.
+   Preserve both across all future restarts and upgrades.
+5. Set `CLUSTER_AUTH_MODE=optional` on every node before replacing binaries.
+6. Upgrade Collectors first, then Managers.
+7. After all nodes are upgraded and legacy-acceptance metrics remain at zero,
+   remove the optional override. The shipped `required` mode then rejects
+   unsigned messages.
+
+The order in step 6 is mandatory. Optional mode lets a new Manager and old
+Collector exchange heartbeat messages, but the old Collector no longer
+receives the AES key from the Manager and cannot decrypt credentialed jobs.
+Do not start any Manager upgrade until every Collector runs the new binary with
+the shared `COMMON_SECRET` already provisioned.
+
+Fresh Docker Compose installations must create the documented `.env` before
+`docker compose up`; Compose fails interpolation with an actionable message
+when either secret is absent. Existing Compose installations must preserve the
+current AES key, add both variables to the private `.env`, and back it up before
+pulling the new image.

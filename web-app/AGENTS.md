@@ -68,8 +68,10 @@ does not authorize copying its Vue structure, branding, or OAP-specific rules.
 Comments document only a public contract or a non-obvious invariant. Do not
 paraphrase control flow or leave implementation history in source comments.
 
-Instrumentation is an onboarding workflow. It consumes the Collector v1
-catalog/render/detect contract and renders structured guidance. Never copy,
-rename, download, or package a language SDK or Agent binary into HertzBeat.
+Instrumentation uses the current catalog, intake profiles, render and detect
+contracts described in [the API guide](../docs/instrumentation-api.md).
+Update the wizard, its fixtures and the real browser flow together. Remove
+superseded development paths when replacing an unreleased feature. Never
+copy, rename, download or package a language SDK or Agent binary into HertzBeat.
 Token values remain in the minimum in-memory state and never enter URLs, local
 storage, logs, analytics, snapshots, or persisted progress.

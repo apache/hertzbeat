@@ -4517,8 +4517,8 @@ class OtlpGrpcIngestionServiceImplTest {
                 org.mockito.ArgumentMatchers.argThat((HttpEntity<byte[]> entity) -> {
                     HttpHeaders headers = entity.getHeaders();
                     assertEquals("public", headers.getFirst("X-Greptime-DB-Name"));
-                    assertEquals("hzb_traces", headers.getFirst(GREPTIME_TRACE_TABLE_NAME_HEADER));
-                    assertEquals("greptime_trace_v1", headers.getFirst(GREPTIME_PIPELINE_NAME_HEADER));
+                    assertEquals("hertzbeat_otlp_traces", headers.getFirst(GREPTIME_TRACE_TABLE_NAME_HEADER));
+                    assertEquals("greptime_trace_v2", headers.getFirst(GREPTIME_PIPELINE_NAME_HEADER));
                     assertEquals(MediaType.parseMediaType("application/x-protobuf"), headers.getContentType());
                     return true;
                 }),

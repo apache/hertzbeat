@@ -30,7 +30,6 @@ import io.opentelemetry.proto.logs.v1.LogRecord;
 import io.opentelemetry.proto.logs.v1.ResourceLogs;
 import io.opentelemetry.proto.logs.v1.ScopeLogs;
 import io.opentelemetry.proto.resource.v1.Resource;
-import java.io.InputStream;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -54,9 +53,6 @@ class GreptimeEntityFreeSignalStorageE2eTest {
 
     private static final int GREPTIME_HTTP_PORT = 4000;
     private static final int GREPTIME_GRPC_PORT = 4001;
-    private static final String LOG_SCHEMA = "greptime/tables/hertzbeat_logs.sql";
-    private static final String LOG_PIPELINE = "greptime/pipelines/hertzbeat_otlp_log_v1.yaml";
-    private static final String PIPELINE_NAME = "hertzbeat_otlp_log_v1";
     private static final String TRACE_ID = "0123456789abcdef0123456789abcdef";
     private static final String SPAN_ID = "0123456789abcdef";
     private static final String BODY = "entity-free greptime proof";
@@ -66,7 +62,7 @@ class GreptimeEntityFreeSignalStorageE2eTest {
     @Container
     @SuppressWarnings("resource")
     private static final GenericContainer<?> GREPTIME = new GenericContainer<>(
-            DockerImageName.parse("greptime/greptimedb:latest"))
+            DockerImageName.parse("greptime/greptimedb:v1.3.1"))
             .withExposedPorts(GREPTIME_HTTP_PORT, GREPTIME_GRPC_PORT)
             .withCommand("standalone", "start",
                     "--http-addr", "0.0.0.0:" + GREPTIME_HTTP_PORT,
@@ -78,8 +74,6 @@ class GreptimeEntityFreeSignalStorageE2eTest {
 
     @Test
     void warehouseStorageShouldPersistEntityFreeOtlpLogs() throws Exception {
-        executeSql(classpathResource(LOG_SCHEMA).strip().replaceFirst(";\\s*$", ""));
-        uploadPipeline();
 
         GreptimeOtlpSignalStorage storage = new GreptimeOtlpSignalStorage(
                 new GreptimeProperties(true, GREPTIME.getHost() + ':' + GREPTIME.getMappedPort(GREPTIME_GRPC_PORT),
@@ -89,25 +83,10 @@ class GreptimeEntityFreeSignalStorageE2eTest {
         storage.writeProtobuf("logs", request().toByteArray());
 
         await().atMost(Duration.ofSeconds(30)).pollInterval(Duration.ofSeconds(1)).untilAsserted(() -> {
-            String sql = "SELECT COUNT(*) AS count FROM hertzbeat_logs WHERE trace_id = '" + TRACE_ID
+            String sql = "SELECT COUNT(*) AS count FROM hertzbeat_otlp_logs WHERE trace_id = '" + TRACE_ID
                     + "' AND body = '" + BODY + "'";
             assertThat(queryCount(sql)).isEqualTo(1);
         });
-    }
-
-    private void uploadPipeline() throws Exception {
-        String boundary = "----hertzbeat-entity-free-proof";
-        String body = "--" + boundary + "\r\n"
-                + "Content-Disposition: form-data; name=\"file\"; filename=\"pipeline.yaml\"\r\n"
-                + "Content-Type: application/x-yaml\r\n\r\n"
-                + classpathResource(LOG_PIPELINE) + "\r\n"
-                + "--" + boundary + "--\r\n";
-        HttpResponse<String> response = httpClient.send(HttpRequest.newBuilder()
-                .uri(URI.create(endpoint() + "/v1/pipelines/" + PIPELINE_NAME))
-                .header("Content-Type", "multipart/form-data; boundary=" + boundary)
-                .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
-                .build(), HttpResponse.BodyHandlers.ofString());
-        assertThat(response.statusCode()).as(response.body()).isBetween(200, 299);
     }
 
     private ExportLogsServiceRequest request() {
@@ -148,13 +127,6 @@ class GreptimeEntityFreeSignalStorageE2eTest {
                 .build(), HttpResponse.BodyHandlers.ofString());
         assertThat(response.statusCode()).as(response.body()).isBetween(200, 299);
         return response;
-    }
-
-    private String classpathResource(String path) throws Exception {
-        try (InputStream input = Thread.currentThread().getContextClassLoader().getResourceAsStream(path)) {
-            assertThat(input).as(path).isNotNull();
-            return new String(input.readAllBytes(), StandardCharsets.UTF_8);
-        }
     }
 
     private static KeyValue stringAttribute(String key, String value) {

@@ -20,7 +20,6 @@ package org.apache.hertzbeat.observability.config;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -32,9 +31,7 @@ import static org.mockito.Mockito.when;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
-import org.mockito.ArgumentCaptor;
 import org.apache.hertzbeat.warehouse.db.GreptimeSqlQueryExecutor;
-import org.springframework.http.ResponseEntity;
 import org.apache.hertzbeat.common.observability.gateway.SelfTelemetryProperties;
 import org.apache.hertzbeat.warehouse.db.GreptimeQueryGuard;
 import org.apache.hertzbeat.warehouse.store.history.tsdb.greptime.GreptimeProperties;
@@ -54,7 +51,7 @@ class SelfTelemetryInitializerTest {
         RestTemplate client = mock(RestTemplate.class);
         SelfTelemetryProperties self = new SelfTelemetryProperties();
         try (GreptimeQueryGuard guard = guard()) {
-            new SelfTelemetryInitializer(self, external, client, client, guard).initialize();
+            new SelfTelemetryInitializer(self, external, client, guard).initialize();
         }
         verifyNoInteractions(client);
         assertFalse(self.isReady());
@@ -68,7 +65,7 @@ class SelfTelemetryInitializerTest {
                 .thenThrow(new RestClientException("Database not found"));
         SelfTelemetryProperties self = configured();
         try (GreptimeQueryGuard guard = guard()) {
-            new SelfTelemetryInitializer(self, external, queryClient, initializationClient, guard).initialize();
+            new SelfTelemetryInitializer(self, external, queryClient, guard).initialize();
         }
         verify(queryClient).exchange(eq("http://localhost:4000/v1/sql?db=hertzbeat_self"),
                 eq(HttpMethod.POST), any(HttpEntity.class), eq(GreptimeSqlQueryContent.class));
@@ -82,75 +79,37 @@ class SelfTelemetryInitializerTest {
         SelfTelemetryProperties self = configured();
         self.setDatabase("public");
         try (GreptimeQueryGuard guard = guard()) {
-            new SelfTelemetryInitializer(self, external, client, client, guard).initialize();
+            new SelfTelemetryInitializer(self, external, client, guard).initialize();
         }
         verifyNoInteractions(client);
         assertFalse(self.isReady());
     }
 
     @Test
-    void freshDatabaseCreatesActualSdkTraceTargetAndValidatesBeforeReady() {
+    void verifiesTheSelfDatabaseTraceModelBeforeEnablingItsExporter() {
         GreptimeSqlQueryExecutor executor = mock(GreptimeSqlQueryExecutor.class);
-        when(executor.discoverTables()).thenReturn(List.of());
-        when(executor.executeStrict("DESCRIBE TABLE hertzbeat_logs")).thenReturn(schema(SelfTelemetrySchema.logColumns()));
-        when(executor.executeStrict("DESCRIBE TABLE hzb_traces")).thenReturn(schema(SelfTelemetrySchema.traceColumns()));
-        RestTemplate client = mock(RestTemplate.class);
-        when(client.exchange(anyString(), eq(HttpMethod.POST), any(HttpEntity.class), eq(String.class)))
-                .thenReturn(ResponseEntity.ok("{}"));
+        when(executor.executeStrict(org.apache.hertzbeat.warehouse.db.GreptimeDbVersion.QUERY))
+                .thenReturn(List.of(Map.of("server_version", "1.3.1")));
+        when(executor.discoverTables()).thenReturn(List.of(Map.of("Tables", "hertzbeat_otlp_traces")));
+        when(executor.executeStrict("SHOW CREATE TABLE hertzbeat_otlp_traces"))
+                .thenReturn(List.of(Map.of("Create Table", "table_data_model = 'greptime_trace_v2'")), List.of());
         SelfTelemetryProperties self = configured();
-        initializer(self, executor, client).initialize();
-        ArgumentCaptor<String> statements = ArgumentCaptor.forClass(String.class);
-        verify(executor, times(2)).execute(statements.capture());
-        assertTrue(statements.getAllValues().stream().anyMatch(sql -> sql.contains("CREATE TABLE IF NOT EXISTS hzb_traces")));
-        assertTrue(statements.getAllValues().stream().noneMatch(sql -> sql.contains("ALTER TABLE")
-                || sql.contains("CREATE TABLE IF NOT EXISTS hertzbeat_traces")));
-        verify(executor).executeStrict("DESCRIBE TABLE hzb_traces");
-        verify(executor).executeStrict("SELECT " + SelfTelemetrySchema.projection(SelfTelemetrySchema.traceColumns())
-                + " FROM hzb_traces LIMIT 0");
+        var initializer = initializer(self, executor, mock(RestTemplate.class));
+        initializer.initialize();
         assertTrue(self.isReady());
-    }
-
-    @Test
-    void failedTraceCreateNeverMarksReadyOrUploadsPipeline() {
-        GreptimeSqlQueryExecutor executor = mock(GreptimeSqlQueryExecutor.class);
-        when(executor.discoverTables()).thenReturn(List.of());
-        when(executor.executeStrict("DESCRIBE TABLE hertzbeat_logs")).thenReturn(schema(SelfTelemetrySchema.logColumns()));
-        when(executor.executeStrict("DESCRIBE TABLE hzb_traces")).thenReturn(List.of());
-        RestTemplate client = mock(RestTemplate.class);
-        SelfTelemetryProperties self = configured();
-        initializer(self, executor, client).initialize();
+        initializer.initialize();
         assertFalse(self.isReady());
-        verifyNoInteractions(client);
-    }
-
-    @Test
-    void incompatibleExistingTraceTableIsReadOnlyAndUnavailable() {
-        GreptimeSqlQueryExecutor executor = mock(GreptimeSqlQueryExecutor.class);
-        when(executor.discoverTables()).thenReturn(List.of(Map.of("Tables", "hzb_traces")));
-        when(executor.executeStrict("DESCRIBE TABLE hzb_traces")).thenReturn(List.of(
-                Map.of("Column", "timestamp", "Type", "TimestampNanosecond", "Semantic Type", "TIMESTAMP")));
-        RestTemplate client = mock(RestTemplate.class);
-        SelfTelemetryProperties self = configured();
-        initializer(self, executor, client).initialize();
-        assertFalse(self.isReady());
-        verify(executor, never()).execute(anyString());
-        verifyNoInteractions(client);
+        verify(executor, never()).executeMutationStrict(anyString());
     }
 
     private SelfTelemetryInitializer initializer(SelfTelemetryProperties self, GreptimeSqlQueryExecutor executor,
             RestTemplate client) {
-        return new SelfTelemetryInitializer(self, external, client, client, null) {
+        return new SelfTelemetryInitializer(self, external, client, null) {
             @Override
             GreptimeSqlQueryExecutor createExecutor(GreptimeProperties properties) {
                 return executor;
             }
         };
-    }
-
-    private List<Map<String, Object>> schema(Map<String, String> columns) {
-        return columns.entrySet().stream().map(column -> Map.<String, Object>of("Column", column.getKey(),
-                "Type", column.getValue(), "Semantic Type", column.getKey().equals("timestamp") ? "TIMESTAMP"
-                        : column.getKey().equals("service_name") ? "TAG" : "FIELD")).toList();
     }
 
     private SelfTelemetryProperties configured() {

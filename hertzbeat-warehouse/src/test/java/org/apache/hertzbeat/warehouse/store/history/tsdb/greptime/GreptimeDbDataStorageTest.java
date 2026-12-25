@@ -166,6 +166,7 @@ class GreptimeDbDataStorageTest {
         beanFactory.registerSingleton(WarehouseConstants.GREPTIME_QUERY_REST_TEMPLATE, restTemplate);
         beanFactory.registerSingleton("greptimeSqlQueryExecutor", greptimeSqlQueryExecutor);
         beanFactory.registerSingleton("greptimeQueryGuard", queryGuard);
+        beanFactory.registerSingleton("greptimeOtlpSignalStorage", mock(GreptimeOtlpSignalStorage.class));
         AutowiredAnnotationBeanPostProcessor injectionProcessor = new AutowiredAnnotationBeanPostProcessor();
         injectionProcessor.setBeanFactory(beanFactory);
         beanFactory.addBeanPostProcessor(injectionProcessor);
@@ -508,19 +509,16 @@ class GreptimeDbDataStorageTest {
         try (MockedStatic<GreptimeDB> mockedStatic = mockStatic(GreptimeDB.class)) {
             mockedStatic.when(() -> GreptimeDB.create(any())).thenReturn(greptimeDb);
 
-            // Mock the write result
-            @SuppressWarnings("unchecked")
-            Result<WriteOk, Err> mockResult = mock(Result.class);
-            when(mockResult.isOk()).thenReturn(true);
-            CompletableFuture<Result<WriteOk, Err>> mockFuture = CompletableFuture.completedFuture(mockResult);
-            when(greptimeDb.write(any(Table.class))).thenReturn(mockFuture);
-
+            when(restTemplate.exchange(anyString(), eq(HttpMethod.POST), any(HttpEntity.class), eq(byte[].class)))
+                    .thenReturn(ResponseEntity.ok(new byte[0]));
             greptimeDbDataStorage = new GreptimeDbDataStorage(greptimeProperties, restTemplate, greptimeSqlQueryExecutor, queryGuard);
 
             LogEntry logEntry = createMockLogEntry();
+            logEntry.setTraceId("01".repeat(16));
+            logEntry.setSpanId("02".repeat(8));
             greptimeDbDataStorage.saveLogData(logEntry);
 
-            verify(greptimeDb, times(1)).write(any(Table.class));
+            verify(restTemplate).exchange(anyString(), eq(HttpMethod.POST), any(HttpEntity.class), eq(byte[].class));
         }
     }
 
@@ -626,10 +624,10 @@ class GreptimeDbDataStorageTest {
             assertEquals("workspace-1", result.get(0).getResource().get("hertzbeat.workspace_id"));
             ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
             verify(greptimeSqlQueryExecutor).execute(sqlCaptor.capture());
-            assertTrue(sqlCaptor.getValue().contains("SELECT timestamp, trace_id, span_id"));
+            assertTrue(sqlCaptor.getValue().startsWith("SELECT " + GreptimeDbDataStorage.NATIVE_LOG_SELECT_COLUMNS));
             assertTrue(sqlCaptor.getValue().contains("log_attributes"));
             assertTrue(sqlCaptor.getValue().contains("resource_attributes"));
-            assertTrue(sqlCaptor.getValue().contains("FROM hertzbeat_logs"));
+            assertTrue(sqlCaptor.getValue().contains("FROM " + GreptimeNativeLogs.SOURCE));
             assertTrue(sqlCaptor.getValue().contains("timestamp >= to_timestamp_millis(1710000000000)"));
             assertTrue(sqlCaptor.getValue().contains("timestamp <= to_timestamp_millis(1710000060000)"));
             assertTrue(sqlCaptor.getValue().contains("trace_id = 'trace123'"));
@@ -697,14 +695,12 @@ class GreptimeDbDataStorageTest {
             assertTrue(sql.contains("matches_term(body, 'checkout')"));
             assertTrue(sql.contains("LOWER(service_name) NOT IN ('otelcol-contrib')"));
             assertTrue(sql.contains(
-                    "TRIM(json_get_string(resource_attributes, '$[\"hertzbeat.workspace_id\"]')) = 'team-a'"));
-            assertTrue(sql.contains(
-                    "TRIM(json_get_string(resource_attributes, '$[\"hertzbeat_workspace_id\"]')) = 'team-a'"));
-            assertTrue(sql.contains(
-                    "TRIM(json_get_string(resource_attributes, '$[\"workspace.id\"]')) = 'team-a'"));
-            assertTrue(sql.contains(
-                    "TRIM(json_get_string(resource_attributes, '$[\"workspace_id\"]')) = 'team-a'"));
-            assertTrue(sql.contains("ORDER BY timestamp DESC, log_record_uid DESC LIMIT 20 OFFSET 40"));
+                    "json_get_string(resource_attributes, '$[\"hertzbeat.workspace_id\"]') = 'team-a'"));
+            assertFalse(sql.contains("$[\"hertzbeat_workspace_id\"]"));
+            assertFalse(sql.contains("$[\"workspace.id\"]"));
+            assertFalse(sql.contains("$[\"workspace_id\"]"));
+            assertTrue(sql.endsWith("ORDER BY timestamp DESC, log_record_uid DESC"
+                    + GreptimeNativeLogs.DELIVERY_TIES + " LIMIT 20 OFFSET 40"));
         }
     }
 
@@ -774,9 +770,10 @@ class GreptimeDbDataStorageTest {
             assertTrue(sql.contains("json_get_string(resource_attributes, '$[\"service.namespace\"]') = 'payments'"));
             assertTrue(sql.contains("json_get_string(resource_attributes, '$[\"deployment.environment.name\"]') = 'prod'"));
             assertTrue(sql.contains(
-                    "TRIM(json_get_string(resource_attributes, '$[\"hertzbeat.workspace_id\"]')) = 'team-a'"));
+                    "json_get_string(resource_attributes, '$[\"hertzbeat.workspace_id\"]') = 'team-a'"));
             assertTrue(sql.contains("LOWER(service_name) NOT IN ('otelcol-contrib')"));
-            assertTrue(sql.contains("ORDER BY timestamp DESC, log_record_uid DESC LIMIT 20"));
+            assertTrue(sql.endsWith("ORDER BY timestamp DESC, log_record_uid DESC"
+                    + GreptimeNativeLogs.DELIVERY_TIES + " LIMIT 20"));
         }
     }
 
@@ -798,9 +795,10 @@ class GreptimeDbDataStorageTest {
             assertTrue(sql.contains("json_get_string(resource_attributes, '$[\"service.version\"]') = '1.2.3'"));
             assertTrue(sql.contains("json_get_string(log_attributes, '$[\"http.route\"]') = '/checkout'"));
             assertTrue(sql.contains(
-                    "TRIM(json_get_string(resource_attributes, '$[\"hertzbeat.workspace_id\"]')) = 'team-a'"));
+                    "json_get_string(resource_attributes, '$[\"hertzbeat.workspace_id\"]') = 'team-a'"));
             assertTrue(sql.contains("LOWER(service_name) NOT IN ('otelcol-contrib')"));
-            assertTrue(sql.contains("ORDER BY timestamp DESC, log_record_uid DESC LIMIT 20"));
+            assertTrue(sql.endsWith("ORDER BY timestamp DESC, log_record_uid DESC"
+                    + GreptimeNativeLogs.DELIVERY_TIES + " LIMIT 20"));
         }
     }
 
@@ -823,15 +821,15 @@ class GreptimeDbDataStorageTest {
             String sql = sqlCaptor.getValue();
             assertTrue(sql.contains(
                     "json_get_string(log_attributes, '$[\"http.route\"]') = '/checkout' OR trace_id IN "
-                            + "(SELECT trace_id FROM hzb_traces"));
-            assertTrue(sql.contains("\"span_attributes.http.route\" = '/checkout'"));
-            assertTrue(sql.contains("\"resource_attributes.service.namespace\" = 'payments'"));
-            assertTrue(sql.contains("\"resource_attributes.deployment.environment.name\" = 'prod'"));
-            assertTrue(sql.contains("\"resource_attributes.service.instance.id\" = 'checkout-7d9'"));
-            assertTrue(sql.contains("\"resource_attributes.hertzbeat.collector\" = 'collector-a'"));
-            assertTrue(sql.contains("\"resource_attributes.hertzbeat.workspace_id\" = 'default'"));
-            assertTrue(sql.contains("\"resource_attributes.hertzbeat.workspace_id\" IS NULL"));
-            assertFalse(sql.contains("\"resource_attributes.workspace.id\""));
+                            + "(SELECT trace_id FROM hertzbeat_otlp_traces"));
+            assertTrue(sql.contains("json_get_string(span_attributes, '$[\"http.route\"]') = '/checkout'"));
+            assertTrue(sql.contains("json_get_string(resource_attributes, '$[\"service.namespace\"]') = 'payments'"));
+            assertTrue(sql.contains("json_get_string(resource_attributes, '$[\"deployment.environment.name\"]') = 'prod'"));
+            assertTrue(sql.contains("json_get_string(resource_attributes, '$[\"service.instance.id\"]') = 'checkout-7d9'"));
+            assertTrue(sql.contains("json_get_string(resource_attributes, '$[\"hertzbeat.collector\"]') = 'collector-a'"));
+            assertTrue(sql.contains("json_get_string(resource_attributes, '$[\"hertzbeat.workspace_id\"]') = 'default'"));
+            assertFalse(sql.contains("json_get_string(resource_attributes, '$[\"hertzbeat.workspace_id\"]') IS NULL"));
+            assertFalse(sql.contains("json_get_string(resource_attributes, '$[\"workspace.id\"]')"));
             assertTrue(sql.contains("timestamp >= to_timestamp_millis(1710000000000)"));
             assertTrue(sql.contains("timestamp <= to_timestamp_millis(1710000060000)"));
         }
@@ -852,11 +850,10 @@ class GreptimeDbDataStorageTest {
             ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
             verify(greptimeSqlQueryExecutor).executeStrict(sqlCaptor.capture());
             String sql = sqlCaptor.getValue();
-            assertTrue(sql.contains("SELECT COUNT(*) as count FROM hertzbeat_logs"));
+            assertTrue(sql.contains("SELECT COUNT(*) as count FROM " + GreptimeNativeLogs.SOURCE));
             assertTrue(sql.contains(
-                    "TRIM(json_get_string(resource_attributes, '$[\"hertzbeat.workspace_id\"]')) = 'team-a'"));
-            assertTrue(sql.contains(
-                    "TRIM(json_get_string(resource_attributes, '$[\"workspace.id\"]')) = 'team-a'"));
+                    "json_get_string(resource_attributes, '$[\"hertzbeat.workspace_id\"]') = 'team-a'"));
+            assertFalse(sql.contains("$[\"workspace.id\"]"));
         }
     }
 
@@ -933,9 +930,8 @@ class GreptimeDbDataStorageTest {
             assertTrue(sql.contains("service_name IS NOT NULL"));
             assertTrue(sql.contains("LOWER(service_name) NOT IN ('otelcol-contrib')"));
             assertTrue(sql.contains(
-                    "TRIM(json_get_string(resource_attributes, '$[\"hertzbeat.workspace_id\"]')) = 'team-a'"));
-            assertTrue(sql.contains(
-                    "TRIM(json_get_string(resource_attributes, '$[\"workspace.id\"]')) = 'team-a'"));
+                    "json_get_string(resource_attributes, '$[\"hertzbeat.workspace_id\"]') = 'team-a'"));
+            assertFalse(sql.contains("$[\"workspace.id\"]"));
             assertFalse(sql.contains("ORDER BY"));
         }
     }
@@ -994,9 +990,8 @@ class GreptimeDbDataStorageTest {
             assertTrue(sql.contains("matches_term(body, 'checkout')"));
             assertTrue(sql.contains("LOWER(service_name) NOT IN ('otelcol-contrib')"));
             assertTrue(sql.contains(
-                    "TRIM(json_get_string(resource_attributes, '$[\"hertzbeat.workspace_id\"]')) = 'team-a'"));
-            assertTrue(sql.contains(
-                    "TRIM(json_get_string(resource_attributes, '$[\"workspace.id\"]')) = 'team-a'"));
+                    "json_get_string(resource_attributes, '$[\"hertzbeat.workspace_id\"]') = 'team-a'"));
+            assertFalse(sql.contains("$[\"workspace.id\"]"));
             assertFalse(sql.contains("ORDER BY timestamp DESC"));
         }
     }
@@ -1058,9 +1053,8 @@ class GreptimeDbDataStorageTest {
             assertTrue(sql.contains("matches_term(body, 'checkout')"));
             assertTrue(sql.contains("LOWER(service_name) NOT IN ('otelcol-contrib')"));
             assertTrue(sql.contains(
-                    "TRIM(json_get_string(resource_attributes, '$[\"hertzbeat.workspace_id\"]')) = 'team-a'"));
-            assertTrue(sql.contains(
-                    "TRIM(json_get_string(resource_attributes, '$[\"workspace.id\"]')) = 'team-a'"));
+                    "json_get_string(resource_attributes, '$[\"hertzbeat.workspace_id\"]') = 'team-a'"));
+            assertFalse(sql.contains("$[\"workspace.id\"]"));
             assertTrue(sql.contains("GROUP BY bucket ORDER BY bucket ASC"));
             assertFalse(sql.contains("SELECT timestamp, trace_id"));
         }
@@ -1085,13 +1079,13 @@ class GreptimeDbDataStorageTest {
             verify(greptimeSqlQueryExecutor).executeStrict(sqlCaptor.capture());
             String sql = sqlCaptor.getValue();
             assertTrue(sql.contains("json_get_string(resource_attributes, '$[\"service.version\"]')"));
-            assertTrue(sql.contains("as groupValue, COUNT(*) as count FROM hertzbeat_logs"));
+            assertTrue(sql.contains("as groupValue, COUNT(*) as count FROM " + GreptimeNativeLogs.SOURCE));
             assertTrue(sql.contains("service_name = 'checkout'"));
             assertTrue(sql.contains("json_get_string(resource_attributes, '$[\"deployment.environment.name\"]') = 'prod'"));
             assertTrue(sql.contains("json_get_string(resource_attributes, '$[\"service.version\"]') = '1.2.3'"));
             assertTrue(sql.contains("json_get_string(log_attributes, '$[\"http.route\"]') = '/checkout'"));
             assertTrue(sql.contains(
-                    "TRIM(json_get_string(resource_attributes, '$[\"hertzbeat.workspace_id\"]')) = 'team-a'"));
+                    "json_get_string(resource_attributes, '$[\"hertzbeat.workspace_id\"]') = 'team-a'"));
             assertTrue(sql.contains("GROUP BY groupValue ORDER BY count DESC LIMIT 20"));
             assertFalse(sql.contains("SELECT timestamp, trace_id"));
         }
@@ -1154,7 +1148,7 @@ class GreptimeDbDataStorageTest {
             assertTrue(capturedSql.contains("(json_get_string(log_attributes, '$[\"http.route\"]') IS NULL OR "
                     + "json_get_string(log_attributes, '$[\"http.route\"]') != '/checkout')"));
             assertTrue(capturedSql.contains(
-                    "TRIM(json_get_string(resource_attributes, '$[\"hertzbeat.workspace_id\"]')) = 'team-a'"));
+                    "json_get_string(resource_attributes, '$[\"hertzbeat.workspace_id\"]') = 'team-a'"));
         }
     }
 

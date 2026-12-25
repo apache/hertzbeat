@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import { applicationRoutePaths, buildEntityDetailPath } from '@/shared/navigation/app-paths';
+import { applicationRoutePaths, buildEntityDetailPath, parseInternalRouteUrl } from '@/shared/navigation/app-paths';
 import { buildSignalHandoffPath, type ExactTimeWindow } from '@/shared/query-context';
 
 import type { TopologyNode } from './topology-contract';
@@ -70,10 +70,11 @@ export function buildTopologyInvestigationPath({ entityId, environment, window }
   return `${applicationRoutePaths.topology}?${query.toString()}`;
 }
 
-function safeTopologyContext(value?: string | null) {
-  if (!value?.startsWith('/')) return undefined;
-  const url = new URL(value, 'https://hertzbeat.local');
-  if (url.pathname !== applicationRoutePaths.topology) return undefined;
+export function safeTopologyContext(value?: string | null) {
+  if (!value?.startsWith(applicationRoutePaths.topology + '?') || value.length > 8192 || /[#\\\r\n]/u.test(value))
+    return undefined;
+  const url = parseInternalRouteUrl(value);
+  if (!url || url.pathname !== applicationRoutePaths.topology) return undefined;
   try {
     const normalized = writeTopologySelection(
       writeTopologyQuery(parseTopologyQuery(url.searchParams)),
