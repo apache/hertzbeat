@@ -22,10 +22,18 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
 import java.security.KeyPairGenerator;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import org.apache.commons.net.ftp.FTPClient;
@@ -39,6 +47,8 @@ import org.apache.sshd.common.config.keys.KeyUtils;
 import org.apache.sshd.common.digest.BuiltinDigests;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.MockedConstruction;
 import org.mockito.Mockito;
@@ -153,6 +163,26 @@ class FtpCollectImplTest {
 
     }
 
+    /**
+     * The server stops answering before the greeting (0), or after the USER (1), PASS (2) or CWD (3) command
+     */
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1, 2, 3})
+    void testCollectFailsWhenServerStopsResponding(int replies) throws Exception {
+        CollectRep.MetricsData.Builder builder = collectFromLocalServer(replies);
+
+        assertEquals(CollectRep.Code.UN_CONNECTABLE, builder.getCode());
+        assertEquals(0, builder.getValuesCount());
+    }
+
+    @Test
+    void testCollectFromRespondingServer() throws Exception {
+        CollectRep.MetricsData.Builder builder = collectFromLocalServer(4);
+
+        assertEquals(CollectRep.Code.SUCCESS, builder.getCode(), builder.getMsg());
+        assertEquals("true", builder.getValuesList().get(0).getColumns(0));
+    }
+
     @Test
     void serverKeyVerifierSupportsHostKeyRotationWindow() throws Exception {
         var currentKey = generateEcPublicKey();
@@ -237,6 +267,43 @@ class FtpCollectImplTest {
                 () -> ftpCollectImpl.preCheck(metrics));
 
         assertTrue(exception.getMessage().contains("host key fingerprint is required"));
+    }
+
+    /**
+     * Collect from a local FTP server that sends the given number of replies, then keeps the connection open silently
+     */
+    private CollectRep.MetricsData.Builder collectFromLocalServer(int replies) throws Exception {
+        List<String> script = List.of("220 ready", "331 need password", "230 logged in", "250 directory changed");
+        try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+            Thread.ofVirtual().start(() -> {
+                try (Socket socket = server.accept();
+                     BufferedReader reader = new BufferedReader(
+                             new InputStreamReader(socket.getInputStream(), StandardCharsets.US_ASCII))) {
+                    for (String reply : script.subList(0, replies)) {
+                        socket.getOutputStream().write((reply + "\r\n").getBytes(StandardCharsets.US_ASCII));
+                        reader.readLine();
+                    }
+                    while (reader.readLine() != null) {
+                        // ignore further commands until the client disconnects
+                    }
+                } catch (IOException ignored) {
+                    // the client reset the connection
+                }
+            });
+            Metrics metrics = new Metrics();
+            metrics.setFtp(FtpProtocol.builder()
+                    .host(server.getInetAddress().getHostAddress())
+                    .port(String.valueOf(server.getLocalPort()))
+                    .username("admin")
+                    .password("123456")
+                    .direction("/")
+                    .timeout("500")
+                    .build());
+            metrics.setAliasFields(List.of("isActive", "responseTime"));
+            CollectRep.MetricsData.Builder builder = CollectRep.MetricsData.newBuilder();
+            assertTimeoutPreemptively(Duration.ofSeconds(5), () -> ftpCollectImpl.collect(builder, metrics));
+            return builder;
+        }
     }
 
     private static java.security.PublicKey generateEcPublicKey() {

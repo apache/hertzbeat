@@ -178,8 +178,12 @@ public class FtpCollectImpl extends AbstractCollect {
     private void handleFtpCollect(CollectRep.MetricsData.Builder builder, Metrics metrics) {
         FTPClient ftpClient = new FTPClient();
         FtpProtocol ftpProtocol = metrics.getFtp();
-        // Set timeout
-        ftpClient.setControlKeepAliveReplyTimeout(Integer.parseInt(ftpProtocol.getTimeout()));
+        int timeout = Integer.parseInt(ftpProtocol.getTimeout());
+        if (timeout > 0) {
+            ftpClient.setConnectTimeout(timeout);
+            // also bound reads, otherwise a server that stops responding blocks the collector thread
+            ftpClient.setDefaultTimeout(timeout);
+        }
 
         // Collect data to load in CollectRep.ValueRow.Builder's object
         CollectRep.ValueRow.Builder valueRowBuilder = CollectRep.ValueRow.newBuilder();
