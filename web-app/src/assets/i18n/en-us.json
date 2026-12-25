@@ -2289,6 +2289,7 @@
       "environmentEmpty": "No environments"
     },
     "v3": {
+      "serverTime": "Server time {{time}}",
       "otherStatus": "Other statuses",
       "firingGroups": "{{count}} firing alert groups",
       "unavailableMonitors": "{{count}} unavailable monitors",
@@ -3158,6 +3159,7 @@
   },
   "systemConfig": {
     "title": "System settings",
+    "description": "Configure the shared language and time zone.",
     "loading": "Loading system settings…",
     "readOnly": "Only administrators can change system settings.",
     "recovery": "The saved settings could not be confirmed. Verify the current server settings before continuing.",
@@ -3729,7 +3731,8 @@
       "clearSaved": "Clear saved credential",
       "retainHint": "Leave blank to keep the saved credential",
       "enterHint": "Enter a credential",
-      "clearPending": "The saved credential will be cleared"
+      "clearPending": "The saved credential will be cleared",
+      "reenter": "The destination or authentication type changed. Enter the credential again."
     },
     "types": {
       "sms": "SMS",
