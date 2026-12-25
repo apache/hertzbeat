@@ -53,6 +53,10 @@
     "bulletin": "监控看板",
     "status": "状态页"
   },
+  "serviceMap": {
+    "relationBatch": "该时段还有调用关系可加载。",
+    "missingProfiles": "部分服务资料暂不可用，地图展示已查到的调用。"
+  },
   "topology": {
     "title": "拓扑",
     "context": {
@@ -753,7 +757,8 @@
     "temporalWindowHint": "速率、增量和差值使用固定 5 分钟回看窗口；步长控制取点间隔。",
     "countSeriesHint": "计数统计参与聚合的序列数，不是请求数或观测次数。",
     "bucketHint": "保留桶边界 le。桶序列不等于延迟值或分位数。",
-    "bucketHelp": "直方图桶边界"
+    "bucketHelp": "直方图桶边界",
+    "data": "数据"
   },
   "exploreLog": {
     "mode": "日志模式",
