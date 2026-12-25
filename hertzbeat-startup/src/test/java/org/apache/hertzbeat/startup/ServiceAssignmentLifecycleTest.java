@@ -79,13 +79,13 @@ class ServiceAssignmentLifecycleTest {
                 values (1, 'shop', 'service', 'cart', 'store', 'test', 'active'),
                        (2, 'shop', 'service', 'checkout', 'store', 'test', 'active')
                 """);
-        var prod = new Row("cart", "store", "prod", List.of("logs"));
-        var dev = new Row("cart", "store", "dev", List.of("traces"));
+        var prod = new Row("cart", "store", "prod", List.of("logs"), 0, 0, null, null);
+        var dev = new Row("cart", "store", "dev", List.of("traces"), 0, 0, null, null);
         for (var row : List.of(prod, dev)) {
-            when(observations.find(new Scope("shop", 10, 20, row.environment(), "cart", "store"), 1, 0))
+            when(observations.find(new Scope("shop", 10, 20, null, row.environment(), "cart", "store"), 1, 0))
                     .thenReturn(List.of(row));
         }
-        when(observations.find(new Scope("shop", 10, 20, null, null, null), 3, 0)).thenReturn(List.of(prod, dev));
+        when(observations.find(new Scope("shop", 10, 20, null, null, null, null), 3, 0)).thenReturn(List.of(prod, dev));
 
         checkBoth(new State("automatic", null, null), 1L);
         change("assigned", 2L, null);

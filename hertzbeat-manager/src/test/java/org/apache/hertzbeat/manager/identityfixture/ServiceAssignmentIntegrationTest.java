@@ -80,12 +80,12 @@ class ServiceAssignmentIntegrationTest {
         register(4, "other", "service", "store", "cart");
         register(5, "shop", "host", "store", "cart");
         var observations = mock(GreptimeServiceObservationRepository.class);
-        var store = new Row("cart", "store", "prod", List.of("logs"));
-        var ops = new Row("cart", "ops", "prod", List.of("traces"));
-        var dev = new Row("cart", "store", "dev", List.of("metrics"));
+        var store = new Row("cart", "store", "prod", List.of("logs"), 0, 0, null, null);
+        var ops = new Row("cart", "ops", "prod", List.of("traces"), 0, 0, null, null);
+        var dev = new Row("cart", "store", "dev", List.of("metrics"), 0, 0, null, null);
         when(observations.find(any(), anyInt(), anyInt())).thenReturn(List.of());
-        when(observations.find(new Scope("shop", 10, 20, null, null, null), 4, 0)).thenReturn(List.of(ops, dev, store));
-        when(observations.find(new Scope("shop", 10, 20, "prod", "cart", "store"), 1, 0)).thenReturn(List.of(store));
+        when(observations.find(new Scope("shop", 10, 20, null, null, null, null), 4, 0)).thenReturn(List.of(ops, dev, store));
+        when(observations.find(new Scope("shop", 10, 20, null, "prod", "cart", "store"), 1, 0)).thenReturn(List.of(store));
         var beans = new DefaultListableBeanFactory();
         beans.registerSingleton("observations", observations);
         var registry = new ObservedServiceRegistry(entities, new EntityIdentityQueryService(identities), assignments);
