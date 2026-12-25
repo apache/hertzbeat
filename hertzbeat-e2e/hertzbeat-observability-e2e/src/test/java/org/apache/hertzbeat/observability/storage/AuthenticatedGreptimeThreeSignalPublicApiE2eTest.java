@@ -293,6 +293,8 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
                 wrongNamespaceBody, WRONG_NAMESPACE, ENVIRONMENT);
         awaitScopedSignal(window, adminToken, WRONG_ENVIRONMENT_TRACE_ID, WRONG_ENVIRONMENT_SPAN_ID,
                 wrongEnvironmentBody, SERVICE_NAMESPACE, WRONG_ENVIRONMENT);
+        assertOperationSet(window, adminToken, "include", WRONG_ENVIRONMENT_TRACE_ID);
+        assertOperationSet(window, adminToken, "exclude");
 
         Map<String, String> metricLabels = Map.of(
                 "alertname", "MetricServiceLatencyHigh",
@@ -377,6 +379,25 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
             JsonNode traces = authenticatedGet("/api/traces/list", parameters, token);
             assertThat(traceIds(traces)).containsExactly(traceId);
         });
+    }
+
+    private void assertOperationSet(Map<String, String> window, String token, String match, String... expectedTraceIds)
+            throws Exception {
+        byte[] body = OBJECT_MAPPER.writeValueAsBytes(Map.of(
+                "contract", "trace-operation-set/v1", "requestId", "scoped-" + match,
+                "shape", "spans", "population", "matched_spans",
+                "window", Map.of("start", Long.parseLong(window.get("start")),
+                        "end", Long.parseLong(window.get("end")), "endExclusive", true),
+                "scope", Map.of("serviceName", SERVICE_NAME, "serviceNamespace", SERVICE_NAMESPACE,
+                        "environment", WRONG_ENVIRONMENT),
+                "operationSet", Map.of("match", match, "values", List.of(SPAN_NAME)), "options", Map.of()));
+        HttpResponse<byte[]> response = send(postJson("/api/traces/query-v2", body, token));
+        assertThat(response.statusCode()).isEqualTo(200);
+        JsonNode receipt = OBJECT_MAPPER.readTree(response.body());
+        JsonNode scope = receipt.at("/applied/effectiveScope");
+        assertThat(scope.path("workspaceId").asText()).isEqualTo("default");
+        assertThat(scope.path("environment").asText()).isEqualTo(WRONG_ENVIRONMENT);
+        assertThat(traceIds(receipt.at("/evidence/data"))).containsExactlyInAnyOrder(expectedTraceIds);
     }
 
     private long persistReadBoundaryAlert(String workspaceId, Map<String, String> labels, long activeAt) {
