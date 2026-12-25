@@ -33,8 +33,10 @@ import styles from './hertzbeat-shell.module.css';
 const NARROW_SHELL_QUERY = '(max-width: 768px)';
 
 export function HertzBeatShell() {
+  const { pathname } = useLocation();
+  // Explore writes the whole query, including shared scope. A second replace can undo a return navigation.
   return (
-    <QueryContextProvider>
+    <QueryContextProvider canonicalize={pathname !== applicationRoutePaths.explore}>
       <GlobalTimeProvider>
         <RouteOwnedShell />
       </GlobalTimeProvider>

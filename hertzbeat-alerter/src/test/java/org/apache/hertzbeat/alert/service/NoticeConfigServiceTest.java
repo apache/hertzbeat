@@ -50,6 +50,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.Arrays;
@@ -674,6 +675,64 @@ class NoticeConfigServiceTest {
                 now.minusHours(6).withZoneSameInstant(ZoneOffset.ofHours(-7)),
                 now.plusHours(6).withZoneSameInstant(ZoneOffset.ofHours(9)));
         assertEquals(1, matched.size());
+    }
+
+    @Test
+    void getReceiverFilterRuleMatchesCrossMidnightPostMidnightOfSelectedDay() {
+        ZoneId zone = ZoneId.of("UTC");
+        // Tuesday 01:00 is in the post-midnight tail of Monday's (1) 22:00-06:00 window
+        ZonedDateTime tuesdayEarlyMorning = ZonedDateTime.of(2026, 12, 8, 1, 0, 0, 0, zone);
+        List<NoticeRule> matched = filterAtFixedTime(
+                tuesdayEarlyMorning,
+                ZonedDateTime.of(2026, 12, 7, 22, 0, 0, 0, zone),
+                ZonedDateTime.of(2026, 12, 7, 6, 0, 0, 0, zone),
+                Collections.singletonList((byte) 1));
+        assertEquals(1, matched.size());
+    }
+
+    @Test
+    void getReceiverFilterRuleExcludesCrossMidnightPostMidnightWhenPreviousDayNotSelected() {
+        ZoneId zone = ZoneId.of("UTC");
+        // Monday 01:00 belongs to Sunday's (7) overnight window, not Monday's (1) 22:00-06:00 window
+        ZonedDateTime mondayEarlyMorning = ZonedDateTime.of(2026, 12, 7, 1, 0, 0, 0, zone);
+        List<NoticeRule> matched = filterAtFixedTime(
+                mondayEarlyMorning,
+                ZonedDateTime.of(2026, 12, 7, 22, 0, 0, 0, zone),
+                ZonedDateTime.of(2026, 12, 7, 6, 0, 0, 0, zone),
+                Collections.singletonList((byte) 1));
+        assertEquals(0, matched.size());
+    }
+
+    @Test
+    void getReceiverFilterRuleMatchesCrossMidnightSundayIntoMonday() {
+        ZoneId zone = ZoneId.of("UTC");
+        // Monday 01:00 is in the post-midnight tail of Sunday's (7) 23:00-02:00 window
+        ZonedDateTime mondayEarlyMorning = ZonedDateTime.of(2026, 12, 7, 1, 0, 0, 0, zone);
+        List<NoticeRule> matched = filterAtFixedTime(
+                mondayEarlyMorning,
+                ZonedDateTime.of(2026, 12, 6, 23, 0, 0, 0, zone),
+                ZonedDateTime.of(2026, 12, 6, 2, 0, 0, 0, zone),
+                Collections.singletonList((byte) 7));
+        assertEquals(1, matched.size());
+    }
+
+    private List<NoticeRule> filterAtFixedTime(
+            ZonedDateTime fixedNow, ZonedDateTime periodStart, ZonedDateTime periodEnd, List<Byte> days) {
+        NoticeRule rule = new NoticeRule();
+        rule.setId(10L);
+        rule.setName("PeriodRule");
+        rule.setFilterAll(true);
+        rule.setDays(days);
+        rule.setPeriodStart(periodStart);
+        rule.setPeriodEnd(periodEnd);
+        CacheFactory.setNoticeCache(Collections.singletonList(rule));
+        NoticeConfigServiceImpl fixedService = new NoticeConfigServiceImpl() {
+            @Override
+            protected ZonedDateTime currentDateTime() {
+                return fixedNow;
+            }
+        };
+        return fixedService.getReceiverFilterRule(new GroupAlert());
     }
 
     private List<NoticeRule> filterWithPeriod(ZonedDateTime periodStart, ZonedDateTime periodEnd) {

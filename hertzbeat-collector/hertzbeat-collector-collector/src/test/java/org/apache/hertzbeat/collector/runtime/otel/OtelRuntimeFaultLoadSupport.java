@@ -299,12 +299,21 @@ final class OtelRuntimeFaultLoadSupport {
                 && (positive ? value.value() > 0 : value.value() == 0);
     }
 
+    static int sendCapacityProbe(String endpoint, String marker) throws IOException {
+        return postOtlpJson(endpoint, "metrics", metricsPayload(marker, ITEMS_PER_SIGNAL));
+    }
+
     private static long sendOtlpJson(String endpoint, String signal, String payload) throws IOException {
+        long started = System.nanoTime();
+        assertEquals(200, postOtlpJson(endpoint, signal, payload));
+        return Duration.ofNanos(System.nanoTime() - started).toMillis();
+    }
+
+    private static int postOtlpJson(String endpoint, String signal, String payload) throws IOException {
         byte[] body = payload.getBytes(StandardCharsets.UTF_8);
         if (body.length > MAXIMUM_INTAKE_BYTES) {
             throw new IOException("bounded OTLP load exceeds the configured intake limit");
         }
-        long started = System.nanoTime();
         HttpURLConnection connection = (HttpURLConnection) URI.create(
                 "http://" + endpoint + "/v1/" + signal).toURL().openConnection();
         connection.setConnectTimeout(5000);
@@ -316,18 +325,21 @@ final class OtelRuntimeFaultLoadSupport {
             try (OutputStream output = connection.getOutputStream()) {
                 output.write(body);
             }
-            assertEquals(200, connection.getResponseCode());
-            return Duration.ofNanos(System.nanoTime() - started).toMillis();
+            return connection.getResponseCode();
         } finally {
             connection.disconnect();
         }
+    }
+
+    static String metricPrefix(String marker) {
+        return "hertzbeat_" + marker.replace('-', '_') + "_metric_";
     }
 
     private static String metricsPayload(String marker, int items) {
         StringBuilder payload = new StringBuilder(640 * 1024);
         payload.append("{\"resourceMetrics\":[{\"resource\":").append(resource(marker))
                 .append(",\"scopeMetrics\":[{\"metrics\":[");
-        String metricPrefix = "hertzbeat_" + marker.replace('-', '_') + "_metric_";
+        String metricPrefix = metricPrefix(marker);
         for (int index = 0; index < items; index++) {
             comma(payload, index);
             payload.append("{\"name\":\"").append(metricPrefix).append(index)
