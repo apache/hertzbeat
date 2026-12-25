@@ -98,18 +98,4 @@ public interface EntityMonitorBindDao extends JpaRepository<EntityMonitorBind, L
 
     @Query("SELECT bind.entityId, COUNT(bind) FROM EntityMonitorBind bind WHERE bind.entityId IN :entityIds GROUP BY bind.entityId")
     List<Object[]> countByEntityIdInGroupByEntityId(@Param("entityIds") Collection<Long> entityIds);
-
-    /** A registered service's explicitly bound monitor in the same workspace. */
-    interface MonitorLink {
-        String getId();
-
-        String getName();
-    }
-
-    @Query("""
-            select distinct m.id as id,m.name as name from EntityMonitorBind b,Monitor m,ObserveEntity e
-            where m.id=b.monitorId and e.id=b.entityId and e.id in :entities and e.workspaceId=:workspace and m.workspaceId=:workspace
-            order by m.name,m.id
-            """)
-    List<MonitorLink> monitorLinks(String workspace, Collection<Long> entities);
 }
