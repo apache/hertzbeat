@@ -91,6 +91,7 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
 
         assertUnauthenticatedRequestsAreRejected(detectionBody);
         String adminToken = login();
+        assertFederatedSources(adminToken);
         long entityId = createEntity(adminToken, SERVICE_NAME, SERVICE_NAMESPACE, ENVIRONMENT, INSTANCE_ID);
         long mismatchedEntityId = createEntity(
                 adminToken, "other-service", SERVICE_NAMESPACE, ENVIRONMENT, INSTANCE_ID);
@@ -131,6 +132,14 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
         } finally {
             clearTraceTtlOverride();
         }
+    }
+
+    private void assertFederatedSources(String token) throws Exception {
+        String root = "/api/logs/federated";
+        assertThat(send(get(root + "/sources", null)).statusCode()).isEqualTo(401);
+        assertThat(authenticatedGet(root + "/sources", Map.of(), token).isArray()).isTrue();
+        assertThat(send(get(root + "/search?id=unconfigured&start=1&end=2", token)).statusCode()).isEqualTo(404);
+        assertThat(send(get(root + "/search?id=unconfigured&start=2&end=1", token)).statusCode()).isEqualTo(400);
     }
 
     private void assertUnauthenticatedRequestsAreRejected(byte[] detectionBody) throws Exception {
