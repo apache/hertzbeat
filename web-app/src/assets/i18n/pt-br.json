@@ -2273,6 +2273,7 @@
       "environmentEmpty": "Nenhum ambiente"
     },
     "v3": {
+      "serverTime": "Hora do servidor {{time}}",
       "otherStatus": "Outros estados",
       "firingGroups": "{{count}} grupos de alertas ativos",
       "unavailableMonitors": "{{count}} monitores indisponíveis",
@@ -3142,6 +3143,7 @@
   },
   "systemConfig": {
     "title": "Configurações do sistema",
+    "description": "Configure o idioma e o fuso horário compartilhados.",
     "loading": "Carregando configurações do sistema…",
     "readOnly": "Somente administradores podem alterar as configurações do sistema.",
     "recovery": "Não foi possível confirmar as configurações salvas. Verifique as configurações atuais do servidor antes de continuar.",
@@ -3713,7 +3715,8 @@
       "clearSaved": "Limpar credencial salva",
       "retainHint": "Deixe em branco para manter a credencial salva",
       "enterHint": "Insira uma credencial",
-      "clearPending": "A credencial salva será removida"
+      "clearPending": "A credencial salva será removida",
+      "reenter": "O destino ou o tipo de autenticação mudou. Informe a credencial novamente."
     },
     "types": {
       "sms": "SMS",
@@ -6050,5 +6053,19 @@
   "dashboard.v3.traceSamplesUnsupported": "Este backend não suporta consultas de rastros anômalos",
   "dashboard.v3.traceSamplesMissing": "Nenhuma amostra anômala foi obtida nesta janela",
   "dashboard.v3.errorSpans": "Spans com erro {{count}}",
-  "aiWorkspace.composer.tooLarge": "A mensagem excede o limite (32.768 caracteres ou 48 KiB). O rascunho foi mantido; reduza-o antes de enviar."
+  "aiWorkspace.composer.tooLarge": "A mensagem excede o limite (32.768 caracteres ou 48 KiB). O rascunho foi mantido; reduza-o antes de enviar.",
+  "incident": {
+    "directory": "Incidentes do espaço de trabalho",
+    "declare": "Declarar incidente",
+    "name": "Título do incidente",
+    "severity": "Gravidade",
+    "unknown": "Gravidade desconhecida",
+    "firstSignal": "Primeiro sinal · gráfico preservado",
+    "openGraph": "Voltar ao gráfico ao vivo",
+    "empty": "Nenhum incidente neste espaço de trabalho.",
+    "missing": "Incidente não encontrado.",
+    "changed": "O gráfico ou a declaração mudou. Reabra o gráfico e confira as medições.",
+    "limit": "O gráfico excede o limite de armazenamento. Reduza o período ou os grupos.",
+    "failed": "Não foi possível concluir a solicitação de incidente."
+  }
 }

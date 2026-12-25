@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { MetricChartActions } from './metric-chart-actions';
 import { MetricResultVisualization } from './metric-result-visualization';
 import { useMemo } from 'react';
 import { visibleMetricSeries, metricPoints, metricAxisDataExtent } from '@/platform/perses';
@@ -45,6 +46,7 @@ type Props = {
   revision: number;
   t: TFunction;
   onOpenLogs?: (() => void) | undefined;
+  openIncident?: (() => void) | undefined;
   onTimeWindowChange?: ((window: ExactTimeWindow) => void) | undefined;
 };
 
@@ -57,6 +59,7 @@ export function MetricReadyResult({
   t,
   onTimeWindowChange,
   onOpenLogs,
+  openIncident,
   onViewChange
 }: Props) {
   const [legacyDisplay, setDisplay] = useMetricResultDisplay();
@@ -88,13 +91,12 @@ export function MetricReadyResult({
                 t={t}
               />
             )}
+            {openIncident && <MetricChartActions onDeclare={openIncident} />}
             <MetricResultExport
               key={`${revision}:${query.metricView ?? ''}`}
-              series={series}
+              {...{ series, timeWindow, t }}
               received={snapshot.received}
-              timeWindow={timeWindow}
               executedQuery={data.query}
-              t={t}
             />
           </>
         }
