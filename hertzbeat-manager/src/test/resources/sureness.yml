@@ -20,6 +20,9 @@
 # eg: /api/v1/source1===get===[admin] means /api/v2/host===post support role[admin] access.
 # eg: /api/v1/source2===get===[] means /api/v1/source2===get can not access by any role.
 resourceRole:
+  - /api/incidents===get===[admin]
+  - /api/incidents/**===get===[admin]
+  - /api/incidents/**===put===[admin]
   - /api/telemetry/sources===get===[admin]
   - /api/account/auth/refresh===post===[admin]
   - /api/monitor-definitions/v1/validate===post===[admin]
@@ -152,6 +155,12 @@ resourceRole:
   - /api/ingestion/otlp/metrics/console===get===[admin]
   - /api/otlp/**===post===[admin,user]
   - /api/logs/**===get===[admin]
+  - /api/logs/facets/catalog===put===[admin]
+  - /api/logs/generated-metrics===put===[admin]
+  - /api/logs/pipelines===put===[admin]
+  - /api/logs/pipelines/preview===post===[admin]
+  - /api/logs/archives===put===[admin]
+  - /api/logs/archives/searches/**===put===[admin]
   - /api/logs/analysis/compare===post===[admin]
   - /api/logs/sse/**===get===[admin]
   - /api/traces/**===get===[admin]

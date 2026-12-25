@@ -209,7 +209,7 @@ class AgentSharedAssetCompletionContractTest {
                                 "label",
                                 label,
                                 "route",
-                                "/log/manage",
+                                "/explore?signal=logs",
                                 "querySnapshot",
                                 "keep-query"));
         if (revision != null) value.put("revision", revision);

@@ -47,6 +47,22 @@ function LocationProbe() {
   return <output aria-label="Current search">{useLocation().search}</output>;
 }
 
+it('leaves the Explore handoff intact while the workbench loads its canonical URL', () => {
+  const search = '?signal=logs&serviceName=checkout&environment=prod&start=1000&end=2000&timeZone=UTC';
+  const router = createMemoryRouter(
+    [{ element: <HertzBeatShell />, children: [{ path: '/explore', element: <LocationProbe /> }] }],
+    { initialEntries: ['/explore' + search] }
+  );
+  const view = render(<RouterProvider router={router} />);
+  try {
+    expect(screen.getByLabelText('Current search')).toHaveTextContent(search);
+    expect(router.state.location.search).toBe(search);
+  } finally {
+    view.unmount();
+    router.dispose();
+  }
+});
+
 describe('Dashboard route time ownership', () => {
   it('preserves malformed explicit time for the feature to block instead of widening it', () => {
     const search = '?dashboard=ops&start=1000&end=invalid';
