@@ -54,7 +54,8 @@ public class AgentDashboardPanelDraftToolService {
 
     @Tool(name = "dashboard.panel_draft.upsert_signal_dashboard_panel_draft", description = "Create or replace current user’s private panel drafts. "
             + "Draft replacement is last-write-wins, without revision CAS. "
-            + "Only local signal explorer routes are accepted. Query snapshots are stored, never executed.")
+            + "Use /explore?signal=<signal> for logs, metrics or traces, and /alerts for alerts. "
+            + "Query snapshots are stored, never executed.")
     @AgentToolPolicy(access = AgentToolAccess.USER, risk = AgentToolRisk.CHANGE, exposure = AgentToolExposure.MODEL_ON_DEMAND)
     public SignalDashboardPanelDraft upsertSignalDashboardPanelDraft(
             @ToolParam(description = "Asset fields; omit id, creator and timestamps."

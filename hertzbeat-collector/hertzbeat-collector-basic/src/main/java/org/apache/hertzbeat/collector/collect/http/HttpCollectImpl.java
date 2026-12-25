@@ -967,13 +967,12 @@ public class HttpCollectImpl extends AbstractCollect {
             throw e;
         }
 
-        // custom timeout
+        // custom timeout, other settings are inherited from the client default config
         int timeout = CollectUtil.getTimeout(httpProtocol.getTimeout(), 0);
         if (timeout > 0) {
-            RequestConfig requestConfig = RequestConfig.custom()
+            RequestConfig requestConfig = RequestConfig.copy(CommonHttpClient.getDefaultRequestConfig())
                     .setConnectTimeout(timeout)
                     .setSocketTimeout(timeout)
-                    .setRedirectsEnabled(true)
                     .build();
             requestBuilder.setConfig(requestConfig);
         }
