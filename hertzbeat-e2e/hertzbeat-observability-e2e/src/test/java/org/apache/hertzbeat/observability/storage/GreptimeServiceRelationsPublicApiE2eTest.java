@@ -40,6 +40,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -48,6 +49,7 @@ import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.test.context.jdbc.Sql;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 /**
@@ -117,6 +119,7 @@ class GreptimeServiceRelationsPublicApiE2eTest extends GreptimeThreeSignalE2eSup
     private int serverPort;
 
     @Test
+    @Sql(statements = "insert into hzb_installation (id, installation_fingerprint, complete) values (1, 'service-registration', true)")
     void authenticatedPublicApiReturnsReportedAndInferredServiceCallsOnce() throws Exception {
         initializeAdministrator();
         String token = login();
@@ -164,6 +167,43 @@ class GreptimeServiceRelationsPublicApiE2eTest extends GreptimeThreeSignalE2eSup
             }
         }
         assertThat(paymentDeployments).isEqualTo(1);
+        assertRegistration(startedAt, windowEnd, token);
+    }
+
+    private void assertRegistration(long start, long end, String token) throws Exception {
+        var preview = Map.of("start", start, "end", end, "environment", PRODUCTION, "serviceName", PAYMENT_SERVICE,
+                "serviceNamespace", SHOP_NAMESPACE, "serviceSelection", "deployment");
+        var invalid = Map.of("start", start, "end", end, "serviceSelection", "other");
+        var response = send(postJson("/api/entities/services/observations/register/preview",
+                OBJECT_MAPPER.writeValueAsBytes(invalid), token));
+        assertThat(response.statusCode()).isEqualTo(400);
+        JsonNode entry = registration("preview", preview, token);
+        assertThat(entry.path("status").asText()).isEqualTo("new");
+        assertThat(entry.path("service").path("environment").asText()).isEqualTo(PRODUCTION);
+        var apply = Map.of("start", start, "end", end, "selections",
+                List.of(Map.of("service", entry.path("service"), "monitorIds", List.of())));
+        JsonNode result = registration("apply", apply, token);
+        assertThat(result.path("status").asText()).isEqualTo("created");
+        long id = result.path("entityId").asLong();
+        assertThat(id).isPositive();
+        JsonNode repeated = registration("apply", apply, token);
+        assertThat(repeated.path("status").asText()).isEqualTo("registered");
+        assertThat(repeated.path("entityId").asLong()).isEqualTo(id);
+        assertThat(registration("preview", preview, token).path("entityId").asLong()).isEqualTo(id);
+        JsonNode catalog = authenticatedGet("/api/entities/services/observations",
+                Map.of("start", Long.toString(start), "end", Long.toString(end), "environment", PRODUCTION), token);
+        assertThat(catalog.path("services")).anyMatch(row ->
+                PAYMENT_SERVICE.equals(row.path("observation").path("name").asText()) && row.path("entityId").asLong() == id);
+    }
+
+    private JsonNode registration(String action, Object request, String token) throws Exception {
+        String path = "/api/entities/services/observations/register/" + action;
+        var response = send(postJson(path, OBJECT_MAPPER.writeValueAsBytes(request), token));
+        assertThat(response.statusCode()).as("POST %s", path).isEqualTo(200);
+        var envelope = OBJECT_MAPPER.readTree(response.body());
+        assertThat(envelope.path("code").asInt(-1)).isZero();
+        assertThat(envelope.path("data")).hasSize(1);
+        return envelope.path("data").get(0);
     }
 
     @Test
