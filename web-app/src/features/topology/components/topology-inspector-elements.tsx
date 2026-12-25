@@ -60,13 +60,15 @@ export function InspectorActions({
   queryLabel,
   canQuery,
   onOpen,
-  onQuery
+  onQuery,
+  alternatives
 }: {
   openLabel: string;
   queryLabel: string;
   canQuery: boolean;
   onOpen: (() => void) | undefined;
   onQuery: () => void;
+  alternatives?: { label: string; open: () => void }[];
 }) {
   return (
     <div className={styles.inspectorActions}>
@@ -79,6 +81,15 @@ export function InspectorActions({
       <Button block icon={<LineChartOutlined />} aria-label={queryLabel} disabled={!canQuery} onClick={onQuery}>
         {queryLabel}
       </Button>
+      {alternatives?.length ? (
+        <Space wrap>
+          {alternatives.map(action => (
+            <Button key={action.label} onClick={action.open}>
+              {action.label}
+            </Button>
+          ))}
+        </Space>
+      ) : null}
     </div>
   );
 }
