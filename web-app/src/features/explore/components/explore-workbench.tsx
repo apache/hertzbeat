@@ -15,7 +15,9 @@
  * limitations under the License.
  */
 
-import { Button } from 'antd';
+import { Button, Tag } from 'antd';
+import { useInRouterContext, useLocation } from 'react-router-dom';
+import { onboardingDemoHash } from '@/shared/query-context/onboarding-scope';
 import type { TFunction } from 'i18next';
 import type { ReactNode } from 'react';
 
@@ -37,7 +39,17 @@ type Props = {
   openPath?: ((path: string) => void) | undefined;
 };
 
+function DemoOrigin({ t }: Pick<Props, 't'>) {
+  if (useLocation().hash !== onboardingDemoHash) return null;
+  return (
+    <Tag data-onboarding-demo color="blue">
+      {t('instrumentation.instructions.demoOrigin')}
+    </Tag>
+  );
+}
+
 export function ExploreWorkbench({ query, t, openPath, actions, timeToolbar, sourceControl }: Props) {
+  const inRouter = useInRouterContext();
   const traceReturn = validatedTraceReturn(query);
   return (
     <>
@@ -50,6 +62,7 @@ export function ExploreWorkbench({ query, t, openPath, actions, timeToolbar, sou
         <div className={styles.headingRow} data-signal-header-level="title">
           <h2 id={`explore-heading-${query.signal}`}>{t(`explore.signals.${query.signal}`)}</h2>
           <div className={styles.scopeNavigation}>
+            {inRouter && <DemoOrigin t={t} />}
             {traceReturn && openPath && (
               <Button onClick={() => openPath(traceReturn)}>{t('exploreTrace.backToTrace')}</Button>
             )}
