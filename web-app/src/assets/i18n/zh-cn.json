@@ -50,6 +50,10 @@
     "bulletin": "监控看板",
     "status": "状态页"
   },
+  "serviceMap": {
+    "relationBatch": "该时段还有调用关系可加载。",
+    "missingProfiles": "部分服务资料暂不可用，地图展示已查到的调用。"
+  },
   "topology": {
     "title": "拓扑",
     "context": {
@@ -175,6 +179,32 @@
     "values": {
       "node": "节点",
       "edge": "边"
+    }
+  },
+  "entityRegistration": {
+    "action": "登记观测到的服务",
+    "confirm": "登记选中项（{{count}}）",
+    "retry": "重试 {{count}} 项",
+    "complete": "登记完成",
+    "summary": "{{services}} 个新服务、{{monitors}} 个监控、{{conflicts}} 个冲突。",
+    "partial": "{{completed}} 项已完成；{{remaining}} 项失败或已变化，可以重试。",
+    "completed": "已登记全部 {{completed}} 个选中部署。",
+    "failed": "登记未能完成。",
+    "conflict": "冲突",
+    "conflictHint": "至少一个服务匹配多个已登记资源。请先在资源目录中解决重复身份，再重试。",
+    "monitorConflicts": "{{count}} 个监控冲突",
+    "detached": "已人工解除",
+    "detachedHint": "此观测已人工解除。请打开该服务的观测详情，再次登记该行。",
+    "monitors": "监控",
+    "ignoredHint": "已解除或目标已失效的身份不会自动登记。请打开该条实际观测详情，处理目标后单行登记。",
+    "states": {
+      "new": "待登记",
+      "registered": "已登记",
+      "conflict": "冲突",
+      "ignored": "已忽略",
+      "created": "已创建",
+      "missing": "已不再观测到",
+      "unavailable": "暂不可用"
     }
   },
   "entity": {
@@ -731,7 +761,8 @@
     "temporalWindowHint": "速率、增量和差值使用固定 5 分钟回看窗口；步长控制取点间隔。",
     "countSeriesHint": "计数统计参与聚合的序列数，不是请求数或观测次数。",
     "bucketHint": "保留桶边界 le。桶序列不等于延迟值或分位数。",
-    "bucketHelp": "直方图桶边界"
+    "bucketHelp": "直方图桶边界",
+    "data": "数据"
   },
   "exploreLog": {
     "mode": "日志模式",
@@ -882,6 +913,13 @@
       "unavailable": "此列不支持排序。",
       "pendingShort": "排序待应用"
     }
+  },
+  "catalogIntake": {
+    "connect": "接入遥测",
+    "back": "返回资源目录",
+    "review": "核对档案关联",
+    "observation": "查看已观测服务",
+    "browse": "查看同环境服务（30 分钟）"
   },
   "instrumentation": {
     "title": "为应用配置插桩",
@@ -5565,7 +5603,7 @@
     "invalidWindow": "请选择有效且不超过 24 小时的调查时间窗。",
     "latestTrace": "窗口内最近观测链路",
     "freshnessLimit": "观测时间是历史证据，不能证明服务健康或仍在运行。",
-    "entity": "打开实体证据",
+    "entity": "打开资源详情",
     "red": "请求 RED · Greptime Flow",
     "redLimit": "服务整体范围。按 60 秒桶聚合已观测 SERVER 请求。未对齐窗口会选择完整分钟桶。采样完整性未确定；P95 为近似值，也可能不可用。",
     "requests": "已观测请求",

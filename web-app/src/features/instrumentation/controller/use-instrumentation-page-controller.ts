@@ -35,6 +35,7 @@ import { useInstrumentationInitialization } from './use-instrumentation-initiali
 import { useInstrumentationProfile } from './use-instrumentation-profile';
 import { useDestinationRefresh } from './use-destination-refresh';
 import { useInstrumentationDetection } from './use-instrumentation-detection';
+import { useReceiptCatalogActions } from './use-receipt-catalog-actions';
 
 const keys = {
   catalog: ['instrumentation', 'catalog'] as const,
@@ -70,6 +71,7 @@ export function useInstrumentationPageController() {
   const detection = useInstrumentationDetection(state, lifetime);
   const guideActions = useGuideActions(state, generationRef, profile.selected);
   const destinations = useDestinationRefresh(state, generationRef, profilesQuery.refetch, draftActions.patchDraft);
+  const receiptActions = useReceiptCatalogActions(state.detection, state.draft.parameters);
   const metric = useReceiptMetric(state.detection);
   const readiness = buildFlowReadiness(state, catalogQuery.data, initialization.profilesState, profile.selected);
   useProtectUnacknowledgedToken(state.tokenAcknowledgementRequired);
@@ -95,6 +97,7 @@ export function useInstrumentationPageController() {
     canGenerateToken: profile.canGenerateToken,
     requiresToken: profile.requiresToken,
     ...detection,
+    receiptActions,
     metric,
     ...readiness
   };
