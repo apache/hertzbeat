@@ -50,6 +50,10 @@
     "bulletin": "Quadros",
     "status": "Status"
   },
+  "serviceMap": {
+    "relationBatch": "Há mais relações de chamada neste período.",
+    "missingProfiles": "Alguns detalhes dos serviços estão indisponíveis. O mapa exibe as chamadas observadas."
+  },
   "topology": {
     "title": "Topologia",
     "context": {
