@@ -50,6 +50,10 @@
     "bulletin": "監控看板",
     "status": "狀態頁"
   },
+  "serviceMap": {
+    "relationBatch": "此時段還有呼叫關係可載入。",
+    "missingProfiles": "部分服務資料暫時無法取得，地圖顯示已查到的呼叫。"
+  },
   "topology": {
     "title": "拓撲",
     "context": {
@@ -175,6 +179,32 @@
     "values": {
       "node": "節點",
       "edge": "邊"
+    }
+  },
+  "entityRegistration": {
+    "action": "登記觀測到的服務",
+    "confirm": "登記選取項目（{{count}}）",
+    "retry": "重試 {{count}} 項",
+    "complete": "登記完成",
+    "summary": "{{services}} 個新服務、{{monitors}} 個監控、{{conflicts}} 個衝突。",
+    "partial": "{{completed}} 項已完成；{{remaining}} 項失敗或已變更，可以重試。",
+    "completed": "已登記全部 {{completed}} 個選取的部署。",
+    "failed": "登記未能完成。",
+    "conflict": "衝突",
+    "conflictHint": "至少一個服務符合多個已登記資源。請先在資源目錄中解決重複身分，再重試。",
+    "monitorConflicts": "{{count}} 個監控衝突",
+    "detached": "已人工解除",
+    "detachedHint": "此觀測已人工解除。請開啟該服務的觀測詳情，再次登記該列。",
+    "monitors": "監控",
+    "ignoredHint": "已解除或目標已失效的身分不會自動登記。請開啟該筆實際觀測詳情，處理目標後單列登記。",
+    "states": {
+      "new": "待登記",
+      "registered": "已登記",
+      "conflict": "衝突",
+      "ignored": "已忽略",
+      "created": "已建立",
+      "missing": "已不再觀測到",
+      "unavailable": "暫不可用"
     }
   },
   "entity": {
@@ -731,7 +761,8 @@
     "temporalWindowHint": "速率、增量和差值使用固定 5 分鐘回看視窗；步長控制取點間隔。",
     "countSeriesHint": "計數統計參與聚合的序列數，不是請求數或觀測次數。",
     "bucketHint": "保留桶邊界 le。桶序列不等於延遲值或分位數。",
-    "bucketHelp": "直方圖桶邊界"
+    "bucketHelp": "直方圖桶邊界",
+    "data": "資料"
   },
   "exploreLog": {
     "mode": "日誌模式",
@@ -882,6 +913,13 @@
       "unavailable": "此欄不支援排序。",
       "pendingShort": "排序待套用"
     }
+  },
+  "catalogIntake": {
+    "connect": "接入遙測",
+    "back": "返回資源目錄",
+    "review": "核對檔案關聯",
+    "observation": "查看已觀測服務",
+    "browse": "查看同環境服務（30 分鐘）"
   },
   "instrumentation": {
     "title": "為應用程式設定插樁",
@@ -5565,7 +5603,7 @@
     "invalidWindow": "請選擇有效且不超過 24 小時的調查時間窗。",
     "latestTrace": "窗口內最近觀測鏈路",
     "freshnessLimit": "觀測時間是歷史證據，無法證明服務健康或仍在執行。",
-    "entity": "開啟實體證據",
+    "entity": "開啟資源詳情",
     "red": "請求 RED · Greptime Flow",
     "redLimit": "服務整體範圍。以 60 秒桶聚合已觀測 SERVER 請求。未對齊窗口會選取完整分鐘桶。採樣完整性未確定；P95 為近似值，也可能無法取得。",
     "requests": "已觀測請求",
@@ -5856,5 +5894,19 @@
   "dashboard.v3.traceSamplesUnsupported": "目前後端不支援異常樣本查詢",
   "dashboard.v3.traceSamplesMissing": "目前視窗未取得異常樣本",
   "dashboard.v3.errorSpans": "錯誤 Span {{count}}",
-  "aiWorkspace.composer.tooLarge": "訊息超過上限（32,768 字元或 48 KiB）。草稿已保留，請縮短後再傳送。"
+  "aiWorkspace.composer.tooLarge": "訊息超過上限（32,768 字元或 48 KiB）。草稿已保留，請縮短後再傳送。",
+  "incident": {
+    "directory": "工作區事件",
+    "declare": "宣告事件",
+    "name": "事件標題",
+    "severity": "嚴重性",
+    "unknown": "嚴重性未定",
+    "firstSignal": "首筆訊號 · 已保留圖表",
+    "openGraph": "返回即時查詢圖表",
+    "empty": "此工作區沒有事件。",
+    "missing": "找不到事件。",
+    "changed": "圖表或宣告已變更。請重新開啟圖表並核對觀測值。",
+    "limit": "圖表超出保留大小限制。請縮短時間範圍或減少群組。",
+    "failed": "無法完成事件請求。"
+  }
 }

@@ -17,6 +17,11 @@
 
 package org.apache.hertzbeat.ai.gateway.runtime;
 
+import org.apache.hertzbeat.manager.service.metric.NativeDashboardMetricService;
+import org.apache.hertzbeat.manager.service.entity.EntityWorkspaceAccessService;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.apache.hertzbeat.common.observability.gateway.AuthTokenRequestContext;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -40,6 +45,7 @@ import org.apache.hertzbeat.common.entity.manager.SignalSavedViewEntity;
 import org.apache.hertzbeat.common.util.JsonUtil;
 import org.apache.hertzbeat.manager.dao.SignalDashboardDao;
 import org.apache.hertzbeat.manager.dao.SignalSavedViewDao;
+import org.apache.hertzbeat.manager.service.dashboard.DashboardHttpActions;
 import org.apache.hertzbeat.manager.service.impl.PersesDashboardDocumentValidator;
 import org.apache.hertzbeat.manager.service.impl.SignalDashboardServiceImpl;
 import org.apache.hertzbeat.manager.service.impl.SignalSavedViewServiceImpl;
@@ -51,6 +57,16 @@ import java.util.List;
 import java.util.Map;
 
 class AgentSharedAssetCompletionContractTest {
+    @BeforeEach
+    void bindWorkspace() {
+        AuthTokenRequestContext.bindAuthenticatedWorkspaceId("team-a");
+    }
+
+    @AfterEach
+    void clearWorkspace() {
+        AuthTokenRequestContext.clear();
+    }
+
     private final SignalDashboardDao dashboards = mock(SignalDashboardDao.class);
     private final SignalSavedViewDao views = mock(SignalSavedViewDao.class);
     private final Map<String, SignalDashboardEntity> dashboardRows = new HashMap<>();
@@ -66,7 +82,8 @@ class AgentSharedAssetCompletionContractTest {
                     () ->
                             new AgentDashboardToolService(
                                     new SignalDashboardServiceImpl(
-                                            dashboards, new PersesDashboardDocumentValidator())));
+                                            dashboards, new PersesDashboardDocumentValidator(), mock(NativeDashboardMetricService.class),
+                                            mock(DashboardHttpActions.class), mock(EntityWorkspaceAccessService.class))));
             spring.registerBean(
                     AgentSavedViewToolService.class,
                     () -> new AgentSavedViewToolService(new SignalSavedViewServiceImpl(views)));
@@ -107,7 +124,7 @@ class AgentSharedAssetCompletionContractTest {
         when(dashboards.findByDashboardKey(org.mockito.ArgumentMatchers.anyString()))
                 .thenAnswer(
                         i -> java.util.Optional.ofNullable(dashboardRows.get(i.getArgument(0))));
-        when(dashboards.findAllByOrderByUpdateTimeDesc())
+        when(dashboards.findVisible("team-a"))
                 .thenAnswer(i -> List.copyOf(dashboardRows.values()));
         when(dashboards.saveAndFlush(any()))
                 .thenAnswer(

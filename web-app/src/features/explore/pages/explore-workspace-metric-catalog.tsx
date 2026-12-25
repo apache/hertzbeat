@@ -18,17 +18,22 @@
 import type { TFunction } from 'i18next';
 import type { useExplorePageController } from '../controller/use-explore-page-controller';
 import type { useMetricPlanEditor } from '../controller/use-metric-plan-editor';
-import type { useMetricInventory } from '../controller/use-metric-inventory';
+import { useMetricInventory } from '../controller/use-metric-inventory';
 import { ExploreMetricCatalog } from '../components/explore-metric-catalog';
 import { metricPlanFromQuery } from '@/platform/perses';
 import type { draftFromQuery } from '../model/explore-submission-model';
+export function QuickGraphCatalog(props: Omit<Parameters<typeof WorkspaceMetricCatalog>[0], 'inventory'>) {
+  const inventory = useMetricInventory(props.controller.query);
+  return <WorkspaceMetricCatalog {...props} inventory={inventory} />;
+}
+
 export function WorkspaceMetricCatalog({
   controller,
   metricEditor,
   inventory,
   t
 }: {
-  controller: ReturnType<typeof useExplorePageController>;
+  controller: Pick<ReturnType<typeof useExplorePageController>, 'query' | 'submission'>;
   metricEditor: ReturnType<typeof useMetricPlanEditor>;
   inventory: ReturnType<typeof useMetricInventory>;
   t: TFunction;

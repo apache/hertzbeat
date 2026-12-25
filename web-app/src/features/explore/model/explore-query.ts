@@ -165,6 +165,17 @@ function validEntityPreset(query: ExploreQuery) {
   return !hasIntake || onboardingHandoffState(query) === 'scoped';
 }
 
+// A receipt links to observed samples. A PromQL start evaluation can carry an older value into this window.
+export function isMetricReceiptWindow(query: ExploreQuery) {
+  return (
+    query.signal === 'metrics' &&
+    Boolean(query.intakeProfileId && query.serviceName) &&
+    !query.windowMode &&
+    validExactWindow(query.start, query.end) &&
+    (query.metricFilter ?? '') === onboardingScopeFilter('metrics', query)
+  );
+}
+
 export function exploreUsesExactWindow(query: ExploreQuery) {
   return (
     exploreHandoffState(query) !== 'invalid' &&
