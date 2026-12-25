@@ -52,11 +52,6 @@ final class OtelRuntimeGovernance {
         yaml.append("  attributes/sanitize:\n    actions:\n");
         appendSensitiveAttributeDeletion(yaml);
         appendFilterPreset(yaml, desiredConfig);
-        yaml.append("""
-                  batch:
-                    send_batch_size: 1024
-                    timeout: 5s
-                """);
     }
 
     static String pipelineProcessors(ManagedOtelRuntimeConfig desiredConfig, boolean traces) {
@@ -71,7 +66,6 @@ final class OtelRuntimeGovernance {
                 .contains(ManagedOtelRuntimeConfig.TelemetryFilterPreset.HEALTH_CHECK_TRACES)) {
             processors.add("filter/health_checks");
         }
-        processors.add("batch");
         return String.join(", ", processors);
     }
 

@@ -16,6 +16,10 @@
  */
 
 .navigation {
+  position: sticky;
+  top: var(--hb-shell-header-height, 0px);
+  z-index: 2;
+  align-self: start;
   display: flex;
   align-items: center;
   gap: var(--hb-space-1);

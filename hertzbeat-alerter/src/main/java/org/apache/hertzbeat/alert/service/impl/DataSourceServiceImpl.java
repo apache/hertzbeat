@@ -115,8 +115,7 @@ public class DataSourceServiceImpl implements DataSourceService {
         if (executor == null) {
             throw new IllegalArgumentException("Unsupported datasource: " + datasource);
         }
-        // replace all white space
-        expr = expr.replaceAll("\\s+", " ");
+        expr = normalizeWhitespace(expr);
         try {
             return evaluate(expr, guardSql(new AlertQueryBudgetExecutor(executor), EXPRESSION_SQL_VALIDATOR), strict);
         } catch (AlertExpressionException ae) {
@@ -164,8 +163,7 @@ public class DataSourceServiceImpl implements DataSourceService {
         if (executor == null) {
             throw new IllegalArgumentException("Unsupported datasource: " + datasource);
         }
-        // replace all white space
-        expr = expr.replaceAll("\\s+", " ");
+        expr = normalizeWhitespace(expr);
 
         // SQL security validation for SQL-based datasources
         if (isSqlDatasource(datasource)) {
@@ -261,6 +259,105 @@ public class DataSourceServiceImpl implements DataSourceService {
     private CommonTokenStream createTokenStream(String expr) {
         AlertExpressionLexer lexer = new AlertExpressionLexer(CharStreams.fromString(expr));
         return new CommonTokenStream(lexer);
+    }
+
+    private static String normalizeWhitespace(String expr) {
+        StringBuilder normalized = new StringBuilder(expr.length());
+        int length = expr.length();
+        int i = 0;
+        while (i < length) {
+            char current = expr.charAt(i);
+            if (isExpressionWhitespace(current)) {
+                normalized.append(' ');
+                i++;
+                while (i < length && isExpressionWhitespace(expr.charAt(i))) {
+                    i++;
+                }
+                continue;
+            }
+            if (current == '\'' || current == '"') {
+                i = appendQuotedLiteral(expr, i, normalized);
+                continue;
+            }
+            if (current == '/' && i + 1 < length) {
+                char next = expr.charAt(i + 1);
+                if (next == '/') {
+                    i = appendLineComment(expr, i, normalized);
+                    continue;
+                }
+                if (next == '*') {
+                    i = appendBlockComment(expr, i, normalized);
+                    continue;
+                }
+            }
+            if (current == '-' && i + 1 < length && expr.charAt(i + 1) == '-') {
+                i = appendLineComment(expr, i, normalized);
+                continue;
+            }
+            normalized.append(current);
+            i++;
+        }
+        return normalized.toString();
+    }
+
+    private static int appendQuotedLiteral(String expr, int start, StringBuilder normalized) {
+        char quote = expr.charAt(start);
+        int length = expr.length();
+        int i = start + 1;
+        normalized.append(quote);
+        while (i < length) {
+            char current = expr.charAt(i);
+            normalized.append(current);
+            i++;
+            if (current == '\\' && i < length) {
+                normalized.append(expr.charAt(i));
+                i++;
+                continue;
+            }
+            if (current == quote) {
+                if (i < length && expr.charAt(i) == quote) {
+                    normalized.append(expr.charAt(i));
+                    i++;
+                    continue;
+                }
+                break;
+            }
+        }
+        return i;
+    }
+
+    private static int appendLineComment(String expr, int start, StringBuilder normalized) {
+        int length = expr.length();
+        int i = start;
+        while (i < length) {
+            char current = expr.charAt(i);
+            normalized.append(current);
+            i++;
+            if (current == '\n') {
+                break;
+            }
+        }
+        return i;
+    }
+
+    private static int appendBlockComment(String expr, int start, StringBuilder normalized) {
+        int length = expr.length();
+        int i = start;
+        while (i < length) {
+            char current = expr.charAt(i);
+            normalized.append(current);
+            i++;
+            if (current == '*' && i < length && expr.charAt(i) == '/') {
+                normalized.append('/');
+                i++;
+                break;
+            }
+        }
+        return i;
+    }
+
+    private static boolean isExpressionWhitespace(char c) {
+        return c == ' ' || c == '\t' || c == '\n' || c == '\u000B' || c == '\f' || c == '\r';
     }
 
     @Override

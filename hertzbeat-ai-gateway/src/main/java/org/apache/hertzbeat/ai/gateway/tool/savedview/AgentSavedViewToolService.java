@@ -64,9 +64,10 @@ public class AgentSavedViewToolService {
             name = "saved_query.upsert_signal_saved_view",
             description =
                     "Create or replace saved views shared across all users. Updates require the"
-                        + " exact current revision; creation requires omitted revision. Only local"
-                        + " signal explorer routes are accepted. Query snapshots are stored, never"
-                        + " executed.")
+                        + " exact current revision. Omit revision for creation. Use the local"
+                        + " /explore?signal=<signal> route with query parameters, or supply a"
+                        + " version 1 query payload matching the signal. Query snapshots are"
+                        + " stored, never executed.")
     @AgentToolPolicy(
             access = AgentToolAccess.USER,
             risk = AgentToolRisk.CHANGE,

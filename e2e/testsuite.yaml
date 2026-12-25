@@ -58,7 +58,9 @@ items:
         "credential": "hertzbeat"
       }
   expect:
-    statusCode: 500
+    statusCode: 415
+    bodyFieldsExpect:
+      code: "1"
 - name: monitorList
   request:
     api: /api/monitors?pageIndex=0&pageSize=8
