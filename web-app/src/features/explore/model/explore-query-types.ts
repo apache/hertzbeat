@@ -56,6 +56,7 @@ export type MetricExploreQuery = SharedExploreQuery & {
   operationName?: string | undefined;
   metricPlan?: string | undefined;
   metricView?: string | undefined;
+  traceReturnTo?: string | undefined;
   metricFilter?: string | undefined;
   groupBy?: string | undefined;
   aggregation?: string | undefined;

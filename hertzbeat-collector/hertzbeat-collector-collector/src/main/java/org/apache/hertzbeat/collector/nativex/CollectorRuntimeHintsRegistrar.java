@@ -34,7 +34,6 @@ import org.apache.arrow.vector.types.pojo.FieldType;
 import org.apache.arrow.vector.types.pojo.Schema;
 import org.apache.hertzbeat.common.entity.dto.ManagedOtelRuntimeConfig;
 import org.apache.hertzbeat.common.entity.dto.ManagedOtelRuntimeStatus;
-import org.apache.hertzbeat.common.entity.dto.ServerInfo;
 import org.apache.hertzbeat.common.util.JexlCommonFunction;
 import org.springframework.aot.hint.BindingReflectionHintsRegistrar;
 import org.springframework.aot.hint.MemberCategory;
@@ -57,7 +56,6 @@ public class CollectorRuntimeHintsRegistrar implements RuntimeHintsRegistrar {
     @Override
     public void registerHints(RuntimeHints hints, ClassLoader classLoader) {
         BindingReflectionHintsRegistrar bindingRegistrar = new BindingReflectionHintsRegistrar();
-        registerType(bindingRegistrar, hints, ServerInfo.class);
         registerType(bindingRegistrar, hints, ManagedOtelRuntimeConfig.class);
         registerType(bindingRegistrar, hints, ManagedOtelRuntimeStatus.class);
         scanBindingPackage(classLoader, bindingRegistrar, hints, JOB_PACKAGE);

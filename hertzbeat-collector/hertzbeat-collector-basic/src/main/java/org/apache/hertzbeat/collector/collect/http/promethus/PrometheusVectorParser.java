@@ -49,10 +49,8 @@ public class PrometheusVectorParser extends AbstractPrometheusParse {
 
     @Override
     public void parse(String resp, List<String> aliasFields, HttpProtocol http, CollectRep.MetricsData.Builder builder) {
-        boolean setTimeFlag = false;
-        boolean setValueFlag = false;
         PromVectorOrMatrix promVectorOrMatrix = JsonUtil.fromJson(resp, PromVectorOrMatrix.class);
-        if (promVectorOrMatrix == null){
+        if (promVectorOrMatrix == null || promVectorOrMatrix.getData() == null || promVectorOrMatrix.getData().getResult() == null) {
             return;
         }
         List<PromVectorOrMatrix.Result> result = promVectorOrMatrix.getData().getResult();
@@ -68,20 +66,29 @@ public class PrometheusVectorParser extends AbstractPrometheusParse {
                     }
                 } else {
                     if (CommonConstants.PROM_TIME.equals(aliasField)) {
-                        for (Object o : r.getValue()) {
-                            if (o instanceof Double time) {
-                                valueRowBuilder.addColumn(String.valueOf(BigDecimal.valueOf(time * 1000)));
-                                setTimeFlag = true;
+                        boolean setTimeFlag = false;
+                        if (r.getValue() != null) {
+                            for (Object o : r.getValue()) {
+                                if (o instanceof Number time) {
+                                    BigDecimal millis = new BigDecimal(time.toString())
+                                            .multiply(BigDecimal.valueOf(1000))
+                                            .stripTrailingZeros();
+                                    valueRowBuilder.addColumn(millis.toPlainString());
+                                    setTimeFlag = true;
+                                }
                             }
                         }
                         if (!setTimeFlag) {
                             valueRowBuilder.addColumn(CommonConstants.NULL_VALUE);
                         }
                     } else {
-                        for (Object o : r.getValue()) {
-                            if (o instanceof String str) {
-                                valueRowBuilder.addColumn(str);
-                                setValueFlag = true;
+                        boolean setValueFlag = false;
+                        if (r.getValue() != null) {
+                            for (Object o : r.getValue()) {
+                                if (o instanceof String str) {
+                                    valueRowBuilder.addColumn(str);
+                                    setValueFlag = true;
+                                }
                             }
                         }
                         if (!setValueFlag) {

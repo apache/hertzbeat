@@ -46,6 +46,7 @@ import {
 } from './use-monitor-list-controller';
 import { MonitorListToolbar } from '../components/monitor-list-toolbar';
 import { MonitorContractError } from '../model/monitor-contract';
+import { verifyMonitorMutation } from './monitor-command-verification';
 import { monitorQueryKeys } from './monitor-query-keys';
 
 const initialMonitorPage = {
@@ -230,6 +231,27 @@ describe('useMonitorListController URL evidence', () => {
     });
     await waitFor(() => expect(view.result.current.controller.state.draft.search).toBe('draft'));
   });
+
+  it.each(['submitSearch', 'submitFilters'] as const)(
+    'reads the first collection result when %s is repeated without changing filters',
+    async submit => {
+      const pending = { ...initialMonitorPage, content: [{ ...initialMonitorPage.content[0], status: 3 }] };
+      const ready = { ...initialMonitorPage, content: [{ ...initialMonitorPage.content[0], status: 1 }] };
+      api.loadMonitors.mockResolvedValueOnce(pending).mockResolvedValueOnce(ready);
+      const view = renderHook(() => ({ list: useMonitorListController(), location: useLocation() }), {
+        wrapper: wrapper(['/monitors?app=website'], 0)
+      });
+      await waitFor(() =>
+        expect(view.result.current.list.state.monitors).toMatchObject({ kind: 'ready', records: pending.content })
+      );
+      const key = view.result.current.location.key;
+      act(() => view.result.current.list.actions[submit]());
+      await waitFor(() => expect(api.loadMonitors).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(view.result.current.list.state.refreshing).toBe(false));
+      expect(view.result.current.list.state.monitors).toMatchObject({ kind: 'ready', records: ready.content });
+      expect(view.result.current.location.key).toBe(key);
+    }
+  );
 
   it('normalizes explicitly submitted drafts even when the committed text is unchanged', async () => {
     const view = renderHook(() => useMonitorListController(), {
@@ -457,6 +479,21 @@ describe('useMonitorListController URL evidence', () => {
 
     expect(view.result.current.state.selectedIds).toEqual([]);
     await waitFor(() => expect(view.result.current.state.monitors.kind).toBe('unavailable'));
+  });
+
+  it.each([
+    ['enable', 3, 'verified'],
+    ['enable', 1, 'verified'],
+    ['enable', 2, 'verified'],
+    ['enable', 0, 'error'],
+    ['enable', 99, 'error'],
+    ['pause', 3, 'error'],
+    ['pause', 0, 'verified']
+  ] as const)('validates %s when the reread returns monitor status %i', async (action, status, kind) => {
+    const detail = detailWithStatus(status);
+    api.loadMonitorDetail.mockResolvedValueOnce(detail);
+    const proof = await verifyMonitorMutation(action, [7], new AbortController().signal);
+    expect(proof).toEqual({ kind, evidence: [{ kind: 'detail', detail }] });
   });
 
   it('requires exact paused status before completing a pause command', async () => {

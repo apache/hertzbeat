@@ -20,6 +20,12 @@ Set both variables to your actual artifact and its platform name (for example `l
 
 ## Configure and launch deliberately
 
+Supply the existing Manager's AES key as `COMMON_SECRET` and its independent
+message authentication secret as `CLUSTER_AUTH_ACTIVE_SECRET` in the Collector
+service environment. Provision them through the deployment secret manager
+before the first connection. Follow the [upgrade sequence](./upgrade.md#cluster-authentication-upgrade)
+when replacing an existing Collector.
+
 Start from the archive's `config/application.yml`. Set a unique `IDENTITY`, the correct `MANAGER_HOST` and manager cluster port (`MANAGER_PORT`, normally `1158`). The Server public HTTP endpoint and Collector cluster endpoint have different purposes. Agentless targets must be reachable from this collector.
 
 The managed OTel runtime is opt-in (`HERTZBEAT_OTEL_RUNTIME_ENABLED` defaults to false). Use the matching Collector intake profile and generated instructions for endpoint, token and collector identity. Preserve its data directory for identity, queues and offsets. Language agents/SDKs are provisioned separately; the package does not bundle them.

@@ -29,6 +29,11 @@
 
 
     <dependencies>
+        <dependency>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-csv</artifactId>
+            <version>1.11.0</version>
+        </dependency>
         <!-- common-spring (includes common-core) -->
         <dependency>
             <groupId>org.apache.hertzbeat</groupId>
