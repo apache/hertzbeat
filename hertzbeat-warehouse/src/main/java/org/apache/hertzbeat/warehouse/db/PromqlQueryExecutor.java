@@ -163,11 +163,36 @@ public abstract class PromqlQueryExecutor implements QueryExecutor {
             }
             results.add(queryResult);
         }
+        if (GreptimeMetricReads.observing() && acknowledgedRead(body)) {
+            GreptimeMetricReads.accepted(this, queryString);
+        }
         return results;
+    }
+
+    private static boolean acknowledgedRead(PromQlQueryContent body) {
+        if (!"success".equals(body.getStatus()) || body.getWarnings() != null && !body.getWarnings().isEmpty()
+                || body.getInfos() != null && !body.getInfos().isEmpty()) {
+            return false;
+        }
+        var data = body.getData();
+        return switch (data.getResultType()) {
+            case "vector" -> data.getResult().stream().allMatch(item -> item.getMetric() != null && validPair(item.getValue()));
+            case "matrix" -> data.getResult().stream().allMatch(item -> item.getMetric() != null && item.getValues() != null
+                    && item.getValues().stream().allMatch(PromqlQueryExecutor::validPair));
+            case null, default -> false;
+        };
+    }
+
+    private static boolean validPair(Object[] sample) {
+        return sample != null && sample.length == 2 && sample[0] != null && sample[1] != null;
     }
 
     @Override
     public DatasourceQueryData query(DatasourceQuery datasourceQuery) {
+        return query(datasourceQuery, false);
+    }
+
+    protected DatasourceQueryData query(DatasourceQuery datasourceQuery, boolean completeMatrix) {
         DatasourceQueryData.DatasourceQueryDataBuilder queryDataBuilder = DatasourceQueryData.builder()
                 .refId(datasourceQuery.getRefId()).status(200);
         try {
@@ -198,6 +223,10 @@ public abstract class PromqlQueryExecutor implements QueryExecutor {
                 uriComponentsBuilder.queryParam(HTTP_LIMIT_PARAM, datasourceQuery.getLimit());
             }
             var responseEntity = readPromql(uriComponentsBuilder, datasourceQuery.getExpr(), httpEntity);
+            if (completeMatrix
+                    && (responseEntity.getBody() == null || !responseEntity.getBody().completeScalarMatrix())) {
+                throw new IllegalStateException("Incomplete scalar population");
+            }
             if (responseEntity.getStatusCode().is2xxSuccessful()) {
                 log.debug("PromQL metric query succeeded for refId {}", datasourceQuery.getRefId());
                 if (responseEntity.getBody() != null && responseEntity.getBody().getData() != null
@@ -205,27 +234,11 @@ public abstract class PromqlQueryExecutor implements QueryExecutor {
                     List<PromQlQueryContent.ContentData.Content> contents = responseEntity.getBody().getData().getResult();
                     List<DatasourceQueryData.SchemaData> schemaDataList = new LinkedList<>();
                     for (PromQlQueryContent.ContentData.Content content : contents) {
-                        DatasourceQueryData.MetricSchema.MetricSchemaBuilder schemaBuilder = DatasourceQueryData.MetricSchema
-                                .builder().fields(List.of(
-                                        // todo: unit?
-                                        DatasourceQueryData.MetricField.builder().name(INNER_KEY_TIME)
-                                                .type("time").build(),
-                                        DatasourceQueryData.MetricField.builder().name(INNER_KEY_VALUE)
-                                                .type("number").build()
-                                )).labels(content.getMetric());
-                        List<Object[]> values;
-                        if (datasourceQuery.getTimeType().equals(RANGE)) {
-                            values = content.getValues();
-                        }
-                        else {
-                            values = List.<Object[]>of(content.getValue());
-                        }
-                        values.forEach(objects -> {
-                            objects[0] = TimePeriodUtil.normalizeToMilliseconds(objects[0]);
-                        });
-                        DatasourceQueryData.SchemaData.SchemaDataBuilder schemaData = DatasourceQueryData.SchemaData.builder()
-                                .schema(schemaBuilder.build()).data(values);
-                        schemaDataList.add(schemaData.build());
+                        boolean range = RANGE.equals(datasourceQuery.getTimeType());
+                        List<Object[]> scalar = range ? content.getValues() : singleSample(content.getValue());
+                        List<Object[]> histogram = range ? content.getHistograms() : singleSample(content.getHistogram());
+                        if (scalar != null) schemaDataList.add(frame(content.getMetric(), "number", scalar));
+                        if (histogram != null) schemaDataList.add(frame(content.getMetric(), "histogram", histogram));
                     }
                     queryDataBuilder.frames(schemaDataList);
                 }
@@ -253,6 +266,21 @@ public abstract class PromqlQueryExecutor implements QueryExecutor {
 
     protected String rangeSeconds(long timestamp) {
         return Long.toString(TimePeriodUtil.normalizeToSeconds(timestamp));
+    }
+
+    private static List<Object[]> singleSample(Object[] sample) {
+        return sample == null ? null : List.<Object[]>of(sample);
+    }
+
+    private static DatasourceQueryData.SchemaData frame(Map<String, String> labels, String type, List<Object[]> samples) {
+        var fields = List.of(DatasourceQueryData.MetricField.builder().name(INNER_KEY_TIME).type("time").build(),
+                DatasourceQueryData.MetricField.builder().name(INNER_KEY_VALUE).type(type).build());
+        List<Object[]> rows = samples.stream().map(sample -> {
+            if (sample == null || sample.length != 2) throw new IllegalArgumentException("Malformed Prometheus sample");
+            return new Object[]{TimePeriodUtil.normalizeToMilliseconds(sample[0]), sample[1]};
+        }).toList();
+        return DatasourceQueryData.SchemaData.builder().schema(DatasourceQueryData.MetricSchema.builder()
+                .fields(fields).labels(labels).build()).data(rows).build();
     }
 
     private boolean isInvalidQueryResponse(Exception error) {

@@ -20,6 +20,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiMessageError, apiMessageGet } from '@/core/http/api-message';
 
 import { HERTZBEAT_QUERY_LIMITS, queryHertzBeatData } from './hertzbeat-query-client';
+import type { HertzBeatMetricCompositionQuery } from './hertzbeat-query-contract';
 
 vi.mock('@/core/http/api-message', async importOriginal => {
   const actual = await importOriginal<typeof import('@/core/http/api-message')>();
@@ -43,6 +44,137 @@ describe('HertzBeat Perses query client', () => {
   beforeEach(() => {
     request.mockReset();
   });
+
+  it('routes entity log, trace table and selected-span reads to the requested source', async () => {
+    const traceId = '0123456789abcdef0123456789abcdef';
+    const spanId = 'fedcba9876543210';
+    request.mockRejectedValue(new ApiMessageError('Forbidden', { status: 403 }));
+    const options = { source: 'self' };
+    const logs = { signal: 'logs', queryKind: 'table', timeWindow, context } as const;
+    const results = await Promise.all([
+      queryHertzBeatData(logs, options),
+      queryHertzBeatData({ signal: 'traces', queryKind: 'table', timeWindow, context }, options),
+      queryHertzBeatData({ signal: 'traces', queryKind: 'gantt', traceId, spanId, timeWindow }, options)
+    ]);
+    for (const result of results) expect(result).toMatchObject({ state: 'error', error: { kind: 'permission' } });
+    const urls = request.mock.calls.map(([url]) => new URL(url, 'https://hertzbeat.local'));
+    expect(urls.map(url => url.pathname)).toEqual(['/api/logs/list', '/api/traces/list', '/api/traces/' + traceId]);
+    for (const url of urls) {
+      expect(Object.fromEntries(url.searchParams)).toMatchObject({ source: 'self', start: '1000', end: '2000' });
+    }
+    expect(urls[2]!.searchParams.get('spanId')).toBe(spanId);
+    expect(await queryHertzBeatData(logs, { source: 'unknown' })).toMatchObject({
+      state: 'error',
+      error: { kind: 'invalid_request' }
+    });
+    expect(request).toHaveBeenCalledTimes(3);
+  });
+
+  it.each([
+    ['linux_script', 'memory', 'free', 'MiB'],
+    ['linux_host_resources', 'memory', 'available', 'MiB'],
+    ['linux_script', 'interface', 'receive_bytes', 'Mb'],
+    ['other', 'memory', 'free', 'Mb']
+  ])(
+    'preserves the raw value and normalizes only known Linux capacities (%s/%s/%s)',
+    async (app, group, field, unit) => {
+      request.mockResolvedValue({
+        monitor: { id: 7, app, name: 'server' },
+        unit: 'Mb',
+        result: { points: [{ timestamp: 1501, value: 8487, dimension: null }], truncated: false }
+      });
+      const result = await queryHertzBeatData({
+        signal: 'metrics',
+        queryKind: 'time-series',
+        timeWindow,
+        metric: { name: field, monitor: { mode: 'fixed', app, group, ids: [7] } }
+      });
+      expect(result).toMatchObject({ state: 'ready', data: { series: [{ unit, points: [{ value: 8487 }] }] } });
+    }
+  );
+
+  it('keeps native collection times, units, identities and real zero values for comparisons', async () => {
+    const sources = [11, 12, 13];
+    for (const id of sources)
+      request.mockResolvedValueOnce({
+        monitor: { id, app: 'linux', name: 'server' },
+        unit: '%',
+        intervalSeconds: 10,
+        result: {
+          points: id === 13 ? [] : [{ timestamp: 1501, value: id === 11 ? 0 : 50, dimension: '/data' }],
+          truncated: id === 12
+        }
+      });
+    const query = {
+      signal: 'metrics',
+      queryKind: 'time-series',
+      timeWindow,
+      metric: {
+        name: '$sensor/rate',
+        monitor: { mode: 'fixed', app: 'linux', group: 'disk_free', dimension: 'mounted', ids: sources }
+      }
+    } as const;
+    const result = await queryHertzBeatData({
+      ...query,
+      metric: { ...query.metric, monitor: { ...query.metric.monitor, ids: sources } }
+    });
+    expect(result).toMatchObject({
+      state: 'ready',
+      truncated: true,
+      data: {
+        sampleRanges: [
+          ...[11, 12].map(id => ({ id, name: 'server', count: 1, range: { from: 1501, to: 1501 } })),
+          { id: 13, name: 'server', count: 0, range: null }
+        ],
+        series: [
+          {
+            unit: '%',
+            displayName: 'server (#11) · /data',
+            collectionIntervalMs: 10_000,
+            labels: { hertzbeat_monitor_id: '11', mounted: '/data' },
+            points: [{ timestamp: 1501, value: 0 }]
+          },
+          {
+            displayName: 'server (#12) · /data',
+            unit: '%',
+            labels: { hertzbeat_monitor_id: '12' },
+            points: [{ timestamp: 1501, value: 50 }]
+          }
+        ]
+      }
+    });
+    expect(request.mock.calls.map(([path]) => path.split('?')[0])).toEqual(
+      sources.map(id => '/api/signal/dashboard-monitors/' + id + '/samples')
+    );
+  });
+
+  it.each([60_000, 86_400_000])(
+    'reports the observed span of a sparse native day including real zeroes (%i)',
+    async duration => {
+      request.mockResolvedValue({
+        monitor: { id: 3, app: 'linux', name: 'host-c' },
+        unit: '%',
+        result: {
+          truncated: false,
+          points: [
+            { timestamp: 3500, value: 0, dimension: null },
+            { timestamp: 7000, value: 1, dimension: null }
+          ]
+        }
+      });
+      const result = await queryHertzBeatData({
+        signal: 'metrics',
+        queryKind: 'time-series',
+        timeWindow: { from: 1000, to: 1000 + duration },
+        metric: { name: 'used', monitor: { mode: 'fixed', app: 'linux', group: 'memory', ids: [3] } }
+      });
+      expect(result.state).toBe('ready');
+      if (result.state !== 'ready') throw new Error('Expected native samples');
+      expect(result.data.sampleRanges).toEqual(
+        duration === 86_400_000 ? [{ id: 3, name: 'host-c', range: { from: 3500, to: 7000 }, count: 2 }] : undefined
+      );
+    }
+  );
 
   it('queries a simple metric through the authenticated same-origin console path', async () => {
     const signal = new AbortController().signal;
@@ -108,6 +240,116 @@ describe('HertzBeat Perses query client', () => {
         ]
       },
       truncated: 'unknown'
+    });
+  });
+
+  it('retains a reported Greptime NaN for saved formulas and leaves an unreported timestamp absent', async () => {
+    const metric = { name: 'http_server_duration_seconds' };
+    const scalar = { signal: 'metrics', queryKind: 'time-series', timeWindow, metric } as const;
+    const composition: HertzBeatMetricCompositionQuery = {
+      signal: 'metrics',
+      queryKind: 'composition',
+      timeWindow,
+      plan: {
+        version: 1,
+        queries: [{ refId: 'a', metric: metric.name }],
+        formulas: [{ id: 'f1', expression: 'clamp_min(a, -4)' }]
+      }
+    };
+    const reply = (data: unknown[][]) => metricConsole({ frames: [{ ...metricFrame(), data }] });
+    request.mockResolvedValue(
+      reply([
+        [1000, 'NaN'],
+        [2000, '0']
+      ])
+    );
+    await expect(queryHertzBeatData(scalar)).resolves.toMatchObject({
+      state: 'ready',
+      data: {
+        series: [
+          {
+            points: [
+              { timestamp: 1000, value: null },
+              { timestamp: 2000, value: 0 }
+            ]
+          }
+        ]
+      }
+    });
+    request.mockResolvedValue(reply([[1000, 'NaN']]));
+    await expect(queryHertzBeatData(scalar)).resolves.toMatchObject({ state: 'empty' });
+    await expect(queryHertzBeatData(composition)).resolves.toMatchObject({
+      state: 'ready',
+      data: {
+        sources: [{ state: 'empty' }],
+        formulas: [{ state: 'ready', series: [{ points: [[1000, -4]] }] }]
+      }
+    });
+  });
+
+  it.each([
+    [
+      'Greptime-promql',
+      [
+        [1000, 'NaN'],
+        [2000, null]
+      ]
+    ],
+    ['Greptime-promql', [[null, 'NaN']]],
+    ['Greptime-promql', [[0, 'NaN']]],
+    ['Greptime-promql', [[1000.5, 'NaN']]],
+    ['Greptime-promql', [[1000]]],
+    ['other', [[1000, 'NaN']]]
+  ])('rejects malformed or unsupported scalar samples from %s', async (datasource, data) => {
+    request.mockResolvedValue({ ...metricConsole({ frames: [{ ...metricFrame(), data }] }), datasource });
+    await expect(
+      queryHertzBeatData({
+        signal: 'metrics',
+        queryKind: 'time-series',
+        timeWindow,
+        metric: { name: 'http_server_duration_seconds' }
+      })
+    ).resolves.toMatchObject({ state: 'error', error: { kind: 'contract_error' } });
+  });
+
+  it('preserves native histogram buckets and a NaN sum through the saved reader', async () => {
+    const frame = metricFrame();
+    const schema = {
+      ...frame.schema,
+      fields: [
+        { name: '__value__', type: 'histogram', unit: null },
+        { name: '__ts__', type: 'time', unit: null }
+      ]
+    };
+    const sample = { count: '1', sum: 'NaN', buckets: [[1, '-2', '-1', '1']] };
+    request.mockResolvedValue(metricConsole({ frames: [{ schema, data: [[sample, 1000]] }] }));
+    await expect(
+      queryHertzBeatData({
+        signal: 'metrics',
+        queryKind: 'time-series',
+        timeWindow,
+        metric: { name: 'duration' }
+      })
+    ).resolves.toMatchObject({
+      state: 'ready',
+      data: {
+        series: [
+          {
+            unit: 'count',
+            points: [{ timestamp: 1000, value: 1 }],
+            histograms: [
+              {
+                timestamp: 1000,
+                histogram: {
+                  count: 1,
+                  sum: 'NaN',
+                  buckets: [{ rule: 1, lower: '-2', upper: '-1', count: 1 }]
+                }
+              }
+            ]
+          }
+        ]
+      }
     });
   });
 
@@ -335,6 +577,19 @@ describe('HertzBeat Perses query client', () => {
         spans: [{ spanId: '0123456789abcdef' }, { spanId: 'fedcba9876543210' }]
       }
     });
+  });
+
+  it('retains the server partial flag when a fixed waterfall covers a bounded sample', async () => {
+    const composite = traceComposite('ready');
+    composite.gantt.detail!.partial = true;
+    request.mockResolvedValue(composite);
+    const result = await queryHertzBeatData({
+      signal: 'traces',
+      queryKind: 'gantt',
+      traceId: composite.traceId,
+      timeWindow
+    });
+    expect(result).toMatchObject({ state: 'ready', truncated: true });
   });
 
   it('rejects a mismatched composite window or selected span instead of displaying stale Gantt evidence', async () => {
@@ -748,6 +1003,7 @@ function traceComposite(state: 'ready' | 'empty' | 'unavailable', selectedSpanId
 
 function compositeTraceDetail() {
   return {
+    partial: false,
     rootState: 'unique',
     rootSpanCount: 1,
     missingParentCount: 0,
