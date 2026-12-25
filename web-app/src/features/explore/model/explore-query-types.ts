@@ -100,6 +100,8 @@ export type TraceExploreQuery = SharedExploreQuery & {
   signal: 'traces';
   traceView?: string | undefined;
   traceStructure?: string | undefined;
+  traceOperation?: string | undefined;
+  traceSearchId?: string | undefined;
   traceStructureView?: 'patterns' | 'flow' | undefined;
   endExclusive?: boolean | undefined;
   traceId?: string | undefined;
