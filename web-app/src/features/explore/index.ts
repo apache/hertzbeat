@@ -54,3 +54,4 @@ export type { LogOverview, LogStatisticEvidence } from './model/explore-signal-c
 
 export { loadErrorTraceSamples } from './api/explore-trace-samples-api';
 export type { TraceRow } from './model/explore-signal-contract';
+export { MetricIncidentsPage } from './pages/metric-incidents-page';
