@@ -36,6 +36,7 @@ import org.apache.hertzbeat.common.entity.manager.Monitor;
 import org.apache.hertzbeat.common.entity.manager.ObserveEntity;
 import org.apache.hertzbeat.common.observability.gateway.AuthTokenScopes;
 import org.apache.hertzbeat.manager.pojo.dto.EntityTopologyGraphInfo;
+import org.apache.hertzbeat.warehouse.repository.TraceQueryRepository.ServiceGraphFocus;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -57,6 +58,10 @@ public class EntityTopologyQueryService {
     private static final String SOURCE_KIND_ENTITY_RELATION = "entity-relation";
     private static final String SOURCE_KIND_MONITOR_BIND = "monitor-bind";
     private static final String SOURCE_KIND_OTLP_TRACE_CALL = "otlp-trace-call";
+    private static final String SOURCE_KIND_MANUAL_RETARGET =
+            ServiceDependencyDecisionProjectionService.MANUAL_RETARGET;
+    private static final String SOURCE_KIND_MANUAL_DEPENDENCY =
+            ServiceDependencyDecisionProjectionService.MANUAL_DEPENDENCY;
     private static final String SOURCE_KIND_K8S_WORKLOAD = "k8s-workload";
     private static final String SOURCE_KIND_GREPTIME_SEMANTIC = "greptime-semantic";
     private static final String SOURCE_KIND_INVALID_ERROR = "topology_source_kind_invalid";
@@ -173,6 +178,9 @@ public class EntityTopologyQueryService {
         TraceCallTopologyReadModel traceCallReadModel = sourceSelection.includeTraceCalls()
                 ? traceCallTopologyReadModel(workspaceId, entityById.values(), environment, start, end, hideInternal)
                 : TraceCallTopologyReadModel.empty();
+        if (traceCallReadModel.partial()) {
+            addPartialReason(graph, PARTIAL_REASON_ENTITY_SEED_LIMIT);
+        }
         Map<Long, ObserveEntity> traceEntityById = traceCallReadModel.entityById();
         List<TraceCallTopologyEdgeInfo> traceCallEdges = traceCallReadModel.edges();
         if (traceEntityById != null) {
@@ -206,6 +214,54 @@ public class EntityTopologyQueryService {
         return graph;
     }
 
+    public EntityTopologyGraphInfo serviceDependencies(String workspace, String environment, long start, long end,
+            ServiceGraphFocus focus, boolean hideInternal, String relationType, Integer pageIndex, Integer pageSize) {
+        var model = traceCallTopologyQueryService.dependencies(workspace, environment, start, end, focus, hideInternal);
+        return serviceGraph(model, relationType, hideInternal, pageIndex, pageSize, focus == null ? 1 : focus.depth());
+    }
+
+    /** The graph contains just this storage batch. Evidence-table pagination stays independent. */
+    public record RelationPage(EntityTopologyGraphInfo graph, String nextCursor, Map<String, Long> sampleTimes) {
+    }
+
+    public RelationPage serviceRelations(String workspace, String environment, long start, long end,
+            ServiceGraphFocus focus, boolean hideInternal, String relationType, String after) {
+        int depth = focus == null ? 1 : focus.depth();
+        String cursorDirection = focus == null ? null : focus.direction();
+        if (depth == 2) {
+            cursorDirection += "/" + depth;
+        }
+        var scope = ServiceRelationCursor.of(workspace, environment, start, end, focus == null ? null : focus.service(),
+                focus == null ? null : focus.namespace(), cursorDirection, hideInternal, relationType);
+        var batch = traceCallTopologyQueryService.batch(workspace, environment, start, end, focus, hideInternal, scope.position(after));
+        var graph = serviceGraph(batch.model(), relationType, hideInternal, 0, 0, depth);
+        Map<String, Long> times = new java.util.HashMap<>();
+        batch.model().edges().forEach(edge -> {
+            if (edge.sampleTime() != null) {
+                times.put(edge.id(), edge.sampleTime());
+            }
+        });
+        return new RelationPage(graph, scope.next(batch.next()), times);
+    }
+
+    private EntityTopologyGraphInfo serviceGraph(TraceCallTopologyReadModel model, String relationType,
+                                                 boolean hideInternal, Integer pageIndex, Integer pageSize, int depth) {
+        var graph = new EntityTopologyGraphInfo();
+        graph.setApiBacked(true);
+        graph.setDepth(depth);
+        var edges = buildTraceCallEdges(model.edges(), model.entityById().keySet(), true);
+        var page = filterAndPageEdges(edges, relationType, hideInternal, pageIndex, pageSize);
+        applyEdgePageEvidence(graph, page);
+        if (model.partial()) {
+            addPartialReason(graph, PARTIAL_REASON_ENTITY_SEED_LIMIT);
+        }
+        graph.setSourceKinds(buildSourceKinds(SOURCE_KIND_OTLP_TRACE_CALL, page.edges()));
+        graph.setEdges(page.edges());
+        graph.setNodes(filterNodesByVisibleEdges(serviceNodes(model),
+                page.edges(), null, relationType, pageSize));
+        return graph;
+    }
+
     private EntityTopologyGraphInfo buildDefaultTopologyGraph(EntityTopologyGraphInfo graph,
                                                               int depth,
                                                               String environment,
@@ -218,12 +274,16 @@ public class EntityTopologyQueryService {
                                                               Boolean hideInternal,
                                                               Integer pageIndex,
                                                               Integer pageSize) {
+        if (SOURCE_KIND_OTLP_TRACE_CALL.equals(sourceKind)) {
+            var model = traceCallTopologyOverviewReadModel(workspaceId, environment, start, end, hideInternal);
+            return serviceGraph(model, relationType, !Boolean.FALSE.equals(hideInternal), pageIndex, pageSize, depth);
+        }
         DefaultSeedSelection seedSelection = defaultSeedEntities(environment);
         List<ObserveEntity> seedEntities = seedSelection.entities();
         if (seedSelection.partial()) {
             addPartialReason(graph, PARTIAL_REASON_ENTITY_SEED_LIMIT);
         }
-        if (seedEntities.isEmpty()) {
+        if (seedEntities.isEmpty() && !sourceSelection.includeTraceCalls()) {
             return graph;
         }
         Set<Long> seedEntityIds = seedEntities.stream()
@@ -235,7 +295,7 @@ public class EntityTopologyQueryService {
                 : List.of();
         Set<Long> entityIds = collectEntityIds(seedEntityIds, relations);
         Map<Long, ObserveEntity> entityById = accessibleEntityMap(entityIds, environment);
-        if (entityById.isEmpty()) {
+        if (entityById.isEmpty() && !sourceSelection.includeTraceCalls()) {
             return graph;
         }
         relations = mergeRelations(relations, sourceSelection.includeEntityRelations()
@@ -245,6 +305,9 @@ public class EntityTopologyQueryService {
         TraceCallTopologyReadModel traceCallReadModel = sourceSelection.includeTraceCalls()
                 ? traceCallTopologyOverviewReadModel(workspaceId, environment, start, end, hideInternal)
                 : TraceCallTopologyReadModel.empty();
+        if (traceCallReadModel.partial()) {
+            addPartialReason(graph, PARTIAL_REASON_ENTITY_SEED_LIMIT);
+        }
         Map<Long, ObserveEntity> traceEntityById = traceCallReadModel.entityById();
         List<TraceCallTopologyEdgeInfo> traceCallEdges = traceCallReadModel.edges();
         if (traceEntityById != null) {
@@ -333,7 +396,7 @@ public class EntityTopologyQueryService {
         return switch (normalized) {
             case SOURCE_KIND_MONITOR_BIND, "monitor-ownership" ->
                     new TopologySourceSelection(false, true, false, false);
-            case SOURCE_KIND_OTLP_TRACE_CALL -> new TopologySourceSelection(false, false, true, false);
+            case SOURCE_KIND_OTLP_TRACE_CALL, "otel" -> new TopologySourceSelection(false, false, true, false);
             case SOURCE_KIND_GREPTIME_SEMANTIC -> new TopologySourceSelection(false, false, false, true);
             case SOURCE_KIND_ENTITY_RELATION,
                     "cmdb-manual-label",
@@ -457,6 +520,8 @@ public class EntityTopologyQueryService {
         if (SOURCE_KIND_ENTITY_RELATION.equals(normalized)
                 || SOURCE_KIND_MONITOR_BIND.equals(normalized)
                 || SOURCE_KIND_OTLP_TRACE_CALL.equals(normalized)
+                || SOURCE_KIND_MANUAL_RETARGET.equals(normalized)
+                || SOURCE_KIND_MANUAL_DEPENDENCY.equals(normalized)
                 || SOURCE_KIND_K8S_WORKLOAD.equals(normalized)
                 || SOURCE_KIND_GREPTIME_SEMANTIC.equals(normalized)) {
             sourceKinds.add(normalized);
@@ -644,8 +709,8 @@ public class EntityTopologyQueryService {
                                                           Map<Long, Monitor> monitorById,
                                                           Long focusEntityId,
                                                           List<TraceCallTopologyEdgeInfo> traceCallEdges) {
-        Map<Long, EntityTopologyGraphInfo.RedMetrics> redMetricsByEntityId =
-                buildNodeRedMetrics(traceCallEdges);
+        Map<String, EntityTopologyGraphInfo.RedMetrics> metricsByNode =
+                buildNodeRedMetrics(traceCallEdges, false);
         List<EntityTopologyGraphInfo.Node> nodes = new ArrayList<>(entityById.values().stream()
                 .sorted(Comparator.comparing(entity -> Objects.equals(entity.getId(), focusEntityId) ? 0 : 1))
                 .map(entity -> new EntityTopologyGraphInfo.Node(
@@ -658,10 +723,58 @@ public class EntityTopologyQueryService {
                         valueOrUnknown(entity.getStatus()),
                         Objects.equals(entity.getId(), focusEntityId),
                         List.of(SOURCE_KIND_ENTITY_RELATION, valueOrUnknown(entity.getSource())),
-                        redMetricsByEntityId.getOrDefault(entity.getId(), emptyRedMetrics())))
+                        metricsByNode.getOrDefault(entity.getId().toString(), emptyRedMetrics())))
                 .toList());
+        Map<String, EntityTopologyGraphInfo.Node> observedNodes = new LinkedHashMap<>();
+        for (TraceCallTopologyEdgeInfo edge : traceCallEdges) {
+            addObservedNode(observedNodes, metricsByNode, edge.sourceEntityId(), edge.sourceService());
+            addObservedNode(observedNodes, metricsByNode, edge.targetEntityId(), edge.targetService());
+        }
+        nodes.addAll(observedNodes.values());
         nodes.addAll(buildMonitorNodes(monitorBinds, monitorById, entityById));
         return nodes;
+    }
+
+    private List<EntityTopologyGraphInfo.Node> serviceNodes(TraceCallTopologyReadModel model) {
+        var edges = model.edges();
+        var metrics = buildNodeRedMetrics(edges, true);
+        Map<String, EntityTopologyGraphInfo.Node> nodes = new LinkedHashMap<>();
+        for (var edge : edges) {
+            addServiceEndpoint(nodes, metrics, edge.sourceEntityId(), edge.sourceService());
+            addServiceEndpoint(nodes, metrics, edge.targetEntityId(), edge.targetService());
+        }
+        for (var entity : model.entityById().values()) {
+            String id = entity.getId().toString();
+            if (metrics.containsKey(id)) {
+                nodes.putIfAbsent(id, new EntityTopologyGraphInfo.Node(id, entity.getId(), displayName(entity),
+                        entity.getType(), entity.getNamespace(), entity.getEnvironment(), entity.getStatus(), false,
+                        List.of(SOURCE_KIND_OTLP_TRACE_CALL), metrics.get(id)));
+            }
+        }
+        return List.copyOf(nodes.values());
+    }
+
+    private void addObservedNode(Map<String, EntityTopologyGraphInfo.Node> nodes,
+                                 Map<String, EntityTopologyGraphInfo.RedMetrics> metricsByNode,
+                                 Long entityId, ObservedService service) {
+        if (entityId == null && service != null) {
+            addServiceEndpoint(nodes, metricsByNode, null, service);
+        }
+    }
+
+    private void addServiceEndpoint(Map<String, EntityTopologyGraphInfo.Node> nodes,
+                                    Map<String, EntityTopologyGraphInfo.RedMetrics> metrics,
+                                    Long entityId, ObservedService service) {
+        if (service == null) {
+            return;
+        }
+        String nodeId = service.nodeId();
+        nodes.computeIfAbsent(nodeId, id -> new EntityTopologyGraphInfo.Node(id, entityId,
+                service.name(), service.peerTechnology() == null ? "service" : service.peerTechnology(),
+                service.namespace(), service.environment(), UNKNOWN_STATUS, false,
+                service.peerTechnology() == null ? List.of(SOURCE_KIND_OTLP_TRACE_CALL)
+                        : List.of(SOURCE_KIND_OTLP_TRACE_CALL, "inferred-peer", service.peerBasis()),
+                metrics.getOrDefault(id, emptyRedMetrics())));
     }
 
     private List<EntityTopologyGraphInfo.Node> buildMonitorNodes(List<EntityMonitorBind> monitorBinds,
@@ -719,7 +832,7 @@ public class EntityTopologyQueryService {
                         emptyRedMetrics()))
                 .toList());
         edges.addAll(buildMonitorBindEdges(monitorBinds, visibleEntityIds, monitorById));
-        edges.addAll(buildTraceCallEdges(traceCallEdges, visibleEntityIds));
+        edges.addAll(buildTraceCallEdges(traceCallEdges, visibleEntityIds, false));
         return edges;
     }
 
@@ -873,29 +986,33 @@ public class EntityTopologyQueryService {
     }
 
     private List<EntityTopologyGraphInfo.Edge> buildTraceCallEdges(List<TraceCallTopologyEdgeInfo> traceCallEdges,
-                                                                   Set<Long> visibleEntityIds) {
+                                                                   Set<Long> visibleEntityIds, boolean deployments) {
         List<EntityTopologyGraphInfo.Edge> edges = new ArrayList<>();
         for (TraceCallTopologyEdgeInfo traceEdge : traceCallEdges) {
-            if (traceEdge.sourceEntityId() == null
-                    || traceEdge.targetEntityId() == null
-                    || !visibleEntityIds.contains(traceEdge.sourceEntityId())
-                    || !visibleEntityIds.contains(traceEdge.targetEntityId())) {
+            if ((traceEdge.sourceEntityId() == null ? traceEdge.sourceService() == null : !visibleEntityIds.contains(traceEdge.sourceEntityId()))
+                    || (traceEdge.targetEntityId() == null ? traceEdge.targetService() == null : !visibleEntityIds.contains(traceEdge.targetEntityId()))) {
                 continue;
+            }
+            String targetRef = traceEdge.targetRef();
+            if (!StringUtils.hasText(targetRef) && StringUtils.hasText(traceEdge.traceId())) {
+                targetRef = "trace:" + traceEdge.traceId();
             }
             edges.add(new EntityTopologyGraphInfo.Edge(
                     traceEdge.id(),
                     null,
-                    String.valueOf(traceEdge.sourceEntityId()),
-                    String.valueOf(traceEdge.targetEntityId()),
+                    traceEdge.sourceNodeId(deployments),
+                    traceEdge.targetNodeId(deployments),
                     traceEdge.sourceEntityId(),
                     traceEdge.targetEntityId(),
-                    "trace:" + valueOrUnknown(traceEdge.traceId()),
+                    targetRef,
                     traceEdge.traceId(),
                     traceEdge.sampleSpanId(),
                     traceEdge.firstSeen(),
                     traceEdge.lastSeen(),
                     RELATION_TYPE_TRACE_CALL,
-                    SOURCE_KIND_OTLP_TRACE_CALL,
+                    StringUtils.hasText(traceEdge.relationSource())
+                            ? traceEdge.relationSource()
+                            : SOURCE_KIND_OTLP_TRACE_CALL,
                     valueOrUnknown(traceEdge.status()),
                     traceEdge.score(),
                     traceEvidenceBadges(traceEdge),
@@ -904,26 +1021,22 @@ public class EntityTopologyQueryService {
         return edges;
     }
 
-    private Map<Long, EntityTopologyGraphInfo.RedMetrics> buildNodeRedMetrics(
-            Collection<TraceCallTopologyEdgeInfo> traceCallEdges) {
-        Map<Long, RedMetricAccumulator> metricsByEntityId = new LinkedHashMap<>();
-        for (TraceCallTopologyEdgeInfo edge : traceCallEdges) {
-            addNodeRedMetrics(metricsByEntityId, edge.sourceEntityId(), edge.redMetrics());
-            addNodeRedMetrics(metricsByEntityId, edge.targetEntityId(), edge.redMetrics());
+    private Map<String, EntityTopologyGraphInfo.RedMetrics> buildNodeRedMetrics(Collection<TraceCallTopologyEdgeInfo> edges, boolean deployments) {
+        Map<String, RedMetricAccumulator> sums = new LinkedHashMap<>();
+        for (var edge : edges) {
+            if (edge.redMetrics() == null) {
+                continue;
+            }
+            if (edge.sourceEntityId() != null || edge.sourceService() != null) {
+                sums.computeIfAbsent(edge.sourceNodeId(deployments), ignored -> new RedMetricAccumulator()).add(edge.redMetrics());
+            }
+            if (edge.targetEntityId() != null || edge.targetService() != null) {
+                sums.computeIfAbsent(edge.targetNodeId(deployments), ignored -> new RedMetricAccumulator()).add(edge.redMetrics());
+            }
         }
-        Map<Long, EntityTopologyGraphInfo.RedMetrics> redMetricsByEntityId = new LinkedHashMap<>();
-        metricsByEntityId.forEach((entityId, accumulator) ->
-                redMetricsByEntityId.put(entityId, accumulator.toGraphRedMetrics()));
-        return redMetricsByEntityId;
-    }
-
-    private void addNodeRedMetrics(Map<Long, RedMetricAccumulator> metricsByEntityId,
-                                   Long entityId,
-                                   TraceCallTopologyEdgeInfo.RedMetrics metrics) {
-        if (entityId == null || metrics == null) {
-            return;
-        }
-        metricsByEntityId.computeIfAbsent(entityId, key -> new RedMetricAccumulator()).add(metrics);
+        Map<String, EntityTopologyGraphInfo.RedMetrics> result = new LinkedHashMap<>();
+        sums.forEach((node, sum) -> result.put(node, sum.toGraphRedMetrics()));
+        return result;
     }
 
     private EntityTopologyGraphInfo.RedMetrics toGraphRedMetrics(TraceCallTopologyEdgeInfo.RedMetrics metrics) {
@@ -936,7 +1049,7 @@ public class EntityTopologyQueryService {
                 metrics.errorRate(),
                 metrics.errorCount(),
                 metrics.latencyP95Ms(),
-                metrics.latencyAvgMs());
+                metrics.latencyAvgMs(), metrics.measurements());
     }
 
     private EntityTopologyGraphInfo.RedMetrics emptyRedMetrics() {
@@ -944,8 +1057,15 @@ public class EntityTopologyQueryService {
     }
 
     private List<String> traceEvidenceBadges(TraceCallTopologyEdgeInfo edge) {
+        if (SOURCE_KIND_MANUAL_DEPENDENCY.equals(edge.relationSource())) {
+            return List.of(SOURCE_KIND_MANUAL_DEPENDENCY);
+        }
         List<String> badges = new ArrayList<>();
         badges.add(SOURCE_KIND_OTLP_TRACE_CALL);
+        if (StringUtils.hasText(edge.relationSource())
+                && !SOURCE_KIND_OTLP_TRACE_CALL.equals(edge.relationSource())) {
+            badges.add(edge.relationSource());
+        }
         if (StringUtils.hasText(edge.traceId())) {
             badges.add(edge.traceId());
         }
@@ -962,6 +1082,7 @@ public class EntityTopologyQueryService {
         private long errorCount;
         private double weightedLatencyAvgMs;
         private long latencyAvgWeight;
+        private int populations;
         private Double latencyP95Ms;
 
         private void add(TraceCallTopologyEdgeInfo.RedMetrics metrics) {
@@ -973,10 +1094,10 @@ public class EntityTopologyQueryService {
             if (metrics.errorCount() != null) {
                 errorCount += metrics.errorCount();
             }
-            if (metrics.latencyP95Ms() != null) {
-                latencyP95Ms = latencyP95Ms == null
-                        ? metrics.latencyP95Ms()
-                        : Math.max(latencyP95Ms, metrics.latencyP95Ms());
+            // A combined percentile requires the original distribution or mergeable sketches.
+            if (metricRequestCount > 0L) {
+                populations++;
+                latencyP95Ms = populations == 1 ? metrics.latencyP95Ms() : null;
             }
             if (metrics.latencyAvgMs() != null && metricRequestCount > 0L) {
                 weightedLatencyAvgMs += metrics.latencyAvgMs() * metricRequestCount;
@@ -993,7 +1114,7 @@ public class EntityTopologyQueryService {
                     errorRate,
                     errorCount,
                     latencyP95Ms,
-                    latencyAvgMs);
+                    latencyAvgMs, null);
         }
     }
 
@@ -1130,7 +1251,8 @@ public class EntityTopologyQueryService {
     }
 
     private String normalizeSourceKind(String sourceKind) {
-        return StringUtils.hasText(sourceKind) ? sourceKind.trim() : SOURCE_KIND_ENTITY_RELATION;
+        return "otel".equalsIgnoreCase(sourceKind == null ? null : sourceKind.trim()) ? SOURCE_KIND_OTLP_TRACE_CALL
+                : StringUtils.hasText(sourceKind) ? sourceKind.trim() : SOURCE_KIND_ENTITY_RELATION;
     }
 
     private String normalizeOptionalText(String value) {
