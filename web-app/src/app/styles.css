@@ -280,3 +280,29 @@ body {
     transition-duration: 0.01ms !important;
   }
 }
+
+[data-hb-line-tabs] > button {
+  position: relative;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--hb-text-secondary);
+  cursor: pointer;
+}
+
+[data-hb-line-tabs] > button:is([aria-current='location'], [aria-current='page'], [aria-selected='true']) {
+  color: var(--hb-text-primary);
+}
+
+[data-hb-line-tabs] > button:is([aria-current='location'], [aria-current='page'], [aria-selected='true'])::after {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  border-block-end: 2px solid var(--hb-brand-accent);
+  content: '';
+  pointer-events: none;
+}
+
+:root [data-hb-line-tabs] > button:not(:disabled):focus-visible {
+  outline-offset: -2px;
+}

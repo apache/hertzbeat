@@ -15,6 +15,8 @@
  * limitations under the License.
  */
 
+import { serviceMapHistoryMs } from '@/shared/navigation/service-map-history';
+import { completeMapProfiles, loadMapProfiles } from './service-map-observations';
 import { ApiMessageError, apiMessageGet } from '@/core/http/api-message';
 
 import {
@@ -30,7 +32,23 @@ import { parseTopologyGraph } from './topology-schema';
 const topologyPath = '/api/topology';
 
 export async function loadTopologyGraph(query: TopologyQuery, signal?: AbortSignal) {
+  const graph = readGraph(query, signal);
+  if (
+    query.sourceKind !== serviceCallSource ||
+    !query.window ||
+    query.window.to - query.window.from > serviceMapHistoryMs
+  )
+    return graph;
+  const [result, profiles] = await Promise.all([
+    graph,
+    query.focusEntityId || query.after ? { services: [], partial: false } : loadMapProfiles(query, signal)
+  ]);
+  return completeMapProfiles(result, profiles, query, signal);
+}
+
+async function readGraph(query: TopologyQuery, signal?: AbortSignal) {
   const params = writeTopologyQuery(query);
+  params.delete('centerNodeId');
   if (query.sourceKind === serviceCallSource && query.focusEntityId === undefined && query.window) {
     return loadRelationBatch(params, signal);
   }
