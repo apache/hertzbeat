@@ -54,9 +54,10 @@ public class OtelRuntimeSupervisor implements SmartLifecycle, AutoCloseable, Col
     private final ArrayDeque<Long> recentFailures = new ArrayDeque<>();
 
     private volatile OtelRuntimeSnapshot snapshot = new OtelRuntimeSnapshot(
-            OtelRuntimeState.STOPPED, -1, 0, Instant.now(), "");
+            OtelRuntimeState.STOPPED, -1, 0, Instant.now(), "", OtelRuntimeDiagnosticsReader.Cursor.START);
     private Process process;
     private long generation;
+    private OtelRuntimeDiagnosticsReader.Cursor logStart = OtelRuntimeDiagnosticsReader.Cursor.START;
     private volatile long activeRevision;
     private volatile ManagedOtelRuntimeConfig activeConfig;
     private volatile long rejectedRevision;
@@ -112,6 +113,7 @@ public class OtelRuntimeSupervisor implements SmartLifecycle, AutoCloseable, Col
     }
 
     private void startAttempt() {
+        logStart = OtelRuntimeDiagnosticsReader.mark(OtelRuntimeConfigRenderer.resolve(properties.getHome(), properties.getLog()));
         update(OtelRuntimeState.STARTING, -1, snapshot.restartCount(), snapshot.lastError());
         OtelRuntimeConfigTransaction.PreparedConfig prepared = null;
         try {
@@ -214,6 +216,8 @@ public class OtelRuntimeSupervisor implements SmartLifecycle, AutoCloseable, Col
 
     private Process launchAndAwait(Path binary, Path config, Path home, Path logFile,
                                    Map<String, String> environment) throws IOException, InterruptedException {
+        // Validation and every replacement append to the same file, including shutdown retries.
+        logStart = OtelRuntimeDiagnosticsReader.mark(logFile);
         Process launched = launcher.start(binary, config, home, logFile, environment, false);
         process = launched;
         long launchedGeneration = ++generation;
@@ -234,6 +238,7 @@ public class OtelRuntimeSupervisor implements SmartLifecycle, AutoCloseable, Col
         String candidateMessage = safeMessage(candidateError);
         log.warn("HertzBeat telemetry runtime candidate failed readiness; restoring last-known-good: {}",
                 candidateMessage);
+        logStart = OtelRuntimeDiagnosticsReader.mark(logFile);
         validate(binary, prepared.active(), home, logFile, environment);
         Process recovered = launchAndAwait(binary, prepared.active(), home, logFile, environment);
         boolean recoveredDesiredRevision = prepared.previousActiveRevision() > 0
@@ -432,7 +437,7 @@ public class OtelRuntimeSupervisor implements SmartLifecycle, AutoCloseable, Col
     }
 
     private void update(OtelRuntimeState state, long pid, int restartCount, String lastError) {
-        snapshot = new OtelRuntimeSnapshot(state, pid, restartCount, Instant.now(), lastError);
+        snapshot = new OtelRuntimeSnapshot(state, pid, restartCount, Instant.now(), lastError, logStart);
     }
 
     @Override

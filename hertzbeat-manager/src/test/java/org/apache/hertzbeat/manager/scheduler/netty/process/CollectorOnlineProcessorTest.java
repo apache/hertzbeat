@@ -32,10 +32,8 @@ import org.apache.hertzbeat.alert.calculate.CollectorAlertHandler;
 import org.apache.hertzbeat.common.concurrent.BackgroundTaskExecutor;
 import org.apache.hertzbeat.common.config.VirtualThreadProperties;
 import org.apache.hertzbeat.common.entity.dto.CollectorInfo;
-import org.apache.hertzbeat.common.entity.dto.ServerInfo;
 import org.apache.hertzbeat.common.entity.message.ClusterMsg;
 import org.apache.hertzbeat.common.queue.CommonDataQueue;
-import org.apache.hertzbeat.common.util.AesUtil;
 import org.apache.hertzbeat.common.util.JsonUtil;
 import org.apache.hertzbeat.manager.scheduler.CollectorJobScheduler;
 import org.apache.hertzbeat.manager.scheduler.SchedulerProperties;
@@ -43,8 +41,6 @@ import org.apache.hertzbeat.manager.scheduler.netty.ManageServer;
 import org.apache.hertzbeat.manager.scheduler.runtime.CollectorRuntimeStatusRegistry;
 import org.apache.hertzbeat.remoting.netty.NettyRemotingServer;
 import org.apache.hertzbeat.remoting.netty.NettyServerConfig;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -55,23 +51,8 @@ class CollectorOnlineProcessorTest {
 
     private static final String COLLECTOR = "collector-1";
 
-    private static final String SECRET = "online1SecretKey";
-
-    private String previousSecret;
-
-    @BeforeEach
-    void setUp() {
-        previousSecret = AesUtil.getDefaultSecretKey();
-        AesUtil.setDefaultSecretKey(SECRET);
-    }
-
-    @AfterEach
-    void tearDown() {
-        AesUtil.setDefaultSecretKey(previousSecret);
-    }
-
     @Test
-    void aesSecretReachesCollectorBeforeJobsDispatchedWhileGoingOnline() {
+    void emptyOnlineAcknowledgementPrecedesJobsWithoutSendingTheLocalKey() {
         CollectorJobScheduler scheduler = mock(CollectorJobScheduler.class);
         ManageServer manageServer = new ManageServer(new SchedulerProperties(), scheduler,
                 mock(BackgroundTaskExecutor.class), mock(CollectorAlertHandler.class), mock(CommonDataQueue.class),
@@ -105,9 +86,7 @@ class CollectorOnlineProcessorTest {
             assertEquals(ClusterMsg.MessageType.GO_ONLINE, first.getType());
             assertEquals(ClusterMsg.Direction.RESPONSE, first.getDirection());
             assertEquals(COLLECTOR, first.getIdentity());
-            ServerInfo serverInfo = JsonUtil.fromJson(first.getMsg().toStringUtf8(), ServerInfo.class);
-            assertNotNull(serverInfo);
-            assertEquals(SECRET, serverInfo.getAesSecret());
+            assertEquals(ByteString.EMPTY, first.getMsg());
             ClusterMsg.Message second = channel.readOutbound();
             assertEquals(cyclicTask, second);
             assertNull(channel.readOutbound());
