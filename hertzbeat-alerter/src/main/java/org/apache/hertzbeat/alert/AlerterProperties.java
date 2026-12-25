@@ -97,6 +97,11 @@ public class AlerterProperties {
     private String wpushWebhookUrl = "https://api.wpush.cn/api/v1/send";
 
     /**
+     * Bark default server url
+     */
+    private String barkDefaultServerUrl = "https://api.day.app";
+
+    /**
      * SSRF hardening allowlist: hosts that are explicitly allowed even when they
      * resolve to internal/private addresses (e.g. self-hosted notification
      * endpoints used under the trusted-user model). Supports exact host names

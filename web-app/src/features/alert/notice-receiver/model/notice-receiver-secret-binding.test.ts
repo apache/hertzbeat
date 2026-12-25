@@ -44,6 +44,8 @@ const ntfy = () =>
     options: { ntfyServerUrl: 'https://ntfy.example.test', ntfyTopic: 'alerts' },
     configuredSecrets: ['ntfyToken']
   });
+const bark = () =>
+  saved({ type: 18, options: { barkServerUrl: 'https://bark.example.test' }, configuredSecrets: ['barkDeviceKey'] });
 
 describe('saved receiver credentials and their destination', () => {
   it.each<
@@ -51,7 +53,7 @@ describe('saved receiver credentials and their destination', () => {
       string,
       () => NoticeReceiverDraft,
       Partial<NoticeReceiverDraft>,
-      'hookAuthToken' | 'tgBotToken' | 'discordBotToken' | 'ntfyToken'
+      'hookAuthToken' | 'tgBotToken' | 'discordBotToken' | 'ntfyToken' | 'barkDeviceKey'
     ]
   >([
     ['webhook URL', webhook, { hookUrl: 'https://other.example.test' }, 'hookAuthToken'],
@@ -60,7 +62,9 @@ describe('saved receiver credentials and their destination', () => {
     ['Telegram message thread', telegram, { tgMessageThreadId: '' }, 'tgBotToken'],
     ['Discord channel', discord, { discordChannelId: 'other' }, 'discordBotToken'],
     ['ntfy server URL', ntfy, { ntfyServerUrl: '' }, 'ntfyToken'],
-    ['ntfy topic', ntfy, { ntfyTopic: 'other' }, 'ntfyToken']
+    ['ntfy topic', ntfy, { ntfyTopic: 'other' }, 'ntfyToken'],
+    ['Bark server URL', bark, { barkServerUrl: 'https://other.example.test' }, 'barkDeviceKey'],
+    ['Bark server URL to the default server', bark, { barkServerUrl: '' }, 'barkDeviceKey']
   ])('asks for the credential again when the %s changes', (_name, receiver, patch, secret) => {
     const original = receiver();
     expect(secretToReenter(original)).toBeNull();

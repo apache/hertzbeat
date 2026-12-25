@@ -25,7 +25,8 @@ const secretBindings: Partial<Record<NoticeReceiverType, SecretBinding>> = {
   2: { secret: 'hookAuthToken', destination: ['hookUrl', 'hookAuthType'] },
   7: { secret: 'tgBotToken', destination: ['tgUserId', 'tgMessageThreadId'] },
   9: { secret: 'discordBotToken', destination: ['discordChannelId'] },
-  15: { secret: 'ntfyToken', destination: ['ntfyServerUrl', 'ntfyTopic'] }
+  15: { secret: 'ntfyToken', destination: ['ntfyServerUrl', 'ntfyTopic'] },
+  18: { secret: 'barkDeviceKey', destination: ['barkServerUrl'] }
 };
 
 function destinationOf(draft: NoticeReceiverDraft, binding: SecretBinding) {
