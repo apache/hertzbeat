@@ -56,6 +56,7 @@ export type MetricExploreQuery = SharedExploreQuery & {
   operationName?: string | undefined;
   metricPlan?: string | undefined;
   metricView?: string | undefined;
+  traceReturnTo?: string | undefined;
   metricFilter?: string | undefined;
   groupBy?: string | undefined;
   aggregation?: string | undefined;
@@ -99,6 +100,8 @@ export type TraceExploreQuery = SharedExploreQuery & {
   signal: 'traces';
   traceView?: string | undefined;
   traceStructure?: string | undefined;
+  traceOperation?: string | undefined;
+  traceSearchId?: string | undefined;
   traceStructureView?: 'patterns' | 'flow' | undefined;
   endExclusive?: boolean | undefined;
   traceId?: string | undefined;

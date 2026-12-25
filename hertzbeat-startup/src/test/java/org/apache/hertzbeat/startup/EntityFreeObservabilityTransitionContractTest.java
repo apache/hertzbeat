@@ -126,6 +126,7 @@ class EntityFreeObservabilityTransitionContractTest {
                 "/api/logs/otlp/**===post===[admin,user]",
                 "/api/logs/ingest/**===post===[admin,user]",
                 "/api/observability/logs===delete===[admin]",
+                "/api/traces/query-v2===post===[admin]",
                 "/api/logs===delete===[admin]",
                 "/api/observability/**===get===[admin]",
                 "/api/alert/sse/**===get===[admin]",
@@ -135,6 +136,7 @@ class EntityFreeObservabilityTransitionContractTest {
             assertEquals(Set.of(), observabilitySubset(rules(relativePath, "excludedResource")), relativePath);
             TirePathTree tree = new TirePathTree();
             tree.buildTree(new LinkedHashSet<>(rules(relativePath, "resourceRole")));
+            assertEquals("[admin]", tree.searchPathFilterRoles("/api/traces/query-v2===post"), relativePath);
             for (String path : List.of("/api/otlp/v1/logs", "/api/otlp/v1/metrics", "/api/otlp/v1/traces",
                     "/api/logs/otlp/v1/logs", "/api/logs/ingest/otlp")) {
                 assertEquals("[admin,user]", tree.searchPathFilterRoles(path + "===post"), relativePath + path);
