@@ -156,13 +156,12 @@
 }
 
 .guide h2 {
-  font-size: 24px;
+  font-size: var(--guide-title);
 }
 
 .guide {
-  font-size: 16px;
+  font-size: var(--guide-body);
   line-height: 1.75;
-  gap: 14px;
 }
 
 .guide :global(.ant-alert) {
@@ -212,12 +211,6 @@
 }
 
 @media (max-width: 760px) {
-  .guide {
-    font-size: var(--guide-body);
-  }
-  .guide h2 {
-    font-size: 21px;
-  }
   .statusRail .signalRow {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: 'header' 'evidence' 'action';
