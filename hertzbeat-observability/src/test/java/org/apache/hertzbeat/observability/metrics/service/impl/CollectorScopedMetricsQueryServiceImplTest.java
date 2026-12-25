@@ -27,11 +27,13 @@ import static org.mockito.Mockito.when;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Set;
 import org.apache.hertzbeat.common.entity.dto.query.DatasourceQueryData;
 import org.apache.hertzbeat.common.observability.dto.metrics.OtlpMetricsConsoleDto;
 import org.apache.hertzbeat.common.observability.dto.metrics.OtlpMetricsInventoryDto;
 import org.apache.hertzbeat.common.support.exception.TelemetryStorageUnavailableException;
 import org.apache.hertzbeat.observability.ingestion.service.OtlpIngestionWorkspaceService;
+import org.apache.hertzbeat.observability.metrics.inventory.greptime.GreptimeMetricActivity;
 import org.apache.hertzbeat.observability.metrics.service.CollectorScopedMetricsQueryService;
 import org.apache.hertzbeat.observability.shared.query.ObservabilityQueryRequestException;
 import org.junit.jupiter.api.BeforeEach;
@@ -54,12 +56,51 @@ class CollectorScopedMetricsQueryServiceImplTest {
     }
 
     @Test
+    void acceptsLongWindowsOnlyForPooledDistributions() {
+        long end = 100L + Duration.ofHours(730).toMillis();
+        var base = withWindow(request("collector-a", "duration_bucket"), 100L, end);
+        var pooled = withControls(base, "histogram_p95", "distribution_window", "3600", null);
+        service.query(pooled);
+        verify(workspaceService).getBoundedMetricsConsole(
+                "team-a", null, null, 100L, end, "checkout", "commerce", "prod", "collector-a", null, null,
+                "duration_bucket", "span_kind=server", null, "histogram_p95", "distribution_window", "3600", "64", null);
+        for (long invalidEnd : List.of(59100L, 60101L, end + 1)) {
+            assertThrows(ObservabilityQueryRequestException.class, () -> service.query(withWindow(pooled, 100L, invalidEnd)));
+        }
+        assertThrows(ObservabilityQueryRequestException.class,
+                () -> service.query(withControls(base, "histogram_p95", "raw", "3600", null)));
+    }
+
+    @Test
+    void countAndRateRejectEveryDistributionPercentile() {
+        var base = request("collector-a", "latency");
+        for (String temporal : List.of("as_count", "as_rate")) {
+            for (String percentile : List.of("p50", "p75", "p90", "p95", "p99")) {
+                var mixed = withControls(base, "histogram_" + percentile, "rollup_type_v1:" + temporal + ":raw", "60", "5");
+                assertThrows(ObservabilityQueryRequestException.class, () -> service.query(mixed));
+            }
+        }
+        verifyNoInteractions(workspaceService);
+    }
+
+    @Test
     void labelDiscoveryValidatesWindowAndPreservesTheFullSubmittedScope() {
         var request = new CollectorScopedMetricsQueryService.LabelsRequest("team-a", null, null,
                 1000L, 2000L, "checkout", "commerce", "prod", "collector-a", "instance-a", "/orders",
                 "duration_bucket", "http_route!=/private", "http_route", "100", null);
         service.labels(request);
         verify(workspaceService).getMetricLabels(request);
+    }
+
+    @Test
+    void exemplarEvidenceAcceptsOneInstantAndRetainsTheExactScope() {
+        var request = new CollectorScopedMetricsQueryService.LabelsRequest("team-a", null, null,
+                1000L, 1000L, "checkout", "commerce", "prod", "collector-a", "instance-a", "/orders",
+                "duration_bucket", null, null, null, null);
+        service.exemplars(request);
+        verify(workspaceService).getMetricExemplars(request);
+        assertThrows(ObservabilityQueryRequestException.class, () -> service.labels(request));
+        assertThrows(ObservabilityQueryRequestException.class, () -> service.cardinality(request));
     }
 
     @Test
@@ -89,6 +130,38 @@ class CollectorScopedMetricsQueryServiceImplTest {
     }
 
     @Test
+    void recordsTheExecutedSelectorInTheExplicitWorkspace() {
+        var activity = org.mockito.Mockito.mock(GreptimeMetricActivity.class);
+        var scoped = new CollectorScopedMetricsQueryServiceImpl(workspaceService, activity);
+        var result = new OtlpMetricsConsoleDto();
+        result.setDatasource("Greptime-promql");
+        result.setResults(new DatasourceQueryData("a", 200, null, List.of()));
+        result.setEmptyStateReason("no_matching_metrics");
+        when(workspaceService.getBoundedMetricsConsole("team-a", null, null, 100L, 200L, "checkout", "commerce", "prod",
+                null, null, null, "http__requests", "span_kind=server", null, "sum", "raw", "60", "32", null)).thenReturn(result);
+        scoped.query(request(null, "http__requests"));
+        verify(activity).queried("team-a", "http_requests");
+    }
+
+    @Test
+    void recordsQueriedTablesForCombinedTelemetry() {
+        var activity = org.mockito.Mockito.mock(GreptimeMetricActivity.class);
+        var scoped = new CollectorScopedMetricsQueryServiceImpl(workspaceService, activity);
+        var incoming = new CollectorScopedMetricsQueryService.Request("team-a", null, null, 100L, 200L,
+                "checkout", "commerce", null, "collector-a", null, null, "system.cpu.idle",
+                null, "team", "max", null, "1", null, null, "combined");
+        var normalized = new CollectorScopedMetricsQueryService.Request("team-a", null, null, 100L, 200L,
+                "checkout", "commerce", null, "collector-a", null, null, "system_cpu_idle",
+                null, "team", "max", "raw", "1", "32", null, "combined");
+        var result = new OtlpMetricsConsoleDto();
+        result.setDatasource("greptime-sql");
+        result.setResults(new DatasourceQueryData("a", 200, null, List.of()));
+        when(workspaceService.getCombinedMetricsConsole(normalized)).thenReturn(result);
+        assertEquals(result, scoped.query(incoming));
+        verify(activity).queried("team-a", Set.of("system_cpu_idle", "system_cpu_idle_percent", "system_cpu_utilization", "system_cpu_utilization_ratio"));
+    }
+
+    @Test
     void acceptsOnlyBoundedRollupControlsWithoutChangingScope() {
         OtlpMetricsConsoleDto result = new OtlpMetricsConsoleDto();
         result.setContext(new OtlpMetricsConsoleDto.Context());
@@ -109,6 +182,48 @@ class CollectorScopedMetricsQueryServiceImplTest {
                     () -> service.query(withControls(request("collector-a", "http_server_duration"),
                             "sum", invalid, "60", "32")));
         }
+    }
+
+    @Test
+    void forwardsWeightedOperandWithItsScopedWindow() {
+        String control = "rollup_weighted_v1:rollup_avg_60";
+        var input = withControls(request("collector-a", "capacity"), "sum", control, "60", null);
+        service.query(input);
+        verify(workspaceService).getBoundedMetricsConsole(
+                "team-a", null, null, 100L, 200L, "checkout", "commerce", "prod",
+                "collector-a", null, null, "capacity", "span_kind=server", null, "sum", control, "60", "32", null);
+        service.queryCompleteGroups(input);
+        verify(workspaceService).getBoundedMetricsConsole(
+                "team-a", null, null, 100L, 200L, "checkout", "commerce", "prod",
+                "collector-a", null, null, "capacity", "span_kind=server", null, "sum", control, "60", "33", null);
+        assertThrows(ObservabilityQueryRequestException.class, () ->
+                service.queryCompleteGroups(withControls(input, "sum", control, "60", "31")));
+    }
+
+    @Test
+    void forwardsAutomaticGaugeWeighting() {
+        String control = "rollup_auto_weighted_v1:rollup_avg_60";
+        var input = withControls(request("collector-a", "capacity"), "sum", control, "60", null);
+        service.query(input);
+        verify(workspaceService).getBoundedMetricsConsole(
+                "team-a", null, null, 100L, 200L, "checkout", "commerce", "prod",
+                "collector-a", null, null, "capacity", "span_kind=server", null, "sum", control, "60", "32", null);
+        service.queryCompleteGroups(input);
+        verify(workspaceService).getMetricsConsoleWithGreptimeFallback(withControls(input, "sum", control, "60", "33"));
+    }
+
+    @Test
+    void acceptsMultiweekHourlyBucketsWithinTheBaseResolutionBudget() {
+        String hourly = "rollup_v2:{\"mode\":\"fixed\",\"aggregation\":\"avg\",\"intervalSeconds\":3600}";
+        var request = withControls(request("collector-a", "water_level"), "avg", hourly, "3600", "32");
+        long start = 1000L;
+        service.query(withWindow(request, start, start + Duration.ofHours(503).toMillis()));
+        assertThrows(ObservabilityQueryRequestException.class,
+                () -> service.query(withWindow(request, start, start + Duration.ofHours(1200).toMillis())));
+        String fine = hourly.replace("3600", "60");
+        var minute = withControls(request("collector-a", "water_level"), "avg", fine, "60", "32");
+        assertThrows(ObservabilityQueryRequestException.class,
+                () -> service.query(withWindow(minute, start, start + Duration.ofHours(503).toMillis())));
     }
 
     @Test
@@ -424,9 +539,9 @@ class CollectorScopedMetricsQueryServiceImplTest {
     void validatesAndPassesDedicatedInventoryScopeThroughTheSharedBoundary() {
         OtlpMetricsInventoryDto result = new OtlpMetricsInventoryDto();
         result.setContext(new OtlpMetricsConsoleDto.Context());
-        when(workspaceService.getMetricsInventory(
+        when(workspaceService.getMetricsInventory(new CollectorScopedMetricsQueryService.InventoryRequest(
                 "team-a", null, null, 100L, 200L, "checkout", "commerce", "prod",
-                "collector-a", "checkout-01", "/checkout", "cpu", "20")).thenReturn(result);
+                "collector-a", "checkout-01", "/checkout", "cpu", "20", false, null), null)).thenReturn(result);
 
         OtlpMetricsInventoryDto actual = service.inventory(
                 new CollectorScopedMetricsQueryService.InventoryRequest(
