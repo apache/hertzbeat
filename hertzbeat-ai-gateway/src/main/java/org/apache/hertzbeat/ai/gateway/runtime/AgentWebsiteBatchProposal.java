@@ -224,7 +224,7 @@ public final class AgentWebsiteBatchProposal {
             if (!Set.of("items", "retryPreflightFailures").containsAll(args.keySet())
                     || Boolean.TRUE.equals(args.get("retryPreflightFailures"))) return null;
             var items = AgentMonitorBulkArguments.items(args);
-            if (items.size() < 2 || items.size() > 50) return null;
+            if (items.isEmpty() || items.size() > 50) return null;
             for (var item : items) {
                 if (!Set.of("idempotencyKey", "name", "url", "intervals", "timeout")
                         .containsAll(item.keySet())) return null;
@@ -436,7 +436,7 @@ public final class AgentWebsiteBatchProposal {
                     || !(value.get("intervalExplicit") instanceof Boolean)
                     || !(value.get("timeoutExplicit") instanceof Boolean))
                 throw new IllegalArgumentException("WEBSITE_PROPOSAL_NOT_AUTHORIZED");
-            int expectedCount = integer(value.get("expectedCount"), -1, 2, 50);
+            int expectedCount = integer(value.get("expectedCount"), -1, 1, 50);
             if (expectedCount != targets.size())
                 throw new RepairableFailure(Map.of("code", "WEBSITE_PROPOSAL_COUNT_MISMATCH",
                         "expectedCount", expectedCount, "candidateCount", targets.size(),
@@ -491,7 +491,7 @@ public final class AgentWebsiteBatchProposal {
     }
 
     private static List<String> domains(Object value) {
-        if (!(value instanceof List<?> list) || list.size() < 2 || list.size() > 50)
+        if (!(value instanceof List<?> list) || list.isEmpty() || list.size() > 50)
             throw new IllegalArgumentException("WEBSITE_PROPOSAL_COUNT");
         List<String> result = new ArrayList<>();
         for (Object item : list) {
