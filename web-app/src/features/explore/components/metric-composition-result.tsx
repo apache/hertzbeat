@@ -17,7 +17,8 @@
 
 import { MetricNumberSettings } from './metric-number-result';
 import { MetricChartSettings } from './metric-chart-settings';
-import { Button, Checkbox, Select } from 'antd';
+import { Button, Checkbox } from 'antd';
+import { MetricViewTabs } from './metric-view-tabs';
 import { useTranslation } from 'react-i18next';
 import type { MetricView, MetricAxisDomain } from '@/platform/perses';
 import type { MetricComposition } from '@/platform/perses';
@@ -68,24 +69,17 @@ function toggleOutput(view: MetricView, ref: string): MetricView {
 export function MetricViewSelector({
   view,
   onChange,
-  dataExtent
+  dataExtent,
+  panelId
 }: {
+  panelId?: string | undefined;
   view: MetricView;
   onChange: (view: MetricView) => void;
   dataExtent?: MetricAxisDomain | undefined;
 }) {
-  const { t } = useTranslation();
   return (
     <>
-      <Select
-        aria-label={t('explore.metricComposition.display')}
-        value={view.mode}
-        options={(['chart', 'split', 'table', 'number'] as const).map(value => ({
-          value,
-          label: t(`explore.metricComposition.views.${value}`)
-        }))}
-        onChange={mode => onChange({ ...view, mode })}
-      />
+      <MetricViewTabs panelId={panelId} mode={view.mode} onChange={mode => onChange({ ...view, mode })} />
       <MetricNumberSettings view={view} onChange={onChange} />
       <MetricChartSettings view={view} onChange={onChange} dataExtent={dataExtent} />
     </>
