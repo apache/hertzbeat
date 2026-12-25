@@ -21,14 +21,47 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ConcurrentLinkedDeque;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Test case for {@link Job}.
  */
 class JobTest {
+
+    @ParameterizedTest
+    @ValueSource(longs = {30, 600})
+    void collectsEveryDueGroupUsingTheSameTimestampAsTheTimer(long period) {
+        Job job = new Job();
+        job.setMetrics(List.of(
+                Metrics.builder().name("cpu").priority((byte) 0).interval(period).build(),
+                Metrics.builder().name("memory").priority((byte) 1).interval(period).build(),
+                Metrics.builder().name("disk").priority((byte) 2).interval(period * 2).build()));
+
+        long start = System.currentTimeMillis() - period * 4_000L;
+        long periodMillis = period * 1_000L;
+        assertEquals(List.of("cpu", "memory", "disk"), collectAt(job, start));
+        assertEquals(List.of("cpu", "memory"), collectAt(job, start + periodMillis));
+        assertEquals(List.of("cpu", "memory", "disk"), collectAt(job, start + periodMillis * 2));
+        assertEquals(List.of("cpu", "memory"), collectAt(job, start + periodMillis * 3));
+    }
+
+    private List<String> collectAt(Job job, long dispatchTime) {
+        job.setDispatchTime(dispatchTime);
+        job.constructPriorMetrics();
+        List<String> names = new ArrayList<>();
+        var groups = job.getNextCollectMetrics(null, true);
+        while (groups != null) {
+            var metric = groups.iterator().next();
+            names.add(metric.getName());
+            groups = job.getNextCollectMetrics(metric, false);
+        }
+        return names;
+    }
 
     @Test
     void schedulesCoprimeIntervalsWithoutMaterializingTheirWholeCycle() {

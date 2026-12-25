@@ -23,6 +23,7 @@ import { Button, ConfigProvider } from 'antd';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
+import { installBrowserRandomUuid } from '@/core/browser-random-uuid';
 import { initialLocale, initializeI18n, type SupportedLocale } from '@/core/i18n/i18n';
 import { readRuntimeTheme } from '@/core/runtime-preferences';
 import { RouteStateFrame } from '@/shared/route-state/route-state';
@@ -38,6 +39,7 @@ if (!container) throw new Error('The HertzBeat application root was not found.')
 const root = createRoot(container);
 
 async function bootstrap() {
+  installBrowserRandomUuid();
   const theme = readRuntimeTheme();
   document.documentElement.dataset.theme = theme;
   const messages = __HB_STARTUP_MESSAGES__[initialLocale()];
