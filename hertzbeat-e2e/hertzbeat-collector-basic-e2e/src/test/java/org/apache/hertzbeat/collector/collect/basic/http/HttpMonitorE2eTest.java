@@ -30,7 +30,9 @@ import org.apache.hertzbeat.common.entity.job.protocol.HttpProtocol;
 import org.apache.hertzbeat.common.entity.job.protocol.Protocol;
 import org.apache.hertzbeat.common.entity.message.CollectRep;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -56,12 +58,13 @@ public class HttpMonitorE2eTest extends AbstractCollectE2eTest {
     private static final String LOCALHOST = "127.0.0.1";
     private static final String RELATIVE_PATH = "/";
     private static final List<String> ALLOW_EMPTY_WHITE_LIST = List.of("header");
-    private static HttpServer mockServer;
+    private HttpServer mockServer;
 
     @AfterEach
     public void tearDown() {
         if (mockServer != null) {
             mockServer.stop(0);
+            mockServer = null;
         }
     }
 
@@ -75,9 +78,8 @@ public class HttpMonitorE2eTest extends AbstractCollectE2eTest {
         // Setup mock server and endpoints
         mockServer = HttpServer.create(new InetSocketAddress(LOCALHOST, 0), 0);
         mockServer.setExecutor(null);
-        mockServer.start();
-
         mockServer.createContext(RELATIVE_PATH, exchange -> sendJsonResponse(exchange, ""));
+        mockServer.start();
 
     }
 
@@ -90,7 +92,7 @@ public class HttpMonitorE2eTest extends AbstractCollectE2eTest {
         }
     }
 
-    @Test
+    @RepeatedTest(3)
     public void testHttpMonitor() {
         Job dockerJob = appService.getAppDefine("api");
         List<Map<String, Configmap>> configmapFromPreCollectData = new LinkedList<>();
@@ -103,6 +105,21 @@ public class HttpMonitorE2eTest extends AbstractCollectE2eTest {
                 metricsData = validateMetricsCollection(metricsDef, metricsDef.getName());
             }
             configmapFromPreCollectData = CollectUtil.getConfigmapFromPreCollectData(metricsData);
+        }
+    }
+
+    @Test
+    public void testConcurrentFixturesUseIndependentPorts() throws Exception {
+        HttpMonitorE2eTest other = new HttpMonitorE2eTest();
+        try {
+            other.setUp();
+            Assertions.assertNotEquals(mockServer.getAddress().getPort(), other.mockServer.getAddress().getPort());
+            Assertions.assertNotSame(mockServer, other.mockServer);
+            other.testHttpMonitor();
+            other.tearDown();
+            testHttpMonitor();
+        } finally {
+            other.tearDown();
         }
     }
 

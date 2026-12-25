@@ -23,6 +23,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import org.apache.hertzbeat.common.constants.CommonConstants;
 import org.apache.hertzbeat.common.entity.job.Job;
 import org.apache.hertzbeat.manager.pojo.dto.Hierarchy;
@@ -32,6 +33,8 @@ import org.apache.hertzbeat.manager.service.impl.AppServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.api.parallel.Resources;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Mockito;
@@ -85,6 +88,24 @@ class AppControllerTest {
                 .andExpect(jsonPath("$.code").value((int) CommonConstants.SUCCESS_CODE))
                 .andExpect(jsonPath("$.data[0].id").value(1))
                 .andReturn();
+    }
+
+    @Test
+    @ResourceLock(Resources.LOCALE)
+    void queryAppDefinitionsUnderTurkishLocale() throws Exception {
+        final Locale original = Locale.getDefault();
+        try {
+            Locale.setDefault(Locale.forLanguageTag("tr-TR"));
+            this.mockMvc.perform(MockMvcRequestBuilders.get("/api/apps/{app}/params", "REDIS"))
+                    .andExpect(status().isOk());
+            this.mockMvc.perform(MockMvcRequestBuilders.get("/api/apps/{app}/define", "REDIS"))
+                    .andExpect(status().isOk());
+
+            Mockito.verify(appService).getAppParamDefines("redis");
+            Mockito.verify(appService).getAppDefine("redis");
+        } finally {
+            Locale.setDefault(original);
+        }
     }
 
     @Test

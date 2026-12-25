@@ -216,19 +216,19 @@ class AgentReceiverCompletionContractTest {
         var existing = new NoticeReceiver();
         existing.setId(7L);
         existing.setName("ai-bot");
-        existing.setType((byte) 7);
-        existing.setTgUserId("old");
-        existing.setTgBotToken("fixture-bot-secret");
+        existing.setType((byte) 5);
+        existing.setPhone("15500001111");
+        existing.setAccessToken("fixture-bot-secret");
         rows.put(7L, existing);
-        var update = Map.<String, Object>of("id", 7L, "fields", Map.of("tgUserId", "new"));
+        var update = Map.<String, Object>of("id", 7L, "fields", Map.of("phone", "15500002222"));
         var result = invoke("notice.receiver_update_metadata", update);
         assertTrue(
                 evidence("notice.receiver_update_metadata", update, result)
                         .completes(
                                 goal(
                                         AgentTaskAssessment.Operation.UPDATE,
-                                        Map.of("tgUserId", "new"))));
-        assertEquals("fixture-bot-secret", rows.get(7L).getTgBotToken());
+                                        Map.of("phone", "15500002222"))));
+        assertEquals("fixture-bot-secret", rows.get(7L).getAccessToken());
         assertFalse(JsonUtil.toJson(result).contains("fixture-bot-secret"));
         assertThrows(
                 RuntimeException.class,
@@ -239,14 +239,38 @@ class AgentReceiverCompletionContractTest {
                                         "id",
                                         7L,
                                         "fields",
-                                        Map.of("tgBotToken", "never-accepted"))));
+                                        Map.of("accessToken", "never-accepted"))));
         assertFalse(
                 AgentReceiverMutationSemantics.permits(
                         goal(
                                 AgentTaskAssessment.Operation.UPDATE,
-                                Map.of("tgBotToken", "never-accepted")),
+                                Map.of("accessToken", "never-accepted")),
                         "notice.receiver_update_metadata",
-                        Map.of("id", 7L, "fields", Map.of("tgBotToken", "never-accepted"))));
+                        Map.of("id", 7L, "fields", Map.of("accessToken", "never-accepted"))));
+    }
+
+    @Test
+    void metadataUpdateCannotMoveSavedCredential() {
+        setup();
+        var existing = new NoticeReceiver();
+        existing.setId(7L);
+        existing.setName("ai-bot");
+        existing.setType((byte) 7);
+        existing.setTgUserId("old");
+        existing.setTgBotToken("fixture-bot-secret");
+        rows.put(7L, existing);
+
+        var error =
+                assertThrows(
+                        RuntimeException.class,
+                        () ->
+                                invoke(
+                                        "notice.receiver_update_metadata",
+                                        Map.of("id", 7L, "fields", Map.of("tgUserId", "new"))));
+
+        assertTrue(error.getMessage().contains("Telegram chat changed"), error.getMessage());
+        assertFalse(error.getMessage().contains("fixture-bot-secret"));
+        assertEquals("old", rows.get(7L).getTgUserId());
     }
 
     @Test
