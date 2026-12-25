@@ -176,6 +176,12 @@ resourceRole:
   - /api/chat/**===get===[admin]
   - /api/chat/**===post===[admin]
   - /api/logs/ingest/**===post===[admin,user]
+  - /api/signal/saved-view/**===get===[admin]
+  - /api/signal/saved-view===put===[admin]
+  - /api/signal/saved-view/**===delete===[admin]
+  - /api/signal/dashboard-panel-draft/**===get===[admin]
+  - /api/signal/dashboard-panel-draft===put===[admin]
+  - /api/signal/dashboard-panel-draft/**===delete===[admin]
 
 # config the resource restful api that need bypass auth protection
 # rule: api===method
