@@ -25,6 +25,7 @@ import { RouteLoadingState, RouteStateFrame } from '@/shared/route-state/route-s
 
 import { SetupRouteBoundary } from '../components/setup-route-boundary';
 import { SetupRouteContext } from '../controller/setup-route-context';
+import { useSetupLoginReadiness } from '../controller/use-setup-login-readiness';
 import { useSetupRouteController } from '../controller/use-setup-route-controller';
 
 type SetupPaths = { setup: string; login: string };
@@ -43,6 +44,24 @@ export function SetupRouteRuntime({ paths, product }: { paths: SetupPaths; produ
 function SetupRouteRuntimeContent({ paths, product }: { paths: SetupPaths; product: ReactNode }) {
   const { t } = useTranslation();
   const controller = useSetupRouteController();
+  const completing = controller.state === 'ready' && !!controller.completionNavigation;
+  const readiness = useSetupLoginReadiness(completing);
+  const unavailable = (retry: () => void) => (
+    <RouteStateFrame
+      placement="viewport"
+      headingLevel={1}
+      kind="unavailable"
+      title={t('setup.statusUnavailable')}
+      action={<Button onClick={() => void retry()}>{t('common.retry')}</Button>}
+    />
+  );
+  if (completing && !readiness.isSuccess) {
+    return readiness.isError && !readiness.isFetching ? (
+      unavailable(() => void readiness.refetch())
+    ) : (
+      <RouteLoadingState placement="viewport" />
+    );
+  }
   const setup =
     controller.state === 'ready' ? (
       <SetupRouteContext.Provider value={controller}>
@@ -58,15 +77,7 @@ function SetupRouteRuntimeContent({ paths, product }: { paths: SetupPaths; produ
       product={product}
       setup={setup}
       loading={<RouteLoadingState placement="viewport" />}
-      unavailable={retry => (
-        <RouteStateFrame
-          placement="viewport"
-          headingLevel={1}
-          kind="unavailable"
-          title={t('setup.statusUnavailable')}
-          action={<Button onClick={() => void retry()}>{t('common.retry')}</Button>}
-        />
-      )}
+      unavailable={unavailable}
     />
   );
 }

@@ -21,7 +21,7 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { buildMonitorDetailPath } from '@/shared/navigation/app-paths';
 import { dashboardAlertTarget, dashboardAlertObjectName, type DashboardOverview } from '../model/dashboard-overview';
-import { dashboardAlertSeverity, dashboardEventAge } from '../model/dashboard-attention';
+import { dashboardAlertSeverity, dashboardEventAge, dashboardServerTime } from '../model/dashboard-attention';
 import styles from './dashboard-overview.module.css';
 
 type Group = DashboardOverview['alerts'][number];
@@ -112,7 +112,19 @@ function EventRow({ target, name, summary, meta, severity, updated, icon }: RowP
     </Link>
   );
 }
+
 function EventTime({ value }: { value: RowProps['updated'] }) {
+  const { t } = useTranslation();
+  const serverTime = dashboardServerTime(value);
+  if (!serverTime) return <RelativeEventTime value={value} />;
+  return (
+    <time dateTime={serverTime.dateTime} title={t('dashboard.v3.serverTime', { time: serverTime.text })}>
+      {serverTime.text}
+    </time>
+  );
+}
+
+function RelativeEventTime({ value }: { value: RowProps['updated'] }) {
   const { i18n } = useTranslation();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
