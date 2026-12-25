@@ -330,19 +330,45 @@ public class AgentToolCallLedgerService {
     }
 
     /**
-     * Checks whether a run has an in-flight non-READ tool call whose external side effect cannot be
-     * determined after a process restart.
+     * Categorizes whether an interrupted run contains a non-READ mutation that requires
+     * reconciliation instead of blind retry.
+     */
+    public enum InterruptedMutationState {
+        NONE,
+        IN_FLIGHT,
+        EXECUTED
+    }
+
+    /**
+     * Classifies non-READ tool calls recorded for an interrupted run so startup recovery can
+     * require reconciliation whenever a mutating tool was in flight or had already executed before
+     * the parent run reached a terminal state.
      */
     @Transactional(readOnly = true)
-    public boolean hasIndeterminateMutation(Long runId) {
+    public InterruptedMutationState classifyInterruptedMutation(Long runId) {
         if (runId == null) {
-            return false;
+            return InterruptedMutationState.NONE;
         }
-        return toolCallDao.findByRunIdOrderByGmtCreateAsc(runId).stream()
-                .anyMatch(
-                        call ->
-                                AgentToolStatus.RUNNING.name().equals(call.getStatus())
-                                        && !AgentToolRisk.READ.name().equals(call.getRisk()));
+        boolean hasExecutedMutation = false;
+        for (AgentToolCall call : toolCallDao.findByRunIdOrderByGmtCreateAsc(runId)) {
+            if (call == null || AgentToolRisk.READ.name().equals(call.getRisk())) {
+                continue;
+            }
+            String status = call.getStatus();
+            if (AgentToolStatus.WAITING_APPROVAL.name().equals(status)
+                    || AgentToolStatus.DENIED.name().equals(status)) {
+                continue;
+            }
+            if (AgentToolStatus.SUCCEEDED.name().equals(status)
+                    || AgentToolStatus.FAILED.name().equals(status)) {
+                hasExecutedMutation = true;
+                continue;
+            }
+            return InterruptedMutationState.IN_FLIGHT;
+        }
+        return hasExecutedMutation
+                ? InterruptedMutationState.EXECUTED
+                : InterruptedMutationState.NONE;
     }
 
     /**

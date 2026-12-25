@@ -18,12 +18,14 @@
 package org.apache.hertzbeat.ai.gateway.application;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.hertzbeat.ai.gateway.conversation.AgentRunService;
 import org.apache.hertzbeat.ai.gateway.conversation.AgentRunStatus;
 import org.apache.hertzbeat.ai.gateway.runtime.AgentRuntimeControlRegistry;
 import org.apache.hertzbeat.ai.gateway.tool.core.AgentToolCallLedgerService;
+import org.apache.hertzbeat.ai.gateway.tool.core.AgentToolCallLedgerService.InterruptedMutationState;
 import org.apache.hertzbeat.common.entity.agent.AgentRun;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -49,9 +51,12 @@ public class AgentInterruptedRunRecoveryService implements SmartLifecycle {
 
     static final String INTERRUPTED_RUN_MESSAGE =
             "Agent run was interrupted by process restart.";
-    static final String INTERRUPTED_MUTATION_MESSAGE =
+    static final String INTERRUPTED_IN_FLIGHT_MUTATION_MESSAGE =
             "Agent run was interrupted by process restart while a mutating tool was executing."
                     + " Verify target state before retrying.";
+    static final String INTERRUPTED_EXECUTED_MUTATION_MESSAGE =
+            "Agent run was interrupted by process restart after a mutating tool had already"
+                    + " executed. Verify target state before retrying.";
 
     private final AgentRunService runService;
     private final AgentToolCallLedgerService toolCallLedgerService;
@@ -158,16 +163,16 @@ public class AgentInterruptedRunRecoveryService implements SmartLifecycle {
         Boolean transitioned =
                 transactionOperations.execute(
                         status -> {
-                            boolean indeterminateMutation =
-                                    toolCallLedgerService.hasIndeterminateMutation(run.getId());
+                            InterruptedMutationState mutationState =
+                                    Objects.requireNonNullElse(
+                                            toolCallLedgerService.classifyInterruptedMutation(
+                                                    run.getId()),
+                                            InterruptedMutationState.IN_FLIGHT);
                             AgentRunStatus targetStatus =
-                                    indeterminateMutation
-                                            ? AgentRunStatus.RECOVERY_REQUIRED
-                                            : AgentRunStatus.FAILED;
-                            String reason =
-                                    indeterminateMutation
-                                            ? INTERRUPTED_MUTATION_MESSAGE
-                                            : INTERRUPTED_RUN_MESSAGE;
+                                    mutationState == InterruptedMutationState.NONE
+                                            ? AgentRunStatus.FAILED
+                                            : AgentRunStatus.RECOVERY_REQUIRED;
+                            String reason = interruptionReason(mutationState);
                             if (runService.reconcileInterruptedRun(run, targetStatus, reason)) {
                                 toolCallLedgerService.terminalizeInterruptedToolCalls(run.getId());
                                 return true;
@@ -175,6 +180,14 @@ public class AgentInterruptedRunRecoveryService implements SmartLifecycle {
                             return false;
                         });
         return Boolean.TRUE.equals(transitioned);
+    }
+
+    private static String interruptionReason(InterruptedMutationState state) {
+        return switch (state) {
+            case IN_FLIGHT -> INTERRUPTED_IN_FLIGHT_MUTATION_MESSAGE;
+            case EXECUTED -> INTERRUPTED_EXECUTED_MUTATION_MESSAGE;
+            case NONE -> INTERRUPTED_RUN_MESSAGE;
+        };
     }
 
     private static TransactionOperations resolveTransactionOperations(

@@ -29,6 +29,8 @@ import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 import javax.sql.DataSource;
 import org.apache.hertzbeat.ai.gateway.application.GatewayCommand.InvokeCommand;
 import org.apache.hertzbeat.ai.gateway.application.GatewayCommand.ReplyMode;
@@ -57,15 +59,21 @@ import org.apache.hertzbeat.ai.gateway.tool.core.AgentApprovalActorVerifier;
 import org.apache.hertzbeat.ai.gateway.tool.core.AgentApprovalStatus;
 import org.apache.hertzbeat.ai.gateway.tool.core.AgentPolicyDecision;
 import org.apache.hertzbeat.ai.gateway.tool.core.AgentPolicyResult;
+import org.apache.hertzbeat.ai.gateway.tool.core.AgentPolicyService;
+import org.apache.hertzbeat.ai.gateway.tool.core.AgentTargetToolAuthorizer;
 import org.apache.hertzbeat.ai.gateway.tool.core.AgentToolAccess;
 import org.apache.hertzbeat.ai.gateway.tool.core.AgentToolCallLedgerService;
 import org.apache.hertzbeat.ai.gateway.tool.core.AgentToolDescriptor;
+import org.apache.hertzbeat.ai.gateway.tool.core.AgentToolExecutionOrchestrator;
 import org.apache.hertzbeat.ai.gateway.tool.core.AgentToolExecutionRequest;
+import org.apache.hertzbeat.ai.gateway.tool.core.AgentToolExecutionResult;
 import org.apache.hertzbeat.ai.gateway.tool.core.AgentToolExposure;
+import org.apache.hertzbeat.ai.gateway.tool.core.AgentToolOutput;
 import org.apache.hertzbeat.ai.gateway.tool.core.AgentToolRegistry;
 import org.apache.hertzbeat.ai.gateway.tool.core.AgentToolRisk;
 import org.apache.hertzbeat.ai.gateway.tool.core.AgentToolStatus;
 import org.apache.hertzbeat.ai.gateway.tool.core.persistence.AgentToolCallDao;
+import org.apache.hertzbeat.ai.gateway.tool.interaction.AgentInteractionInputService;
 import org.apache.hertzbeat.alert.service.AlertService;
 import org.apache.hertzbeat.common.entity.agent.AgentRun;
 import org.apache.hertzbeat.common.entity.agent.AgentSession;
@@ -107,6 +115,8 @@ class AgentInterruptedRunRecoveryIntegrationTest {
     @Autowired
     private AgentToolCallLedgerService toolCallLedgerService;
     @Autowired
+    private AgentToolExecutionOrchestrator toolExecutionOrchestrator;
+    @Autowired
     private AgentRunSnapshotService snapshotService;
     @Autowired
     private AgentPendingApprovalQuery pendingApprovalQuery;
@@ -118,9 +128,12 @@ class AgentInterruptedRunRecoveryIntegrationTest {
     private AgentToolCallDao toolCallDao;
     @Autowired
     private AgentTranscriptEntryDao transcriptDao;
+    @Autowired
+    private FakeWriterCounter fakeWriterCounter;
 
     @AfterEach
     void cleanDatabase() {
+        fakeWriterCounter.reset();
         toolCallDao.deleteAll();
         transcriptDao.deleteAll();
         runDao.deleteAll();
@@ -205,7 +218,9 @@ class AgentInterruptedRunRecoveryIntegrationTest {
 
         AgentRun recovered = runDao.findByRunUid(admitted.run().getRunUid()).orElseThrow();
         assertEquals(AgentRunStatus.RECOVERY_REQUIRED.name(), recovered.getStatus());
-        assertEquals(AgentInterruptedRunRecoveryService.INTERRUPTED_MUTATION_MESSAGE, recovered.getErrorMessage());
+        assertEquals(
+                AgentInterruptedRunRecoveryService.INTERRUPTED_IN_FLIGHT_MUTATION_MESSAGE,
+                recovered.getErrorMessage());
         assertNotNull(recovered.getCompletedAt());
 
         AgentToolCall persistedMutation = toolCallDao.findById(inFlightMutation.getId()).orElseThrow();
@@ -221,6 +236,96 @@ class AgentInterruptedRunRecoveryIntegrationTest {
         AgentRunAdmission nextAdmission = admissionService.admit(
                 userCommand("conv-mutation", "msg-2", "verify whether monitor was created"));
         assertEquals(AgentRunAdmission.Decision.EXECUTE_NEW, nextAdmission.decision());
+    }
+
+    @Test
+    void recoveryRequiresReconciliationAfterCompletedMutationAndPreventsDuplicateWriteOnRetry() {
+        InvokeCommand command = userCommand("conv-completed-write", "msg-1", "create label env=demo");
+        AgentRunAdmission admitted = admissionService.admit(command);
+
+        AgentToolExecutionResult executionResult = toolExecutionOrchestrator.execute(
+                toolRequest(admitted, "call-fake-write", "fake.write", Map.of("name", "env", "value", "demo")));
+        assertEquals(AgentToolStatus.SUCCEEDED, executionResult.getStatus());
+        assertEquals(1, fakeWriterCounter.succeededWrites());
+        assertEquals(
+                AgentRunStatus.RUNNING.name(),
+                runDao.findByRunUid(admitted.run().getRunUid()).orElseThrow().getStatus());
+
+        recoveryService.recoverInterruptedRuns();
+
+        AgentRun recovered = runDao.findByRunUid(admitted.run().getRunUid()).orElseThrow();
+        assertEquals(AgentRunStatus.RECOVERY_REQUIRED.name(), recovered.getStatus());
+        assertEquals(
+                AgentInterruptedRunRecoveryService.INTERRUPTED_EXECUTED_MUTATION_MESSAGE,
+                recovered.getErrorMessage());
+        assertNotNull(recovered.getCompletedAt());
+
+        List<AgentToolCall> ledgerCalls = toolCallDao.findByRunIdOrderByGmtCreateAsc(recovered.getId());
+        assertEquals(1, ledgerCalls.size());
+        assertEquals(AgentToolStatus.SUCCEEDED.name(), ledgerCalls.getFirst().getStatus());
+
+        // Normal retry path must require reconciliation (retryRequest is null) and replaying the
+        // original command returns REPLAY_TERMINAL without re-executing the completed mutation.
+        AgentRunSnapshot snapshot = snapshotService.snapshot(admitted.session(), recovered);
+        assertEquals(AgentRunStatus.RECOVERY_REQUIRED.name(), snapshot.status());
+        assertTrue(snapshot.replayAvailable());
+        assertNull(snapshot.retryRequest());
+
+        AgentRunAdmission replayed = admissionService.admit(command);
+        assertEquals(AgentRunAdmission.Decision.REPLAY_TERMINAL, replayed.decision());
+        assertEquals(1, fakeWriterCounter.succeededWrites());
+
+        // The owning session is unblocked for follow-up reconciliation messages.
+        AgentRunAdmission followUp = admissionService.admit(
+                userCommand("conv-completed-write", "msg-2", "verify whether the label exists"));
+        assertEquals(AgentRunAdmission.Decision.EXECUTE_NEW, followUp.decision());
+        assertEquals(1, fakeWriterCounter.succeededWrites());
+    }
+
+    @Test
+    void recoveryRequiresReconciliationAfterFailedMutationWhileDeniedMutationRemainsRetryable() {
+        InvokeCommand failedWriteCommand = userCommand("conv-failed-write", "msg-1", "apply change");
+        AgentRunAdmission failedWriteAdmitted = admissionService.admit(failedWriteCommand);
+        AgentToolExecutionResult failedResult = toolExecutionOrchestrator.execute(
+                toolRequest(failedWriteAdmitted, "call-fail-write", "fake.failing_write", Map.of("name", "env")));
+        assertEquals(AgentToolStatus.FAILED, failedResult.getStatus());
+        assertEquals(1, fakeWriterCounter.failedWrites());
+
+        InvokeCommand deniedWriteCommand = userCommand("conv-denied-write", "msg-1", "apply denied change");
+        AgentRunAdmission deniedWriteAdmitted = admissionService.admit(deniedWriteCommand);
+        toolCallLedgerService.recordToolDenied(
+                toolRequest(deniedWriteAdmitted, "call-denied-write", "fake.write", Map.of("name", "env")),
+                descriptor("fake.write", AgentToolRisk.CHANGE),
+                AgentPolicyResult.builder()
+                        .decision(AgentPolicyDecision.DENY)
+                        .risk(AgentToolRisk.CHANGE)
+                        .reason("Denied before execution")
+                        .build());
+
+        recoveryService.recoverInterruptedRuns();
+
+        AgentRun recoveredFailedWrite = runDao.findByRunUid(failedWriteAdmitted.run().getRunUid()).orElseThrow();
+        assertEquals(AgentRunStatus.RECOVERY_REQUIRED.name(), recoveredFailedWrite.getStatus());
+        assertEquals(
+                AgentInterruptedRunRecoveryService.INTERRUPTED_EXECUTED_MUTATION_MESSAGE,
+                recoveredFailedWrite.getErrorMessage());
+        AgentRunSnapshot failedWriteSnapshot = snapshotService.snapshot(
+                failedWriteAdmitted.session(), recoveredFailedWrite);
+        assertNull(failedWriteSnapshot.retryRequest());
+        assertEquals(1, fakeWriterCounter.failedWrites());
+        assertEquals(
+                AgentRunAdmission.Decision.EXECUTE_NEW,
+                admissionService.admit(userCommand("conv-failed-write", "msg-2", "check state")).decision());
+
+        AgentRun recoveredDeniedWrite = runDao.findByRunUid(deniedWriteAdmitted.run().getRunUid()).orElseThrow();
+        assertEquals(AgentRunStatus.FAILED.name(), recoveredDeniedWrite.getStatus());
+        assertEquals(AgentInterruptedRunRecoveryService.INTERRUPTED_RUN_MESSAGE, recoveredDeniedWrite.getErrorMessage());
+        AgentRunSnapshot deniedWriteSnapshot = snapshotService.snapshot(
+                deniedWriteAdmitted.session(), recoveredDeniedWrite);
+        assertNotNull(deniedWriteSnapshot.retryRequest());
+        assertEquals(
+                AgentRunAdmission.Decision.EXECUTE_NEW,
+                admissionService.admit(userCommand("conv-denied-write", "msg-2", "retry")).decision());
     }
 
     @Test
@@ -347,6 +452,7 @@ class AgentInterruptedRunRecoveryIntegrationTest {
             AgentGroundingEvidenceVerifier.class,
             AgentRuntimeApprovalRegistry.class,
             AgentRuntimeControlRegistry.class,
+            AgentPolicyService.class,
             AgentToolCallLedgerService.class,
             AgentSessionKeyBuilder.class,
             AgentSessionService.class,
@@ -391,8 +497,83 @@ class AgentInterruptedRunRecoveryIntegrationTest {
         }
 
         @Bean
-        AgentToolRegistry agentToolRegistry() {
-            return new AgentToolRegistry();
+        FakeWriterCounter fakeWriterCounter() {
+            return new FakeWriterCounter();
+        }
+
+        @Bean
+        AgentToolRegistry agentToolRegistry(FakeWriterCounter counter) {
+            AgentToolRegistry registry = new AgentToolRegistry();
+            registry.register(new AgentToolRegistry.RegisteredTool(
+                    AgentToolDescriptor.builder()
+                            .name("fake.write")
+                            .description("Fake mutating tool for recovery regression tests")
+                            .inputSchema("{\"type\":\"object\"}")
+                            .risk(AgentToolRisk.CHANGE)
+                            .access(AgentToolAccess.USER)
+                            .exposure(AgentToolExposure.MODEL_ON_DEMAND)
+                            .namespace("fake")
+                            .build(),
+                    context -> {
+                        int count = counter.incrementSucceeded();
+                        return AgentToolOutput.builder()
+                                .status(AgentToolStatus.SUCCEEDED)
+                                .modelContent("{\"written\":true,\"seq\":" + count + "}")
+                                .build();
+                    }));
+            registry.register(new AgentToolRegistry.RegisteredTool(
+                    AgentToolDescriptor.builder()
+                            .name("fake.failing_write")
+                            .description("Fake failing mutating tool for recovery regression tests")
+                            .inputSchema("{\"type\":\"object\"}")
+                            .risk(AgentToolRisk.CHANGE)
+                            .access(AgentToolAccess.USER)
+                            .exposure(AgentToolExposure.MODEL_ON_DEMAND)
+                            .namespace("fake")
+                            .build(),
+                    context -> {
+                        counter.incrementFailed();
+                        return AgentToolOutput.builder()
+                                .status(AgentToolStatus.FAILED)
+                                .modelContent("{\"written\":false}")
+                                .errorMessage("Downstream write timed out")
+                                .build();
+                    }));
+            return registry;
+        }
+
+        @Bean
+        AgentInteractionInputService agentInteractionInputService() {
+            AgentInteractionInputService mock = org.mockito.Mockito.mock(AgentInteractionInputService.class);
+            org.mockito.Mockito.when(mock.validateReference(org.mockito.ArgumentMatchers.any()))
+                    .thenAnswer(invocation -> invocation.getArgument(0));
+            org.mockito.Mockito.when(mock.mergeAndTake(org.mockito.ArgumentMatchers.any()))
+                    .thenAnswer(invocation -> invocation.getArgument(0));
+            return mock;
+        }
+
+        @Bean
+        AgentTargetToolAuthorizer agentTargetToolAuthorizer() {
+            AgentTargetToolAuthorizer mock = org.mockito.Mockito.mock(AgentTargetToolAuthorizer.class);
+            org.mockito.Mockito.when(mock.denialReason(
+                    org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
+                    .thenReturn(Optional.empty());
+            return mock;
+        }
+
+        @Bean
+        AgentToolExecutionOrchestrator agentToolExecutionOrchestrator(
+                AgentToolRegistry registry,
+                AgentPolicyService policyService,
+                AgentToolCallLedgerService ledgerService,
+                AgentInteractionInputService interactionInputService,
+                AgentTargetToolAuthorizer targetToolAuthorizer) {
+            return new AgentToolExecutionOrchestrator(
+                    registry,
+                    policyService,
+                    ledgerService,
+                    interactionInputService,
+                    targetToolAuthorizer);
         }
 
         @Bean
@@ -435,6 +616,32 @@ class AgentInterruptedRunRecoveryIntegrationTest {
         org.apache.hertzbeat.observability.logs.service.LogQueryService logQueryService() {
             return org.mockito.Mockito.mock(
                     org.apache.hertzbeat.observability.logs.service.LogQueryService.class);
+        }
+    }
+
+    static final class FakeWriterCounter {
+        private final AtomicInteger succeeded = new AtomicInteger();
+        private final AtomicInteger failed = new AtomicInteger();
+
+        int incrementSucceeded() {
+            return succeeded.incrementAndGet();
+        }
+
+        int incrementFailed() {
+            return failed.incrementAndGet();
+        }
+
+        int succeededWrites() {
+            return succeeded.get();
+        }
+
+        int failedWrites() {
+            return failed.get();
+        }
+
+        void reset() {
+            succeeded.set(0);
+            failed.set(0);
         }
     }
 }

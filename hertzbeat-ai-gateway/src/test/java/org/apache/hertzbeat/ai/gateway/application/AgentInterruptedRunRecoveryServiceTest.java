@@ -32,6 +32,7 @@ import org.apache.hertzbeat.ai.gateway.conversation.AgentRunStatus;
 import org.apache.hertzbeat.ai.gateway.runtime.AgentRuntimeControlRegistry;
 import org.apache.hertzbeat.ai.gateway.runtime.AgentRuntimeEntryType;
 import org.apache.hertzbeat.ai.gateway.tool.core.AgentToolCallLedgerService;
+import org.apache.hertzbeat.ai.gateway.tool.core.AgentToolCallLedgerService.InterruptedMutationState;
 import org.apache.hertzbeat.common.entity.agent.AgentRun;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -55,14 +56,14 @@ class AgentInterruptedRunRecoveryServiceTest {
     private AgentRuntimeControlRegistry controlRegistry;
 
     @Test
-    void shouldFailInterruptedUserAndAlertRunsWithoutInFlightMutation() {
+    void shouldFailInterruptedUserAndAlertRunsWithoutExecutedOrInFlightMutation() {
         AgentRun userRun = run(1L, "run_user", AgentRuntimeEntryType.USER_INPUT, AgentRunStatus.RUNNING);
         AgentRun alertRun = run(2L, "run_alert", AgentRuntimeEntryType.ALERT_TRIGGER, AgentRunStatus.CREATED);
         when(runService.findInterruptedNonScheduledRuns()).thenReturn(List.of(userRun, alertRun));
         when(controlRegistry.isActive("run_user")).thenReturn(false);
         when(controlRegistry.isActive("run_alert")).thenReturn(false);
-        when(toolCallLedgerService.hasIndeterminateMutation(1L)).thenReturn(false);
-        when(toolCallLedgerService.hasIndeterminateMutation(2L)).thenReturn(false);
+        when(toolCallLedgerService.classifyInterruptedMutation(1L)).thenReturn(InterruptedMutationState.NONE);
+        when(toolCallLedgerService.classifyInterruptedMutation(2L)).thenReturn(InterruptedMutationState.NONE);
         when(runService.reconcileInterruptedRun(
                 userRun, AgentRunStatus.FAILED, AgentInterruptedRunRecoveryService.INTERRUPTED_RUN_MESSAGE))
                 .thenReturn(true);
@@ -85,11 +86,11 @@ class AgentInterruptedRunRecoveryServiceTest {
         AgentRun mutatingRun = run(3L, "run_mutation", AgentRuntimeEntryType.USER_INPUT, AgentRunStatus.RUNNING);
         when(runService.findInterruptedNonScheduledRuns()).thenReturn(List.of(mutatingRun));
         when(controlRegistry.isActive("run_mutation")).thenReturn(false);
-        when(toolCallLedgerService.hasIndeterminateMutation(3L)).thenReturn(true);
+        when(toolCallLedgerService.classifyInterruptedMutation(3L)).thenReturn(InterruptedMutationState.IN_FLIGHT);
         when(runService.reconcileInterruptedRun(
                 mutatingRun,
                 AgentRunStatus.RECOVERY_REQUIRED,
-                AgentInterruptedRunRecoveryService.INTERRUPTED_MUTATION_MESSAGE))
+                AgentInterruptedRunRecoveryService.INTERRUPTED_IN_FLIGHT_MUTATION_MESSAGE))
                 .thenReturn(true);
 
         service().recoverInterruptedRuns();
@@ -97,8 +98,30 @@ class AgentInterruptedRunRecoveryServiceTest {
         verify(runService).reconcileInterruptedRun(
                 mutatingRun,
                 AgentRunStatus.RECOVERY_REQUIRED,
-                AgentInterruptedRunRecoveryService.INTERRUPTED_MUTATION_MESSAGE);
+                AgentInterruptedRunRecoveryService.INTERRUPTED_IN_FLIGHT_MUTATION_MESSAGE);
         verify(toolCallLedgerService).terminalizeInterruptedToolCalls(3L);
+    }
+
+    @Test
+    void shouldMarkInterruptedRunRecoveryRequiredWhenMutationAlreadyExecuted() {
+        AgentRun completedMutationRun = run(
+                8L, "run_completed_mutation", AgentRuntimeEntryType.USER_INPUT, AgentRunStatus.RUNNING);
+        when(runService.findInterruptedNonScheduledRuns()).thenReturn(List.of(completedMutationRun));
+        when(controlRegistry.isActive("run_completed_mutation")).thenReturn(false);
+        when(toolCallLedgerService.classifyInterruptedMutation(8L)).thenReturn(InterruptedMutationState.EXECUTED);
+        when(runService.reconcileInterruptedRun(
+                completedMutationRun,
+                AgentRunStatus.RECOVERY_REQUIRED,
+                AgentInterruptedRunRecoveryService.INTERRUPTED_EXECUTED_MUTATION_MESSAGE))
+                .thenReturn(true);
+
+        service().recoverInterruptedRuns();
+
+        verify(runService).reconcileInterruptedRun(
+                completedMutationRun,
+                AgentRunStatus.RECOVERY_REQUIRED,
+                AgentInterruptedRunRecoveryService.INTERRUPTED_EXECUTED_MUTATION_MESSAGE);
+        verify(toolCallLedgerService).terminalizeInterruptedToolCalls(8L);
     }
 
     @Test
@@ -108,7 +131,7 @@ class AgentInterruptedRunRecoveryServiceTest {
         when(runService.findInterruptedNonScheduledRuns()).thenReturn(List.of(activeRun, racedRun));
         when(controlRegistry.isActive("run_active")).thenReturn(true);
         when(controlRegistry.isActive("run_raced")).thenReturn(false);
-        when(toolCallLedgerService.hasIndeterminateMutation(5L)).thenReturn(false);
+        when(toolCallLedgerService.classifyInterruptedMutation(5L)).thenReturn(InterruptedMutationState.NONE);
         when(runService.reconcileInterruptedRun(
                 racedRun, AgentRunStatus.FAILED, AgentInterruptedRunRecoveryService.INTERRUPTED_RUN_MESSAGE))
                 .thenReturn(false);
@@ -127,9 +150,9 @@ class AgentInterruptedRunRecoveryServiceTest {
         when(runService.findInterruptedNonScheduledRuns()).thenReturn(List.of(brokenRun, healthyRun));
         when(controlRegistry.isActive("run_broken")).thenReturn(false);
         when(controlRegistry.isActive("run_healthy")).thenReturn(false);
-        when(toolCallLedgerService.hasIndeterminateMutation(6L))
+        when(toolCallLedgerService.classifyInterruptedMutation(6L))
                 .thenThrow(new IllegalStateException("ledger temporarily unavailable"));
-        when(toolCallLedgerService.hasIndeterminateMutation(7L)).thenReturn(false);
+        when(toolCallLedgerService.classifyInterruptedMutation(7L)).thenReturn(InterruptedMutationState.NONE);
         when(runService.reconcileInterruptedRun(
                 healthyRun, AgentRunStatus.FAILED, AgentInterruptedRunRecoveryService.INTERRUPTED_RUN_MESSAGE))
                 .thenReturn(true);
