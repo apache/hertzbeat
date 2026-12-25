@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { parseTraceOperation } from './explore-trace-operation';
 import { validLogNumericRange } from '@/shared/log-numeric-range';
 import { validLogSort } from './explore-log-order';
 import { z } from 'zod';
@@ -131,6 +132,11 @@ const savedQuerySchema = z.discriminatedUnion('signal', [
       ...shared,
       ...correlated,
       signal: z.literal('traces'),
+      traceSearchId: optionalText,
+      traceOperation: z
+        .string()
+        .refine(value => parseTraceOperation(value) !== undefined)
+        .optional(),
       traceView: optionalText.refine(validTraceView),
       traceStructure: optionalText.refine(value => value === undefined || parseTraceStructure(value) !== undefined),
       traceStructureView: z.enum(['patterns', 'flow']).optional(),

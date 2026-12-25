@@ -15,11 +15,13 @@
  * limitations under the License.
  */
 
+import { BroadcastChannel as NativeChannel } from 'node:worker_threads';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { PropsWithChildren } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { SessionContext } from '@/core/auth/session-context';
 import type { BrowserAlertNotificationRuntime } from '@/core/notification/browser-alert-notification';
 
 import { AlertRequestFailure, type AlertQuery } from '../model/alert-model';
@@ -383,12 +385,59 @@ describe('shell alert notification controller', () => {
     await waitFor(() => expect(api.loadAlertGroups).toHaveBeenCalledTimes(2));
     expect(api.loadAlertSummary).toHaveBeenCalledTimes(2);
   });
+
+  it('rereads mute in the native owner when a follower toggles sound, with one audible and desktop notification', async () => {
+    vi.stubGlobal('BroadcastChannel', NativeChannel);
+    const ownerRuntime = { ...notificationRuntime, playSound: vi.fn(), show: vi.fn() };
+    let fire: ((event: { id: number; status: 'firing' }) => void) | undefined;
+    api.openAlertGroupStream.mockImplementation(handlers => {
+      fire = handlers.onAlert;
+      return { close: vi.fn() };
+    });
+    const owner = renderController(['ADMIN'], true, ownerRuntime);
+    try {
+      await waitFor(() => expect(api.openAlertGroupStream).toHaveBeenCalledOnce());
+      const follower = renderController(['ADMIN'], true);
+      try {
+        await waitFor(() => expect(follower.result.current.sound).toMatchObject({ muted: true }));
+        vi.mocked(notificationRuntime.readPermission).mockReturnValue('granted');
+        await act(async () => follower.result.current.toggleSound());
+        await waitFor(() => expect(owner.result.current.sound).toMatchObject({ muted: false }));
+        expect(owner.client.getQueryData(shellAlertNotificationQueryKeys.mute())).toEqual({ muted: false });
+        act(() => fire?.({ id: 7, status: 'firing' }));
+        expect(ownerRuntime.playSound).toHaveBeenCalledOnce();
+        expect(ownerRuntime.show).toHaveBeenCalledOnce();
+        expect(notificationRuntime.playSound).not.toHaveBeenCalled();
+        expect(notificationRuntime.show).not.toHaveBeenCalled();
+        await act(async () => follower.result.current.toggleSound());
+        await waitFor(() => expect(owner.result.current.sound).toMatchObject({ muted: true }));
+        act(() => fire?.({ id: 8, status: 'firing' }));
+        expect(ownerRuntime.playSound).toHaveBeenCalledOnce();
+        expect(api.openAlertGroupStream).toHaveBeenCalledOnce();
+      } finally {
+        follower.unmount();
+      }
+    } finally {
+      owner.unmount();
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
-function renderController(roles = ['ADMIN']) {
+function renderController(roles = ['ADMIN'], authenticated = false, runtime = notificationRuntime) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Number.POSITIVE_INFINITY } } });
   const wrapper = ({ children }: PropsWithChildren) => (
-    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    <SessionContext.Provider
+      value={{
+        session: authenticated
+          ? { authenticated, username: 'operator', workspaceId: 'workspace', roles, expiresAt: null }
+          : undefined,
+        loading: false,
+        retry: () => undefined
+      }}
+    >
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    </SessionContext.Provider>
   );
   const rendered = renderHook(
     ({ roles: currentRoles }) =>
@@ -397,7 +446,7 @@ function renderController(roles = ['ADMIN']) {
         notificationTitle: 'HertzBeat alert',
         notificationBody: 'A new active alert needs attention.',
         onOpenAlerts: openAlerts,
-        runtime: notificationRuntime,
+        runtime,
         roles: currentRoles
       }),
     { initialProps: { roles }, wrapper }
