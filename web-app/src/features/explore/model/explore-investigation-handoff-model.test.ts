@@ -27,12 +27,43 @@ import {
   buildTraceInvestigationSpanLogsPath,
   buildTraceInvestigationTopologyPath
 } from './explore-investigation-handoff-model';
-import { parseExploreQuery } from './explore-url-model';
+import { buildExplorePath, parseExploreQuery } from './explore-url-model';
+import { buildExploreSharePath } from './explore-share-link';
+import { savedQueryConditions } from './explore-saved-query-model';
 import { buildCrossSignalPath, exploreHandoffState, exploreUsesExactWindow } from './explore-model';
 import { validatedTraceReturn } from './explore-trace-log-return';
 import { buildSignalApiPath } from '../api/explore-api';
 
 describe('focused investigation handoffs', () => {
+  it('returns from edited metrics to the selected trace span without sharing the navigation chain', () => {
+    const trace = traceQuery(
+      'signal=traces&traceId=0123456789abcdef0123456789abcdef&spanId=0123456789abcdef&start=1000&end=2000&timeZone=UTC&serviceName=checkout'
+    );
+    const selectedSpanId = '9876543210abcdef';
+    const snapshot = { ...traceSnapshot(identity('45', 'checkout', 'store', 'prod')), selectedSpanId };
+    const path = buildTraceInvestigationMetricsPath(trace, snapshot)!;
+    const metrics = parseExploreQuery(new URL(path, 'https://hertzbeat.local').searchParams);
+    if (metrics.signal !== 'metrics') throw new Error('Expected metrics');
+    const updated = { ...metrics, query: 'checkout_duration', step: '1' };
+    const back = validatedTraceReturn(updated);
+    expect(back).toBe(buildExplorePath({ ...trace, spanId: selectedSpanId }));
+    expect(savedQueryConditions(updated)).not.toHaveProperty('traceReturnTo');
+    const link = buildExploreSharePath(updated, 'exact', { from: 1000, to: 2000 }, 'UTC');
+    expect(link).toBeDefined();
+    expect(link).not.toContain('traceReturnTo');
+    expect(link).not.toContain(trace.traceId);
+    for (const change of [
+      { timeZone: 'Asia/Seoul' },
+      { start: 1001 },
+      { end: 2001 },
+      { traceReturnTo: 'https://other.invalid/' },
+      { traceReturnTo: back + '&traceReturnTo=bad' },
+      { traceReturnTo: back + '&spanId=' + selectedSpanId },
+      { traceReturnTo: buildExplorePath({ ...trace, traceId: '0'.repeat(32) }) }
+    ])
+      expect(validatedTraceReturn({ ...updated, ...change })).toBeUndefined();
+  });
+
   it('keeps unresolved-service Metrics and same-trace Logs handoffs requestable with the exact intake scope', () => {
     const trace = traceQuery(
       'signal=traces&traceId=0123456789abcdef0123456789abcdef&spanId=0123456789abcdef&start=1000&end=2000&timeZone=Asia%2FShanghai&intakeProfileId=server-direct&serviceName=checkout&serviceNamespace=commerce&environment=prod&instance=checkout-1'

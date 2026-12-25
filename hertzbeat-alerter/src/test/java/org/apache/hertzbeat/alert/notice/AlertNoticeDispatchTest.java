@@ -17,6 +17,7 @@
 
 package org.apache.hertzbeat.alert.notice;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -219,8 +220,42 @@ class AlertNoticeDispatchTest {
         ArgumentCaptor<SingleAlert.CreatedEvent> createdEvent =
                 ArgumentCaptor.forClass(SingleAlert.CreatedEvent.class);
         verify(eventPublisher).publishEvent(createdEvent.capture());
-        org.junit.jupiter.api.Assertions.assertEquals(2L, createdEvent.getValue().alert().getId());
-        org.junit.jupiter.api.Assertions.assertEquals("default", createdEvent.getValue().alert().getWorkspaceId());
+        assertEquals(2L, createdEvent.getValue().alert().getId());
+        assertEquals("default", createdEvent.getValue().alert().getWorkspaceId());
+    }
+
+    @Test
+    void catchAllNoticeReportsOnlyTheRecoveredMember() {
+        var member = alert.getAlerts().getFirst();
+        member.setStatus("resolved");
+        member.setFingerprint("recovered");
+        member.setWorkspaceId("owner");
+        member.setLabels(java.util.Map.of("team", "ops"));
+        alert.setWorkspaceId("owner");
+        alert.setGroupLabels(member.getLabels());
+        alert.setGroupKey("team:ops");
+        alert.setAlertFingerprints(List.of("recovered", "still-firing"));
+        when(alertStoreHandler.store(alert)).thenReturn(alert);
+        var rule = org.apache.hertzbeat.common.entity.alerter.NoticeRule.builder().filterAll(true).receiverId(List.of(1L)).build();
+        when(noticeConfigService.getReceiverFilterRule(alert)).thenReturn(List.of(rule));
+        when(noticeConfigService.getReceiverById(1L)).thenReturn(receiver);
+        var template = new NoticeTemplate();
+        when(noticeConfigService.getDefaultNoticeTemplateByType((byte) 1)).thenReturn(template);
+        doAnswer(invocation -> {
+            invocation.getArgument(1, Runnable.class).run();
+            return null;
+        }).when(workerPool).executeNotify(anyByte(), any(Runnable.class));
+
+        alertNoticeDispatch.dispatchAlarm(alert);
+        var capture = ArgumentCaptor.forClass(GroupAlert.class);
+        verify(alertNotifyHandler).send(eq(receiver), eq(template), capture.capture());
+        var delivery = capture.getValue();
+        assertEquals("resolved", delivery.getStatus());
+        assertEquals(List.of("recovered"), delivery.getAlertFingerprints());
+        assertEquals("owner", delivery.getWorkspaceId());
+        assertEquals("team:ops", delivery.getGroupKey());
+        assertEquals("firing", alert.getStatus());
+        assertEquals(2, alert.getAlertFingerprints().size());
     }
 
     @Test

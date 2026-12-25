@@ -51,7 +51,7 @@ public class AgentMonitorBatchToolService {
     @Tool(
             name = "monitor.plan_websites",
             description =
-                    "Propose 2 to 50 website monitors using a compact list of distinct real public"
+                    "Propose 1 to 50 website monitors using a compact list of distinct real public"
                         + " domains, including when the user asks you to choose any/random public"
                         + " sites. Choose the domains yourself when authorized. Omitted shared"
                         + " settings default to 600 seconds and 3000ms; explicit user settings take"
@@ -73,7 +73,7 @@ public class AgentMonitorBatchToolService {
     public Map<String, Object> planWebsites(
             @ToolParam(
                             description =
-                                    "Distinct real public domain names, 2 to 50. No URL scheme,"
+                                    "Distinct real public domain names, 1 to 50. No URL scheme,"
                                             + " path, port or credential.")
                     List<String> domains,
             @ToolParam(
