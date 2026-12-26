@@ -17,6 +17,10 @@
 
 package org.apache.hertzbeat.manager.service.impl;
 
+import org.apache.hertzbeat.manager.service.metric.NativeDashboardMetricService;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.apache.hertzbeat.common.observability.gateway.AuthTokenRequestContext;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -26,7 +30,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import org.apache.hertzbeat.common.entity.dto.SignalDashboard;
@@ -45,47 +48,58 @@ import org.mockito.junit.jupiter.MockitoExtension;
  */
 @ExtendWith(MockitoExtension.class)
 class SignalDashboardServiceImplTest {
+    @BeforeEach
+    void bindWorkspace() {
+        AuthTokenRequestContext.bindAuthenticatedWorkspaceId("team-a");
+    }
+
+    @AfterEach
+    void clearWorkspace() {
+        AuthTokenRequestContext.clear();
+    }
+
 
     @Mock
     private SignalDashboardDao signalDashboardDao;
 
+    @Mock
+    private NativeDashboardMetricService nativeMetrics;
+
     @Spy
     private PersesDashboardDocumentValidator validator = new PersesDashboardDocumentValidator();
+
+    @Mock
+    private org.apache.hertzbeat.manager.service.dashboard.DashboardHttpActions httpActions;
 
     @InjectMocks
     private SignalDashboardServiceImpl signalDashboardService;
 
     @Test
+    void otherWorkspaceCannotDeleteEvenWithTheCorrectRevision() {
+        var other = SignalDashboardEntity.builder().dashboardKey("hidden").workspaceId("other").revision(7L).build();
+        when(signalDashboardDao.findByDashboardKey("hidden")).thenReturn(Optional.of(other));
+        assertThrows(SignalDashboardConflictException.class, () -> signalDashboardService.deleteSignalDashboard("reader", "hidden", 7L));
+        verify(signalDashboardDao, never()).delete(any());
+    }
+
+    @Test
     void listSignalDashboardsReturnsWorkspaceSharedDashboards() {
-        SignalDashboardEntity entity = SignalDashboardEntity.builder()
-                .id(1L)
-                .creator("teammate")
-                .dashboardKey("signals-overview")
-                .title("Signals overview")
-                .description("Logs, traces, and metrics")
-                .tags("logs,traces,metrics")
-                .layout("[{\"i\":\"panel-1\",\"x\":0,\"y\":0,\"w\":6,\"h\":4}]")
-                .widgets("[{\"id\":\"panel-1\",\"signal\":\"logs\"}]")
-                .variables("[]")
-                .panelMap("{}")
-                .version("v1")
-                .createTime(LocalDateTime.now().minusMinutes(1))
-                .updateTime(LocalDateTime.now())
-                .build();
-        when(signalDashboardDao.findAllByOrderByUpdateTimeDesc()).thenReturn(List.of(entity));
+        SignalDashboardEntity entity = currentBoard();
+        when(signalDashboardDao.findVisible("team-a")).thenReturn(List.of(entity));
 
         List<SignalDashboard> dashboards = signalDashboardService.listSignalDashboards("operator");
 
         assertEquals(1, dashboards.size());
-        assertEquals("signals-overview", dashboards.get(0).getDashboardKey());
-        assertEquals("v1", dashboards.get(0).getVersion());
-        verify(signalDashboardDao).findAllByOrderByUpdateTimeDesc();
+        assertEquals("empty", dashboards.getFirst().getDashboardKey());
+        assertEquals(PersesDashboardDocumentValidator.VERSION, dashboards.getFirst().getVersion());
+        assertEquals(documentRequest().getDocument(), dashboards.getFirst().getDocument());
+        assertEquals("installation", dashboards.getFirst().getSharingScope());
+        verify(signalDashboardDao).findVisible("team-a");
     }
 
     @Test
     void newKeyRequiresStandardDocument() {
-        SignalDashboard request = SignalDashboard.builder().dashboardKey("new-legacy").title("Legacy")
-                .layout("[]").widgets("[]").version("v1").build();
+        SignalDashboard request = SignalDashboard.builder().dashboardKey("missing").version(PersesDashboardDocumentValidator.VERSION).build();
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
                 () -> signalDashboardService.upsertSignalDashboard("operator", request));
         assertEquals("signal_dashboard_document_required", exception.getMessage());
@@ -93,74 +107,42 @@ class SignalDashboardServiceImplTest {
     }
 
     @Test
-    void upsertSignalDashboardUpdatesExistingSharedCompositionWithoutChangingOwner() {
-        SignalDashboardEntity existing = SignalDashboardEntity.builder()
-                .id(3L)
-                .revision(0L)
-                .creator("teammate")
-                .dashboardKey("signals-overview")
-                .title("Old")
-                .layout("[]")
-                .widgets("[]")
-                .createTime(LocalDateTime.now().minusDays(1))
-                .updateTime(LocalDateTime.now().minusDays(1))
-                .build();
-        when(signalDashboardDao.findByDashboardKey("signals-overview"))
-                .thenReturn(Optional.of(existing));
-        when(signalDashboardDao.saveAndFlush(any(SignalDashboardEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+    void upsertSignalDashboardUpdatesExistingDocumentWithoutChangingOwner() {
+        SignalDashboardEntity existing = currentBoard();
+        existing.setId(3L);
+        existing.setWorkspaceId("team-a");
+        when(signalDashboardDao.findByDashboardKey("empty")).thenReturn(Optional.of(existing));
+        when(signalDashboardDao.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        SignalDashboard request = documentRequest();
+        request.setDocument(JsonUtil.fromJsonQuietly(existing.getDocument().replace("Empty dashboard", "New title")));
+        request.setRevision(0L);
 
-        SignalDashboard saved = signalDashboardService.upsertSignalDashboard("operator", SignalDashboard.builder().revision(0L)
-                .dashboardKey("signals-overview")
-                .title("Signals overview")
-                .layout("[{\"i\":\"metrics-panel\"}]")
-                .widgets("[{\"id\":\"metrics-panel\"}]")
-                .build());
+        SignalDashboard saved = signalDashboardService.upsertSignalDashboard("operator", request);
 
         assertEquals(3L, saved.getId());
-        assertEquals("Signals overview", saved.getTitle());
-        assertEquals("[{\"i\":\"metrics-panel\"}]", saved.getLayout());
-        assertEquals("v1", saved.getVersion());
-        assertEquals("teammate", existing.getCreator());
+        assertEquals("New title", saved.getTitle());
+        assertEquals(request.getDocument(), saved.getDocument());
+        assertEquals(PersesDashboardDocumentValidator.VERSION, saved.getVersion());
+        assertEquals("workspace", saved.getSharingScope());
+        assertEquals("original", existing.getCreator());
+        verify(nativeMetrics).authorizeDocument(request.getDocument(), true);
+        verify(httpActions).authorizeDocument("team-a", request.getDocument());
     }
 
     @Test
     void upsertSignalDashboardRejectsInvalidKey() {
-        SignalDashboard request = SignalDashboard.builder()
-                .dashboardKey("bad key")
-                .title("Bad")
-                .layout("[]")
-                .widgets("[]")
-                .build();
-
-        assertThrows(IllegalArgumentException.class,
-                () -> signalDashboardService.upsertSignalDashboard("operator", request));
+        SignalDashboard request = documentRequest();
+        request.setDashboardKey("../invalid");
+        assertThrows(IllegalArgumentException.class, () -> signalDashboardService.upsertSignalDashboard("operator", request));
+        verifyNoMoreInteractions(signalDashboardDao);
     }
 
     @Test
-    void upsertSignalDashboardRejectsMissingLayout() {
-        SignalDashboard request = SignalDashboard.builder()
-                .dashboardKey("signals-overview")
-                .title("Bad")
-                .widgets("[]")
-                .build();
-
-        assertThrows(IllegalArgumentException.class,
-                () -> signalDashboardService.upsertSignalDashboard("operator", request));
-    }
-
-    @Test
-    void upsertSignalDashboardRejectsMalformedCompositionJson() {
-        SignalDashboard request = SignalDashboard.builder()
-                .dashboardKey("signals-overview")
-                .title("Bad")
-                .layout("[{\"i\":\"logs-panel\"")
-                .widgets("[{\"id\":\"logs-panel\"}]")
-                .variables("[]")
-                .panelMap("{}")
-                .build();
-
-        assertThrows(IllegalArgumentException.class,
-                () -> signalDashboardService.upsertSignalDashboard("operator", request));
+    void upsertSignalDashboardRejectsMalformedDocument() {
+        SignalDashboard request = documentRequest();
+        request.setDocument(JsonUtil.fromJsonQuietly("{\"kind\":\"Dashboard\"}"));
+        assertThrows(IllegalArgumentException.class, () -> signalDashboardService.upsertSignalDashboard("operator", request));
+        verifyNoMoreInteractions(signalDashboardDao);
     }
 
     @Test
@@ -178,6 +160,8 @@ class SignalDashboardServiceImplTest {
         when(signalDashboardDao.saveAndFlush(any())).thenAnswer(invocation -> {
             SignalDashboardEntity entity = invocation.getArgument(0);
             assertNull(entity.getRevision());
+            assertEquals("[]", entity.getLayout());
+            assertEquals("[]", entity.getWidgets());
             entity.setRevision(0L);
             return entity;
         });
@@ -186,15 +170,6 @@ class SignalDashboardServiceImplTest {
         assertEquals("Empty dashboard", saved.getTitle());
         assertEquals("a,b", saved.getTags());
         assertEquals(0L, saved.getRevision());
-        assertEquals("[]", saved.getWidgets());
-    }
-
-    @Test
-    void documentRejectsSecondContentSourceBeforeRepositoryAccess() {
-        SignalDashboard request = documentRequest();
-        request.setWidgets("[]");
-        assertThrows(IllegalArgumentException.class, () -> signalDashboardService.upsertSignalDashboard("operator", request));
-        verifyNoMoreInteractions(signalDashboardDao);
     }
 
     @Test
@@ -210,7 +185,7 @@ class SignalDashboardServiceImplTest {
 
     @Test
     void staleOrMissingRevisionDoesNotMutateStoredDocument() {
-        SignalDashboardEntity existing = emptyLegacy();
+        SignalDashboardEntity existing = currentBoard();
         existing.setRevision(4L);
         when(signalDashboardDao.findByDashboardKey("empty")).thenReturn(Optional.of(existing));
         for (Long revision : new Long[]{null, 0L, -1L}) {
@@ -218,7 +193,7 @@ class SignalDashboardServiceImplTest {
             request.setRevision(revision);
             assertThrows(SignalDashboardConflictException.class,
                     () -> signalDashboardService.upsertSignalDashboard("operator", request));
-            assertNull(existing.getDocument());
+            assertEquals(documentRequest().getDocument().toString(), existing.getDocument());
         }
         verify(signalDashboardDao, never()).saveAndFlush(any());
     }
@@ -233,87 +208,43 @@ class SignalDashboardServiceImplTest {
     }
 
     @Test
-    void explicitEmptyLegacyUpgradePreservesOriginalFragments() {
-        SignalDashboardEntity existing = emptyLegacy();
-        existing.setLayout("[ ]");
-        existing.setVariables("[  ]");
-        existing.setPanelMap("{ }");
-        when(signalDashboardDao.findByDashboardKey("empty")).thenReturn(Optional.of(existing));
-        when(signalDashboardDao.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
-        SignalDashboard request = documentRequest();
-        request.setRevision(0L);
-        SignalDashboard saved = signalDashboardService.upsertSignalDashboard("operator", request);
-        assertEquals(request.getDocument(), saved.getDocument());
-        assertEquals("[ ]", saved.getLayout());
-        assertEquals("[  ]", saved.getVariables());
-        assertEquals("{ }", saved.getPanelMap());
-        assertEquals("original", existing.getCreator());
-    }
-
-    @Test
-    void firstLegacyUpgradeMustMatchTheExactEmptyConversion() {
-        SignalDashboardEntity existing = emptyLegacy();
+    void refusesToConvertAnUndocumentedRowEvenWhenItsFragmentsAreEmpty() {
+        SignalDashboardEntity existing = currentBoard();
+        existing.setDocument(null);
+        existing.setVersion("v1");
         when(signalDashboardDao.findByDashboardKey("empty")).thenReturn(Optional.of(existing));
         SignalDashboard request = documentRequest();
         request.setRevision(0L);
-        ((tools.jackson.databind.node.ObjectNode) request.getDocument().path("spec")).put("duration", "1h");
-        assertThrows(IllegalArgumentException.class, () -> signalDashboardService.upsertSignalDashboard("operator", request));
-        assertNull(existing.getDocument());
-    }
-
-    @Test
-    void nonemptyLegacyAndLossyTagsCannotBeUpgraded() {
-        SignalDashboardEntity existing = emptyLegacy();
-        when(signalDashboardDao.findByDashboardKey("empty")).thenReturn(Optional.of(existing));
-        SignalDashboard request = documentRequest();
-        request.setRevision(0L);
-        existing.setWidgets("[{\"id\":\"draft\"}]");
-        assertThrows(IllegalArgumentException.class, () -> signalDashboardService.upsertSignalDashboard("operator", request));
-        existing.setWidgets("[]");
-        request.setDocument(JsonUtil.fromJsonQuietly(request.getDocument().toString().replace("[\"a\",\"b\"]", "[\"a,b\"]")));
         assertThrows(IllegalArgumentException.class, () -> signalDashboardService.upsertSignalDashboard("operator", request));
         assertNull(existing.getDocument());
         verify(signalDashboardDao, never()).saveAndFlush(any());
     }
 
     @Test
-    void readDoesNotValidateOrRewriteUnknownLegacyFragments() {
-        SignalDashboardEntity existing = emptyLegacy();
-        existing.setLayout("unknown historical bytes");
-        existing.setVariables(null);
-        when(signalDashboardDao.findAllByOrderByUpdateTimeDesc()).thenReturn(List.of(existing));
-        SignalDashboard read = signalDashboardService.listSignalDashboards("operator").getFirst();
-        assertEquals("unknown historical bytes", read.getLayout());
-        assertNull(read.getVariables());
-        assertNull(read.getDocument());
-        verify(signalDashboardDao).findAllByOrderByUpdateTimeDesc();
-        verifyNoMoreInteractions(signalDashboardDao);
-    }
-
-    @Test
-    void legacyWriterCannotOverwriteUpgradedDocument() {
-        SignalDashboardEntity existing = emptyLegacy();
-        existing.setDocument(documentRequest().getDocument().toString());
+    void refusesToRewriteAnUnknownVersion() {
+        SignalDashboardEntity existing = currentBoard();
+        existing.setVersion("other");
         when(signalDashboardDao.findByDashboardKey("empty")).thenReturn(Optional.of(existing));
-        SignalDashboard request = SignalDashboard.builder().dashboardKey("empty").title("Old writer")
-                .layout("[]").widgets("[]").revision(0L).build();
+        SignalDashboard request = documentRequest();
+        request.setRevision(0L);
         assertThrows(IllegalArgumentException.class, () -> signalDashboardService.upsertSignalDashboard("operator", request));
-        assertEquals("Empty dashboard", existing.getTitle());
+        assertEquals("other", existing.getVersion());
         verify(signalDashboardDao, never()).saveAndFlush(any());
     }
 
     @Test
     void staleDeleteCannotRemoveNewerOrMissingRecord() {
-        when(signalDashboardDao.findByDashboardKey("empty")).thenReturn(Optional.of(emptyLegacy()), Optional.empty());
+        when(signalDashboardDao.findByDashboardKey("empty")).thenReturn(Optional.of(currentBoard()), Optional.empty());
         assertThrows(SignalDashboardConflictException.class, () -> signalDashboardService.deleteSignalDashboard("operator", "empty", 1));
         assertThrows(SignalDashboardConflictException.class, () -> signalDashboardService.deleteSignalDashboard("operator", "empty", 0));
         assertThrows(IllegalArgumentException.class, () -> signalDashboardService.deleteSignalDashboard("operator", "empty", -1));
         verify(signalDashboardDao, never()).delete(any());
     }
 
-    private SignalDashboardEntity emptyLegacy() {
+    private SignalDashboardEntity currentBoard() {
         return SignalDashboardEntity.builder().dashboardKey("empty").creator("original").title("Empty dashboard")
-                .description("").tags("a,b").layout("[]").widgets("[]").version("v1").revision(0L).build();
+                .description("").tags("a,b").layout("[]").widgets("[]").version(PersesDashboardDocumentValidator.VERSION)
+                .document(documentRequest().getDocument().toString()).revision(0L).build();
     }
 
     private SignalDashboard documentRequest() {
