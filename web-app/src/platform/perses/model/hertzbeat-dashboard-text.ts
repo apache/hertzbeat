@@ -18,3 +18,11 @@
 import { z } from 'zod';
 
 export const dashboardPlainTextSchema = z.string().refine(value => !value.includes('${') && !value.includes('$__'));
+
+export function validDashboardLink(value: string) {
+  return (
+    /^(?:https?:\/\/[^\s/\\]+(?:\/|$)|\/(?!\/))/u.test(value) &&
+    !value.includes('\\') &&
+    !Array.from(value).some(c => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127)
+  );
+}

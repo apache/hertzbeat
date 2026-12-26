@@ -1,5 +1,11 @@
 {
   "common": {
+    "columns": {
+      "moveLeft": "Mover {{field}} para a esquerda",
+      "moveRight": "Mover {{field}} para a direita",
+      "reset": "Redefinir colunas",
+      "reorderHint": "Arraste o cabeçalho de uma coluna para reordená-la."
+    },
     "requiredField": "Preencha este campo obrigatório.",
     "resizeColumn": "Redimensionar {{field}}. Arraste a borda ou use Esquerda/Direita; Shift aumenta o passo.",
     "notFound": {
@@ -56,7 +62,42 @@
   },
   "serviceMap": {
     "relationBatch": "Há mais relações de chamada neste período.",
-    "missingProfiles": "Alguns detalhes dos serviços estão indisponíveis. O mapa exibe as chamadas observadas."
+    "missingProfiles": "Alguns detalhes dos serviços estão indisponíveis. O mapa exibe as chamadas observadas.",
+    "collapseGroups": "Recolher grupos",
+    "downstream": "Destino",
+    "errorsOnEdge": "Erros ({{count}})",
+    "expandGroups": "Expandir grupos",
+    "groupBy": "Agrupar por",
+    "healthValues": {
+      "unknown": "Desconhecida",
+      "healthy": "Saudável",
+      "degraded": "Degradada",
+      "critical": "Crítica",
+      "paused": "Pausada"
+    },
+    "inferred": "Dependência inferida",
+    "nextResources": "Próxima",
+    "otherServices": "Outros serviços",
+    "previousResources": "Anterior",
+    "resource": "Recurso",
+    "resourceMeasures": {
+      "requests": "Chamadas",
+      "errors": "Erros"
+    },
+    "sampleError": "Erro",
+    "callerOperation": "Operação de origem",
+    "expandInvestigation": "Expandir investigação da dependência",
+    "invokedResources": "Recursos invocados",
+    "noCalls": "Nenhuma chamada observada",
+    "noSamples": "Nenhuma amostra correspondente neste período",
+    "receiverP95": "P95 do receptor",
+    "requestsErrors": "Requisições e erros",
+    "resourceCount": "Grupos: {{count}}",
+    "searchResources": "Buscar recursos ou operações",
+    "senderP95": "P95 do emissor",
+    "sampleSpan": "Span de exemplo",
+    "timingSamples": "{{count}} medições",
+    "upstream": "Origem"
   },
   "topology": {
     "title": "Topologia",
@@ -210,6 +251,28 @@
       "missing": "Não mais observado",
       "unavailable": "Indisponível"
     }
+  },
+  "catalogDependency": {
+    "correct": "Corrigir dependência inferida",
+    "manage": "Gerenciar dependências",
+    "action": "Ação",
+    "ignore": "Ignorar inferência",
+    "retarget": "Associar a um serviço do catálogo",
+    "add": "Adicionar dependência",
+    "decisions": "Decisões salvas",
+    "restore": "Restaurar inferência",
+    "remove": "Remover declaração",
+    "unspecified": "Não especificado",
+    "failed": "Não foi possível ler ou salvar a decisão. Atualize para conferir o estado atual.",
+    "empty": "Nenhuma decisão para esta implantação.",
+    "state": {
+      "ignore": "Ignorada",
+      "retarget": "Reatribuída",
+      "declare": "Declarada"
+    },
+    "declared": "Dependência declarada manualmente",
+    "reassigned": "Dependência inferida reatribuída",
+    "declaredCount": "{{count}} declaradas"
   },
   "entity": {
     "results": {
@@ -5790,6 +5853,8 @@
     }
   },
   "services": {
+    "showAllColumns": "Todas as colunas",
+    "compactColumns": "Colunas compactas",
     "title": "Serviços",
     "description": "Inspecione serviços registrados, RED de solicitações e operações de traces observadas.",
     "search": "Buscar serviços",
@@ -5876,7 +5941,56 @@
       "requestCount": "Solicitações observadas",
       "latencyP95Ms": "Latência P95",
       "name": "Serviço"
-    }
+    },
+    "databaseCalls": "Chamadas ao banco",
+    "databaseOperation": "Operação informada",
+    "databaseSampling": "Spans observados no cliente do banco. O P95 é aproximado.",
+    "databaseTarget": "Banco de dados",
+    "endpointFlow": {
+      "title": "Mapa de dependências",
+      "coverage": "Exibindo {{matched}} dos {{shown}} caminhos disponíveis. A amostra inclui {{sampled}} de {{total}} requisições.",
+      "setStart": "Definir como início",
+      "setEnd": "Definir como fim",
+      "clearStart": "Limpar início · {{name}}",
+      "clearEnd": "Limpar fim · {{name}}",
+      "edgeRequests": "Requisições na amostra · {{count}}"
+    },
+    "endpointLatency": {
+      "title": "Distribuição da latência",
+      "empty": "Sem durações medidas para este endpoint e período.",
+      "below": "Abaixo de {{max}} ms",
+      "between": "{{min}}–<{{max}} ms",
+      "atLeast": "{{min}} ms ou mais"
+    },
+    "endpointRequests": {
+      "back": "Voltar aos endpoints",
+      "view": "Evidências do endpoint",
+      "evidence": "Origem",
+      "parentSpans": "Relações entre spans pai e filho",
+      "noCallers": "Nenhum chamador observado para este endpoint.",
+      "noDownstream": "Nenhuma dependência de destino observada para este endpoint.",
+      "empty": "Nenhuma solicitação corresponde a esta seleção.",
+      "duration": "Duração"
+    },
+    "endpoints": "Endpoints",
+    "noDatabaseCalls": "Nenhum span de banco neste período",
+    "noObservedResources": "Nenhum span de servidor registrado neste período",
+    "observedResources": "Operações e endpoints do serviço",
+    "requestTime": {
+      "title": "Distribuição do tempo por requisição",
+      "average": "Média por requisição",
+      "total": "Tempo total gasto",
+      "share": "Percentual do tempo",
+      "measure": "Medida de tempo",
+      "empty": "Nenhuma requisição de servidor observada neste intervalo.",
+      "coverage": "{{measured}} de {{requests}} requisições observadas puderam ser medidas.",
+      "sampled": "A amostra abrange {{sampled}} requisições ao longo do intervalo.",
+      "incomplete": "{{skipped}} têm dados de tempo incompletos ou inconsistentes.",
+      "limited": "{{skipped}} excederam o limite de tamanho do trace.",
+      "overlap": "Cada intervalo é atribuído aos spans ativos mais profundos. Spans paralelos dividem igualmente o tempo de sobreposição.",
+      "other": "Outros participantes"
+    },
+    "resourceSampling": "Spans de servidor observados. Os percentis são aproximados."
   },
   "otlpNormalization": {
     "integrations": {
@@ -5967,6 +6081,17 @@
       "LOGS": "Logs",
       "METRICS": "Métricas"
     }
+  },
+  "serviceAssignment": {
+    "action": "Alterar vínculo no catálogo",
+    "scope": "A decisão vale para {{service}} em todos os ambientes.",
+    "mode": "Vínculo no catálogo",
+    "automatic": "Associar automaticamente",
+    "assigned": "Escolher um serviço do catálogo",
+    "detached": "Manter desvinculado",
+    "missing": "O recurso associado foi excluído. Escolha como associar este serviço.",
+    "target": "Serviço do catálogo",
+    "failed": "Falha ao atualizar o vínculo. Reabra para conferir a seleção atual."
   },
   "exploreSaved": {
     "views": "Visualizações",
@@ -6060,6 +6185,29 @@
     "alertEvents": "Eventos de alerta",
     "annotationError": "Falha ao carregar os alertas",
     "annotationLimit": "Mostrando os primeiros 200 alertas",
+    "selectOneRow": "Selecione uma linha para inspecionar ou agir",
+    "previewFailed": "Falha na prévia da requisição",
+    "sendTest": "Enviar teste",
+    "sendFailed": "Falha ou resposta indisponível. Confira o destino antes de tentar novamente.",
+    "executeAction": "Executar ação",
+    "previewRequest": "Prévia da requisição",
+    "rowActions": "Ações da linha",
+    "selectRows": "Selecionar linhas e inspecionar valores",
+    "targetsFailed": "Falha ao carregar destinos",
+    "noTargets": "Nenhum destino HTTP configurado neste espaço",
+    "httpAction": "Ação HTTP",
+    "addAction": "Adicionar ação HTTP",
+    "actionName": "Nome da ação",
+    "actionTarget": "Destino permitido",
+    "bodyType": "Formato do corpo",
+    "requestBody": "Corpo da requisição",
+    "credentialRef": "Referência de credencial",
+    "httpMethod": "Método",
+    "openLog": "Abrir log",
+    "openMonitor": "Abrir monitor",
+    "openTrace": "Abrir rastreamento",
+    "originalValues": "Valores originais",
+    "parameters": "Parâmetros",
     "name": "Nome do painel",
     "description": "Descrição",
     "key": "ID do painel",

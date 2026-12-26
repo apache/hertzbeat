@@ -67,6 +67,12 @@ export function SignalDashboardPanel({ state, panelId, select, selected }: Props
           }
         >
           <DashboardPanelRuntime
+            rowAccess={{
+              key: state.document!.metadata.name,
+              revision: state.active?.revision,
+              editing: !!state.editor,
+              canWrite: state.canWrite
+            }}
             key={state.runtimeIdentity}
             {...input}
             panelId={panelId}

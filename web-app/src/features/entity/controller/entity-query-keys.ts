@@ -20,6 +20,8 @@ import type { EntityMonitorQuery } from '../model/entity-contract';
 import { normalizeEntityMonitorQuery } from '../model/entity-monitor-query';
 
 export const entityQueryKeys = {
+  dependencyDecisions: (operator: string, scope: import('../model/service-dependency').DependencyScope) =>
+    ['entities', 'dependency-decisions', operator, scope] as const,
   registration: entityRegistrationQueryKeys.preview,
   registrationApply: entityRegistrationQueryKeys.apply,
   all: ['entities'] as const,
