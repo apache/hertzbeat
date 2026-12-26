@@ -21,10 +21,14 @@ import { Button, Divider, Space, Tag, Typography } from 'antd';
 import type { ExactTimeWindow } from '@/shared/query-context';
 
 import type { TopologyPageActions } from '../model/topology-page-contract';
+import type { TopologyQuery } from '../model/topology-model';
 import type { TopologyInspectorSelection } from '../model/topology-inspector-model';
 import styles from './topology-inspector.module.css';
 
+export type CallEvidence = (selected: TopologyInspectorSelection, query: TopologyQuery) => React.ReactNode;
+
 export type TopologyInspectorProps = {
+  evidence?: React.ReactNode;
   selected: TopologyInspectorSelection;
   window: ExactTimeWindow | undefined;
   actions: Pick<TopologyPageActions, 'openEntity' | 'querySignals'>;
@@ -60,13 +64,15 @@ export function InspectorActions({
   queryLabel,
   canQuery,
   onOpen,
-  onQuery
+  onQuery,
+  alternatives
 }: {
   openLabel: string;
   queryLabel: string;
   canQuery: boolean;
   onOpen: (() => void) | undefined;
   onQuery: () => void;
+  alternatives?: { label: string; open: () => void }[];
 }) {
   return (
     <div className={styles.inspectorActions}>
@@ -79,6 +85,15 @@ export function InspectorActions({
       <Button block icon={<LineChartOutlined />} aria-label={queryLabel} disabled={!canQuery} onClick={onQuery}>
         {queryLabel}
       </Button>
+      {alternatives?.length ? (
+        <Space wrap>
+          {alternatives.map(action => (
+            <Button key={action.label} onClick={action.open}>
+              {action.label}
+            </Button>
+          ))}
+        </Space>
+      ) : null}
     </div>
   );
 }

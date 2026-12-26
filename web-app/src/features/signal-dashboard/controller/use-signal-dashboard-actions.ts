@@ -153,7 +153,7 @@ function newIncomingTarget(source: HertzBeatDashboardDocument) {
   const target = copyDashboard(source, crypto.randomUUID(), source.spec.display.name);
   target.spec.panels = {};
   target.spec.variables = [];
-  target.spec.layouts[0].spec.items = [];
+  target.spec.layouts = [{ kind: 'Grid', spec: { items: [] } }];
   return target;
 }
 

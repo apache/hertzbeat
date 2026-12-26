@@ -117,6 +117,26 @@
       "rawLabel": "詳細"
     }
   },
+  "logFederation": {
+    "title": "外部ログテーブル",
+    "counts": "記録の種類 {{records}} 件 · ソース行 {{deliveries}} 件 · ID の競合 {{conflicts}} 件",
+    "records": "外部ログ記録",
+    "record": "ソース識別子と原文",
+    "time": "イベント時刻（ナノ秒）",
+    "service": "サービス",
+    "status": "ステータス",
+    "sources": "ソース",
+    "conflict": "記録の競合",
+    "window": "UTC 時間範囲 [{{from}}, {{to}})",
+    "loadError": "ソースを取得できません。",
+    "noSources": "このワークスペースには外部ログテーブルが設定されていません。",
+    "search": "検索",
+    "source_unavailable": "ソース {{source}} を利用できません。",
+    "source_denied": "ソース {{source}} が読み取りを拒否しました。",
+    "source_malformed": "ソース {{source}} が無効な記録を返しました。",
+    "source_limit": "ソース {{source}} が検索上限を超えました。時間範囲か条件を絞ってください。",
+    "queryError": "検索できませんでした。時間範囲とソースを確認してください。"
+  },
   "exploreInvestigation": {
     "title": "フォーカス調査",
     "exactWindow": "正確な調査時間範囲",
@@ -727,6 +747,26 @@
       "sourceUnavailable": "ソースの場所を取得できません。",
       "openFile": "ソースファイルを開く"
     },
+    "metricAlert": {
+      "create": "アラートルールを作成",
+      "continue": "ルール設定に進む",
+      "output": "グラフの出力",
+      "reduce": "時間集約",
+      "minutes": "評価期間（分）",
+      "compare": "比較条件",
+      "threshold": "しきい値（{{unit}}）",
+      "pooledPercentile": "全観測値の {{percentile}}",
+      "ratioOfSums": "評価期間の合計値の比",
+      "unknownUnit": "単位の報告なし",
+      "unavailable": "このグラフの出力はアラート評価で再現できません。",
+      "invalid": "評価期間と選択したクエリの長さを確認してください。",
+      "reducers": {
+        "avg": "平均",
+        "min": "最小",
+        "max": "最大",
+        "sum": "合計"
+      }
+    },
     "metricComposition": {
       "editor": "メトリクスクエリと数式",
       "addQuery": "クエリを追加",
@@ -861,7 +901,8 @@
       "later": "{{field}} を後へ",
       "moveLeft": "{{field}} を左へ移動",
       "moveRight": "{{field}} を右へ移動",
-      "reorderHint": "列見出しをドラッグして列を並べ替えます。",
+      "width": "{{field}} の列幅（px）",
+      "reorderHint": "ハンドルをドラッグするか、ハンドルにフォーカスして左右の矢印キーを押すと列を移動できます。",
       "actions": "すべての列操作",
       "insertLeft": "左側に列を挿入",
       "insertRight": "右側に列を挿入",
@@ -1419,6 +1460,26 @@
       },
       "comparisonExtent": "a/b 共通条件。範囲は a が対象。"
     },
+    "logMonitor": {
+      "create": "ログモニターを作成",
+      "condition": "ログ条件",
+      "count": "一致したログ数",
+      "rolling": "直近 {{seconds}} 秒間を評価します。",
+      "observed": "Explore の測定値は {{value}} です（{{start}} ～ {{end}}）。",
+      "noValue": "測定値なし",
+      "comparator": "比較演算子",
+      "threshold": "しきい値",
+      "dirty": "変更を適用してからモニターを作成してください。",
+      "pending": "クエリを実行し、現在の結果を待ってください。",
+      "source": "ログモニターは外部テレメトリソースに対応しています。",
+      "history": "過去のログの結果を選択してください。",
+      "derived": "単一のログ検索を選択してください。トランザクション、パターン、計算フィールド、サブクエリは異なる結果集合を使用します。",
+      "series": "期間全体の単一値を選択してください。時間バケット、レート、比較、数式、複数の測定には別の条件が必要です。",
+      "groups": "グループ化しない件数または保存フィールドの単一の測定を選択し、最小グループ件数を 1 に設定してください。",
+      "window": "24 時間以内の期間を選択してください。",
+      "length": "条件が 8192 文字を超えています。",
+      "invalid": "適用されたログ条件を読み取れません。"
+    },
     "logIssues": {
       "suspect": {
         "title": "原因候補のコミット",
@@ -1581,6 +1642,10 @@
     },
     "logCalculatedV2": {
       "formula": "数式",
+      "extractSelection": "選択範囲を抽出",
+      "selectionHint": "サンプルの一部を選択して抽出します。別の範囲を選ぶと抽出項目を追加できます。",
+      "tapToParse": "選択して抽出",
+      "selectionUnavailable": "ルールの制限内でこの範囲を特定できません。選択範囲またはパターンを変更してください。",
       "extraction": "抽出",
       "engine": "方式",
       "source": "元フィールド",
@@ -1625,6 +1690,7 @@
       },
       "functionDescriptions": {
         "abs": "絶対値",
+        "ceil": "整数に切り上げ",
         "ceiling": "整数に切り上げ",
         "floor": "整数に切り捨て",
         "min": "最小の数値",
@@ -1721,6 +1787,13 @@
       "min": "Y軸の最小値",
       "max": "Y軸の最大値",
       "auto": "自動",
+      "displayUnit": "グラフの単位",
+      "unitModes": {
+        "auto": "自動",
+        "source": "報告された単位"
+      },
+      "sourceBounds": "軸の範囲は報告された単位で指定します。",
+      "incompatibleUnit": "これらの系列には共通の {{unit}} スケールを使用できません。自動または報告された単位を選択してください。",
       "autoHint": "境界を空にすると自動で調整します。",
       "apply": "軸の範囲を適用",
       "invalidNumber": "有限の数値を入力するか、自動調整のため空にしてください。",

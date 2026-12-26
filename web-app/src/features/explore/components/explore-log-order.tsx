@@ -16,7 +16,8 @@
  */
 
 import { Button, Dropdown, Select } from 'antd';
-import { ArrowDownOutlined, ArrowUpOutlined, DownOutlined, UndoOutlined } from '@ant-design/icons';
+import { UndoOutlined } from '@ant-design/icons';
+import { logSortHeaderButton } from './explore-log-sort-header-button';
 import type { TFunction } from 'i18next';
 import type { LogExploreQuery } from '../model/explore-query';
 import { logColumnLabel, type LogColumn } from '../model/explore-log-columns';
@@ -63,19 +64,7 @@ export function ExploreLogOrderHeader({
         }
       }}
     >
-      <button
-        type="button"
-        className={styles.header}
-        title={t('explore.logSort.hint')}
-        aria-label={t('explore.logSort.menu', { field: label })}
-      >
-        {label}
-        <span aria-hidden>
-          {direction === 'ascending' && <ArrowUpOutlined />}
-          {direction === 'descending' && <ArrowDownOutlined />}
-          {!direction && <DownOutlined />}
-        </span>
-      </button>
+      {logSortHeaderButton(label, direction, t)}
     </Dropdown>
   );
 }
@@ -115,19 +104,7 @@ export function ExploreCalculatedSortHeader({
           )
       }}
     >
-      <button
-        type="button"
-        className={styles.header}
-        title={t('explore.logSort.hint')}
-        aria-label={t('explore.logSort.menu', { field: label })}
-      >
-        {label}
-        <span aria-hidden>
-          {direction === 'ascending' && <ArrowUpOutlined />}
-          {direction === 'descending' && <ArrowDownOutlined />}
-          {!direction && <DownOutlined />}
-        </span>
-      </button>
+      {logSortHeaderButton(label, direction, t)}
     </Dropdown>
   );
 }

@@ -22,14 +22,20 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
+import org.antlr.v4.runtime.BaseErrorListener;
 import org.antlr.v4.runtime.CharStreams;
 import org.antlr.v4.runtime.CommonTokenStream;
+import org.antlr.v4.runtime.RecognitionException;
+import org.antlr.v4.runtime.Recognizer;
 import org.antlr.v4.runtime.Token;
 import org.antlr.v4.runtime.tree.ParseTree;
 import org.apache.hertzbeat.alert.expr.AlertExpressionEvalVisitor;
 import org.apache.hertzbeat.alert.expr.AlertExpressionLexer;
 import org.apache.hertzbeat.alert.expr.AlertExpressionParser;
 import org.apache.hertzbeat.alert.service.DataSourceService;
+import org.apache.hertzbeat.alert.service.MetricWindowReader;
+import org.apache.hertzbeat.common.observability.gateway.AuthTokenRequestContext;
+import org.apache.hertzbeat.common.observability.gateway.TelemetrySourceContext;
 import org.apache.hertzbeat.common.constants.CommonConstants;
 import org.apache.hertzbeat.common.support.exception.AlertExpressionException;
 import org.apache.hertzbeat.common.support.valid.SqlSecurityException;
@@ -42,9 +48,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.ResourceBundle;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -75,6 +83,12 @@ public class DataSourceServiceImpl implements DataSourceService {
     @Setter
     private List<QueryExecutor> executors;
 
+    @Autowired(required = false)
+    private MetricWindowReader windowReader;
+
+    @Autowired(required = false)
+    private RollingPromqlThreshold rollingThreshold;
+
     private final SqlSecurityValidator logSqlSecurityValidator;
 
     private final SqlSecurityValidator traceSqlSecurityValidator;
@@ -93,32 +107,80 @@ public class DataSourceServiceImpl implements DataSourceService {
     }
 
     @Override
+    public void validateMetricExpression(String datasource, String expr, String provider) {
+        if (MetricWindowReader.DATASOURCE.equals(datasource)) {
+            windowReader(expr, provider).validate(expr, provider);
+            return;
+        }
+        parsedExpression(expr, approvedThreshold(datasource, provider, expr));
+        if (provider != null) {
+            metricExecutor(datasource, provider);
+        }
+    }
+
+    @Override
     public List<Map<String, Object>> calculate(String datasource, String expr) {
-        return calculate(datasource, expr, false);
+        return calculate(datasource, expr, null);
+    }
+
+    @Override
+    public List<Map<String, Object>> calculate(String datasource, String expr, String provider) {
+        return calculate(datasource, expr, provider, false);
     }
 
     @Override
     public List<Map<String, Object>> calculatePreview(String datasource, String expr) {
-        return calculate(datasource, expr, true);
+        return calculatePreview(datasource, expr, null);
     }
 
-    private List<Map<String, Object>> calculate(String datasource, String expr, boolean strict) {
-        if (!StringUtils.hasText(expr)) {
-            throw new IllegalArgumentException("Empty expression");
+    @Override
+    public List<Map<String, Object>> calculatePreview(String datasource, String expr, String provider) {
+        return calculate(datasource, expr, provider, true);
+    }
+
+    private MetricWindowReader windowReader(String expr, String provider) {
+        if (expr == null || expr.isBlank() || expr.length() > MAX_QUERY_LENGTH || windowReader == null
+                || !MetricWindowReader.supports(provider)) {
+            throw new AlertExpressionException("Native metric window or its provider is unavailable.");
         }
-        AlertQueryBudgetExecutor.validateInput(expr);
-        if (executors == null || executors.isEmpty()) {
+        return windowReader;
+    }
+
+    private QueryExecutor metricExecutor(String datasource, String provider) {
+        if (provider != null) {
+            if (!WarehouseConstants.PROMQL.equalsIgnoreCase(datasource)) {
+                throw new AlertExpressionException("An explicit metric provider requires a PromQL datasource.");
+            }
+            return executors.stream().filter(e -> provider.equals(e.getDatasource()) && e.support(datasource))
+                    .findFirst().orElseThrow(() -> new AlertExpressionException("Selected PromQL provider is unavailable."));
+        }
+        if (executors.isEmpty()) {
             throw new IllegalArgumentException(bundle.getString("alerter.datasource.executor.not.found"));
         }
-        QueryExecutor executor = executors.stream().filter(e -> e.support(datasource)).findFirst().orElse(null);
+        return executors.stream().filter(e -> e.support(datasource)).findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("Unsupported datasource: " + datasource));
+    }
 
-        if (executor == null) {
-            throw new IllegalArgumentException("Unsupported datasource: " + datasource);
+    private List<Map<String, Object>> calculate(String datasource, String expr, String provider, boolean strict) {
+        if (MetricWindowReader.DATASOURCE.equals(datasource)) {
+            var route = TelemetrySourceContext.capture();
+            String owner = route == null ? AuthTokenRequestContext.currentAuthenticatedWorkspaceId() : route.workspaceId();
+            var reader = windowReader(expr, provider);
+            return strict ? reader.read(owner, expr, provider) : reader.readScheduled(owner, expr, provider);
         }
-        // replace all white space
-        expr = expr.replaceAll("\\s+", " ");
+        String thresholdQuery = approvedThreshold(datasource, provider, expr);
+        ParseTree tree = parsedExpression(expr, thresholdQuery);
+        QueryExecutor executor = guardSql(new AlertQueryBudgetExecutor(metricExecutor(datasource, provider), thresholdQuery), EXPRESSION_SQL_VALIDATOR);
         try {
-            return evaluate(expr, guardSql(new AlertQueryBudgetExecutor(executor), EXPRESSION_SQL_VALIDATOR), strict);
+            AlertExpressionEvalVisitor visitor;
+            if (strict) {
+                visitor = new AlertExpressionEvalVisitor(executor::executePreview);
+            } else if (provider != null) {
+                visitor = new AlertExpressionEvalVisitor(executor::executeStrict);
+            } else {
+                visitor = new AlertExpressionEvalVisitor(executor::execute);
+            }
+            return visitor.visit(tree);
         } catch (AlertExpressionException ae) {
             if (strict) {
                 log.warn("Alert preview calculation rejected for datasource {}", datasource);
@@ -164,8 +226,7 @@ public class DataSourceServiceImpl implements DataSourceService {
         if (executor == null) {
             throw new IllegalArgumentException("Unsupported datasource: " + datasource);
         }
-        // replace all white space
-        expr = expr.replaceAll("\\s+", " ");
+        expr = normalizeWhitespace(expr);
 
         // SQL security validation for SQL-based datasources
         if (isSqlDatasource(datasource)) {
@@ -242,32 +303,151 @@ public class DataSourceServiceImpl implements DataSourceService {
         return logSqlSecurityValidator;
     }
 
-    private List<Map<String, Object>> evaluate(String expr, QueryExecutor executor, boolean strict) {
-        CommonTokenStream tokens = createTokenStream(expr);
-        AlertExpressionParser parser = new AlertExpressionParser(tokens);
-        // Validate EOF inside the cache loader so a valid prefix with trailing tokens is not cached.
-        // A cache hit then means the stored tree already consumed the whole expression.
-        ParseTree tree = expressionCache.get(expr, e -> {
-            ParseTree parsed = parser.expr();
-            if (tokens.LA(1) != Token.EOF) {
-                throw new AlertExpressionException(bundle.getString("alerter.calculate.parse.error"));
-            }
-            return parsed;
-        });
-        AlertExpressionEvalVisitor visitor = new AlertExpressionEvalVisitor(executor, tokens, strict);
-        return visitor.visit(tree);
+    private String approvedThreshold(String datasource, String provider, String expr) {
+        return rollingThreshold == null ? null : rollingThreshold.approvedQuery(datasource, provider, expr);
     }
 
-    private CommonTokenStream createTokenStream(String expr) {
+    private ParseTree parsedExpression(String expr, String approvedThresholdQuery) {
+        if (!StringUtils.hasText(expr)) {
+            throw new IllegalArgumentException("Empty expression");
+        }
+        if (approvedThresholdQuery == null) {
+            AlertQueryBudgetExecutor.validateInput(expr);
+        }
+        return expressionCache.get(normalizeWhitespace(expr), this::parse);
+    }
+
+    private ParseTree parse(String expr) {
+        BaseErrorListener rejectInvalid = new BaseErrorListener() {
+            @Override
+            public void syntaxError(Recognizer<?, ?> recognizer, Object symbol, int line, int position,
+                                    String message, RecognitionException cause) {
+                throw new AlertExpressionException(bundle.getString("alerter.calculate.parse.error"));
+            }
+        };
         AlertExpressionLexer lexer = new AlertExpressionLexer(CharStreams.fromString(expr));
-        return new CommonTokenStream(lexer);
+        lexer.removeErrorListeners();
+        lexer.addErrorListener(rejectInvalid);
+        CommonTokenStream tokens = new CommonTokenStream(lexer);
+        AlertExpressionParser parser = new AlertExpressionParser(tokens);
+        parser.removeErrorListeners();
+        parser.addErrorListener(rejectInvalid);
+        ParseTree tree = parser.expression();
+        for (Token token : tokens.getTokens()) {
+            int type = token.getType();
+            if ((type == AlertExpressionLexer.NUMBER || type == AlertExpressionLexer.FLOAT || type == AlertExpressionLexer.SCIENTIFIC_NUMBER)
+                    && !Double.isFinite(Double.parseDouble(token.getText()))) {
+                throw new AlertExpressionException("Alert numeric literals must be finite.");
+            }
+        }
+        return tree;
+    }
+
+    private static String normalizeWhitespace(String expr) {
+        StringBuilder normalized = new StringBuilder(expr.length());
+        int length = expr.length();
+        int i = 0;
+        while (i < length) {
+            char current = expr.charAt(i);
+            if (isExpressionWhitespace(current)) {
+                normalized.append(' ');
+                i++;
+                while (i < length && isExpressionWhitespace(expr.charAt(i))) {
+                    i++;
+                }
+                continue;
+            }
+            if (current == '\'' || current == '"') {
+                i = appendQuotedLiteral(expr, i, normalized);
+                continue;
+            }
+            if (current == '/' && i + 1 < length) {
+                char next = expr.charAt(i + 1);
+                if (next == '/') {
+                    i = appendLineComment(expr, i, normalized);
+                    continue;
+                }
+                if (next == '*') {
+                    i = appendBlockComment(expr, i, normalized);
+                    continue;
+                }
+            }
+            if (current == '-' && i + 1 < length && expr.charAt(i + 1) == '-') {
+                i = appendLineComment(expr, i, normalized);
+                continue;
+            }
+            normalized.append(current);
+            i++;
+        }
+        return normalized.toString();
+    }
+
+    private static int appendQuotedLiteral(String expr, int start, StringBuilder normalized) {
+        char quote = expr.charAt(start);
+        int length = expr.length();
+        int i = start + 1;
+        normalized.append(quote);
+        while (i < length) {
+            char current = expr.charAt(i);
+            normalized.append(current);
+            i++;
+            if (current == '\\' && i < length) {
+                normalized.append(expr.charAt(i));
+                i++;
+                continue;
+            }
+            if (current == quote) {
+                if (i < length && expr.charAt(i) == quote) {
+                    normalized.append(expr.charAt(i));
+                    i++;
+                    continue;
+                }
+                break;
+            }
+        }
+        return i;
+    }
+
+    private static int appendLineComment(String expr, int start, StringBuilder normalized) {
+        int length = expr.length();
+        int i = start;
+        while (i < length) {
+            char current = expr.charAt(i);
+            normalized.append(current);
+            i++;
+            if (current == '\n') {
+                break;
+            }
+        }
+        return i;
+    }
+
+    private static int appendBlockComment(String expr, int start, StringBuilder normalized) {
+        int length = expr.length();
+        int i = start;
+        while (i < length) {
+            char current = expr.charAt(i);
+            normalized.append(current);
+            i++;
+            if (current == '*' && i < length && expr.charAt(i) == '/') {
+                normalized.append('/');
+                i++;
+                break;
+            }
+        }
+        return i;
+    }
+
+    private static boolean isExpressionWhitespace(char c) {
+        return c == ' ' || c == '\t' || c == '\n' || c == '\u000B' || c == '\f' || c == '\r';
     }
 
     @Override
     public Map<String, Object> getAvailableExecutors() {
-        boolean hasPromqlExecutor = false;
         boolean hasSqlExecutor = false;
-        java.util.Set<String> availableExecutors = new java.util.HashSet<>();
+        Set<String> availableExecutors = new HashSet<>();
+        Set<String> promqlExecutors = new HashSet<>();
+        Set<String> windowProviders = new HashSet<>();
 
         if (executors != null) {
             for (QueryExecutor executor : executors) {
@@ -276,17 +456,25 @@ public class DataSourceServiceImpl implements DataSourceService {
 
                 // Check if executor supports promql
                 if (executor.support(WarehouseConstants.PROMQL)) {
-                    hasPromqlExecutor = true;
+                    promqlExecutors.add(datasource);
+                    if (windowReader != null && WarehouseConstants.GREPTIME_PROMQL.equals(datasource)) {
+                        windowProviders.add(datasource);
+                    }
                 }
                 // Check if executor supports sql
                 if (executor.support(WarehouseConstants.SQL)) {
                     hasSqlExecutor = true;
+                    if (windowReader != null && MetricWindowReader.ROLLUP_PROVIDER.equalsIgnoreCase(datasource)) {
+                        windowProviders.add(MetricWindowReader.ROLLUP_PROVIDER);
+                    }
                 }
             }
         }
 
         Map<String, Object> result = new java.util.HashMap<>(8);
-        result.put("hasPromqlExecutor", hasPromqlExecutor);
+        result.put("hasPromqlExecutor", !promqlExecutors.isEmpty());
+        result.put("promqlExecutors", promqlExecutors);
+        result.put("metricWindowProviders", windowProviders);
         result.put("hasSqlExecutor", hasSqlExecutor);
         result.put("availableExecutors", availableExecutors);
 

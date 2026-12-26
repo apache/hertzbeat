@@ -26,11 +26,13 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.hertzbeat.alert.service.MetricWindowGroup;
 import org.apache.hertzbeat.alert.util.AlertWorkspaceLabelKeys;
 import org.apache.hertzbeat.common.concurrent.ManagedExecutor;
 import org.apache.hertzbeat.common.concurrent.ManagedExecutors;
 import org.apache.hertzbeat.common.concurrent.WorkAdmissionGate;
 import org.apache.hertzbeat.common.config.VirtualThreadProperties;
+import org.apache.hertzbeat.common.constants.CommonConstants;
 import org.apache.hertzbeat.common.observability.gateway.AuthTokenScopes;
 import org.apache.hertzbeat.common.entity.alerter.SingleAlert;
 import org.springframework.beans.factory.DisposableBean;
@@ -106,12 +108,22 @@ public class AlarmCommonReduce implements DisposableBean {
     }
 
     public void reduceAndSendAlarm(String workspaceId, SingleAlert alert) {
+        submitAlarm(workspaceId, alert, null);
+    }
+
+    /** Only a scheduled native group can supply a durable cache coordinate for its rule. */
+    public void reduceAndSendPeriodicAlarm(String workspaceId, SingleAlert alert, String cacheKey) {
+        String ruleId = alert == null || alert.getLabels() == null ? null : alert.getLabels().get(CommonConstants.LABEL_DEFINE_ID);
+        submitAlarm(workspaceId, alert, MetricWindowGroup.belongsTo(ruleId, cacheKey) ? cacheKey : null);
+    }
+
+    private void submitAlarm(String workspaceId, SingleAlert alert, String scheduledFingerprint) {
         requireWorkspace(workspaceId);
         if (alert == null) {
             throw new IllegalArgumentException("alert_required");
         }
         alert.setWorkspaceId(workspaceId);
-        submitOrDefer(reduceAlarmTask(alert));
+        submitOrDefer(reduceAlarmTask(alert, scheduledFingerprint));
     }
 
     public void reduceAndSendAlarmGroup(Map<String, String> groupLabels, List<SingleAlert> alerts) {
@@ -139,7 +151,7 @@ public class AlarmCommonReduce implements DisposableBean {
                 // Generate alert fingerprint
                 for (SingleAlert alert : alerts) {
                     stripReservedWorkspaceLabels(alert);
-                    String fingerprint = generateAlertFingerprint(alert.getLabels());
+                    String fingerprint = durableFingerprint(alert.getLabels());
                     alert.setFingerprint(fingerprint);
                 }
                 // Process the group alert
@@ -237,13 +249,12 @@ public class AlarmCommonReduce implements DisposableBean {
         }
     }
 
-    Runnable reduceAlarmTask(SingleAlert alert) {
+    private Runnable reduceAlarmTask(SingleAlert alert, String scheduledFingerprint) {
         return () -> {
             try {
                 // Generate alert fingerprint
                 stripReservedWorkspaceLabels(alert);
-                String fingerprint = generateAlertFingerprint(alert.getLabels());
-                alert.setFingerprint(fingerprint);
+                alert.setFingerprint(scheduledFingerprint == null ? durableFingerprint(alert.getLabels()) : scheduledFingerprint);
                 alarmGroupReduce.processGroupAlert(alert);
             } catch (Exception e) {
                 log.error("Reduce alarm failed: {}", e.getMessage());
@@ -255,7 +266,7 @@ public class AlarmCommonReduce implements DisposableBean {
      * Generate fingerprint for alert to identify duplicates
      * Fingerprint is based on labels excluding timestamp related fields
      */
-    private String generateAlertFingerprint(Map<String, String> labels) {
+    public static String durableFingerprint(Map<String, String> labels) {
         return labels.entrySet().stream()
                 .filter(e -> !"timestamp".equals(e.getKey())
                         && !"starts_at".equals(e.getKey()) && !"actives_at".equals(e.getKey())

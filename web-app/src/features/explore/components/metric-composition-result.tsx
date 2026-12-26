@@ -69,19 +69,21 @@ function toggleOutput(view: MetricView, ref: string): MetricView {
 export function MetricViewSelector({
   view,
   onChange,
+  units,
   dataExtent,
   panelId
 }: {
   panelId?: string | undefined;
   view: MetricView;
   onChange: (view: MetricView) => void;
+  units?: readonly (string | undefined)[] | undefined;
   dataExtent?: MetricAxisDomain | undefined;
 }) {
   return (
     <>
       <MetricViewTabs panelId={panelId} mode={view.mode} onChange={mode => onChange({ ...view, mode })} />
       <MetricNumberSettings view={view} onChange={onChange} />
-      <MetricChartSettings view={view} onChange={onChange} dataExtent={dataExtent} />
+      <MetricChartSettings units={units} view={view} onChange={onChange} dataExtent={dataExtent} />
     </>
   );
 }

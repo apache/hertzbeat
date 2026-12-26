@@ -207,9 +207,10 @@ describe('SetupRouteBoundary', () => {
   });
 
   it('finishes setup through the backend login path with only transient username state', async () => {
-    api.loadSetupStatus.mockResolvedValue(
-      setupStatus('optional_configuration', 'local', { pendingWarnings: ['h2_non_production'] })
-    );
+    api.loadSetupStatus
+      .mockResolvedValueOnce(setupStatus('optional_configuration', 'local', { pendingWarnings: ['h2_non_production'] }))
+      .mockRejectedValueOnce(new SetupRequestError('unavailable'))
+      .mockResolvedValueOnce(setupStatus('complete', 'local'));
     api.completeSetup.mockResolvedValue({
       phase: 'complete',
       completedAt: '2026-08-09T08:00:00Z',
@@ -222,7 +223,12 @@ describe('SetupRouteBoundary', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Finish setup' }));
 
     await waitFor(() => expect(api.completeSetup).toHaveBeenCalledOnce());
-    expect(await screen.findByTestId('login-navigation')).toHaveTextContent('/passport/login:operator');
+    expect(screen.queryByTestId('login-navigation')).not.toBeInTheDocument();
+    expect(await screen.findByTestId('login-navigation', {}, { timeout: 4000 })).toHaveTextContent(
+      '/passport/login:operator'
+    );
+    expect(api.loadSetupStatus).toHaveBeenCalledTimes(3);
+    expect(api.completeSetup).toHaveBeenCalledOnce();
     expect(screen.getByTestId('login-navigation')).not.toHaveTextContent('password');
   });
 

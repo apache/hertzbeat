@@ -117,6 +117,26 @@
       "rawLabel": "高级"
     }
   },
+  "logFederation": {
+    "title": "外部日志表",
+    "counts": "{{records}} 个记录版本 · {{deliveries}} 条源行 · {{conflicts}} 个身份冲突",
+    "records": "外部日志记录",
+    "record": "来源身份及原文",
+    "time": "事件时间（纳秒）",
+    "service": "服务",
+    "status": "状态",
+    "sources": "来源",
+    "conflict": "记录冲突",
+    "window": "UTC 时间范围 [{{from}}, {{to}})",
+    "loadError": "无法读取来源。",
+    "noSources": "此工作区尚未配置外部日志表。",
+    "search": "搜索",
+    "source_unavailable": "来源 {{source}} 不可用。",
+    "source_denied": "来源 {{source}} 拒绝读取。",
+    "source_malformed": "来源 {{source}} 返回了无效记录。",
+    "source_limit": "来源 {{source}} 超出搜索上限。请缩小时间范围或收紧筛选条件。",
+    "queryError": "无法完成搜索。请检查时间范围和来源。"
+  },
   "exploreInvestigation": {
     "title": "聚焦调查",
     "exactWindow": "精确调查时间范围",
@@ -727,6 +747,26 @@
       "sourceUnavailable": "源码位置不可用。",
       "openFile": "打开源文件"
     },
+    "metricAlert": {
+      "create": "创建告警规则",
+      "continue": "继续配置规则",
+      "output": "图表输出",
+      "reduce": "时间聚合",
+      "minutes": "评估窗口（分钟）",
+      "compare": "比较方式",
+      "threshold": "阈值（{{unit}}）",
+      "pooledPercentile": "全部观测值的 {{percentile}}",
+      "ratioOfSums": "窗口内两项总和之比",
+      "unknownUnit": "单位未报告",
+      "unavailable": "当前告警计算器无法还原这条图表输出。",
+      "invalid": "请检查评估窗口和所选查询的长度。",
+      "reducers": {
+        "avg": "平均值",
+        "min": "最小值",
+        "max": "最大值",
+        "sum": "总和"
+      }
+    },
     "metricComposition": {
       "editor": "指标查询与公式",
       "addQuery": "添加查询",
@@ -861,7 +901,8 @@
       "later": "将 {{field}} 后移",
       "moveLeft": "将 {{field}} 左移",
       "moveRight": "将 {{field}} 右移",
-      "reorderHint": "拖动列标题可调整列顺序。",
+      "width": "{{field}}列宽（px）",
+      "reorderHint": "拖动手柄可移动此列，也可以聚焦手柄后按左右方向键。",
       "actions": "所有列操作",
       "insertLeft": "在左侧插入列",
       "insertRight": "在右侧插入列",
@@ -1419,6 +1460,26 @@
       },
       "comparisonExtent": "a/b 共用筛选；范围基于 a。"
     },
+    "logMonitor": {
+      "create": "创建日志监控",
+      "condition": "日志条件",
+      "count": "匹配日志数",
+      "rolling": "每次计算最近 {{seconds}} 秒的数据。",
+      "observed": "Explore 在 {{start}} 至 {{end}} 测得 {{value}}。",
+      "noValue": "无测量值",
+      "comparator": "比较运算符",
+      "threshold": "阈值",
+      "dirty": "请先应用更改，再创建监控。",
+      "pending": "请运行查询，等待当前结果。",
+      "source": "日志监控支持外部遥测数据源。",
+      "history": "请选择历史日志结果以创建监控。",
+      "derived": "请选择单个日志搜索。事务、模式、计算字段和子查询使用不同的结果集。",
+      "series": "请选择整个时间窗口的单个值。时间分桶、速率、比较、公式和多个度量需要其他条件。",
+      "groups": "请选择未分组的计数或单个存储字段度量，并将最小分组计数设为 1。",
+      "window": "请选择不超过 24 小时的时间窗口。",
+      "length": "条件超过 8192 个字符。",
+      "invalid": "无法读取已应用的日志条件。"
+    },
     "logIssues": {
       "suspect": {
         "title": "疑似引入提交",
@@ -1581,6 +1642,10 @@
     },
     "logCalculatedV2": {
       "formula": "公式",
+      "extractSelection": "提取选中文本",
+      "selectionHint": "选中部分样本文本以提取，再选一处可添加另一个字段。",
+      "tapToParse": "点选提取",
+      "selectionUnavailable": "无法在规则限制内单独提取所选内容。请调整选区或编辑模式。",
       "extraction": "提取",
       "engine": "方式",
       "source": "源字段",
@@ -1625,6 +1690,7 @@
       },
       "functionDescriptions": {
         "abs": "绝对值",
+        "ceil": "向上取整",
         "ceiling": "向上取整",
         "floor": "向下取整",
         "min": "取最小数值",
@@ -1721,6 +1787,13 @@
       "min": "纵轴最小值",
       "max": "纵轴最大值",
       "auto": "自动",
+      "displayUnit": "图形单位",
+      "unitModes": {
+        "auto": "自动",
+        "source": "上报单位"
+      },
+      "sourceBounds": "坐标轴范围使用上报单位。",
+      "incompatibleUnit": "这些序列无法共用 {{unit}} 刻度。请选择自动或上报单位。",
       "autoHint": "留空表示该边界使用自动缩放。",
       "apply": "应用纵轴范围",
       "invalidNumber": "请输入有限数值，或留空使用自动缩放。",

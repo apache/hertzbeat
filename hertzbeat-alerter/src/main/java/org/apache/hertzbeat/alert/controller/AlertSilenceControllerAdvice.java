@@ -23,6 +23,8 @@ import static org.apache.hertzbeat.common.constants.CommonConstants.MONITOR_NOT_
 import lombok.extern.slf4j.Slf4j;
 import org.apache.hertzbeat.alert.service.AlertSilenceNotFoundException;
 import org.apache.hertzbeat.common.entity.dto.Message;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -33,6 +35,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 /** Safe and non-reflective failure mapping for the two existing alert-silence controllers. */
 @Slf4j
+@Order(Ordered.HIGHEST_PRECEDENCE)
 @RestControllerAdvice(assignableTypes = {AlertSilenceController.class, AlertSilencesController.class})
 public class AlertSilenceControllerAdvice {
 

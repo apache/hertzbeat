@@ -56,6 +56,7 @@ export type PersesSignalRuntimeProps =
       data: TimeSeriesData;
       legend?: boolean | undefined;
       display?: 'line' | 'bar' | undefined;
+      stackBars?: boolean | undefined;
       compact?: boolean | undefined;
       countAxisMax?: number | undefined;
       renderTimestamp?: ((timestamp: number) => ReactNode) | undefined;
@@ -298,7 +299,10 @@ function metricPanelDefinition(
         spec: {
           ...(props.compact || props.legend === false ? {} : { legend: { position: 'bottom', size: 'small' } }),
           ...axis,
-          visual: props.display === 'bar' ? barVisual(Boolean(props.compact), dark) : lineVisual(props.data, dark)
+          visual:
+            props.display === 'bar'
+              ? barVisual(Boolean(props.compact), dark, props.stackBars)
+              : lineVisual(props.data, dark)
         }
       }
     }
@@ -317,10 +321,11 @@ function checkedMetricYAxis(props: Extract<SnapshotRuntimeProps, { kind: 'metric
   return axis;
 }
 
-function barVisual(compact: boolean, dark: boolean) {
+function barVisual(compact: boolean, dark: boolean, stackBars = false) {
   return {
     display: 'bar',
     lineWidth: 0,
+    ...(stackBars ? { stack: 'all' } : {}),
     showPoints: 'auto',
     ...(compact || dark ? { palette: { mode: 'categorical' } } : {})
   } as const;

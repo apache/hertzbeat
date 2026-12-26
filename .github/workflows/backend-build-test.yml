@@ -52,6 +52,16 @@ on:
       - 'e2e/README.md'
       - 'hip/**/*.md'
       - 'mcp-servers/**/*.md'
+      - 'mcp-servers/mcp-bash-server/**'
+      - '.github/workflows/mcp-bashserver-test.yml'
+      - '.github/workflows/frontend-build-test.yml'
+      - '.github/workflows/doc-build-test.yml'
+      - '.markdownlint-cli2.jsonc'
+      - 'script/ci/docs/**'
+      - 'script/ci/exclude_files.txt'
+      - 'script/ci/link_check.json'
+      - 'web-app/tests/**'
+      - 'web-app/playwright*.config.ts'
       - 'web-app/**/*.md'
       - 'home/**'
 
@@ -60,7 +70,20 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  backend-package:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      backend: ${{ steps.scope.outputs.backend }}
+      schema: ${{ steps.scope.outputs.schema }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - run: python3 script/ci/test_pr_scope.py
+      - id: scope
+        run: python3 script/ci/pr_scope.py
+
+  backend-package-and-image-e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -111,6 +134,7 @@ jobs:
           python3 script/ci/verify-server-release-package.py "$server_archive"
 
       - name: Upload backend distribution
+        if: github.event_name == 'push'
         uses: actions/upload-artifact@v4
         with:
           name: backend-dist-${{ github.run_id }}
@@ -118,7 +142,42 @@ jobs:
           retention-days: 1
           compression-level: 0
 
+      - name: Build Image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
+        with:
+          context: ./dist
+          file: ./script/docker/server/Dockerfile
+          push: false
+          tags: apache/hertzbeat:test
+
+      - name: Start E2E environment
+        working-directory: e2e
+        run: |
+          docker compose version
+          docker compose up -d --wait hertzbeat checker
+
+      - name: Run authentication contract tests
+        env:
+          SERVER: http://localhost:1157
+        run: python3 script/ci/auth_contract_test.py
+
+      - name: Run API E2E tests
+        working-directory: e2e
+        run: docker compose up --exit-code-from testing --remove-orphans
+
+      # upload application logs
+      - name: Upload logs & API test reports
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hz-logs-${{ github.run_id }}
+          path: |
+            e2e/logs/
+            e2e/report/
+
   backend-test:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -160,6 +219,8 @@ jobs:
           verbose: true
 
   backend-schema:
+    needs: changes
+    if: needs.changes.outputs.schema == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -177,36 +238,15 @@ jobs:
             --file pom.xml
 
   backend-maven-e2e:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          # A pull request is checked out as its merge into the base, so the base is HEAD^1.
-          fetch-depth: 2
-
-      # The E2E modules never read web-app/, so a pull request confined to it skips the Maven steps.
-      - name: Detect changes outside web-app
-        id: changes
-        if: github.event_name == 'pull_request'
-        run: |
-          skip=false
-          if git rev-parse --verify --quiet HEAD^2 >/dev/null; then
-            changed=$(git diff --no-renames --ignore-submodules=none --name-only HEAD^1 HEAD)
-            outside=$(git diff --no-renames --ignore-submodules=none --name-only HEAD^1 HEAD -- . ':(exclude)web-app/')
-            if [ -n "$changed" ] && [ -z "$outside" ]; then
-              skip=true
-            fi
-            echo "changed outside web-app: ${outside:-none}"
-          fi
-          echo "skip=$skip"
-          echo "skip=$skip" >> "$GITHUB_OUTPUT"
-
       - uses: ./script/ci/github-actions/setup-deps
-        if: steps.changes.outputs.skip != 'true'
 
       # backend-test already runs the unit tests of the -am modules; only compile them here.
       - name: Build backend Maven E2E modules
-        if: steps.changes.outputs.skip != 'true'
         run: |
           misnamed=$(find hertzbeat-e2e -path '*/src/test/java/*' \
             \( -name '*Test.java' -o -name 'Test*.java' -o -name '*Tests.java' -o -name '*TestCase.java' \) \
@@ -225,7 +265,6 @@ jobs:
             --file pom.xml
 
       - name: Verify E2E tests ran
-        if: steps.changes.outputs.skip != 'true'
         run: |
           for module in hertzbeat-e2e/*/; do
             if [ -n "$(find "${module}src/test/java" -name '*E2eTest.java' ! -name 'Abstract*' 2>/dev/null)" ] \
@@ -234,48 +273,3 @@ jobs:
               exit 1
             fi
           done
-
-  backend-image-e2e:
-    needs: backend-package
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Download backend distribution
-        uses: actions/download-artifact@v4
-        with:
-          name: backend-dist-${{ github.run_id }}
-          path: dist/
-
-      - name: Build Image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
-        with:
-          context: ./dist
-          file: ./script/docker/server/Dockerfile
-          push: false
-          tags: apache/hertzbeat:test
-
-      - name: Start E2E environment
-        working-directory: e2e
-        run: |
-          docker compose version
-          docker compose up -d --wait hertzbeat checker
-
-      - name: Run authentication contract tests
-        env:
-          SERVER: http://localhost:1157
-        run: python3 script/ci/auth_contract_test.py
-
-      - name: Run API E2E tests
-        working-directory: e2e
-        run: docker compose up --exit-code-from testing --remove-orphans
-
-      # upload application logs
-      - name: Upload logs & API test reports
-        uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: hz-logs-${{ github.run_id }}
-          path: |
-            e2e/logs/
-            e2e/report/

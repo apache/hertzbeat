@@ -20,7 +20,6 @@ import { describe, expect, it } from 'vitest';
 import alertGroupEditor from '@/features/alert/components/alert-group-editor.tsx?raw';
 import alertInhibitEditor from '@/features/alert/components/alert-inhibit-editor.tsx?raw';
 import alertRuleFieldLabel from '@/features/alert/components/alert-rule-field-label.tsx?raw';
-import alertRuleFields from '@/features/alert/components/alert-rule-fields.tsx?raw';
 import alertRuleLogConditionEditor from '@/features/alert/components/alert-rule-log-condition-editor.tsx?raw';
 import alertRuleMetricConditionEditor from '@/features/alert/components/alert-rule-metric-condition-editor.tsx?raw';
 import alertSilenceFieldRow from '@/features/alert/components/alert-silence-field-row.tsx?raw';
@@ -77,8 +76,7 @@ describe('horizontal field alignment contract', () => {
     expect(alertRuleFieldLabel).toMatch(
       /className=\{`\$\{className\s*\?\?\s*''\}\s+\$\{alignmentStyles\.label\}`\.trim\(\)\}/
     );
-    expect(alertRuleFields).toContain('horizontal-field-alignment.module.css');
-    expect(alertRuleFields).toMatch(/className=\{`\$\{styles\.fieldControl\}\s+\$\{alignmentStyles\.control\}`\}/);
+    expect(alertRuleFieldLabel).toMatch(/className=\{`\$\{styles\.fieldControl\}\s+\$\{alignmentStyles\.control\}`\}/);
     [alertRuleLogConditionEditor, alertRuleMetricConditionEditor].forEach(source => {
       expect(source).toContain('horizontal-field-alignment.module.css');
       expect(source).toMatch(

@@ -90,8 +90,8 @@ export function useTopologyPageController(options: ControllerOptions = {}): Topo
       discoverResources: () => void navigate(entityRoutePaths.discovery),
       openEntity: entityId =>
         void navigate(buildTopologyEntityPath(entityId, `${location.pathname}${location.search}`)),
-      querySignals: (node, window) => {
-        const path = buildTopologySignalPath(node, window);
+      querySignals: (node, window, signal) => {
+        const path = buildTopologySignalPath(node, window, request?.query.timeZone, signal);
         if (path) void navigate(path);
       },
       changeScope: (patch: TopologyScopePatch) => {
