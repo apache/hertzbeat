@@ -31,14 +31,10 @@ import org.apache.hertzbeat.common.entity.job.protocol.KafkaProtocol;
 import org.apache.hertzbeat.common.entity.message.CollectRep;
 import org.apache.kafka.clients.admin.AdminClient;
 import org.apache.kafka.clients.admin.AdminClientConfig;
-import org.apache.kafka.clients.admin.ConsumerGroupDescription;
 import org.apache.kafka.clients.admin.ConsumerGroupListing;
-import org.apache.kafka.clients.admin.DescribeConsumerGroupsResult;
 import org.apache.kafka.clients.admin.DescribeTopicsResult;
 import org.apache.kafka.clients.admin.KafkaAdminClient;
-import org.apache.kafka.clients.admin.ListConsumerGroupOffsetsResult;
-import org.apache.kafka.clients.admin.ListConsumerGroupsResult;
-import org.apache.kafka.clients.admin.ListOffsetsResult.ListOffsetsResultInfo;
+import org.apache.kafka.clients.admin.ListOffsetsResult;
 import org.apache.kafka.clients.admin.ListTopicsOptions;
 import org.apache.kafka.clients.admin.ListTopicsResult;
 import org.apache.kafka.clients.admin.OffsetSpec;
@@ -47,17 +43,16 @@ import org.apache.kafka.clients.consumer.OffsetAndMetadata;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.TopicPartitionInfo;
 
-import java.util.Collection;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
+import java.util.StringJoiner;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -65,9 +60,6 @@ import java.util.stream.Collectors;
 
 @Slf4j
 public class KafkaCollectImpl extends AbstractCollect {
-
-    private static final String LAG_NUM = "lag_num";
-    private static final String PARTITION_OFFSET = "Partition_offset";
 
     private final GlobalConnectionCache connectionCommonCache = GlobalConnectionCache.getInstance();
 
@@ -119,97 +111,66 @@ public class KafkaCollectImpl extends AbstractCollect {
         });
     }
 
-    /**
-     * Collect Topic ConsumerGroups Message
-     *
-     * @param builder     The MetricsData builder
-     * @param adminClient The AdminClient
-     */
-    private static void collectTopicConsumerGroups(CollectRep.MetricsData.Builder builder, AdminClient adminClient, Boolean monitorInternalTopic) throws InterruptedException, ExecutionException {
-        ListTopicsOptions options = new ListTopicsOptions();
-        options.listInternal(true);
-        // Get all consumer groups
-        ListConsumerGroupsResult consumerGroupsResult = adminClient.listConsumerGroups();
-        Collection<ConsumerGroupListing> consumerGroups = consumerGroupsResult.all().get();
-        // Get the list of consumer groups for each topic
-        Map<String, Set<String>> topicConsumerGroupsMap = getTopicConsumerGroupsMap(consumerGroups, adminClient);
-        topicConsumerGroupsMap.entrySet().stream()
-                .flatMap(entry -> entry.getValue().stream()
-                        .map(groupId -> {
-                            try {
-                                String topicName = entry.getKey();
-                                if (filterInternalTopics(topicName, monitorInternalTopic)) {
-                                    DescribeConsumerGroupsResult describeResult = adminClient.describeConsumerGroups(Collections.singletonList(groupId));
-                                    Map<String, ConsumerGroupDescription> consumerGroupDescriptions = describeResult.all().get();
-                                    ConsumerGroupDescription description = consumerGroupDescriptions.get(groupId);
-                                    Map<String, String> offsetAndLagNum = getConsumerGroupMetrics(topicName, groupId, adminClient);
-                                    return CollectRep.ValueRow.newBuilder()
-                                            .addColumn(groupId)
-                                            .addColumn(String.valueOf(description.members().size()))
-                                            .addColumn(topicName)
-                                            .addColumn(offsetAndLagNum.get(PARTITION_OFFSET))
-                                            .addColumn(offsetAndLagNum.get(LAG_NUM))
-                                            .build();
-                                }
-                            } catch (InterruptedException | ExecutionException e) {
-                                log.warn("group {} get message fail", groupId);
-                            }
-                            return null;
-                        })
-                )
-                .filter(Objects::nonNull)
-                .forEach(builder::addValueRow);
-    }
+    private static void collectTopicConsumerGroups(CollectRep.MetricsData.Builder builder, AdminClient adminClient,
+            Boolean monitorInternalTopic) throws InterruptedException, ExecutionException {
+        // Keep the result empty if reading committed offsets fails for a later group.
+        List<CollectRep.ValueRow> rows = new ArrayList<>();
+        OffsetSpec latest = OffsetSpec.latest();
+        for (ConsumerGroupListing group : adminClient.listConsumerGroups().all().get()) {
+            String groupId = group.groupId();
+            Map<TopicPartition, OffsetAndMetadata> offsets = adminClient.listConsumerGroupOffsets(groupId)
+                    .partitionsToOffsetAndMetadata().get();
+            Map<String, List<TopicPartition>> partitionsByTopic = new HashMap<>();
+            Map<TopicPartition, OffsetSpec> request = new HashMap<>();
+            offsets.forEach((partition, committed) -> {
+                if (committed != null && filterInternalTopics(partition.topic(), monitorInternalTopic)) {
+                    partitionsByTopic.computeIfAbsent(partition.topic(), key -> new ArrayList<>()).add(partition);
+                    request.put(partition, latest);
+                }
+            });
+            if (request.isEmpty()) {
+                continue;
+            }
 
-    private static Map<String, Set<String>> getTopicConsumerGroupsMap(Collection<ConsumerGroupListing> consumerGroups,
-                                                                      AdminClient adminClient)
-            throws ExecutionException, InterruptedException {
-        Map<String, Set<String>> topicConsumerGroupsMap = new HashMap<>();
-        for (ConsumerGroupListing consumerGroup : consumerGroups) {
-            String groupId = consumerGroup.groupId();
-            // Get the offset information for the consumer group
-            ListConsumerGroupOffsetsResult consumerGroupOffsetsResult = adminClient.listConsumerGroupOffsets(groupId);
-            Map<TopicPartition, OffsetAndMetadata> topicOffsets = consumerGroupOffsetsResult.partitionsToOffsetAndMetadata().get();
-            // Iterate over all TopicPartitions consumed by the consumer group
-            for (Map.Entry<TopicPartition, OffsetAndMetadata> entry : topicOffsets.entrySet()) {
-                String topic = entry.getKey().topic();
-                topicConsumerGroupsMap.computeIfAbsent(topic, k -> new HashSet<>()).add(groupId);
+            int memberCount;
+            try {
+                memberCount = adminClient.describeConsumerGroups(Collections.singletonList(groupId))
+                        .describedGroups().get(groupId).get().members().size();
+            } catch (ExecutionException e) {
+                log.warn("Failed to describe consumer group {}: {}", groupId, e.getMessage());
+                continue;
+            }
+
+            ListOffsetsResult latestOffsets = adminClient.listOffsets(request);
+            for (var topic : partitionsByTopic.entrySet()) {
+                try {
+                    rows.add(getConsumerGroupMetrics(groupId, memberCount, topic, offsets, latestOffsets));
+                } catch (ExecutionException e) {
+                    log.warn("Failed to get offsets for group {} and topic {}: {}", groupId, topic.getKey(), e.getMessage());
+                }
             }
         }
-        return topicConsumerGroupsMap;
+        rows.forEach(builder::addValueRow);
     }
 
-    private static Map<String, String> getConsumerGroupMetrics(String topic, String groupId, AdminClient adminClient)
-            throws ExecutionException, InterruptedException {
-        // Get the offset for each groupId for the specified topic
-        ListConsumerGroupOffsetsResult consumerGroupOffsetsResult = adminClient.listConsumerGroupOffsets(groupId);
-        Map<TopicPartition, OffsetAndMetadata> topicOffsets = consumerGroupOffsetsResult.partitionsToOffsetAndMetadata().get();
+    private static CollectRep.ValueRow getConsumerGroupMetrics(String groupId, int memberCount,
+            Entry<String, List<TopicPartition>> topic, Map<TopicPartition, OffsetAndMetadata> offsets,
+            ListOffsetsResult latestOffsets) throws ExecutionException, InterruptedException {
         long totalLag = 0L;
-        for (Entry<TopicPartition, OffsetAndMetadata> topicPartitionOffsetAndMetadataEntry : topicOffsets.entrySet()) {
-            if (topicPartitionOffsetAndMetadataEntry.getKey().topic().equals(topic)) {
-                OffsetAndMetadata offsetMetadata = topicPartitionOffsetAndMetadataEntry.getValue();
-                TopicPartition partition = topicPartitionOffsetAndMetadataEntry.getKey();
-                // Get the latest offset for each TopicPartition
-                ListOffsetsResultInfo resultInfo = adminClient.listOffsets(
-                        Collections.singletonMap(partition, OffsetSpec.latest())).all().get().get(partition);
-                long latestOffset = resultInfo.offset();
-                // Accumulate the lag for each partition
-                long l = latestOffset - offsetMetadata.offset();
-                totalLag += l;
-            }
+        StringJoiner partitionOffsets = new StringJoiner(",", "[", "]");
+        for (TopicPartition partition : topic.getValue()) {
+            long committed = offsets.get(partition).offset();
+            // Resolve partitions individually so a failed lookup only affects its own topic.
+            totalLag += latestOffsets.partitionResult(partition).get().offset() - committed;
+            partitionOffsets.add(String.valueOf(committed));
         }
-        // Get all offsets and convert them to a string, joined by "、"
-        String partitionOffsets = topicOffsets.entrySet().stream()
-                .filter(entry -> entry.getKey().topic().equals(topic))
-                .map(entry -> String.valueOf(entry.getValue().offset()))
-                .collect(Collectors.collectingAndThen(
-                        Collectors.joining(","),
-                        result -> "[" + result + "]"
-                ));
-        Map<String, String> res = new HashMap<>();
-        res.put(LAG_NUM, String.valueOf(totalLag));
-        res.put(PARTITION_OFFSET, partitionOffsets);
-        return res;
+        return CollectRep.ValueRow.newBuilder()
+                .addColumn(groupId)
+                .addColumn(String.valueOf(memberCount))
+                .addColumn(topic.getKey())
+                .addColumn(partitionOffsets.toString())
+                .addColumn(String.valueOf(totalLag))
+                .build();
     }
 
     private static boolean filterInternalTopics(String topic, Boolean monitorInternalTopic) {
