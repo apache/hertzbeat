@@ -2312,6 +2312,7 @@
       "environmentEmpty": "暂无环境"
     },
     "v3": {
+      "serverTime": "服务器时间 {{time}}",
       "otherStatus": "其他状态",
       "firingGroups": "{{count}}组触发告警",
       "unavailableMonitors": "{{count}}个不可用监控",
@@ -3181,6 +3182,7 @@
   },
   "systemConfig": {
     "title": "系统设置",
+    "description": "配置全局语言和时区。",
     "loading": "正在加载系统设置…",
     "readOnly": "只有管理员可以修改系统设置。",
     "recovery": "无法确认已保存的设置，请先核对服务器当前设置再继续。",
@@ -3752,7 +3754,8 @@
       "clearSaved": "清除已保存凭证",
       "retainHint": "留空以保留已保存凭证",
       "enterHint": "输入凭证",
-      "clearPending": "保存后将清除凭证"
+      "clearPending": "保存后将清除凭证",
+      "reenter": "目标地址或认证方式已更改，请重新输入凭证。"
     },
     "types": {
       "sms": "短信",
@@ -5864,6 +5867,96 @@
       "name": "服务"
     }
   },
+  "otlpNormalization": {
+    "integrations": {
+      "title": "集成服务名覆盖",
+      "all": "迁移所有当前和今后的集成覆盖",
+      "intake": "保存后，策略对本工作区新接收的 Span 生效。手动设置的服务名会保留。",
+      "selected": "已单独选择（{{count}}）",
+      "undoName": "取消为 {{base}} 迁移 {{alias}}",
+      "empty": "此时间窗口内未上报集成覆盖。",
+      "alias": "上报的覆盖名",
+      "base": "基础服务",
+      "counts": "已迁移 / 已观测 Span",
+      "migrate": "迁移",
+      "toggleName": "将 {{alias}} 迁移到 {{base}}",
+      "review": "查看引用",
+      "previous": "上一页",
+      "next": "下一页",
+      "related": "{{alias}} → {{base}} 的引用",
+      "noAssets": "未发现相关仪表盘或已绑定的监控。",
+      "spanFilter": "仪表盘 · Span 服务名筛选",
+      "scopedPanel": "仪表盘 · 服务范围",
+      "boundMonitor": "监控 · 实体绑定"
+    },
+    "title": "遥测归一化规则",
+    "intakeHelp": "规则用于新接收的 OTLP 数据。每个字段使用首条匹配的改写规则。富化规则补充缺失的标签。",
+    "renames": "命名规则",
+    "tags": "标签富化",
+    "add": "添加规则",
+    "remove": "移除",
+    "rule": "规则",
+    "field": "改写字段",
+    "pattern": "RE2 匹配表达式",
+    "replacement": "替换值",
+    "tag": "标签名",
+    "valueSource": "取值来源",
+    "signals": "遥测信号",
+    "scope": {
+      "service": "匹配服务",
+      "namespace": "匹配命名空间",
+      "environment": "匹配环境"
+    },
+    "any": "不限",
+    "conditions": "匹配资源标签",
+    "conditionExample": "team.name=payments",
+    "conditionInvalid": "每个条件使用「标签名=值」格式。",
+    "enabled": "对新遥测启用",
+    "disabled": "已停用",
+    "applyEdit": "应用规则编辑",
+    "moveUp": "上移规则",
+    "moveDown": "下移规则",
+    "preview": "影响预览",
+    "previewService": "筛选样本服务",
+    "previewEnvironment": "筛选样本环境",
+    "missingWindow": "请在服务列表选择时段以预览真实遥测。",
+    "runPreview": "预览影响",
+    "sampleCounts": "样本服务身份 {{services}} → {{nextServices}}。样本资源 {{resources}} → {{nextResources}}。",
+    "sampleSignalScope": "标签变化来自链路和日志样本。指标目录用于核对服务身份。",
+    "sampleLimit": "预览包含所选时段内的有限样本。",
+    "changedOnly": "仅显示受影响项",
+    "before": "上报值",
+    "after": "应用草稿后",
+    "evidence": "信号与规则",
+    "unreported": "未上报",
+    "saved": "规则已保存。",
+    "conflict": "已保存的策略有新版本。重新加载后再保存。",
+    "reload": "重新加载已保存规则",
+    "invalid": "请检查规则字段和作用范围。",
+    "invalidPattern": "请输入有效的 RE2 匹配表达式。",
+    "permission": "需要管理员权限。",
+    "unavailable": "暂时无法读取或更新遥测归一化规则。",
+    "kind": {
+      "SERVICE": "服务名",
+      "ENVIRONMENT": "环境名",
+      "RESOURCE": "端点资源名"
+    },
+    "source": {
+      "CATALOG": "目录元信息",
+      "ATTRIBUTE": "遥测属性",
+      "FIXED": "固定值"
+    },
+    "sourceValue": {
+      "CATALOG": "目录字段或标签",
+      "ATTRIBUTE": "来源属性名",
+      "FIXED": "标签值"
+    },
+    "signal": {
+      "TRACES": "链路",
+      "LOGS": "日志",
+      "METRICS": "指标"
+    }
+  },
   "exploreSaved": {
     "views": "视图",
     "myView": "我的视图",
@@ -5953,6 +6046,9 @@
     "edit": "编辑仪表盘",
     "copy": "复制仪表盘",
     "copyName": "{{name}} 副本",
+    "alertEvents": "告警时间标注",
+    "annotationError": "告警时间标注加载失败",
+    "annotationLimit": "显示前 200 条告警",
     "name": "仪表盘名称",
     "description": "说明",
     "key": "仪表盘 ID",

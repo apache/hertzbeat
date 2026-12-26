@@ -39,6 +39,8 @@ import java.util.Objects;
 /** Deterministic runtime loop that coordinates model calls and read-only tool observations. */
 public class AgentRuntimeLoop {
 
+    private static final int MODEL_ERROR_LIMIT = 512;
+    private static final int MAX_LOGGED_CAUSES = 3;
     private static final String TOOL_SEARCH = "tool.search";
 
     private static final String COMPACTION_INSTRUCTIONS =
@@ -434,6 +436,7 @@ public class AgentRuntimeLoop {
         int retriesUsed = 0;
         String itemId = state.beginAssistantMessageStream();
         String lastFailureMessage = null;
+        long started = System.nanoTime();
         while (true) {
             control.checkpoint();
             boolean reserved = durableMonitorTask(run);
@@ -452,8 +455,11 @@ public class AgentRuntimeLoop {
                 if (!reserved) {
                     state.incrementModelRequestCount();
                 }
-                return response == null
-                        ? modelError(itemId, lastFailureMessage) : new ModelCallResult(response, itemId);
+                if (response == null) {
+                    logModelFailure(run, retriesUsed + 1, "NULL_RESPONSE", null, started);
+                    return modelError(itemId, lastFailureMessage);
+                }
+                return new ModelCallResult(response, itemId);
             } catch (AgentRuntimeOperationTimeoutException exception) {
                 control.stop("Runtime stopped because the model request timed out.");
                 control.checkpoint();
@@ -463,11 +469,13 @@ public class AgentRuntimeLoop {
                     throw exception;
                 }
                 lastFailureMessage = failureMessage(exception);
-                if (!isRetryableModelException(exception)
-                        || retriesUsed >= config.getRetry().getMaxModelRetries()) {
+                boolean retryable = isRetryableModelException(exception);
+                if (!retryable || retriesUsed >= config.getRetry().getMaxModelRetries()) {
                     if (!reserved) {
                         state.incrementModelRequestCount();
                     }
+                    logModelFailure(run, retriesUsed + 1, retryable ? "RETRIES_EXHAUSTED" : "NON_RETRYABLE",
+                            exception, started);
                     return modelError(itemId, lastFailureMessage);
                 }
                 retriesUsed++;
@@ -476,6 +484,20 @@ public class AgentRuntimeLoop {
                 control.sleep(backoff);
             }
         }
+    }
+
+    private void logModelFailure(LoopRun run, int attempt, String category, RuntimeException exception, long started) {
+        List<String> causeTypes = new ArrayList<>();
+        Throwable cause = exception == null ? null : exception.getCause();
+        while (cause != null && causeTypes.size() < MAX_LOGGED_CAUSES) {
+            causeTypes.add(cause.getClass().getName());
+            cause = cause.getCause();
+        }
+        org.slf4j.LoggerFactory.getLogger(AgentRuntimeLoop.class).warn(
+                "Agent model call failed runUid={} attempt={} category={} exceptionType={} causeTypes={} elapsedMs={}",
+                run.context().getRunUid(), attempt, category,
+                exception == null ? "none" : exception.getClass().getName(), causeTypes,
+                java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started));
     }
 
     private Duration retryBackoff(int retriesUsed) {
@@ -493,7 +515,7 @@ public class AgentRuntimeLoop {
     }
 
     private String failureMessage(RuntimeException exception) {
-        String message = exception.getMessage();
+        String message = AgentRuntimeTextSanitizer.sanitizeAndLimit(exception.getMessage(), MODEL_ERROR_LIMIT);
         return StringUtils.hasText(message) ? message : exception.getClass().getSimpleName();
     }
 

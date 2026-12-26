@@ -84,9 +84,10 @@ export function HertzBeatTraceTableAdapter(props: TraceTableHost & { data: Trace
               ...(localeText && { localeText })
             }}
             {...(props.display && {
-              displayColumns: traceDisplayColumns(props, props.display, t, preview, (column, width) =>
-                setPreview(width == null ? undefined : { column, width })
-              )
+              displayColumns: traceDisplayColumns(props, props.display, t, {
+                preview,
+                onPreview: (column, width) => setPreview(width == null ? undefined : { column, width })
+              })
             })}
             density={props.display?.density === 'compact' ? 'compact' : 'standard'}
             columnOverrides={columns}

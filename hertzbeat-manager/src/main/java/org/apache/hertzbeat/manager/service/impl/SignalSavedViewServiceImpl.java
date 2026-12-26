@@ -17,14 +17,11 @@
 
 package org.apache.hertzbeat.manager.service.impl;
 
-import java.net.URI;
-import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hertzbeat.common.entity.dto.SignalSavedView;
@@ -45,13 +42,8 @@ public class SignalSavedViewServiceImpl implements SignalSavedViewService {
 
     private static final int MAX_LABEL_LENGTH = 255;
     private static final int MAX_DESCRIPTION_LENGTH = 512;
-    private static final int MAX_ROUTE_LENGTH = 2048;
     private static final int MAX_TEXT_BYTES = 65535;
-    private static final Map<String, String> SIGNAL_ROUTE_PREFIXES = Map.of(
-            "logs", "/log/manage",
-            "traces", "/trace/manage",
-            "metrics", "/ingestion/otlp/metrics"
-    );
+    private static final Set<String> SIGNALS = Set.of("logs", "traces", "metrics");
 
     private final SignalSavedViewDao signalSavedViewDao;
 
@@ -77,7 +69,8 @@ public class SignalSavedViewServiceImpl implements SignalSavedViewService {
         }
         String normalizedSignal = normalizeSignal(savedView.getSignal());
         String viewKey = normalizeViewKey(savedView.getViewKey());
-        String route = normalizeRoute(normalizedSignal, savedView.getRoute());
+        String route = SignalAssetRoute.normalize(normalizedSignal, savedView.getRoute());
+        String payload = validatePayload(normalizedSignal, savedView.getPayload());
         LocalDateTime now = LocalDateTime.now();
         SignalSavedViewEntity entity = signalSavedViewDao.findBySignalAndViewKey(normalizedSignal, viewKey).orElse(null);
         checkRevision(entity, savedView.getRevision());
@@ -90,7 +83,7 @@ public class SignalSavedViewServiceImpl implements SignalSavedViewService {
         entity.setDescription(limit(StringUtils.trimToEmpty(savedView.getDescription()), MAX_DESCRIPTION_LENGTH, "description"));
         entity.setRoute(route);
         entity.setQuerySnapshot(limitNullable(savedView.getQuerySnapshot(), MAX_TEXT_BYTES, "querySnapshot"));
-        entity.setPayload(limitJsonNullable(savedView.getPayload(), MAX_TEXT_BYTES, "payload"));
+        entity.setPayload(payload);
         entity.setUpdateTime(now);
         return toDto(signalSavedViewDao.saveAndFlush(entity));
     }
@@ -116,7 +109,7 @@ public class SignalSavedViewServiceImpl implements SignalSavedViewService {
 
     private String normalizeSignal(String signal) {
         String normalized = requireText(signal, "signal").toLowerCase(Locale.ROOT);
-        if (!SIGNAL_ROUTE_PREFIXES.containsKey(normalized)) {
+        if (!SIGNALS.contains(normalized)) {
             throw new IllegalArgumentException("Unsupported signal: " + signal);
         }
         return normalized;
@@ -128,28 +121,6 @@ public class SignalSavedViewServiceImpl implements SignalSavedViewService {
             throw new IllegalArgumentException("Invalid saved view key");
         }
         return normalized;
-    }
-
-    private String normalizeRoute(String signal, String route) {
-        String normalized = limit(requireText(route, "route"), MAX_ROUTE_LENGTH, "route");
-        URI uri = URI.create(normalized);
-        if (uri.isAbsolute() || uri.getRawAuthority() != null || uri.getRawFragment() != null) {
-            throw new IllegalArgumentException("Saved view route must be a local explorer route");
-        }
-        if (SIGNAL_ROUTE_PREFIXES.get(signal).equals(uri.getRawPath())) {
-            return normalized;
-        }
-        if ("/explore".equals(uri.getRawPath())) {
-            List<String> signals = Arrays.stream(StringUtils.defaultString(uri.getRawQuery()).split("&"))
-                    .map(parameter -> parameter.split("=", 2))
-                    .filter(parts -> "signal".equals(URLDecoder.decode(parts[0], StandardCharsets.UTF_8)))
-                    .map(parts -> parts.length == 2 ? URLDecoder.decode(parts[1], StandardCharsets.UTF_8) : "")
-                    .toList();
-            if (signals.size() == 1 && signal.equals(signals.getFirst())) {
-                return normalized;
-            }
-        }
-        throw new IllegalArgumentException("Saved view route does not match signal");
     }
 
     private String requireText(String value, String field) {
@@ -170,16 +141,17 @@ public class SignalSavedViewServiceImpl implements SignalSavedViewService {
         return value;
     }
 
-    private String limitJsonNullable(String value, int limit, String field) {
-        String normalized = StringUtils.trimToNull(value);
-        if (normalized == null) {
+    private String validatePayload(String signal, String value) {
+        String payload = limitNullable(StringUtils.trimToNull(value), MAX_TEXT_BYTES, "payload");
+        if (payload == null) {
             return null;
         }
-        String limited = limitNullable(normalized, limit, field);
-        if (!JsonUtil.isJsonStr(limited)) {
-            throw new IllegalArgumentException(field + " must be valid JSON");
+        var envelope = JsonUtil.fromJsonQuietly(payload);
+        if (envelope == null || !envelope.path("version").isIntegralNumber() || !envelope.path("version").canConvertToInt()
+                || envelope.path("version").intValue() != 1 || !signal.equals(envelope.at("/query/signal").asString(""))) {
+            throw new IllegalArgumentException("Expected a versioned query matching the saved view signal");
         }
-        return limited;
+        return payload;
     }
 
     private String limit(String value, int limit, String field) {

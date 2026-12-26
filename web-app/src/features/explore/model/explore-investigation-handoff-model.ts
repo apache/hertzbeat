@@ -51,7 +51,14 @@ export function buildTraceInvestigationSpanLogsPath(query: TraceExploreQuery, sn
 
 export function buildTraceInvestigationMetricsPath(query: TraceExploreQuery, snapshot: TraceInvestigationSnapshot) {
   const identity = traceIdentity(snapshot);
-  return identity ? metricsPath(query, snapshot.window, identity) : undefined;
+  if (!identity) return undefined;
+  const traceReturnTo = buildExplorePath({
+    ...query,
+    spanId: snapshot.selectedSpanId ?? query.spanId,
+    start: snapshot.window.start,
+    end: snapshot.window.end
+  });
+  return metricsPath(query, snapshot.window, identity, traceReturnTo);
 }
 
 export function buildLogInvestigationMetricsPath(query: LogExploreQuery, snapshot: LogInvestigationSnapshot) {
@@ -92,12 +99,14 @@ export function logInvestigationIdentity(snapshot: LogInvestigationSnapshot) {
 function metricsPath(
   source: TraceExploreQuery | LogExploreQuery,
   window: { start: number; end: number },
-  identity: HandoffIdentity
+  identity: HandoffIdentity,
+  traceReturnTo?: string
 ) {
   return buildExplorePath(
     mergeExploreQuery(source, {
       ...signalSelectionPatch('metrics'),
       signal: 'metrics',
+      traceReturnTo,
       start: window.start,
       end: window.end,
       ...metricsContext(source, identity)
