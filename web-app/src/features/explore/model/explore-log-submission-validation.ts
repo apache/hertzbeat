@@ -48,8 +48,8 @@ export function logModeError(draft: LogExploreSubmissionDraft) {
 
 export function logFilterError(draft: LogExploreSubmissionDraft) {
   if (hasInvalidMainQuote(draft)) return { field: 'query' as const, code: 'unclosed_quote' as const };
-  const child = parseLogSubquery(draft.logSubquery)?.child;
-  if (child && hasUnclosedSearchQuote(child.search))
+  const descriptor = parseLogSubquery(draft.logSubquery);
+  if (descriptor?.version === 1 && hasUnclosedSearchQuote(descriptor.child.search))
     return { field: 'logSubquery' as const, code: 'invalid_log_subquery' as const };
   if (!validLogNumericRange(draft.logNumericRange))
     return { field: 'logNumericRange' as const, code: 'invalid_log_numeric_range' as const };

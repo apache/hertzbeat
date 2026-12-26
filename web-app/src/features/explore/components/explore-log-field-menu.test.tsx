@@ -292,6 +292,8 @@ it('adds only catalog-backed scalar fields to the filter rail', async () => {
     displayedFacetIds: [],
     addedFacetIds: [],
     expandedFacetIds: [],
+    coreOpen: true,
+    setCoreOpen: vi.fn(),
     setAvailableFacetIds: vi.fn(),
     onAddFacet: add,
     removeFacet: vi.fn(() => true),

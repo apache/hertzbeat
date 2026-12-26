@@ -20,7 +20,7 @@ import { z } from 'zod';
 import { metricTelemetryContext } from '@/shared/query-context/metric-telemetry-source';
 
 import { ExploreSignalContractError, type MetricConsole } from '../model/explore-signal-contract';
-import type { MetricInventory } from '../model/explore-metric-inventory';
+import { inventoryTypes, type MetricInventory } from '../model/explore-metric-inventory';
 import {
   jsonValueSchema,
   nullableIntegerSchema,
@@ -121,6 +121,8 @@ const metricMetadataSchema = z
   .nullish()
   .transform(value => value ?? unavailableMetadata);
 
+const activityTime = nonNegativeIntegerSchema.max(8.64e15).nullable();
+
 const metricInventorySchema: z.ZodType<MetricInventory> = z
   .object({
     context: metricContextSchema
@@ -131,14 +133,29 @@ const metricInventorySchema: z.ZodType<MetricInventory> = z
       })
       .nullable(),
     source: z.literal('greptime-inventory'),
+    activitySince: activityTime.optional(),
+    activityState: z.enum(['ready', 'no_history', 'unavailable']).nullish(),
     limit: z.number().int().min(1).max(200),
     truncated: z.boolean(),
     items: z.array(
       z.object({
         metricName: z.string().min(1),
         family: nullableStringSchema,
-        metadata: metricMetadataSchema,
-        lastSampleAt: nonNegativeIntegerSchema.nullish()
+        lastSampleAt: nonNegativeIntegerSchema
+          .max(8.64e15)
+          .nullish()
+          .transform(value => value ?? null),
+        activity: z.object({ lastReceivedAt: activityTime, lastQueriedAt: activityTime }).nullish(),
+        originalNameAmbiguous: z.boolean().optional(),
+        typeInfo: z
+          .object({
+            submissionType: z.enum(inventoryTypes.submissionType),
+            basis: z.enum(inventoryTypes.basis),
+            temporality: z.enum(inventoryTypes.temporality),
+            queryValueType: z.enum(inventoryTypes.queryValueType)
+          })
+          .nullish(),
+        metadata: metricMetadataSchema
       })
     )
   })
@@ -146,7 +163,7 @@ const metricInventorySchema: z.ZodType<MetricInventory> = z
   .refine(({ items, context }) =>
     items.every(
       ({ lastSampleAt }) =>
-        lastSampleAt == null ||
+        lastSampleAt === null ||
         ((context?.start == null || lastSampleAt >= context.start) &&
           (context?.end == null || lastSampleAt <= context.end))
     )

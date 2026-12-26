@@ -26,6 +26,7 @@ import type { LogRow } from '../model/explore-signal-contract';
 import { traceAction } from './log-trace-action';
 import { inspectorAnalysisControls } from './use-log-selection';
 import { selectedCalculatedValues } from './explore-calculated-log-columns';
+import { LogRecordFindingActions } from './log-record-finding-actions';
 import { ExploreLogInspector } from './explore-log-inspector';
 import type { SelectionProps } from './explore-log-table-selection-contract';
 const inspectorId = 'explore-log-inspector';
@@ -50,8 +51,22 @@ export function SelectedLogInspector({
   const { query, evidenceCurrent, openPath } = props;
   const { t } = useTranslation();
   const window = query.live ? liveTraceWindow(query.timeRange, selectedRow, selectedAt!) : props.timeWindow;
+  // The displayed order can change without changing the page returned by the server.
+  const recordSource = props.page?.recordSources?.[props.page.content.indexOf(selectedRow)];
   return (
     <ExploreLogInspector
+      recordSource={recordSource}
+      findingActions={
+        recordSource && (
+          <LogRecordFindingActions
+            query={query}
+            timeWindow={window}
+            row={selectedRow}
+            recordSource={recordSource}
+            current={evidenceCurrent}
+          />
+        )
+      }
       scopeHint={query.live ? liveWindowHint(window, t) : undefined}
       context={selectedLogContext(selectedRow, props)}
       logColumns={props.logColumns}

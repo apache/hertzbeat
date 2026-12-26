@@ -283,7 +283,8 @@ class ApiTokenValidationFilterTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/api/logs/analysis/compare", "/api/logs/analysis/compare/other", "/api/monitors/manage"})
+    @ValueSource(strings = {"/api/logs/analysis/compare", "/api/logs/analysis/compare/other",
+            "/api/logs/query-proposal", "/api/metrics/query-proposal", "/api/monitors/manage"})
     void comparisonPostAloneUsesReadOnlyScope(String uri) throws Exception {
         String required = "/api/logs/analysis/compare".equals(uri) ? AuthTokenScopes.READONLY_QUERY : AuthTokenScopes.API_ADMIN;
         when(request.getHeader(NetworkConstants.AUTHORIZATION)).thenReturn("Bearer " + managedToken);

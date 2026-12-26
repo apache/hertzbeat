@@ -18,7 +18,7 @@
 import { z } from 'zod';
 import { ExploreSignalContractError } from '../model/explore-signal-contract';
 import type { SubqueryAnalysisRequest as Request } from './explore-log-subquery-types';
-import { descriptor, sameEnvelope } from './explore-log-subquery-schema';
+import { executedFilter, sameEnvelope } from './explore-log-subquery-schema';
 
 const natural = z.number().int().safe().nonnegative();
 const positive = natural.positive();
@@ -64,7 +64,7 @@ const response = z
   .object({
     version: z.literal(1),
     window: z.object({ start: natural, end: positive }).strict(),
-    executed: z.object({ parameters: z.record(z.string(), z.string()), subquery: descriptor, operation }).strict(),
+    executed: z.object({ ...executedFilter, operation }).strict(),
     result: z
       .object({
         kind: z.literal('analysis'),
