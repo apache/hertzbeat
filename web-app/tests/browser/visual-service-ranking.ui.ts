@@ -250,6 +250,7 @@ for (const width of [1331, 390]) {
     await page.getByRole('menuitem', { name: 'Range 15m', exact: true }).click();
     await expect.poll(() => Number(scope().end) - Number(scope().start)).toBe(900000);
     const changed = scope();
+    await expect(list).toHaveAttribute('href', new RegExp(`[?&]start=${changed.start}(&|$)`, 'u'));
     await expect(row).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
     await list.click();

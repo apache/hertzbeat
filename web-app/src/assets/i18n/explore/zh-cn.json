@@ -319,6 +319,10 @@
     "metrics": {
       "red": "RED 摘要",
       "service": "服务指标",
+      "loadingService": "正在加载服务指标…",
+      "loadingRed": "正在加载请求、错误和延迟数据…",
+      "observedSpans": "基于此时窗内的服务端 Span",
+      "selectedService": "匹配服务 · {{service}}",
       "requestRate": "请求速率",
       "errorRate": "错误率",
       "latencyP95": "P95 延迟",
@@ -345,6 +349,7 @@
       "no_data": "此时间窗内没有匹配证据。返回结果后可调整查询。",
       "not_found": "此时间窗内未找到所选记录。请返回结果重新查询。",
       "not_correlated": "此信号没有可用的关联标识。",
+      "permission_denied": "当前账号没有此信号的读取权限。",
       "storage_unavailable": "信号存储不可用。存储恢复后可刷新重试。",
       "malformed_data": "存储返回的证据格式无效。请刷新或检查存储响应。",
       "limit_exceeded": "查询超过支持上限。请返回结果缩小时间窗或过滤范围。",

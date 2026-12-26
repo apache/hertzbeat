@@ -24,7 +24,6 @@ import {
   noticeReceiverLarkReceiveTypes,
   noticeReceiverAgentIdMax,
   noticeReceiverWebhookAuthTypes,
-  secretToReenter,
   type FeiShuReceiveType,
   type NoticeReceiverDraft,
   type NoticeReceiverSecretKey,

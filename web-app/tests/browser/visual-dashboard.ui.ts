@@ -142,7 +142,7 @@ for (const width of [1331, 390]) {
     await page.route('**/api/signal/dashboard', route => route.fulfill({ json: { code: 0, data: [row] } }));
     await page.goto('/observability/dashboards');
     const main = page.getByRole('main');
-    await main.getByRole('button', { name: english ? 'All dashboards' : '全部仪表盘' }).click();
+    await main.getByRole('button', { name: english ? 'All dashboards' : '全部仪表盘' }).press('Enter');
     const filter = main.getByRole('textbox', { name: english ? 'Search dashboards by name' : '按名称搜索仪表盘' });
     const name = main.getByRole('link', { name: row.title });
     await expect(name).toHaveAttribute('href', `/observability/dashboards?dashboard=${row.dashboardKey}`);
@@ -420,6 +420,7 @@ test('a pending home selection cannot replace a new dashboard or an import', asy
   await expect(upload).toBeEnabled();
   await create.press('Enter');
   const name = main.getByRole('textbox', { name: 'Dashboard name', exact: true });
+  await expect(name).toHaveValue('Untitled dashboard');
   await name.fill('New checkout');
   await expect(page).toHaveURL(url => url.searchParams.get('dashboard') === row.dashboardKey);
   await expect(name).toHaveValue('New checkout');

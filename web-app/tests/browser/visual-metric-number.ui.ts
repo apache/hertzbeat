@@ -48,10 +48,11 @@ test('shows the latest zoned sample and keeps the selected number calculation af
   const select = page.getByRole('combobox', { name: 'Sample calculation' });
   await select.press('Enter');
   await expect(select).toHaveAttribute('aria-expanded', 'true');
-  await page
-    .locator('.ant-select-item-option-content')
-    .filter({ hasText: /^Average$/ })
-    .click();
+  const dropdown = page.locator('.ant-select-dropdown:visible');
+  await expect(dropdown).not.toHaveClass(/ant-slide-(up|down)-(appear|enter|leave)/u);
+  await expect(dropdown).toHaveCSS('opacity', '1');
+  await dropdown.getByText('Average', { exact: true }).click();
+  await expect(select).toHaveAttribute('aria-expanded', 'false');
   await expect(card.locator('strong')).toHaveText('3');
   await expect(card.locator('time')).toHaveCount(0);
   await expect
