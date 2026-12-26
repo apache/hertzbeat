@@ -208,6 +208,28 @@
       "unavailable": "利用不可"
     }
   },
+  "catalogDependency": {
+    "correct": "推定依存関係を修正",
+    "manage": "依存関係を管理",
+    "action": "処理方法",
+    "ignore": "推定を無視",
+    "retarget": "カタログサービスに関連付ける",
+    "add": "依存関係を追加",
+    "decisions": "保存された変更",
+    "restore": "推定を復元",
+    "remove": "宣言を取り消す",
+    "unspecified": "未指定",
+    "failed": "読み取りまたは保存に失敗しました。更新して現在の状態を確認してください。",
+    "empty": "この環境に手動の変更はありません。",
+    "state": {
+      "ignore": "無視済み",
+      "retarget": "再割り当て済み",
+      "declare": "手動で宣言済み"
+    },
+    "declared": "手動で宣言された依存関係",
+    "reassigned": "再割り当てされた推定依存関係",
+    "declaredCount": "手動の宣言 {{count}} 件"
+  },
   "entity": {
     "results": {
       "total": "リソース数: {{count}}"
@@ -5934,6 +5956,17 @@
       "LOGS": "ログ",
       "METRICS": "メトリクス"
     }
+  },
+  "serviceAssignment": {
+    "action": "カタログとの関連付けを変更",
+    "scope": "この設定はすべての環境の {{service}} に適用されます。",
+    "mode": "関連付け",
+    "automatic": "自動で照合",
+    "assigned": "カタログから選択",
+    "detached": "関連付けを解除",
+    "missing": "割り当て先のリソースが削除されました。このサービスの照合方法を選択してください。",
+    "target": "カタログのサービス",
+    "failed": "更新できませんでした。もう一度開いて現在の選択を確認してください。"
   },
   "exploreSaved": {
     "views": "ビュー",

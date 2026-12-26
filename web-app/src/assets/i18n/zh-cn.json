@@ -208,6 +208,28 @@
       "unavailable": "暂不可用"
     }
   },
+  "catalogDependency": {
+    "correct": "纠正推断依赖",
+    "manage": "管理依赖",
+    "action": "处理方式",
+    "ignore": "忽略此推断",
+    "retarget": "改绑到目录服务",
+    "add": "添加依赖",
+    "decisions": "已有人工决定",
+    "restore": "恢复推断",
+    "remove": "撤销声明",
+    "unspecified": "未指定",
+    "failed": "读取或保存失败，请刷新后核对当前状态。",
+    "empty": "此部署暂无人工决定。",
+    "state": {
+      "ignore": "已忽略",
+      "retarget": "已改绑",
+      "declare": "已声明"
+    },
+    "declared": "手工声明的依赖",
+    "reassigned": "已改绑的推断依赖",
+    "declaredCount": "手工声明 {{count}} 条"
+  },
   "entity": {
     "results": {
       "total": "资源总数：{{count}}"
@@ -5934,6 +5956,17 @@
       "LOGS": "日志",
       "METRICS": "指标"
     }
+  },
+  "serviceAssignment": {
+    "action": "更改档案关联",
+    "scope": "此设置对 {{service}} 在所有环境的部署生效。",
+    "mode": "关联方式",
+    "automatic": "自动匹配",
+    "assigned": "指定服务档案",
+    "detached": "解除关联",
+    "missing": "原先关联的资源已删除。请选择此服务的匹配方式。",
+    "target": "服务档案",
+    "failed": "未能更新关联。请重新打开，核对当前选择。"
   },
   "exploreSaved": {
     "views": "视图",

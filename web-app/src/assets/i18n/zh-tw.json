@@ -208,6 +208,28 @@
       "unavailable": "暫不可用"
     }
   },
+  "catalogDependency": {
+    "correct": "修正推斷依賴",
+    "manage": "管理依賴",
+    "action": "處理方式",
+    "ignore": "忽略此推斷",
+    "retarget": "改綁至目錄服務",
+    "add": "新增依賴",
+    "decisions": "已有人工決定",
+    "restore": "恢復推斷",
+    "remove": "撤銷聲明",
+    "unspecified": "未指定",
+    "failed": "讀取或儲存失敗，請重新整理並核對目前狀態。",
+    "empty": "此部署尚無人工決定。",
+    "state": {
+      "ignore": "已忽略",
+      "retarget": "已改綁",
+      "declare": "已聲明"
+    },
+    "declared": "手動聲明的依賴",
+    "reassigned": "已改綁的推斷依賴",
+    "declaredCount": "手動聲明 {{count}} 條"
+  },
   "entity": {
     "results": {
       "total": "資源總數：{{count}}"
@@ -5934,6 +5956,17 @@
       "LOGS": "日誌",
       "METRICS": "指標"
     }
+  },
+  "serviceAssignment": {
+    "action": "變更檔案關聯",
+    "scope": "此設定適用於 {{service}} 在所有環境中的部署。",
+    "mode": "關聯方式",
+    "automatic": "自動比對",
+    "assigned": "指定服務檔案",
+    "detached": "解除關聯",
+    "missing": "原先關聯的資源已刪除。請選擇此服務的比對方式。",
+    "target": "服務檔案",
+    "failed": "無法更新關聯。請重新開啟並確認目前的選擇。"
   },
   "exploreSaved": {
     "views": "檢視",
