@@ -25,6 +25,7 @@ import {
   normalizeAlertCenterReturnTo,
   parseInternalRouteUrl
 } from '@/shared/navigation/app-paths';
+import { canonicalServicesReturnPath } from '@/shared/navigation/services-path';
 import { safeTopologyReturnTo } from '@/features/topology/navigation';
 import { compactTablePageSizes } from '@/shared/pagination';
 import type {
@@ -132,6 +133,9 @@ export function safeEntityReturnTo(value: string | null) {
     if (logPath) return logPath;
   }
   if (url?.pathname === applicationRoutePaths.topology) return safeTopologyReturnTo(value);
+  if (value && url?.pathname === applicationRoutePaths.services && url.searchParams.get('observed') === 'true') {
+    return canonicalServicesReturnPath(value) ?? entityRoutePaths.list;
+  }
   return safeEntityListPath(value);
 }
 
