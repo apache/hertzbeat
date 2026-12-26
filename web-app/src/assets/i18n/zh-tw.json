@@ -790,7 +790,8 @@
     "temporalWindowHint": "速率、增量和差值使用固定 5 分鐘回看視窗；步長控制取點間隔。",
     "countSeriesHint": "計數統計參與聚合的序列數，不是請求數或觀測次數。",
     "bucketHint": "保留桶邊界 le。桶序列不等於延遲值或分位數。",
-    "bucketHelp": "直方圖桶邊界"
+    "bucketHelp": "直方圖桶邊界",
+    "data": "資料"
   },
   "exploreLog": {
     "mode": "日誌模式",
@@ -6200,5 +6201,19 @@
   "dashboard.v3.traceSamplesUnsupported": "目前後端不支援異常樣本查詢",
   "dashboard.v3.traceSamplesMissing": "目前視窗未取得異常樣本",
   "dashboard.v3.errorSpans": "錯誤 Span {{count}}",
-  "aiWorkspace.composer.tooLarge": "訊息超過上限（32,768 字元或 48 KiB）。草稿已保留，請縮短後再傳送。"
+  "aiWorkspace.composer.tooLarge": "訊息超過上限（32,768 字元或 48 KiB）。草稿已保留，請縮短後再傳送。",
+  "incident": {
+    "directory": "工作區事件",
+    "declare": "宣告事件",
+    "name": "事件標題",
+    "severity": "嚴重性",
+    "unknown": "嚴重性未定",
+    "firstSignal": "首筆訊號 · 已保留圖表",
+    "openGraph": "返回即時查詢圖表",
+    "empty": "此工作區沒有事件。",
+    "missing": "找不到事件。",
+    "changed": "圖表或宣告已變更。請重新開啟圖表並核對觀測值。",
+    "limit": "圖表超出保留大小限制。請縮短時間範圍或減少群組。",
+    "failed": "無法完成事件請求。"
+  }
 }

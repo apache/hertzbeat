@@ -15,9 +15,17 @@
  * limitations under the License.
  */
 
-import { compositionSeries } from '@/platform/perses';
+import { readSampleOrigins } from '@/shared/metric-sample-origin';
+import { compositionSeries, histogramSamples } from '@/platform/perses';
 import { logSummary } from '@/shared/log-summary';
-import type { LiveLogRow, LogRow, MetricConsole } from './explore-signal-contract';
+import { metricBucketEdges, scalarMetricSamples } from '@/shared/metric-scalar-samples';
+import {
+  ExploreSignalContractError,
+  type LiveLogRow,
+  type LogRow,
+  type MetricConsole,
+  type MetricFrame
+} from './explore-signal-contract';
 
 export type LiveLogStatus =
   | 'waiting'
@@ -42,14 +50,22 @@ export function metricResultState(console: MetricConsole): MetricResultState {
   if (results?.status == null) return { kind: 'storage_unavailable' };
   if (results.status !== 200) return metricErrorState(results.msg ?? undefined);
   if (!Array.isArray(results.frames)) return { kind: 'storage_unavailable' };
-  if (results.frames.length === 0) return { kind: 'empty' };
   if (results.frames.some(frame => !hasMetricFrameData(frame))) return { kind: 'storage_unavailable' };
-  return metricReadyState(metricSeries(console));
+  try {
+    return metricReadyState(metricSeries(console));
+  } catch (error) {
+    if (error instanceof ExploreSignalContractError) return { kind: 'contract_error' };
+    throw error;
+  }
 }
 
 function metricReadyState(series: MetricSeries[]): MetricResultState {
-  if (series.some(item => item.points.some(point => !validMetricPoint(point)))) return { kind: 'contract_error' };
-  return series.some(item => item.points.length > 0) ? { kind: 'ready', series } : { kind: 'empty' };
+  if (series.some(item => item.points.some(point => !validMetricPoint(point, item.allowsGaps)))) {
+    return { kind: 'contract_error' };
+  }
+  return series.some(item => item.points.some(point => point[1] !== null))
+    ? { kind: 'ready', series }
+    : { kind: 'empty' };
 }
 
 function metricUnavailableState(console: MetricConsole): MetricResultState | undefined {
@@ -61,17 +77,71 @@ function metricUnavailableState(console: MetricConsole): MetricResultState | und
 
 export function metricSeries(console: MetricConsole): MetricSeries[] {
   return (console.results?.frames ?? []).map((frame, index) => {
-    const labels = frame.schema?.labels ?? {};
-    const valueField = frame.schema?.fields?.find(field => field.type === 'number');
-    const name = labels.__name__ ?? valueField?.name ?? `series-${index + 1}`;
-    return {
-      key: `${name}-${index}`,
-      name,
-      unit: valueField?.unit ?? undefined,
-      labels,
-      points: frame.data ?? []
-    };
+    const fields = frame.schema?.fields ?? [];
+    const valueIndex = fields.findIndex(field => field.type === 'number' || field.type === 'histogram');
+    const timeIndex = fields.findIndex(field => field.type === 'time');
+    const field = fields[valueIndex];
+    const identity = frameIdentity(frame, field?.name, index);
+    const rows = frame.data ?? [];
+    if (field?.type === 'histogram') {
+      const histograms = histogramSamples(rows, timeIndex, valueIndex);
+      if (!histograms) throw new ExploreSignalContractError();
+      return {
+        ...identity,
+        histograms,
+        histogramUnit: field.unit ?? undefined,
+        unit: 'count',
+        points: histograms.map(({ timestamp, histogram }) => [timestamp, histogram.count])
+      };
+    }
+    const points = scalarFrameRows(rows, timeIndex, valueIndex);
+    return { ...identity, ...scalarFrame(frame, points, console.datasource, valueIndex) };
   });
+}
+
+function scalarFrameRows(rows: unknown[][], timeIndex: number, valueIndex: number) {
+  // Older frames describe only the value but still send [timestamp, value].
+  if (timeIndex < 0 || valueIndex < 0 || (timeIndex === 0 && valueIndex === 1)) return rows;
+  return rows.map(row => [row[timeIndex], row[valueIndex]]);
+}
+
+function scalarFrame(frame: MetricFrame, rows: unknown[][], datasource: string | null, valueIndex: number) {
+  const fields = frame.schema?.fields ?? [];
+  const meta = frame.schema?.meta;
+  const field = fields[valueIndex];
+  const samples = scalarMetricSamples(rows, datasource, field?.type, 1, meta?.rollupGapStarts);
+  if (!samples) throw new ExploreSignalContractError();
+  return {
+    unit: field?.unit ?? undefined,
+    bucketEdges: metricBucketEdges(meta?.bucketEdges),
+    sampleOrigins: readSampleOrigins(meta?.interpolationOrigins, rows),
+    ...samples
+  };
+}
+
+function sampleSemantics(value: string | undefined): MetricSeries['sampleSemantics'] {
+  switch (value) {
+    case 'cumulative':
+    case 'increase':
+    case 'rate':
+    case 'delta':
+      return value;
+    default:
+      return undefined;
+  }
+}
+
+function frameIdentity(frame: MetricFrame, fieldName: string | null | undefined, index: number) {
+  const labels = frame.schema?.labels ?? {};
+  const meta = frame.schema?.meta;
+  const name = labels.__name__ ?? meta?.sampleMetric ?? fieldName ?? `series-${index + 1}`;
+  return {
+    key: `${name}-${index}`,
+    name,
+    labels,
+    streamId: meta?.metricStreamId,
+    sampleSemantics: sampleSemantics(meta?.sampleSemantics)
+  };
 }
 
 export function logServiceName(row: LogRow | LiveLogRow) {
@@ -97,14 +167,14 @@ function metricErrorState(message?: string): MetricResultState {
   return normalized ? { kind: 'error', message: normalized } : { kind: 'error' };
 }
 
-function validMetricPoint(point: unknown[]) {
+function validMetricPoint(point: unknown[], allowsGaps = false) {
   const timestamp = metricNumber(point[0]);
   return (
     point.length >= 2 &&
     timestamp != null &&
     Number.isSafeInteger(timestamp) &&
     timestamp > 0 &&
-    metricNumber(point[1]) != null
+    ((allowsGaps && point[1] === null) || metricNumber(point[1]) != null)
   );
 }
 
