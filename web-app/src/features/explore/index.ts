@@ -52,6 +52,7 @@ export { metricResultState } from './model/explore-signal-model';
 export type { MetricConsole, MetricSignalEvidence, LogTrend } from './model/explore-signal-contract';
 export type { LogOverview, LogStatisticEvidence } from './model/explore-signal-contract';
 
+export { useMetricReferenceAccess, useReferenceTableCatalog } from './controller/use-metric-reference-tables';
 export { loadErrorTraceSamples } from './api/explore-trace-samples-api';
 export type { TraceRow } from './model/explore-signal-contract';
 export { MetricIncidentsPage } from './pages/metric-incidents-page';

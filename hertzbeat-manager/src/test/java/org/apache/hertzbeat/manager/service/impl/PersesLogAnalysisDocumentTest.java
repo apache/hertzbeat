@@ -50,6 +50,24 @@ class PersesLogAnalysisDocumentTest {
     }
 
     @Test
+    void retainsFrequencyViewsAndRejectsUnsupportedComparisons() throws Exception {
+        for (String mode : java.util.List.of("pie", "treemap")) {
+            JsonNode document = analytical();
+            var analysis = (ObjectNode) query(document).path("analysis");
+            analysis.put("representation", mode).put("limit", 4);
+            var dimensions = analysis.putObject("grouping").put("version", 1).putArray("dimensions");
+            dimensions.addObject().put("field", "attribute:zone").put("limit", 2);
+            dimensions.addObject().put("field", "attribute:version").put("limit", 2);
+            analysis.putArray("additionalMeasures").addObject().put("function", "avg").put("field", "attribute:duration");
+            String saved = document.toString();
+            assertDoesNotThrow(() -> validator.validate("alpha-service-diagnostics", document));
+            assertEquals(saved, document.toString());
+            analysis.putObject("comparison").put("version", 1).put("search", "");
+            assertThrows(IllegalArgumentException.class, () -> validator.validate("alpha-service-diagnostics", document));
+        }
+    }
+
+    @Test
     void persistsOnlyBoundedComparisonVisibilityAndSingleSourceFormula() throws Exception {
         JsonNode document = analytical();
         ObjectNode comparison = ((ObjectNode) query(document).path("analysis")).putObject("comparison");
