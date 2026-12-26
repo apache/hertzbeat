@@ -21,23 +21,39 @@ permissions:
   contents: read
 
 concurrency:
-  group: frontend-ci-${{ github.workflow }}-${{ github.ref }}
+  group: frontend-ci-${{ github.event_name }}-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 on:
+  schedule:
+    - cron: '23 3 * * *'
   push:
     branches: [ master, dev, 'action*', 'codex/**', 'feature/**', 'release/**', '2.*' ]
     paths:
       - 'web-app/**'
+      - 'script/ci/pr_scope.py'
       - '.github/workflows/frontend-build-test.yml'
   pull_request:
     branches: [ master, dev, 'codex/**', 'feature/**', 'release/**', '2.*' ]
     paths:
       - 'web-app/**'
+      - 'script/ci/pr_scope.py'
       - '.github/workflows/frontend-build-test.yml'
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      webkit: ${{ steps.scope.outputs.webkit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - id: scope
+        run: python3 script/ci/pr_scope.py
+
   static-checks:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -68,6 +84,7 @@ jobs:
       run: pnpm toolchain:check && pnpm architecture && pnpm i18n:check && pnpm format:check && pnpm lint && pnpm typecheck && pnpm diff:check
 
   unit-tests:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -102,6 +119,7 @@ jobs:
       run: pnpm test --shard=${{ matrix.shard }}/4
 
   build-checks:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -138,12 +156,16 @@ jobs:
       run: pnpm test:browser:ai
 
   browser-checks:
+    needs: changes
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        engine: [chromium, webkit]
+        engine: >-
+          ${{ fromJSON(github.event_name == 'schedule' && '["webkit"]' ||
+                      needs.changes.outputs.webkit == 'true' && '["chromium","webkit"]' ||
+                      '["chromium"]') }}
     defaults:
       run:
         working-directory: web-app
@@ -204,7 +226,7 @@ jobs:
           web-app/.tmp/preview-results/**/*-diff.png
 
   verify:
-    if: ${{ always() }}
+    if: ${{ always() && github.event_name != 'schedule' }}
     needs: [static-checks, unit-tests, build-checks, browser-checks]
     runs-on: ubuntu-latest
     timeout-minutes: 30

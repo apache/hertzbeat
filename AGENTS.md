@@ -120,8 +120,11 @@ command.
 The Maven E2E job runs only the `*E2eTest` classes under `hertzbeat-e2e/`; the
 unit tests of the modules it depends on run in the backend test job. Name new
 Maven E2E classes `*E2eTest`: the job fails when a class with a default
-Surefire test name lacks that suffix. On a pull request whose changed files
-are all under `web-app/`, the job skips its Maven steps.
+Surefire test name lacks that suffix. Pull requests confined to `web-app/`
+skip backend unit, schema and Maven E2E jobs while retaining packaging and
+image E2E. Other PRs run the database container tests for schema-related
+changes. See `script/ci/pr_scope.py` for the path rules and run
+`python3 -B script/ci/test_pr_scope.py` when changing them.
 
 For Java collector changes, use the root Maven wrapper so the build can
 include the collector's required modules with `-am`. See the

@@ -30,14 +30,24 @@ on:
       - '.github/workflows/nightly-build.yml'
       - 'pom.xml'
       - 'hertzbeat-collector/**'
-      - 'hertzbeat-common-core/**'
-      - 'hertzbeat-manager/**'
-      - 'hertzbeat-observability/**'
+      - 'script/ci/pr_scope.py'
+      - '.mvn/**'
+      - 'hertzbeat-common-core/pom.xml'
+      - 'hertzbeat-common-core/**/*Collector*'
+      - 'hertzbeat-common-core/**/*Otel*'
+      - 'hertzbeat-manager/pom.xml'
+      - 'hertzbeat-manager/**/*Collector*'
+      - 'hertzbeat-manager/**/*Otel*'
+      - 'hertzbeat-manager/**/HeartbeatProcessor*'
+      - 'hertzbeat-manager/**/ManageServer*'
+      - 'hertzbeat-observability/pom.xml'
       # Negative paths: run the module-boundary contract if a legacy module reappears.
       - 'hertzbeat-log/**'
       - 'hertzbeat-otel/**'
       - 'hertzbeat-otel-runtime/**'
-      - 'hertzbeat-startup/**'
+      - 'hertzbeat-startup/pom.xml'
+      - 'hertzbeat-startup/**/ReleaseReadinessRuntimeAssemblyTest.java'
+      - 'hertzbeat-startup/**/resources/db/**'
       - 'script/assembly/collector/**'
       - 'script/ci/*hybrid-collector*'
       - 'script/ci/test_observability_module_boundary.py'
@@ -67,6 +77,17 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      policy: ${{ steps.scope.outputs.policy }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - id: scope
+        run: python3 script/ci/pr_scope.py
+
   contract:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -121,7 +142,8 @@ jobs:
           sh ./script/ci/verify-hybrid-collector-jvm-package.sh "$1" linux-amd64
 
   source-policy:
-    if: github.event_name != 'push'
+    needs: changes
+    if: github.event_name != 'push' && needs.changes.outputs.policy == 'true'
     strategy:
       fail-fast: false
       matrix:
