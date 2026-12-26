@@ -25,6 +25,9 @@ import java.util.Map;
  */
 public interface DataSourceService {
 
+    /** Maximum size of an alert query in UTF-16 code units. */
+    int MAX_QUERY_LENGTH = 8_192;
+
     /**
      * execute query expr calculate
      * @param datasource datasource

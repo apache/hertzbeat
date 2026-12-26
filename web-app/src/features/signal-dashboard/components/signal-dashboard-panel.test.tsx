@@ -22,7 +22,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { I18nextProvider } from 'react-i18next';
 import { initializeI18n, loadLocale, i18n } from '@/core/i18n/i18n';
 import fixture from '@/platform/perses/model/fixtures/supported-dashboard.json';
-import { parseHertzBeatDashboardDocument } from '@/platform/perses';
+import { DashboardAnnotationsContext, parseHertzBeatDashboardDocument } from '@/platform/perses';
 import type { DashboardViewProps } from '../model/signal-dashboard-view-model';
 import { DashboardPanelActions } from '../runtime/dashboard-panel-actions';
 import type { DashboardPanelRuntimeProps } from '../model/dashboard-panel-runtime-model';
@@ -34,6 +34,9 @@ vi.mock('../runtime/dashboard-panel-runtime', () => ({
   DashboardPanelRuntime: (props: DashboardPanelRuntimeProps) => (
     <>
       {props.actions && <DashboardPanelActions actions={props.actions} loading={props.enabled} failed={false} />}
+      <DashboardAnnotationsContext.Consumer>
+        {annotations => <output data-testid={props.panelId + '-annotations'}>{JSON.stringify(annotations)}</output>}
+      </DashboardAnnotationsContext.Consumer>
       <output data-testid={props.panelId}>{JSON.stringify(props)}</output>
     </>
   )
@@ -157,4 +160,35 @@ it('formats the committed window in its displayed dashboard timezone', () => {
     input.state.timeZone;
   expect(screen.getByText(expected, { normalizer: value => value })).toBeVisible();
   vi.unstubAllEnvs();
+});
+
+it('refreshes alert markers on a local retry and discards them when cancelled', () => {
+  const input = props();
+  const annotated = parseHertzBeatDashboardDocument({
+    ...document,
+    spec: {
+      ...document.spec,
+      annotations: [{ display: { name: 'Alerts' }, plugin: { kind: 'HertzBeatAlertEvents', spec: {} } }]
+    }
+  });
+  input.state.document = annotated;
+  input.state.preview = annotated;
+  const view = () => (
+    <I18nextProvider i18n={i18n}>
+      <SignalDashboardPanel {...input} panelId="jvm" select={vi.fn()} selected={undefined} />
+    </I18nextProvider>
+  );
+  const { rerender } = render(view());
+  const current = () => screen.getByTestId('jvm-annotations').textContent;
+  const initial = current();
+  expect(initial).toContain('HertzBeatAlertEvents');
+  fireEvent.click(screen.getByRole('button', { name: i18n.t('common.cancel') }));
+  expect(current()).toBe('[]');
+  fireEvent.click(screen.getByRole('button', { name: i18n.t('signalDashboard.retryPanel') }));
+  const local = current();
+  expect(local).toContain('HertzBeatAlertEvents');
+  expect(local).not.toEqual(initial);
+  input.state.refreshRevision = 1;
+  rerender(view());
+  expect(current()).not.toEqual(local);
 });
