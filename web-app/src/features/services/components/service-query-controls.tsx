@@ -71,6 +71,11 @@ export function ServiceQueryControls({ state, actions }: ServicesViewProps) {
           <Button type="primary" htmlType="submit" disabled={!state.validWindow && !state.draft.range}>
             {t('services.query')}
           </Button>
+          {actions.manageNormalization && (
+            <Button htmlType="button" onClick={actions.manageNormalization} aria-haspopup="dialog">
+              {t('otlpNormalization.title')}
+            </Button>
+          )}
         </form>
       }
     />
