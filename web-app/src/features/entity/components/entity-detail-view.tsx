@@ -41,6 +41,7 @@ import { EntityOperationalGuidance } from './entity-operational-guidance';
 import { EntitySignalView } from './entity-signal-view';
 
 type EntityDetailViewActions = {
+  dependencies?: import('react').ReactNode;
   investigate?: () => void;
   refresh: () => void;
   back: () => void;
@@ -177,6 +178,7 @@ function EntityDetailHeader({ detail, state, actions }: EntityDetailHeaderProps)
               <>
                 <Button onClick={actions.edit}>{t('common.edit')}</Button>
                 <Button onClick={actions.definition}>{t('entity.definition.action')}</Button>
+                {actions.dependencies}
               </>
             ) : null}
             <EntityInvestigationButton signals={state.signals} investigate={actions.investigate} />

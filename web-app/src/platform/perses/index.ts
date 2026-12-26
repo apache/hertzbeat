@@ -16,7 +16,15 @@
  */
 
 export { queryHertzBeatData, HERTZBEAT_QUERY_LIMITS } from './datasource/hertzbeat-query-client';
-export { orderHertzBeatLogRowsForPerses } from './runtime/perses-signal-data';
+export { orderHertzBeatLogRowsForPerses, toPersesLogData, toPersesTraceSearchData } from './runtime/perses-signal-data';
+export {
+  dashboardGrids,
+  dashboardLayoutSchema,
+  validDashboardLayout,
+  type DashboardGridItems
+} from './model/hertzbeat-dashboard-layout';
+export { validDashboardLink } from './model/hertzbeat-dashboard-text';
+export type { Link as PersesLink } from '@perses-dev/spec';
 export { DashboardAnnotationsContext } from './runtime/dashboard-annotations-context';
 export type { AnnotationSpec } from '@perses-dev/spec';
 
@@ -42,7 +50,13 @@ export {
   type HertzBeatPersesPrimitiveMessages
 } from './runtime/hertzbeat-perses-primitives';
 
-export { parseHertzBeatDashboardDocument, type HertzBeatDashboardDocument } from './model/hertzbeat-dashboard-document';
+export { toPersesTimeSeriesData } from './runtime/perses-time-series-model';
+export const loadDashboardSnapshot = () => import('./runtime/perses-dashboard-snapshot');
+export {
+  hertzBeatDashboardProblem,
+  parseHertzBeatDashboardDocument,
+  type HertzBeatDashboardDocument
+} from './model/hertzbeat-dashboard-document';
 
 export { hertzBeatQuerySchema } from './datasource/hertzbeat-query-contract';
 
@@ -78,6 +92,8 @@ export { loadHertzBeatTraceAnalytics, type TraceAnalyticsRequest } from './datas
 export { HertzBeatResponseContractError } from './datasource/hertzbeat-response-errors';
 export { TraceSpanRows } from './runtime/trace-span-rows';
 export { TraceGroupRows } from './runtime/trace-group-rows';
+export { metricDisplayScale, metricDisplayUnits } from './metrics/metric-display-unit';
+export { readRollupControl } from './metrics/metric-rollup-plan';
 export { visibleMetricSeries, parseMetricView, encodeMetricView, type MetricView } from './metrics/metric-view';
 export {
   EXPLORE_METRIC_AGGREGATIONS,

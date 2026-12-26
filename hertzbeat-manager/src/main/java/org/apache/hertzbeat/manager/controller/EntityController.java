@@ -39,6 +39,7 @@ import org.apache.hertzbeat.manager.pojo.dto.EntityDefinitionWorkspaceTemplateIn
 import org.apache.hertzbeat.manager.pojo.dto.EntityDiscoveryGovernanceActivityInfo;
 import org.apache.hertzbeat.manager.pojo.dto.EntityDiscoveryGovernancePresetInfo;
 import org.apache.hertzbeat.manager.pojo.dto.EntityDto;
+import org.apache.hertzbeat.manager.pojo.dto.EntityManagementPatch;
 import org.apache.hertzbeat.manager.pojo.dto.EntityMonitorBindingCandidate;
 import org.apache.hertzbeat.manager.pojo.dto.EntitySummaryInfo;
 import org.apache.hertzbeat.common.entity.alerter.SingleAlert;
@@ -87,6 +88,16 @@ public class EntityController {
     public ResponseEntity<Message<Void>> modifyEntity(@Valid @RequestBody EntityDto entityDto) {
         observeEntityService.validate(entityDto, true);
         observeEntityService.modifyEntity(entityDto);
+        return ResponseEntity.ok(Message.success("Modify success"));
+    }
+
+    @PutMapping("/{id:\\d+}/management")
+    @Operation(summary = "Modify entity management fields",
+            description = "Apply only the ordinary management fields present in the request")
+    public ResponseEntity<Message<Void>> modifyEntityManagement(
+            @Parameter(description = "Entity ID", example = "87584674384") @PathVariable("id") long id,
+            @Valid @RequestBody EntityManagementPatch patch) {
+        observeEntityService.modifyEntityManagement(id, patch);
         return ResponseEntity.ok(Message.success("Modify success"));
     }
 

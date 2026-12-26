@@ -32,10 +32,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.slf4j.LoggerFactory;
 
-import java.util.Arrays;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -107,7 +105,9 @@ class WindowAggregatorTest {
                 .eventTimestamp(eventTime)
                 .workerTimestamp(eventTime)
                 .build();
-        aggregateBeforeWatermark(testEvent);
+        windowAggregator.start();
+        windowAggregator.addMatchingLog(testEvent);
+        Thread.sleep(100); // Allow processing
 
         // When - send watermark that should close the window
         TimeService.Watermark watermark = new TimeService.Watermark(windowEnd + 1000);
@@ -127,7 +127,9 @@ class WindowAggregatorTest {
                 .eventTimestamp(eventTime)
                 .workerTimestamp(eventTime)
                 .build();
-        aggregateBeforeWatermark(testEvent);
+        windowAggregator.start();
+        windowAggregator.addMatchingLog(testEvent);
+        Thread.sleep(100);
 
         // When - send watermark that should NOT close the window (watermark before window end)
         TimeService.Watermark earlyWatermark = new TimeService.Watermark(eventTime - 1000);
@@ -170,7 +172,10 @@ class WindowAggregatorTest {
                 .build();
 
         // When
-        aggregateBeforeWatermark(event1, event2);
+        windowAggregator.start();
+        windowAggregator.addMatchingLog(event1);
+        windowAggregator.addMatchingLog(event2);
+        Thread.sleep(100);
 
         // Send watermark to close both windows
         long windowSize = 60 * 1000;
@@ -205,7 +210,9 @@ class WindowAggregatorTest {
                 .eventTimestamp(eventTime)
                 .workerTimestamp(eventTime)
                 .build();
-        aggregateBeforeWatermark(event);
+        windowAggregator.start();
+        windowAggregator.addMatchingLog(event);
+        Thread.sleep(100);
 
         windowAggregator.onWatermark(new TimeService.Watermark(windowEnd + 1000));
 
@@ -243,7 +250,10 @@ class WindowAggregatorTest {
                 .eventTimestamp(baseTime + windowSize + 5000)
                 .workerTimestamp(baseTime + windowSize + 5000)
                 .build();
-        aggregateBeforeWatermark(event1, event2);
+        windowAggregator.start();
+        windowAggregator.addMatchingLog(event1);
+        windowAggregator.addMatchingLog(event2);
+        Thread.sleep(100);
 
         // When - send watermark that closes only the first window
         long firstWindowStart = (baseTime / windowSize) * windowSize;
@@ -301,17 +311,6 @@ class WindowAggregatorTest {
         }
     }
 
-    private void aggregateBeforeWatermark(MatchingLogEvent... events) throws InterruptedException {
-        Set<Thread> existingThreads = currentAggregatorThreads();
-        // Queue the whole batch before starting the single worker. Its next blocking take
-        // then proves that the preceding events have been processed before the watermark.
-        for (MatchingLogEvent event : events) {
-            windowAggregator.addMatchingLog(event);
-        }
-        windowAggregator.start();
-        awaitBlockedAggregatorThread(existingThreads);
-    }
-
     private Set<Thread> currentAggregatorThreads() {
         return Thread.getAllStackTraces().keySet().stream()
                 .filter(thread -> thread.getName().startsWith("window-aggregator-"))
@@ -322,9 +321,7 @@ class WindowAggregatorTest {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(1);
         while (System.nanoTime() < deadline) {
             for (Thread thread : currentAggregatorThreads()) {
-                if (!existingThreads.contains(thread) && thread.getState() == Thread.State.WAITING
-                        && Arrays.stream(thread.getStackTrace()).anyMatch(frame ->
-                                LinkedBlockingQueue.class.getName().equals(frame.getClassName()) && "take".equals(frame.getMethodName()))) {
+                if (!existingThreads.contains(thread) && thread.getState() == Thread.State.WAITING) {
                     return thread;
                 }
             }

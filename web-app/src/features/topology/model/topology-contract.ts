@@ -17,7 +17,7 @@
 
 import type { ServiceProfile } from '@/shared/service-catalog/service-profile';
 
-type CallMeasurements = {
+export type CallMeasurements = {
   senderP95Ms: number | null;
   senderSamples: number;
   receiverP95Ms: number | null;

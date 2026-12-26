@@ -29,7 +29,8 @@ import {
   classifyEntityWriteError,
   loadEditableEntity,
   loadEntityCatalogSuggestions,
-  saveEditableEntity
+  saveEntityManagement,
+  createEditableEntity
 } from './entity-editor-api';
 
 const dto: EditableEntityDto = {
@@ -49,6 +50,20 @@ const dto: EditableEntityDto = {
 
 describe('entity editor API', () => {
   beforeEach(() => vi.clearAllMocks());
+
+  it('puts only the management patch to the entity-scoped endpoint', async () => {
+    http.apiMessagePut.mockResolvedValue(null);
+
+    await expect(
+      saveEntityManagement({ entityId: 7, patch: { displayName: 'Checkout API', description: null } })
+    ).resolves.toBe(7);
+
+    expect(http.apiMessagePut).toHaveBeenCalledWith(
+      '/api/entities/7/management',
+      { displayName: 'Checkout API', description: null },
+      undefined
+    );
+  });
 
   it('Zod-parses the full editable DTO without dropping hidden fields', async () => {
     http.apiMessageGet.mockResolvedValue(dto);
@@ -78,12 +93,10 @@ describe('entity editor API', () => {
   it('uses POST for create, PUT for edit, and accepts only a positive create id', async () => {
     http.apiMessagePost.mockResolvedValue(41);
     http.apiMessagePut.mockResolvedValue(null);
-    await expect(saveEditableEntity('new', dto)).resolves.toBe(41);
-    await expect(saveEditableEntity('edit', dto)).resolves.toBe(7);
+    await expect(createEditableEntity(dto)).resolves.toBe(41);
     expect(http.apiMessagePost).toHaveBeenCalledWith('/api/entities', dto, undefined);
-    expect(http.apiMessagePut).toHaveBeenCalledWith('/api/entities', dto, undefined);
     http.apiMessagePost.mockResolvedValue(0);
-    await expect(saveEditableEntity('new', dto)).rejects.toThrow();
+    await expect(createEditableEntity(dto)).rejects.toThrow();
   });
 
   it('classifies permission and validation failures without exposing server bodies', () => {

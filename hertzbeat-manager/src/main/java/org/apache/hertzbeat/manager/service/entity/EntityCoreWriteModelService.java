@@ -23,6 +23,7 @@ import java.util.Map;
 import org.apache.hertzbeat.common.entity.manager.ObserveEntity;
 import org.apache.hertzbeat.common.util.SnowFlakeIdGenerator;
 import org.apache.hertzbeat.manager.dao.ObserveEntityDao;
+import org.apache.hertzbeat.manager.pojo.dto.EntityManagementPatch;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
@@ -112,6 +113,57 @@ public class EntityCoreWriteModelService {
         target.setTags(normalizeTags(source.getTags(), source.getLabels()));
         target.setWorkspaceId(entityWorkspaceAccessService.resolveWriteWorkspaceId(
                 source.getWorkspaceId(), target.getWorkspaceId()));
+    }
+
+    public void saveEntityManagement(ObserveEntity target, EntityManagementPatch patch) {
+        // The full write path derives tags and defaults. A sparse edit must leave omitted values intact.
+        applyEntityManagement(target, patch);
+        observeEntityDao.save(target);
+    }
+
+    public void applyEntityManagement(ObserveEntity target, EntityManagementPatch patch) {
+        if (patch.has("type")) {
+            target.setType(patch.text("type"));
+        }
+        if (patch.has("name")) {
+            target.setName(patch.text("name"));
+        }
+        if (patch.has("displayName")) {
+            target.setDisplayName(patch.text("displayName"));
+        }
+        if (patch.has("namespace")) {
+            target.setNamespace(patch.text("namespace"));
+        }
+        if (patch.has("environment")) {
+            target.setEnvironment(patch.text("environment"));
+        }
+        if (patch.has("owner")) {
+            target.setOwner(patch.text("owner"));
+        }
+        if (patch.has("system")) {
+            target.setSystem(patch.text("system"));
+        }
+        if (patch.has("lifecycle")) {
+            target.setLifecycle(patch.text("lifecycle"));
+        }
+        if (patch.has("tier")) {
+            target.setTier(patch.text("tier"));
+        }
+        if (patch.has("criticality")) {
+            target.setCriticality(patch.text("criticality"));
+        }
+        if (patch.has("runbook")) {
+            target.setRunbook(patch.text("runbook"));
+        }
+        if (patch.has("description")) {
+            target.setDescription(patch.text("description"));
+        }
+        if (patch.has("labels")) {
+            target.setLabels(patch.labels());
+        }
+        if (patch.has("tags")) {
+            target.setTags(patch.tags());
+        }
     }
 
     private List<String> normalizeTags(List<String> tags, Map<String, String> labels) {

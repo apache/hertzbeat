@@ -70,6 +70,7 @@ function MetricSplitChart({
   revision,
   t,
   title,
+  view,
   domain
 }: Props & { title: string; domain: { min: number; max: number } | undefined }) {
   const result = createExploreMetricPersesResult(query, data, timeWindow, revision, series);
@@ -77,6 +78,8 @@ function MetricSplitChart({
     <section className={styles.group}>
       <h4>{title}</h4>
       <HertzBeatMetricTimeSeriesResult
+        timeSeriesDisplay={view.chart?.display}
+        timeSeriesLegend={view.chart?.legend}
         timeSeriesYDomain={domain}
         className={styles.chart ?? ''}
         title={title}

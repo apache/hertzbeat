@@ -86,8 +86,26 @@ export function AlertRuleSaveEvidence({ failure }: { failure: AlertRuleEditorSav
   return <Alert type="error" showIcon message={t(saveFailureMessageKey(failure))} />;
 }
 
-export function AlertRuleDatasourceEvidence(props: { state: AlertRuleDatasourceState; retry: () => unknown }) {
+export function AlertRuleDatasourceEvidence(props: {
+  state: AlertRuleDatasourceState;
+  retry: () => unknown;
+  missingProvider?: string | undefined;
+}) {
   const { t } = useTranslation();
+  if (props.missingProvider && props.state.kind === 'ready') {
+    return (
+      <Alert
+        type="warning"
+        showIcon
+        message={t('alertRules.datasource.missingProvider', { provider: props.missingProvider })}
+        action={
+          <Button size="small" onClick={() => void props.retry()}>
+            {t('common.retry')}
+          </Button>
+        }
+      />
+    );
+  }
   if (props.state.kind === 'ready' && props.state.status.hasPromqlExecutor && props.state.status.hasSqlExecutor) {
     return null;
   }
