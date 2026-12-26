@@ -91,9 +91,10 @@ export function apiMessagePostForm(
 export function apiMessagePut(
   path: string,
   data: unknown,
-  options?: Pick<RequestInit, 'signal' | 'headers'>
+  options?: Pick<RequestInit, 'signal' | 'headers'> & { preserveErrorEnvelope?: boolean }
 ): Promise<unknown> {
-  return apiMessageRequest(path, jsonRequest('PUT', data, options));
+  const { preserveErrorEnvelope, ...request } = options ?? {};
+  return apiMessageRequest(path, jsonRequest('PUT', data, request), preserveErrorEnvelope);
 }
 
 export function apiMessagePatch(

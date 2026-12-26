@@ -26,6 +26,8 @@
     "test:browser:preview": "playwright test --config playwright.preview.config.ts",
     "test:browser:visual": "playwright test --config playwright.visual.config.ts",
     "test:browser": "playwright test",
+    "test:browser:release": "playwright test --config playwright.release.config.ts",
+    "test:browser:telemetry": "playwright test --config playwright.telemetry.config.ts",
     "smoke:production": "pnpm build && pnpm test:browser",
     "architecture": "node --test scripts/dependency-rules.test.mjs scripts/perses-boundary-contract.test.mjs scripts/source-conventions.test.mjs && depcruise --config dependency-cruiser.config.cjs --output-type err-long src && node scripts/check-architecture.mjs",
     "i18n:check": "node scripts/check-cjk.mjs",

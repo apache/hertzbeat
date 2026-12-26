@@ -30,5 +30,11 @@ export const settingsPaths = {
   system: '/settings/system',
   labels: '/settings/labels',
   objectStore: '/settings/storage/object-store',
+  logArchives: '/settings/storage/log-archives',
+  logPipelines: '/settings/storage/log-pipelines',
   statusPage: '/settings/status-page'
 } as const;
+
+export function archiveSearchPath(params: Record<string, string> = {}) {
+  return settingsPaths.logArchives + '?' + new URLSearchParams({ ...params, tab: 'search' }).toString();
+}
