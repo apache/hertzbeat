@@ -19,6 +19,8 @@ import { scopedQueryKey, queryContextScopeKey, type ExactTimeWindow, type QueryC
 
 import { exploreQueryContext, exploreUsesExactWindow, type ExploreQuery } from '../model/explore-model';
 
+import type { QueryActivity } from '../model/explore-metric-inventory';
+
 const historyRootKey = ['explore-history'] as const;
 const metricInventoryRootKey = ['explore-metric-inventory'] as const;
 
@@ -47,7 +49,25 @@ export const exploreQueryKeys = {
   logCalculatedFacet: (request: unknown) => ['explore-log-calculated-facet', request] as const,
   logCalculatedAnalysis: (request: unknown, revision: number) =>
     ['explore-log-calculated-analysis', request, revision] as const,
-  metricLabels: (path: string, identity: string) => ['explore-metric-labels', path, identity] as const,
+  historyRoot: historyRootKey,
+  derivedMetricRoot: (workspace: string) => ['explore-derived-metrics', workspace] as const,
+  derivedMetricPage: (workspace: string, after: string) =>
+    [...exploreQueryKeys.derivedMetricRoot(workspace), after] as const,
+  metricExemplars: (path: string, identity: string, revision: number) =>
+    ['explore-metric-exemplars', path, identity, revision] as const,
+  metricGovernanceRoot: ['explore-metric-governance'] as const,
+  metricPercentiles: (owner: string, source: string, name: string) =>
+    [...exploreQueryKeys.metricGovernanceRoot, owner, source, name] as const,
+  metricTagPolicyRoot: ['explore-metric-tag-policy'] as const,
+  metricTagPolicy: (owner: string, proposal: unknown) =>
+    [...exploreQueryKeys.metricTagPolicyRoot, owner, proposal] as const,
+  metricCardinality: (identity: string, query: ExploreQuery, window: ExactTimeWindow) =>
+    ['explore-metric-cardinality', identity, query, window] as const,
+  metricUsage: (metric: string, kind: string, identity: string) =>
+    ['explore-metric-usage', identity, metric, kind] as const,
+  metricInventoryColumns: (owner: string) => ['explore-metric-inventory-columns', owner] as const,
+  metricLabelsRoot: ['explore-metric-labels'] as const,
+  metricLabels: (path: string, identity: string) => [...exploreQueryKeys.metricLabelsRoot, path, identity] as const,
   logScopeSuggestions: (path: string) => ['explore-log-scope-suggestions', path] as const,
   metricInventoryScope: (query: ExploreQuery) =>
     [
@@ -60,7 +80,8 @@ export const exploreQueryKeys = {
     identity: string,
     search: string,
     limit: number,
-    refreshRevision = 0
+    refreshRevision = 0,
+    activity?: QueryActivity
   ) =>
     [
       ...scopedQueryKey(
@@ -69,7 +90,7 @@ export const exploreQueryKeys = {
         window,
         refreshRevision
       ),
-      { identity, search, limit, source: query.source ?? 'external' }
+      { identity, search, limit, source: query.source ?? 'external', activity }
     ] as const,
   traceInvestigation: (
     context: QueryContext,
