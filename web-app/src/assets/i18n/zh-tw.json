@@ -211,6 +211,28 @@
       "unavailable": "暫不可用"
     }
   },
+  "catalogDependency": {
+    "correct": "修正推斷依賴",
+    "manage": "管理依賴",
+    "action": "處理方式",
+    "ignore": "忽略此推斷",
+    "retarget": "改綁至目錄服務",
+    "add": "新增依賴",
+    "decisions": "已有人工決定",
+    "restore": "恢復推斷",
+    "remove": "撤銷聲明",
+    "unspecified": "未指定",
+    "failed": "讀取或儲存失敗，請重新整理並核對目前狀態。",
+    "empty": "此部署尚無人工決定。",
+    "state": {
+      "ignore": "已忽略",
+      "retarget": "已改綁",
+      "declare": "已聲明"
+    },
+    "declared": "手動聲明的依賴",
+    "reassigned": "已改綁的推斷依賴",
+    "declaredCount": "手動聲明 {{count}} 條"
+  },
   "entity": {
     "results": {
       "total": "資源總數：{{count}}"
@@ -5957,6 +5979,17 @@
       "METRICS": "指標"
     }
   },
+  "serviceAssignment": {
+    "action": "變更檔案關聯",
+    "scope": "此設定適用於 {{service}} 在所有環境中的部署。",
+    "mode": "關聯方式",
+    "automatic": "自動比對",
+    "assigned": "指定服務檔案",
+    "detached": "解除關聯",
+    "missing": "原先關聯的資源已刪除。請選擇此服務的比對方式。",
+    "target": "服務檔案",
+    "failed": "無法更新關聯。請重新開啟並確認目前的選擇。"
+  },
   "exploreSaved": {
     "views": "檢視",
     "myView": "我的檢視",
@@ -6049,6 +6082,29 @@
     "alertEvents": "告警時間標記",
     "annotationError": "告警時間標記載入失敗",
     "annotationLimit": "顯示前 200 則告警",
+    "selectOneRow": "選取一列以檢視原始值或執行動作",
+    "previewFailed": "無法產生請求預覽",
+    "sendTest": "傳送測試請求",
+    "sendFailed": "傳送失敗或回應不可用，請先確認接收端。",
+    "executeAction": "執行動作",
+    "previewRequest": "預覽請求",
+    "rowActions": "列動作",
+    "selectRows": "選取列並查看原始值",
+    "targetsFailed": "無法載入允許的目標",
+    "noTargets": "此工作區尚未設定 HTTP 目標",
+    "httpAction": "HTTP 動作",
+    "addAction": "新增 HTTP 動作",
+    "actionName": "操作名稱",
+    "actionTarget": "允許的目標",
+    "bodyType": "內文格式",
+    "requestBody": "請求內文",
+    "credentialRef": "憑證參照",
+    "httpMethod": "請求方法",
+    "openLog": "檢視日誌",
+    "openMonitor": "檢視監控",
+    "openTrace": "檢視追蹤",
+    "originalValues": "檢視原始值",
+    "parameters": "查詢參數",
     "name": "儀表板名稱",
     "description": "說明",
     "key": "儀表板 ID",
