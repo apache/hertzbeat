@@ -34,9 +34,6 @@ import org.apache.hertzbeat.common.observability.dto.trace.TraceServiceStatsDto;
 import org.apache.hertzbeat.common.observability.gateway.AuthTokenRequestContext;
 import org.apache.hertzbeat.common.observability.gateway.AuthTokenScopes;
 import org.apache.hertzbeat.common.support.exception.TelemetryStorageUnavailableException;
-import org.apache.hertzbeat.observability.ingestion.semantic.OtlpResourceSemanticAttributes;
-import org.apache.hertzbeat.observability.shared.query.CollectorResourceScope;
-import org.apache.hertzbeat.observability.shared.query.TelemetryQueryContextScope;
 import org.apache.hertzbeat.observability.investigation.service.TraceInvestigationReadModelService;
 import org.apache.hertzbeat.observability.traces.service.EntityTraceQueryService;
 import org.apache.hertzbeat.observability.traces.dto.TraceStructureQuery;
@@ -226,8 +223,14 @@ public class TraceQueryController {
         } catch (IllegalArgumentException | NullPointerException exception) {
             throw new ObservabilityQueryRequestException();
         }
-        return ResponseEntity.ok(Message.success(queryAdmissionService.execute("traces",
-                () -> entityTraceQueryService.queryAnalytics(query, options))));
+        String displayVersion = params.get("spanDisplay");
+        if (displayVersion != null && (!"spans".equals(shape) || !TraceAnalytics.SPAN_DISPLAY_V2.equals(displayVersion))) {
+            throw new ObservabilityQueryRequestException();
+        }
+        return ResponseEntity.ok(Message.success(queryAdmissionService.execute("traces", () -> {
+            var evidence = entityTraceQueryService.queryAnalytics(query, options);
+            return displayVersion == null ? evidence : entityTraceQueryService.includeSpanDisplay(workspace, evidence);
+        })));
     }
 
     private static Long optionalNumber(Map<String, String> params, String key) {
@@ -445,23 +448,6 @@ public class TraceQueryController {
         new InvestigationWindow(start, end);
     }
 
-    private String mergeEntityContextResourceFilter(Long entityId, String entityType, String resourceFilter) {
-        String normalizedResourceFilter = StringUtils.trimWhitespace(resourceFilter);
-        String scopedResourceFilter = normalizedResourceFilter;
-        String normalizedEntityType = StringUtils.trimWhitespace(entityType);
-        if (!StringUtils.hasText(normalizedEntityType) || !normalizedEntityType.matches("[A-Za-z0-9_.:-]+")) {
-            return scopedResourceFilter;
-        }
-        if (StringUtils.hasText(scopedResourceFilter)
-                && scopedResourceFilter.contains(OtlpResourceSemanticAttributes.HERTZBEAT_ENTITY_TYPE)) {
-            return scopedResourceFilter;
-        }
-        String entityTypeFilter = OtlpResourceSemanticAttributes.HERTZBEAT_ENTITY_TYPE + "=\"" + normalizedEntityType + "\"";
-        return StringUtils.hasText(scopedResourceFilter)
-                ? scopedResourceFilter + " and " + entityTypeFilter
-                : entityTypeFilter;
-    }
-
     private String trustedWorkspaceId() {
         String workspaceId = AuthTokenRequestContext.currentWorkspaceId();
         if (!StringUtils.hasText(workspaceId)) {
@@ -472,12 +458,9 @@ public class TraceQueryController {
 
     private ScopedFilters scopeFilters(Long entityId, String entityType, String collectorId, String instance,
                                        String endpoint, String resourceFilter, String attributeFilter) {
-        TelemetryQueryContextScope queryContextScope = new TelemetryQueryContextScope(instance, endpoint);
-        String collectorScopedResourceFilter = CollectorResourceScope.apply(
-                mergeEntityContextResourceFilter(entityId, entityType, resourceFilter), collectorId);
-        return new ScopedFilters(
-                queryContextScope.applyResourceFilter(collectorScopedResourceFilter),
-                queryContextScope.applyAttributeFilter(attributeFilter));
+        var filters = org.apache.hertzbeat.observability.shared.query.TraceQueryScopeResolver.resolve(
+                entityId, entityType, collectorId, instance, endpoint, resourceFilter, attributeFilter);
+        return new ScopedFilters(filters.resourceFilter(), filters.attributeFilter());
     }
 
     private record ScopedFilters(String resourceFilter, String attributeFilter) {

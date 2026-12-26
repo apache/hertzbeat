@@ -22,6 +22,7 @@ import {
   readPositiveInteger,
   readValue,
   readOpaqueRouteValue,
+  readTraceRepresentationParams,
   parseUrlTime,
   readLiveMode,
   aliasedValue,
@@ -90,9 +91,7 @@ export function parseExploreQuery(params: URLSearchParams): ExploreQuery {
     logGroupSelection: params.get('logGroupSelection') ?? undefined,
     logNumericRange: params.get('logNumericRange') ?? undefined,
     traceReturnTo: readValue(params.get('traceReturnTo')),
-    traceView: readValue(params.get('traceView')),
-    traceStructure: readOpaqueRouteValue(params, 'traceStructure'),
-    traceStructureView: (params.get('traceStructureView') ?? undefined) as 'patterns' | 'flow' | undefined,
+    ...readTraceRepresentationParams(params),
     endExclusive: params.get('endExclusive') === 'true' ? true : undefined,
     searchSyntax: readValue(params.get('searchSyntax')),
     severityText: readValue(params.get('severityText')),
@@ -158,11 +157,7 @@ export function normalizeExploreQuery(
     ...normalizeExploreTimeEvidence(query)
   };
   if (query.signal === 'metrics')
-    return {
-      ...shared,
-      signal: 'metrics',
-      ...metricQueryFields(query)
-    };
+    return { ...shared, signal: 'metrics', traceReturnTo: query.traceReturnTo, ...metricQueryFields(query) };
   const traceContext = {
     ...shared,
     returnTo: focusedReturnTo(query),
@@ -187,6 +182,14 @@ export function normalizeExploreQuery(
   return {
     ...traceContext,
     signal: 'traces',
+    ...traceQueryFields(query)
+  };
+}
+
+function traceQueryFields(query: ExploreQueryPatch) {
+  return {
+    traceOperation: query.traceOperation,
+    traceSearchId: query.traceSearchId,
     traceView: query.traceView,
     traceStructure: query.traceStructure,
     traceStructureView: query.traceStructureView,

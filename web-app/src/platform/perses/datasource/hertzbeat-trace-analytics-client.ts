@@ -37,7 +37,8 @@ export async function loadHertzBeatTraceAnalytics<K extends TraceAnalyticsReques
   request: TraceAnalyticsRequest & { kind: K },
   signal?: AbortSignal
 ): Promise<z.infer<(typeof schemas)[K]>> {
-  const raw = await apiMessageGet(path, { signal: signal ?? null });
+  const endpoint = request.kind === 'spans' ? path + (path.includes('?') ? '&' : '?') + 'spanDisplay=v2' : path;
+  const raw = await apiMessageGet(endpoint, { signal: signal ?? null });
   const parsed = schemas[request.kind].safeParse(raw);
   if (!parsed.success) throw new HertzBeatResponseContractError();
   const result = parsed.data;

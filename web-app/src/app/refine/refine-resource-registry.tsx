@@ -22,6 +22,7 @@ import {
   ApartmentOutlined,
   AreaChartOutlined,
   AuditOutlined,
+  FlagOutlined,
   BranchesOutlined,
   CloudServerOutlined,
   ClusterOutlined,
@@ -244,6 +245,12 @@ const staticRefineResources: ResourceProps[] = [
     show: getAppRoute('alert-investigation').path,
     timePolicy: 'none',
     actionTimePolicies: { show: 'route_owned' }
+  }),
+  routedNavigationResource('incidents', {
+    parent: 'shell-alerting',
+    icon: <FlagOutlined />,
+    order: 15,
+    timePolicy: 'none'
   }),
   routedNavigationResource('alert-rules', {
     parent: 'shell-alerting',

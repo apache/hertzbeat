@@ -91,6 +91,7 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
 
         assertUnauthenticatedRequestsAreRejected(detectionBody);
         String adminToken = login();
+        assertFederatedSources(adminToken);
         long entityId = createEntity(adminToken, SERVICE_NAME, SERVICE_NAMESPACE, ENVIRONMENT, INSTANCE_ID);
         long mismatchedEntityId = createEntity(
                 adminToken, "other-service", SERVICE_NAMESPACE, ENVIRONMENT, INSTANCE_ID);
@@ -102,7 +103,7 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
         assertScopedDetectionNotReceived(detectionBody, adminToken);
 
         String collectorIntakeToken = generateCollectorIntakeToken(adminToken);
-        postSignal("metrics", metrics(signalTimeNanos).toByteArray(), collectorIntakeToken);
+        postSignal("metrics", metricWithExemplar(signalTimeNanos).toByteArray(), collectorIntakeToken);
         postSignal("logs", logs(signalTimeNanos).toByteArray(), collectorIntakeToken);
         postSignal("traces", traces(signalTimeNanos).toByteArray(), collectorIntakeToken);
 
@@ -134,6 +135,14 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
         } finally {
             clearTraceTtlOverride();
         }
+    }
+
+    private void assertFederatedSources(String token) throws Exception {
+        String root = "/api/logs/federated";
+        assertThat(send(get(root + "/sources", null)).statusCode()).isEqualTo(401);
+        assertThat(authenticatedGet(root + "/sources", Map.of(), token).isArray()).isTrue();
+        assertThat(send(get(root + "/search?id=unconfigured&start=1&end=2", token)).statusCode()).isEqualTo(404);
+        assertThat(send(get(root + "/search?id=unconfigured&start=2&end=1", token)).statusCode()).isEqualTo(400);
     }
 
     private void assertUnauthenticatedRequestsAreRejected(byte[] detectionBody) throws Exception {
@@ -285,6 +294,8 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
                 wrongNamespaceBody, WRONG_NAMESPACE, ENVIRONMENT);
         awaitScopedSignal(window, adminToken, WRONG_ENVIRONMENT_TRACE_ID, WRONG_ENVIRONMENT_SPAN_ID,
                 wrongEnvironmentBody, SERVICE_NAMESPACE, WRONG_ENVIRONMENT);
+        assertOperationSet(window, adminToken, "include", WRONG_ENVIRONMENT_TRACE_ID);
+        assertOperationSet(window, adminToken, "exclude");
 
         Map<String, String> metricLabels = Map.of(
                 "alertname", "MetricServiceLatencyHigh",
@@ -369,6 +380,25 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
             JsonNode traces = authenticatedGet("/api/traces/list", parameters, token);
             assertThat(traceIds(traces)).containsExactly(traceId);
         });
+    }
+
+    private void assertOperationSet(Map<String, String> window, String token, String match, String... expectedTraceIds)
+            throws Exception {
+        byte[] body = OBJECT_MAPPER.writeValueAsBytes(Map.of(
+                "contract", "trace-operation-set/v1", "requestId", "scoped-" + match,
+                "shape", "spans", "population", "matched_spans",
+                "window", Map.of("start", Long.parseLong(window.get("start")),
+                        "end", Long.parseLong(window.get("end")), "endExclusive", true),
+                "scope", Map.of("serviceName", SERVICE_NAME, "serviceNamespace", SERVICE_NAMESPACE,
+                        "environment", WRONG_ENVIRONMENT),
+                "operationSet", Map.of("match", match, "values", List.of(SPAN_NAME)), "options", Map.of()));
+        HttpResponse<byte[]> response = send(postJson("/api/traces/query-v2", body, token));
+        assertThat(response.statusCode()).isEqualTo(200);
+        JsonNode receipt = OBJECT_MAPPER.readTree(response.body());
+        JsonNode scope = receipt.at("/applied/effectiveScope");
+        assertThat(scope.path("workspaceId").asText()).isEqualTo("default");
+        assertThat(scope.path("environment").asText()).isEqualTo(WRONG_ENVIRONMENT);
+        assertThat(traceIds(receipt.at("/evidence/data"))).containsExactlyInAnyOrder(expectedTraceIds);
     }
 
     private long persistReadBoundaryAlert(String workspaceId, Map<String, String> labels, long activeAt) {
@@ -656,7 +686,13 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
         scope.put("evidence", "exemplars");
         var exemplars = authenticatedGet(path + "console", scope, token);
         assertThat(exemplars.path("status").asText()).isEqualTo("available");
-        assertThat(exemplars.path("exemplars")).isEmpty();
+        assertThat(exemplars.path("exemplars")).hasSize(1);
+        var observation = exemplars.at("/exemplars/0");
+        assertThat(observation.path("traceId").asText()).isEqualTo(TRACE_ID);
+        assertThat(observation.path("spanId").asText()).isEqualTo(SPAN_ID);
+        assertThat(observation.path("timeUnixNano").asLong()).isEqualTo(timestamp * 1_000_000L - 1);
+        scope.put("start", Long.toString(timestamp + 1));
+        assertThat(authenticatedGet(path + "console", scope, token).path("exemplars")).isEmpty();
     }
 
     private void assertMetricIncident(JsonNode context, String token) throws Exception {

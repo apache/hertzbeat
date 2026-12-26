@@ -24,6 +24,7 @@ import {
   noticeReceiverLarkReceiveTypes,
   noticeReceiverAgentIdMax,
   noticeReceiverWebhookAuthTypes,
+  secretToReenter,
   type FeiShuReceiveType,
   type NoticeReceiverDraft,
   type NoticeReceiverSecretKey,
@@ -52,7 +53,9 @@ export function NoticeReceiverField({
   const secretKey = definition.secret ? (definition.key as NoticeReceiverSecretKey) : null;
   const configured = secretKey ? draft.configuredSecrets.includes(secretKey) : false;
   const cleared = secretKey ? draft.clearSecrets.includes(secretKey) : false;
+  const reenter = secretToReenter(draft) === definition.key;
   const required = fieldIsRequired(definition, draft);
+  const messageKey = fieldMessageKey(definition, required, invalid, reenter);
   const label = t(definition.labelKey);
   return (
     <div className={styles.fieldRow}>
@@ -68,10 +71,10 @@ export function NoticeReceiverField({
           invalid={invalid}
           label={label}
           update={update}
-          configured={configured}
+          configured={configured && !reenter}
           cleared={cleared}
         />
-        {invalid ? <span className={styles.fieldError}>{t(fieldErrorKey(definition, required))}</span> : null}
+        {messageKey ? <span className={styles.fieldError}>{t(messageKey)}</span> : null}
         {secretKey && configured ? (
           <span className={styles.secretState}>
             <Typography.Text type="secondary">{t('noticeReceivers.secret.configured')}</Typography.Text>
@@ -204,6 +207,11 @@ function fieldIsRequired(field: ReceiverFieldDefinition, draft: NoticeReceiverDr
   if (field.key === 'chatId') return draft.larkReceiveType === 1;
   if (field.key === 'partyId') return draft.larkReceiveType === 2;
   return false;
+}
+
+function fieldMessageKey(field: ReceiverFieldDefinition, required: boolean, invalid: boolean, reenter: boolean) {
+  if (reenter) return 'noticeReceivers.secret.reenter';
+  return invalid ? fieldErrorKey(field, required) : null;
 }
 
 function fieldErrorKey(field: ReceiverFieldDefinition, required: boolean) {

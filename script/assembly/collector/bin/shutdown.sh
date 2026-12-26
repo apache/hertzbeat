@@ -32,6 +32,10 @@ fi
 SHUTDOWN_TIMEOUT_SECONDS=$((10#$SHUTDOWN_TIMEOUT_SECONDS))
 KILL_WAIT_SECONDS=$((10#$KILL_WAIT_SECONDS))
 
+CDPATH= cd -P -- "$(dirname -- "$0")/.." || exit 1
+DEPLOY_DIR="$PWD"
+source "$DEPLOY_DIR/bin/collector-process.sh" || exit 1
+
 APPLICATION_PIDS=()
 MANAGED_PIDS=()
 TARGET_PIDS=()
@@ -62,8 +66,7 @@ while IFS= read -r pid; do
     [[ -n "$pid" ]] || continue
     APPLICATION_PIDS+=("$pid")
     add_target "$pid"
-done < <(ps -eo pid=,command= | awk -v jar="$APPLICATION_JAR" \
-    '$0 ~ /[j]ava/ && index($0, jar) > 0 { print $1 }')
+done < <(collector_pids "$DEPLOY_DIR" "$APPLICATION_JAR")
 
 if (( ${#APPLICATION_PIDS[@]} == 0 )); then
     echo "Apache HertzBeat ${APPLICATION} is already stopped"
