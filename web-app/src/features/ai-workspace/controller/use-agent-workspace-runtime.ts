@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import type { AgentLogFinding } from '@/shared/investigation/agent-log-findings';
 import type { AgentTransportFailure } from '../model/agent-transport-diagnostic';
 import { useCallback, useReducer, useState } from 'react';
 import type { Dispatch } from 'react';
@@ -32,13 +33,17 @@ import { useAgentProposalRevision } from './use-agent-proposal-revision';
 import type { AgentWorkspaceRefs } from './agent-workspace-refs';
 export type { AgentWorkspaceRefs } from './agent-workspace-refs';
 
-export function useAgentWorkspaceRuntime(history: AgentWorkspaceHistory, refs: AgentWorkspaceRefs, language?: string) {
+export function useAgentWorkspaceRuntime(
+  history: AgentWorkspaceHistory,
+  refs: AgentWorkspaceRefs,
+  language?: string,
+  initialFindings?: AgentLogFinding[]
+) {
   const [run, dispatch] = useReducer(agentWorkspaceReducer, initialAgentWorkspaceRun);
-  const [composer, setComposer] = useState('');
+  const draft = useWorkspaceDraft(initialFindings);
   const [streaming, setStreaming] = useState(false);
   const [stopping, setStopping] = useState(false);
   const { failure, transportFailure, setFailure, setTransportFailure } = useAgentFailureState();
-  const [target, setTarget] = useState<AgentTargetRef | undefined>(undefined);
   const converge = useAgentConvergence(history, refs, dispatch);
   const execute = useAgentExecution({
     refs,
@@ -48,7 +53,7 @@ export function useAgentWorkspaceRuntime(history: AgentWorkspaceHistory, refs: A
     setStreaming,
     setFailure,
     setTransportFailure,
-    setTarget
+    setTarget: draft.setTarget
   });
   const { recover, retry } = useAgentRecovery(run, refs, execute, streaming, failure);
   const stop = useStopAgentRun(run.runUid, stopping, refs, setStopping, setFailure);
@@ -60,25 +65,23 @@ export function useAgentWorkspaceRuntime(history: AgentWorkspaceHistory, refs: A
     setStopping,
     setStreaming,
     setFailure,
-    setComposer,
+    setComposer: draft.setComposer,
     dispatch
   });
   return {
     run,
     dispatch,
-    composer,
-    setComposer,
+    ...draft,
     streaming,
     stopping,
     failure: run.status === 'complete' ? undefined : failure,
     transportFailure: run.status === 'complete' ? undefined : transportFailure,
     setFailure,
     resetTransientOperations: () => {
+      draft.setFindings(undefined);
       setStopping(false);
       setFailure(undefined);
     },
-    target,
-    setTarget,
     execute,
     executeBatch: useBatchExecution(refs, execute, streaming),
     recover,
@@ -98,4 +101,11 @@ function useAgentFailureState() {
     setFailureState(value);
   }, []);
   return { failure, transportFailure, setFailure, setTransportFailure };
+}
+
+function useWorkspaceDraft(initialFindings: AgentLogFinding[] | undefined) {
+  const [composer, setComposer] = useState('');
+  const [findings, setFindings] = useState(initialFindings);
+  const [target, setTarget] = useState<AgentTargetRef | undefined>(undefined);
+  return { composer, setComposer, findings, setFindings, target, setTarget };
 }

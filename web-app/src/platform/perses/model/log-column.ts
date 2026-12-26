@@ -18,6 +18,8 @@
 import { logFieldSortSchema } from '@/shared/log-sort';
 import { z } from 'zod';
 export const MAX_LOG_COLUMNS = 8;
+export const MIN_LOG_COLUMN_WIDTH = 64;
+export const MAX_LOG_COLUMN_WIDTH = 2000;
 const builtin = z.object({ kind: z.enum(['time', 'severity', 'service', 'message', 'traceId', 'spanId']) }).strict();
 const field = z
   .object({

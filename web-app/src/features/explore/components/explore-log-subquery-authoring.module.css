@@ -51,6 +51,10 @@
   flex: 0 0 120px;
   min-width: 0;
 }
+.tableName {
+  flex: 0 1 200px;
+  min-width: min(100%, 150px);
+}
 .operator {
   flex: 0 0 75px;
 }

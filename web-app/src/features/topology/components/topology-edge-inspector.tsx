@@ -27,6 +27,7 @@ import styles from './topology-inspector.module.css';
 
 export function EdgeInspector({
   selected,
+  evidence,
   window,
   actions
 }: TopologyInspectorProps & { selected: EdgeInspectorSelection }) {
@@ -60,6 +61,7 @@ export function EdgeInspector({
         />
       </InspectorSection>
       <TopologyInspectorMetrics metrics={edge.redMetrics} />
+      {evidence}
       {source ? (
         <InspectorActions
           openLabel={t('topology.detail.openSourceEntity')}

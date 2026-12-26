@@ -99,7 +99,7 @@ it('uses the same filtered domain for facet values and grouped analysis', () => 
 it('omits only a simple selected facet clause while retaining the child set filter', () => {
   const facet = buildSubqueryFacetRequest(query, 'builtin:serviceName');
   expect(facet.parameters.search).toBeUndefined();
-  expect(facet.subquery.child.search).toBe('service:node_repl');
+  expect(facet.subquery).toMatchObject({ child: { search: 'service:node_repl' } });
 });
 const query: LogExploreQuery = {
   signal: 'logs',
@@ -122,10 +122,12 @@ it('keeps main and child searches independent under the same hard scope', () => 
     search: 'service:codex-app-server',
     searchSyntax: 'structured-v1'
   });
-  expect(request.subquery.child).toEqual({
-    field: 'builtin:serviceName',
-    searchSyntax: 'structured-v1',
-    search: 'service:node_repl'
+  expect(request.subquery).toMatchObject({
+    child: {
+      field: 'builtin:serviceName',
+      searchSyntax: 'structured-v1',
+      search: 'service:node_repl'
+    }
   });
   expect(request.subquery).not.toHaveProperty('serviceName');
   expect(request.parameters).not.toHaveProperty('logSort');
@@ -143,16 +145,16 @@ it('sends a distinct-count metric field through every subquery request', () => {
     })
   };
   const request = buildSubqueryPageRequest(distinctQuery);
-  expect(request.subquery.rank.measure).toEqual({ function: 'count_distinct', field: 'resource:host.name' });
+  expect(request.subquery).toMatchObject({
+    rank: { measure: { function: 'count_distinct', field: 'resource:host.name' } }
+  });
   const response = {
     version: 1,
     window: { start: 120_001, end: 240_000 },
     executed: { parameters: request.parameters, subquery: request.subquery, operation: request.operation },
     result: { kind: 'page', totalElements: 0, rows: [] }
   };
-  expect(parseSubqueryPageResponse(response, request).executed.subquery.rank.measure).toEqual(
-    request.subquery.rank.measure
-  );
+  expect(parseSubqueryPageResponse(response, request).executed.subquery).toEqual(request.subquery);
 });
 
 it('checks the page and trend against the exact executed set filter and full population', () => {
@@ -283,5 +285,33 @@ it('binds severity set complements across page, trend and facet responses, inclu
         ).toThrow();
       }
     }
+  }
+});
+
+it('requires the exact inventory descriptor and a real applied revision even for an empty page', () => {
+  const filter = {
+    version: 2,
+    mainField: 'builtin:serviceName',
+    operator: 'not_in',
+    reference: { table: 'assets', column: 'service' }
+  };
+  const page = buildSubqueryPageRequest({ ...query, logSubquery: JSON.stringify(filter) });
+  const executed = { parameters: page.parameters, subquery: filter, operation: page.operation };
+  const result = {
+    version: 1,
+    window: { start: 120_001, end: 240_000 },
+    result: { kind: 'page', totalElements: 0, rows: [] }
+  };
+  const referenceRevision = '177fcd4b-03c4-43b4-88a3-50f06798553e';
+  expect(
+    parseSubqueryPageResponse({ ...result, executed: { ...executed, referenceRevision } }, page).executed
+      .referenceRevision
+  ).toBe(referenceRevision);
+  for (const echo of [
+    executed,
+    { ...executed, referenceRevision: 'old' },
+    { ...executed, referenceRevision, subquery: { ...filter, reference: { table: 'other', column: 'service' } } }
+  ]) {
+    expect(() => parseSubqueryPageResponse({ ...result, executed: echo }, page)).toThrow();
   }
 });

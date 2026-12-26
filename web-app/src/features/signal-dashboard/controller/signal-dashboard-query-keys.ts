@@ -15,4 +15,7 @@
  * limitations under the License.
  */
 
-export const signalDashboardQueryKeys = { list: (scope: string) => ['signal-dashboard', 'list', scope] as const };
+export const signalDashboardQueryKeys = {
+  actionTargets: (scope: string) => ['dashboard-action-targets', scope] as const,
+  list: (scope: string) => ['signal-dashboard', 'list', scope] as const
+};

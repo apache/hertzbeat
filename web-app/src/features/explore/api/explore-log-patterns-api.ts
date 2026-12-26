@@ -26,6 +26,7 @@ const LOG_PATTERN_SAMPLE_LIMIT = 1000;
 export function buildLogPatternSamplePath(query: LogExploreQuery, window: ExactTimeWindow) {
   const path = buildSignalApiPath({
     ...query,
+    windowMode: undefined,
     start: window.from,
     end: window.to,
     pageIndex: 0,

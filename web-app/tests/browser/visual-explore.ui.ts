@@ -81,6 +81,31 @@ for (const locale of ['zh-CN', 'en-US']) {
   });
 }
 
+test('log add menu accepts the first press without moving the selected reference action', async ({ page }) => {
+  await openVisualPage(page, 'explore-logs', 'en-US');
+  const title = 'Join with reference table';
+  const trigger = page.locator('[data-log-add-actions]').getByRole('button', { name: 'Add', exact: true });
+  const action = page.getByRole('menuitem', { name: title });
+  const heights = page.evaluate(async name => {
+    const samples: number[] = [];
+    const start = performance.now();
+    do {
+      await new Promise(requestAnimationFrame);
+      const item = Array.from(document.querySelectorAll('[role="menuitem"]')).find(el => el.textContent === name);
+      if (item) samples.push(item.getBoundingClientRect().height);
+    } while (performance.now() - start < 500 || (!samples.length && performance.now() - start < 3000));
+    return samples;
+  }, title);
+  await trigger.press('Enter');
+  await expect(action).toBeVisible();
+  const painted = await heights;
+  expect(painted.length).toBeGreaterThan(0);
+  expect(Math.max(...painted) - Math.min(...painted)).toBeLessThanOrEqual(1);
+  await action.click();
+  await expect(page.getByRole('group', { name: title })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Remove join' })).toBeEnabled();
+});
+
 test('log exports use the visible response after changing representation and reloading', async ({ page }) => {
   await openVisualPage(page, 'explore-logs', 'en-US');
   expect(await download(page, 'CSV', 'page')).toContain('Controlled log detail spacing evidence');
@@ -200,6 +225,16 @@ test('metric catalog, actual label centers and advanced options survive a resize
   const toggle = row.getByRole('button', { name: 'Query a options' });
   for (const width of [1331, 390, 900, 1331]) {
     await resize(page, width);
+    if (width === 390) await catalog.locator('summary').first().click();
+    const search = await rect(catalog.getByRole('textbox'));
+    const inventory = await rect(catalog.getByRole('button', { name: 'View metric inventory' }));
+    expect(Math.abs(search.height - inventory.height)).toBeLessThanOrEqual(1);
+    expect(search.width).toBeGreaterThanOrEqual(144);
+    if (inventory.y >= search.bottom) {
+      expect(Math.abs(inventory.x - search.x)).toBeLessThanOrEqual(1);
+      expect(inventory.y - search.bottom).toBeGreaterThanOrEqual(7);
+    }
+    if (width === 390) await catalog.locator('summary').first().click();
     const before = await rect(row);
     const metric = await rect(row.locator('[data-metric-plan-ref]'));
     const badge = await rect(row.locator('button').first());
