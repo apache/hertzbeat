@@ -15,12 +15,18 @@
  * limitations under the License.
  */
 import { useRef, useState, type ComponentRef } from 'react';
-import { FlagOutlined, MoreOutlined } from '@ant-design/icons';
-import { Button, Popover } from 'antd';
+import { BellOutlined, FlagOutlined, MoreOutlined } from '@ant-design/icons';
+import { Button, Flex, Grid, Popover } from 'antd';
 import { useTranslation } from 'react-i18next';
 
-export function MetricChartActions({ onDeclare }: { onDeclare: () => void }) {
+type Commands = {
+  onDeclare?: (() => void) | undefined;
+  onAlert?: (() => void) | undefined;
+};
+
+export function MetricChartActions({ onDeclare, onAlert }: Commands) {
   const { t } = useTranslation();
+  const narrow = Grid.useBreakpoint().xs;
   const [open, setOpen] = useState(false);
   const trigger = useRef<ComponentRef<typeof Button>>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -31,7 +37,7 @@ export function MetricChartActions({ onDeclare }: { onDeclare: () => void }) {
   return (
     <Popover
       trigger="click"
-      placement="bottomRight"
+      placement={narrow ? 'bottom' : 'bottomRight'}
       open={open}
       onOpenChange={setOpen}
       destroyOnHidden
@@ -39,7 +45,9 @@ export function MetricChartActions({ onDeclare }: { onDeclare: () => void }) {
         if (visible) panel.current?.querySelector('button')?.focus();
       }}
       content={
-        <div
+        <Flex
+          vertical
+          gap="small"
           ref={panel}
           onKeyDown={e => {
             if (e.key === 'Escape') {
@@ -50,17 +58,8 @@ export function MetricChartActions({ onDeclare }: { onDeclare: () => void }) {
           role="group"
           aria-label={t('explore.metricComposition.chartActions')}
         >
-          <Button
-            type="text"
-            icon={<FlagOutlined aria-hidden="true" />}
-            onClick={() => {
-              dismiss();
-              onDeclare();
-            }}
-          >
-            {t('incident.declare')}
-          </Button>
-        </div>
+          <MetricCommands onAlert={onAlert} onDeclare={onDeclare} dismiss={dismiss} />
+        </Flex>
       }
     >
       <Button
@@ -72,5 +71,37 @@ export function MetricChartActions({ onDeclare }: { onDeclare: () => void }) {
         title={t('explore.metricComposition.chartActions')}
       />
     </Popover>
+  );
+}
+
+function MetricCommands({ onDeclare, onAlert, dismiss }: Commands & { dismiss: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {onAlert && (
+        <Button
+          type="text"
+          icon={<BellOutlined aria-hidden="true" />}
+          onClick={() => {
+            dismiss();
+            onAlert();
+          }}
+        >
+          {t('explore.metricAlert.create')}
+        </Button>
+      )}
+      {onDeclare && (
+        <Button
+          type="text"
+          icon={<FlagOutlined aria-hidden="true" />}
+          onClick={() => {
+            dismiss();
+            onDeclare();
+          }}
+        >
+          {t('incident.declare')}
+        </Button>
+      )}
+    </>
   );
 }

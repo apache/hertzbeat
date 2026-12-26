@@ -47,6 +47,8 @@ public interface SingleAlertDao extends JpaRepository<SingleAlert, Long>, JpaSpe
      * @return alerts
      */
     List<SingleAlert> findSingleAlertsByWorkspaceIdAndFingerprintIn(String workspaceId, List<String> fingerprints);
+
+    boolean existsByWorkspaceIdAndStatusAndFingerprintIn(String workspaceId, String status, List<String> fingerprints);
     
     /**
      * Query alerts by status 

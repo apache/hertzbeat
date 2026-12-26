@@ -925,6 +925,16 @@
       "increase": "增量",
       "delta": "差值"
     },
+    "windowModes": {
+      "fixed": "固定时间桶",
+      "moving": "滑动窗口",
+      "calendar": "日历对齐"
+    },
+    "calendarUnits": {
+      "day": "日",
+      "week": "周",
+      "month": "月"
+    },
     "step": "步长（秒）",
     "copyQuery": "复制查询",
     "queryCopied": "查询已复制",
@@ -4522,6 +4532,7 @@
     "previewInputInvalid": "预览表达式无效或超出输入限制。",
     "previewFailed": "表达式计算失败。",
     "datasource": {
+      "missingProvider": "指标数据源 {{provider}} 当前不可用。",
       "checking": "正在检查周期计算能力。",
       "none": "当前没有可用的周期计算执行器，仍可创建实时规则。",
       "promqlOnly": "PromQL 计算可用，周期日志和链路规则已禁用。",

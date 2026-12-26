@@ -16,8 +16,8 @@
  */
 
 import type { MetricView } from '@/platform/perses';
-/* Licensed to the Apache Software Foundation (ASF) under the Apache License, Version 2.0. */
 
+import { buildExplorePath } from '../model/explore-url-model';
 import { useTranslation } from 'react-i18next';
 import type { ExactTimeWindow } from '@/shared/query-context';
 import { DeclaringMetricResult } from './declare-metric-incident';
@@ -49,6 +49,7 @@ export function ExploreMetricResult({
   onViewChange
 }: Props) {
   const { t } = useTranslation();
+  const canDeclare = Boolean(canDeclareIncident && evidenceCurrent && result.state.kind === 'ready');
   const canOpenLogs = evidenceCurrent && (query.serviceName || query.entityId);
   const openLogs = () =>
     openPath(
@@ -57,7 +58,12 @@ export function ExploreMetricResult({
   return (
     <>
       <DeclaringMetricResult
-        canDeclare={Boolean(canDeclareIncident && evidenceCurrent && result.state.kind === 'ready')}
+        alertReturnPath={
+          canDeclare && result.window
+            ? buildExplorePath({ ...query, start: result.window.from, end: result.window.to, windowMode: undefined })
+            : undefined
+        }
+        canDeclare={canDeclare}
         data={result.data}
         state={result.state}
         retry={retry}

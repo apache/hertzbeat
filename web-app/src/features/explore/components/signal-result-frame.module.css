@@ -141,6 +141,15 @@
   white-space: nowrap;
 }
 
+:global([data-metric-display]) .headerTools {
+  flex-basis: auto;
+  flex-wrap: wrap;
+}
+
+:global([data-metric-display]) .headerTools > :global(.ant-btn) {
+  flex: none;
+}
+
 .headerTools:empty {
   display: none;
 }
