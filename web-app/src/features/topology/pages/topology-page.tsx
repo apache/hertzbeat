@@ -18,6 +18,7 @@
 import { useRef, useState } from 'react';
 
 import { useSharedTimeOptional } from '@/shared/time';
+import { renderCallEvidence } from './observed-call-evidence';
 import { TopologyPageView } from '../components/topology-page-view';
 import { type TopologyCanvasHandle, type TopologyCanvasRuntimeState } from '../components/topology-canvas';
 import { useTopologyPageController } from '../controller/use-topology-page-controller';
@@ -35,6 +36,7 @@ export function TopologyPage() {
   const refresh = time?.manualRefreshOwner === 'time_revision' ? time.requestRefresh : controller.actions.refresh;
   return (
     <TopologyPageView
+      renderCalls={renderCallEvidence}
       state={state}
       actions={controller.actions}
       interaction={interaction}

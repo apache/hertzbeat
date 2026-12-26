@@ -22,6 +22,7 @@ import { LogExportMenu } from './explore-log-export-menu';
 export function LogGroupExport<T extends object>({
   data,
   kind,
+  current = 'results',
   csv,
   all,
   source,
@@ -29,6 +30,7 @@ export function LogGroupExport<T extends object>({
 }: {
   data: T;
   kind: string;
+  current?: 'results' | 'returnedSample';
   csv: (data: T) => string;
   all?: boolean | ((data: T, signal: AbortSignal) => Promise<T>) | undefined;
   source?: (data: T) => unknown;
@@ -37,7 +39,7 @@ export function LogGroupExport<T extends object>({
   return (
     <LogExportMenu
       owner={data}
-      current="results"
+      current={current}
       all={all ? 'all' : false}
       t={t}
       download={async (scope, format, signal) => {

@@ -40,7 +40,8 @@ vi.mock('../api/dashboard-repeated-errors-api', () => ({
   loadRepeatedErrors: calls.rank,
   loadRepeatedErrorRecords: vi.fn()
 }));
-vi.mock('@/features/entity/queries', () => ({
+vi.mock('@/features/entity/queries', async original => ({
+  ...(await original<typeof import('@/features/entity/queries')>()),
   loadEntities: () => Promise.resolve({ content: [] }),
   readEntityQuery: () => ({})
 }));

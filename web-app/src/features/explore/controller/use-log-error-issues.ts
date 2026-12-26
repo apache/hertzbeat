@@ -16,9 +16,10 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { IssueRequest } from './log-issue-request';
 import { ApiMessageError } from '@/core/http/api-message';
+import type { ExactTimeWindow } from '@/shared/query-context';
 import {
+  issueScopePath,
   issueReadPath,
   readIssues,
   readIssueMembers,
@@ -26,7 +27,20 @@ import {
   readIssueLifecycle,
   updateIssueLifecycle
 } from '../api/log-error-issues';
+import type { ExploreLogPreferenceScope } from '../model/explore-log-display-preferences';
+import type { LogExploreQuery } from '../model/explore-query';
 import type { IssueAction, IssueFilters } from '../model/log-error-issues';
+
+export function issueRequest(
+  actor: ExploreLogPreferenceScope,
+  query: LogExploreQuery,
+  window: ExactTimeWindow,
+  revision: number
+) {
+  return { actor, scope: issueScopePath(query, window), revision };
+}
+
+export type IssueRequest = ReturnType<typeof issueRequest>;
 
 function issueRootKey(request: IssueRequest) {
   return ['explore-log-error-issues', request.actor] as const;
