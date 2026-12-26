@@ -13,14 +13,21 @@ package org.apache.hertzbeat.warehouse.store.history.tsdb.greptime;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import org.apache.hertzbeat.common.observability.dto.log.LogSearchExpression.Domain;
 import org.apache.hertzbeat.common.observability.dto.log.LogSearchExpression.Field;
 import org.apache.hertzbeat.common.observability.dto.log.LogSearchExpression.Not;
 import org.apache.hertzbeat.common.observability.dto.log.LogSearchExpression.Operator;
 import org.apache.hertzbeat.common.observability.dto.log.LogSearchExpression.Or;
 import org.apache.hertzbeat.common.observability.dto.log.LogSearchExpression.Term;
+import org.apache.hertzbeat.warehouse.db.GreptimeQueryGuard;
+import org.apache.hertzbeat.warehouse.db.GreptimeSqlQueryExecutor;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.web.client.RestTemplate;
 
 class GreptimeStructuredLogPredicateTest {
     @Test
@@ -132,6 +139,32 @@ class GreptimeStructuredLogPredicateTest {
         String glob = GreptimeStructuredLogPredicate.compile(new Term(field, Operator.GLOB, "*"));
         assertTrue(glob.contains("json_path_match"));
         assertTrue(glob.contains(" AND regexp_like"));
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "HERTZBEAT_TEST_GREPTIME_HTTP", matches = ".+")
+    void nativeIntegerEqualityKeepsAdjacentValuesAndTextDistinct() {
+        String source = """
+                WITH logs AS (SELECT id, parse_json(doc) AS log_attributes FROM (VALUES
+                  (1, '{"n":9007199254740992}'), (2, '{"n":9007199254740993}'), (3, '{"n":"9007199254740993"}'),
+                  (4, '{"n":-9223372036854775808}'), (5, '{"n":9223372036854775807}'), (6, '{"n":0}'),
+                  (7, '{"n":"18446744073709551616"}')) AS raw(id, doc))
+                SELECT id FROM logs WHERE
+                """;
+        var expected = Map.of("9007199254740992", List.of(1), "9007199254740993", List.of(2, 3),
+                "9.007199254740993e15", List.of(2), "9007199254740992.5", List.of(), "-9223372036854775808.0", List.of(4),
+                "9223372036854775808", List.of(), "1e-9999", List.of(), "18446744073709551616", List.of(7));
+        var properties = new GreptimeProperties(true, "", System.getenv("HERTZBEAT_TEST_GREPTIME_HTTP"), "public", null, null, null);
+        try (var guard = new GreptimeQueryGuard(1, Duration.ofSeconds(10), Duration.ofMillis(100))) {
+            var sql = new GreptimeSqlQueryExecutor(properties, new RestTemplate(), guard);
+            var field = new Field(Domain.ATTRIBUTE, "n");
+            expected.forEach((operand, ids) -> {
+                String predicate = GreptimeStructuredLogPredicate.compile(new Term(field, Operator.EQUALS, operand));
+                var found = sql.executeStrict(source + predicate + " ORDER BY id").stream()
+                        .map(row -> ((Number) row.get("id")).intValue()).toList();
+                assertEquals(ids, found, operand);
+            });
+        }
     }
 
     @Test

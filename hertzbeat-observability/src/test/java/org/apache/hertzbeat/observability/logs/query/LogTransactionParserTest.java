@@ -39,6 +39,25 @@ class LogTransactionParserTest {
     }
 
     @Test
+    void separatesOptionalStructuredBoundariesFromTheSeedAndLocalSearch() {
+        var fields = Map.of("transactionVersion", "2", "transactionField", "attribute:order.id",
+                "transactionStartQuery", "@order.event:(open OR both)", "transactionEndQuery", "status:ERROR");
+        var query = LogTransactionParser.request(fields);
+        assertEquals(fields.get("transactionStartQuery"), query.startQuery().text());
+        assertEquals(2, query.version());
+        org.junit.jupiter.api.Assertions.assertNotNull(query.endQuery().expression());
+        var invalid = new java.util.HashMap<>(fields);
+        invalid.put("transactionVersion", "1");
+        assertThrows(IllegalArgumentException.class, () -> LogTransactionParser.request(invalid));
+        invalid.put("transactionVersion", "2");
+        invalid.put("transactionEndQuery", "a OR");
+        assertEquals("transactionEndQuery", assertThrows(LogFilterQueryException.class, () -> LogTransactionParser.request(invalid)).detail().source());
+        invalid.put("transactionEndQuery", " ");
+        assertThrows(IllegalArgumentException.class, () -> LogTransactionParser.request(invalid));
+        assertThrows(IllegalArgumentException.class, () -> LogTransactionParser.detail(Map.of("transactionId", "id", "transactionInstanceId", "2")));
+    }
+
+    @Test
     void rejectsMalformedPagingAndQueryBeforeAnyLookup() {
         for (String value : java.util.List.of("-1", "1.5", "2147483647", "", " 1")) {
             assertThrows(IllegalArgumentException.class, () -> LogTransactionParser.detail(

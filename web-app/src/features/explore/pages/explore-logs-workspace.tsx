@@ -38,6 +38,8 @@ import { buildExplorePath, exploreEvidenceScopeKey } from '../model/explore-mode
 import type { SavedQueriesViewModel } from '../model/explore-saved-query-view-model';
 import { ExploreLogsViewTrigger, ExploreLogsViewsRail } from '../components/explore-logs-saved-views';
 import { ExploreLogsPanel } from './explore-logs-panel';
+import { LogFindingsWorkspace } from './log-findings-workspace';
+import { LogFindingsTrigger, LogQueryFindingActions } from '../components/log-finding-actions';
 import styles from './explore-logs-workspace.module.css';
 import { LogCalculatedFromFieldProvider } from '../components/explore-log-calculated-from-field-provider';
 import { readLogAnalysisDraft } from '../model/explore-log-analysis';
@@ -53,15 +55,7 @@ type Props = {
   results: ReactNode;
 };
 
-export function ExploreLogsWorkspace({
-  controller,
-  t,
-  savedQueries,
-  editor,
-  suggestions,
-  inspectorAnalysis,
-  results
-}: Props) {
+export function ExploreLogsWorkspace({ controller, t, savedQueries, editor, ...panel }: Props) {
   const { query, submission } = controller;
   const history = useRecentLogSearches();
   const searchSuggestions = useLogSearchSuggestions(query, controller.result);
@@ -69,39 +63,35 @@ export function ExploreLogsWorkspace({
   if (query.signal !== 'logs' || submission.draft.signal !== 'logs') return null;
   const calculatedFieldEnabled = canAddCalculatedField(query, submission.draft);
   return (
-    <OperationalPage mode="workspace" inset="compact">
-      <LogCalculatedFromFieldProvider enabled={calculatedFieldEnabled} identity={exploreEvidenceScopeKey(query)}>
-        <div
-          className={styles.workspace}
-          data-explore-workspace="true"
-          data-explore-logs-workspace="true"
-          data-explore-query-layout="split"
-          data-layout="continuous"
-        >
-          <ExploreLogsHeader controller={controller} t={t} savedQueries={savedQueries} />
-          {!controller.transactions.active && (
-            <ExploreResultAnnouncer result={controller.result} queryIdentity={buildExplorePath(query)} t={t} />
-          )}
-          <div className={styles.workArea}>
-            <ExploreLogsViewsRail model={savedQueries} />
-            <ExploreLogsPanel
-              {...{
-                controller,
-                t,
-                editor,
-                suggestions,
-                inspectorAnalysis,
-                results,
-                history,
-                searchSuggestions,
-                command
-              }}
-              queryActions={null}
-            />
+    <LogFindingsWorkspace
+      controller={controller}
+      blocked={Boolean(savedQueries.dirty || savedQueries.saveBlocked || savedQueries.busy)}
+    >
+      <OperationalPage mode="workspace" inset="compact">
+        <LogCalculatedFromFieldProvider enabled={calculatedFieldEnabled} identity={exploreEvidenceScopeKey(query)}>
+          <div
+            className={styles.workspace}
+            data-explore-workspace="true"
+            data-explore-logs-workspace="true"
+            data-explore-query-layout="split"
+            data-layout="continuous"
+          >
+            <ExploreLogsHeader controller={controller} t={t} savedQueries={savedQueries} />
+            {!controller.transactions.active && (
+              <ExploreResultAnnouncer result={controller.result} queryIdentity={buildExplorePath(query)} t={t} />
+            )}
+            <div className={styles.workArea}>
+              <ExploreLogsViewsRail model={savedQueries} />
+              <ExploreLogsPanel
+                {...panel}
+                {...{ controller, t, editor, history, searchSuggestions, command }}
+                queryActions={<LogQueryFindingActions />}
+              />
+            </div>
           </div>
-        </div>
-      </LogCalculatedFromFieldProvider>
-    </OperationalPage>
+        </LogCalculatedFromFieldProvider>
+      </OperationalPage>
+    </LogFindingsWorkspace>
   );
 }
 
@@ -120,6 +110,7 @@ export function ExploreLogsHeader({
       actions={
         <>
           {savedQueries && <ExploreLogsViewTrigger model={savedQueries} />}
+          <LogFindingsTrigger />
           {archivePath && <ArchiveSearchButton path={archivePath} t={t} />}
         </>
       }

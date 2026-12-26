@@ -32,7 +32,17 @@ public final class LogTransactionParser {
     public static LogTransactions.Request request(Map<String, String> values) {
         return new LogTransactions.Request(number(values, "transactionVersion", 1),
                 LogFacets.Field.parse(values.get("transactionField")), number(values, "transactionLimit", 20),
-                values.getOrDefault("transactionOrder", "related-count-desc"));
+                values.getOrDefault("transactionOrder", "related-count-desc"), condition(values, "transactionStartQuery"), condition(values, "transactionEndQuery"));
+    }
+
+    private static LogTransactions.Condition condition(Map<String, String> values, String key) {
+        String source = values.get(key);
+        if (source == null) { return null; }
+        try {
+            return new LogTransactions.Condition(source, LogSearchParser.parse(source));
+        } catch (LogFilterQueryException invalid) {
+            throw invalid.withSource(key);
+        }
     }
 
     public static LogTransactions.Detail detail(Map<String, String> values) {
@@ -48,7 +58,7 @@ public final class LogTransactionParser {
         int offset = (int) position;
         return new LogTransactions.Detail(values.get("transactionId"), structured ? null : search,
                 structured ? LogSearchParser.parse(search) : new LogSearchExpression.And(List.of()), offset, size,
-                values.getOrDefault("sort", "oldest"));
+                values.getOrDefault("sort", "oldest"), values.get("transactionInstanceId"));
     }
 
     private static int number(Map<String, String> values, String key, int fallback) {

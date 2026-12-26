@@ -1,0 +1,58 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+.fields,
+.pager,
+.fields label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--hb-space-2);
+  min-width: 0;
+}
+.pager {
+  margin-block: var(--hb-space-2);
+}
+.fields label,
+.pager {
+  font-size: var(--hb-font-size-secondary);
+}
+.fields :global(.ant-select) {
+  min-width: 135px;
+  max-width: min(350px, 65vw);
+}
+h2.template {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.template button {
+  vertical-align: baseline;
+}
+.pattern mark {
+  background: var(--hb-bg-selected);
+  color: var(--hb-text-primary);
+  font-weight: var(--hb-font-weight-medium);
+}
+
+.patternFilters {
+  composes: resultToolbar from './signal-result-frame.module.css';
+}
+
+.patternFilters input {
+  flex: 1 1 180px;
+  min-width: 0;
+}

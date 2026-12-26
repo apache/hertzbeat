@@ -77,6 +77,11 @@
   width: max-content;
   min-width: 144px;
   flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  max-width: 100%;
+  gap: var(--hb-toolbar-gap);
 }
 .viewSlot :global(.ant-btn) {
   height: 32px;

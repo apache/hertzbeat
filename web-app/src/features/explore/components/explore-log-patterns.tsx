@@ -19,7 +19,7 @@ import { useRef, useState } from 'react';
 import { Button } from 'antd';
 import type { TFunction } from 'i18next';
 import type { LogPattern } from '../model/explore-log-patterns';
-import { LogFacetVisibilityButton } from './explore-log-facet-visibility';
+import { LogGroupToolbar } from './log-group-toolbar';
 import { TransactionRailFrame } from './explore-log-transaction-frame';
 import { LogTransactionRows } from './explore-log-transaction-rows';
 import styles from './explore-log-transactions.module.css';
@@ -48,13 +48,10 @@ export function ExploreLogPatterns({
   };
   return (
     <section className={styles.result}>
-      <header data-signal-result-toolbar>
-        <LogFacetVisibilityButton />
+      <LogGroupToolbar>
         <h2>{t('explore.logPatterns.title')}</h2>
-        <span data-signal-result-summary>
-          {t('explore.logPatterns.summary', { count: groups.length, sampled, total })}
-        </span>
-      </header>
+        <span>{t('explore.logPatterns.summary', { count: groups.length, sampled, total })}</span>
+      </LogGroupToolbar>
       <p>{t('explore.logPatterns.method')}</p>
       {total > sampled && <p role="status">{t('explore.logPatterns.truncated', { sampled, total })}</p>}
       {excluded > 0 && <p>{t('explore.logPatterns.excluded', { count: excluded })}</p>}
