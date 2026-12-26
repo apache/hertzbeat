@@ -612,7 +612,8 @@
       "globalScope": "全域範圍",
       "stepSummary": "步長 {{value}} s",
       "shiftSummary": "偏移 {{value}} s",
-      "groupPlaceholder": "標籤鍵"
+      "groupPlaceholder": "標籤鍵",
+      "chartActions": "圖表操作"
     },
     "logColumns": {
       "title": "欄位",

@@ -456,7 +456,7 @@ public class OtlpEntityIdentityResolver {
                 : candidate.resource();
     }
 
-    private Resource withoutServerOwnedEntityAttributes(Resource resource) {
+    public static Resource withoutServerOwnedEntityAttributes(Resource resource) {
         Resource.Builder resourceBuilder = resource.toBuilder().clearAttributes();
         resource.getAttributesList().stream()
                 .filter(attribute -> !SERVER_OWNED_ENTITY_ATTRIBUTES.contains(attribute.getKey()))
