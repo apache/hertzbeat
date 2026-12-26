@@ -17,6 +17,7 @@
 
 package org.apache.hertzbeat.observability.storage;
 
+import static org.apache.hertzbeat.common.constants.CommonConstants.PARAM_INVALID_CODE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
@@ -38,6 +39,8 @@ import java.util.Set;
 import java.util.UUID;
 import org.apache.hertzbeat.alert.dao.SingleAlertDao;
 import org.apache.hertzbeat.common.entity.alerter.SingleAlert;
+import org.apache.hertzbeat.manager.setup.installation.InstallationCompletionService;
+import org.apache.hertzbeat.manager.setup.installation.InstallationFingerprint;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -76,6 +79,9 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
             .build();
 
     @Autowired
+    private InstallationCompletionService installation;
+
+    @Autowired
     private SingleAlertDao singleAlertDao;
 
     @LocalServerPort
@@ -90,9 +96,12 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
         byte[] detectionBody = detectionBody(startedAt);
 
         assertUnauthenticatedRequestsAreRejected(detectionBody);
+        // The production server has a completed installation before catalog writes can take its lock.
+        installation.complete(new InstallationFingerprint("a".repeat(64)));
         String adminToken = login();
         assertFederatedSources(adminToken);
         long entityId = createEntity(adminToken, SERVICE_NAME, SERVICE_NAMESPACE, ENVIRONMENT, INSTANCE_ID);
+        verifyEntityManagementPatch(adminToken, entityId);
         long mismatchedEntityId = createEntity(
                 adminToken, "other-service", SERVICE_NAMESPACE, ENVIRONMENT, INSTANCE_ID);
 
@@ -110,6 +119,7 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
         JsonNode queryContext = awaitReceivedDetection(detectionBody, adminToken);
         assertMismatchedDetectionScopesNotReceived(detectionBody, signalTimeNanos / 1_000_000L, adminToken);
         awaitPublicQueries(queryContext, adminToken);
+        assertWindowPreviews(adminToken, signalTimeNanos / 1_000_000L, entityId);
         assertMetricIncident(queryContext, adminToken);
         assertDashboardSources(adminToken, signalTimeNanos / 1_000_000L);
         assertReceiptMeasurements(queryContext, adminToken, signalTimeNanos / 1_000_000L);
@@ -161,6 +171,49 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
 
         HttpResponse<byte[]> query = send(get("/api/ingestion/otlp/metrics/console", null));
         assertThat(query.statusCode()).isEqualTo(401);
+    }
+
+    private void assertWindowPreviews(String token, long timestamp, long entityId) throws Exception {
+        String root = "/api/alert/define/preview/";
+        String logs = root + "log_window?end=" + (timestamp + 1000);
+        Map<String, String> input = Map.of("serviceName", SERVICE_NAME, "serviceNamespace", SERVICE_NAMESPACE,
+                "environment", ENVIRONMENT, "searchSyntax", "structured-v1", "search", LOG_BODY);
+        var rule = new LinkedHashMap<String, Object>(Map.of("version", 1, "windowMs", 5000, "input", input,
+                "comparator", ">", "threshold", 0));
+        String expression = OBJECT_MAPPER.writeValueAsString(rule);
+        JsonNode rows = catalogData(logs, Map.of("type", "periodic_log", "expr", expression), token);
+        assertThat(rows.size()).isOne();
+        assertThat(rows.at("/0/start").asLong()).isEqualTo(timestamp - 4000);
+        assertThat(rows.at("/0/end").asLong()).isEqualTo(timestamp + 1000);
+        assertThat(rows.at("/0/value").asLong()).isPositive();
+        assertThat(rows.at("/0/matched").asBoolean()).isTrue();
+        assertInvalidWindow(catalogPost(logs, Map.of("type", "periodic_metric", "expr", expression), token));
+        var forged = new LinkedHashMap<>(input);
+        forged.put("workspaceId", "another-workspace");
+        rule.put("input", forged);
+        assertInvalidWindow(catalogPost(logs, Map.of("type", "periodic_log", "expr", OBJECT_MAPPER.writeValueAsString(rule)), token));
+
+        var rollup = "rollup_v2:" + OBJECT_MAPPER.writeValueAsString(
+                Map.of("mode", "fixed", "aggregation", "max", "intervalSeconds", 15));
+        // Other E2E classes share Greptime and can write the same metric for the same service without this entity.
+        var metricInput = Map.of("query", METRIC_QUERY, "entityId", Long.toString(entityId),
+                "aggregation", "max", "step", "15", "temporalAggregation", rollup);
+        String metric = OBJECT_MAPPER.writeValueAsString(Map.of("version", 1, "input", metricInput, "scale", 1,
+                "offsetSeconds", 0, "windowSeconds", 300, "reducer", "max", "comparator", ">", "threshold", 0));
+        var results = catalogData(root + "metric_window", Map.of("type", "periodic_metric", "expr", metric,
+                "provider", "greptime-sql"), token);
+        assertThat(results.size()).isOne();
+        assertThat(results.at("/0/hertzbeat_entity_id").asText()).isEqualTo(Long.toString(entityId));
+        assertThat(results.at("/0/__value__").asDouble()).isEqualTo(1.0);
+        assertThat(catalogPost(root + "metric_window", Map.of("type", "periodic_metric", "expr", metric),
+                token).statusCode()).isEqualTo(400);
+    }
+
+    private void assertInvalidWindow(HttpResponse<byte[]> response) throws Exception {
+        assertThat(response.statusCode()).isEqualTo(200);
+        var error = OBJECT_MAPPER.readTree(response.body());
+        assertThat(error.path("code").asInt(-1)).isEqualTo(PARAM_INVALID_CODE);
+        assertThat(error.path("data").isMissingNode() || error.path("data").isNull()).isTrue();
     }
 
     private String login() throws Exception {
@@ -974,6 +1027,24 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
         ObjectNode mismatch = base.deepCopy();
         ((ObjectNode) mismatch.path("service")).put(field, value);
         return mismatch;
+    }
+
+    private void verifyEntityManagementPatch(String token, long entityId) throws Exception {
+        String path = "/api/entities/" + entityId;
+        JsonNode before = authenticatedGet(path, Map.of(), token);
+        assertThat(before.path("identities").size()).isPositive();
+        byte[] patch = OBJECT_MAPPER.writeValueAsBytes(Map.of("owner", "service-operators"));
+        HttpRequest put = authorize(request(path + "/management").header("Content-Type", "application/json")
+                .PUT(HttpRequest.BodyPublishers.ofByteArray(patch)), token).build();
+        HttpResponse<byte[]> response = send(put);
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(OBJECT_MAPPER.readTree(response.body()).path("code").asInt()).isZero();
+        JsonNode after = authenticatedGet(path, Map.of(), token);
+        assertThat(after.at("/entity/owner").asText()).isEqualTo("service-operators");
+        assertThat(after.at("/entity/name").asText()).isEqualTo(SERVICE_NAME);
+        for (String field : List.of("identities", "monitorBinds", "relations")) {
+            assertThat(after.path(field)).as(field).isEqualTo(before.path(field));
+        }
     }
 
     private long createEntity(String token, String name, String namespace, String environment, String instance)

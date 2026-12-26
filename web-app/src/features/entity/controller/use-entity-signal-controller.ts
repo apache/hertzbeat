@@ -20,16 +20,16 @@ import { useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import { queryHertzBeatData, type HertzBeatLogQueryOutcome, type HertzBeatTraceQueryOutcome } from '@/platform/perses';
-import { normalizeInvestigationTimeZone } from '@/shared/query-context';
+import { safeSignalPlan, resolveInvestigationTimeZone } from '../model/entity-routed-signal-plan';
 import { useSharedTimeOptional } from '@/shared/time';
 
+import { classifyEntityReadError } from '../api/entity-api';
 import { loadEntityRedSignal } from '../api/entity-signal-api';
 import type { EntityDetail, EntityRecord } from '../model/entity-contract';
 import { redMetricOutcomes } from '../model/entity-red-metric-model';
 import type { EntityRedSignal, EntityRedViewState } from '../model/entity-signal-contract';
 import { resolveEntitySignalEvidence } from '../model/entity-signal-evidence-model';
 import {
-  createEntitySignalPlan,
   resolveSignalCapabilities,
   type EntitySignalPlan,
   type EntitySignalViewState
@@ -44,7 +44,7 @@ export function useEntitySignalController(source: EntitySignalSource | undefined
   const routedTimeZone = params.get('timeZone');
   const timeZone = useMemo(() => resolveInvestigationTimeZone(routedTimeZone), [routedTimeZone]);
   const plan = useMemo(
-    () => safeSignalPlan(source, time?.window, timeZone, params.get('traceId'), params.get('spanId')),
+    () => safeSignalPlan(source, time?.window, timeZone, params),
     [source, params, time?.window, timeZone]
   );
   const queryKeys = signalQueryKeys(source, plan, time?.refreshRevision);
@@ -73,12 +73,20 @@ export function useEntitySignalController(source: EntitySignalSource | undefined
 
 function redQueryFunction(id: number | undefined, plan: EntitySignalPlan | undefined) {
   if (!plan || id == null) return skipToken;
-  return ({ signal }: { signal: AbortSignal }) => loadEntityRedSignal(id, plan.logsQuery.timeWindow, signal);
+  return ({ signal }: { signal: AbortSignal }) =>
+    loadEntityRedSignal(
+      id,
+      plan.logsQuery.timeWindow,
+      signal,
+      plan.telemetrySource,
+      plan.anchor.context.serviceName ? plan.anchor.context : undefined
+    );
 }
 
 function logQueryFunction(plan: EntitySignalPlan | undefined) {
   if (!plan) return skipToken;
-  return ({ signal }: { signal: AbortSignal }) => queryHertzBeatData(plan.logsQuery, { signal });
+  return ({ signal }: { signal: AbortSignal }) =>
+    queryHertzBeatData(plan.logsQuery, { signal, source: plan.telemetrySource });
 }
 
 function traceQueryFunction(plan: EntitySignalPlan | undefined) {
@@ -153,7 +161,11 @@ function alertState(detail: EntityDetail | undefined) {
 }
 
 function toRedViewState(data: EntityRedSignal | undefined, error: Error | null): EntityRedViewState | undefined {
-  if (!data) return error ? { state: 'unavailable' } : undefined;
+  if (error)
+    return classifyEntityReadError(error) === 'permission'
+      ? { state: 'unavailable', reason: 'permission' }
+      : { state: 'unavailable' };
+  if (!data) return undefined;
   if (data.state !== 'ready') return { state: data.state };
   if (!data.summary || data.series.length === 0) return { state: 'unavailable' };
   return { ...data, state: 'ready', summary: data.summary, series: data.series };
@@ -162,33 +174,10 @@ function toRedViewState(data: EntityRedSignal | undefined, error: Error | null):
 type QuerySnapshot<Data> = { data?: Data | undefined; error: Error | null; isFetching: boolean };
 
 function queryTrace(plan: EntitySignalPlan, signal: AbortSignal): Promise<HertzBeatTraceQueryOutcome> {
+  const options = { signal, source: plan.telemetrySource };
   return plan.tracesQuery.queryKind === 'gantt'
-    ? queryHertzBeatData(plan.tracesQuery, { signal })
-    : queryHertzBeatData(plan.tracesQuery, { signal });
-}
-
-function safeSignalPlan(
-  source: EntitySignalSource | undefined,
-  window: { from: number; to: number } | undefined,
-  timeZone: string,
-  traceId: string | null,
-  spanId: string | null
-) {
-  if (!source || !window) return undefined;
-  try {
-    return createEntitySignalPlan(source, window, timeZone, traceId ?? undefined, spanId ?? undefined);
-  } catch {
-    return undefined;
-  }
-}
-
-function resolveBrowserTimeZone() {
-  const candidate = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  return normalizeInvestigationTimeZone(candidate) ?? 'UTC';
-}
-
-function resolveInvestigationTimeZone(routedTimeZone: string | null) {
-  return normalizeInvestigationTimeZone(routedTimeZone) ?? resolveBrowserTimeZone();
+    ? queryHertzBeatData(plan.tracesQuery, options)
+    : queryHertzBeatData(plan.tracesQuery, options);
 }
 
 function exactSignalScope(scope: string, traceId?: string, spanId?: string) {
@@ -203,14 +192,23 @@ function signalQueryKeys(
 ) {
   const id = entityFromSignalSource(source)?.id ?? 0;
   const refreshRevision = revision ?? 0;
-  const scope = plan ? `${plan.anchor.window.from}:${plan.anchor.window.to}` : 'invalid';
+  const scope = signalPlanScope(plan);
   const logScope = exactSignalScope(scope, plan?.logsQuery.traceId, plan?.logsQuery.spanId);
   const traceScope = exactSignalScope(scope, plan?.anchor.traceId, plan?.anchor.spanId);
   return {
-    red: entityQueryKeys.signal(id, 'red', scope, refreshRevision),
-    logs: entityQueryKeys.signal(id, 'logs', logScope, refreshRevision),
-    traces: entityQueryKeys.signal(id, 'traces', traceScope, refreshRevision)
+    red: entityQueryKeys.signal(id, 'red', scope, refreshRevision, plan?.telemetrySource),
+    logs: entityQueryKeys.signal(id, 'logs', logScope, refreshRevision, plan?.telemetrySource),
+    traces: entityQueryKeys.signal(id, 'traces', traceScope, refreshRevision, plan?.telemetrySource)
   };
+}
+
+function signalPlanScope(plan: EntitySignalPlan | undefined) {
+  if (!plan) return 'invalid';
+  return [
+    plan.anchor.window.from,
+    plan.anchor.window.to,
+    ...(plan.anchor.context.serviceName ? [JSON.stringify(plan.anchor.context)] : [])
+  ].join(':');
 }
 
 function entityFromSignalSource(source: EntitySignalSource | undefined) {

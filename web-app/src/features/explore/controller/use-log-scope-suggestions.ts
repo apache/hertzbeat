@@ -16,7 +16,8 @@
  */
 
 import { useQueries } from '@tanstack/react-query';
-import { buildLogScopeSuggestionPath, loadLogScopeSuggestions } from '../api/explore-log-scope-suggestions';
+import { buildLogScopeSuggestionRequest, loadLogScopeSuggestions } from '../api/explore-log-scope-suggestions';
+import { validLogCalculatedV2Query } from '../model/explore-log-calculated-v2';
 import { exploreHandoffState, exploreUsesExactWindow, type ExploreQuery } from '../model/explore-model';
 import type { ExplorePageResultState } from '../model/explore-result-model';
 import type {
@@ -37,15 +38,16 @@ export function useLogScopeSuggestions(query: ExploreQuery, result: ExplorePageR
     result.kind !== 'invalid' &&
     query.signal === 'logs' &&
     !query.live &&
+    validLogCalculatedV2Query(query) &&
     !!window &&
     exploreHandoffState(query) !== 'invalid';
-  const paths = dimensions.map(dimension =>
-    enabled && query.signal === 'logs' && window ? buildLogScopeSuggestionPath(query, window, dimension) : ''
+  const requests = dimensions.map(dimension =>
+    enabled && query.signal === 'logs' && window ? buildLogScopeSuggestionRequest(query, window, dimension) : ''
   );
   const results = useQueries({
     queries: dimensions.map((dimension, index) => ({
-      queryKey: exploreQueryKeys.logScopeSuggestions(paths[index] || dimension),
-      queryFn: ({ signal }: { signal: AbortSignal }) => loadLogScopeSuggestions(paths[index]!, dimension, signal),
+      queryKey: exploreQueryKeys.logScopeSuggestions(requests[index] || dimension),
+      queryFn: ({ signal }: { signal: AbortSignal }) => loadLogScopeSuggestions(requests[index]!, dimension, signal),
       enabled,
       retry: false,
       staleTime: 60_000,

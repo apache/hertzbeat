@@ -56,6 +56,8 @@ export function useAlertRuleDraftController(
       mode !== 'new' ||
       route.requestedKind !== 'periodic' ||
       !draft ||
+      draft.logMonitor !== undefined ||
+      Boolean(draft.annotations?.hertzbeat_metric_datasource) ||
       datasource.state.kind !== 'ready' ||
       isAlertRuleStrategySupported(datasource.state.status, 'periodic', draft.dataType)
     ) {
@@ -75,6 +77,8 @@ function resolveBaselineDraft(
   if (
     mode === 'new' &&
     baselineDraft?.kind === 'periodic' &&
+    !baselineDraft.logMonitor &&
+    !baselineDraft.annotations?.hertzbeat_metric_datasource &&
     datasourceState.kind === 'ready' &&
     !isAlertRuleStrategySupported(datasourceState.status, 'periodic', baselineDraft.dataType)
   ) {

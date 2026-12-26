@@ -18,3 +18,25 @@
 import { z } from 'zod';
 
 export const dashboardPlainTextSchema = z.string().refine(value => !value.includes('${') && !value.includes('$__'));
+
+export function validDashboardLink(value: string) {
+  return (
+    /^(?:https?:\/\/[^\s/\\]+(?:\/|$)|\/(?!\/))/u.test(value) &&
+    !value.includes('\\') &&
+    !Array.from(value).some(c => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127)
+  );
+}
+
+export const dashboardLinksSchema = z
+  .array(
+    z
+      .object({
+        name: z.string().max(128).optional(),
+        tooltip: z.string().max(256).optional(),
+        targetBlank: z.boolean().optional(),
+        renderVariables: z.boolean().optional(),
+        url: z.string().max(2048).refine(validDashboardLink)
+      })
+      .strict()
+  )
+  .max(24);

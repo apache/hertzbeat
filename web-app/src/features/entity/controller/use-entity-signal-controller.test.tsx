@@ -20,6 +20,8 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { BrowserRouter, MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ApiMessageError } from '@/core/http/api-message';
+
 const perses = vi.hoisted(() => ({ queryHertzBeatData: vi.fn() }));
 const api = vi.hoisted(() => ({ loadEntityRedSignal: vi.fn() }));
 const time = vi.hoisted(() => ({
@@ -73,13 +75,49 @@ describe('useEntitySignalController', () => {
   });
   afterEach(cleanup);
 
+  it('sends the exact routed deployment and clock to all three readers', async () => {
+    const { from, to } = time.value.window;
+    window.history.replaceState(
+      {},
+      '',
+      `/entities/7?${new URLSearchParams({
+        deployment: 'observed',
+        serviceName: 'payment',
+        serviceNamespace: 'shop',
+        environment: 'test',
+        start: String(from + 1),
+        end: String(to - 1),
+        timeZone: 'Asia/Shanghai'
+      })}`
+    );
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    renderHook(() => useEntitySignalController(detail), { wrapper: browserWrapper(client) });
+    const context = { serviceName: 'payment', serviceNamespace: 'shop', environment: 'test' };
+    const exact = { from: from + 1, to: to - 1 };
+    await waitFor(() =>
+      expect(api.loadEntityRedSignal).toHaveBeenCalledWith(7, exact, expect.any(AbortSignal), undefined, context)
+    );
+    for (const signal of ['logs', 'traces'])
+      expect(perses.queryHertzBeatData).toHaveBeenCalledWith(
+        expect.objectContaining({ signal, timeWindow: exact, context }),
+        expect.any(Object)
+      );
+    window.history.replaceState({}, '', '/entities/7');
+  });
+
   it('runs bounded overview queries with one entity scope and React Query cancellation signals', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
     const { result } = renderHook(() => useEntitySignalController(detail), { wrapper: wrapper(client) });
 
     await waitFor(() => expect(result.current.state?.kind).toBe('ready'));
     await waitFor(() => expect(api.loadEntityRedSignal).toHaveBeenCalledOnce());
-    expect(api.loadEntityRedSignal).toHaveBeenCalledWith(7, time.value.window, expect.any(AbortSignal));
+    expect(api.loadEntityRedSignal).toHaveBeenCalledWith(
+      7,
+      time.value.window,
+      expect.any(AbortSignal),
+      undefined,
+      undefined
+    );
     expect(perses.queryHertzBeatData).toHaveBeenCalledTimes(2);
     const queries = perses.queryHertzBeatData.mock.calls.map(call => call[0] as unknown);
     expect(queries).toEqual([
@@ -114,7 +152,13 @@ describe('useEntitySignalController', () => {
     const { result } = renderHook(() => useEntitySignalController(detail.entity), { wrapper: wrapper(client) });
 
     await waitFor(() =>
-      expect(api.loadEntityRedSignal).toHaveBeenCalledWith(7, time.value.window, expect.any(AbortSignal))
+      expect(api.loadEntityRedSignal).toHaveBeenCalledWith(
+        7,
+        time.value.window,
+        expect.any(AbortSignal),
+        undefined,
+        undefined
+      )
     );
     await waitFor(() => expect(perses.queryHertzBeatData).toHaveBeenCalledTimes(2));
     expect(result.current.state).toMatchObject({
@@ -161,7 +205,13 @@ describe('useEntitySignalController', () => {
     rerender({ value: { ...detail, entity: { ...detail.entity, id: 8, name: 'payments' } } });
 
     await waitFor(() =>
-      expect(api.loadEntityRedSignal).toHaveBeenCalledWith(8, time.value.window, expect.any(AbortSignal))
+      expect(api.loadEntityRedSignal).toHaveBeenCalledWith(
+        8,
+        time.value.window,
+        expect.any(AbortSignal),
+        undefined,
+        undefined
+      )
     );
     expect(oldSignal?.aborted).toBe(true);
   });
@@ -203,6 +253,70 @@ describe('useEntitySignalController', () => {
       }),
       expect.any(Object)
     );
+  });
+
+  it('retires all three external reads when the same entity and window switch to self', async () => {
+    window.history.replaceState({}, '', '/entities/7');
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    renderHook(() => useEntitySignalController(detail), { wrapper: browserWrapper(client) });
+    await waitFor(() => expect(perses.queryHertzBeatData).toHaveBeenCalledTimes(2));
+    act(() => {
+      window.history.pushState({}, '', '/entities/7?source=self');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+
+    await waitFor(() => expect(api.loadEntityRedSignal).toHaveBeenCalledTimes(2));
+    expect(api.loadEntityRedSignal).toHaveBeenLastCalledWith(
+      7,
+      time.value.window,
+      expect.any(AbortSignal),
+      'self',
+      undefined
+    );
+    expect(perses.queryHertzBeatData).toHaveBeenCalledTimes(4);
+    for (const signal of ['logs', 'traces']) {
+      expect(perses.queryHertzBeatData).toHaveBeenCalledWith(
+        expect.objectContaining({ signal, hideInternal: false, timeWindow: time.value.window }),
+        expect.objectContaining({ source: 'self', signal: expect.any(AbortSignal) })
+      );
+    }
+  });
+
+  it('withdraws a cached self RED summary when its read is denied on revalidation', async () => {
+    window.history.replaceState({}, '', '/entities/7?source=self');
+    const { from: start, to: end } = time.value.window;
+    const point = {
+      requestCount: 1,
+      errorCount: 0,
+      requestRatePerSecond: 1 / 60,
+      errorRate: 0,
+      latencyAverageMs: 2,
+      latencyP95Ms: 2
+    };
+    api.loadEntityRedSignal
+      .mockResolvedValueOnce({
+        state: 'ready',
+        source: 'greptime_flow',
+        resolutionSeconds: 60,
+        window: { start, end },
+        identity: {
+          workspaceId: 'default',
+          entityId: '7',
+          entityType: 'service',
+          serviceName: 'checkout',
+          serviceNamespace: null,
+          deploymentEnvironment: null
+        },
+        summary: point,
+        series: [{ ...point, timestamp: start }]
+      })
+      .mockRejectedValueOnce(new ApiMessageError('Forbidden', { status: 403 }));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { result } = renderHook(() => useEntitySignalController(detail), { wrapper: browserWrapper(client) });
+    await waitFor(() => expect(result.current.state).toMatchObject({ red: { state: 'ready' } }));
+    await act(() => client.refetchQueries({ type: 'active' }));
+    await waitFor(() => expect(result.current.state).toMatchObject({ red: { state: 'unavailable' } }));
+    expect(result.current.state).not.toHaveProperty('redMetrics');
   });
 
   it.each([

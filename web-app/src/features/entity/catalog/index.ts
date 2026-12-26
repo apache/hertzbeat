@@ -16,3 +16,5 @@
  */
 
 export { EntityRegistration } from '../components/entity-registration';
+
+export { RegistrationStatusTag } from '../components/entity-registration-status-tag';

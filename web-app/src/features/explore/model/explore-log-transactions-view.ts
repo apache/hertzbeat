@@ -33,6 +33,7 @@ type LogTransactionLoad<T> = {
     | 'history_only';
   data: T | undefined;
   invalidFilterReason: LogFilterFailureReason | undefined;
+  invalidBoundary?: 'startQuery' | 'endQuery' | undefined;
   syntaxDiagnostic: LogSyntaxDiagnostic | undefined;
   retry: () => void;
 };

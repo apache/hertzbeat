@@ -29,7 +29,7 @@ export function DashboardPanelActions({
 }) {
   const { t } = useTranslation();
   return (
-    <div>
+    <div data-dashboard-panel-actions>
       <Button size="small" onClick={loading ? actions.cancel : actions.retry}>
         {t(loading ? 'common.cancel' : failed || actions.cancelled ? 'signalDashboard.retryPanel' : 'common.refresh')}
       </Button>

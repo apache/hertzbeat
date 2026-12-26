@@ -16,12 +16,18 @@
  */
 
 import { useState } from 'react';
-import { Button, Input, InputNumber, Select, Typography } from 'antd';
+import { Button, Input, Select } from 'antd';
 import { useTranslation } from 'react-i18next';
 import type { HertzBeatDashboardDocument } from '@/platform/perses';
 import { globalTimeRanges } from '@/shared/time';
-import { removeDashboardPanel, updateDashboardLayout } from '../model/signal-dashboard-authoring';
-import type { DashboardViewProps } from '../model/signal-dashboard-view-model';
+import { DashboardSelectorSetting } from './dashboard-selector-setting';
+import { DashboardLayoutControls } from './dashboard-layout-controls';
+import { DashboardLinksEditor } from './dashboard-links';
+import { DashboardSectionsEditor } from './dashboard-sections-editor';
+type Removal = { remove: ((id: string) => void) | undefined };
+
+import type { DashboardViewProps, PanelEditorProps } from '../model/signal-dashboard-view-model';
+import { DashboardActionSettings } from './dashboard-action-settings';
 import { AlertEvents } from './dashboard-alert-settings';
 import { SignalDashboardPanelEditor } from './signal-dashboard-panel-editor';
 import { SignalDashboardVariablesEditor } from './signal-dashboard-variables-editor';
@@ -30,8 +36,9 @@ import styles from './signal-dashboard.module.css';
 export function SignalDashboardDefinition({
   state,
   actions,
-  panelId
-}: DashboardViewProps & { panelId: string | undefined }) {
+  panelId,
+  remove
+}: DashboardViewProps & Removal & { panelId: string | undefined }) {
   const { t } = useTranslation();
   const document = state.document!;
   const update = (change: (next: HertzBeatDashboardDocument) => void) => {
@@ -40,6 +47,7 @@ export function SignalDashboardDefinition({
     actions.update(next);
   };
   const disabled = state.busy || state.editor?.mode === 'upgrade';
+  const editor = { remove, document, disabled, update: actions.update, scope: state.runtimeIdentity };
   return (
     <fieldset className={styles.fields} disabled={disabled}>
       <legend>{t('signalDashboard.definition')}</legend>
@@ -56,80 +64,8 @@ export function SignalDashboardDefinition({
           }
         />
       </label>
-      <details>
-        <summary>{t('signalDashboard.settings')}</summary>
-        <div className={styles.fields}>
-          <label>
-            {t('signalDashboard.description')}
-            <Input.TextArea
-              aria-label={t('signalDashboard.description')}
-              value={document.spec.display.description ?? ''}
-              maxLength={512}
-              onChange={event =>
-                update(next => {
-                  next.spec.display.description = event.target.value;
-                })
-              }
-            />
-          </label>
-          <div>
-            {t('signalDashboard.key')}: <code>{document.metadata.name}</code>
-          </div>
-          <DashboardDefaults document={document} timeZone={state.timeZone} disabled={disabled} update={update} />
-          <AlertEvents document={document} disabled={disabled} update={update} />
-          <SignalDashboardVariablesEditor document={document} update={actions.update} disabled={disabled} />
-        </div>
-      </details>
-      {panelId && (
-        <SelectedPanelDefinition document={document} panelId={panelId} update={actions.update} disabled={disabled} />
-      )}
-    </fieldset>
-  );
-}
-
-function DashboardLayoutControls({
-  document,
-  panelId,
-  update
-}: {
-  document: HertzBeatDashboardDocument;
-  panelId: string;
-  update: (document: HertzBeatDashboardDocument) => void;
-}) {
-  const { t } = useTranslation();
-  const [invalid, setInvalid] = useState(false);
-  const index = document.spec.layouts[0].spec.items.findIndex(item => item.content.$ref === '#/spec/panels/' + panelId);
-  const item = document.spec.layouts[0].spec.items[index]!;
-  return (
-    <fieldset className={styles.layoutFields}>
-      <legend>{t('signalDashboard.layout')}</legend>
-      {invalid && (
-        <Typography.Paragraph type="danger" role="alert">
-          {t('signalDashboard.invalidLayout')}
-        </Typography.Paragraph>
-      )}
-      {(['x', 'y', 'width', 'height'] as const).map(field => (
-        <label key={field}>
-          {t('signalDashboard.' + field)}
-          <InputNumber
-            aria-label={t('signalDashboard.' + field)}
-            value={item[field]}
-            min={field === 'width' || field === 'height' ? 1 : 0}
-            max={field === 'y' ? 1000 : field === 'height' ? 100 : field === 'x' ? 23 : 24}
-            onChange={value => {
-              if (value == null) return;
-              const items = structuredClone(document.spec.layouts[0].spec.items);
-              items[index]![field] = value;
-              try {
-                update(updateDashboardLayout(document, items));
-                setInvalid(false);
-              } catch {
-                setInvalid(true);
-              }
-            }}
-          />
-        </label>
-      ))}
+      <DashboardSettings update={update} editor={editor} timeZone={state.timeZone} />
+      {panelId && <SelectedPanelDefinition {...editor} panelId={panelId} />}
     </fieldset>
   );
 }
@@ -192,25 +128,77 @@ function DashboardDefaults({
   );
 }
 
-function SelectedPanelDefinition({
-  document,
-  panelId,
-  update,
-  disabled
-}: {
-  document: HertzBeatDashboardDocument;
-  panelId: string;
-  update: (document: HertzBeatDashboardDocument) => void;
-  disabled: boolean;
-}) {
+function SelectedPanelDefinition(props: PanelEditorProps & Removal & { scope: string }) {
+  const { document, panelId, update, disabled } = props;
   const { t } = useTranslation();
   return (
     <>
-      <SignalDashboardPanelEditor document={document} panelId={panelId} update={update} disabled={disabled} />
-      <DashboardLayoutControls document={document} panelId={panelId} update={update} />
-      <Button danger disabled={disabled} onClick={() => update(removeDashboardPanel(document, panelId))}>
+      <SignalDashboardPanelEditor {...props} />
+      <DashboardActionSettings {...props} />
+      <DashboardLinksEditor
+        links={document.spec.panels[panelId]!.spec.links}
+        disabled={disabled}
+        change={links => {
+          const next = structuredClone(document);
+          next.spec.panels[panelId]!.spec.links = links;
+          update(next);
+        }}
+      />
+      <DashboardLayoutControls {...props} />
+      <Button danger disabled={disabled || !props.remove} onClick={() => props.remove?.(panelId)}>
         {t('signalDashboard.removePanel')}
       </Button>
     </>
+  );
+}
+
+function DashboardSettings({
+  editor,
+  update,
+  timeZone
+}: {
+  editor: Omit<PanelEditorProps, 'panelId'>;
+  timeZone: string;
+  update: (change: (next: HertzBeatDashboardDocument) => void) => void;
+}) {
+  const { t } = useTranslation();
+  const { document, disabled } = editor;
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <details onToggle={event => setExpanded(event.currentTarget.open)}>
+      <summary>{t('signalDashboard.settings')}</summary>
+      <div className={styles.fields}>
+        <label>
+          {t('signalDashboard.description')}
+          <Input.TextArea
+            aria-label={t('signalDashboard.description')}
+            value={document.spec.display.description ?? ''}
+            maxLength={512}
+            onChange={event =>
+              update(next => {
+                next.spec.display.description = event.target.value;
+              })
+            }
+          />
+        </label>
+        <div>
+          {t('signalDashboard.key')}: <code>{document.metadata.name}</code>
+        </div>
+        {expanded && <DashboardSelectorSetting document={document} disabled={disabled} update={update} />}
+        <DashboardDefaults document={document} timeZone={timeZone} disabled={disabled} update={update} />
+        <DashboardSectionsEditor {...editor} />
+        <DashboardLinksEditor
+          links={document.spec.links}
+          disabled={disabled}
+          change={links =>
+            update(next => {
+              next.spec.links = links;
+            })
+          }
+        />
+        <AlertEvents document={document} disabled={disabled} update={update} />
+        <SignalDashboardVariablesEditor document={document} update={editor.update} disabled={disabled} />
+      </div>
+    </details>
   );
 }

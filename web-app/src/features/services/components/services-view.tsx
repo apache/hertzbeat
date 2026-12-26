@@ -18,6 +18,7 @@
 import { Button, Segmented, Space } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { OperationalPage, OperationalPageHeader } from '@/shared/operational-page';
+import { useServiceTableLayout } from './use-service-table-layout';
 import type { ServicesViewProps } from '../model/services-model';
 import { ServiceOverview } from './service-overview';
 import { ServicePerformanceDirectory } from './service-performance-directory';
@@ -27,6 +28,8 @@ import { ServiceContextRail } from './service-context-rail';
 import styles from './services-view.module.css';
 
 export function ServicesView({ state, actions }: ServicesViewProps) {
+  const registeredLayout = useServiceTableLayout();
+  const performanceLayout = useServiceTableLayout();
   const { t } = useTranslation();
   const selected = Boolean(state.query.entityId);
   const identity = state.identity ?? (state.red.kind === 'ready' ? state.red.data.identity : undefined);
@@ -66,9 +69,9 @@ export function ServicesView({ state, actions }: ServicesViewProps) {
         ) : (
           <section className={styles.directory} aria-label={t('services.directory')}>
             {state.query.view === 'registered' ? (
-              <ServiceDirectory state={state} actions={actions} />
+              <ServiceDirectory layout={registeredLayout} state={state} actions={actions} />
             ) : (
-              <ServicePerformanceDirectory state={state} actions={actions} />
+              <ServicePerformanceDirectory layout={performanceLayout} state={state} actions={actions} />
             )}
           </section>
         )}
@@ -82,6 +85,9 @@ function ServiceSignalActions({ state, actions }: ServicesViewProps) {
   return (
     <div className={styles.signalActions}>
       <Space wrap>
+        {state.paths.endpoints && (
+          <Button onClick={() => actions.open(state.paths.endpoints!)}>{t('services.endpoints')}</Button>
+        )}
         <Button disabled={!state.validWindow || !state.paths.traces} onClick={() => actions.open(state.paths.traces)}>
           {t('services.openTraces')}
         </Button>
