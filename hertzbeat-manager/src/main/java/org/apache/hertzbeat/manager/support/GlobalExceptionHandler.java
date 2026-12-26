@@ -43,6 +43,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.http.converter.HttpMessageNotWritableException;
+import org.springframework.util.StringUtils;
 import org.springframework.validation.BindException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
@@ -197,13 +198,19 @@ public class GlobalExceptionHandler {
     @ExceptionHandler({MissingServletRequestParameterException.class, MethodArgumentTypeMismatchException.class})
     @ResponseBody
     ResponseEntity<Message<Void>> handleRequestParameterException(Exception exception) {
-        String errorMessage;
+        String errorMessage = "Invalid request parameter";
         if (exception instanceof MissingServletRequestParameterException missing) {
-            errorMessage = "Required request parameter '" + missing.getParameterName() + "' is missing";
+            String parameterName = missing.getParameterName();
+            if (StringUtils.hasText(parameterName)) {
+                errorMessage = "Required request parameter '" + parameterName + "' is missing";
+            } else {
+                errorMessage = "Required request parameter is missing";
+            }
         } else if (exception instanceof MethodArgumentTypeMismatchException mismatch) {
-            errorMessage = "Invalid value for request parameter '" + mismatch.getName() + "'";
-        } else {
-            errorMessage = "Invalid request parameter";
+            String parameterName = mismatch.getName();
+            if (StringUtils.hasText(parameterName)) {
+                errorMessage = "Invalid value for request parameter '" + parameterName + "'";
+            }
         }
         log.info("[invalid request parameter]-{}", errorMessage);
         Message<Void> message = Message.fail(PARAM_INVALID_CODE, errorMessage);

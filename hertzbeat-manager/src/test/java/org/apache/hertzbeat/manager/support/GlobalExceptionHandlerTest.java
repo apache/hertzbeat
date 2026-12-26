@@ -43,6 +43,7 @@ import org.springframework.http.converter.HttpMessageNotWritableException;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -173,10 +174,54 @@ class GlobalExceptionHandlerTest {
 
     @Test
     void missingRequestParameterReturnsBadRequestInsteadOfServerError() throws Exception {
-        mockMvc.perform(MockMvcRequestBuilders.get("/missing-request-param"))
+        Logger logger = (Logger) LoggerFactory.getLogger(GlobalExceptionHandler.class);
+        Level previousLevel = logger.getLevel();
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        logger.setLevel(Level.DEBUG);
+        try {
+            mockMvc.perform(MockMvcRequestBuilders.get("/missing-request-param"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value((int) CommonConstants.PARAM_INVALID_CODE))
+                    .andExpect(jsonPath("$.msg").value(containsString("name")));
+            assertFalse(appender.list.stream().anyMatch(event -> event.getLevel() == Level.ERROR));
+        } finally {
+            logger.detachAppender(appender);
+            logger.setLevel(previousLevel);
+            appender.stop();
+        }
+    }
+
+    @Test
+    void invalidRequestParameterTypeReturnsBadRequestWithoutEchoingValue() throws Exception {
+        Logger logger = (Logger) LoggerFactory.getLogger(GlobalExceptionHandler.class);
+        Level previousLevel = logger.getLevel();
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        logger.setLevel(Level.DEBUG);
+        try {
+            mockMvc.perform(MockMvcRequestBuilders.get("/typed-request-param")
+                            .param("limit", "not-a-number-secret"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value((int) CommonConstants.PARAM_INVALID_CODE))
+                    .andExpect(jsonPath("$.msg").value(containsString("limit")))
+                    .andExpect(content().string(not(containsString("not-a-number-secret"))));
+            assertFalse(appender.list.stream().anyMatch(event -> event.getLevel() == Level.ERROR));
+        } finally {
+            logger.detachAppender(appender);
+            logger.setLevel(previousLevel);
+            appender.stop();
+        }
+    }
+
+    @Test
+    void missingParameterWithoutNameFallsBackToStableMessage() throws Exception {
+        mockMvc.perform(MockMvcRequestBuilders.get("/missing-request-param-null-name"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value((int) CommonConstants.PARAM_INVALID_CODE))
-                .andExpect(jsonPath("$.msg").value(containsString("name")));
+                .andExpect(jsonPath("$.msg").value("Required request parameter is missing"));
     }
 
     @RestController
@@ -220,6 +265,15 @@ class GlobalExceptionHandlerTest {
 
         @GetMapping("/missing-request-param")
         void missingRequestParam(@RequestParam("name") String name) {
+        }
+
+        @GetMapping("/typed-request-param")
+        void typedRequestParam(@RequestParam("limit") int limit) {
+        }
+
+        @GetMapping("/missing-request-param-null-name")
+        void missingRequestParamNullName() throws MissingServletRequestParameterException {
+            throw new MissingServletRequestParameterException(null, "String");
         }
 
         private HttpMessageNotWritableException wrappedDisconnectFailure() {
