@@ -1,11 +1,20 @@
 {
   "common": {
+    "columns": {
+      "moveLeft": "Mover {{field}} para a esquerda",
+      "moveRight": "Mover {{field}} para a direita",
+      "reset": "Redefinir colunas",
+      "reorderHint": "Arraste o cabeçalho de uma coluna para reordená-la."
+    },
     "requiredField": "Preencha este campo obrigatório.",
     "resizeColumn": "Redimensionar {{field}}. Arraste a borda ou use Esquerda/Direita; Shift aumenta o passo.",
     "notFound": {
       "title": "Página não encontrada",
       "description": "A página HertzBeat solicitada não existe."
     },
+    "previousPage": "Página anterior",
+    "nextPage": "Próxima página",
+    "close": "Fechar",
     "loading": "Carregando página…",
     "routeError": {
       "title": "Página indisponível",
@@ -53,7 +62,32 @@
   },
   "serviceMap": {
     "relationBatch": "Há mais relações de chamada neste período.",
-    "missingProfiles": "Alguns detalhes dos serviços estão indisponíveis. O mapa exibe as chamadas observadas."
+    "missingProfiles": "Alguns detalhes dos serviços estão indisponíveis. O mapa exibe as chamadas observadas.",
+    "collapseGroups": "Recolher grupos",
+    "downstream": "Destino",
+    "errorsOnEdge": "Erros ({{count}})",
+    "expandGroups": "Expandir grupos",
+    "groupBy": "Agrupar por",
+    "healthValues": {
+      "unknown": "Desconhecida",
+      "healthy": "Saudável",
+      "degraded": "Degradada",
+      "critical": "Crítica",
+      "paused": "Pausada"
+    },
+    "inferred": "Dependência inferida",
+    "nextResources": "Próxima",
+    "otherServices": "Outros serviços",
+    "previousResources": "Anterior",
+    "resource": "Recurso",
+    "resourceMeasures": {
+      "requests": "Chamadas",
+      "errors": "Erros"
+    },
+    "sampleError": "Erro",
+    "sampleSpan": "Span de exemplo",
+    "timingSamples": "{{count}} medições",
+    "upstream": "Origem"
   },
   "topology": {
     "title": "Topologia",
@@ -207,6 +241,28 @@
       "missing": "Não mais observado",
       "unavailable": "Indisponível"
     }
+  },
+  "catalogDependency": {
+    "correct": "Corrigir dependência inferida",
+    "manage": "Gerenciar dependências",
+    "action": "Ação",
+    "ignore": "Ignorar inferência",
+    "retarget": "Associar a um serviço do catálogo",
+    "add": "Adicionar dependência",
+    "decisions": "Decisões salvas",
+    "restore": "Restaurar inferência",
+    "remove": "Remover declaração",
+    "unspecified": "Não especificado",
+    "failed": "Não foi possível ler ou salvar a decisão. Atualize para conferir o estado atual.",
+    "empty": "Nenhuma decisão para esta implantação.",
+    "state": {
+      "ignore": "Ignorada",
+      "retarget": "Reatribuída",
+      "declare": "Declarada"
+    },
+    "declared": "Dependência declarada manualmente",
+    "reassigned": "Dependência inferida reatribuída",
+    "declaredCount": "{{count}} declaradas"
   },
   "entity": {
     "results": {
@@ -697,6 +753,25 @@
       "discardConfirm": "Descartar as alterações não salvas?",
       "discardAction": "Descartar alterações"
     }
+  },
+  "exploreFinding": {
+    "openLog": "Abrir log no explorador",
+    "openLogQuery": "Abrir consulta original",
+    "askAi": "Perguntar à IA",
+    "attached": "Descobertas anexadas ({{count}})",
+    "detach": "Remover anexos",
+    "aiLimit": "Selecione menos descobertas para perguntar à IA.",
+    "title": "Achados",
+    "add": "Adicionar achado",
+    "addQuery": "Salvar consulta como achado",
+    "saved": "Achado salvo",
+    "empty": "Nenhum achado salvo.",
+    "unavailable": "Indisponível nesta versão.",
+    "name": "Título do achado",
+    "note": "Nota da investigação",
+    "tooLarge": "Esta descoberta excede o limite de tamanho.",
+    "conflict": "Este achado mudou. Abra-o novamente antes de salvar suas alterações.",
+    "failed": "Não foi possível concluir a solicitação do achado."
   },
   "exploreMetric": {
     "series": "Séries",
@@ -5757,6 +5832,8 @@
     }
   },
   "services": {
+    "showAllColumns": "Todas as colunas",
+    "compactColumns": "Colunas compactas",
     "title": "Serviços",
     "description": "Inspecione serviços registrados, RED de solicitações e operações de traces observadas.",
     "search": "Buscar serviços",
@@ -5843,7 +5920,56 @@
       "requestCount": "Solicitações observadas",
       "latencyP95Ms": "Latência P95",
       "name": "Serviço"
-    }
+    },
+    "databaseCalls": "Chamadas ao banco",
+    "databaseOperation": "Operação informada",
+    "databaseSampling": "Spans observados no cliente do banco. O P95 é aproximado.",
+    "databaseTarget": "Banco de dados",
+    "endpointFlow": {
+      "title": "Mapa de dependências",
+      "coverage": "Exibindo {{matched}} dos {{shown}} caminhos disponíveis. A amostra inclui {{sampled}} de {{total}} requisições.",
+      "setStart": "Definir como início",
+      "setEnd": "Definir como fim",
+      "clearStart": "Limpar início · {{name}}",
+      "clearEnd": "Limpar fim · {{name}}",
+      "edgeRequests": "Requisições na amostra · {{count}}"
+    },
+    "endpointLatency": {
+      "title": "Distribuição da latência",
+      "empty": "Sem durações medidas para este endpoint e período.",
+      "below": "Abaixo de {{max}} ms",
+      "between": "{{min}}–<{{max}} ms",
+      "atLeast": "{{min}} ms ou mais"
+    },
+    "endpointRequests": {
+      "back": "Voltar aos endpoints",
+      "view": "Evidências do endpoint",
+      "evidence": "Origem",
+      "parentSpans": "Relações entre spans pai e filho",
+      "noCallers": "Nenhum chamador observado para este endpoint.",
+      "noDownstream": "Nenhuma dependência de destino observada para este endpoint.",
+      "empty": "Nenhuma solicitação corresponde a esta seleção.",
+      "duration": "Duração"
+    },
+    "endpoints": "Endpoints",
+    "noDatabaseCalls": "Nenhum span de banco neste período",
+    "noObservedResources": "Nenhum span de servidor registrado neste período",
+    "observedResources": "Operações e endpoints do serviço",
+    "requestTime": {
+      "title": "Distribuição do tempo por requisição",
+      "average": "Média por requisição",
+      "total": "Tempo total gasto",
+      "share": "Percentual do tempo",
+      "measure": "Medida de tempo",
+      "empty": "Nenhuma requisição de servidor observada neste intervalo.",
+      "coverage": "{{measured}} de {{requests}} requisições observadas puderam ser medidas.",
+      "sampled": "A amostra abrange {{sampled}} requisições ao longo do intervalo.",
+      "incomplete": "{{skipped}} têm dados de tempo incompletos ou inconsistentes.",
+      "limited": "{{skipped}} excederam o limite de tamanho do trace.",
+      "overlap": "Cada intervalo é atribuído aos spans ativos mais profundos. Spans paralelos dividem igualmente o tempo de sobreposição.",
+      "other": "Outros participantes"
+    },
+    "resourceSampling": "Spans de servidor observados. Os percentis são aproximados."
   },
   "otlpNormalization": {
     "integrations": {
@@ -5934,6 +6060,17 @@
       "LOGS": "Logs",
       "METRICS": "Métricas"
     }
+  },
+  "serviceAssignment": {
+    "action": "Alterar vínculo no catálogo",
+    "scope": "A decisão vale para {{service}} em todos os ambientes.",
+    "mode": "Vínculo no catálogo",
+    "automatic": "Associar automaticamente",
+    "assigned": "Escolher um serviço do catálogo",
+    "detached": "Manter desvinculado",
+    "missing": "O recurso associado foi excluído. Escolha como associar este serviço.",
+    "target": "Serviço do catálogo",
+    "failed": "Falha ao atualizar o vínculo. Reabra para conferir a seleção atual."
   },
   "exploreSaved": {
     "views": "Visualizações",
@@ -6039,9 +6176,6 @@
     "noTargets": "Nenhum destino HTTP configurado neste espaço",
     "httpAction": "Ação HTTP",
     "addAction": "Adicionar ação HTTP",
-    "allValues": "Todos",
-    "linkName": "Nome do link",
-    "unknownValue": "Desconhecido",
     "actionName": "Nome da ação",
     "actionTarget": "Destino permitido",
     "bodyType": "Formato do corpo",
@@ -6071,23 +6205,6 @@
     "import": "Importar painel",
     "export": "Exportar documento",
     "exportOriginal": "Exportar original",
-    "importOpenDraft": "Abrir rascunho de importação",
-    "importPasteHint": "Você também pode colar ou editar o JSON. Abra o rascunho após a validação.",
-    "importValidation": {
-      "fileType": "Escolha um arquivo .json.",
-      "fileSize": "A entrada excede 256 KiB. Use um arquivo menor ou reduza o JSON.",
-      "read": "Não foi possível ler o arquivo. Selecione-o novamente.",
-      "syntax": "JSON inválido. Verifique aspas, vírgulas e colchetes.",
-      "structure": "Use um objeto JSON de painel HertzBeat compatível.",
-      "field": "O campo {{path}} é inválido ou incompatível. Verifique o formato do painel.",
-      "layout": "O layout tem painéis sobrepostos, ausentes ou repetidos.",
-      "references": "Um painel referencia uma variável ou um monitor indefinido ou incompatível.",
-      "documentSize": "O documento compacto excede 65.535 bytes. Reduza os painéis ou as descrições.",
-      "submit": "Não foi possível abrir o rascunho. O JSON foi preservado. Verifique seu acesso ou tente novamente."
-    },
-    "importFileHint": "Até 256 KiB. O arquivo é lido no navegador.",
-    "importChooseFile": "Escolher arquivo JSON",
-    "importReading": "Lendo arquivo…",
     "importFile": "Arquivo JSON do painel",
     "documentJson": "JSON do documento do painel",
     "importHelp": "Importe o subconjunto Perses compatível. Revise o rascunho antes de salvar; registros existentes nunca são sobrescritos automaticamente.",
@@ -6130,28 +6247,6 @@
     "fixedWindow": "Janela fixa de investigação",
     "range": "Últimos {{range}}",
     "invalidTime": "A janela explícita é inválida. Selecione um intervalo e consulte.",
-    "addGroup": "Adicionar grupo",
-    "addLink": "Adicionar link",
-    "addTab": "Adicionar aba",
-    "addTabs": "Adicionar grupo de abas",
-    "allowAll": "Permitir todos",
-    "defaultTab": "Aba padrão",
-    "direction": "Direção",
-    "duplicatePanel": "Duplicar painel",
-    "groupName": "Grupo {{count}}",
-    "links": "Links",
-    "maxPer": "Máximo por linha ou coluna",
-    "multiple": "Seleção múltipla",
-    "newWindow": "Abrir em nova aba",
-    "panelGroup": "Grupo do painel",
-    "removeGroup": "Remover grupo vazio",
-    "repeatBy": "Repetir por variável",
-    "tabName": "Aba {{count}}",
-    "tabs": "Abas",
-    "tooltip": "Dica",
-    "undoRemovePanel": "Desfazer remoção do componente",
-    "horizontal": "Horizontal",
-    "vertical": "Vertical",
     "layout": "Posição e tamanho",
     "x": "Coluna",
     "y": "Linha",
@@ -6220,7 +6315,49 @@
       "unavailable": "O armazenamento de sinais está indisponível.",
       "contract": "As evidências estão incompletas e não puderam ser renderizadas."
     },
-    "addTransactionsUnsupported": "As transações ainda não podem ser adicionadas a um dashboard. Salve a consulta para reabrir a investigação."
+    "addTransactionsUnsupported": "As transações ainda não podem ser adicionadas a um dashboard. Salve a consulta para reabrir a investigação.",
+    "allValues": "Todos",
+    "linkName": "Nome do link",
+    "unknownValue": "Desconhecido",
+    "importOpenDraft": "Abrir rascunho de importação",
+    "importPasteHint": "Você também pode colar ou editar o JSON. Abra o rascunho após a validação.",
+    "importValidation": {
+      "fileType": "Escolha um arquivo .json.",
+      "fileSize": "A entrada excede 256 KiB. Use um arquivo menor ou reduza o JSON.",
+      "read": "Não foi possível ler o arquivo. Selecione-o novamente.",
+      "syntax": "JSON inválido. Verifique aspas, vírgulas e colchetes.",
+      "structure": "Use um objeto JSON de painel HertzBeat compatível.",
+      "field": "O campo {{path}} é inválido ou incompatível. Verifique o formato do painel.",
+      "layout": "O layout tem painéis sobrepostos, ausentes ou repetidos.",
+      "references": "Um painel referencia uma variável ou um monitor indefinido ou incompatível.",
+      "documentSize": "O documento compacto excede 65.535 bytes. Reduza os painéis ou as descrições.",
+      "submit": "Não foi possível abrir o rascunho. O JSON foi preservado. Verifique seu acesso ou tente novamente."
+    },
+    "importFileHint": "Até 256 KiB. O arquivo é lido no navegador.",
+    "importChooseFile": "Escolher arquivo JSON",
+    "importReading": "Lendo arquivo…",
+    "addGroup": "Adicionar grupo",
+    "addLink": "Adicionar link",
+    "addTab": "Adicionar aba",
+    "addTabs": "Adicionar grupo de abas",
+    "allowAll": "Permitir todos",
+    "defaultTab": "Aba padrão",
+    "direction": "Direção",
+    "duplicatePanel": "Duplicar painel",
+    "groupName": "Grupo {{count}}",
+    "links": "Links",
+    "maxPer": "Máximo por linha ou coluna",
+    "multiple": "Seleção múltipla",
+    "newWindow": "Abrir em nova aba",
+    "panelGroup": "Grupo do painel",
+    "removeGroup": "Remover grupo vazio",
+    "repeatBy": "Repetir por variável",
+    "tabName": "Aba {{count}}",
+    "tabs": "Abas",
+    "tooltip": "Dica",
+    "undoRemovePanel": "Desfazer remoção do componente",
+    "horizontal": "Horizontal",
+    "vertical": "Vertical"
   },
   "dashboard.v3.rotationCountdown": "Tempo até a rotação automática",
   "dashboard.v3.traceSamplesLoading": "Carregando rastros anômalos",

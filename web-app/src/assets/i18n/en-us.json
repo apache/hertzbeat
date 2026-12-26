@@ -1,11 +1,20 @@
 {
   "common": {
+    "columns": {
+      "moveLeft": "Move {{field}} left",
+      "moveRight": "Move {{field}} right",
+      "reset": "Reset columns",
+      "reorderHint": "Drag a column header to reorder columns."
+    },
     "requiredField": "Please fill in this required field.",
     "resizeColumn": "Resize {{field}}. Drag the edge or use Left/Right; hold Shift for larger steps.",
     "notFound": {
       "title": "Page not found",
       "description": "The requested HertzBeat page does not exist."
     },
+    "previousPage": "Previous page",
+    "nextPage": "Next page",
+    "close": "Close",
     "loading": "Loading page…",
     "routeError": {
       "title": "Page unavailable",
@@ -53,7 +62,32 @@
   },
   "serviceMap": {
     "relationBatch": "More relationships are available in this window.",
-    "missingProfiles": "Some service details could not be loaded. The map shows observed calls."
+    "missingProfiles": "Some service details could not be loaded. The map shows observed calls.",
+    "collapseGroups": "Collapse groups",
+    "downstream": "Downstream",
+    "errorsOnEdge": "Errors {{count}}",
+    "expandGroups": "Expand groups",
+    "groupBy": "Group by",
+    "healthValues": {
+      "unknown": "Unknown",
+      "healthy": "Healthy",
+      "degraded": "Degraded",
+      "critical": "Critical",
+      "paused": "Paused"
+    },
+    "inferred": "Inferred dependency",
+    "nextResources": "Next",
+    "otherServices": "Other services",
+    "previousResources": "Previous",
+    "resource": "Resource",
+    "resourceMeasures": {
+      "requests": "Calls",
+      "errors": "Errors"
+    },
+    "sampleError": "Error",
+    "sampleSpan": "Sample span",
+    "timingSamples": "{{count}} measured",
+    "upstream": "Upstream"
   },
   "topology": {
     "title": "Topology",
@@ -207,6 +241,28 @@
       "missing": "No longer observed",
       "unavailable": "Unavailable"
     }
+  },
+  "catalogDependency": {
+    "correct": "Correct inferred dependency",
+    "manage": "Manage dependencies",
+    "action": "Correction",
+    "ignore": "Ignore inferred dependency",
+    "retarget": "Associate with a catalog service",
+    "add": "Add dependency",
+    "decisions": "Saved decisions",
+    "restore": "Restore inference",
+    "remove": "Remove declaration",
+    "unspecified": "Unspecified",
+    "failed": "Could not read or save this decision. Refresh to review the current state.",
+    "empty": "No decisions for this deployment.",
+    "state": {
+      "ignore": "Ignored",
+      "retarget": "Reassigned",
+      "declare": "Declared"
+    },
+    "declared": "Manually declared dependency",
+    "reassigned": "Inferred target reassigned",
+    "declaredCount": "{{count}} declared"
   },
   "entity": {
     "results": {
@@ -697,6 +753,25 @@
       "discardConfirm": "Discard your unsaved changes?",
       "discardAction": "Discard changes"
     }
+  },
+  "exploreFinding": {
+    "openLog": "Open log in Explorer",
+    "openLogQuery": "Open original query",
+    "askAi": "Ask AI",
+    "attached": "Attached findings ({{count}})",
+    "detach": "Remove findings",
+    "aiLimit": "Select fewer findings to ask AI.",
+    "title": "Findings",
+    "add": "Add finding",
+    "addQuery": "Save query as finding",
+    "saved": "Finding saved",
+    "empty": "No findings saved yet.",
+    "unavailable": "Unavailable in this version.",
+    "name": "Finding title",
+    "note": "Investigation note",
+    "tooLarge": "This finding exceeds the size limit.",
+    "conflict": "This finding changed. Reopen it before saving your edits.",
+    "failed": "Could not complete the finding request."
   },
   "exploreMetric": {
     "series": "Series",
@@ -5757,6 +5832,8 @@
     }
   },
   "services": {
+    "showAllColumns": "All columns",
+    "compactColumns": "Compact columns",
     "title": "Services",
     "description": "Inspect registered services, request RED and observed trace operations.",
     "search": "Find services",
@@ -5843,7 +5920,56 @@
       "requestCount": "Observed requests",
       "latencyP95Ms": "P95 latency",
       "name": "Service"
-    }
+    },
+    "databaseCalls": "Database calls",
+    "databaseOperation": "Reported operation",
+    "databaseSampling": "Observed database client spans. P95 is approximate.",
+    "databaseTarget": "Database",
+    "endpointFlow": {
+      "title": "Dependency map",
+      "coverage": "Showing {{matched}} of {{shown}} available request paths. Sampled {{sampled}} of {{total}} requests.",
+      "setStart": "Set as start",
+      "setEnd": "Set as end",
+      "clearStart": "Clear start · {{name}}",
+      "clearEnd": "Clear end · {{name}}",
+      "edgeRequests": "Requests in sample · {{count}}"
+    },
+    "endpointLatency": {
+      "title": "Latency distribution",
+      "empty": "No measured durations for this endpoint and window.",
+      "below": "Under {{max}} ms",
+      "between": "{{min}}–<{{max}} ms",
+      "atLeast": "{{min}} ms or more"
+    },
+    "endpointRequests": {
+      "back": "Back to endpoints",
+      "view": "Endpoint evidence",
+      "evidence": "Evidence",
+      "parentSpans": "Parent span links",
+      "noCallers": "No observed callers for this endpoint.",
+      "noDownstream": "No observed downstream dependencies for this endpoint.",
+      "empty": "No requests match this selection.",
+      "duration": "Duration"
+    },
+    "endpoints": "Endpoints",
+    "noDatabaseCalls": "No database spans in this window",
+    "noObservedResources": "No server span evidence in this window",
+    "observedResources": "Service operations and endpoints",
+    "requestTime": {
+      "title": "Request time breakdown",
+      "average": "Average per request",
+      "total": "Total time spent",
+      "share": "Share of time",
+      "measure": "Time measure",
+      "empty": "No observed server requests in this window.",
+      "coverage": "Measured {{measured}} of {{requests}} observed requests.",
+      "sampled": "Sampled {{sampled}} across the time window.",
+      "incomplete": "Incomplete or inconsistent timing in {{skipped}}.",
+      "limited": "{{skipped}} exceeded the trace size limit.",
+      "overlap": "Each interval belongs to the deepest active spans. Parallel spans split their overlap equally.",
+      "other": "Other contributors"
+    },
+    "resourceSampling": "Observed server spans. Percentiles are approximate."
   },
   "otlpNormalization": {
     "integrations": {
@@ -5934,6 +6060,17 @@
       "LOGS": "Logs",
       "METRICS": "Metrics"
     }
+  },
+  "serviceAssignment": {
+    "action": "Change catalog assignment",
+    "scope": "This decision applies to {{service}} in every environment.",
+    "mode": "Catalog assignment",
+    "automatic": "Match automatically",
+    "assigned": "Choose a catalog service",
+    "detached": "Keep detached",
+    "missing": "The assigned resource was deleted. Choose how to match this service.",
+    "target": "Catalog service",
+    "failed": "Could not update the assignment. Reopen it to review the current selection."
   },
   "exploreSaved": {
     "queryActions": "Query actions",
@@ -6039,9 +6176,6 @@
     "noTargets": "No HTTP destinations configured for this workspace",
     "httpAction": "HTTP action",
     "addAction": "Add HTTP action",
-    "allValues": "All",
-    "linkName": "Link name",
-    "unknownValue": "Unknown",
     "actionName": "Action name",
     "actionTarget": "Allowed destination",
     "bodyType": "Body format",
@@ -6071,23 +6205,6 @@
     "import": "Import dashboard",
     "export": "Export document",
     "exportOriginal": "Export original",
-    "importOpenDraft": "Open import draft",
-    "importPasteHint": "You can also paste or edit JSON. Open the draft once validation passes.",
-    "importValidation": {
-      "fileType": "Choose a .json file.",
-      "fileSize": "The input exceeds 256 KiB. Use a smaller file or shorten the JSON.",
-      "read": "The file could not be read. Choose it again.",
-      "syntax": "Invalid JSON. Check the quotes, commas, and brackets.",
-      "structure": "Use a supported HertzBeat dashboard JSON object.",
-      "field": "Field {{path}} is invalid or unsupported. Check the dashboard format.",
-      "layout": "The layout has overlapping, omitted, or repeated panels.",
-      "references": "A panel references an undefined or incompatible variable or monitor.",
-      "documentSize": "The compact document exceeds 65,535 bytes. Reduce panels or shorten descriptions.",
-      "submit": "Could not open the draft. Your JSON was kept. Check your access or try again."
-    },
-    "importFileHint": "Up to 256 KiB. Files are read in your browser.",
-    "importChooseFile": "Choose JSON file",
-    "importReading": "Reading file…",
     "importFile": "Dashboard JSON file",
     "documentJson": "Dashboard document JSON",
     "importHelp": "Import the supported Perses subset. Review the local draft before saving; existing records are never overwritten automatically.",
@@ -6130,28 +6247,6 @@
     "fixedWindow": "Fixed investigation window",
     "range": "Last {{range}}",
     "invalidTime": "The explicit time window is invalid. Select a preset and run Query.",
-    "addGroup": "Add group",
-    "addLink": "Add link",
-    "addTab": "Add tab",
-    "addTabs": "Add tab group",
-    "allowAll": "Include All",
-    "defaultTab": "Default tab",
-    "direction": "Direction",
-    "duplicatePanel": "Duplicate panel",
-    "groupName": "Group {{count}}",
-    "links": "Links",
-    "maxPer": "Maximum per row or column",
-    "multiple": "Multiple selection",
-    "newWindow": "Open in a new tab",
-    "panelGroup": "Panel group",
-    "removeGroup": "Remove empty group",
-    "repeatBy": "Repeat by variable",
-    "tabName": "Tab {{count}}",
-    "tabs": "Tabs",
-    "tooltip": "Tooltip",
-    "undoRemovePanel": "Undo panel removal",
-    "horizontal": "Horizontal",
-    "vertical": "Vertical",
     "layout": "Layout position and size",
     "x": "Column",
     "y": "Row",
@@ -6220,7 +6315,49 @@
       "unavailable": "Signal storage is unavailable.",
       "contract": "The evidence could not be rendered because it was incomplete."
     },
-    "addTransactionsUnsupported": "Transactions cannot be added to a dashboard yet. Save this query to reopen the investigation."
+    "addTransactionsUnsupported": "Transactions cannot be added to a dashboard yet. Save this query to reopen the investigation.",
+    "allValues": "All",
+    "linkName": "Link name",
+    "unknownValue": "Unknown",
+    "importOpenDraft": "Open import draft",
+    "importPasteHint": "You can also paste or edit JSON. Open the draft once validation passes.",
+    "importValidation": {
+      "fileType": "Choose a .json file.",
+      "fileSize": "The input exceeds 256 KiB. Use a smaller file or shorten the JSON.",
+      "read": "The file could not be read. Choose it again.",
+      "syntax": "Invalid JSON. Check the quotes, commas, and brackets.",
+      "structure": "Use a supported HertzBeat dashboard JSON object.",
+      "field": "Field {{path}} is invalid or unsupported. Check the dashboard format.",
+      "layout": "The layout has overlapping, omitted, or repeated panels.",
+      "references": "A panel references an undefined or incompatible variable or monitor.",
+      "documentSize": "The compact document exceeds 65,535 bytes. Reduce panels or shorten descriptions.",
+      "submit": "Could not open the draft. Your JSON was kept. Check your access or try again."
+    },
+    "importFileHint": "Up to 256 KiB. Files are read in your browser.",
+    "importChooseFile": "Choose JSON file",
+    "importReading": "Reading file…",
+    "addGroup": "Add group",
+    "addLink": "Add link",
+    "addTab": "Add tab",
+    "addTabs": "Add tab group",
+    "allowAll": "Include All",
+    "defaultTab": "Default tab",
+    "direction": "Direction",
+    "duplicatePanel": "Duplicate panel",
+    "groupName": "Group {{count}}",
+    "links": "Links",
+    "maxPer": "Maximum per row or column",
+    "multiple": "Multiple selection",
+    "newWindow": "Open in a new tab",
+    "panelGroup": "Panel group",
+    "removeGroup": "Remove empty group",
+    "repeatBy": "Repeat by variable",
+    "tabName": "Tab {{count}}",
+    "tabs": "Tabs",
+    "tooltip": "Tooltip",
+    "undoRemovePanel": "Undo panel removal",
+    "horizontal": "Horizontal",
+    "vertical": "Vertical"
   },
   "dashboard.v3.rotationCountdown": "Time until automatic rotation",
   "dashboard.v3.traceSamplesLoading": "Loading anomalous traces",

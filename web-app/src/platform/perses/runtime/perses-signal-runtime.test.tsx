@@ -216,6 +216,24 @@ describe('PersesSignalRuntime', () => {
     view.unmount();
   });
 
+  it('stacks request time bars only on request', () => {
+    const props = {
+      kind: 'metric-time-series' as const,
+      title: 'Request time',
+      timeWindow,
+      data: {
+        timeRange: { start: new Date(timeWindow.from), end: new Date(timeWindow.to) },
+        stepMs: 60000,
+        series: []
+      },
+      display: 'bar' as const
+    };
+    const view = render(<PersesSignalRuntime {...props} stackBars />);
+    expect(runtimeContract.panels.at(-1)?.spec.plugin.spec.visual).toMatchObject({ display: 'bar', stack: 'all' });
+    view.rerender(<PersesSignalRuntime {...props} />);
+    expect(runtimeContract.panels.at(-1)?.spec.plugin.spec.visual).not.toHaveProperty('stack');
+  });
+
   it('uses bars only when the caller identifies a histogram-style time series', () => {
     const data = {
       timeRange: { start: new Date(timeWindow.from), end: new Date(timeWindow.to) },

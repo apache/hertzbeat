@@ -64,6 +64,8 @@ export { TRACE_COLUMNS, DEFAULT_TRACE_COLUMNS } from './runtime/perses-trace-dis
 export type { HertzBeatTraceColumn, HertzBeatTraceDisplay } from './runtime/perses-trace-display';
 
 export {
+  MIN_LOG_COLUMN_WIDTH,
+  MAX_LOG_COLUMN_WIDTH,
   MAX_LOG_COLUMNS,
   DEFAULT_LOG_COLUMNS,
   logColumnId,
@@ -104,6 +106,7 @@ export {
   parseMetricPlan,
   encodeMetricPlan,
   metricPlanFromQuery,
+  updateMetricQueryRow,
   nextMetricReference,
   METRIC_ROLLUP_INTERVALS,
   metricTemporalControl,
@@ -112,6 +115,9 @@ export {
   type MetricPlan,
   type MetricQueryRow
 } from './metrics/metric-plan';
+export { SignalResultTable } from './runtime/signal-result-table';
+export { prepareMetricComparisons } from './metrics/metric-comparison-plan';
+export { mergeMetricWindows } from './metrics/metric-calendar-plan';
 export { type MetricSeries, type MetricResultState, metricNumber, metricPoints } from './metrics/metric-series';
 export { splitMetricSeries, metricSplitDomain } from './metrics/metric-split';
 export { shiftedMetricWindow, METRIC_TIME_SHIFT_OPTIONS } from './metrics/metric-time-shift';
@@ -194,6 +200,7 @@ export type { HertzBeatLogAnalysisQuery } from './datasource/hertzbeat-query-con
 export { logAnalysisPath, loadLogAnalysis } from './logs/log-analysis-client';
 export { logComparisonRequest, loadLogComparison } from './logs/log-comparison-client';
 export { logQuerySetRequest, loadLogQuerySet } from './logs/log-query-set-client';
+export { logQuerySetValues } from './logs/log-query-set-values';
 export {
   addLogFormula,
   addLogSource,
