@@ -17,18 +17,21 @@
 
 import { SearchOutlined } from '@ant-design/icons';
 import { Input } from 'antd';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { ExploreFacetLabel } from './explore-group-toggle';
 import styles from './explore-log-facets.module.css';
 
 export function FacetFieldSearch({
   options,
   enabled,
+  catalogAction,
   onFieldChange
 }: {
   options: { value: string; label: string }[];
   enabled: boolean;
+  catalogAction?: ReactNode;
   onFieldChange: (id: string) => void;
 }) {
   const { t } = useTranslation();
@@ -37,7 +40,7 @@ export function FacetFieldSearch({
   const matches = term ? options.filter(field => `${field.label} ${field.value}`.toLowerCase().includes(term)) : [];
   return (
     <>
-      <div className={styles.catalogSearchRow}>
+      <div className={styles.catalogSearchRow} data-log-facet-search>
         <Input
           className={styles.catalogSearch}
           prefix={<SearchOutlined aria-hidden />}
@@ -48,6 +51,7 @@ export function FacetFieldSearch({
           disabled={!enabled}
           onChange={event => setSearch(event.target.value)}
         />
+        {catalogAction}
       </div>
       {term && enabled && (
         <ul className={styles.fieldMatches} aria-label={t('explore.logFacets.searchFields')}>
@@ -55,12 +59,13 @@ export function FacetFieldSearch({
             <li key={field.value}>
               <button
                 type="button"
+                aria-label={field.label}
                 onClick={() => {
                   onFieldChange(field.value);
                   setSearch('');
                 }}
               >
-                {field.label}
+                <ExploreFacetLabel>{field.label}</ExploreFacetLabel>
               </button>
             </li>
           ))}

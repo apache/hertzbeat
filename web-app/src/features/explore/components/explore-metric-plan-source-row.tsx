@@ -101,7 +101,7 @@ function MetricSourceFields(props: Props & { update: (patch: Partial<MetricQuery
           onChange={groupBy => update({ groupBy })}
         />
       </label>
-      <MetricRowAdvanced row={row} update={update} />
+      <MetricRowAdvanced row={row} update={update} referenceDialog={props.referenceDialog} />
     </div>
   );
 }
