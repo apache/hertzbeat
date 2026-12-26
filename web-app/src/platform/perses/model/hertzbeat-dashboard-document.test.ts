@@ -227,3 +227,15 @@ it.each(['spans', 'groups'])('pairs TraceTable with the real %s population query
   const input = changed(traceQuery, query);
   expect(parseHertzBeatDashboardDocument(input)).toEqual(input);
 });
+
+it('only accepts the workspace alert event source for time annotations', () => {
+  const doc = structuredClone(fixture);
+  const annotation = {
+    display: { name: 'Alerts', color: '#eebb22' },
+    plugin: { kind: 'HertzBeatAlertEvents', spec: {} }
+  };
+  Object.assign(doc.spec, { annotations: [annotation] });
+  expect(parseHertzBeatDashboardDocument(doc)).toEqual(doc);
+  Object.assign(annotation.plugin.spec, { workspace: 'other' });
+  expect(() => parseHertzBeatDashboardDocument(doc)).toThrow();
+});
