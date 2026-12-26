@@ -26,12 +26,7 @@ import { DashboardLogAnalysisSummary } from './dashboard-log-analysis-summary';
 import { MetricFields, QueryFields } from './signal-dashboard-query-fields';
 import styles from './signal-dashboard.module.css';
 
-type Props = {
-  document: HertzBeatDashboardDocument;
-  panelId: string;
-  update: (document: HertzBeatDashboardDocument) => void;
-  disabled: boolean;
-};
+import type { PanelEditorProps as Props } from '../model/signal-dashboard-view-model';
 export function SignalDashboardPanelEditor({ document, panelId, update, disabled }: Props) {
   const { t } = useTranslation();
   const panel = document.spec.panels[panelId]!;

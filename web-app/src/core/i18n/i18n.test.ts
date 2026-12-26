@@ -69,6 +69,7 @@ describe('locale resolution', () => {
     await expect(loadLocale('pt-BR')).resolves.toBe(true);
 
     expect(i18n.t('exploreInvestigation.title')).toBe(ptBRExploreMessages.exploreInvestigation.title);
+    expect(i18n.t('logFederation.title')).toBe(ptBRExploreMessages.logFederation.title);
   });
 
   it('does not publish an older slow locale after a newer locale has completed', async () => {

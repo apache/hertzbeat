@@ -86,3 +86,8 @@ export function hasMetricQueryEvidence(result: ExplorePageResultState) {
     (evidence.state.kind === 'ready' || evidence.state.kind === 'empty')
   );
 }
+
+export function logQueryEvidence(result: ExplorePageResultState) {
+  const evidence = result.kind === 'refreshing' || result.kind === 'stale_error' ? result.evidence : result;
+  return (evidence.kind === 'ready' || evidence.kind === 'empty') && evidence.signal === 'logs' ? evidence : undefined;
+}

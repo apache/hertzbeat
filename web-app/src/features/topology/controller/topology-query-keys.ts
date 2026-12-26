@@ -21,7 +21,24 @@ import { parseTopologyQuery, writeTopologyQuery, type TopologyQuery } from '../m
 
 const topologyRootKey = ['topology'] as const;
 
+const contexts = [...topologyRootKey, 'service-context'] as const;
+
 export const topologyQueryKeys = {
+  all: topologyRootKey,
+  context: (scope: string, viewer: readonly unknown[]) => [...contexts, viewer, scope] as const,
+  objectiveMonitors: (scope: string, search: string, viewer: readonly unknown[]) =>
+    [...contexts, viewer, scope, 'objective-monitors', search] as const,
+  versionComparison: (
+    scope: string,
+    viewer: readonly unknown[],
+    pair?: import('../model/service-version-comparison').VersionPair
+  ) => [...contexts, viewer, scope, 'version-comparison', pair] as const,
+  components: (viewer: readonly unknown[]) => [...topologyRootKey, 'public-components', viewer] as const,
+  trend: (scope: string, viewer: readonly unknown[]) => [...topologyRootKey, 'service-trend', viewer, scope] as const,
+  resources: (request: import('../model/dependency-trend').ResourceRequest, viewer: readonly unknown[]) =>
+    [...topologyRootKey, 'dependency-resources', viewer, request] as const,
+  dependencyTrends: (batch: import('../model/dependency-trend').DependencyBatch, viewer: readonly unknown[]) =>
+    [...topologyRootKey, 'dependency-trends', viewer, batch] as const,
   graph: (query: TopologyQuery, refreshRevision = 0) => {
     const canonical = parseTopologyQuery(writeTopologyQuery(query));
     return [

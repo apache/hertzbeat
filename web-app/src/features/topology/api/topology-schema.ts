@@ -51,7 +51,7 @@ const edgePageSchema: z.ZodType<TopologyEdgePage> = z
   })
   .strict();
 
-const callMeasurementsSchema = z
+export const callMeasurementsSchema = z
   .object({
     senderP95Ms: nullableMetricSchema,
     senderSamples: countSchema,

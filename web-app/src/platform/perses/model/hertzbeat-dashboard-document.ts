@@ -21,7 +21,7 @@ import { z } from 'zod';
 import { dashboardLayoutSchema, dashboardPanelIdSchema, validDashboardLayout } from './hertzbeat-dashboard-layout';
 import { dashboardDisplaySchema, dashboardPanelSchema } from './hertzbeat-dashboard-panel';
 import { validQueryVariables } from './hertzbeat-dashboard-query';
-import { dashboardPlainTextSchema } from './hertzbeat-dashboard-text';
+import { dashboardLinksSchema, dashboardPlainTextSchema } from './hertzbeat-dashboard-text';
 import { dashboardVariablesSchema } from './hertzbeat-dashboard-variables';
 
 const tagsSchema = z
@@ -59,6 +59,28 @@ const documentSchema = z
     spec: z
       .object({
         display: dashboardDisplaySchema,
+        links: dashboardLinksSchema.optional(),
+        annotations: z
+          .array(
+            z
+              .object({
+                display: z
+                  .object({
+                    name: dashboardPlainTextSchema.min(1).max(128),
+                    description: dashboardPlainTextSchema.max(256).optional(),
+                    color: z
+                      .string()
+                      .regex(/^#[0-9a-f]{6}$/iu)
+                      .optional(),
+                    hidden: z.boolean().optional()
+                  })
+                  .strict(),
+                plugin: z.object({ kind: z.literal('HertzBeatAlertEvents'), spec: z.object({}).strict() }).strict()
+              })
+              .strict()
+          )
+          .max(1)
+          .optional(),
         duration: z.enum(['15m', '30m', '1h', '6h', '24h']),
         refreshInterval: z.enum(['0s', '30s', '1m']).optional(),
         timezone: timezoneSchema.optional(),
@@ -74,13 +96,18 @@ const documentSchema = z
             z.record(dashboardPanelIdSchema, dashboardPanelSchema)
           )
           .refine(panels => Object.keys(panels).length <= 24),
-        layouts: z.tuple([dashboardLayoutSchema])
+        layouts: z.tuple([dashboardLayoutSchema], dashboardLayoutSchema).refine(layouts => layouts.length <= 24)
       })
       .strict()
   })
   .strict()
   .refine(
-    document => validDashboardLayout(document.spec.layouts[0], Object.keys(document.spec.panels)),
+    document =>
+      validDashboardLayout(
+        document.spec.layouts,
+        Object.keys(document.spec.panels),
+        new Set(document.spec.variables.map(v => v.spec.name))
+      ),
     'Layout must contain every panel exactly once without overlap'
   )
   .refine(document => {
@@ -92,11 +119,34 @@ const documentSchema = z
 
 export type HertzBeatDashboardDocument = z.infer<typeof documentSchema> & DashboardResource;
 
+class HertzBeatDashboardSizeError extends Error {
+  constructor() {
+    super('Dashboard document exceeds the UTF-8 storage limit');
+  }
+}
+
 export function parseHertzBeatDashboardDocument(value: unknown): HertzBeatDashboardDocument {
   z.json().parse(value);
   if (new TextEncoder().encode(JSON.stringify(value)).length > 65_535) {
-    throw new Error('Dashboard document exceeds the UTF-8 storage limit');
+    throw new HertzBeatDashboardSizeError();
   }
   // JSON validation excludes undefined optional values permitted by Zod inference.
   return documentSchema.parse(value) as HertzBeatDashboardDocument;
+}
+
+export function hertzBeatDashboardProblem(value: unknown): {
+  code: 'structure' | 'field' | 'layout' | 'references' | 'documentSize';
+  path?: string;
+} | null {
+  try {
+    parseHertzBeatDashboardDocument(value);
+    return null;
+  } catch (error) {
+    if (error instanceof HertzBeatDashboardSizeError) return { code: 'documentSize' };
+    const issue = error instanceof z.ZodError ? error.issues[0] : undefined;
+    if (issue?.message === 'Layout must contain every panel exactly once without overlap') return { code: 'layout' };
+    if (issue?.message === 'Unsupported or unresolved variable reference') return { code: 'references' };
+    const path = issue?.path.map(String).join('.').slice(0, 120);
+    return path ? { code: 'field', path } : { code: 'structure' };
+  }
 }

@@ -15,10 +15,32 @@
  * limitations under the License.
  */
 
+import { servicesQueryRoot as root } from '@/shared/service-catalog/service-profile';
 import { servicesExactWindow, type ServicesQuery } from '@/shared/navigation/services-path';
 import { scopedQueryKey } from '@/shared/query-context';
-const root = ['services'] as const;
 export const servicesQueryKeys = {
+  resources: (workspace: string, query: ServicesQuery, revision: number) =>
+    scopedQueryKey(
+      [...root, 'resources', workspace, query.resourceView, query.resourcePage ?? 1],
+      query,
+      servicesExactWindow(query),
+      revision
+    ),
+  requestTime: (scope: string | undefined, revision: number) => [...root, 'request-time', scope, revision] as const,
+  endpointLatency: (scope: string | undefined, revision: number) =>
+    [...root, 'endpoint-latency', scope, revision] as const,
+  endpointRequests: (scope: string | undefined, revision: number) =>
+    [...root, 'endpoint-requests', scope, revision] as const,
+  endpointDependencies: (scope: string | undefined, revision: number) =>
+    [...root, 'endpoint-dependencies', scope, revision] as const,
+  endpointFlow: (scope: string, revision: number) => [...root, 'endpoint-flow', scope, revision] as const,
+  all: root,
+  assignment: (owner: string) => [...root, 'assignment', owner] as const,
+  normalization: (instance: string, generation: number) => ['services', 'normalization', instance, generation] as const,
+  integrationNames: (instance: string, scope: string | undefined, page: number) =>
+    [...root, 'integration-names', instance, scope, page] as const,
+  integrationAssets: (instance: string, base: string, alias: string) =>
+    [...root, 'integration-assets', instance, base, alias] as const,
   observation: (workspaceId: string, scope: ServicesQuery) => [...root, 'observation', workspaceId, scope] as const,
   list: (query: ServicesQuery) =>
     [...root, 'list', query.search, query.environmentFilter, query.pageIndex ?? 0] as const,

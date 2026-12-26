@@ -1,10 +1,10 @@
 /*
  * Licensed to the Apache Software Foundation (ASF) under one or more
- * contributor license agreements. See the NOTICE file distributed with
+ * contributor license agreements.  See the NOTICE file distributed with
  * this work for additional information regarding copyright ownership.
  * The ASF licenses this file to You under the Apache License, Version 2.0
  * (the "License"); you may not use this file except in compliance with
- * the License. You may obtain a copy of the License at
+ * the License.  You may obtain a copy of the License at
  *
  *     http://www.apache.org/licenses/LICENSE-2.0
  *
@@ -15,12 +15,12 @@
  * limitations under the License.
  */
 
-import type { ExactTimeWindow } from '@/shared/query-context';
-import type { LogExploreQuery } from '../model/explore-query';
-import { buildLogPatternSamplePath } from './explore-log-patterns-api';
+import { apiMessageGet, apiMessagePost } from '@/core/http/api-message';
 
-export function issueScopePath(query: LogExploreQuery, window: ExactTimeWindow) {
-  const url = new URL(buildLogPatternSamplePath(query, window), 'http://local');
-  for (const key of ['pageIndex', 'pageSize', 'sort']) url.searchParams.delete(key);
-  return '/api/logs/error-issues?' + url.searchParams.toString();
+export function readEndpointGraph(graph: 'operation-latency' | 'request-time', scope: string, signal: AbortSignal) {
+  const path = '/api/entities/services/observations/' + graph;
+  const params = new URLSearchParams(scope);
+  if (!params.has('endpointResource')) return apiMessageGet(path + '?' + scope, { signal });
+  const query = Object.fromEntries(params);
+  return apiMessagePost(path, { ...query, start: Number(query.start), end: Number(query.end) }, { signal });
 }
