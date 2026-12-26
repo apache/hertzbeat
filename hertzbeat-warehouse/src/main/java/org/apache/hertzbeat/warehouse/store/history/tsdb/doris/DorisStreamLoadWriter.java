@@ -47,11 +47,14 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
+import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -94,6 +97,8 @@ public class DorisStreamLoadWriter {
     private final String username;
     private final String password;
     private final DorisProperties.StreamLoadConfig config;
+    private final ZoneId streamLoadTimeZone;
+    private final String streamLoadTimeZoneId;
 
     private final AtomicLong transactionId = new AtomicLong(0);
     private final CloseableHttpClient httpClient;
@@ -148,6 +153,11 @@ public class DorisStreamLoadWriter {
         this.username = username;
         this.password = password;
         this.config = config;
+        String configuredTimeZoneId = config.timezone() == null || config.timezone().isBlank()
+                ? null : config.timezone().trim();
+        this.streamLoadTimeZone = configuredTimeZoneId == null
+                ? ZoneId.systemDefault() : resolveDorisTimeZone(configuredTimeZoneId);
+        this.streamLoadTimeZoneId = configuredTimeZoneId == null ? null : streamLoadTimeZone.getId();
 
         this.feHost = parseHostFromJdbcUrl(jdbcUrl);
         this.feHttpPort = parseHttpPort(config.httpPort());
@@ -156,6 +166,30 @@ public class DorisStreamLoadWriter {
         this.httpClient = createHttpClient();
 
         log.info("[Doris StreamLoad] Writer initialized for {}.{}", databaseName, tableName);
+    }
+
+    /**
+     * Resolve a Doris timezone value to a JDK zone.
+     * Doris accepts abbreviated zones and zone IDs case-insensitively, while the JDK does not:
+     * CST means Asia/Shanghai in Doris (not America/Chicago from ZoneId.SHORT_IDS), and Z means UTC.
+     */
+    static ZoneId resolveDorisTimeZone(String timeZoneId) {
+        try {
+            return ZoneId.of(timeZoneId);
+        } catch (DateTimeException original) {
+            switch (timeZoneId.toUpperCase(Locale.ROOT)) {
+                case "CST":
+                    return ZoneId.of("Asia/Shanghai");
+                case "Z":
+                    return ZoneOffset.UTC;
+                default:
+                    return ZoneId.getAvailableZoneIds().stream()
+                            .filter(id -> id.equalsIgnoreCase(timeZoneId))
+                            .findFirst()
+                            .map(ZoneId::of)
+                            .orElseThrow(() -> original);
+            }
+        }
     }
 
     private String parseHostFromJdbcUrl(String jdbcUrl) {
@@ -413,11 +447,11 @@ public class DorisStreamLoadWriter {
         return result;
     }
 
-    private String formatRecordTime(Timestamp timestamp) {
+    String formatRecordTime(Timestamp timestamp) {
         if (timestamp == null) {
             return null;
         }
-        return DORIS_DATETIME_FORMATTER.format(timestamp.toInstant().atZone(ZoneId.systemDefault()).toLocalDateTime());
+        return DORIS_DATETIME_FORMATTER.format(timestamp.toInstant().atZone(streamLoadTimeZone).toLocalDateTime());
     }
 
     private List<StreamLoadLogRow> toStreamLoadLogRows(List<LogEntry> logEntries) {
@@ -449,10 +483,10 @@ public class DorisStreamLoadWriter {
         return result;
     }
 
-    private String formatEpochNanos(long epochNanos) {
+    String formatEpochNanos(long epochNanos) {
         long millis = epochNanos / 1_000_000L;
         return DORIS_DATETIME_FORMATTER.format(
-                Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDateTime());
+                Instant.ofEpochMilli(millis).atZone(streamLoadTimeZone).toLocalDateTime());
     }
 
     private boolean writeSingleBatch(int rowCount, String jsonData, String label,
@@ -478,7 +512,7 @@ public class DorisStreamLoadWriter {
             httpPut.setHeader("strict_mode", String.valueOf(config.strictMode()));
             httpPut.setHeader("jsonpaths", jsonPaths);
             httpPut.setHeader("columns", columns);
-            setHeaderIfHasText(httpPut, "timezone", config.timezone());
+            setHeaderIfHasText(httpPut, "timezone", streamLoadTimeZoneId);
             setHeaderIfHasText(httpPut, "redirect-policy", config.redirectPolicy());
             setHeaderIfHasText(httpPut, "group_commit", config.groupCommit());
             if (config.sendBatchParallelism() > 0) {
