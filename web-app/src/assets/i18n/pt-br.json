@@ -911,6 +911,10 @@
     "failed": "Não foi possível concluir a solicitação do achado."
   },
   "exploreMetric": {
+    "distribution": "Distribuição",
+    "histogram": "Histograma",
+    "heatmap": "Mapa de calor",
+    "observations": "Observações · {{count}}",
     "series": "Séries",
     "value": "Valor",
     "trend": "Tendência da métrica",

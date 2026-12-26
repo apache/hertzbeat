@@ -17,7 +17,8 @@
 
 import { MetricNumberSettings } from './metric-number-result';
 import { MetricChartSettings } from './metric-chart-settings';
-import { Button, Checkbox } from 'antd';
+import { Button, Checkbox, Flex } from 'antd';
+import type { ReactNode } from 'react';
 import { MetricViewTabs } from './metric-view-tabs';
 import { useTranslation } from 'react-i18next';
 import type { MetricView, MetricAxisDomain } from '@/platform/perses';
@@ -71,8 +72,10 @@ export function MetricViewSelector({
   onChange,
   units,
   dataExtent,
-  panelId
+  panelId,
+  children
 }: {
+  children: ReactNode;
   panelId?: string | undefined;
   view: MetricView;
   onChange: (view: MetricView) => void;
@@ -82,8 +85,11 @@ export function MetricViewSelector({
   return (
     <>
       <MetricViewTabs panelId={panelId} mode={view.mode} onChange={mode => onChange({ ...view, mode })} />
-      <MetricNumberSettings view={view} onChange={onChange} />
-      <MetricChartSettings units={units} view={view} onChange={onChange} dataExtent={dataExtent} />
+      <Flex wrap align="center" gap="var(--hb-toolbar-gap)">
+        <MetricNumberSettings view={view} onChange={onChange} />
+        <MetricChartSettings units={units} view={view} onChange={onChange} dataExtent={dataExtent} />
+        {children}
+      </Flex>
     </>
   );
 }

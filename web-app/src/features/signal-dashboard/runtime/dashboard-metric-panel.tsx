@@ -16,6 +16,7 @@
  */
 
 import {
+  NativeHistogramChart,
   HertzBeatMetricTimeSeriesResult,
   type HertzBeatMetricQuery,
   type HertzBeatMetricQueryOutcome
@@ -74,15 +75,19 @@ export function DashboardMetricPanel({ data, plugin, common, timeZone }: Props) 
     );
   }
   return (
-    <HertzBeatMetricTimeSeriesResult
-      {...common}
-      query={data.query}
-      outcome={data.outcome}
-      timeSeriesCompact
-      metricPanel={metricPanel}
-      timeSeriesDisplay={plugin.kind === 'TimeSeriesChart' ? plugin.spec.visual?.display : undefined}
-      timeWindowChangeEnabled={false}
-    />
+    <NativeHistogramChart
+      series={plugin.kind === 'TimeSeriesChart' && data.outcome.state === 'ready' ? data.outcome.data.series : []}
+    >
+      <HertzBeatMetricTimeSeriesResult
+        {...common}
+        query={data.query}
+        outcome={data.outcome}
+        timeSeriesCompact
+        metricPanel={metricPanel}
+        timeSeriesDisplay={plugin.kind === 'TimeSeriesChart' ? plugin.spec.visual?.display : undefined}
+        timeWindowChangeEnabled={false}
+      />
+    </NativeHistogramChart>
   );
 }
 

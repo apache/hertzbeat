@@ -58,7 +58,7 @@ export function MetricResultExport({
   }
   return (
     <>
-      <Button size="small" disabled={!enabled} title={t('exploreMetric.exportCsvHelp')} onClick={download}>
+      <Button data-hb-action="toolbar" disabled={!enabled} title={t('exploreMetric.exportCsvHelp')} onClick={download}>
         {t('exploreMetric.exportCsv')}
       </Button>
       {failure && <span role="alert">{t(failure)}</span>}

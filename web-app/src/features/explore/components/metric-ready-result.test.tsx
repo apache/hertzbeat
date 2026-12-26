@@ -22,6 +22,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MetricReadyResult } from './metric-ready-result';
 import type { MetricConsole } from '../model/explore-signal-contract';
 
+vi.mock('react-i18next', async original => ({
+  ...(await original<typeof import('react-i18next')>()),
+  useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en-US' } })
+}));
+vi.mock('@/platform/perses/runtime/native-histogram-plot', () => ({
+  default: ({ mode }: { mode: string }) => <output>{mode}</output>
+}));
 const runtime = vi.hoisted(() => ({ received: vi.fn() }));
 vi.mock('@/platform/perses', async importOriginal => ({
   ...(await importOriginal<typeof import('@/platform/perses')>()),
@@ -73,6 +80,32 @@ describe('metric result display', () => {
     cleanup();
     localStorage.clear();
     vi.clearAllMocks();
+  });
+
+  it('opens the saved bucket view and keeps mixed metrics on the ordinary trend', () => {
+    const distribution = {
+      ...series[0]!,
+      key: 'buckets',
+      unit: 'count',
+      histogramUnit: 'ms',
+      histograms: [{ timestamp: 200, histogram: { count: 12, sum: '20', buckets: [] } }]
+    };
+    const query = {
+      signal: 'metrics' as const,
+      timeRange: 'last-30m' as const,
+      query: 'cpu',
+      metricView: JSON.stringify({ mode: 'chart', hidden: [], distribution: 'heatmap' })
+    };
+    const props = { data, query, timeWindow: { from: 100, to: 300 }, revision: 0, t };
+    const onViewChange = vi.fn();
+    const result = render(<MetricReadyResult {...props} series={[distribution]} onViewChange={onViewChange} />);
+    expect(result.container.querySelector('[data-distribution="heatmap"]')).toBeVisible();
+    expect(screen.queryByText('Metric chart')).toBeNull();
+    fireEvent.click(screen.getByText('exploreMetric.histogram'));
+    expect(onViewChange).toHaveBeenCalledWith(expect.objectContaining({ distribution: 'histogram' }));
+    result.rerender(<MetricReadyResult {...props} series={[distribution, ...series]} onViewChange={onViewChange} />);
+    expect(screen.getByText('Metric chart')).toBeVisible();
+    expect(result.container.querySelector('[data-distribution]')).toBeNull();
   });
 
   it('uses the displayed unit for the chart, bounds and gaps while keeping the raw table', () => {
