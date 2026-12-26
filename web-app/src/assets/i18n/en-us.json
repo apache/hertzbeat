@@ -1,5 +1,11 @@
 {
   "common": {
+    "columns": {
+      "moveLeft": "Move {{field}} left",
+      "moveRight": "Move {{field}} right",
+      "reset": "Reset columns",
+      "reorderHint": "Drag a column header to reorder columns."
+    },
     "requiredField": "Please fill in this required field.",
     "resizeColumn": "Resize {{field}}. Drag the edge or use Left/Right; hold Shift for larger steps.",
     "notFound": {
@@ -5801,6 +5807,8 @@
     }
   },
   "services": {
+    "showAllColumns": "All columns",
+    "compactColumns": "Compact columns",
     "title": "Services",
     "description": "Inspect registered services, request RED and observed trace operations.",
     "search": "Find services",

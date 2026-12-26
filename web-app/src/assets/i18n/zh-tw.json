@@ -1,5 +1,11 @@
 {
   "common": {
+    "columns": {
+      "moveLeft": "將 {{field}} 左移",
+      "moveRight": "將 {{field}} 右移",
+      "reset": "重設欄位",
+      "reorderHint": "拖曳欄標題即可調整欄位順序。"
+    },
     "requiredField": "請填寫此必填欄位。",
     "resizeColumn": "調整 {{field}} 欄寬。拖曳邊緣或使用左右鍵，Shift 加大步長。",
     "notFound": {
@@ -5801,6 +5807,8 @@
     }
   },
   "services": {
+    "showAllColumns": "全部欄位",
+    "compactColumns": "精簡欄位",
     "title": "服務",
     "description": "檢查已登記服務、請求 RED 和已觀測鏈路操作。",
     "search": "尋找服務",
