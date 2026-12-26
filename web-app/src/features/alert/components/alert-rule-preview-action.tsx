@@ -24,10 +24,12 @@ import { AlertRulePreviewEvidence } from './alert-rule-editor-evidence';
 
 export function AlertRulePreviewAction({
   busy,
+  logWindow = false,
   state,
   preview
 }: {
   busy: boolean;
+  logWindow?: boolean;
   state: AlertRulePreviewState;
   preview: () => unknown;
 }) {
@@ -43,7 +45,7 @@ export function AlertRulePreviewAction({
       >
         {t('alertRules.preview')}
       </Button>
-      <AlertRulePreviewEvidence state={state} />
+      <AlertRulePreviewEvidence state={state} logWindow={logWindow} />
     </>
   );
 }

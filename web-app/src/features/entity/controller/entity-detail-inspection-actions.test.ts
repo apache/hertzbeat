@@ -65,6 +65,20 @@ describe('entity detail inspection actions', () => {
     });
   });
 
+  it('uses the same clock for the log recommendation and toolbar without granting write actions', () => {
+    const navigate = vi.fn<(path: string) => void>();
+    const detail = evidence();
+    if (detail.kind !== 'ready') throw new Error('Expected a ready entity');
+    detail.detail.responseHandoffs = { logs: { serviceName: 'checkout', start: 100, end: 200 } };
+    const actions = buildEntityInspectionActions(detail, unknownMetricSignals(), null, navigate, false);
+    actions.explore('logs');
+    actions.nextAction('inspect_logs');
+    actions.nextAction('complete_owner');
+    expect(navigate).toHaveBeenCalledTimes(2);
+    expect(navigate.mock.calls[0]).toEqual(navigate.mock.calls[1]);
+    expect(navigate.mock.calls[0]![0]).toContain('start=1750000000000&end=1750000060000&timeZone=UTC');
+  });
+
   it('opens a bounded AI investigation with the exact entity signal window', () => {
     const navigate = vi.fn();
     buildEntityInspectionActions(evidence(), unknownMetricSignals(), null, navigate).investigate();

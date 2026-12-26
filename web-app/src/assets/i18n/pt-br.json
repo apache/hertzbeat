@@ -410,6 +410,7 @@
     "declaredCount": "{{count}} declaradas"
   },
   "entity": {
+    "noLiveEvidence": "Ainda não há evidências de monitoramento ou alertas em tempo real",
     "catalog": {
       "registeredResources": "Recursos registrados",
       "registeredEmpty": "Nenhum recurso registrado corresponde aos filtros atuais.",
@@ -2340,7 +2341,7 @@
   },
   "dashboard": {
     "v4": {
-      "recent": "Recentes",
+      "recent": "Consultas salvas abertas recentemente",
       "operations": "Visão geral de operações",
       "recentMonitors": "Monitores atualizados recentemente"
     },
@@ -2533,7 +2534,7 @@
       "continue": "Continuar trabalhando",
       "favorite": "Favorito",
       "recent": "Aberto recentemente",
-      "noContinue": "Nenhuma consulta aberta recentemente",
+      "noContinue": "Nenhuma consulta salva foi aberta ainda",
       "signals": "Sinais",
       "last15m": "Últimos 15 minutos",
       "service": "Serviço",
@@ -2589,7 +2590,7 @@
       "distribution": "Distribuição dos monitores",
       "total": "Total",
       "allAlerts": "Ver todos os alertas",
-      "allQueries": "Ver todas as consultas",
+      "allQueries": "Ver todas as consultas salvas",
       "status": "Status",
       "object": "Objeto",
       "description": "Problema",
@@ -4608,6 +4609,16 @@
     "previewLoading": "Avaliando a expressão…",
     "previewSuccess": "A prévia retornou {{count}} linhas; até {{pageSize}} linhas são exibidas por página.",
     "previewEmpty": "A prévia não retornou linhas.",
+    "windowPreview": {
+      "start": "Início",
+      "end": "Fim",
+      "state": "Estado",
+      "value": "Valor",
+      "matched": "Correspondência",
+      "ready": "Pronto",
+      "yes": "Corresponde",
+      "no": "Não corresponde"
+    },
     "previewTruncated": "Parte do conteúdo da prévia foi truncada para exibição.",
     "previewInvalid": "O resultado da prévia excedeu os limites seguros de exibição ou tinha um formato de resposta inválido.",
     "previewInputInvalid": "A expressão da prévia é inválida ou excede o limite de entrada.",

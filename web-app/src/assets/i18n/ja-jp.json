@@ -410,6 +410,7 @@
     "declaredCount": "手動の宣言 {{count}} 件"
   },
   "entity": {
+    "noLiveEvidence": "監視やアラートのリアルタイム情報はまだありません",
     "catalog": {
       "registeredResources": "登録済みリソース",
       "registeredEmpty": "条件に一致する登録済みリソースはありません。",
@@ -2340,7 +2341,7 @@
   },
   "dashboard": {
     "v4": {
-      "recent": "最近のアクセス",
+      "recent": "最近開いた保存済みクエリ",
       "operations": "運用概要",
       "recentMonitors": "最近更新された監視"
     },
@@ -2533,7 +2534,7 @@
       "continue": "作業を続ける",
       "favorite": "お気に入り",
       "recent": "最近開いた項目",
-      "noContinue": "最近開いたクエリはありません",
+      "noContinue": "保存済みクエリをまだ開いていません",
       "signals": "シグナル",
       "last15m": "直近15分",
       "service": "サービス",
@@ -2589,7 +2590,7 @@
       "distribution": "監視状態の分布",
       "total": "合計",
       "allAlerts": "すべてのアラート",
-      "allQueries": "すべてのクエリ",
+      "allQueries": "保存済みクエリをすべて表示",
       "status": "状態",
       "object": "対象",
       "description": "問題",
@@ -4608,6 +4609,16 @@
     "previewLoading": "式を評価しています…",
     "previewSuccess": "プレビューで {{count}} 行が返されました。1 ページあたり最大 {{pageSize}} 行を表示します。",
     "previewEmpty": "プレビューで行は返されませんでした。",
+    "windowPreview": {
+      "start": "開始時刻",
+      "end": "終了時刻",
+      "state": "状態",
+      "value": "値",
+      "matched": "判定",
+      "ready": "準備完了",
+      "yes": "一致",
+      "no": "不一致"
+    },
     "previewTruncated": "一部のプレビュー内容は表示のために省略されています。",
     "previewInvalid": "プレビュー結果が安全な表示制限を超えたか、応答形式が無効です。",
     "previewInputInvalid": "プレビュー式が無効か、入力制限を超えています。",

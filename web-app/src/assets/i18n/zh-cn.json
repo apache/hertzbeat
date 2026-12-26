@@ -410,6 +410,7 @@
     "declaredCount": "手工声明 {{count}} 条"
   },
   "entity": {
+    "noLiveEvidence": "暂无实时监控或告警证据",
     "catalog": {
       "registeredResources": "已登记资源",
       "registeredEmpty": "没有符合条件的已登记资源。",
@@ -2340,7 +2341,7 @@
   },
   "dashboard": {
     "v4": {
-      "recent": "最近访问",
+      "recent": "最近打开的已保存查询",
       "operations": "运维总览",
       "recentMonitors": "最近更新的监控"
     },
@@ -2533,7 +2534,7 @@
       "continue": "继续工作",
       "favorite": "收藏",
       "recent": "最近打开",
-      "noContinue": "还没有最近打开的查询",
+      "noContinue": "尚未打开过已保存的查询",
       "signals": "信号",
       "last15m": "最近 15 分钟",
       "service": "服务",
@@ -2589,7 +2590,7 @@
       "distribution": "监控状态分布",
       "total": "总数",
       "allAlerts": "查看全部告警",
-      "allQueries": "查看全部查询",
+      "allQueries": "查看全部已保存查询",
       "status": "状态",
       "object": "对象",
       "description": "问题描述",
@@ -4608,6 +4609,16 @@
     "previewLoading": "正在计算表达式…",
     "previewSuccess": "预览返回 {{count}} 行；每页最多显示 {{pageSize}} 行。",
     "previewEmpty": "预览未返回任何行。",
+    "windowPreview": {
+      "start": "开始时间",
+      "end": "结束时间",
+      "state": "状态",
+      "value": "数值",
+      "matched": "是否命中",
+      "ready": "已就绪",
+      "yes": "已命中",
+      "no": "未命中"
+    },
     "previewTruncated": "部分预览内容已截断以便显示。",
     "previewInvalid": "预览结果超出安全显示限制，或响应结构无效。",
     "previewInputInvalid": "预览表达式无效或超出输入限制。",

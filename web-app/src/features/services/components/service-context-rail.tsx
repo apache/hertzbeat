@@ -18,7 +18,7 @@
 import { Button, Descriptions, Space } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { OperationalSection } from '@/shared/operational-page';
-import type { EntityDetail } from '@/features/entity/queries';
+import { localizeEntityCode, type EntityDetail } from '@/features/entity/queries';
 import { formatShortLocalTime } from '@/shared/time';
 import { registeredEnvironment, type ServicesViewProps } from '../model/services-model';
 import styles from './services-view.module.css';
@@ -107,7 +107,7 @@ function serviceIdentityItems(
       label: t('services.environment'),
       children: registeredEnvironment(t, identity, detail.entity.environment)
     },
-    { key: 'source', label: t('services.source'), children: detail.entity.source ?? t('services.unknown') },
+    { key: 'source', label: t('services.source'), children: localizeEntityCode(t, 'source', detail.entity.source) },
     { key: 'latest', label: t('services.latestTrace'), children: freshness }
   ];
 }

@@ -68,6 +68,7 @@ describe('services evidence states', () => {
       id: 7,
       type: 'service',
       name: 'checkout',
+      source: 'manual',
       identityCount: 1,
       monitorCount: 0,
       relationCount: 0,
@@ -79,6 +80,8 @@ describe('services evidence states', () => {
     };
     const directory = () => <ServicesView state={{ ...state, list }} actions={actions} />;
     const view = render(directory());
+    expect(screen.getByText('entity.values.source.manual')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'checkout' }).closest('tr')?.cells[1]).toHaveTextContent('—');
     const header = () => screen.getByRole('columnheader', { name: 'services.service' });
     const cell = () => screen.getByRole('button', { name: 'checkout' }).closest('td');
     expect(header()).toHaveClass('ant-table-cell-fix-left');
@@ -369,7 +372,7 @@ describe('services evidence states', () => {
     fireEvent.click(screen.getByText('services.information', { selector: 'summary' }));
     expect(disclosure).toHaveAttribute('open');
     expect(screen.getByText('Checkout catalog alias')).toBeVisible();
-    expect(screen.getByText('manual')).toBeVisible();
+    expect(screen.getByText('entity.values.source.manual')).toBeVisible();
     expect(screen.getByText('services.freshnessLimit')).toBeVisible();
     expect(screen.getByText('services.associationLimit')).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'services.entity' }));

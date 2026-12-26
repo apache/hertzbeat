@@ -19,7 +19,7 @@ import { Button } from 'antd';
 import { ServiceDirectoryTable, type ServiceColumn } from './service-directory-table';
 import type { ServiceTableLayout } from './use-service-table-layout';
 import { useTranslation } from 'react-i18next';
-import type { EntitySummary } from '@/features/entity/queries';
+import { localizeEntityCode, type EntitySummary } from '@/features/entity/queries';
 import { ServiceDirectoryEmpty } from './service-performance-directory';
 import { formatShortLocalTime } from '@/shared/time';
 import { OperationalStatePanel } from '@/shared/operational-page';
@@ -91,14 +91,14 @@ function serviceColumns(
       dataIndex: 'environment',
       key: 'environment',
       width: 148,
-      render: (value: string | undefined) => value || t('services.unknown')
+      render: (value: string | undefined) => value || '—'
     },
     {
       title: t('services.source'),
       dataIndex: 'source',
       key: 'source',
       width: 144,
-      render: (value: string | undefined) => value || t('services.unknown')
+      render: (value: string | undefined) => localizeEntityCode(t, 'source', value)
     },
     {
       title: t('services.lastEntityEvidence'),

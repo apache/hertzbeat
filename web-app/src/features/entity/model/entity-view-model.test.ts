@@ -185,6 +185,24 @@ describe('entity operational next-action handoff', () => {
     relations: []
   };
 
+  it('keeps the selected investigation window and the log filters for both log links', () => {
+    const window = { from: 1750000000000, to: 1750001800000, timeZone: 'Asia/Singapore' };
+    for (const path of [
+      buildEntityExplorePath(detail, 'logs', window),
+      buildEntityNextActionPath(detail, 'inspect_logs', null, window)
+    ]) {
+      const params = new URL(path!, 'https://hertzbeat.local').searchParams;
+      expect(Object.fromEntries(params)).toMatchObject({
+        start: String(window.from),
+        end: String(window.to),
+        timeZone: window.timeZone,
+        serviceName: 'checkout',
+        environment: 'prod',
+        traceId: 'trace-1'
+      });
+    }
+  });
+
   it('maps backend action codes to canonical feature routes', () => {
     expect(buildEntityNextActionPath(detail, 'review_alerts')).toBe(
       '/alerts?pageIndex=0&pageSize=8&search=checkout&status=firing&severity=critical&serviceName=checkout&environment=prod'
