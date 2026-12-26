@@ -28,6 +28,7 @@ import {
 
 export type TopologyQuery = {
   centerService?: string;
+  centerNodeId?: string;
   centerNamespace?: string;
   direction?: string;
   after?: string;
@@ -77,6 +78,7 @@ export function parseTopologyQuery(params: URLSearchParams): TopologyQuery {
   const pageIndex = readInteger(params, 'pageIndex', 0, JAVA_INTEGER_MAX);
   const pageSize = readInteger(params, 'pageSize', 1, 200);
   const serviceScope = parseTopologyServiceScope(params);
+  const centerNodeId = serviceScope.centerService && readSelectionId(params, 'centerNodeId');
   const after = readFilter(params, 'after');
   const timeZone = normalizeInvestigationTimeZone(params.get('timeZone'));
   validateTopologyQuery(params, serviceScope.direction, after, timeZone);
@@ -85,6 +87,7 @@ export function parseTopologyQuery(params: URLSearchParams): TopologyQuery {
     depth: depth as 1 | 2,
     ...omitUndefinedFields<Omit<TopologyQuery, 'depth' | keyof TopologyServiceScope>>({
       after,
+      centerNodeId,
       environment,
       focusEntityId,
       hideInternal,
@@ -129,6 +132,7 @@ export function writeTopologyQuery(query: TopologyQuery) {
   writeFilter(params, 'sourceKind', query.sourceKind);
   const next = query.window ? writeExactTimeWindow(params, query.window) : params;
   writeFilter(next, 'centerService', query.centerService);
+  if (query.centerService && query.centerNodeId) next.set('centerNodeId', validSelectionId(query.centerNodeId));
   if (query.centerService && query.centerNamespace !== undefined) next.set('centerNamespace', query.centerNamespace);
   if (query.centerService) writeFilter(next, 'direction', query.direction);
   writeFilter(next, 'after', query.after);

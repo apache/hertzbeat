@@ -62,6 +62,7 @@ describe('QueryContextProvider', () => {
         {
           pathname: '/explore',
           search: '?signal=metrics&serviceName=checkout&collectorId=east&token=must-not-survive',
+          hash: '#entity-monitors',
           state: routeState
         }
       ],
@@ -70,6 +71,7 @@ describe('QueryContextProvider', () => {
 
     await waitFor(() => expect(routed.router.state.location.search).not.toContain('token'));
     expect(routed.router.state.location.state).toEqual(routeState);
+    expect(routed.router.state.location.hash).toBe('#entity-monitors');
     const canonicalLocation = routed.router.state.location;
     await act(async () => void (await Promise.resolve()));
     expect(routed.router.state.location).toEqual(canonicalLocation);
@@ -80,7 +82,7 @@ describe('QueryContextProvider', () => {
 });
 
 function renderProvider(
-  entries: Array<string | { pathname: string; search: string; state: unknown }>,
+  entries: Array<string | { pathname: string; search: string; hash?: string; state: unknown }>,
   initialIndex = 0
 ) {
   let value: ReturnType<typeof useQueryContext> | undefined;

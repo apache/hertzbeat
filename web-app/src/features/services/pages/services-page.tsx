@@ -15,8 +15,17 @@
  * limitations under the License.
  */
 
+import { useSearchParams } from 'react-router-dom';
+import { parseServicesQuery } from '@/shared/navigation/services-path';
+import { ObservedServicePage } from './observed-service-page';
 import { ServicesView } from '../components/services-view';
 import { useServicesController } from '../controller/use-services-controller';
 export function ServicesPage() {
+  const [params] = useSearchParams();
+  const query = parseServicesQuery(params);
+  return query.observed && !query.entityId ? <ObservedServicePage query={query} /> : <ServiceDirectoryPage />;
+}
+
+function ServiceDirectoryPage() {
   return <ServicesView {...useServicesController()} />;
 }

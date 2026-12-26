@@ -96,6 +96,18 @@ describe('topology inspector navigation', () => {
     expect(path).toContain('signal=metrics');
     expect(path).toContain('serviceName=checkout');
     expect(path).toContain('serviceNamespace=store');
+    for (const signal of ['metrics', 'logs', 'traces'] as const) {
+      const scoped = buildTopologySignalPath(serviceNode(), { from: 1000, to: 2000 }, 'Asia/Seoul', signal);
+      const params = new URL(scoped!, 'https://test.invalid').searchParams;
+      expect(Object.fromEntries(params)).toMatchObject({
+        signal,
+        serviceName: 'checkout',
+        serviceNamespace: 'store',
+        start: '1000',
+        end: '2000',
+        timeZone: 'Asia/Seoul'
+      });
+    }
     expect(path).toContain('environment=prod');
     expect(path).toContain('start=1000');
     expect(path).toContain('end=2000');

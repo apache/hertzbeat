@@ -612,7 +612,8 @@
       "globalScope": "全局作用域",
       "stepSummary": "步长 {{value}} s",
       "shiftSummary": "偏移 {{value}} s",
-      "groupPlaceholder": "标签键"
+      "groupPlaceholder": "标签键",
+      "chartActions": "图表操作"
     },
     "logColumns": {
       "title": "列",

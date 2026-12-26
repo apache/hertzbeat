@@ -142,7 +142,12 @@ public class StrBuffer {
         if (NEGATIVE_INF.equalsIgnoreCase(s)) {
             return NEGATIVE_INF_VALUE;
         }
-        return Double.valueOf(s).longValue();
+        try {
+            return Long.parseLong(s);
+        } catch (NumberFormatException ignored) {
+            // Keep accepting decimal and scientific notation, including values outside the long range.
+            return Double.valueOf(s).longValue();
+        }
     }
 
     /**

@@ -362,6 +362,7 @@ describe('route registry', () => {
     expect(routeRegistry.flatMap(route => (route.resource?.requiredRoles ? [route.id] : []))).toEqual([
       'ai-workspace',
       'ai-schedules',
+      'incidents',
       'instrumentation',
       'tokens',
       'plugins',

@@ -612,7 +612,8 @@
       "globalScope": "Global scope",
       "stepSummary": "step {{value}} s",
       "shiftSummary": "shift {{value}} s",
-      "groupPlaceholder": "Label key"
+      "groupPlaceholder": "Label key",
+      "chartActions": "Chart actions"
     },
     "logColumns": {
       "title": "Columns",

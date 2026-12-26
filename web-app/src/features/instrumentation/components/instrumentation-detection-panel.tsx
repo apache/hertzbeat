@@ -22,6 +22,8 @@ import { formatShortLocalTime } from '@/shared/time';
 import { isDemoRun, type SetupDraft } from '../model/instrumentation-setup';
 import { SignalRow, UnobservedSignal } from './instrumentation-signal-row';
 import { SIGNALS, type DetectionResponse, type RenderResponse } from '../model/instrumentation-v2-contract';
+import type { ReceiptCatalogActionsView } from '../model/receipt-catalog-actions-model';
+import { ReceiptCatalogActions } from './receipt-catalog-actions';
 import styles from './instrumentation-guide.module.css';
 
 type InstrumentationDetectionPanelProps = {
@@ -33,6 +35,7 @@ type InstrumentationDetectionPanelProps = {
   onRetry: () => void;
   onNewCheck: () => void;
   navigationDisabled?: boolean;
+  receiptActions?: ReceiptCatalogActionsView;
   metric?: { name?: string | undefined; loading: boolean } | undefined;
 };
 
@@ -77,6 +80,7 @@ export function InstrumentationDetectionPanel(props: InstrumentationDetectionPan
           />
         )
       )}
+      {props.receiptActions && !props.navigationDisabled && <ReceiptCatalogActions view={props.receiptActions} />}
       {response.polling.decision === 'manual_retry' && (
         <Button disabled={props.detecting} onClick={props.onRetry}>
           {t('instrumentation.action.retryDetection')}

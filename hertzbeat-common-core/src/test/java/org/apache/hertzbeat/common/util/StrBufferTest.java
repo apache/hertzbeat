@@ -141,6 +141,15 @@ class StrBufferTest {
     }
 
     @Test
+    void testParseLongPreservesIntegerPrecision() {
+        assertEquals(9_007_199_254_740_993L, StrBuffer.parseLong("9007199254740993"));
+        assertEquals(-9_007_199_254_740_993L, new StrBuffer("-9007199254740993").toLong());
+        assertEquals(Long.MAX_VALUE - 1, StrBuffer.parseLong("9223372036854775806"));
+        assertEquals(-12L, StrBuffer.parseLong("-12.75"));
+        assertEquals(1200L, StrBuffer.parseLong("1.2e3"));
+    }
+
+    @Test
     void testParseDouble() {
 
         assertEquals(123.45, StrBuffer.parseDouble("123.45"));
