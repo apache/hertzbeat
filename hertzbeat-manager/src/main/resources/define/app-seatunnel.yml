@@ -184,6 +184,7 @@ metrics:
       host: ^_^host^_^
       # http port
       port: ^_^port^_^
+      timeout: ^_^timeout^_^
       # http url
       url: /hazelcast/rest/maps/overview
       # http method: GET POST PUT DELETE PATCH
@@ -229,6 +230,7 @@ metrics:
     http:
       host: ^_^host^_^
       port: ^_^port^_^
+      timeout: ^_^timeout^_^
       url: /hazelcast/rest/maps/thread-dump
       method: GET
       ssl: ^_^ssl^_^
@@ -543,6 +545,7 @@ metrics:
     http:
       host: ^_^host^_^
       port: ^_^port^_^
+      timeout: ^_^timeout^_^
       url: /hazelcast/rest/maps/system-monitoring-information
       method: GET
       ssl: ^_^ssl^_^
