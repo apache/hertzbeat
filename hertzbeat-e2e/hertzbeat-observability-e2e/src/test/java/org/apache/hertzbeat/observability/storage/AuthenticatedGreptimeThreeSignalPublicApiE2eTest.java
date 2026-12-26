@@ -135,6 +135,8 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
         } finally {
             clearTraceTtlOverride();
         }
+        assertCatalogDefinitions(adminToken);
+        assertCatalogPolicies(signalTimeNanos / 1_000_000L, adminToken);
     }
 
     private void assertFederatedSources(String token) throws Exception {
@@ -693,6 +695,67 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
         assertThat(observation.path("timeUnixNano").asLong()).isEqualTo(timestamp * 1_000_000L - 1);
         scope.put("start", Long.toString(timestamp + 1));
         assertThat(authenticatedGet(path + "console", scope, token).path("exemplars")).isEmpty();
+    }
+
+    private void assertCatalogDefinitions(String token) throws Exception {
+        String path = "/api/metrics/derived";
+        String name = "derived.requests";
+        Map<String, Object> draft = new LinkedHashMap<>();
+        draft.put("name", name);
+        draft.put("definition", Map.of("a", METRIC_QUERY, "formula", "a"));
+        assertThat(catalogPost(path + "?source=self", draft, token).statusCode()).isEqualTo(400);
+        var saved = catalogData(path, draft, token);
+        assertThat(saved.path("revision").asText()).isNotBlank();
+        assertThat(authenticatedGet(path, Map.of(), token).at("/items/0")).isEqualTo(saved);
+        draft.put("revision", saved.path("revision").asText());
+        draft.put("definition", Map.of("a", METRIC_QUERY, "b", METRIC_QUERY, "formula", "a / (a + b)"));
+        var revised = catalogData(path, draft, token);
+        assertThat(revised.path("revision")).isNotEqualTo(saved.path("revision"));
+        assertThat(catalogPost(path, draft, token).statusCode()).isEqualTo(409);
+        String resource = path + "/" + name + "?revision=";
+        assertThat(send(authorize(request(resource + saved.path("revision").asText()).DELETE(), token).build()).statusCode()).isEqualTo(409);
+        assertThat(send(authorize(request(resource + revised.path("revision").asText()).DELETE(), token).build()).statusCode()).isEqualTo(200);
+        assertThat(authenticatedGet(path, Map.of(), token).path("items")).isEmpty();
+    }
+
+    private void assertCatalogPolicies(long timestamp, String token) throws Exception {
+        Map<String, Object> window = Map.of("start", timestamp - 60_000L, "end", timestamp + 1000L);
+        var history = new LinkedHashMap<>(window);
+        history.put("prefix", METRIC_QUERY);
+        history.put("kind", "historical");
+        history.put("setting", "enable");
+        var preview = applyCatalogChange("governance", "preview", history, token);
+        assertThat(preview.at("/rows/0/current").asText()).isEqualTo("inherit");
+        var tags = new LinkedHashMap<>(window);
+        tags.put("names", List.of(METRIC_QUERY));
+        tags.put("policy", Map.of("mode", "include", "tags", List.of()));
+        var estimate = applyCatalogChange("tag-policy", "estimate", tags, token);
+        assertThat(estimate.at("/rows/0/measured/state").asText()).isEqualTo("ready");
+    }
+
+    private JsonNode applyCatalogChange(String policy, String operation, Map<String, Object> draft, String token) throws Exception {
+        String path = "/api/metrics/catalog/" + policy + "/";
+        assertThat(catalogPost(path + operation + "?source=self", draft, token).statusCode()).isEqualTo(400);
+        var result = catalogData(path + operation, draft, token);
+        assertThat(result.at("/rows/0/metric").asText()).isEqualTo(METRIC_QUERY);
+        assertThat(result.path("applicable").asBoolean()).isTrue();
+        assertThat(result.path("receipt").asText()).isNotBlank();
+        draft.put("receipt", result.path("receipt").asText());
+        catalogData(path + "apply", draft, token);
+        assertThat(catalogPost(path + "apply", draft, token).statusCode()).isEqualTo(409);
+        return result;
+    }
+
+    private JsonNode catalogData(String path, Map<String, Object> draft, String token) throws Exception {
+        var response = catalogPost(path, draft, token);
+        assertThat(response.statusCode()).as(path).isEqualTo(200);
+        var envelope = OBJECT_MAPPER.readTree(response.body());
+        assertThat(envelope.path("code").asInt(-1)).as(path).isZero();
+        return envelope.path("data");
+    }
+
+    private HttpResponse<byte[]> catalogPost(String path, Map<String, Object> draft, String token) throws Exception {
+        return send(postJson(path, OBJECT_MAPPER.writeValueAsBytes(draft), token));
     }
 
     private void assertMetricIncident(JsonNode context, String token) throws Exception {
