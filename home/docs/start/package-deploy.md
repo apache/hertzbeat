@@ -40,6 +40,15 @@ Keep the packaged `config/application.yml` imports intact. Setup writes managed 
 
 The server package includes the metadata JDBC dependencies. If a custom build omits a driver, supply its compatible driver through `ext-lib` before startup instead of changing a running package.
 
+## Cluster credentials
+
+For a new cluster, use `openssl rand -hex 16` to generate a 32-byte ASCII value
+for `COMMON_SECRET` and a separate `openssl rand -hex 32` value for
+`CLUSTER_AUTH_ACTIVE_SECRET`. Provision both in the Manager and standalone
+Collector service environments through your secret manager. Keep them across
+restarts. For an existing installation, [preserve the existing AES key and
+upgrade Collectors first](./upgrade.md#cluster-authentication-upgrade).
+
 ## Startup and troubleshooting
 
 The Bash launcher defaults to port 1157 and a 120-second startup deadline. To choose another port or allow a longer startup:

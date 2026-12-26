@@ -34,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hertzbeat.collector.dispatch.DispatchConstants;
@@ -74,6 +75,8 @@ import org.springframework.web.servlet.AsyncHandlerInterceptor;
 @Slf4j
 public class ApiTokenValidationFilter implements AsyncHandlerInterceptor {
 
+    private static final Pattern ALERT_PREVIEW_PATH = Pattern.compile("/api/alert/define/preview/[A-Za-z0-9_-]+");
+    private static final Pattern ENTITY_RED_PATH = Pattern.compile("/api/entities/[0-9]+/signals/red");
     private static final String ROLES_CLAIM = "roles";
     private static final String TOKEN_VALIDATION_UNAVAILABLE = "Token validation unavailable";
     private static final String WORKSPACE_ACCESS_DENIED = "Workspace access denied";
@@ -153,9 +156,13 @@ public class ApiTokenValidationFilter implements AsyncHandlerInterceptor {
     private boolean bindTelemetrySource(HttpServletRequest request, HttpServletResponse response, SubjectSum subject)
             throws IOException {
         String uri = request.getRequestURI();
-        if (uri != null && !(uri.equals("/api/logs") || uri.startsWith("/api/logs/")
-                || uri.equals("/api/traces") || uri.startsWith("/api/traces/")
-                || uri.startsWith("/api/ingestion/otlp/") || uri.startsWith("/api/otlp/")
+        boolean signalRead = uri != null && (uri.equals("/api/logs") || uri.startsWith("/api/logs/")
+                || uri.equals("/api/traces") || uri.startsWith("/api/traces/") || ENTITY_RED_PATH.matcher(uri).matches());
+        String method = request.getMethod();
+        boolean metricRule = "/api/alert/define".equals(uri) && ("POST".equals(method) || "PUT".equals(method))
+                || ("/api/alert/define/preview/promql".equals(uri) || "/api/alert/define/preview/metric_window".equals(uri)) && "POST".equals(method);
+        if (uri != null && !signalRead && !metricRule && !ALERT_PREVIEW_PATH.matcher(uri).matches()
+                && !(uri.startsWith("/api/ingestion/otlp/") || uri.startsWith("/api/otlp/")
                 || uri.equals("/api/warehouse/query") || uri.equals("/api/telemetry/sources"))) {
             return true;
         }
@@ -173,9 +180,7 @@ public class ApiTokenValidationFilter implements AsyncHandlerInterceptor {
         if (uri == null || uri.startsWith("/api/otlp/") || uri.startsWith("/api/logs/otlp")) {
             return writeError(response, HttpStatus.BAD_REQUEST, "External ingestion cannot select self source");
         }
-        if (!(uri.equals("/api/logs") || uri.startsWith("/api/logs/")
-                || uri.equals("/api/traces") || uri.startsWith("/api/traces/")
-                || uri.startsWith("/api/ingestion/otlp/metrics/"))) {
+        if (!signalRead && !metricRule && !uri.startsWith("/api/ingestion/otlp/metrics/")) {
             return writeError(response, HttpStatus.BAD_REQUEST, "Self source is unsupported for this route");
         }
         if (subject == null || !extractClaimedRoles(subject).contains("admin")
@@ -344,7 +349,8 @@ public class ApiTokenValidationFilter implements AsyncHandlerInterceptor {
         }
         String method = request.getMethod();
         if ("POST".equalsIgnoreCase(method) && ("/api/logs/analysis/compare".equals(requestUri)
-                || "/api/traces/query-v2".equals(requestUri))) {
+                || "/api/traces/query-v2".equals(requestUri)
+                || requestUri != null && ALERT_PREVIEW_PATH.matcher(requestUri).matches())) {
             return AuthTokenScopes.READONLY_QUERY;
         }
         if ("GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method) || "OPTIONS".equalsIgnoreCase(method)) {

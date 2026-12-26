@@ -176,9 +176,14 @@ class EmbeddedH2SourceGuardTest {
     @Test
     void rejectsRawAutoServerAndFileLockSettingsThatMetadataRemoves(@TempDir Path directory) throws Exception {
         String baseUrl = "jdbc:h2:file:" + directory.resolve("manager");
+        // Initialize JDBC and create the source database before timing the guard's connection acquisition.
+        DriverManager.getConnection(baseUrl).close();
         EmbeddedH2SourceGuard safeGuard = guard(new DriverManagerDataSource(baseUrl), baseUrl);
-        safeGuard.fence("safe-source", Duration.ofSeconds(1)).close();
-        safeGuard.destroy();
+        try {
+            safeGuard.fence("safe-source", Duration.ofSeconds(1)).close();
+        } finally {
+            safeGuard.destroy();
+        }
         for (String setting : new String[] {";AUTO_SERVER=TRUE", ";FILE_LOCK=NO"}) {
             String configuredUrl = baseUrl + setting;
             try (Connection connection = DriverManager.getConnection(configuredUrl)) {

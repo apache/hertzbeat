@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { missingMetricProvider } from '../model/alert-rule-draft-contract';
 import isEqual from 'lodash/isEqual';
 
 import { useAlertRuleDraftController } from './use-alert-rule-draft-controller';
@@ -34,7 +35,8 @@ export function useAlertRuleEditorController(mode: 'new' | 'edit') {
   const labelSuggestions = useAlertLabelSuggestionController();
   const draft = route.draft;
   const metricTarget = useAlertRuleMetricTargetController(draft);
-  const command = useAlertRuleCommandController(mode, draft, route.identity, route.updateRoute);
+  const missingProvider = missingMetricProvider(draft, datasource.state);
+  const command = useAlertRuleCommandController(mode, draft, route.identity, route.updateRoute, !missingProvider);
   const preview = useAlertRulePreviewController(command.canSave, draft, route.identity, route.updateRoute);
   const { baselineDraft, updateDraft } = useAlertRuleDraftController(mode, route, datasource, command, preview);
   const strategy = createAlertRuleStrategyCommands(draft, datasource.state, updateDraft);
@@ -44,6 +46,7 @@ export function useAlertRuleEditorController(mode: 'new' | 'edit') {
     state: {
       command: route.active.command,
       canSave: command.canSave,
+      missingProvider,
       datasource: datasource.state,
       detail: route.detail,
       draft,

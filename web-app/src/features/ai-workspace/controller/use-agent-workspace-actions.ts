@@ -16,7 +16,8 @@
  */
 
 import { useCallback, useMemo } from 'react';
-import { agentMessageTooLarge } from '../model/agent-input-limits';
+import { agentMessageTooLarge } from '@/shared/investigation/agent-input-limits';
+import { messageWithLogFindings } from '@/shared/investigation/agent-log-findings';
 
 import type { AgentRetryRequest, AgentSourceTarget } from '../model/agent-workspace-contract';
 import type { AgentWorkspaceViewModel } from '../model/agent-workspace-view-model';
@@ -129,8 +130,9 @@ function useSendInvestigation(
   invalidTarget = false
 ) {
   return useCallback(async () => {
-    const message = runtime.composer.trim();
-    if (!message || agentMessageTooLarge(message) || runtime.streaming || invalidTarget) return;
+    const question = runtime.composer.trim();
+    const message = messageWithLogFindings(question, runtime.findings);
+    if (!question || agentMessageTooLarge(message) || runtime.streaming || invalidTarget) return;
     const conversationId = refs.getConversation() ?? crypto.randomUUID();
     refs.setConversation(conversationId);
     const request = {
@@ -142,6 +144,7 @@ function useSendInvestigation(
     };
     refs.setLastRequest(request);
     runtime.setComposer('');
+    runtime.setFindings(undefined);
     history.setDraftMessages(current => [...current, { id: request.messageId, role: 'user', text: message }]);
     await runtime.execute(request);
   }, [history, invalidTarget, refs, runtime, target]);

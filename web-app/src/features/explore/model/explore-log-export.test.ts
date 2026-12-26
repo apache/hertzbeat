@@ -17,9 +17,28 @@
 
 import { expect, it } from 'vitest';
 import type { LogAnalysisResult } from '@/platform/perses';
-import { analysisCsv, pageCsv, resultDownload } from './explore-log-export';
+import type { TFunction } from 'i18next';
+import { logPageCsv } from './explore-log-columns';
+import { formulaCsv } from './explore-log-analysis-export';
+import { completeLogGroups, resolveAllGroupExport } from './explore-log-group-export';
+import { analysisCsv } from './explore-log-group-export';
+import { resultDownload } from './explore-log-export';
 import type { LogRow } from './explore-signal-contract';
 
+function pageCsv(rows: LogRow[]) {
+  return logPageCsv(
+    rows,
+    [
+      { kind: 'time' },
+      { kind: 'severity' },
+      { kind: 'service' },
+      { kind: 'traceId' },
+      { kind: 'spanId' },
+      { kind: 'message' }
+    ],
+    ((key: string) => key) as TFunction
+  );
+}
 const row = (body: LogRow['body'], service: string, severity: string, uid: string): LogRow => ({
   logRecordUid: uid,
   timeUnixNano: '1790143011000000000',
@@ -76,13 +95,19 @@ it('keeps group keys, count and interval fields paired with the returned result'
     groups: [group]
   };
   expect(analysisCsv(result)).toBe('"group","group.kind","count"\r\n"","all","12"');
-  const series = analysisCsv({
+  const seriesData: LogAnalysisResult = {
     ...result,
     view: 'timeseries',
     intervalMs: 10000,
     transform: 'throughput',
     groups: [{ ...group, buckets: [{ start: 10000, count: 12 }] }]
-  });
+  };
+  const series = analysisCsv(seriesData);
+  expect(formulaCsv(seriesData, 'a * 2', [])).toContain('"bucket","10000","10000","1.2","2.4"');
+  expect(formulaCsv(seriesData, 'a * 2', ['a'])).toContain('"bucket","10000","10000","2.4"');
+  expect(completeLogGroups(seriesData)).toBe(true);
+  expect(resolveAllGroupExport({ ...seriesData, matchingTotal: 13 })).toBe(false);
+  expect(resolveAllGroupExport({ ...seriesData, truncated: true })).toBeUndefined();
   expect(series).toBe(
     '"group","group.kind","bucketStartMs","intervalMs","count","perSecond"\r\n"","all","10000","10000","12","1.2"'
   );

@@ -1,11 +1,20 @@
 {
   "common": {
+    "columns": {
+      "moveLeft": "將 {{field}} 左移",
+      "moveRight": "將 {{field}} 右移",
+      "reset": "重設欄位",
+      "reorderHint": "拖曳欄標題即可調整欄位順序。"
+    },
     "requiredField": "請填寫此必填欄位。",
     "resizeColumn": "調整 {{field}} 欄寬。拖曳邊緣或使用左右鍵，Shift 加大步長。",
     "notFound": {
       "title": "頁面不存在",
       "description": "請求的 HertzBeat 頁面不存在。"
     },
+    "previousPage": "上一頁",
+    "nextPage": "下一頁",
+    "close": "關閉",
     "loading": "正在載入頁面…",
     "routeError": {
       "title": "頁面暫時無法使用",
@@ -30,11 +39,11 @@
     "unsavedChangesConfirm": "放棄尚未儲存的變更嗎？",
     "discardChanges": "放棄變更",
     "save": "儲存",
-    "close": "關閉",
     "delete": "刪除",
     "back": "返回",
     "retry": "重試",
-    "unavailable": "服務暫時無法使用，請檢查後端連線後重試。"
+    "unavailable": "服務暫時無法使用，請檢查後端連線後重試。",
+    "close": "關閉"
   },
   "menu": {
     "operatorConsole": "維運控制台",
@@ -818,11 +827,10 @@
     },
     "editor": {
       "addTitle": "新增資源",
+      "manualTitle": "手動登記資源",
       "editTitle": "編輯資源",
-      "identityHint": "選擇資源類型並填寫名稱，HertzBeat 會自動識別並關聯該資源。",
+      "identityHint": "填寫應用程式實際回報的名稱，以比對遙測資料。",
       "suggestionsUnavailable": "暫時無法載入建議值，你仍可手動填寫。",
-      "showAdvanced": "進階資訊",
-      "hideAdvanced": "收合進階資訊",
       "fields": {
         "type": "資源類型",
         "name": "名稱",
@@ -831,25 +839,25 @@
         "environment": "環境",
         "owner": "負責人",
         "system": "所屬系統",
-        "lifecycle": "生命週期",
-        "tier": "等級",
-        "criticality": "重要性",
-        "runbook": "維運手冊",
+        "lifecycle": "生命週期 · Lifecycle",
+        "tier": "服務等級 · Tier",
+        "criticality": "重要性 · Criticality",
+        "runbook": "維運手冊 · Runbook",
         "description": "描述",
-        "labels": "標籤（每行一個 key=value）",
-        "tags": "分類標籤（逗號分隔）"
+        "labels": "鍵值屬性 · Labels",
+        "tags": "分類標籤 · Tags"
       },
       "types": {
-        "service": "服務",
-        "host": "主機",
-        "system": "系統",
-        "database": "資料庫",
-        "queue": "佇列",
-        "middleware": "中介軟體",
-        "device": "裝置",
+        "service": "服務 · Service",
+        "host": "主機 · Host",
+        "system": "系統 · System",
+        "database": "資料庫 · Database",
+        "queue": "佇列 · Queue",
+        "middleware": "中介軟體 · Middleware",
+        "device": "裝置 · Device",
         "api": "API",
-        "endpoint": "端點",
-        "k8s_workload": "Kubernetes 工作負載"
+        "endpoint": "端點 · Endpoint",
+        "k8s_workload": "Kubernetes 工作負載 · Workload"
       },
       "criticalities": {
         "low": "低",
@@ -879,8 +887,53 @@
         "error": "資源儲存失敗，請重試。"
       },
       "discardConfirm": "放棄尚未儲存的變更嗎？",
-      "discardAction": "放棄變更"
+      "discardAction": "放棄變更",
+      "register": "登記",
+      "serviceNamespace": "服務命名空間",
+      "catalogName": "目錄名稱",
+      "catalogNamespace": "目錄命名空間",
+      "namespacePlaceholder": "選填，例如 opentelemetry-demo",
+      "linkedHint": "如需修正關聯，請開啟已觀測服務的部署詳情，選擇「{{action}}」。",
+      "notReported": "未回報",
+      "tagFormat": "多個標籤以半形逗號分隔。",
+      "labelFormat": "每行填寫一個 key=value。",
+      "groups": {
+        "deployment": "部署資訊",
+        "management": "管理資訊",
+        "classification": "標籤與屬性"
+      },
+      "names": {
+        "service": "服務名稱",
+        "host": "主機名稱",
+        "system": "系統名稱",
+        "database": "資料庫名稱",
+        "queue": "佇列名稱",
+        "middleware": "中介軟體名稱",
+        "device": "裝置名稱",
+        "api": "API 名稱",
+        "endpoint": "端點 URL",
+        "k8s_workload": "工作負載名稱"
+      }
     }
+  },
+  "exploreFinding": {
+    "openLog": "在日誌探索中開啟",
+    "openLogQuery": "開啟原始查詢",
+    "askAi": "詢問 AI",
+    "attached": "已附加的調查發現（{{count}}）",
+    "detach": "移除附件",
+    "aiLimit": "請減少所選調查發現後再詢問 AI。",
+    "title": "調查發現",
+    "add": "儲存為調查發現",
+    "addQuery": "將目前查詢儲存為調查發現",
+    "saved": "已儲存調查發現",
+    "empty": "尚未儲存調查發現。",
+    "unavailable": "目前版本無法開啟這項調查發現。",
+    "name": "調查發現標題",
+    "note": "調查筆記",
+    "tooLarge": "這筆調查發現超過大小上限。",
+    "conflict": "這項調查發現已更新，請重新開啟後再編輯。",
+    "failed": "無法完成調查發現請求。"
   },
   "exploreMetric": {
     "series": "序列",
@@ -896,6 +949,16 @@
       "rate": "每秒速率",
       "increase": "增量",
       "delta": "差值"
+    },
+    "windowModes": {
+      "fixed": "固定時間桶",
+      "moving": "滑動視窗",
+      "calendar": "日曆對齊"
+    },
+    "calendarUnits": {
+      "day": "日",
+      "week": "週",
+      "month": "月"
     },
     "step": "步長（秒）",
     "copyQuery": "複製查詢",
@@ -947,7 +1010,8 @@
     "temporalWindowHint": "速率、增量和差值使用固定 5 分鐘回看視窗；步長控制取點間隔。",
     "countSeriesHint": "計數統計參與聚合的序列數，不是請求數或觀測次數。",
     "bucketHint": "保留桶邊界 le。桶序列不等於延遲值或分位數。",
-    "bucketHelp": "直方圖桶邊界"
+    "bucketHelp": "直方圖桶邊界",
+    "data": "資料"
   },
   "exploreLog": {
     "mode": "日誌模式",
@@ -2474,6 +2538,7 @@
       "environmentEmpty": "暫無環境"
     },
     "v3": {
+      "serverTime": "伺服器時間 {{time}}",
       "otherStatus": "其他狀態",
       "firingGroups": "{{count}}組觸發告警",
       "unavailableMonitors": "{{count}}個不可用監控",
@@ -2626,8 +2691,6 @@
     "loading": "正在載入指標資料…",
     "loadMore": "載入更多指標群組",
     "loadMoreHistory": "載入更多歷史圖表",
-    "historyOverview": "歷史圖表",
-    "historyOverviewCount": "{{count}} 個可繪圖指標",
     "realtime": "即時",
     "history": "歷史",
     "historyUnsupported": "此僅即時指標群組不支援歷史資料。",
@@ -3345,6 +3408,7 @@
   },
   "systemConfig": {
     "title": "系統設定",
+    "description": "設定全域語言與時區。",
     "loading": "正在載入系統設定…",
     "readOnly": "只有管理員可以修改系統設定。",
     "recovery": "無法確認已儲存的設定，請先核對伺服器目前設定再繼續。",
@@ -3916,7 +3980,8 @@
       "clearSaved": "清除已儲存憑證",
       "retainHint": "留空以保留已儲存憑證",
       "enterHint": "輸入憑證",
-      "clearPending": "儲存後將清除憑證"
+      "clearPending": "儲存後將清除憑證",
+      "reenter": "目標位址或驗證方式已變更，請重新輸入憑證。"
     },
     "types": {
       "sms": "簡訊",
@@ -4493,6 +4558,7 @@
     "previewInputInvalid": "預覽運算式無效或超出輸入限制。",
     "previewFailed": "運算式計算失敗。",
     "datasource": {
+      "missingProvider": "指標資料來源 {{provider}} 目前無法使用。",
       "checking": "正在檢查週期計算能力。",
       "none": "目前沒有可用的週期計算執行器，仍可建立即時規則。",
       "promqlOnly": "PromQL 計算可用，週期日誌和鏈路規則已停用。",
@@ -5940,6 +6006,8 @@
     }
   },
   "services": {
+    "showAllColumns": "全部欄位",
+    "compactColumns": "精簡欄位",
     "title": "服務",
     "description": "檢查已登記服務、請求 RED 和已觀測鏈路操作。",
     "search": "尋找服務",
@@ -6282,9 +6350,6 @@
     "noTargets": "此工作區尚未設定 HTTP 目標",
     "httpAction": "HTTP 動作",
     "addAction": "新增 HTTP 動作",
-    "allValues": "全部",
-    "linkName": "連結名稱",
-    "unknownValue": "未知",
     "actionName": "操作名稱",
     "actionTarget": "允許的目標",
     "bodyType": "內文格式",
@@ -6314,23 +6379,6 @@
     "import": "匯入儀表板",
     "export": "匯出文件",
     "exportOriginal": "匯出原始記錄",
-    "importOpenDraft": "開啟匯入草稿",
-    "importPasteHint": "也可以直接貼上或修改 JSON。驗證通過後才能開啟草稿。",
-    "importValidation": {
-      "fileType": "請選擇 .json 檔案。",
-      "fileSize": "輸入超過 256 KiB，請縮小檔案或精簡 JSON。",
-      "read": "無法讀取檔案，請重新選擇。",
-      "syntax": "不是有效的 JSON。請檢查引號、逗號和括號。",
-      "structure": "需要受支援的 HertzBeat 儀表板 JSON 物件。",
-      "field": "欄位 {{path}} 無效或不受支援，請檢查儀表板格式。",
-      "layout": "面板配置有重疊、缺漏或重複參照。",
-      "references": "面板參照了未定義或不相容的變數或監控。",
-      "documentSize": "移除排版空白後仍超過 65,535 位元組，請減少面板或描述。",
-      "submit": "無法開啟草稿，JSON 已保留。請檢查權限或重試。"
-    },
-    "importFileHint": "上限 256 KiB，僅在瀏覽器中讀取。",
-    "importChooseFile": "選擇 JSON 檔案",
-    "importReading": "正在讀取檔案…",
     "importFile": "儀表板 JSON 檔案",
     "documentJson": "儀表板文件 JSON",
     "importHelp": "匯入支援的 Perses 子集。儲存前請檢查本機草稿；不會自動覆寫現有記錄。",
@@ -6376,28 +6424,6 @@
     "fixedWindow": "固定調查時間窗",
     "range": "最近 {{range}}",
     "invalidTime": "指定時間窗無效。請選擇預設範圍並執行查詢。",
-    "addGroup": "新增群組",
-    "addLink": "新增連結",
-    "addTab": "新增分頁",
-    "addTabs": "新增分頁群組",
-    "allowAll": "允許選擇全部",
-    "defaultTab": "預設分頁",
-    "direction": "排列方向",
-    "duplicatePanel": "複製面板",
-    "groupName": "群組 {{count}}",
-    "links": "連結",
-    "maxPer": "每列或欄上限",
-    "multiple": "允許多選",
-    "newWindow": "在新分頁開啟",
-    "panelGroup": "面板群組",
-    "removeGroup": "刪除空群組",
-    "repeatBy": "依變數重複",
-    "tabName": "分頁 {{count}}",
-    "tabs": "分頁",
-    "tooltip": "提示文字",
-    "undoRemovePanel": "復原移除",
-    "horizontal": "水平",
-    "vertical": "垂直",
     "layout": "配置位置與大小",
     "x": "欄位置",
     "y": "列位置",
@@ -6499,7 +6525,49 @@
       "empty": "此時段內沒有歸屬於目前監控與工作區的樣本。歸屬無法確認的歷史樣本不計入。",
       "invalid": "所選監控類型、欄位或維度已無法使用。",
       "windowLimit": "請選擇 24 小時以內的時段再加入儀表板。"
-    }
+    },
+    "allValues": "全部",
+    "linkName": "連結名稱",
+    "unknownValue": "未知",
+    "importOpenDraft": "開啟匯入草稿",
+    "importPasteHint": "也可以直接貼上或修改 JSON。驗證通過後才能開啟草稿。",
+    "importValidation": {
+      "fileType": "請選擇 .json 檔案。",
+      "fileSize": "輸入超過 256 KiB，請縮小檔案或精簡 JSON。",
+      "read": "無法讀取檔案，請重新選擇。",
+      "syntax": "不是有效的 JSON。請檢查引號、逗號和括號。",
+      "structure": "需要受支援的 HertzBeat 儀表板 JSON 物件。",
+      "field": "欄位 {{path}} 無效或不受支援，請檢查儀表板格式。",
+      "layout": "面板配置有重疊、缺漏或重複參照。",
+      "references": "面板參照了未定義或不相容的變數或監控。",
+      "documentSize": "移除排版空白後仍超過 65,535 位元組，請減少面板或描述。",
+      "submit": "無法開啟草稿，JSON 已保留。請檢查權限或重試。"
+    },
+    "importFileHint": "上限 256 KiB，僅在瀏覽器中讀取。",
+    "importChooseFile": "選擇 JSON 檔案",
+    "importReading": "正在讀取檔案…",
+    "addGroup": "新增群組",
+    "addLink": "新增連結",
+    "addTab": "新增分頁",
+    "addTabs": "新增分頁群組",
+    "allowAll": "允許選擇全部",
+    "defaultTab": "預設分頁",
+    "direction": "排列方向",
+    "duplicatePanel": "複製面板",
+    "groupName": "群組 {{count}}",
+    "links": "連結",
+    "maxPer": "每列或欄上限",
+    "multiple": "允許多選",
+    "newWindow": "在新分頁開啟",
+    "panelGroup": "面板群組",
+    "removeGroup": "刪除空群組",
+    "repeatBy": "依變數重複",
+    "tabName": "分頁 {{count}}",
+    "tabs": "分頁",
+    "tooltip": "提示文字",
+    "undoRemovePanel": "復原移除",
+    "horizontal": "水平",
+    "vertical": "垂直"
   },
   "dashboard.v3.rotationCountdown": "距離自動切換",
   "dashboard.v3.traceSamplesLoading": "異常樣本載入中",
@@ -6507,5 +6575,19 @@
   "dashboard.v3.traceSamplesUnsupported": "目前後端不支援異常樣本查詢",
   "dashboard.v3.traceSamplesMissing": "目前視窗未取得異常樣本",
   "dashboard.v3.errorSpans": "錯誤 Span {{count}}",
-  "aiWorkspace.composer.tooLarge": "訊息超過上限（32,768 字元或 48 KiB）。草稿已保留，請縮短後再傳送。"
+  "aiWorkspace.composer.tooLarge": "訊息超過上限（32,768 字元或 48 KiB）。草稿已保留，請縮短後再傳送。",
+  "incident": {
+    "directory": "工作區事件",
+    "declare": "宣告事件",
+    "name": "事件標題",
+    "severity": "嚴重性",
+    "unknown": "嚴重性未定",
+    "firstSignal": "首筆訊號 · 已保留圖表",
+    "openGraph": "返回即時查詢圖表",
+    "empty": "此工作區沒有事件。",
+    "missing": "找不到事件。",
+    "changed": "圖表或宣告已變更。請重新開啟圖表並核對觀測值。",
+    "limit": "圖表超出保留大小限制。請縮短時間範圍或減少群組。",
+    "failed": "無法完成事件請求。"
+  }
 }

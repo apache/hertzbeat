@@ -1,11 +1,20 @@
 {
   "common": {
+    "columns": {
+      "moveLeft": "{{field}} を左へ移動",
+      "moveRight": "{{field}} を右へ移動",
+      "reset": "列をリセット",
+      "reorderHint": "列見出しをドラッグして列を並べ替えます。"
+    },
     "requiredField": "この項目は必須です。",
     "resizeColumn": "{{field}} の列幅を変更。境界をドラッグするか左右キーを使用し、Shift で大きく変更します。",
     "notFound": {
       "title": "ページが見つかりません",
       "description": "要求された HertzBeat ページは存在しません。"
     },
+    "previousPage": "前のページ",
+    "nextPage": "次のページ",
+    "close": "閉じる",
     "loading": "ページを読み込んでいます…",
     "routeError": {
       "title": "ページを利用できません",
@@ -30,11 +39,11 @@
     "unsavedChangesConfirm": "保存していない変更を破棄しますか？",
     "discardChanges": "変更を破棄",
     "save": "保存",
-    "close": "閉じる",
     "delete": "削除",
     "back": "戻る",
     "retry": "再試行",
-    "unavailable": "サービスを利用できません。バックエンド接続を確認して再試行してください。"
+    "unavailable": "サービスを利用できません。バックエンド接続を確認して再試行してください。",
+    "close": "閉じる"
   },
   "menu": {
     "operatorConsole": "運用コンソール",
@@ -818,11 +827,10 @@
     },
     "editor": {
       "addTitle": "リソースを追加",
+      "manualTitle": "リソースを手動登録",
       "editTitle": "リソースを編集",
-      "identityHint": "リソース種別と名前を指定すると、HertzBeat がリソースを自動的に認識して関連付けます。",
+      "identityHint": "テレメトリーと照合するため、アプリケーションが報告する名前を入力してください。",
       "suggestionsUnavailable": "候補を読み込めません。値は手動で入力できます。",
-      "showAdvanced": "詳細設定",
-      "hideAdvanced": "詳細設定を閉じる",
       "fields": {
         "type": "リソース種別",
         "name": "名前",
@@ -836,8 +844,8 @@
         "criticality": "重要度",
         "runbook": "ランブック",
         "description": "説明",
-        "labels": "ラベル（1 行に key=value）",
-        "tags": "タグ（カンマ区切り）"
+        "labels": "ラベル",
+        "tags": "タグ"
       },
       "types": {
         "service": "サービス",
@@ -879,8 +887,53 @@
         "error": "保存できませんでした。もう一度お試しください。"
       },
       "discardConfirm": "保存していない変更を破棄しますか？",
-      "discardAction": "変更を破棄"
+      "discardAction": "変更を破棄",
+      "register": "登録",
+      "serviceNamespace": "サービスの名前空間",
+      "catalogName": "カタログ名",
+      "catalogNamespace": "カタログの名前空間",
+      "namespacePlaceholder": "任意（例：opentelemetry-demo）",
+      "linkedHint": "関連付けを修正するには、観測したサービスのデプロイ詳細で「{{action}}」を選びます。",
+      "notReported": "未報告",
+      "tagFormat": "タグは半角カンマで区切ります。",
+      "labelFormat": "1 行に 1 つずつ key=value を入力します。",
+      "groups": {
+        "deployment": "デプロイ情報",
+        "management": "管理情報",
+        "classification": "タグとラベル"
+      },
+      "names": {
+        "service": "サービス名",
+        "host": "ホスト名",
+        "system": "システム名",
+        "database": "データベース名",
+        "queue": "キュー名",
+        "middleware": "ミドルウェア名",
+        "device": "デバイス名",
+        "api": "API 名",
+        "endpoint": "エンドポイント URL",
+        "k8s_workload": "ワークロード名"
+      }
     }
+  },
+  "exploreFinding": {
+    "openLog": "ログをエクスプローラーで開く",
+    "openLogQuery": "元のクエリを開く",
+    "askAi": "AI に質問",
+    "attached": "添付した調査結果（{{count}}）",
+    "detach": "添付を解除",
+    "aiLimit": "AI に質問する調査結果の数を減らしてください。",
+    "title": "調査結果",
+    "add": "調査結果に追加",
+    "addQuery": "クエリを調査結果に保存",
+    "saved": "調査結果を保存しました",
+    "empty": "保存済みの調査結果はありません。",
+    "unavailable": "このバージョンでは利用できません。",
+    "name": "調査結果のタイトル",
+    "note": "調査メモ",
+    "tooLarge": "調査結果のサイズが上限を超えています。",
+    "conflict": "この調査結果は更新されています。再度開いて編集してください。",
+    "failed": "調査結果のリクエストを処理できませんでした。"
   },
   "exploreMetric": {
     "series": "系列",
@@ -896,6 +949,16 @@
       "rate": "1 秒あたりのレート",
       "increase": "増加量",
       "delta": "差分"
+    },
+    "windowModes": {
+      "fixed": "固定バケット",
+      "moving": "移動ウィンドウ",
+      "calendar": "カレンダー"
+    },
+    "calendarUnits": {
+      "day": "日",
+      "week": "週",
+      "month": "月"
     },
     "step": "ステップ（秒）",
     "copyQuery": "クエリをコピー",
@@ -947,7 +1010,8 @@
     "temporalWindowHint": "レート・増分・差分の参照期間は5分固定です。ステップは評価間隔です。",
     "countSeriesHint": "Countは集約対象の系列数です。リクエスト数や観測数ではありません。",
     "bucketHint": "バケット境界 le を保持します。バケット系列は遅延値や分位値ではありません。",
-    "bucketHelp": "ヒストグラムのバケット境界"
+    "bucketHelp": "ヒストグラムのバケット境界",
+    "data": "データ"
   },
   "exploreLog": {
     "mode": "ログモード",
@@ -2474,6 +2538,7 @@
       "environmentEmpty": "環境なし"
     },
     "v3": {
+      "serverTime": "サーバー時刻 {{time}}",
       "otherStatus": "その他の状態",
       "firingGroups": "発火中のアラートグループ {{count}}件",
       "unavailableMonitors": "利用不可の監視 {{count}}件",
@@ -2626,8 +2691,6 @@
     "loading": "メトリクスデータを読み込んでいます…",
     "loadMore": "メトリクスグループをさらに読み込む",
     "loadMoreHistory": "履歴チャートをさらに読み込む",
-    "historyOverview": "履歴チャート",
-    "historyOverviewCount": "グラフ化できる指標 {{count}} 件",
     "realtime": "リアルタイム",
     "history": "履歴",
     "historyUnsupported": "このリアルタイム専用メトリクスグループでは履歴を利用できません。",
@@ -3345,6 +3408,7 @@
   },
   "systemConfig": {
     "title": "システム設定",
+    "description": "共通の言語とタイムゾーンを設定します。",
     "loading": "システム設定を読み込んでいます…",
     "readOnly": "システム設定を変更できるのは管理者のみです。",
     "recovery": "保存した設定を確認できませんでした。続行する前に現在のサーバー設定を確認してください。",
@@ -3916,7 +3980,8 @@
       "clearSaved": "保存済み認証情報を消去",
       "retainHint": "空欄のままにすると保存済み認証情報を保持します",
       "enterHint": "認証情報を入力",
-      "clearPending": "保存時に認証情報を消去します"
+      "clearPending": "保存時に認証情報を消去します",
+      "reenter": "宛先または認証方式が変更されました。認証情報を再入力してください。"
     },
     "types": {
       "sms": "SMS",
@@ -4493,6 +4558,7 @@
     "previewInputInvalid": "プレビュー式が無効か、入力制限を超えています。",
     "previewFailed": "式を評価できませんでした。",
     "datasource": {
+      "missingProvider": "メトリクスのデータソース {{provider}} を利用できません。",
       "checking": "周期評価機能を確認しています。",
       "none": "周期評価エグゼキューターは利用できません。リアルタイムルールは引き続き利用できます。",
       "promqlOnly": "PromQL 評価を利用できます。周期ログとトレースのルールは無効です。",
@@ -5940,6 +6006,8 @@
     }
   },
   "services": {
+    "showAllColumns": "すべての列",
+    "compactColumns": "列を絞る",
     "title": "サービス",
     "description": "登録済みサービス、リクエスト RED、観測されたトレース操作を調査します。",
     "search": "サービスを検索",
@@ -6282,9 +6350,6 @@
     "noTargets": "許可された HTTP 送信先がありません",
     "httpAction": "HTTP アクション",
     "addAction": "HTTP アクションを追加",
-    "allValues": "すべて",
-    "linkName": "リンク名",
-    "unknownValue": "不明",
     "actionName": "アクション名",
     "actionTarget": "許可された送信先",
     "bodyType": "本文の形式",
@@ -6314,23 +6379,6 @@
     "import": "ダッシュボードをインポート",
     "export": "ドキュメントをエクスポート",
     "exportOriginal": "元のデータをエクスポート",
-    "importOpenDraft": "インポートの下書きを開く",
-    "importPasteHint": "JSON を貼り付けたり編集したりできます。検証後に下書きを開けます。",
-    "importValidation": {
-      "fileType": ".json ファイルを選択してください。",
-      "fileSize": "入力が 256 KiB を超えています。内容を減らしてください。",
-      "read": "ファイルを読み込めません。もう一度選択してください。",
-      "syntax": "無効な JSON です。引用符、コンマ、括弧を確認してください。",
-      "structure": "対応する HertzBeat ダッシュボードの JSON オブジェクトを使用してください。",
-      "field": "フィールド {{path}} が無効か未対応です。ダッシュボードの形式を確認してください。",
-      "layout": "レイアウトに重なり、欠落、または重複するパネルがあります。",
-      "references": "未定義または互換性のない変数か監視が参照されています。",
-      "documentSize": "整形用の空白を除いても 65,535 バイトを超えます。パネルや説明を減らしてください。",
-      "submit": "下書きを開けませんでした。JSON は保持されています。権限を確認するか再試行してください。"
-    },
-    "importFileHint": "最大 256 KiB。ブラウザー内で読み込みます。",
-    "importChooseFile": "JSON ファイルを選択",
-    "importReading": "ファイルを読み込み中…",
     "importFile": "ダッシュボード JSON ファイル",
     "documentJson": "ダッシュボードの JSON",
     "importHelp": "対応する Perses サブセットをインポートします。保存前にローカルの下書きを確認してください。既存の記録は自動上書きされません。",
@@ -6376,28 +6424,6 @@
     "fixedWindow": "固定の調査時間範囲",
     "range": "過去 {{range}}",
     "invalidTime": "指定された時間範囲が無効です。プリセットを選択してクエリを実行してください。",
-    "addGroup": "グループを追加",
-    "addLink": "リンクを追加",
-    "addTab": "タブを追加",
-    "addTabs": "タブグループを追加",
-    "allowAll": "すべてを許可",
-    "defaultTab": "既定のタブ",
-    "direction": "方向",
-    "duplicatePanel": "パネルを複製",
-    "groupName": "グループ {{count}}",
-    "links": "リンク",
-    "maxPer": "行または列の最大数",
-    "multiple": "複数選択",
-    "newWindow": "新しいタブで開く",
-    "panelGroup": "パネルグループ",
-    "removeGroup": "空のグループを削除",
-    "repeatBy": "変数で繰り返す",
-    "tabName": "タブ {{count}}",
-    "tabs": "タブ",
-    "tooltip": "ツールチップ",
-    "undoRemovePanel": "パネルの削除を元に戻す",
-    "horizontal": "横",
-    "vertical": "縦",
     "layout": "配置位置とサイズ",
     "x": "列位置",
     "y": "行位置",
@@ -6499,7 +6525,49 @@
       "empty": "この時間範囲にはこの監視とワークスペースに属するサンプルがありません。所属を確認できない過去のサンプルは除外されます。",
       "invalid": "選択した監視タイプ、項目または次元は利用できません。",
       "windowLimit": "追加するには24時間以内の範囲を選択してください。"
-    }
+    },
+    "allValues": "すべて",
+    "linkName": "リンク名",
+    "unknownValue": "不明",
+    "importOpenDraft": "インポートの下書きを開く",
+    "importPasteHint": "JSON を貼り付けたり編集したりできます。検証後に下書きを開けます。",
+    "importValidation": {
+      "fileType": ".json ファイルを選択してください。",
+      "fileSize": "入力が 256 KiB を超えています。内容を減らしてください。",
+      "read": "ファイルを読み込めません。もう一度選択してください。",
+      "syntax": "無効な JSON です。引用符、コンマ、括弧を確認してください。",
+      "structure": "対応する HertzBeat ダッシュボードの JSON オブジェクトを使用してください。",
+      "field": "フィールド {{path}} が無効か未対応です。ダッシュボードの形式を確認してください。",
+      "layout": "レイアウトに重なり、欠落、または重複するパネルがあります。",
+      "references": "未定義または互換性のない変数か監視が参照されています。",
+      "documentSize": "整形用の空白を除いても 65,535 バイトを超えます。パネルや説明を減らしてください。",
+      "submit": "下書きを開けませんでした。JSON は保持されています。権限を確認するか再試行してください。"
+    },
+    "importFileHint": "最大 256 KiB。ブラウザー内で読み込みます。",
+    "importChooseFile": "JSON ファイルを選択",
+    "importReading": "ファイルを読み込み中…",
+    "addGroup": "グループを追加",
+    "addLink": "リンクを追加",
+    "addTab": "タブを追加",
+    "addTabs": "タブグループを追加",
+    "allowAll": "すべてを許可",
+    "defaultTab": "既定のタブ",
+    "direction": "方向",
+    "duplicatePanel": "パネルを複製",
+    "groupName": "グループ {{count}}",
+    "links": "リンク",
+    "maxPer": "行または列の最大数",
+    "multiple": "複数選択",
+    "newWindow": "新しいタブで開く",
+    "panelGroup": "パネルグループ",
+    "removeGroup": "空のグループを削除",
+    "repeatBy": "変数で繰り返す",
+    "tabName": "タブ {{count}}",
+    "tabs": "タブ",
+    "tooltip": "ツールチップ",
+    "undoRemovePanel": "パネルの削除を元に戻す",
+    "horizontal": "横",
+    "vertical": "縦"
   },
   "dashboard.v3.rotationCountdown": "自動切り替えまで",
   "dashboard.v3.traceSamplesLoading": "異常トレースを読み込み中",
@@ -6507,5 +6575,19 @@
   "dashboard.v3.traceSamplesUnsupported": "このバックエンドは異常トレースの検索に対応していません",
   "dashboard.v3.traceSamplesMissing": "この時間範囲では異常サンプルを取得できませんでした",
   "dashboard.v3.errorSpans": "エラースパン {{count}}",
-  "aiWorkspace.composer.tooLarge": "メッセージの上限は32,768文字または48 KiBです。下書きは保持されています。短くしてから送信してください。"
+  "aiWorkspace.composer.tooLarge": "メッセージの上限は32,768文字または48 KiBです。下書きは保持されています。短くしてから送信してください。",
+  "incident": {
+    "directory": "ワークスペースのインシデント",
+    "declare": "インシデントを宣言",
+    "name": "インシデント名",
+    "severity": "重大度",
+    "unknown": "重大度未定",
+    "firstSignal": "最初のシグナル · 保存済みグラフ",
+    "openGraph": "ライブグラフに戻る",
+    "empty": "このワークスペースにはインシデントがありません。",
+    "missing": "インシデントが見つかりません。",
+    "changed": "グラフまたは宣言が変更されました。グラフを開き直して測定値を確認してください。",
+    "limit": "グラフが保存容量を超えています。期間を短くするか、グループを減らしてください。",
+    "failed": "インシデントのリクエストを完了できませんでした。"
+  }
 }

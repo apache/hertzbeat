@@ -16,6 +16,7 @@
  */
 
 import type { UseQueryResult } from '@tanstack/react-query';
+import { ApiMessageError } from '@/core/http/api-message';
 import { classifyExploreSignalError, logFilterFailureReason } from '../api/explore-signal-api-model';
 import { logSyntaxDiagnostic } from '../api/explore-log-syntax-diagnostic';
 import { analysisLoadState } from './log-analysis-load-state';
@@ -29,7 +30,16 @@ export function transactionLoadState(
   const invalid = state === 'error' && classifyExploreSignalError(result.error) === 'invalid_filter';
   return {
     state: invalid ? ('invalid_filter' as const) : state,
+    invalidBoundary: invalid ? invalidBoundary(result.error) : undefined,
     invalidFilterReason: invalid ? logFilterFailureReason(result.error) : undefined,
     syntaxDiagnostic: invalid ? logSyntaxDiagnostic(result.error, expression, syntax) : undefined
   };
+}
+
+function invalidBoundary(error: unknown) {
+  const detail: unknown = error instanceof ApiMessageError ? error.data : undefined;
+  if (!detail || typeof detail !== 'object' || !('source' in detail)) return undefined;
+  if (detail.source === 'transactionStartQuery') return 'startQuery' as const;
+  if (detail.source === 'transactionEndQuery') return 'endQuery' as const;
+  return undefined;
 }

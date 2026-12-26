@@ -75,6 +75,81 @@ describe('metric result display', () => {
     vi.clearAllMocks();
   });
 
+  it('uses the displayed unit for the chart, bounds and gaps while keeping the raw table', () => {
+    const samples = [
+      {
+        ...series[0]!,
+        unit: 'ms',
+        allowsGaps: true,
+        points: [
+          [100, '1250'],
+          [200, null]
+        ]
+      }
+    ];
+    const graph = (mode: string) => (
+      <MetricReadyResult
+        data={data}
+        series={samples}
+        onViewChange={vi.fn()}
+        query={{
+          signal: 'metrics',
+          timeRange: 'last-30m',
+          metricView: JSON.stringify({ mode, hidden: [], chart: { displayUnit: 's', min: 0, max: 2000 } })
+        }}
+        timeWindow={{ from: 100, to: 300 }}
+        revision={1}
+        t={t}
+      />
+    );
+    const page = render(graph('chart'));
+    expect(runtime.received).toHaveBeenCalledWith(
+      expect.objectContaining({
+        timeSeriesYDomain: { min: 0, max: 2 },
+        outcome: expect.objectContaining({
+          data: expect.objectContaining({
+            series: [
+              expect.objectContaining({
+                unit: 's',
+                points: [
+                  { timestamp: 100, value: 1.25 },
+                  { timestamp: 200, value: null }
+                ]
+              })
+            ]
+          })
+        })
+      })
+    );
+    page.rerender(graph('table'));
+    expect(screen.getAllByText('1250').length).toBeGreaterThan(0);
+    expect(samples[0]?.points[0]).toEqual([100, '1250']);
+  });
+
+  it.each(['chart', 'split'])('blocks conflicting scales in a restored %s view', mode => {
+    render(
+      <MetricReadyResult
+        data={data}
+        series={[
+          { ...series[0]!, unit: 'ms' },
+          { ...series[0]!, key: 'second', unit: 'B' }
+        ]}
+        onViewChange={vi.fn()}
+        alertReturnPath="/explore?signal=metrics"
+        query={{
+          signal: 'metrics',
+          timeRange: 'last-30m',
+          metricView: JSON.stringify({ mode, hidden: [], chart: { displayUnit: 's' }, splitBy: 'host' })
+        }}
+        timeWindow={{ from: 100, to: 300 }}
+        revision={1}
+        t={t}
+      />
+    );
+    expect(screen.getByText('explore.metricChart.incompatibleUnit')).toBeInTheDocument();
+    expect(runtime.received).not.toHaveBeenCalled();
+  });
+
   it('alternates chart and table using the same evidence and persists only display preference', () => {
     render(subject());
     expect(screen.getByRole('button', { name: 'Metric chart' })).toBeInTheDocument();

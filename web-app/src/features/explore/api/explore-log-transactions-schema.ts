@@ -19,7 +19,12 @@ import { z } from 'zod';
 import type { LogTransactionsResult, LogTransactionDetailResult } from '../model/explore-log-transactions-result';
 import { logFacetFieldSchema } from '@/shared/log-field';
 import { logRowSchema } from './explore-log-schema';
-import { validTransactionField } from '../model/explore-log-transactions';
+import {
+  MAX_RANKED_TRANSACTIONS,
+  transactionConditions,
+  validTransactionField,
+  validTransactionVersion
+} from '../model/explore-log-transactions';
 const count = z.number().int().nonnegative().safe();
 const windowSchema = z
   .object({ start: count.positive(), end: count.positive() })
@@ -35,9 +40,14 @@ const nanos = z
   .regex(/^(0|[1-9]\d{0,18})$/u)
   .refine(v => BigInt(v) <= 9223372036854775807n);
 const field = logFacetFieldSchema.refine(value => validTransactionField(value.id));
+export const transactionInstanceId = z.string().regex(/^[a-f0-9]{64}$/u);
 const item = z
   .object({
     identity: transactionIdentitySchema,
+    instance: z
+      .object({ id: transactionInstanceId, startObserved: z.boolean(), endObserved: z.boolean() })
+      .strict()
+      .optional(),
     seedCount: count.positive(),
     relatedCount: count.positive(),
     firstTimeUnixNano: nanos,
@@ -56,8 +66,15 @@ const transactionsShape = z
   .object({
     window: windowSchema,
     request: z
-      .object({ version: z.literal(1), field, limit: count.min(1).max(100), order: z.literal('related-count-desc') })
-      .strict(),
+      .object({
+        ...transactionConditions,
+        field,
+        limit: count.min(1).max(MAX_RANKED_TRANSACTIONS),
+        order: z.literal('related-count-desc')
+      })
+      .strict()
+      .refine(validTransactionVersion),
+    unboundedSeedLogCount: count.optional(),
     seedLogCount: count,
     usableSeedLogCount: count,
     oversizedSeedLogCount: count,
@@ -65,30 +82,57 @@ const transactionsShape = z
     transactionCount: count,
     relatedLogCount: count,
     truncated: z.boolean(),
-    items: z.array(item).max(100)
+    items: z.array(item).max(MAX_RANKED_TRANSACTIONS)
   })
   .strict();
 export const logTransactionsResultSchema: z.ZodType<LogTransactionsResult> =
   transactionsShape.refine(validTransactions);
 
 function validTransactions(v: LogTransactionsResult): boolean {
+  const matched = v.usableSeedLogCount - (v.unboundedSeedLogCount ?? 0);
+  return (
+    validInstances(v) &&
+    v.seedLogCount === v.usableSeedLogCount + v.oversizedSeedLogCount + v.otherExcludedSeedLogCount &&
+    v.relatedLogCount >= matched &&
+    v.transactionCount <= matched &&
+    v.items.length === Math.min(v.transactionCount, v.request.limit) &&
+    v.truncated === v.transactionCount > v.request.limit &&
+    validPageCounts(v, matched) &&
+    orderedWithinWindow(v)
+  );
+}
+
+function validPageCounts(v: LogTransactionsResult, matched: number) {
   const seed = v.items.reduce((sum, row) => sum + row.seedCount, 0),
     related = v.items.reduce((sum, row) => sum + row.relatedCount, 0);
   return (
-    v.seedLogCount === v.usableSeedLogCount + v.oversizedSeedLogCount + v.otherExcludedSeedLogCount &&
-    v.relatedLogCount >= v.usableSeedLogCount &&
-    v.transactionCount <= v.usableSeedLogCount &&
-    v.items.length === Math.min(v.transactionCount, v.request.limit) &&
-    v.truncated === v.transactionCount > v.request.limit &&
-    new Set(v.items.map(row => row.identity)).size === v.items.length &&
-    seed <= v.usableSeedLogCount &&
+    seed <= matched &&
     related <= v.relatedLogCount &&
-    (v.truncated || (seed === v.usableSeedLogCount && related === v.relatedLogCount)) &&
-    v.items.every(
-      (row, index) =>
-        BigInt(row.firstTimeUnixNano) >= BigInt(v.window.start) * 1_000_000n &&
-        BigInt(row.lastTimeUnixNano) <= BigInt(v.window.end) * 1_000_000n &&
-        (index === 0 || v.items[index - 1]!.relatedCount >= row.relatedCount)
+    (v.truncated || (seed === matched && related === v.relatedLogCount))
+  );
+}
+
+function orderedWithinWindow(v: LogTransactionsResult) {
+  return v.items.every(
+    (row, index) =>
+      BigInt(row.firstTimeUnixNano) >= BigInt(v.window.start) * 1_000_000n &&
+      BigInt(row.lastTimeUnixNano) <= BigInt(v.window.end) * 1_000_000n &&
+      (index === 0 || v.items[index - 1]!.relatedCount >= row.relatedCount)
+  );
+}
+
+function validInstances(v: LogTransactionsResult) {
+  const conditional = v.request.version === 2;
+  return (
+    conditional === (v.unboundedSeedLogCount !== undefined) &&
+    new Set(v.items.map(row => row.instance?.id ?? row.identity)).size === v.items.length &&
+    v.items.every(({ instance }) =>
+      instance
+        ? conditional &&
+          (instance.startObserved || instance.endObserved) &&
+          (!instance.startObserved || v.request.startQuery !== undefined) &&
+          (!instance.endObserved || v.request.endQuery !== undefined)
+        : !conditional
     )
   );
 }
@@ -97,6 +141,7 @@ const detailShape = z
     window: windowSchema,
     field,
     identity: transactionIdentitySchema,
+    instanceId: transactionInstanceId.optional(),
     qualified: z.boolean(),
     total: count.nullable(),
     rows: z.array(logRowSchema).max(100),

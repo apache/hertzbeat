@@ -23,18 +23,21 @@ import { applicationRoutePaths } from '@/shared/navigation/app-paths';
 import { signalDashboardPath } from '@/shared/navigation/signal-dashboard-paths';
 import { ShellInvestigationProvider } from '@/shared/investigation';
 import { QueryContextProvider } from '@/shared/query-context';
-import { GlobalTimeProvider, RouteTimeProvider, type TimeOwnership } from '@/shared/time';
+import { GlobalTimeProvider, RouteTimeProvider, hasExactTimeWindowFields, type TimeOwnership } from '@/shared/time';
 
 import { ShellHeader } from './shell-header';
 import { ShellNavigation } from './shell-navigation';
+import { ShellQuickGraph } from './shell-quick-graph';
 import { readShellResourceMeta, resolveShellTimePolicy } from './shell-navigation-model';
 import styles from './hertzbeat-shell.module.css';
 
 const NARROW_SHELL_QUERY = '(max-width: 768px)';
 
 export function HertzBeatShell() {
+  const { pathname } = useLocation();
+  // Explore writes the whole query, including shared scope. A second replace can undo a return navigation.
   return (
-    <QueryContextProvider>
+    <QueryContextProvider canonicalize={pathname !== applicationRoutePaths.explore}>
       <GlobalTimeProvider>
         <RouteOwnedShell />
       </GlobalTimeProvider>
@@ -48,31 +51,40 @@ function RouteOwnedShell() {
   const narrowCollapsed = useNarrowNavigation();
   const collapsed = manualCollapsed || narrowCollapsed;
   const { action, resource } = useResourceParams();
-  const policy: TimeOwnership = resolveShellTimePolicy(readShellResourceMeta(resource?.meta?.shell), action);
+  const entityEvidence =
+    resource?.name === 'entities' &&
+    action === 'show' &&
+    hasExactTimeWindowFields(new URLSearchParams(location.search));
+  const policy: TimeOwnership = entityEvidence
+    ? 'route_owned'
+    : resolveShellTimePolicy(readShellResourceMeta(resource?.meta?.shell), action);
   return (
     <RouteTimeProvider
       key={`${location.pathname}:${policy}`}
       policy={policy}
       canonicalizeInvalidExact={
+        !entityEvidence &&
         location.pathname !== applicationRoutePaths.explore &&
         location.pathname !== applicationRoutePaths.services &&
         location.pathname !== signalDashboardPath
       }
     >
       <ShellInvestigationProvider>
-        <div className={`${styles.shell} ${collapsed ? styles.shellCollapsed : ''}`}>
-          <ShellHeader />
-          <div className={styles.shellBody}>
-            <ShellNavigation
-              collapsed={collapsed}
-              collapseLocked={narrowCollapsed}
-              onCollapsedChange={setManualCollapsed}
-            />
-            <main className={styles.content}>
-              <Outlet />
-            </main>
+        <ShellQuickGraph>
+          <div className={`${styles.shell} ${collapsed ? styles.shellCollapsed : ''}`}>
+            <ShellHeader />
+            <div className={styles.shellBody}>
+              <ShellNavigation
+                collapsed={collapsed}
+                collapseLocked={narrowCollapsed}
+                onCollapsedChange={setManualCollapsed}
+              />
+              <main className={styles.content}>
+                <Outlet />
+              </main>
+            </div>
           </div>
-        </div>
+        </ShellQuickGraph>
       </ShellInvestigationProvider>
     </RouteTimeProvider>
   );

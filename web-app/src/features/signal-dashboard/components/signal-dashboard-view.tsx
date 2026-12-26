@@ -62,17 +62,7 @@ export function SignalDashboardView({ state, actions }: DashboardViewProps) {
       ) : (
         <DashboardReadState state={state} actions={actions} />
       )}
-      {importing && (
-        <SignalDashboardImport
-          open={importing}
-          close={() => setImporting(false)}
-          submit={(text, copy) => {
-            const valid = actions.importDocument(text, copy);
-            if (valid) setImporting(false);
-            return valid;
-          }}
-        />
-      )}
+      <SignalDashboardImport open={importing} close={() => setImporting(false)} submit={actions.importDocument} />
     </OperationalPage>
   );
 }

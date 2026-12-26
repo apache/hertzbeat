@@ -19,6 +19,8 @@ import { HertzBeatTimeZoneProvider } from '@/platform/perses';
 import { normalizeInvestigationTimeZone } from '@/shared/query-context';
 import type { TFunction } from 'i18next';
 import { useMetricPlanEditor } from '../controller/use-metric-plan-editor';
+import { LogReturnFocus, useLogReturnFocus } from '../components/use-log-return-focus';
+import { lazy, Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { OperationalPage } from '@/shared/operational-page';
@@ -29,7 +31,6 @@ import { useLogScopeSuggestions } from '../controller/use-log-scope-suggestions'
 import { useLogQueryBuilder } from '../controller/use-log-query-builder';
 import { useLogInspectorAnalysis } from '../controller/use-log-inspector-analysis';
 import { traceViewPatch } from '../model/explore-trace-view';
-import { ExploreFocusedLogPage } from './explore-focused-investigation';
 import { ExploreTraceDrawer } from './explore-trace-drawer';
 import { ExploreWorkspaceResults } from './explore-workspace-results';
 import { ExploreLogsWorkspace } from './explore-logs-workspace';
@@ -37,9 +38,14 @@ import { ExploreOtherSignalsWorkspace } from './explore-other-signals-workspace'
 import { useExploreSavedQueries } from '../controller/use-explore-saved-queries';
 import type { SavedQueriesViewModel } from '../model/explore-saved-query-view-model';
 
+const ExploreFocusedLogPage = lazy(async () => ({
+  default: (await import('./explore-focused-investigation')).ExploreFocusedLogPage
+}));
+
 export function ExplorePage() {
   const { t } = useTranslation();
   const controller = useExplorePageController();
+  const restoreLog = useLogReturnFocus(controller.focusedQuery);
   const savedQueries = useExploreSavedQueries(
     controller.query,
     controller.submission.draft,
@@ -53,14 +59,16 @@ export function ExplorePage() {
         }
       >
         <OperationalPage mode="workspace">
-          <ExploreFocusedLogPage
-            query={controller.query}
-            t={t}
-            updateQuery={controller.updateQuery}
-            time={controller.time}
-            openPath={controller.openPath}
-            savedQueries={savedQueries}
-          />
+          <Suspense fallback={<span role="status">{t('common.loading')}</span>}>
+            <ExploreFocusedLogPage
+              query={controller.query}
+              t={t}
+              updateQuery={controller.updateQuery}
+              time={controller.time}
+              openPath={controller.openPath}
+              savedQueries={savedQueries}
+            />
+          </Suspense>
         </OperationalPage>
       </HertzBeatTimeZoneProvider>
     );
@@ -71,7 +79,9 @@ export function ExplorePage() {
         normalizeInvestigationTimeZone(controller.query.timeZone) ?? Intl.DateTimeFormat().resolvedOptions().timeZone
       }
     >
-      <ExploreHistoricalWorkspace controller={controller} t={t} savedQueries={savedQueries} />
+      <LogReturnFocus.Provider value={restoreLog}>
+        <ExploreHistoricalWorkspace controller={controller} t={t} savedQueries={savedQueries} />
+      </LogReturnFocus.Provider>
       {controller.investigationRoute.kind === 'trace' && controller.focusedQuery.signal === 'traces' && (
         <ExploreTraceDrawer controller={controller} t={t} />
       )}

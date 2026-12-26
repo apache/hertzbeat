@@ -47,7 +47,7 @@ describe('entity editor payload boundary', () => {
     ).toMatchObject({ monitorBinds: [] });
   });
 
-  it('preserves every hidden DTO branch and unedited entity field during basic edits', () => {
+  it('sends only changed management fields during basic edits', () => {
     const original: EditableEntityDto = {
       entity: {
         id: 7,
@@ -64,17 +64,64 @@ describe('entity editor payload boundary', () => {
       monitorBinds: [{ id: 4, monitorId: 3, extra: 'keep' }],
       relations: [{ id: 5, targetEntityId: 8, relationType: 'depends_on' }]
     };
-    const draft = {
+    const initial = {
       ...emptyEntityEditorDraft,
       type: 'service',
+      name: 'checkout',
+      displayName: 'Checkout'
+    };
+    const draft = {
+      ...initial,
       name: 'checkout-api',
       displayName: 'Checkout API'
     };
 
-    expect(buildEntityUpdatePayload(original, draft)).toEqual({
-      ...original,
-      entity: { ...original.entity, name: 'checkout-api', displayName: 'Checkout API' }
+    expect(buildEntityUpdatePayload(original, initial, draft)).toEqual({
+      entityId: 7,
+      patch: { name: 'checkout-api', displayName: 'Checkout API' }
     });
+  });
+
+  it('distinguishes clearing a field from leaving it untouched', () => {
+    const original: EditableEntityDto = {
+      entity: { id: 7, type: 'service', name: 'checkout', description: 'Keep me', tags: ['keep'] },
+      identities: [],
+      monitorBinds: [],
+      relations: []
+    };
+    const initial = {
+      ...emptyEntityEditorDraft,
+      type: 'service',
+      name: 'checkout',
+      description: 'Keep me',
+      tags: 'keep'
+    };
+    const draft = { ...initial, description: '', tags: '' };
+
+    expect(buildEntityUpdatePayload(original, initial, draft)).toEqual({
+      entityId: 7,
+      patch: { description: null, tags: [] }
+    });
+  });
+
+  it('omits service-only edits after a kind switch and preserves existing host metadata', () => {
+    const service = { ...emptyEntityEditorDraft, type: 'service', name: 'node', namespace: 'shop', tier: '1' };
+    const host = { ...service, type: 'host', namespace: 'other', tier: '2', lifecycle: 'live' };
+    expect(buildEntityCreatePayload(host).entity).toEqual({ type: 'host', name: 'node' });
+    const original = {
+      entity: { id: 7, name: 'node', type: 'service' },
+      identities: [],
+      monitorBinds: [],
+      relations: []
+    };
+    expect(buildEntityUpdatePayload(original, service, host)?.patch).toEqual({ type: 'host' });
+    expect(
+      buildEntityUpdatePayload({ ...original, entity: { ...original.entity, type: 'host' } }, host, {
+        ...host,
+        tier: '',
+        namespace: 'updated'
+      })?.patch
+    ).toEqual({ tier: null, namespace: 'updated' });
   });
 
   it('rejects blank names and types outside the versioned server catalog', () => {

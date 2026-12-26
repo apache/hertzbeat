@@ -21,6 +21,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { I18nextProvider } from 'react-i18next';
 import { i18n, initializeI18n, loadLocale } from '@/core/i18n/i18n';
 import type { LogRow } from '../model/explore-signal-contract';
+import { inspectorCalculatedSource } from '../model/explore-log-calculated-field-expression';
 import { logInspectorFields } from './explore-log-inspector-model';
 import { InspectorFields } from './explore-log-inspector-fields';
 import { LogFieldMenu } from './explore-log-field-menu';
@@ -81,6 +82,12 @@ it('uses canonical query field names in filter and analysis action labels', asyn
   expect(screen.getByRole('menuitem', { name: 'Group by @event.name' })).toBeInTheDocument();
 });
 
+it('distinguishes a missing message from the literal message null when starting a calculation', () => {
+  const field = { key: 'message', column: { kind: 'message' as const }, value: 'null' };
+  expect(inspectorCalculatedSource(field, { body: null } as LogRow)).toBeUndefined();
+  expect(inspectorCalculatedSource(field, { body: 'null' } as LogRow)?.id).toBe('builtin:body');
+});
+
 it('opens calculation from an attribute field with its formula identifier and log context', async () => {
   const row = { attributes: { 'event.name': 'codex.api_request' } } as unknown as LogRow;
   function RequestProbe() {
@@ -105,7 +112,8 @@ it('opens calculation from an attribute field with its formula identifier and lo
   fireEvent.click(screen.getByRole('button', { name: 'Field actions: attributes.event.name' }));
   fireEvent.click(await screen.findByRole('menuitem', { name: i18n.t('explore.logFieldMenu.calculateField') }));
   expect(JSON.parse(screen.getByTestId('calculated-request').textContent ?? '')).toMatchObject({
-    expression: '@event.name',
+    field: { id: 'attribute:event.name' },
+    sample: 'codex.api_request',
     row: { attributes: { 'event.name': 'codex.api_request' } }
   });
 });
@@ -134,7 +142,8 @@ it('opens calculation for scalar resource fields using a typed resource referenc
   fireEvent.click(screen.getByRole('button', { name: 'Field actions: resource.host' }));
   fireEvent.click(await screen.findByRole('menuitem', { name: i18n.t('explore.logFieldMenu.calculateField') }));
   expect(JSON.parse(screen.getByTestId('calculated-request').textContent ?? '')).toMatchObject({
-    expression: 'resource("host")',
+    field: { id: 'resource:host' },
+    sample: 'node-1',
     row: { resource: { host: 'node-1' } }
   });
 });
@@ -168,10 +177,12 @@ it('clears a field request across scope changes without remounting its children'
     }, []);
     return (
       <>
-        <button onClick={() => calculated?.open('@status', { attributes: { status: 'ready' } } as unknown as LogRow)}>
+        <button
+          onClick={() => calculated?.open({ field: { id: 'attribute:status', key: 'status', source: 'attribute' } })}
+        >
           Open from field
         </button>
-        <output data-testid="scope-request">{calculated?.request?.expression ?? ''}</output>
+        <output data-testid="scope-request">{calculated?.request?.field.id ?? ''}</output>
       </>
     );
   }
@@ -186,7 +197,7 @@ it('clears a field request across scope changes without remounting its children'
     </LogCalculatedFromFieldProvider>
   );
   fireEvent.click(screen.getByRole('button', { name: 'Open from field' }));
-  expect(screen.getByTestId('scope-request')).toHaveTextContent('@status');
+  expect(screen.getByTestId('scope-request')).toHaveTextContent('attribute:status');
   view.rerender(
     <LogCalculatedFromFieldProvider enabled identity="scope-b">
       {children}
@@ -292,6 +303,8 @@ it('adds only catalog-backed scalar fields to the filter rail', async () => {
     displayedFacetIds: [],
     addedFacetIds: [],
     expandedFacetIds: [],
+    coreOpen: true,
+    setCoreOpen: vi.fn(),
     setAvailableFacetIds: vi.fn(),
     onAddFacet: add,
     removeFacet: vi.fn(() => true),

@@ -182,6 +182,27 @@ class EntityIdentityWriteModelServiceTest {
     }
 
     @Test
+    void updatingCatalogNameReplacesOnlyDerivedIdentitiesAndKeepsReportedIdentityIds() {
+        ObserveEntity entity = ObserveEntity.builder().id(8L).type("service").name("checkout-new").build();
+        EntityIdentity derived = EntityIdentity.builder().entityId(8L).identityType("derived")
+                .identityKey("service.name").identityValue("checkout").normalizedValue("checkout").build();
+        EntityIdentity reported = EntityIdentity.builder().entityId(8L).identityType("otel")
+                .identityKey("service.name").identityValue("checkout-old").normalizedValue("checkout-old").build();
+        when(entityIdentityDao.findAllByEntityIdOrderByPriorityDescIdAsc(8L)).thenReturn(List.of(derived, reported));
+
+        identityWriteModelService.refreshDerivedIdentities(entity);
+
+        verify(entityIdentityDao).deleteAll(List.of(derived));
+        verify(entityIdentityDao, org.mockito.Mockito.never()).deleteAllByEntityId(8L);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<EntityIdentity>> saved = ArgumentCaptor.forClass(List.class);
+        verify(entityIdentityDao).saveAll(saved.capture());
+        assertEquals(1, saved.getValue().size());
+        assertEquals("checkout-new", saved.getValue().getFirst().getIdentityValue());
+        assertEquals("derived", saved.getValue().getFirst().getIdentityType());
+    }
+
+    @Test
     void replaceIdentitiesBuildsDefaultIdentityRowsWhenInputIsEmpty() {
         ObserveEntity entity = ObserveEntity.builder()
                 .id(8L)

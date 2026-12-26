@@ -69,9 +69,18 @@ export type EditableEntityInfo = {
   [key: string]: unknown;
 };
 
+export type EditableIdentity = Record<string, unknown> & {
+  identityKey?: string | null;
+  identityValue?: string | null;
+  identityType?: string | null;
+  primaryIdentity?: boolean;
+};
+
+export type LinkedServiceIdentity = { name: string | undefined; namespace: string | undefined };
+
 export type EditableEntityDto = {
   entity: EditableEntityInfo;
-  identities: Record<string, unknown>[] | null;
+  identities: EditableIdentity[] | null;
   monitorBinds: Record<string, unknown>[] | null;
   relations: Record<string, unknown>[] | null;
 };
@@ -108,3 +117,24 @@ export type EntityEditorDraft = {
 
 export type EntityEditorField = keyof EntityEditorDraft;
 export type EntityEditorErrors = Partial<Record<EntityEditorField, 'required' | 'unsupported' | 'invalid'>>;
+
+type EntityManagementField =
+  | 'type'
+  | 'name'
+  | 'displayName'
+  | 'namespace'
+  | 'environment'
+  | 'owner'
+  | 'system'
+  | 'lifecycle'
+  | 'tier'
+  | 'criticality'
+  | 'runbook'
+  | 'description'
+  | 'labels'
+  | 'tags';
+export type EntityManagementPatch = Partial<Pick<EditableEntityInfo, EntityManagementField>>;
+export type EntityManagementUpdate = {
+  entityId: number;
+  patch: EntityManagementPatch;
+};

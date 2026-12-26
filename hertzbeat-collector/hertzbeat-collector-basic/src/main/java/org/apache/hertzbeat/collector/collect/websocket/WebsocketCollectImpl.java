@@ -22,7 +22,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
-import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.SocketAddress;
@@ -71,21 +70,18 @@ public class WebsocketCollectImpl extends AbstractCollect {
         }
         checkParam(websocketProtocol);
         String host = websocketProtocol.getHost();
-        String port = websocketProtocol.getPort();
-        Socket socket = null;
-        OutputStream out = null;
-        InputStream in = null;
-        try {
-            socket = new Socket();
-            SocketAddress socketAddress = new InetSocketAddress(host, Integer.parseInt(port));
+        int port = Integer.parseInt(websocketProtocol.getPort());
+        CollectRep.ValueRow valueRow = null;
+        try (Socket socket = new Socket()) {
+            SocketAddress socketAddress = new InetSocketAddress(host, port);
             socket.connect(socketAddress);
 
             if (socket.isConnected()) {
                 long responseTime = System.currentTimeMillis() - startTime;
-                out = socket.getOutputStream();
-                in = socket.getInputStream();
+                OutputStream out = socket.getOutputStream();
+                InputStream in = socket.getInputStream();
 
-                send(out, websocketProtocol);
+                send(out, websocketProtocol, port);
                 Map<String, String> resultMap = readHeaders(in);
                 resultMap.put(CollectorConstants.RESPONSE_TIME, Long.toString(responseTime));
 
@@ -95,7 +91,7 @@ public class WebsocketCollectImpl extends AbstractCollect {
                     String fieldValue = resultMap.get(field);
                     valueRowBuilder.addColumn(Objects.requireNonNullElse(fieldValue, CommonConstants.NULL_VALUE));
                 }
-                builder.addValueRow(valueRowBuilder.build());
+                valueRow = valueRowBuilder.build();
             } else {
                 builder.setCode(CollectRep.Code.UN_CONNECTABLE);
                 builder.setMsg("Peer connect failed:");
@@ -105,39 +101,22 @@ public class WebsocketCollectImpl extends AbstractCollect {
             log.info(errorMsg);
             builder.setCode(CollectRep.Code.UN_CONNECTABLE);
             builder.setMsg("UnknownHost:" + errorMsg);
+            return;
         } catch (SocketTimeoutException socketTimeoutException) {
             String errorMsg = CommonUtil.getMessageFromThrowable(socketTimeoutException);
             log.info(errorMsg);
             builder.setCode(CollectRep.Code.UN_CONNECTABLE);
             builder.setMsg("Socket connect timeout: " + errorMsg);
+            return;
         } catch (IOException ioException) {
             String errorMsg = CommonUtil.getMessageFromThrowable(ioException);
             log.info(errorMsg);
             builder.setCode(CollectRep.Code.UN_CONNECTABLE);
             builder.setMsg("Connect may fail:" + errorMsg);
-        } finally {
-            // Ensure socket and streams are always closed to prevent resource leaks
-            if (in != null) {
-                try {
-                    in.close();
-                } catch (IOException e) {
-                    log.warn(e.getMessage());
-                }
-            }
-            if (out != null) {
-                try {
-                    out.close();
-                } catch (IOException e) {
-                    log.warn(e.getMessage());
-                }
-            }
-            if (socket != null) {
-                try {
-                    socket.close();
-                } catch (IOException e) {
-                    log.warn(e.getMessage());
-                }
-            }
+            return;
+        }
+        if (valueRow != null) {
+            builder.addValueRow(valueRow);
         }
     }
 
@@ -146,13 +125,14 @@ public class WebsocketCollectImpl extends AbstractCollect {
         return DispatchConstants.PROTOCOL_WEBSOCKET;
     }
 
-    private void send(OutputStream out, WebsocketProtocol websocketProtocol) throws IOException {
+    private void send(OutputStream out, WebsocketProtocol websocketProtocol, int port) throws IOException {
         byte[] key = generateRandomKey();
         String base64Key = base64Encode(key);
         String requestLine = "GET " + websocketProtocol.getPath() + " HTTP/1.1\r\n";
         out.write(requestLine.getBytes(StandardCharsets.UTF_8));
-        String hostName = InetAddress.getLocalHost().getHostAddress();
-        out.write(("Host:" + hostName + "\r\n").getBytes(StandardCharsets.UTF_8));
+        String host = websocketProtocol.getHost();
+        String authority = host.contains(":") && !host.startsWith("[") ? "[" + host + "]" : host;
+        out.write(("Host: " + authority + (port == 80 ? "" : ":" + port) + "\r\n").getBytes(StandardCharsets.UTF_8));
         out.write("Upgrade: websocket\r\n".getBytes(StandardCharsets.UTF_8));
         out.write("Connection: Upgrade\r\n".getBytes(StandardCharsets.UTF_8));
         out.write("Sec-WebSocket-Version: 13\r\n".getBytes(StandardCharsets.UTF_8));
@@ -205,10 +185,11 @@ public class WebsocketCollectImpl extends AbstractCollect {
 
     private void checkParam(WebsocketProtocol protocol) {
         Assert.hasText(protocol.getHost(), "Websocket Protocol host is required.");
+        Assert.isTrue(!StringUtils.containsWhitespace(protocol.getHost()), "Websocket Protocol host must not contain whitespace.");
         Assert.hasText(protocol.getPort(), "Websocket Protocol port is required.");
         Assert.hasText(protocol.getPath(), "Websocket Protocol path is required.");
     }
-    
+
     private String base64Encode(byte[] data) {
         return Base64.getEncoder().encodeToString(data);
     }

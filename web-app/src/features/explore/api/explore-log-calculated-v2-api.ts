@@ -16,6 +16,8 @@
  */
 
 import { apiMessagePostWithErrorEnvelope } from '@/core/http/api-message';
+import type { CalculatedFacetRequest } from './explore-log-calculated-v2-types';
+import { readLogRecordPage } from './log-record-page-api';
 import type { LogExploreQuery } from '../model/explore-query';
 import { validLogCalculatedV2Query, parseLogCalculatedV2 } from '../model/explore-log-calculated-v2';
 import { readLogSort } from '../model/explore-log-order';
@@ -80,7 +82,7 @@ export function buildCalculatedPageRequest(query: LogExploreQuery, now = Date.no
   };
 }
 
-function calculatedRequestBase(query: LogExploreQuery, now: number) {
+export function calculatedRequestBase(query: LogExploreQuery, now = Date.now()) {
   if (!validLogCalculatedV2Query(query) || query.logCalculatedV2 === undefined)
     throw new ExploreSignalContractError('Invalid calculated field query');
   const state = parseLogCalculatedV2(query.logCalculatedV2)!;
@@ -157,8 +159,9 @@ function calculatedPageSort(query: LogExploreQuery) {
 
 export async function loadCalculatedPage(query: LogExploreQuery, signal?: AbortSignal) {
   const request = buildCalculatedPageRequest(query);
-  const data = await apiMessagePostWithErrorEnvelope('/api/logs/calculated/query', request, { signal: signal ?? null });
-  return parseCalculatedPageResponse(data, request);
+  const { data, recordSources } = await readLogRecordPage('/api/logs/calculated/query', signal, request);
+  const page = parseCalculatedPageResponse(data, request);
+  return { ...page, result: { ...page.result, ...(recordSources.length ? { recordSources } : {}) } };
 }
 
 export async function loadCalculatedTrend(query: LogExploreQuery, signal?: AbortSignal) {
@@ -206,7 +209,10 @@ export async function loadCalculatedFacet(
   valueSearch?: string,
   signal?: AbortSignal
 ) {
-  const request = buildCalculatedFacetRequest(query, field, valueSearch);
+  return postCalculatedFacet(buildCalculatedFacetRequest(query, field, valueSearch), signal);
+}
+
+export async function postCalculatedFacet(request: CalculatedFacetRequest, signal?: AbortSignal) {
   const data = await apiMessagePostWithErrorEnvelope('/api/logs/calculated/query', request, { signal: signal ?? null });
   return parseCalculatedFacetResponse(data, request);
 }

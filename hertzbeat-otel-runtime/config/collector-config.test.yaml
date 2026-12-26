@@ -95,9 +95,6 @@ processors:
         - 'attributes["http.route"] == "/healthz"'
         - 'attributes["http.route"] == "/readyz"'
         - 'attributes["http.route"] == "/livez"'
-  batch:
-    send_batch_size: 1024
-    timeout: 5s
 
 exporters:
   otlphttp:
@@ -117,6 +114,10 @@ exporters:
       sizer: requests
       queue_size: 2048
       storage: file_storage
+      batch:
+        sizer: items
+        min_size: 1024
+        flush_timeout: 5s
 
 extensions:
   ddsubmission: {}
@@ -135,13 +136,13 @@ service:
   pipelines:
     metrics:
       receivers: [hostmetrics, prometheus/validation, otlp, datadog]
-      processors: [memory_limiter, resource_detection, resource, attributes/sanitize, batch]
+      processors: [memory_limiter, resource_detection, resource, attributes/sanitize]
       exporters: [otlphttp]
     logs:
       receivers: [filelog/validation, otlp]
-      processors: [memory_limiter, resource_detection, resource, attributes/sanitize, batch]
+      processors: [memory_limiter, resource_detection, resource, attributes/sanitize]
       exporters: [otlphttp]
     traces:
       receivers: [otlp]
-      processors: [memory_limiter, resource_detection, resource, attributes/sanitize, filter/health_checks, batch]
+      processors: [memory_limiter, resource_detection, resource, attributes/sanitize, filter/health_checks]
       exporters: [otlphttp]

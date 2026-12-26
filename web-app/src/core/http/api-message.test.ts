@@ -47,6 +47,23 @@ describe('api message errors', () => {
     expect(apiFetch.mock.calls[1]?.[1]).not.toHaveProperty('preserveErrorEnvelope');
   });
 
+  it('exposes the original successful envelope only to opted-in readers and writers', async () => {
+    const source = '{"code":0,"data":{"order":9007199254740993}}';
+    const onResponseText = vi.fn();
+    for (const read of [
+      () => apiMessageGet('/api/logs/list', { onResponseText }),
+      () => apiMessagePostWithErrorEnvelope('/api/logs/calculated/query', {}, { onResponseText }),
+      () => apiMessagePut('/api/log-findings/key', {}, { onResponseText })
+    ]) {
+      apiFetch.mockResolvedValueOnce(new Response(source));
+      await expect(read()).resolves.toEqual({ order: 2 ** 53 });
+      expect(onResponseText).toHaveBeenLastCalledWith(source);
+    }
+    apiFetch.mockResolvedValueOnce(new Response('{"code":409,"data":null}'));
+    await expect(apiMessageGet('/api/log-findings/key', { onResponseText })).rejects.toThrow();
+    expect(onResponseText).toHaveBeenCalledTimes(3);
+  });
+
   it('preserves the backend envelope code and message', async () => {
     apiFetch.mockResolvedValue(
       new Response(
