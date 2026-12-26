@@ -207,12 +207,6 @@
     },
     {
       "rule": "function-size",
-      "path": "features/explore/api/explore-metric-composition-api.ts",
-      "identity": "function:loadSource",
-      "allowedMax": 65
-    },
-    {
-      "rule": "function-size",
       "path": "features/explore/components/explore-log-transaction-rows.tsx",
       "identity": "function:LogTransactionRows",
       "allowedMax": 68
@@ -228,12 +222,6 @@
       "path": "features/explore/components/explore-trace-structure-editor.tsx",
       "identity": "function:ExploreTraceStructureEditor",
       "allowedMax": 86
-    },
-    {
-      "rule": "function-size",
-      "path": "features/explore/components/metric-ready-result.tsx",
-      "identity": "function:MetricReadyResult",
-      "allowedMax": 63
     },
     {
       "rule": "function-size",

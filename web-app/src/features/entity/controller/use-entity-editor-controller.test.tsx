@@ -26,7 +26,8 @@ import { SessionContext } from '@/core/auth/session-context';
 const api = vi.hoisted(() => ({
   loadEditableEntity: vi.fn(),
   loadEntityCatalogSuggestions: vi.fn(),
-  saveEditableEntity: vi.fn()
+  saveEntityManagement: vi.fn(),
+  createEditableEntity: vi.fn()
 }));
 const modal = vi.hoisted(() => ({ confirm: vi.fn() }));
 vi.mock('../api/entity-editor-api', async importOriginal => ({
@@ -56,7 +57,8 @@ describe('useEntityEditorController', () => {
       languages: [],
       linkProviders: []
     });
-    api.saveEditableEntity.mockResolvedValue(41);
+    api.createEditableEntity.mockResolvedValue(41);
+    api.saveEntityManagement.mockResolvedValue(7);
     api.loadEditableEntity.mockResolvedValue({
       entity: { id: 7, type: 'service', name: 'checkout' },
       identities: [],
@@ -75,14 +77,14 @@ describe('useEntityEditorController', () => {
     act(() => routed.current().actions.cancel());
     expect(modal.confirm).toHaveBeenCalledWith(expect.objectContaining({ title: 'common.unsavedChangesConfirm' }));
     expect(routed.router.state.location.pathname).toBe('/entities/new');
-    expect(api.saveEditableEntity).not.toHaveBeenCalled();
+    expect(api.createEditableEntity).not.toHaveBeenCalled();
 
     const confirmation = modal.confirm.mock.calls[0]?.[0] as { onOk?: () => unknown } | undefined;
     act(() => {
       confirmation?.onOk?.();
     });
     await waitFor(() => expect(routed.router.state.location.pathname).toBe('/entities'));
-    expect(api.saveEditableEntity).not.toHaveBeenCalled();
+    expect(api.createEditableEntity).not.toHaveBeenCalled();
 
     const clean = renderController('new', '/entities/new?returnTo=%2Fentities');
     act(() => clean.current().actions.cancel());
@@ -103,6 +105,49 @@ describe('useEntityEditorController', () => {
     expect(routed.current().state.draft).toMatchObject({ type: 'service', name: 'checkout' });
   });
 
+  it('keeps reported identity separate from the catalog draft and management write', async () => {
+    api.loadEditableEntity.mockResolvedValueOnce({
+      entity: { id: 7, type: 'service', source: 'otel_resource', name: 'otel-abc', displayName: 'Checkout' },
+      identities: [
+        { identityKey: 'service.name', identityValue: 'otel-abc', identityType: 'derived', primaryIdentity: true },
+        { identityKey: 'service.name', identityValue: null },
+        { identityKey: 'service.name', identityValue: 'fallback' },
+        { identityKey: 'service.name', identityValue: 'checkout', primaryIdentity: true },
+        { identityKey: 'service.namespace', identityValue: 'shop' }
+      ],
+      relations: [],
+      monitorBinds: []
+    });
+    const routed = renderController('edit', '/entities/7/edit');
+    await waitFor(() => expect(routed.current().state.evidence.kind).toBe('ready'));
+    expect(routed.current().state.linkedService).toEqual({ name: 'checkout', namespace: 'shop' });
+    expect(routed.current().state.draft.name).toBe('otel-abc');
+    act(() => routed.current().actions.change('owner', 'shop-team'));
+    act(() => {
+      routed.current().actions.submit();
+    });
+    await waitFor(() =>
+      expect(api.saveEntityManagement).toHaveBeenCalledWith({ entityId: 7, patch: { owner: 'shop-team' } })
+    );
+  });
+
+  it('submits only the changed management field for an existing entity', async () => {
+    const routed = renderController('edit', '/entities/7/edit');
+    await waitFor(() => expect(routed.current().state.evidence.kind).toBe('ready'));
+
+    act(() => routed.current().actions.change('displayName', 'Checkout API'));
+    act(() => {
+      routed.current().actions.submit();
+    });
+
+    await waitFor(() => expect(api.saveEntityManagement).toHaveBeenCalledOnce());
+    expect(api.saveEntityManagement).toHaveBeenCalledWith({
+      entityId: 7,
+      patch: { displayName: 'Checkout API' }
+    });
+    expect(api.createEditableEntity).not.toHaveBeenCalled();
+  });
+
   it('invalidates entity queries and routes create success to the real detail', async () => {
     const routed = renderController('new', '/entities/new?returnTo=%2Fentities');
     const invalidate = vi.spyOn(routed.client, 'invalidateQueries');
@@ -110,7 +155,9 @@ describe('useEntityEditorController', () => {
       routed.current().actions.change('type', 'service');
       routed.current().actions.change('name', 'checkout');
     });
-    act(() => routed.current().actions.submit());
+    act(() => {
+      routed.current().actions.submit();
+    });
     await waitFor(() => expect(routed.router.state.location.pathname).toBe('/entities/41'));
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['entities', 'list'], refetchType: 'none' });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['entities', 'detail'], refetchType: 'none' });
@@ -124,14 +171,16 @@ describe('useEntityEditorController', () => {
     );
     await waitFor(() => expect(routed.current().state.evidence.kind).toBe('ready'));
     expect(routed.current().state.draft.name).toBe('primary-db');
+    expect(routed.current().state.draft.type).toBe('');
     expect(routed.current().state.dirty).toBe(false);
 
     act(() => routed.current().actions.change('type', 'database'));
-    act(() => routed.current().actions.submit());
+    act(() => {
+      routed.current().actions.submit();
+    });
 
-    await waitFor(() => expect(api.saveEditableEntity).toHaveBeenCalledOnce());
-    expect(api.saveEditableEntity).toHaveBeenCalledWith(
-      'new',
+    await waitFor(() => expect(api.createEditableEntity).toHaveBeenCalledOnce());
+    expect(api.createEditableEntity).toHaveBeenCalledWith(
       expect.objectContaining({
         monitorBinds: [{ monitorId: 3, bindType: 'manual', bindSource: 'manual', status: 'active', score: 100 }]
       })
@@ -140,13 +189,15 @@ describe('useEntityEditorController', () => {
 
   it('keeps the submitted draft authoritative until the write settles', async () => {
     let resolveSave: ((id: number) => void) | undefined;
-    api.saveEditableEntity.mockReturnValueOnce(new Promise<number>(resolve => (resolveSave = resolve)));
+    api.createEditableEntity.mockReturnValueOnce(new Promise<number>(resolve => (resolveSave = resolve)));
     const routed = renderController('new', '/entities/new');
     act(() => {
       routed.current().actions.change('type', 'service');
       routed.current().actions.change('name', 'checkout');
     });
-    act(() => routed.current().actions.submit());
+    act(() => {
+      routed.current().actions.submit();
+    });
     await waitFor(() => expect(routed.current().state.saving).toBe(true));
 
     act(() => {
@@ -161,19 +212,21 @@ describe('useEntityEditorController', () => {
   });
 
   it('redacts permission failures into a stable view state', async () => {
-    api.saveEditableEntity.mockRejectedValueOnce(new ApiMessageError('private server detail', { status: 403 }));
+    api.createEditableEntity.mockRejectedValueOnce(new ApiMessageError('private server detail', { status: 403 }));
     const routed = renderController('new', '/entities/new');
     act(() => {
       routed.current().actions.change('type', 'service');
       routed.current().actions.change('name', 'checkout');
     });
-    act(() => routed.current().actions.submit());
+    act(() => {
+      routed.current().actions.submit();
+    });
     await waitFor(() => expect(routed.current().state.saveFailure).toBe('permission'));
     expect(JSON.stringify(routed.current().state)).not.toContain('private server detail');
   });
 
   it('maps server envelope validation to redacted form guidance', async () => {
-    api.saveEditableEntity.mockRejectedValueOnce(
+    api.createEditableEntity.mockRejectedValueOnce(
       new ApiMessageError('private validation detail', { status: 200, code: 1 })
     );
     const routed = renderController('new', '/entities/new');
@@ -181,21 +234,28 @@ describe('useEntityEditorController', () => {
       routed.current().actions.change('type', 'service');
       routed.current().actions.change('name', 'checkout');
     });
-    act(() => routed.current().actions.submit());
+    act(() => {
+      routed.current().actions.submit();
+    });
     await waitFor(() => expect(routed.current().state.saveFailure).toBe('validation'));
     expect(JSON.stringify(routed.current().state)).not.toContain('private validation detail');
   });
 
   it('saves after correcting an initially invalid submission', async () => {
     const routed = renderController('new', '/entities/new');
-    act(() => routed.current().actions.submit());
-    expect(routed.current().state.errors).toMatchObject({ type: 'required', name: 'required' });
+    act(() => {
+      routed.current().actions.submit();
+    });
+    expect(routed.current().state.draft.type).toBe('service');
+    expect(routed.current().state.errors).toEqual({ name: 'required' });
     act(() => {
       routed.current().actions.change('type', 'service');
       routed.current().actions.change('name', 'checkout');
     });
-    act(() => routed.current().actions.submit());
-    await waitFor(() => expect(api.saveEditableEntity).toHaveBeenCalledTimes(1));
+    act(() => {
+      routed.current().actions.submit();
+    });
+    await waitFor(() => expect(api.createEditableEntity).toHaveBeenCalledTimes(1));
   });
 
   it('fails closed for GUEST without loading editor data and retires a dirty draft before a role-lost submit', async () => {
@@ -209,9 +269,9 @@ describe('useEntityEditorController', () => {
       guest.current().actions.change('name', 'checkout');
       guest.current().actions.submit();
     });
-    expect(api.saveEditableEntity).not.toHaveBeenCalled();
+    expect(api.createEditableEntity).not.toHaveBeenCalled();
 
-    const routed = renderController('new', '/entities/new', 'USER');
+    const routed = renderController('new', '/entities/new', 'ADMIN');
     act(() => {
       routed.current().actions.change('type', 'service');
       routed.current().actions.change('name', 'private-draft');
@@ -220,8 +280,10 @@ describe('useEntityEditorController', () => {
     routed.setRole('GUEST');
     await waitFor(() => expect(routed.current().state.evidence.kind).toBe('permission'));
     expect(routed.current().state.draft.name).toBe('');
-    act(() => routed.current().actions.submit());
-    expect(api.saveEditableEntity).not.toHaveBeenCalled();
+    act(() => {
+      routed.current().actions.submit();
+    });
+    expect(api.createEditableEntity).not.toHaveBeenCalled();
   });
 });
 

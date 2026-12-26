@@ -55,6 +55,9 @@ public interface AlertDefineService {
      */
     void modifyAlertDefine(AlertDefine alertDefine) throws RuntimeException;
 
+    /** Disable an owned definition without reading or validating its warehouse. */
+    void disableAlertDefine(long id);
+
     /**
      * Deleting an Alarm Definition
      * @param alertId Alarm Definition ID 
@@ -147,4 +150,10 @@ public interface AlertDefineService {
      * @throws AlertExpressionException expression error
      */
     List<Map<String, Object>> getDefinePreview(String datasource, String type, String expr);
+
+    /** Preview the log condition at an exact end, or on the scheduled moving clock. */
+    List<Map<String, Object>> previewLogWindow(String expression, Long end);
+
+    /** Preview a periodic metric expression on its selected PromQL provider. */
+    List<Map<String, Object>> getDefinePreview(String datasource, String type, String expr, String provider);
 }

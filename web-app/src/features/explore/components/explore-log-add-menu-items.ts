@@ -46,6 +46,7 @@ export function addMenuItems(
       label: t('explore.logCalculated.mode'),
       disabled: calculatedDisabled(querySet, comparison, calculatedRaw, calculatedAvailable)
     },
+    { key: 'reference', label: t('explore.referenceTables.join'), disabled: !subqueryAvailable },
     {
       key: 'subquery',
       label:

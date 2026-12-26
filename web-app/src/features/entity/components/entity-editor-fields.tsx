@@ -16,127 +16,146 @@
  */
 
 import { AutoComplete, Form, Input, Select } from 'antd';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import formLayout from '@/shared/operational-page/operational-form.module.css';
 import {
-  entityCriticalities,
   entityTypes,
   type EntityCatalogSuggestions,
   type EntityEditorDraft,
-  type EntityEditorErrors,
-  type EntityEditorField
+  type LinkedServiceIdentity
 } from '../model/entity-editor-contract';
 
-type FieldProps = {
-  draft: EntityEditorDraft;
-  errors: EntityEditorErrors;
+export type EntityFieldProps = {
+  type: string;
   suggestions: EntityCatalogSuggestions | undefined;
-  change: (field: EntityEditorField, value: string) => void;
+  stored?: EntityEditorDraft | undefined;
+  catalogOnly?: boolean | undefined;
+  linkedService?: LinkedServiceIdentity | undefined;
 };
 
-export function EntityEditorCoreFields(props: FieldProps) {
+const nameFields: Record<(typeof entityTypes)[number], { example: string; attribute?: string }> = {
+  service: { example: 'checkout', attribute: 'service.name' },
+  host: { example: 'shop-node-01', attribute: 'host.name' },
+  device: { example: 'edge-01', attribute: 'host.name' },
+  queue: { example: 'orders.created', attribute: 'messaging.destination.name' },
+  system: { example: 'astronomy-shop' },
+  database: { example: 'orders-db' },
+  middleware: { example: 'shop-broker' },
+  api: { example: 'checkout-api' },
+  endpoint: { example: 'https://shop.example/checkout' },
+  k8s_workload: { example: 'checkout-worker' }
+};
+
+export function AttributeLabel({ label, attribute }: { label: string; attribute: string }) {
+  return (
+    <span>
+      {label}{' '}
+      <span className={formLayout.attribute}>
+        · <code>{attribute}</code>
+      </span>
+    </span>
+  );
+}
+
+export function EntityEditorCoreFields({ type, suggestions, linkedService, catalogOnly }: EntityFieldProps) {
+  const { t } = useTranslation();
+  return (
+    <div className={formLayout.fields}>
+      <Form.Item name="type" label={t('entity.editor.fields.type')} required>
+        <Select options={entityTypes.map(value => ({ value, label: t(`entity.editor.types.${value}`) }))} />
+      </Form.Item>
+      {linkedService ? (
+        <LinkedServiceFields identity={linkedService} />
+      ) : (
+        <>
+          <EntityNameField type={type} catalogOnly={catalogOnly} />
+          {type === 'service' && (
+            <SuggestionInput
+              field="namespace"
+              values={suggestions?.namespaces}
+              placeholder={t('entity.editor.namespacePlaceholder')}
+              label={
+                catalogOnly ? (
+                  t('entity.editor.catalogNamespace')
+                ) : (
+                  <AttributeLabel label={t('entity.editor.serviceNamespace')} attribute="service.namespace" />
+                )
+              }
+            />
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function EntityNameField({ type, catalogOnly }: Pick<EntityFieldProps, 'type' | 'catalogOnly'>) {
+  const { t } = useTranslation();
+  const kind = entityTypes.find(value => value === type);
+  const spec = kind && !catalogOnly ? nameFields[kind] : undefined;
+  const nameKey = kind ? `entity.editor.names.${kind}` : 'entity.editor.fields.name';
+  const name = t(catalogOnly ? 'entity.editor.catalogName' : nameKey);
+  return (
+    <Form.Item
+      name="name"
+      label={spec?.attribute ? <AttributeLabel label={name} attribute={spec.attribute} /> : name}
+      extra={spec?.attribute === 'service.name' ? t('entity.editor.identityHint') : undefined}
+      required
+    >
+      <Input placeholder={spec?.example} />
+    </Form.Item>
+  );
+}
+
+function LinkedServiceFields({ identity }: { identity: LinkedServiceIdentity }) {
   const { t } = useTranslation();
   return (
     <>
-      <Form.Item required label={t('entity.editor.fields.type')} {...errorProps('type', props.errors, t)}>
-        <Select
-          aria-label={t('entity.editor.fields.type')}
-          value={props.draft.type || undefined}
-          options={entityTypes.map(value => ({ value, label: t(`entity.editor.types.${value}`) }))}
-          onChange={value => {
-            if (value) props.change('type', value);
-          }}
+      <Form.Item
+        htmlFor="resource-reported-name"
+        label={<AttributeLabel label={t('entity.editor.names.service')} attribute="service.name" />}
+      >
+        <Input
+          id="resource-reported-name"
+          readOnly
+          variant="filled"
+          value={identity.name ?? ''}
+          placeholder={t('entity.editor.notReported')}
         />
       </Form.Item>
-      <EditorInput field="name" required {...props} />
-      <EditorInput field="displayName" {...props} />
-      <SuggestionInput field="namespace" values={props.suggestions?.namespaces} {...props} />
-      <SuggestionInput field="environment" values={props.suggestions?.environments} {...props} />
+      <Form.Item
+        htmlFor="resource-reported-namespace"
+        label={<AttributeLabel label={t('entity.editor.serviceNamespace')} attribute="service.namespace" />}
+      >
+        <Input
+          id="resource-reported-namespace"
+          readOnly
+          variant="filled"
+          value={identity.namespace ?? ''}
+          placeholder={t('entity.editor.notReported')}
+        />
+      </Form.Item>
     </>
   );
 }
 
-export function EntityEditorAdvancedFields(props: FieldProps) {
-  const { t } = useTranslation();
-  return (
-    <>
-      <SuggestionInput field="owner" values={props.suggestions?.owners} {...props} />
-      <SuggestionInput field="system" values={props.suggestions?.systems} {...props} />
-      <SuggestionInput field="lifecycle" values={props.suggestions?.lifecycles} {...props} />
-      <SuggestionInput field="tier" values={props.suggestions?.tiers} {...props} />
-      <Form.Item label={t('entity.editor.fields.criticality')}>
-        <Select
-          allowClear
-          aria-label={t('entity.editor.fields.criticality')}
-          value={props.draft.criticality || undefined}
-          options={entityCriticalities.map(value => ({ value, label: t(`entity.editor.criticalities.${value}`) }))}
-          onChange={value => props.change('criticality', value ?? '')}
-        />
-      </Form.Item>
-      <EditorInput field="runbook" {...props} />
-      <EditorInput field="description" multiline {...props} />
-      <EditorInput field="labels" multiline {...props} />
-      <EditorInput field="tags" {...props} />
-    </>
-  );
-}
-
-function SuggestionInput({
+export function SuggestionInput({
   field,
   values,
-  ...props
-}: FieldProps & {
-  field: EntityEditorField;
+  label,
+  placeholder
+}: {
+  field: 'namespace' | 'environment' | 'owner' | 'system' | 'lifecycle' | 'tier';
   values: string[] | undefined;
+  label?: ReactNode;
+  placeholder?: string;
 }) {
   const { t } = useTranslation();
   return (
-    <Form.Item label={t(`entity.editor.fields.${field}`)}>
-      <AutoComplete
-        aria-label={t(`entity.editor.fields.${field}`)}
-        value={props.draft[field]}
-        options={(values ?? []).map(value => ({ value }))}
-        onChange={value => props.change(field, value)}
-      />
+    <Form.Item name={field} label={label ?? t(`entity.editor.fields.${field}`)}>
+      <AutoComplete placeholder={placeholder} options={(values ?? []).map(value => ({ value }))} />
     </Form.Item>
   );
-}
-
-function EditorInput({
-  field,
-  required,
-  multiline,
-  ...props
-}: FieldProps & {
-  field: EntityEditorField;
-  required?: boolean;
-  multiline?: boolean;
-}) {
-  const { t } = useTranslation();
-  const label = t(`entity.editor.fields.${field}`);
-  const controlProps = {
-    'aria-label': label,
-    value: props.draft[field],
-    onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
-      props.change(field, event.target.value)
-  };
-  return (
-    <Form.Item required={required ?? false} label={label} {...errorProps(field, props.errors, t)}>
-      {multiline ? (
-        <Input.TextArea rows={field === 'description' ? 3 : 2} {...controlProps} />
-      ) : (
-        <Input {...controlProps} />
-      )}
-    </Form.Item>
-  );
-}
-
-function errorText(field: EntityEditorField, errors: EntityEditorErrors, t: (key: string) => string) {
-  const error = errors[field];
-  return error ? t(`entity.editor.validation.${field}.${error}`) : undefined;
-}
-
-function errorProps(field: EntityEditorField, errors: EntityEditorErrors, t: (key: string) => string) {
-  const help = errorText(field, errors, t);
-  return help ? { validateStatus: 'error' as const, help } : {};
 }

@@ -48,6 +48,7 @@ function logDraftFromQuery(query: Extract<ExploreQuery, { signal: 'logs' }>): Lo
   return {
     ...sharedDraftFromQuery(query),
     signal: 'logs',
+    logAskWindow: undefined,
     sort: query.sort ?? 'newest',
     logSort: query.logSort,
     logAnalysis: query.logAnalysis,

@@ -17,6 +17,8 @@
 
 package org.apache.hertzbeat.alert.service;
 
+import org.apache.hertzbeat.common.entity.alerter.AlertDefine;
+
 import java.util.List;
 import java.util.Map;
 
@@ -24,6 +26,23 @@ import java.util.Map;
  * datasource service
  */
 public interface DataSourceService {
+
+    /** Maximum size of an alert query in UTF-16 code units. */
+    int MAX_QUERY_LENGTH = 8_192;
+
+    /** Optional exact executor binding stored with a periodic metric rule. */
+    static String metricProvider(AlertDefine rule) {
+        return rule.getAnnotations() == null ? null : rule.getAnnotations().get("hertzbeat_metric_datasource");
+    }
+
+    /** Check the expression and any explicit provider without querying the warehouse. */
+    void validateMetricExpression(String datasource, String expr, String provider);
+
+    /** Evaluate using the named PromQL executor when supplied. */
+    List<Map<String, Object>> calculate(String datasource, String expr, String provider);
+
+    /** Preview using the named PromQL executor when supplied. */
+    List<Map<String, Object>> calculatePreview(String datasource, String expr, String provider);
 
     /**
      * execute query expr calculate

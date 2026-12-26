@@ -15,27 +15,28 @@
  * limitations under the License.
  */
 
+import { readLogMonitorCondition } from '@/shared/navigation/log-monitor-draft';
 import {
   AlertRuleContractError,
   alertRuleTypes,
   type AlertRule,
   type AlertRuleDataType,
-  type AlertRuleDatasource,
   type AlertRuleKind,
   type AlertRuleType
 } from './alert-rule-types';
-import type { AlertRuleDraft } from './alert-rule-draft-contract';
+import {
+  alertRuleExpressionLimit,
+  alertRulePreviewBinding,
+  usesLogWindow,
+  type AlertRuleDraft,
+  type AlertRulePreviewRequest
+} from './alert-rule-draft-contract';
 import { parseMetricAlertCondition } from './alert-rule-condition';
 import { logAlertFields } from './alert-rule-log-fields';
 import { createMetricAlertEditorDraft, metricAlertEditorFromExpression } from './alert-rule-metric-draft';
 import { parseRealtimeMetricExpression } from './alert-rule-metric-expression';
 
-export type { AlertRuleDraft } from './alert-rule-draft-contract';
-export type AlertRulePreviewRequest = {
-  type: AlertRuleType;
-  datasource: AlertRuleDatasource;
-  expr: string;
-};
+export type { AlertRuleDraft, AlertRulePreviewRequest } from './alert-rule-draft-contract';
 
 export const alertRuleSeverities = ['emergency', 'critical', 'warning'] as const;
 export const alertRuleModes = ['group', 'individual'] as const;
@@ -104,8 +105,8 @@ export function buildAlertRuleTogglePayload(rule: AlertRule, enable: boolean) {
 
 export function buildAlertRulePreviewRequest(draft: AlertRuleDraft): AlertRulePreviewRequest {
   const type = typeForDraft(draft);
-  if (!validBoundedText(draft.expr, 2048)) throw contract('expr is invalid');
-  return { type, datasource: datasourceFor(type), expr: draft.expr.trim() };
+  if (!validBoundedText(draft.expr, alertRuleExpressionLimit(draft))) throw contract('expr is invalid');
+  return { type, expr: draft.expr.trim(), ...alertRulePreviewBinding(draft) };
 }
 
 export function validateAlertRuleDraft(draft: AlertRuleDraft) {
@@ -126,6 +127,7 @@ export function validateAlertRuleDraft(draft: AlertRuleDraft) {
     'alertMode',
     (!draft.persisted || draft.strategyChanged === true) &&
       draft.dataType === 'log' &&
+      !usesLogWindow(draft) &&
       !alertRuleModes.includes(alertRuleLabelValue(draft.labelsText, 'alert_mode') as AlertRuleMode)
   );
   recordInvalidDraftField(invalid, 'annotations', !validNullableMap(draft.annotations));
@@ -146,17 +148,14 @@ function recordInvalidDraftField(
 }
 
 function validDraftExpression(draft: AlertRuleDraft) {
-  if (!validWritableText(draft.expr, draft.strategyChanged ? undefined : draft.persisted?.expr, 2048)) return false;
+  const prior = draft.strategyChanged ? undefined : draft.persisted?.expr;
+  if (!validWritableText(draft.expr, prior, alertRuleExpressionLimit(draft))) return false;
+  if (usesLogWindow(draft) && readLogMonitorCondition(draft.expr)?.threshold == null) return false;
   if (realtimeLogExpressionExceedsLimit(draft)) return false;
-  if (periodicMetricExpressionExceedsLimit(draft)) return false;
   if (requiresCompleteMetricExpression(draft)) {
     return parseRealtimeMetricExpression(draft.expr) !== null;
   }
   return true;
-}
-
-function periodicMetricExpressionExceedsLimit(draft: AlertRuleDraft) {
-  return draft.kind === 'periodic' && draft.dataType === 'metric' && draft.expr.length > 100;
 }
 
 function realtimeLogExpressionExceedsLimit(draft: AlertRuleDraft) {
@@ -228,10 +227,6 @@ function typeForDraft(draft: AlertRuleDraft): AlertRuleType {
   return value as AlertRuleType;
 }
 
-function datasourceFor(type: AlertRuleType): AlertRuleDatasource {
-  return type === 'periodic_log' || type === 'periodic_trace' ? 'sql' : 'promql';
-}
-
 function preserveNullStrategy(draft: AlertRuleDraft, selected: AlertRuleType) {
   // Preserve a legacy null strategy until the operator changes the visible strategy.
   return !draft.strategyChanged && draft.persisted?.type === null && selected === 'realtime_metric' ? null : selected;
@@ -241,7 +236,7 @@ function resolveDatasource(draft: AlertRuleDraft, selected: AlertRuleType) {
   // Datasource is persistence evidence and changes only with the visible strategy.
   const displayedOriginal = draft.persisted?.type ?? 'realtime_metric';
   if (!draft.strategyChanged && draft.persisted && selected === displayedOriginal) return draft.persisted.datasource;
-  return datasourceFor(selected);
+  return alertRulePreviewBinding(draft).datasource;
 }
 
 function resolveNullableText(value: string, original: string | null | undefined) {

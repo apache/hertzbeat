@@ -1,0 +1,76 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements. See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License. You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+.search {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+}
+
+.search form,
+.field {
+  display: grid;
+  gap: 6px;
+}
+
+.search fieldset {
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.records {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.records table {
+  width: 100%;
+  min-width: 38rem;
+  border-collapse: collapse;
+}
+
+.search th,
+.search td {
+  padding: 6px;
+  text-align: start;
+  vertical-align: top;
+  border-bottom: 1px solid var(--ant-color-border-secondary);
+  overflow-wrap: anywhere;
+}
+
+.records th,
+.records td:nth-child(2) {
+  white-space: nowrap;
+}
+
+.records td:nth-child(2) {
+  font-variant-numeric: tabular-nums;
+}
+
+.records td:nth-child(3) {
+  min-width: 15ch;
+}
+
+.search summary {
+  cursor: pointer;
+}
+
+.search pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

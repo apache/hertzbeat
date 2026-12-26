@@ -16,8 +16,8 @@
  */
 
 import { z } from 'zod';
-import { apiMessageGet } from '@/core/http/api-message';
-const referenceTableName = z.string().regex(/^[a-z][a-z0-9_]{0,63}$/u);
+import { apiMessageGet, apiMessagePost } from '@/core/http/api-message';
+import { referenceTableName } from '@/shared/query-context/metric-reference-join';
 
 const base = '/api/metrics/reference-tables';
 const summary = z.object({
@@ -28,6 +28,8 @@ const summary = z.object({
   rowCount: z.number().int().nonnegative()
 });
 const page = z.object({ items: z.array(summary), next: referenceTableName.nullable() });
+export type ReferenceTable = z.infer<typeof summary>;
+export type ReferenceImport = { name: string; primaryKey: string; revision: string | null; csv: string };
 
 export async function referenceTablePage(after: string, signal: AbortSignal) {
   const path = after ? base + '?' + new URLSearchParams({ after }).toString() : base;
@@ -36,4 +38,8 @@ export async function referenceTablePage(after: string, signal: AbortSignal) {
 
 export async function referenceTable(name: string, signal: AbortSignal) {
   return summary.parse(await apiMessageGet(base + '/' + encodeURIComponent(name), { signal }));
+}
+
+export async function importReferenceTable(draft: ReferenceImport, signal: AbortSignal) {
+  return summary.parse(await apiMessagePost(base, draft, { signal }));
 }

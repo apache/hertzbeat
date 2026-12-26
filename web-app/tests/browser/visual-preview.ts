@@ -56,7 +56,10 @@ async function frame(page: Page, name: string) {
 async function preview(page: Page, id: string, name: string) {
   await frame(page, name);
   if (id === 'explore-timeseries') {
-    await page.locator('[data-log-representations] button:not([aria-pressed])').press('Enter');
+    await page
+      .locator('[data-log-representations]')
+      .getByRole('button', { name: /^(日志分析|Log analysis)$/u })
+      .press('Enter');
     await expect(page.getByRole('dialog').getByRole('combobox').first()).toBeVisible();
     await settleVisualPage(page);
     await frame(page, name + '-settings');
@@ -64,12 +67,19 @@ async function preview(page: Page, id: string, name: string) {
   if (id === 'instrumentation-config') {
     const service = page.getByRole('textbox', { name: /服务名称|Service name/i }).first();
     await service.fill('checkout-demo');
-    const platform = page.getByRole('combobox', { name: /平台|Platform/i });
-    await platform.focus();
-    await platform.press('ArrowDown');
-    await platform.press('ArrowDown');
-    await platform.press('Enter');
-    await expect(page.locator('.ant-select-selection-item').filter({ hasText: 'Linux ARM64' })).toBeVisible();
+    // Compare the same platform on both builds, including a change in the Ant control.
+    const arm = page.getByRole('radio', { name: 'Linux ARM64', exact: true });
+    if (await arm.isVisible()) {
+      await arm.check();
+      await expect(arm).toBeChecked();
+    } else {
+      const platform = page.getByRole('combobox', { name: /平台|Platform/i });
+      await platform.focus();
+      await platform.press('ArrowDown');
+      await platform.press('ArrowDown');
+      await platform.press('Enter');
+      await expect(page.locator('.ant-select-selection-item').filter({ hasText: 'Linux ARM64' })).toBeVisible();
+    }
     await settleVisualPage(page);
     await frame(page, name + '-edited');
   }

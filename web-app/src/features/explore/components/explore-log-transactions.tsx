@@ -19,17 +19,24 @@ import type { RefObject } from 'react';
 import { Button } from 'antd';
 import type { TFunction } from 'i18next';
 import type { LogTransactionsView } from '../model/explore-log-transactions-view';
+import { LogGroupToolbar } from './log-group-toolbar';
+import { LogGroupExport } from './explore-log-group-export';
+import { transactionCsv } from '../model/explore-log-group-export';
 import { ExploreInvalidLogFilter } from './explore-invalid-log-filter';
 import { LogTransactionStatus } from './explore-log-transaction-status';
 import styles from './explore-log-transactions.module.css';
 type Props = {
+  loadAll?: (
+    data: NonNullable<LogTransactionsView['data']>,
+    signal: AbortSignal
+  ) => Promise<NonNullable<LogTransactionsView['data']>>;
   load: LogTransactionsView;
   t: TFunction;
   selected: string | undefined;
   onSelect: (identity: string) => void;
   buttons: RefObject<Map<string, HTMLElement>>;
 };
-export function ExploreLogTransactions({ load, t, selected, onSelect, buttons }: Props) {
+export function ExploreLogTransactions({ loadAll, load, t, selected, onSelect, buttons }: Props) {
   const data = load.data;
   if (load.state === 'invalid_filter')
     return (
@@ -41,8 +48,22 @@ export function ExploreLogTransactions({ load, t, selected, onSelect, buttons }:
   if (load.state !== 'ready' || !data) return <LogTransactionStatus state={load.state} retry={load.retry} t={t} />;
   return (
     <section className={styles.result}>
+      <LogGroupToolbar
+        actions={
+          data.items.length > 0 && (
+            <LogGroupExport
+              data={data}
+              t={t}
+              all={data.truncated ? loadAll : true}
+              kind="transactions"
+              csv={transactionCsv}
+            />
+          )
+        }
+      >
+        <TransactionSummary data={data} t={t} />
+      </LogGroupToolbar>
       <p>{t('explore.logTransactions.explanation')}</p>
-      <TransactionSummary data={data} t={t} />
       <p>{t('explore.logTransactions.observedHint')}</p>
       <TransactionTable data={data} selected={selected} buttons={buttons} onSelect={onSelect} t={t} />
       <p>
@@ -124,17 +145,14 @@ function TransactionTable({
 function TransactionSummary({ data, t }: { data: Data; t: TFunction }) {
   return (
     <>
-      {' '}
-      <header>
-        <h2>{t('explore.logTransactions.title')}</h2>
-        {(['idTotal', 'seedTotal', 'usableTotal', 'relatedTotal'] as const).map((key, i) => (
-          <span key={key}>
-            {t('explore.logTransactions.' + key, {
-              count: [data.transactionCount, data.seedLogCount, data.usableSeedLogCount, data.relatedLogCount][i]
-            })}
-          </span>
-        ))}
-      </header>
+      <h2>{t('explore.logTransactions.title')}</h2>
+      {(['idTotal', 'seedTotal', 'usableTotal', 'relatedTotal'] as const).map((key, i) => (
+        <span key={key}>
+          {t('explore.logTransactions.' + key, {
+            count: [data.transactionCount, data.seedLogCount, data.usableSeedLogCount, data.relatedLogCount][i]
+          })}
+        </span>
+      ))}
     </>
   );
 }

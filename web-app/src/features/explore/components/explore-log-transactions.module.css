@@ -25,7 +25,15 @@
   line-height: 1.6;
   margin: var(--hb-space-2) 0;
 }
-.result header,
+.patternResults {
+  composes: result;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--hb-toolbar-gap);
+}
+.patternResults > p {
+  margin: 0;
+}
 .rail header,
 .rail footer {
   display: flex;
@@ -36,21 +44,11 @@
   border-bottom: 1px solid var(--hb-border);
   padding-block: var(--hb-space-2);
 }
-.result > header {
-  min-height: 0;
-  padding: 0;
-  border-bottom: 0;
-  gap: var(--hb-toolbar-gap);
-}
 .result h2,
 .rail h2 {
   font-size: var(--hb-section-title-size);
   margin: 0;
   overflow-wrap: anywhere;
-}
-.result header > span {
-  font-size: 12px;
-  color: var(--hb-text-secondary);
 }
 .scroll {
   overflow: auto;

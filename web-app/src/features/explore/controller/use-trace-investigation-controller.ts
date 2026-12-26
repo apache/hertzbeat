@@ -25,61 +25,83 @@ import { ExploreInvestigationContractError } from '../api/explore-investigation-
 import type { TraceInvestigationViewState } from '../model/explore-investigation-contract';
 import { exploreInvestigationRoute } from '../model/explore-investigation-model';
 import { createTraceInvestigationPersesResults } from '../model/explore-investigation-perses-model';
+import { traceServiceScope } from '../model/trace-service-evidence';
 import { exploreQueryContext, type TraceExploreQuery } from '../model/explore-model';
 import { exploreQueryKeys } from './explore-query-keys';
+import { useTraceServiceEvidence } from './use-trace-service-evidence';
 
 export function useTraceInvestigationController(query: TraceExploreQuery) {
   const { session } = useSession();
+  const authenticated = session?.authenticated === true;
   const identity = JSON.stringify(
     session ? [session.authenticated, session.username, session.workspaceId, session.roles] : []
   );
   const route = exploreInvestigationRoute(query);
   const traceRoute = route.kind === 'trace' ? route : undefined;
-  const scope = exploreQueryContext(query);
   const refreshRevision = useSharedTimeOptional()?.refreshRevision ?? 0;
-  const ownerKey = traceRoute
-    ? [
-        identity,
-        ...exploreQueryKeys.traceInvestigation(
-          scope,
-          traceRoute.window,
-          traceRoute.traceId,
-          undefined,
-          refreshRevision,
-          query.source
-        )
-      ]
-    : undefined;
+  const ownerKey = traceRoute ? traceEvidenceKey(identity, query, traceRoute, undefined, refreshRevision) : undefined;
   const request = useQuery({
     queryKey: traceRoute
-      ? [
-          identity,
-          ...exploreQueryKeys.traceInvestigation(
-            scope,
-            traceRoute.window,
-            traceRoute.traceId,
-            traceRoute.spanId,
-            refreshRevision,
-            query.source
-          )
-        ]
+      ? traceEvidenceKey(identity, query, traceRoute, traceRoute.spanId, refreshRevision)
       : ['explore-investigation', 'trace', 'inactive'],
     queryFn: traceRoute
       ? ({ signal }) =>
-          loadTraceInvestigation(traceRoute.traceId, traceRoute.spanId, traceRoute.window, signal, query.source, scope)
+          loadTraceInvestigation(
+            traceRoute.traceId,
+            traceRoute.spanId,
+            traceRoute.window,
+            signal,
+            query.source,
+            exploreQueryContext(query)
+          )
       : skipToken,
     retry: false,
-    enabled: Boolean(session?.authenticated),
+    enabled: authenticated,
     placeholderData: (previous, previousQuery) =>
       ownerKey && sameEvidenceOwner(ownerKey, previousQuery?.queryKey) ? previous : undefined,
     staleTime: 30_000
   });
+  const state = traceInvestigationState(query, route, request);
+  const evidenceCurrent = authenticated && !request.isPlaceholderData && !request.isFetching && !request.error;
+  const needs = supportingEvidenceNeeds(query, state);
+  const supportingEvidence = useTraceServiceEvidence(needs, identity, refreshRevision, evidenceCurrent);
   return {
-    state: traceInvestigationState(query, route, request),
-    evidenceCurrent: !request.isPlaceholderData && !request.isFetching && !request.error,
+    state,
+    evidenceCurrent,
+    supportingEvidence,
     evidenceIdentity: JSON.stringify(ownerKey),
-    refetch: () => (traceRoute ? request.refetch().then(() => undefined) : Promise.resolve())
+    refetch: () => {
+      supportingEvidence.refresh();
+      return traceRoute ? request.refetch().then(() => undefined) : Promise.resolve();
+    }
   };
+}
+
+function traceEvidenceKey(
+  identity: string,
+  query: TraceExploreQuery,
+  route: Extract<ReturnType<typeof exploreInvestigationRoute>, { kind: 'trace' }>,
+  spanId: string | undefined,
+  revision: number
+) {
+  return [
+    identity,
+    ...exploreQueryKeys.traceInvestigation(
+      exploreQueryContext(query),
+      route.window,
+      route.traceId,
+      spanId,
+      revision,
+      query.source
+    )
+  ];
+}
+
+function supportingEvidenceNeeds(query: TraceExploreQuery, state: TraceInvestigationViewState) {
+  if (query.source === 'self' || state.kind !== 'ready') return { scope: undefined, metrics: false, red: false };
+  const metrics = state.snapshot.metrics.state !== 'ready';
+  const red = state.snapshot.red.state !== 'ready';
+  return { scope: metrics || red ? traceServiceScope(state.snapshot) : undefined, metrics, red };
 }
 
 function sameEvidenceOwner(current: readonly unknown[], previous: readonly unknown[] | undefined) {
