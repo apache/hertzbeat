@@ -140,6 +140,14 @@
       "missing": "排除條件仍包含缺失值。有界覆蓋範圍描述的是已觀測候選列。",
       "spanMeaning": "條件匹配同一個已觀測 Span。排除操作後，同一鏈路的其他 Span 仍可能匹配。",
       "rawLabel": "進階"
+    },
+    "searchBar": {
+      "findValues": "尋找值",
+      "hideFacet": "隱藏篩選欄位",
+      "restoreFacets": "顯示已隱藏欄位（{{count}}）",
+      "findFacets": "搜尋篩選欄位",
+      "noFields": "沒有相符的欄位",
+      "noValues": "沒有相符的值"
     }
   },
   "logFederation": {
