@@ -17,7 +17,9 @@
 
 package org.apache.hertzbeat.manager.controller;
 
+import static org.apache.hertzbeat.common.constants.CommonConstants.MONITOR_CONFLICT_CODE;
 import static org.apache.hertzbeat.common.constants.CommonConstants.MONITOR_NOT_EXIST_CODE;
+import static org.apache.hertzbeat.common.constants.CommonConstants.PARAM_INVALID_CODE;
 import static org.springframework.http.MediaType.APPLICATION_JSON_VALUE;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -48,6 +50,7 @@ import org.apache.hertzbeat.manager.service.ObserveEntityService;
 import org.apache.hertzbeat.manager.service.entity.EntityApmRedReadModelService;
 import org.springframework.data.domain.Page;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -200,8 +203,19 @@ public class EntityController {
     public ResponseEntity<Message<EntityApmRedView>> getEntityApmRedSignal(
             @Parameter(description = "Entity ID", example = "87584674384") @PathVariable("id") long id,
             @Parameter(description = "Start epoch milliseconds") @RequestParam long start,
-            @Parameter(description = "End epoch milliseconds") @RequestParam long end) {
-        EntityApmRedView view = entityApmRedReadModelService.query(id, start, end);
+            @Parameter(description = "End epoch milliseconds") @RequestParam long end,
+            @RequestParam(required = false) String serviceName, @RequestParam(required = false) String serviceNamespace,
+            @RequestParam(required = false) String environment) {
+        if (serviceName == null ? serviceNamespace != null || environment != null : serviceName.isBlank()) {
+            return ResponseEntity.badRequest().body(Message.fail(PARAM_INVALID_CODE, "A deployment requires a service name"));
+        }
+        var deployment = serviceName == null ? null : new EntityApmRedReadModelService.Deployment(serviceName, serviceNamespace, environment);
+        EntityApmRedView view;
+        try {
+            view = entityApmRedReadModelService.query(id, start, end, deployment);
+        } catch (EntityApmRedReadModelService.DeploymentConflictException conflict) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Message.fail(MONITOR_CONFLICT_CODE, conflict.getMessage()));
+        }
         if (view == null) {
             return ResponseEntity.ok(Message.fail(MONITOR_NOT_EXIST_CODE, "Entity not exist."));
         }
