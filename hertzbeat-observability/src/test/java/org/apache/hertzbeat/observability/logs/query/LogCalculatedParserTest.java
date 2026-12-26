@@ -196,10 +196,10 @@ class LogCalculatedParserTest {
         assertThrows(IllegalArgumentException.class,
                 () -> LogCalculatedParser.validate(FORMULA.replace("@duration_ms / 1000", "if(true, 1, \\\"no\\\")")));
         assertThrows(IllegalArgumentException.class,
-                () -> LogCalculatedParser.validate(FORMULA.replace("@duration_ms / 1000", "if(@flag, true, false)")));
+                () -> LogCalculatedParser.validate(FORMULA.replace("@duration_ms / 1000", "if(5, true, false)")));
         assertThrows(IllegalArgumentException.class,
                 () -> LogCalculatedParser.validate(FORMULA.replace("@duration_ms / 1000",
-                        "textjoin(\\\"-\\\", false, \\\"x\\\", \\\"y\\\")")));
+                        "textjoin(\\\"-\\\", 7, \\\"x\\\", \\\"y\\\")")));
         var maximum = LogCalculatedParser.validate(FORMULA.replace("@duration_ms / 1000",
                 "max(-1, 1, 5, 5)"));
         assertEquals("number", maximum.fields().getFirst().outputs().getFirst().type());
@@ -256,6 +256,20 @@ class LogCalculatedParserTest {
         var nodes = assertThrows(LogCalculatedFormula.ValidationException.class,
                 () -> LogCalculatedFormula.parse("1+".repeat(33) + "1"));
         assertEquals("budget_exceeded", nodes.code());
+    }
+
+    @Test
+    void acceptsDocumentedFormulaSpellingsAndRejectsInvalidOptions() {
+        for (String formula : List.of("ceil(@raw)", "ceiling(@raw)", "textjoin(\",\",false,@city,6)",
+                "if(@flag,\"yes\",\"no\")", "regexp_like(message,\"timeout\")", "concat(\"n=\",1+2)",
+                "regexp_replace(@raw,\"(?P<n>[0-9]+)\",\"${n}\",2,0)")) {
+            LogCalculatedFormula.type(LogCalculatedFormula.parse(formula), Map.of());
+        }
+        for (String formula : List.of("regexp_replace(@raw,\"x\",\"y\",-1)", "regexp_replace(@raw,\"x\",\"y\",0,-2)",
+                "regexp_replace(@raw,\"(x)\",\"${missing}\")", "textjoin(\",\",7,\"x\")", "if(7,1,2)")) {
+            assertThrows(LogCalculatedFormula.ValidationException.class,
+                    () -> LogCalculatedFormula.type(LogCalculatedFormula.parse(formula), Map.of()));
+        }
     }
 
     @Test
