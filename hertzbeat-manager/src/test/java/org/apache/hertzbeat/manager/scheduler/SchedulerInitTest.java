@@ -20,6 +20,7 @@ package org.apache.hertzbeat.manager.scheduler;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -29,6 +30,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import org.apache.hertzbeat.common.constants.CommonConstants;
+import org.apache.hertzbeat.common.entity.dto.CollectorInfo;
 import org.apache.hertzbeat.common.entity.job.Job;
 import org.apache.hertzbeat.common.entity.manager.Monitor;
 import org.apache.hertzbeat.manager.config.PrometheusProxyConfig;
@@ -90,6 +92,15 @@ class SchedulerInitTest {
 
     @Mock
     private ObjectProvider<MonitorService> monitorServiceProvider;
+
+    @Test
+    void builtInCollectorReportsTheConfiguredReleaseVersion() throws Exception {
+        ReflectionTestUtils.setField(schedulerInit, "collectorVersion", "2.0.0");
+        schedulerInit.run();
+        ArgumentCaptor<CollectorInfo> registered = ArgumentCaptor.forClass(CollectorInfo.class);
+        verify(collectorScheduling).collectorGoOnline(eq(CommonConstants.MAIN_COLLECTOR_NODE), registered.capture(), eq(false));
+        assertEquals("2.0.0", registered.getValue().getVersion());
+    }
 
     @Test
     void startupLoadsDefinitionsBeforeRestoringPersistedMonitor() throws Exception {

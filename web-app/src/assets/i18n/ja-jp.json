@@ -184,6 +184,32 @@
       "edge": "エッジ"
     }
   },
+  "entityRegistration": {
+    "action": "観測サービスを登録",
+    "confirm": "選択した {{count}} 件を登録",
+    "retry": "{{count}} 件を再試行",
+    "complete": "登録完了",
+    "summary": "新規サービス {{services}} 件、モニター {{monitors}} 件、競合 {{conflicts}} 件。",
+    "partial": "{{completed}} 件が完了しました。{{remaining}} 件は失敗または変更され、再試行できます。",
+    "completed": "選択したデプロイ {{completed}} 件をすべて登録しました。",
+    "failed": "登録を完了できませんでした。",
+    "conflict": "競合",
+    "conflictHint": "少なくとも 1 つのサービスが複数の登録済みリソースに一致します。リソースカタログで重複 ID を解消してから再試行してください。",
+    "monitorConflicts": "モニター競合 {{count}} 件",
+    "detached": "手動解除済み",
+    "detachedHint": "この観測は手動で解除されました。観測サービスを開き、この行を再度登録してください。",
+    "monitors": "モニター",
+    "ignoredHint": "解除済みまたは対象が無効な ID は自動登録されません。実際の観測詳細を開き、対象を解決してからその行を登録してください。",
+    "states": {
+      "new": "未登録",
+      "registered": "登録済み",
+      "conflict": "競合",
+      "ignored": "無視",
+      "created": "作成済み",
+      "missing": "観測対象外",
+      "unavailable": "利用不可"
+    }
+  },
   "entity": {
     "results": {
       "total": "リソース数: {{count}}"
@@ -919,6 +945,13 @@
       "unavailable": "この列は並べ替えできません。",
       "pendingShort": "並び順は未適用"
     }
+  },
+  "catalogIntake": {
+    "connect": "テレメトリーを接続",
+    "back": "カタログに戻る",
+    "review": "関連付けを確認",
+    "observation": "観測したサービスを表示",
+    "browse": "同じ環境のサービスを見る（30 分）"
   },
   "instrumentation": {
     "title": "アプリケーションを計装",
@@ -2288,6 +2321,7 @@
       "environmentEmpty": "環境なし"
     },
     "v3": {
+      "serverTime": "サーバー時刻 {{time}}",
       "otherStatus": "その他の状態",
       "firingGroups": "発火中のアラートグループ {{count}}件",
       "unavailableMonitors": "利用不可の監視 {{count}}件",
@@ -3157,6 +3191,7 @@
   },
   "systemConfig": {
     "title": "システム設定",
+    "description": "共通の言語とタイムゾーンを設定します。",
     "loading": "システム設定を読み込んでいます…",
     "readOnly": "システム設定を変更できるのは管理者のみです。",
     "recovery": "保存した設定を確認できませんでした。続行する前に現在のサーバー設定を確認してください。",
@@ -3728,7 +3763,8 @@
       "clearSaved": "保存済み認証情報を消去",
       "retainHint": "空欄のままにすると保存済み認証情報を保持します",
       "enterHint": "認証情報を入力",
-      "clearPending": "保存時に認証情報を消去します"
+      "clearPending": "保存時に認証情報を消去します",
+      "reenter": "宛先または認証方式が変更されました。認証情報を再入力してください。"
     },
     "types": {
       "sms": "SMS",
@@ -5775,7 +5811,7 @@
     "invalidWindow": "24 時間以内の有効な調査期間を選択してください。",
     "latestTrace": "期間内の最終観測トレース",
     "freshnessLimit": "観測時刻は過去の証拠であり、サービスの正常性や稼働を保証しません。",
-    "entity": "エンティティの証拠を開く",
+    "entity": "リソースの詳細を開く",
     "red": "リクエスト RED · Greptime Flow",
     "redLimit": "サービス全体が対象です。観測済み SERVER リクエストを 60 秒バケットで集計します。境界が揃わない期間でも分単位のバケット全体を選択します。サンプリングの完全性は不明です。P95 は近似値で、取得できない場合があります。",
     "requests": "観測リクエスト",
