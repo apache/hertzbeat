@@ -18,7 +18,6 @@
 import { Alert, Button, Descriptions } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import { buildObservedRecordPath } from '@/shared/navigation/catalog-deployment';
 import { buildServicesPath, servicesExactWindow, type ServicesQuery } from '@/shared/navigation/services-path';
 import { OperationalPage, OperationalPageHeader, OperationalStatePanel } from '@/shared/operational-page';
 import { formatShortLocalTimeRange } from '@/shared/time';
@@ -29,6 +28,7 @@ import { ServiceProfilingSection } from './service-profiling-section';
 import { ServiceFrontendActivitySection } from './service-frontend-activity';
 import { ServiceCostSection } from './service-cost-section';
 import { ObservedEndpoints } from './observed-endpoints';
+import { ServiceCatalogAction } from './service-registration';
 import { ServiceAssignmentAction } from './service-assignment';
 import { useObservedService } from '../controller/use-observed-service';
 import type { ServiceObservationRow } from '../model/service-observation';
@@ -107,11 +107,7 @@ function Observation({
           current={entity?.displayName || entity?.name}
           conflict={registrationConflict}
         />
-        {entity && (
-          <Link to={buildObservedRecordPath(entity.id, { ...scope, timeZone: query.timeZone ?? 'UTC' })}>
-            {t('services.entity')}
-          </Link>
-        )}
+        <ServiceCatalogAction scope={scope} workspaceId={workspaceId} row={row} query={query} />
       </ObservedEndpoints>
       <ServiceRuntimeSection
         key={buildServicesPath(query)}
