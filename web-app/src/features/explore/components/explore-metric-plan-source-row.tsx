@@ -73,9 +73,10 @@ function MetricSourceFields(props: Props & { update: (patch: Partial<MetricQuery
   const { t } = useTranslation();
   return (
     <div className={styles.queryFields}>
-      <label className={styles.metric}>
+      <div className={styles.metric}>
         <MetricPlanMetricInput row={row} onChange={metric => update({ metric })} />
-      </label>
+        {props.ask?.(row)}
+      </div>
       <MetricRowFilter {...{ row, update, activeRef }} discoveryControls={props.discoveryControls} />
       <label className={styles.aggregation}>
         <Select

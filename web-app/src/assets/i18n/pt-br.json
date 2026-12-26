@@ -42,7 +42,8 @@
     "delete": "Excluir",
     "back": "Voltar",
     "retry": "Tentar novamente",
-    "unavailable": "O serviço está indisponível. Verifique a conexão com o backend e tente novamente."
+    "unavailable": "O serviço está indisponível. Verifique a conexão com o backend e tente novamente.",
+    "close": "Fechar"
   },
   "menu": {
     "operatorConsole": "Console operacional",
@@ -2527,8 +2528,6 @@
     "loading": "Carregando dados de métricas…",
     "loadMore": "Carregar mais grupos de métricas",
     "loadMoreHistory": "Carregar mais gráficos históricos",
-    "historyOverview": "Gráficos históricos",
-    "historyOverviewCount": "{{count}} métricas para gráficos",
     "realtime": "Tempo real",
     "history": "Histórico",
     "historyUnsupported": "O histórico não está disponível para este grupo de métricas somente em tempo real.",

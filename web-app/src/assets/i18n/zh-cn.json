@@ -42,7 +42,8 @@
     "delete": "删除",
     "back": "返回",
     "retry": "重试",
-    "unavailable": "服务暂不可用，请检查后端连接后重试。"
+    "unavailable": "服务暂不可用，请检查后端连接后重试。",
+    "close": "关闭"
   },
   "menu": {
     "operatorConsole": "运维控制台",
@@ -2527,8 +2528,6 @@
     "loading": "正在加载指标数据…",
     "loadMore": "加载更多指标组",
     "loadMoreHistory": "加载更多历史图表",
-    "historyOverview": "历史图表",
-    "historyOverviewCount": "{{count}} 个可绘图指标",
     "realtime": "实时",
     "history": "历史",
     "historyUnsupported": "此仅实时指标组不支持历史数据。",

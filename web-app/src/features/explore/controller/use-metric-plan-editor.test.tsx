@@ -57,9 +57,10 @@ it('serializes a legacy raw-default source without an invalid empty enum', () =>
     if (result.current && !result.current.invalid) result.current.select('memory');
   });
   const update = vi.mocked(model.updateField).mock.calls[0]?.[0];
-  expect(update?.field).toBe('metricPlan');
-  expect(JSON.parse(String(update?.value)).queries[0]).toMatchObject({ metric: 'memory', refId: 'a' });
-  expect(JSON.parse(String(update?.value)).queries[0].temporalAggregation).toBeUndefined();
+  if (update?.field !== 'metricPlan') throw new Error('Expected an encoded metric plan');
+  const source: unknown = JSON.parse(update.value).queries[0];
+  expect(source).toMatchObject({ metric: 'memory', refId: 'a' });
+  expect(source).not.toHaveProperty('temporalAggregation');
 });
 
 it('distinguishes pristine virtual selection from structured or rejected authoring', () => {

@@ -42,7 +42,8 @@
     "delete": "Delete",
     "back": "Back",
     "retry": "Retry",
-    "unavailable": "The service is unavailable. Check the backend connection and try again."
+    "unavailable": "The service is unavailable. Check the backend connection and try again.",
+    "close": "Close"
   },
   "menu": {
     "operatorConsole": "Operator console",
@@ -2527,8 +2528,6 @@
     "loading": "Loading metric data…",
     "loadMore": "Load more metric groups",
     "loadMoreHistory": "Load more history charts",
-    "historyOverview": "History charts",
-    "historyOverviewCount": "{{count}} chartable metrics",
     "realtime": "Realtime",
     "history": "History",
     "historyUnsupported": "History is not available for this realtime-only metric group.",

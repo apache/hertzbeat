@@ -42,7 +42,8 @@
     "delete": "刪除",
     "back": "返回",
     "retry": "重試",
-    "unavailable": "服務暫時無法使用，請檢查後端連線後重試。"
+    "unavailable": "服務暫時無法使用，請檢查後端連線後重試。",
+    "close": "關閉"
   },
   "menu": {
     "operatorConsole": "維運控制台",
@@ -2527,8 +2528,6 @@
     "loading": "正在載入指標資料…",
     "loadMore": "載入更多指標群組",
     "loadMoreHistory": "載入更多歷史圖表",
-    "historyOverview": "歷史圖表",
-    "historyOverviewCount": "{{count}} 個可繪圖指標",
     "realtime": "即時",
     "history": "歷史",
     "historyUnsupported": "此僅即時指標群組不支援歷史資料。",

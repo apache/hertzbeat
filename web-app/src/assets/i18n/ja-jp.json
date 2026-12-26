@@ -42,7 +42,8 @@
     "delete": "削除",
     "back": "戻る",
     "retry": "再試行",
-    "unavailable": "サービスを利用できません。バックエンド接続を確認して再試行してください。"
+    "unavailable": "サービスを利用できません。バックエンド接続を確認して再試行してください。",
+    "close": "閉じる"
   },
   "menu": {
     "operatorConsole": "運用コンソール",
@@ -2527,8 +2528,6 @@
     "loading": "メトリクスデータを読み込んでいます…",
     "loadMore": "メトリクスグループをさらに読み込む",
     "loadMoreHistory": "履歴チャートをさらに読み込む",
-    "historyOverview": "履歴チャート",
-    "historyOverviewCount": "グラフ化できる指標 {{count}} 件",
     "realtime": "リアルタイム",
     "history": "履歴",
     "historyUnsupported": "このリアルタイム専用メトリクスグループでは履歴を利用できません。",
