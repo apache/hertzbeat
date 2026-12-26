@@ -35,6 +35,21 @@
   min-width: 0;
 }
 
+.metricGrid[data-single='true'] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.metricScope {
+  margin: 0;
+  color: var(--hb-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.metricSelect {
+  width: 100%;
+  max-width: 100%;
+}
+
 .redRegion,
 .serviceMetrics {
   display: grid;

@@ -19,6 +19,8 @@
 
 package org.apache.hertzbeat.warehouse.store.history.tsdb.greptime;
 
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import org.apache.hertzbeat.common.observability.dto.log.LogCalculated;
@@ -30,12 +32,19 @@ final class GreptimeLogSubquery {
 
     static List<String> ctes(LogCalculated.Query query, String source, String rawSort) {
         var descriptor = query.subquery().descriptor();
-        String selection = query.selection() == null ? "" : " AND "
+        String mainSelection = query.selection() == null ? "" : " AND "
                 + GreptimeLogGroupProjection.selection(query.selection());
-        String childKey = GreptimeLogFacets.expression(LogFacets.Field.parse(descriptor.child().field()));
         String mainKey = GreptimeLogFacets.expression(LogFacets.Field.parse(descriptor.mainField()));
-        String childPredicate = GreptimeLogCalculatedPage.search(query.subquery().childSearch(), Map.of(), Map.of());
         String mainPredicate = GreptimeLogCalculatedPage.search(query.search(), Map.of(), Map.of());
+        if (descriptor.reference() != null) {
+            String keys = Base64.getEncoder().encodeToString(query.subquery().membership().delimitedKeys().getBytes(StandardCharsets.UTF_8));
+            String members = "SELECT unnest(string_to_array(arrow_cast(decode('" + keys + "','base64'),'Utf8'),chr(0)))";
+            String predicate = "COALESCE(" + mainKey + " IN (" + members + "),false)";
+            return List.of("filtered AS (SELECT *" + rawSort + " FROM " + source + " WHERE " + mainPredicate
+                    + mainSelection + " AND " + ("in".equals(descriptor.operator()) ? "" : "NOT ") + predicate + ")");
+        }
+        String childKey = GreptimeLogFacets.expression(LogFacets.Field.parse(descriptor.child().field()));
+        String childPredicate = GreptimeLogCalculatedPage.search(query.subquery().childSearch(), Map.of(), Map.of());
         var measure = descriptor.rank().measure();
         boolean distinct = "count_distinct".equals(measure.function());
         String childMetric = distinct
@@ -46,7 +55,7 @@ final class GreptimeLogSubquery {
         String keep = "in".equals(descriptor.operator()) ? "IS NOT NULL" : "IS NULL";
         return List.of(
                 "subquery_child AS (SELECT " + childKey + " AS child_key" + childMetric + " FROM " + source
-                        + " WHERE " + childPredicate + selection + ")",
+                        + " WHERE " + childPredicate + ")",
                 "subquery_counts AS (SELECT child_key, " + count + " AS child_count FROM subquery_child"
                         + " WHERE child_key IS NOT NULL GROUP BY child_key)",
                 "subquery_ranked AS (SELECT child_key, ROW_NUMBER() OVER (ORDER BY child_count " + order
@@ -54,7 +63,7 @@ final class GreptimeLogSubquery {
                 "subquery_top AS (SELECT child_key FROM subquery_ranked WHERE ordinal <= "
                         + descriptor.rank().limit() + ")",
                 "subquery_main AS (SELECT *, " + mainKey + " AS main_key" + rawSort + " FROM " + source
-                        + " WHERE " + mainPredicate + selection + ")",
+                        + " WHERE " + mainPredicate + mainSelection + ")",
                 "filtered AS (SELECT subquery_main.* FROM subquery_main LEFT JOIN subquery_top"
                         + " ON subquery_main.main_key = subquery_top.child_key WHERE subquery_top.child_key " + keep + ")");
     }

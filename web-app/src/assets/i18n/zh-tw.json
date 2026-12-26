@@ -1,11 +1,20 @@
 {
   "common": {
+    "columns": {
+      "moveLeft": "將 {{field}} 左移",
+      "moveRight": "將 {{field}} 右移",
+      "reset": "重設欄位",
+      "reorderHint": "拖曳欄標題即可調整欄位順序。"
+    },
     "requiredField": "請填寫此必填欄位。",
     "resizeColumn": "調整 {{field}} 欄寬。拖曳邊緣或使用左右鍵，Shift 加大步長。",
     "notFound": {
       "title": "頁面不存在",
       "description": "請求的 HertzBeat 頁面不存在。"
     },
+    "previousPage": "上一頁",
+    "nextPage": "下一頁",
+    "close": "關閉",
     "loading": "正在載入頁面…",
     "routeError": {
       "title": "頁面暫時無法使用",
@@ -856,6 +865,25 @@
       "discardConfirm": "放棄尚未儲存的變更嗎？",
       "discardAction": "放棄變更"
     }
+  },
+  "exploreFinding": {
+    "openLog": "在日誌探索中開啟",
+    "openLogQuery": "開啟原始查詢",
+    "askAi": "詢問 AI",
+    "attached": "已附加的調查發現（{{count}}）",
+    "detach": "移除附件",
+    "aiLimit": "請減少所選調查發現後再詢問 AI。",
+    "title": "調查發現",
+    "add": "儲存為調查發現",
+    "addQuery": "將目前查詢儲存為調查發現",
+    "saved": "已儲存調查發現",
+    "empty": "尚未儲存調查發現。",
+    "unavailable": "目前版本無法開啟這項調查發現。",
+    "name": "調查發現標題",
+    "note": "調查筆記",
+    "tooLarge": "這筆調查發現超過大小上限。",
+    "conflict": "這項調查發現已更新，請重新開啟後再編輯。",
+    "failed": "無法完成調查發現請求。"
   },
   "exploreMetric": {
     "series": "序列",
@@ -5916,6 +5944,8 @@
     }
   },
   "services": {
+    "showAllColumns": "全部欄位",
+    "compactColumns": "精簡欄位",
     "title": "服務",
     "description": "檢查已登記服務、請求 RED 和已觀測鏈路操作。",
     "search": "尋找服務",
@@ -6246,6 +6276,29 @@
     "alertEvents": "告警時間標記",
     "annotationError": "告警時間標記載入失敗",
     "annotationLimit": "顯示前 200 則告警",
+    "selectOneRow": "選取一列以檢視原始值或執行動作",
+    "previewFailed": "無法產生請求預覽",
+    "sendTest": "傳送測試請求",
+    "sendFailed": "傳送失敗或回應不可用，請先確認接收端。",
+    "executeAction": "執行動作",
+    "previewRequest": "預覽請求",
+    "rowActions": "列動作",
+    "selectRows": "選取列並查看原始值",
+    "targetsFailed": "無法載入允許的目標",
+    "noTargets": "此工作區尚未設定 HTTP 目標",
+    "httpAction": "HTTP 動作",
+    "addAction": "新增 HTTP 動作",
+    "actionName": "操作名稱",
+    "actionTarget": "允許的目標",
+    "bodyType": "內文格式",
+    "requestBody": "請求內文",
+    "credentialRef": "憑證參照",
+    "httpMethod": "請求方法",
+    "openLog": "檢視日誌",
+    "openMonitor": "檢視監控",
+    "openTrace": "檢視追蹤",
+    "originalValues": "檢視原始值",
+    "parameters": "查詢參數",
     "name": "儀表板名稱",
     "description": "說明",
     "key": "儀表板 ID",

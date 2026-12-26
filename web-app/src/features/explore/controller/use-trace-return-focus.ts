@@ -62,15 +62,8 @@ function canonicalPath(path: string) {
 }
 
 function dependencyReturnState(path: string, state: unknown) {
-  const pending = (
-    state as {
-      serviceMapReturn?: { path?: unknown; dependencyResources?: unknown; serviceVersionComparison?: unknown };
-    } | null
-  )?.serviceMapReturn;
-  if (!pending || pending.path !== path || safeTopologyContext(path) !== path) return;
-  if (!pending.dependencyResources && !pending.serviceVersionComparison) return;
-  return {
-    ...(pending.dependencyResources ? { dependencyResources: pending.dependencyResources } : {}),
-    ...(pending.serviceVersionComparison ? { serviceVersionComparison: pending.serviceVersionComparison } : {})
-  };
+  const pending = (state as { serviceMapReturn?: { path?: unknown; dependencyResources?: unknown } } | null)
+    ?.serviceMapReturn;
+  if (!pending?.dependencyResources || pending.path !== path || safeTopologyContext(path) !== path) return;
+  return { dependencyResources: pending.dependencyResources };
 }

@@ -50,22 +50,26 @@ test('Pointer drag and keyboard bounds preserve a readable Chinese column and it
   const current = Number(await handle.getAttribute('aria-valuenow'));
   expect(min).toBeGreaterThan(0);
   expect(max).toBeGreaterThan(current);
+  const header = table.locator('th:has([role=separator])').first();
+  const expectWidth = async (width: number) => {
+    await expect(handle).toHaveAttribute('aria-valuenow', String(width));
+    // Check the rendered column as well as the handle after Ant lays out the row.
+    await expect.poll(async () => Math.abs((await rect(header)).width - width)).toBeLessThanOrEqual(1);
+  };
   const box = await rect(handle);
   await page.mouse.move(box.x + box.width / 2, box.center);
   await page.mouse.down();
   await page.mouse.move(box.x + 1800, box.center, { steps: 8 });
   await page.mouse.up();
-  await expect(handle).toHaveAttribute('aria-valuenow', String(max));
+  await expectWidth(max);
   await handle.press('ArrowRight');
-  await expect(handle).toHaveAttribute('aria-valuenow', String(max));
+  await expectWidth(max);
   await handle.press('Home');
   await handle.press('ArrowLeft');
-  await expect(handle).toHaveAttribute('aria-valuenow', String(min));
-  const header = table.locator('th:has([role=separator])').first();
-  expect(Math.abs((await rect(header)).width - min)).toBeLessThanOrEqual(1);
+  await expectWidth(min);
   await expect(table.locator(rows)).toContainText(name);
   await handle.press('End');
-  await expect(handle).toHaveAttribute('aria-valuenow', String(max));
+  await expectWidth(max);
   const neighbour = table.getByRole('separator').nth(1);
   expect(Number(await neighbour.getAttribute('aria-valuenow'))).toBeGreaterThanOrEqual(
     Number(await neighbour.getAttribute('aria-valuemin'))
