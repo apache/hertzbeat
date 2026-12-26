@@ -60,7 +60,7 @@
   display: grid;
   gap: 10px;
 }
-.fields > label,
+.fields > label:not(:global(.ant-checkbox-wrapper)),
 .variableDefinition {
   display: grid;
   gap: 4px;
@@ -95,6 +95,14 @@
 .layoutFields label {
   display: grid;
   gap: 4px;
+}
+.gridHost {
+  align-self: start;
+}
+@media (min-width: 901px) {
+  .editorWorkspace > .gridHost {
+    grid-column: 2;
+  }
 }
 .gridHost,
 .grid {
