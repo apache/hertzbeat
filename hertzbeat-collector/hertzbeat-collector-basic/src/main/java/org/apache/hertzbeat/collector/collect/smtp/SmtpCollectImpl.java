@@ -60,6 +60,8 @@ public class SmtpCollectImpl extends AbstractCollect {
         try {
             smtp = new SMTP();
             smtp.setConnectTimeout(timeout);
+            // also bound reads, otherwise a server that stops responding blocks the collector thread
+            smtp.setDefaultTimeout(timeout);
             smtp.setCharset(StandardCharsets.UTF_8);
             smtp.connect(host, Integer.parseInt(port));
             if (smtp.isConnected()) {

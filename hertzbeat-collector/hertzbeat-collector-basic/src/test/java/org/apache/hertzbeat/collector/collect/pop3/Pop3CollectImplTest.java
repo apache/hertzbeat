@@ -20,13 +20,20 @@ package org.apache.hertzbeat.collector.collect.pop3;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Duration;
+import java.util.List;
+import org.apache.hertzbeat.collector.collect.ScriptedServer;
 import org.apache.hertzbeat.collector.dispatch.DispatchConstants;
 import org.apache.hertzbeat.common.entity.job.Metrics;
 import org.apache.hertzbeat.common.entity.job.protocol.Pop3Protocol;
 import org.apache.hertzbeat.common.entity.message.CollectRep;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Test case for {@link Pop3CollectImpl}
@@ -95,5 +102,68 @@ public class Pop3CollectImplTest {
     @Test
     void supportProtocol() {
         assertEquals(DispatchConstants.PROTOCOL_POP3, pop3Collect.supportProtocol());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"false", "true"})
+    void collectFailsWhenServerNeverSendsGreeting(String ssl) throws Exception {
+        try (ScriptedServer server = new ScriptedServer(null)) {
+            assertCollectFails(server, ssl, "timed out");
+        }
+    }
+
+    @Test
+    void collectFailsWhenServerStopsRespondingAfterGreeting() throws Exception {
+        try (ScriptedServer server = new ScriptedServer("+OK ready")) {
+            assertCollectFails(server, "false", "timed out");
+        }
+    }
+
+    @Test
+    void collectFailsWhenServerStopsRespondingAfterLogin() throws Exception {
+        try (ScriptedServer server = new ScriptedServer("+OK ready", "+OK", "+OK")) {
+            assertCollectFails(server, "false", "timed out");
+        }
+    }
+
+    @Test
+    void collectClosesConnectionWhenLoginIsRejected() throws Exception {
+        try (ScriptedServer server = new ScriptedServer("+OK ready", "+OK", "-ERR invalid password")) {
+            assertCollectFails(server, "false", "authentication failed");
+        }
+    }
+
+    @Test
+    void collectReturnsMailboxStatus() throws Exception {
+        try (ScriptedServer server = new ScriptedServer("+OK ready", "+OK", "+OK", "+OK 3 2048", "+OK bye")) {
+            CollectRep.MetricsData.Builder builder = collectFrom(server, "false");
+
+            assertEquals(CollectRep.Code.SUCCESS, builder.getCode(), builder.getMsg());
+            assertEquals(List.of("3", "2.0"), builder.getValues(0).getColumnsList());
+            assertTrue(server.awaitClientClosed());
+        }
+    }
+
+    private void assertCollectFails(ScriptedServer server, String ssl, String expectedMsg) throws Exception {
+        CollectRep.MetricsData.Builder builder = collectFrom(server, ssl);
+
+        assertEquals(CollectRep.Code.FAIL, builder.getCode());
+        assertTrue(builder.getMsg().contains(expectedMsg), builder.getMsg());
+        assertTrue(server.awaitClientClosed(), "the connection should be closed");
+    }
+
+    private CollectRep.MetricsData.Builder collectFrom(ScriptedServer server, String ssl) {
+        Pop3Protocol pop3 = Pop3Protocol.builder()
+            .host(server.host())
+            .port(server.port())
+            .timeout("500")
+            .ssl(ssl)
+            .email("test@example.com")
+            .authorize("auth")
+            .build();
+        Metrics metrics = Metrics.builder().pop3(pop3).aliasFields(List.of("email_count", "mailbox_size")).build();
+        CollectRep.MetricsData.Builder builder = CollectRep.MetricsData.newBuilder();
+        assertTimeoutPreemptively(Duration.ofSeconds(5), () -> pop3Collect.collect(builder, metrics));
+        return builder;
     }
 }
