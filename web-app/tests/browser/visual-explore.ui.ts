@@ -32,10 +32,14 @@ const toolbar = '[data-signal-result-toolbar]';
 const exportButton = 'button:has([data-result-export-label])';
 const facets = 'button:has([data-facet-toggle-label])';
 
-async function download(page: Page, format: 'CSV' | 'JSON', scope: 'page' | 'results') {
+async function download(page: Page, format: 'CSV' | 'JSON', scope: 'page' | 'results' | 'all-matches' | 'results-all') {
   const trigger = page.locator(toolbar).locator(exportButton);
   await trigger.click();
-  const choice = page.getByRole('menuitem', { name: format === 'CSV' ? /CSV/u : /Source JSON/u });
+  const label = scope === 'page' ? 'Current page' : scope === 'results' ? 'Returned results' : 'All matches';
+  const choice = page.getByRole('menuitem', {
+    name: label + ' · ' + (format === 'CSV' ? 'CSV' : 'Source JSON'),
+    exact: true
+  });
   await expectReachable(choice);
   await expect
     .poll(async () => {
@@ -80,6 +84,7 @@ for (const locale of ['zh-CN', 'en-US']) {
 test('log exports use the visible response after changing representation and reloading', async ({ page }) => {
   await openVisualPage(page, 'explore-logs', 'en-US');
   expect(await download(page, 'CSV', 'page')).toContain('Controlled log detail spacing evidence');
+  expect(await download(page, 'CSV', 'all-matches')).toContain('Controlled log detail spacing evidence');
   const buttons = page.locator('[data-log-representations]');
   for (const name of ['Table', 'Toplist']) {
     const choice = buttons.getByRole('button', { name, exact: true });
@@ -89,6 +94,7 @@ test('log exports use the visible response after changing representation and rel
     await expect(count).toHaveText('65,415');
     const json: unknown = JSON.parse(await download(page, 'JSON', 'results'));
     expect(json).toMatchObject({ view: 'groups', matchingTotal: 65415, groups: [{ count: 65415 }] });
+    expect(JSON.parse(await download(page, 'JSON', 'results-all'))).toEqual(json);
     expect(await download(page, 'CSV', 'results')).toContain('"","all","65415"');
     await page.reload();
     await expect(choice).toHaveAttribute('aria-pressed', 'true');
@@ -131,9 +137,13 @@ for (const width of [1331, 900, 390]) {
     await expect(download).toBeFocused();
     expect(await focusIssues(download)).toEqual([]);
     await download.press('Enter');
-    await expect(page.getByRole('menuitem', { name: /CSV/u })).toBeVisible();
+    for (const label of ['Returned results · CSV', 'All matches · CSV']) {
+      await expect(page.getByRole('menuitem', { name: label, exact: true })).toBeVisible();
+    }
     await page.keyboard.press('Escape');
-    await expect(page.getByRole('menuitem', { name: /CSV/u })).toBeHidden();
+    for (const label of ['Returned results · CSV', 'All matches · CSV']) {
+      await expect(page.getByRole('menuitem', { name: label, exact: true })).toBeHidden();
+    }
   });
 }
 
@@ -190,6 +200,16 @@ test('metric catalog, actual label centers and advanced options survive a resize
   const toggle = row.getByRole('button', { name: 'Query a options' });
   for (const width of [1331, 390, 900, 1331]) {
     await resize(page, width);
+    if (width === 390) await catalog.locator('summary').first().click();
+    const search = await rect(catalog.getByRole('textbox'));
+    const inventory = await rect(catalog.getByRole('button', { name: 'View metric inventory' }));
+    expect(Math.abs(search.height - inventory.height)).toBeLessThanOrEqual(1);
+    expect(search.width).toBeGreaterThanOrEqual(144);
+    if (inventory.y >= search.bottom) {
+      expect(Math.abs(inventory.x - search.x)).toBeLessThanOrEqual(1);
+      expect(inventory.y - search.bottom).toBeGreaterThanOrEqual(7);
+    }
+    if (width === 390) await catalog.locator('summary').first().click();
     const before = await rect(row);
     const metric = await rect(row.locator('[data-metric-plan-ref]'));
     const badge = await rect(row.locator('button').first());
