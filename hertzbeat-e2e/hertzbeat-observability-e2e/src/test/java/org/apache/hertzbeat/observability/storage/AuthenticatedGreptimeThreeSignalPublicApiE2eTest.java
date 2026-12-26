@@ -747,6 +747,7 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
     }
 
     private void assertCatalogDefinitions(String token) throws Exception {
+        assertMetricCatalog(token);
         String path = "/api/metrics/derived";
         String name = "derived.requests";
         Map<String, Object> draft = new LinkedHashMap<>();
@@ -793,6 +794,30 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
         catalogData(path + "apply", draft, token);
         assertThat(catalogPost(path + "apply", draft, token).statusCode()).isEqualTo(409);
         return result;
+    }
+
+    private void assertMetricCatalog(String token) throws Exception {
+        String usage = "/api/metrics/catalog/usage";
+        for (var kind : List.of("dashboards", "alerts")) {
+            var assets = authenticatedGet(usage, Map.of("metric", METRIC_QUERY, "kind", kind), token);
+            assertThat(assets.path("items").isArray()).isTrue();
+            assertThat(assets.path("incomplete").isBoolean()).isTrue();
+        }
+        String path = "/api/metrics/layout/catalog/columns";
+        var before = authenticatedGet(path, Map.of(), token);
+        var layout = Map.of("visible", List.of("metricName", "source"), "widths", Map.of("source", 192));
+        Map<String, Object> draft = new LinkedHashMap<>();
+        draft.put("revision", before.path("revision").asText(null));
+        draft.put("layout", layout);
+        var put = authorize(request(path).header("Content-Type", "application/json")
+                .PUT(HttpRequest.BodyPublishers.ofByteArray(OBJECT_MAPPER.writeValueAsBytes(draft))), token).build();
+        var response = send(put);
+        assertThat(response.statusCode()).isEqualTo(200);
+        var saved = OBJECT_MAPPER.readTree(response.body()).path("data");
+        assertThat(saved.path("revision").asText()).isNotBlank();
+        assertThat(saved.at("/layout/widths/source").asInt()).isEqualTo(192);
+        assertThat(authenticatedGet(path, Map.of(), token)).isEqualTo(saved);
+        assertThat(send(put).statusCode()).isEqualTo(409);
     }
 
     private JsonNode catalogData(String path, Map<String, Object> draft, String token) throws Exception {
