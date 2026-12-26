@@ -93,6 +93,13 @@ export const exploreQueryKeys = {
       ),
       { identity, search, limit, source: query.source ?? 'external', activity }
     ] as const,
+  traceServiceEvidence: (
+    identity: string,
+    scope: unknown,
+    revision: number,
+    kind: 'candidates' | 'samples' | 'red',
+    metric?: string
+  ) => ['explore-investigation', 'service-evidence', identity, scope, revision, kind, metric] as const,
   traceInvestigation: (
     context: QueryContext,
     window: ExactTimeWindow,

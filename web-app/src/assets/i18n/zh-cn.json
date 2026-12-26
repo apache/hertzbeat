@@ -1,5 +1,11 @@
 {
   "common": {
+    "columns": {
+      "moveLeft": "将 {{field}} 左移",
+      "moveRight": "将 {{field}} 右移",
+      "reset": "重置列",
+      "reorderHint": "拖动列标题可调整列顺序。"
+    },
     "requiredField": "请填写此必填项。",
     "resizeColumn": "调整 {{field}} 列宽。拖动边缘或使用左右键，Shift 加大步长。",
     "notFound": {
@@ -56,7 +62,42 @@
   },
   "serviceMap": {
     "relationBatch": "该时段还有调用关系可加载。",
-    "missingProfiles": "部分服务资料暂不可用，地图展示已查到的调用。"
+    "missingProfiles": "部分服务资料暂不可用，地图展示已查到的调用。",
+    "collapseGroups": "收起分组",
+    "downstream": "下游",
+    "errorsOnEdge": "{{count}} 次错误",
+    "expandGroups": "展开分组",
+    "groupBy": "分组",
+    "healthValues": {
+      "unknown": "未知",
+      "healthy": "健康",
+      "degraded": "降级",
+      "critical": "严重",
+      "paused": "已暂停"
+    },
+    "inferred": "推断依赖",
+    "nextResources": "下一页",
+    "otherServices": "其他服务",
+    "previousResources": "上一页",
+    "resource": "资源",
+    "resourceMeasures": {
+      "requests": "次数",
+      "errors": "错误"
+    },
+    "sampleError": "错误",
+    "callerOperation": "调用方操作",
+    "expandInvestigation": "展开依赖调查",
+    "invokedResources": "调用的资源",
+    "noCalls": "时段内没有观测到调用",
+    "noSamples": "所选时段内无匹配样本",
+    "receiverP95": "接收端 P95",
+    "requestsErrors": "请求与错误",
+    "resourceCount": "共 {{count}} 组",
+    "searchResources": "搜索资源或操作",
+    "senderP95": "发送端 P95",
+    "sampleSpan": "示例 Span",
+    "timingSamples": "{{count}} 个耗时样本",
+    "upstream": "上游"
   },
   "topology": {
     "title": "拓扑",
@@ -210,6 +251,28 @@
       "missing": "已不再观测到",
       "unavailable": "暂不可用"
     }
+  },
+  "catalogDependency": {
+    "correct": "纠正推断依赖",
+    "manage": "管理依赖",
+    "action": "处理方式",
+    "ignore": "忽略此推断",
+    "retarget": "改绑到目录服务",
+    "add": "添加依赖",
+    "decisions": "已有人工决定",
+    "restore": "恢复推断",
+    "remove": "撤销声明",
+    "unspecified": "未指定",
+    "failed": "读取或保存失败，请刷新后核对当前状态。",
+    "empty": "此部署暂无人工决定。",
+    "state": {
+      "ignore": "已忽略",
+      "retarget": "已改绑",
+      "declare": "已声明"
+    },
+    "declared": "手工声明的依赖",
+    "reassigned": "已改绑的推断依赖",
+    "declaredCount": "手工声明 {{count}} 条"
   },
   "entity": {
     "results": {
@@ -5779,6 +5842,8 @@
     }
   },
   "services": {
+    "showAllColumns": "全部列",
+    "compactColumns": "精简列",
     "title": "服务",
     "description": "检查已登记服务、请求 RED 和已观测链路操作。",
     "search": "查找服务",
@@ -5865,7 +5930,56 @@
       "requestCount": "已观测请求",
       "latencyP95Ms": "P95 延迟",
       "name": "服务"
-    }
+    },
+    "databaseCalls": "数据库调用",
+    "databaseOperation": "上报的操作",
+    "databaseSampling": "根据观测到的数据库客户端 Span 计算，P95 为估算值。",
+    "databaseTarget": "数据库",
+    "endpointFlow": {
+      "title": "依赖图",
+      "coverage": "显示 {{shown}} 条可用请求路径中的 {{matched}} 条。窗口内共 {{total}} 个请求，已抽样 {{sampled}} 个。",
+      "setStart": "设为起点",
+      "setEnd": "设为终点",
+      "clearStart": "清除起点 · {{name}}",
+      "clearEnd": "清除终点 · {{name}}",
+      "edgeRequests": "样本请求数 · {{count}}"
+    },
+    "endpointLatency": {
+      "title": "延迟分布",
+      "empty": "此端点在所选时段没有已测量的耗时。",
+      "below": "小于 {{max}} ms",
+      "between": "{{min}}–<{{max}} ms",
+      "atLeast": "{{min}} ms 及以上"
+    },
+    "endpointRequests": {
+      "back": "返回端点列表",
+      "view": "端点证据",
+      "evidence": "来源",
+      "parentSpans": "Span 父子关系",
+      "noCallers": "未观测到此端点的上游调用。",
+      "noDownstream": "未观测到此端点的下游依赖。",
+      "empty": "没有符合所选条件的请求。",
+      "duration": "耗时"
+    },
+    "endpoints": "端点",
+    "noDatabaseCalls": "所选时段没有数据库 Span",
+    "noObservedResources": "此时间范围内没有服务端 Span 证据",
+    "observedResources": "服务操作与端点",
+    "requestTime": {
+      "title": "请求耗时分解",
+      "average": "平均每请求耗时",
+      "total": "累计耗时",
+      "share": "耗时占比",
+      "measure": "耗时指标",
+      "empty": "此时间窗内没有观测到服务端请求。",
+      "coverage": "共观测到 {{requests}} 个请求，其中 {{measured}} 个可计算耗时。",
+      "sampled": "已在各时间段抽取 {{sampled}} 个请求。",
+      "incomplete": "{{skipped}} 个请求的时间信息缺失或不一致。",
+      "limited": "{{skipped}} 个请求超出链路大小上限。",
+      "overlap": "每段时间归入当时仍在执行的最深层调用。多个调用并行时，重叠时间由它们均分。",
+      "other": "其他贡献项"
+    },
+    "resourceSampling": "按已观测的服务端 Span 统计。分位数为近似值。"
   },
   "otlpNormalization": {
     "integrations": {
@@ -5956,6 +6070,17 @@
       "LOGS": "日志",
       "METRICS": "指标"
     }
+  },
+  "serviceAssignment": {
+    "action": "更改档案关联",
+    "scope": "此设置对 {{service}} 在所有环境的部署生效。",
+    "mode": "关联方式",
+    "automatic": "自动匹配",
+    "assigned": "指定服务档案",
+    "detached": "解除关联",
+    "missing": "原先关联的资源已删除。请选择此服务的匹配方式。",
+    "target": "服务档案",
+    "failed": "未能更新关联。请重新打开，核对当前选择。"
   },
   "exploreSaved": {
     "views": "视图",
@@ -6049,6 +6174,29 @@
     "alertEvents": "告警时间标注",
     "annotationError": "告警时间标注加载失败",
     "annotationLimit": "显示前 200 条告警",
+    "selectOneRow": "选择一行以查看原值或执行操作",
+    "previewFailed": "无法生成请求预览",
+    "sendTest": "发送测试请求",
+    "sendFailed": "发送失败或未收到响应，请核对接收端后再重试。",
+    "executeAction": "执行动作",
+    "previewRequest": "预览请求",
+    "rowActions": "行操作",
+    "selectRows": "选择行并查看原值",
+    "targetsFailed": "允许目标加载失败",
+    "noTargets": "此工作区尚未配置 HTTP 目标",
+    "httpAction": "HTTP 动作",
+    "addAction": "添加 HTTP 动作",
+    "actionName": "操作名称",
+    "actionTarget": "允许的目标",
+    "bodyType": "正文格式",
+    "requestBody": "请求正文",
+    "credentialRef": "凭据引用",
+    "httpMethod": "请求方法",
+    "openLog": "查看日志",
+    "openMonitor": "查看监控",
+    "openTrace": "查看链路",
+    "originalValues": "查看原值",
+    "parameters": "查询参数",
     "name": "仪表盘名称",
     "description": "说明",
     "key": "仪表盘 ID",

@@ -18,6 +18,7 @@
 import type { TFunction } from 'i18next';
 import type { ReactNode } from 'react';
 
+import { FederatedLogSearch } from './federated-log-search';
 import { ExploreSourceControl } from './explore-source-control';
 import { OperationalPage } from '@/shared/operational-page';
 import { Button } from 'antd';
@@ -117,6 +118,7 @@ export function ExploreLogsHeader({
         <>
           {savedQueries && <ExploreLogsViewTrigger model={savedQueries} />}
           <LogFindingsTrigger />
+          {archivePath && <FederatedLogSearch query={query} applied={controller.time?.window} />}
           {archivePath && <ArchiveSearchButton path={archivePath} t={t} />}
         </>
       }

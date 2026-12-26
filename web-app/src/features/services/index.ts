@@ -17,3 +17,4 @@
 
 export { ServicesPage } from './pages/services-page';
 export { useObservedService } from './controller/use-observed-service';
+export { loadServiceObservation } from './api/service-observation';
