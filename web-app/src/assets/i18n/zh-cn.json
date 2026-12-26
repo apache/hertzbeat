@@ -946,7 +946,8 @@
     "temporalWindowHint": "速率、增量和差值使用固定 5 分钟回看窗口；步长控制取点间隔。",
     "countSeriesHint": "计数统计参与聚合的序列数，不是请求数或观测次数。",
     "bucketHint": "保留桶边界 le。桶序列不等于延迟值或分位数。",
-    "bucketHelp": "直方图桶边界"
+    "bucketHelp": "直方图桶边界",
+    "data": "数据"
   },
   "exploreLog": {
     "mode": "日志模式",
@@ -2473,6 +2474,7 @@
       "environmentEmpty": "暂无环境"
     },
     "v3": {
+      "serverTime": "服务器时间 {{time}}",
       "otherStatus": "其他状态",
       "firingGroups": "{{count}}组触发告警",
       "unavailableMonitors": "{{count}}个不可用监控",
@@ -3342,6 +3344,7 @@
   },
   "systemConfig": {
     "title": "系统设置",
+    "description": "配置全局语言和时区。",
     "loading": "正在加载系统设置…",
     "readOnly": "只有管理员可以修改系统设置。",
     "recovery": "无法确认已保存的设置，请先核对服务器当前设置再继续。",
@@ -3913,7 +3916,8 @@
       "clearSaved": "清除已保存凭证",
       "retainHint": "留空以保留已保存凭证",
       "enterHint": "输入凭证",
-      "clearPending": "保存后将清除凭证"
+      "clearPending": "保存后将清除凭证",
+      "reenter": "目标地址或认证方式已更改，请重新输入凭证。"
     },
     "types": {
       "sms": "短信",
@@ -6545,5 +6549,19 @@
   "dashboard.v3.traceSamplesUnsupported": "当前后端不支持异常样本查询",
   "dashboard.v3.traceSamplesMissing": "当前窗口未取得异常样本",
   "dashboard.v3.errorSpans": "错误 Span {{count}}",
-  "aiWorkspace.composer.tooLarge": "消息超过上限（32,768 字符或 48 KiB）。草稿已保留，请缩短后再发送。"
+  "aiWorkspace.composer.tooLarge": "消息超过上限（32,768 字符或 48 KiB）。草稿已保留，请缩短后再发送。",
+  "incident": {
+    "directory": "工作区事件",
+    "declare": "声明事件",
+    "name": "事件标题",
+    "severity": "严重性",
+    "unknown": "严重性未定",
+    "firstSignal": "首条信号 · 已留存图表",
+    "openGraph": "返回实时查询图表",
+    "empty": "此工作区没有事件。",
+    "missing": "未找到事件。",
+    "changed": "图表或声明已变化。请重新打开图表并核对观测值。",
+    "limit": "图表超出留存大小限制。请缩短时间范围或减少分组。",
+    "failed": "无法完成事件请求。"
+  }
 }

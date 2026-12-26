@@ -48,6 +48,8 @@ import org.apache.hertzbeat.manager.scheduler.netty.ManageServer;
 import org.apache.hertzbeat.manager.service.AppService;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.ReflectionUtils;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -70,6 +72,104 @@ class CollectorJobSchedulerLifecycleTest {
     private static final String MAIN = CommonConstants.MAIN_COLLECTOR_NODE;
     private static final String REMOTE = "remote-lifecycle";
     private static final long MONITOR_ID = 123L;
+
+    @Test
+    void initialDispatchWaitsForCommittedMonitorMetadata() {
+        Fixture fixture = new Fixture(null);
+        fixture.online(MAIN);
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            long id = fixture.scheduler.addAsyncCollectJob(fixture.job(), MAIN);
+            assertTrue(fixture.issued.isEmpty());
+            fixture.monitor.setJobId(id);
+            when(fixture.monitors.findById(MONITOR_ID)).thenReturn(Optional.of(fixture.monitor));
+            TransactionSynchronizationManager.getSynchronizations().forEach(sync -> sync.afterCommit());
+            fixture.assertOnlyActive(id, MAIN);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
+    void rollbackLeavesExistingCollectorRunningAndDoesNotPublishTheDraft() {
+        Fixture fixture = new Fixture(null);
+        fixture.online(MAIN);
+        long active = fixture.scheduler.addAsyncCollectJob(fixture.job(), MAIN);
+        Job edited = fixture.job();
+        edited.setId(active);
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            long id = fixture.scheduler.updateAsyncCollectJob(edited, MAIN);
+            fixture.assertOnlyActive(active, MAIN);
+            TransactionSynchronizationManager.getSynchronizations().forEach(
+                    sync -> sync.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK));
+            fixture.scheduler.retryCommittedMonitors();
+            fixture.assertOnlyActive(active, MAIN);
+            fixture.assertNotAssigned(id);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
+    void twoEditsInOneTransactionOnlyReplaceTheActiveJobWithTheCommittedVersion() {
+        Fixture fixture = new Fixture(null);
+        fixture.online(MAIN);
+        long active = fixture.scheduler.addAsyncCollectJob(fixture.job(), MAIN);
+        Job edited = fixture.job();
+        edited.setId(active);
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            long stale = fixture.scheduler.updateAsyncCollectJob(edited, MAIN);
+            edited.setId(stale);
+            long last = fixture.scheduler.updateAsyncCollectJob(edited, MAIN);
+            fixture.assertOnlyActive(active, MAIN);
+            fixture.monitor.setJobId(last);
+            when(fixture.monitors.findById(MONITOR_ID)).thenReturn(Optional.of(fixture.monitor));
+            TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
+            fixture.assertOnlyActive(last, MAIN);
+            fixture.assertNotAssigned(stale);
+            assertEquals(2, fixture.issued.size());
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
+    void rejectedDispatchRetriesOnceAndNeverRevivesPausedOrDeletedMonitors() {
+        for (String state : List.of("active", "paused", "deleted", "superseded", "cancelled")) {
+            Fixture fixture = new Fixture(null);
+            fixture.online(MAIN);
+            fixture.rejectNextLocalDispatch.set(true);
+            long id;
+            TransactionSynchronizationManager.initSynchronization();
+            try {
+                id = fixture.scheduler.addAsyncCollectJob(fixture.job(), MAIN);
+                fixture.monitor.setJobId(id);
+                when(fixture.monitors.findById(MONITOR_ID)).thenReturn(Optional.of(fixture.monitor));
+                TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
+                fixture.assertNotAssigned(id);
+            } finally {
+                TransactionSynchronizationManager.clearSynchronization();
+            }
+            switch (state) {
+                case "paused" -> fixture.monitor.setStatus(CommonConstants.MONITOR_PAUSED_CODE);
+                case "deleted" -> when(fixture.monitors.findById(MONITOR_ID)).thenReturn(Optional.empty());
+                case "superseded" -> fixture.monitor.setJobId(id + 1);
+                case "cancelled" -> fixture.scheduler.cancelAsyncCollectJob(id);
+                default -> { }
+            }
+            fixture.scheduler.retryCommittedMonitors();
+            fixture.scheduler.retryCommittedMonitors();
+            if ("active".equals(state)) {
+                fixture.assertOnlyActive(id, MAIN);
+                assertEquals(1, fixture.issued.size());
+            } else {
+                fixture.assertNotAssigned(id);
+                assertTrue(fixture.issued.isEmpty());
+            }
+        }
+    }
 
     @Test
     void pinnedMainStartupDispatchesExactlyOneCompleteJob() throws Exception {
@@ -409,6 +509,7 @@ class CollectorJobSchedulerLifecycleTest {
         private final AtomicBoolean rejectNextLocalDispatch = new AtomicBoolean();
         private final AtomicBoolean rejectNextRemoteDispatch = new AtomicBoolean();
         private final AtomicBoolean rejectNextRemoteCancellation = new AtomicBoolean();
+        private final MonitorDao monitors = mock(MonitorDao.class);
         private final Monitor monitor = Monitor.builder().id(MONITOR_ID).jobId(77L)
                 .name("switch").instance("192.0.2.1").app("huawei_switch_S8700")
                 .intervals(60).status((byte) 1).scheduleType("interval")
@@ -418,7 +519,6 @@ class CollectorJobSchedulerLifecycleTest {
         private Fixture(String pinnedCollector) {
             CollectorDao collectors = mock(CollectorDao.class);
             CollectorMonitorBindDao binds = mock(CollectorMonitorBindDao.class);
-            MonitorDao monitors = mock(MonitorDao.class);
             ParamDao params = mock(ParamDao.class);
             AppService apps = mock(AppService.class);
             CollectJobService local = mock(CollectJobService.class);
