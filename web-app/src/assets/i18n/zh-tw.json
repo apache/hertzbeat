@@ -2665,6 +2665,8 @@
     "loading": "正在載入指標資料…",
     "loadMore": "載入更多指標群組",
     "loadMoreHistory": "載入更多歷史圖表",
+    "historyOverview": "歷史圖表",
+    "historyOverviewCount": "{{count}} 個可繪圖指標",
     "realtime": "即時",
     "history": "歷史",
     "historyUnsupported": "此僅即時指標群組不支援歷史資料。",

@@ -36,7 +36,6 @@
 }
 .scopeRow > details {
   margin: 0;
-  padding-bottom: 4px;
 }
 .scopeRow > details[open] {
   flex-basis: 100%;
@@ -64,6 +63,9 @@
 }
 
 .globalScope {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--hb-workbench-control-height);
   color: var(--hb-text-secondary);
   font-size: var(--ant-font-size-sm);
   white-space: nowrap;

@@ -1,5 +1,27 @@
 {
   "exploreTrace": {
+    "resultTools": {
+      "httpStatus": "HTTP 状态码",
+      "httpMethod": "HTTP 方法",
+      "execution": "整链耗时构成",
+      "timing": {
+        "incomplete": "Span 树或时间信息不完整",
+        "limit": "链路超过 256 个 Span",
+        "unavailable": "暂时无法读取服务耗时"
+      },
+      "spanHeading": {
+        "duration": "耗时",
+        "httpMethod": "方法",
+        "httpStatus": "状态码",
+        "execution": "整链耗时"
+      },
+      "matchingSpans_one": "个匹配 Span",
+      "matchingSpans_other": "个匹配 Span",
+      "matchingTraces_one": "条匹配链路",
+      "matchingTraces_other": "条匹配链路",
+      "rowsPerPage": "每页行数",
+      "export": "导出"
+    },
     "httpStatus": "HTTP 状态码",
     "structure": {
       "modeLabel": "追踪查询模式",
@@ -96,7 +118,10 @@
       },
       "empty": "没有匹配结果。请清除筛选或扩大时间窗。",
       "traceBucketHint": "每条链路按当前时间窗内首个匹配 Span 的时间计数。缩小时间窗后，该链路可能通过其他 Span 再次匹配。",
-      "pageSubset": "显示 {{total}} 个匹配 Span 中的 {{shown}} 个。"
+      "pageSubset": "显示 {{total}} 个匹配 Span 中的 {{shown}} 个。",
+      "errorCount_zero": "{{count}} 条错误",
+      "errorCount_one": "{{count}} 条错误",
+      "errorCount_other": "{{count}} 条错误"
     },
     "errorSpansOnly": "仅错误 Span",
     "errorTracesOnly": "仅错误链路",
@@ -115,6 +140,14 @@
       "missing": "排除条件仍包含缺失值。有界覆盖范围描述的是已观测候选行。",
       "spanMeaning": "条件匹配同一个已观测 Span。排除操作后，同一链路的其他 Span 仍可能匹配。",
       "rawLabel": "高级"
+    },
+    "searchBar": {
+      "findValues": "查找值",
+      "hideFacet": "隐藏筛选字段",
+      "restoreFacets": "显示已隐藏字段（{{count}}）",
+      "findFacets": "搜索筛选字段",
+      "noFields": "没有匹配的字段",
+      "noValues": "没有匹配的值"
     }
   },
   "logFederation": {
@@ -1276,7 +1309,9 @@
       "noData": "没有匹配的分组。",
       "interval": "每桶 {{seconds}} 秒",
       "invalid": "已保存的分析设置无效。请重设设置。",
-      "legacyUnsupported": "此已保存的视图含有无法转入 Logs 或 Timeseries 的额外度量。重设并确认前，原设置会保留。",
+      "additionalMeasures": "附加度量",
+      "addMeasure": "添加度量",
+      "removeMeasure": "移除度量 {{index}}",
       "unavailable": "日志分析存储不可用。",
       "reset": "重设分析条件",
       "openGroup": "查看 {{value}} 的源日志",
@@ -1319,9 +1354,6 @@
       "rollupMinutes": "{{count}} 分钟",
       "rollupHours": "{{count}} 小时",
       "rollupDays": "{{count}} 天",
-      "additionalMeasures": "附加度量",
-      "addMeasure": "添加度量",
-      "removeMeasure": "移除度量 {{index}}",
       "primaryRanking": "主度量决定排名，附加度量统计同一批分组。",
       "additionalTableOnly": "已保留 {{count}} 个表格附加度量，当前视图不使用这些度量。",
       "showTable": "切换到表格",
@@ -1839,6 +1871,29 @@
       "sampleCount": "本次返回 {{count}} 个有效点",
       "scope": "返回样本",
       "sampleSemantics": "每条序列独立计算，仅使用本次查询返回的有限有效点。最新值取最新有效时间点；平均值不按时间加权，总和是采样值相加，不代表时间积分或计数器增量。缺失点不会视为零。"
+    },
+    "desk": {
+      "sessionName": "会话名称",
+      "renameSession": "重命名会话",
+      "duplicateSession": "复制会话",
+      "copyLink": "复制会话链接",
+      "removeSession": "从历史记录中移除",
+      "copyName": "{{name}} 的副本",
+      "copyUnavailable": "会话历史已满，移除一条会话后即可保留副本。",
+      "sessionActions": "{{name}} 的会话操作",
+      "hideSessions": "收起查询会话",
+      "showSessions": "展开查询会话",
+      "sessions": "查询会话",
+      "newQuery": "新建查询",
+      "searchSessions": "搜索查询",
+      "pinned": "已置顶",
+      "recent": "最近查询",
+      "pastMonth": "过去 30 天",
+      "undated": "无访问日期",
+      "pin": "置顶会话",
+      "unpin": "取消置顶",
+      "noSessionsFound": "没有匹配的查询会话。",
+      "discardSessionDraft": "放弃尚未应用的修改并切换查询会话？"
     }
   },
   "exploreSource": {

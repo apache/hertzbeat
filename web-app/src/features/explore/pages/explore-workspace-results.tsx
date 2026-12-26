@@ -17,9 +17,8 @@
 import { logOrderControls } from '../model/explore-log-order-controls';
 import type { useLogInspectorAnalysis } from '../controller/use-log-inspector-analysis';
 import { ExploreLogWorkspaceResults } from './explore-log-workspace-results';
-import type { ReactNode } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 import type { useTraceAnalytics } from '../controller/use-trace-analytics';
-import { ExploreTraceWorkspaceResults } from './explore-trace-workspace-results';
 import { ExploreTraceStructureResults } from './explore-trace-structure-results';
 import { encodeMetricView } from '@/platform/perses';
 import type { useMetricPlanEditor } from '../controller/use-metric-plan-editor';
@@ -34,6 +33,10 @@ import { metricTrendZoomPatch } from '../model/explore-model';
 import { hasMetricQueryEvidence } from '../model/explore-result-model';
 import { ExploreResultPanel } from './explore-result-panel';
 import { submitLogDraftPatch } from './explore-workspace-log-draft-submit';
+
+const ExploreTraceWorkspaceResults = lazy(async () => ({
+  default: (await import('./explore-trace-workspace-results')).ExploreTraceWorkspaceResults
+}));
 
 export function ExploreWorkspaceResults({
   controller,
@@ -146,9 +149,11 @@ function SignalWorkspaceResults({
           {children}
         </ExploreTraceStructureResults>
       ) : controller.query.signal === 'traces' && traceAnalytics ? (
-        <ExploreTraceWorkspaceResults controller={controller} analytics={traceAnalytics}>
-          {children}
-        </ExploreTraceWorkspaceResults>
+        <Suspense fallback={<span role="status">{t('common.loading')}</span>}>
+          <ExploreTraceWorkspaceResults controller={controller} analytics={traceAnalytics}>
+            {children}
+          </ExploreTraceWorkspaceResults>
+        </Suspense>
       ) : (
         <ExploreLogWorkspaceResults controller={controller} t={t}>
           {children}

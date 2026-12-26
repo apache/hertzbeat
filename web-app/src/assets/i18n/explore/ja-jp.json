@@ -1,5 +1,27 @@
 {
   "exploreTrace": {
+    "resultTools": {
+      "httpStatus": "HTTP ステータス",
+      "httpMethod": "HTTP メソッド",
+      "execution": "トレース時間の内訳",
+      "timing": {
+        "incomplete": "Span ツリーまたは時間情報が不完全です",
+        "limit": "トレースが 256 Span を超えています",
+        "unavailable": "実行時間を取得できません"
+      },
+      "spanHeading": {
+        "duration": "所要時間",
+        "httpMethod": "メソッド",
+        "httpStatus": "コード",
+        "execution": "トレース内訳"
+      },
+      "matchingSpans_one": "件の一致するスパン",
+      "matchingSpans_other": "件の一致するスパン",
+      "matchingTraces_one": "件の一致するトレース",
+      "matchingTraces_other": "件の一致するトレース",
+      "rowsPerPage": "ページあたりの行数",
+      "export": "エクスポート"
+    },
     "httpStatus": "HTTP ステータス",
     "structure": {
       "modeLabel": "トレースクエリモード",
@@ -96,7 +118,10 @@
       },
       "empty": "一致する結果がありません。フィルターを解除するか時間範囲を広げてください。",
       "traceBucketHint": "各トレースは、この時間範囲内で最初に一致した Span の時刻で計数されます。範囲を狭めると、別の Span を通じて再び一致する場合があります。",
-      "pageSubset": "一致した {{total}} 件の Span のうち {{shown}} 件を表示。"
+      "pageSubset": "一致した {{total}} 件の Span のうち {{shown}} 件を表示。",
+      "errorCount_zero": "{{count}} 件エラー",
+      "errorCount_one": "{{count}} 件エラー",
+      "errorCount_other": "{{count}} 件エラー"
     },
     "errorSpansOnly": "エラー Span のみ",
     "errorTracesOnly": "エラートレースのみ",
@@ -115,6 +140,14 @@
       "missing": "除外条件には欠損値が含まれます。有界カバレッジは観測済みの候補行を示します。",
       "spanMeaning": "条件は同じ観測済みSpanに一致します。操作を除外しても、同じトレースの他のSpanは一致する場合があります。",
       "rawLabel": "詳細"
+    },
+    "searchBar": {
+      "findValues": "値を検索",
+      "hideFacet": "ファセットを非表示",
+      "restoreFacets": "非表示の項目を戻す（{{count}}）",
+      "findFacets": "ファセットを検索",
+      "noFields": "一致するフィールドがありません",
+      "noValues": "一致する値がありません"
     }
   },
   "logFederation": {
@@ -1276,7 +1309,9 @@
       "noData": "一致するグループがありません。",
       "interval": "バケット間隔: {{seconds}} 秒",
       "invalid": "保存された分析設定が無効です。設定をリセットしてください。",
-      "legacyUnsupported": "保存された表示には Logs または Timeseries に引き継げない追加の測定項目があります。リセットして確定するまで設定は保持されます。",
+      "additionalMeasures": "追加の集計",
+      "addMeasure": "集計を追加",
+      "removeMeasure": "集計 {{index}} を削除",
       "unavailable": "ログ分析ストレージを利用できません。",
       "reset": "分析条件をリセット",
       "openGroup": "{{value}} の元ログを表示",
@@ -1319,9 +1354,6 @@
       "rollupMinutes": "{{count}} 分",
       "rollupHours": "{{count}} 時間",
       "rollupDays": "{{count}} 日",
-      "additionalMeasures": "追加の集計",
-      "addMeasure": "集計を追加",
-      "removeMeasure": "集計 {{index}} を削除",
       "primaryRanking": "主集計が順位を決定します。追加の集計は同じグループを対象とします。",
       "additionalTableOnly": "テーブル用の追加集計 {{count}} 件を保持しています。この表示には適用されません。",
       "showTable": "テーブルに切り替え",
@@ -1839,6 +1871,29 @@
       "sampleCount": "返された有効な点: {{count}}",
       "scope": "返されたサンプル",
       "sampleSemantics": "各系列を個別に、今回返された有限の有効な点のみで計算します。最新値は最新の有効な時刻を使用します。平均は時間で重み付けせず、合計はサンプル値の加算であり、時間積分やカウンター増分ではありません。欠損点はゼロに置換しません。"
+    },
+    "desk": {
+      "sessionName": "セッション名",
+      "renameSession": "セッション名を変更",
+      "duplicateSession": "セッションを複製",
+      "copyLink": "セッションのリンクをコピー",
+      "removeSession": "履歴から削除",
+      "copyName": "{{name}} のコピー",
+      "copyUnavailable": "セッション履歴がいっぱいです。コピーを保存するには、履歴からセッションを削除してください。",
+      "sessionActions": "{{name}} のセッション操作",
+      "hideSessions": "クエリセッションを折りたたむ",
+      "showSessions": "クエリセッションを展開",
+      "sessions": "クエリセッション",
+      "newQuery": "新しいクエリ",
+      "searchSessions": "クエリを検索",
+      "pinned": "ピン留め",
+      "recent": "最近のクエリ",
+      "pastMonth": "過去30日間",
+      "undated": "日時不明のクエリ",
+      "pin": "セッションを固定",
+      "unpin": "固定を解除",
+      "noSessionsFound": "一致するクエリセッションはありません。",
+      "discardSessionDraft": "未適用の変更を破棄してクエリセッションを切り替えますか？"
     }
   },
   "exploreSource": {

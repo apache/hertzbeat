@@ -19,8 +19,8 @@ import { lazy, Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ExactTimeWindow } from '@/shared/query-context';
 import { useLogPreferenceScope } from '../controller/use-log-preference-scope';
-import { issueRequest } from '../controller/use-log-error-issues';
-import { LogIssueDisclosure } from '../components/log-issue-table';
+import { issueRequest } from '../controller/log-issue-request';
+import { LogIssueDisclosure } from '../components/log-issue-disclosure';
 import type { LogExploreQuery } from '../model/explore-query';
 
 const IssueList = lazy(async () => ({ default: (await import('./log-issue-list')).IssueList }));

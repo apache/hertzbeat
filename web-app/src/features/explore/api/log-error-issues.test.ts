@@ -17,7 +17,8 @@
 
 import { expect, it } from 'vitest';
 import { issueListSchema, issueDetailSchema } from '../model/log-error-issues';
-import { issueScopePath, issueReadPath, issueLifecyclePath } from './log-error-issues';
+import { issueScopePath } from './log-issue-scope';
+import { issueReadPath, issueLifecyclePath } from './log-error-issues';
 
 it('pins the applied log population and keeps issue filtering separate from record search', () => {
   const scope = issueScopePath(
