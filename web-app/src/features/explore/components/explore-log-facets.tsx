@@ -16,8 +16,10 @@
  */
 
 import type { TFunction } from 'i18next';
-import { useContext, useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { catalogField, catalogPath } from '../model/log-facet-catalog';
+import type { FacetDefinition } from '../model/log-facet-catalog';
 import type { LogFacetField } from '../model/explore-log-facets';
 import { searchFieldName } from '../model/explore-log-search-authoring';
 import { FacetFieldSearch } from './explore-log-facet-catalog-search';
@@ -25,47 +27,79 @@ import { FacetCatalogToolbar } from './explore-log-facet-catalog-toolbar';
 import { FacetSections } from './explore-log-facet-sections';
 import { FacetReadState } from './explore-log-facet-state';
 import type { ExploreLogFacetsProps } from './explore-log-facet-types';
-import { LogFacetVisibilityContext } from './explore-log-facet-visibility-context';
+import type { LogFacetWorkspace } from '../model/explore-log-facet-workspace';
 import styles from './explore-log-facets.module.css';
 export type { ExploreLogFacetsProps } from './explore-log-facet-types';
-export function ExploreLogFacets(props: ExploreLogFacetsProps) {
+export function ExploreLogFacets({ workspace, ...props }: ExploreLogFacetsProps & { workspace: LogFacetWorkspace }) {
   const { t } = useTranslation();
-  const { data, hasCatalog, unavailable } = facetCatalog(props);
-  const { fieldOptions, coreFields, addedFields, expanded, chooseField, toggleField, removeField } = useFacetSelection(
-    props,
-    data,
-    hasCatalog,
+  const { data, unavailable, typedFailure } = facetCatalog(props);
+  const disclosure = useState<string[]>([]);
+  const { setAvailableFacetIds } = workspace;
+  const fields = useMemo(
+    () => mergeFacetFields(data?.state === 'ready' ? data.fields : undefined, props.definitions),
+    [data, props.definitions]
+  );
+  const { fieldOptions, coreFields, addedFields } = facetFieldLists(
+    fields,
+    props.definitions,
+    props.extraFields,
+    workspace.addedFacetIds,
     t
   );
+  const usable = !typedFailure && fieldOptions.length > 0;
+  useEffect(() => {
+    setAvailableFacetIds(
+      !usable ? [] : [...fields.map(field => field.id), ...(props.extraFields ?? []).map(field => field.id)]
+    );
+    return () => setAvailableFacetIds([]);
+  }, [fields, props.extraFields, setAvailableFacetIds, usable]);
+  const chooseField = (id: string) => {
+    const group = props.definitions?.find(def => def.field === id)?.group;
+    if (group) disclosure[1](closed => closed.filter(key => key !== 'group:' + group));
+    selectFacetField(id, fields, workspace, props.extraFields);
+  };
   return (
     <section className={styles.facets} aria-label={t('explore.logFacets.title')}>
-      <FacetFieldSearch options={fieldOptions} enabled={hasCatalog} onFieldChange={chooseField} />
-      <FacetCatalogToolbar data={data} hasCatalog={hasCatalog} fieldOptions={fieldOptions} chooseField={chooseField} />
+      <FacetFieldSearch
+        options={fieldOptions}
+        enabled={usable}
+        onFieldChange={chooseField}
+        catalogAction={props.catalogAction}
+      />
+      <FacetCatalogToolbar data={data} hasCatalog={usable} fieldOptions={fieldOptions} chooseField={chooseField} />
       <FacetReadState state={props.fields.state} unavailable={unavailable} onRetry={props.onCatalogRetry} />
-      {hasCatalog && (
-        <FacetSections
-          coreFields={coreFields}
-          addedFields={addedFields}
-          expanded={expanded}
-          onToggle={toggleField}
-          onRemove={removeField}
-          renderValues={props.renderValues}
-        />
+      {usable && (
+        <div className={styles.fieldSections}>
+          <FacetSections
+            catalog={fieldOptions}
+            disclosure={disclosure}
+            definitions={props.definitions}
+            allowHide={Boolean(props.catalogAction)}
+            coreFields={coreFields}
+            addedFields={addedFields}
+            workspace={workspace}
+            renderValues={props.renderValues}
+          />
+        </div>
       )}
     </section>
   );
 }
 
 function facetFieldLists(
-  data: ReturnType<typeof facetCatalog>['data'],
+  fields: LogFacetField[],
+  definitions: FacetDefinition[] | undefined,
   extraFields: ExploreLogFacetsProps['extraFields'],
   added: string[],
   t: TFunction
 ) {
+  const labels = new Map(definitions?.map(def => [def.field, def.label + ' (' + catalogPath(def.field) + ')']));
   const fieldOptions = [
-    ...(data?.fields ?? []).map(field => ({
+    ...fields.map(field => ({
       value: field.id,
-      label: field.source === 'builtin' ? t(`explore.logFacets.builtin.${field.key}`) : facetFieldLabel(field)
+      label:
+        labels.get(field.id) ??
+        (field.source === 'builtin' ? t(`explore.logFacets.builtin.${field.key}`) : facetFieldLabel(field))
     })),
     ...(extraFields ?? []).map(field => ({ value: field.id, label: field.label }))
   ];
@@ -84,6 +118,15 @@ function facetFieldLists(
     ...(extraFields ?? [])
   ];
   return { fieldOptions, coreFields, addedFields };
+}
+
+function mergeFacetFields(observed: LogFacetField[] | undefined, definitions: FacetDefinition[] | undefined) {
+  const indexed = new Map(observed?.map(field => [field.id, field]));
+  for (const def of definitions ?? []) {
+    const field = catalogField(def.field);
+    if (field && !indexed.has(field.id)) indexed.set(field.id, field);
+  }
+  return [...indexed.values()];
 }
 
 function facetFieldLabel(field: LogFacetField) {
@@ -105,62 +148,22 @@ function facetCatalog(props: ExploreLogFacetsProps) {
     !typedFailure && ((data?.state === 'ready' && data.fields.length > 0) || Boolean(props.extraFields?.length));
   return {
     data,
-    hasCatalog,
+    typedFailure,
     unavailable: data?.state === 'unavailable' || (data?.state === 'ready' && !hasCatalog)
   };
 }
 
-function useFacetSelection(
-  props: ExploreLogFacetsProps,
-  data: ReturnType<typeof facetCatalog>['data'],
-  hasCatalog: boolean,
-  t: TFunction
+function selectFacetField(
+  id: string,
+  fields: LogFacetField[],
+  workspace: LogFacetWorkspace,
+  extraFields: ExploreLogFacetsProps['extraFields']
 ) {
-  const workspace = useContext(LogFacetVisibilityContext);
-  const [localExpanded, setLocalExpanded] = useState(['builtin:severityCategory']);
-  const [localAdded, setLocalAdded] = useState<string[]>([]);
-  const expanded = workspace?.expandedFacetIds ?? localExpanded;
-  const added = workspace?.addedFacetIds ?? localAdded;
-  const setAvailableFacetIds = workspace?.setAvailableFacetIds;
-  useEffect(() => {
-    setAvailableFacetIds?.(
-      hasCatalog
-        ? [
-            ...(data?.state === 'ready' ? data.fields.map(field => field.id) : []),
-            ...(props.extraFields?.map(field => field.id) ?? [])
-          ]
-        : []
-    );
-    return () => setAvailableFacetIds?.([]);
-  }, [data, hasCatalog, props.extraFields, setAvailableFacetIds]);
-  const { fieldOptions, coreFields, addedFields } = facetFieldLists(data, props.extraFields, added, t);
-  const chooseField = (id: string) => {
-    if (props.extraFields?.some(field => field.id === id)) {
-      if (workspace) {
-        if (!expanded.includes(id)) workspace.toggleFacet(id);
-      } else setLocalExpanded(current => (current.includes(id) ? current : [...current, id]));
-      return;
-    }
-    const field = data?.state === 'ready' ? data.fields.find(item => item.id === id) : undefined;
-    if (!field) return;
-    if (workspace) workspace.onAddFacet(field);
-    else {
-      if (!coreFields.some(item => item.id === id))
-        setLocalAdded(current => (current.includes(id) ? current : [...current, id]));
-      setLocalExpanded(current => (current.includes(id) ? current : [...current, id]));
-    }
-  };
-  const toggleField = (id: string) =>
-    workspace
-      ? workspace.toggleFacet(id)
-      : setLocalExpanded(current => (current.includes(id) ? current.filter(item => item !== id) : [...current, id]));
-  const removeField = (id: string) => {
-    if (workspace) {
-      workspace.removeFacet(id);
-      return;
-    }
-    setLocalAdded(current => current.filter(item => item !== id));
-    setLocalExpanded(current => current.filter(item => item !== id));
-  };
-  return { fieldOptions, coreFields, addedFields, expanded, chooseField, toggleField, removeField };
+  if (extraFields?.some(field => field.id === id)) {
+    workspace.setCoreOpen(true);
+    if (!workspace.expandedFacetIds.includes(id)) workspace.toggleFacet(id);
+    return;
+  }
+  const field = fields.find(item => item.id === id);
+  if (field) workspace.onAddFacet(field);
 }

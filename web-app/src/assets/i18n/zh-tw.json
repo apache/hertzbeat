@@ -85,6 +85,16 @@
       "errors": "錯誤"
     },
     "sampleError": "錯誤",
+    "callerOperation": "呼叫端操作",
+    "expandInvestigation": "展開依賴調查",
+    "invokedResources": "呼叫的資源",
+    "noCalls": "時段內未觀測到呼叫",
+    "noSamples": "所選時段內無相符樣本",
+    "receiverP95": "接收端 P95",
+    "requestsErrors": "請求與錯誤",
+    "resourceCount": "共 {{count}} 組",
+    "searchResources": "搜尋資源或操作",
+    "senderP95": "傳送端 P95",
     "sampleSpan": "範例 Span",
     "timingSamples": "{{count}} 個耗時樣本",
     "upstream": "上游"

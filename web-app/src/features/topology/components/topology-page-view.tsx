@@ -26,6 +26,7 @@ import { entityRelationTopologySource, serviceCallSource } from '../model/topolo
 import type { TopologyPresentation } from '../model/topology-view-model';
 import type { TopologyCanvasHandle, TopologyCanvasRuntimeState } from './topology-canvas';
 import { TopologyContextBand } from './topology-context-band';
+import type { CallEvidence } from './topology-inspector-elements';
 import { TopologyInspector } from './topology-detail-rail';
 import { TopologyEmptyEvidence } from './topology-empty-evidence';
 import { TopologyGraphColumn } from './topology-graph-column';
@@ -34,6 +35,7 @@ import { useCompactTopologyInspector } from './use-compact-topology-inspector';
 import styles from './topology-page.module.css';
 
 export type TopologyPageViewProps = {
+  renderCalls?: CallEvidence | undefined;
   state: Omit<TopologyPageState, 'interaction'>;
   actions: TopologyPageActions;
   interaction: TopologyPageState['interaction'];
@@ -59,6 +61,7 @@ export function TopologyPageView({
   onFit,
   onRefresh,
   onScaleChange = () => undefined,
+  renderCalls,
   onZoomIn,
   onZoomOut
 }: TopologyPageViewProps) {
@@ -83,6 +86,7 @@ export function TopologyPageView({
         onRefresh={onRefresh}
         onScaleChange={onScaleChange}
         onZoomIn={onZoomIn}
+        renderCalls={renderCalls}
         onZoomOut={onZoomOut}
       />
     </OperationalPage>
@@ -150,6 +154,7 @@ function ReadyTopology({
   onFit,
   onRefresh,
   onScaleChange = () => undefined,
+  renderCalls,
   onZoomIn,
   onZoomOut,
   presentation
@@ -183,6 +188,7 @@ function ReadyTopology({
           onZoomOut={onZoomOut}
         />
         <TopologyInspector
+          renderCalls={renderCalls}
           compact={compactInspector}
           presentation={presentation}
           interaction={interaction}
