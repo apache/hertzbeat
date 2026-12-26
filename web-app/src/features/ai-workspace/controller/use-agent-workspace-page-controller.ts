@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { readAgentLogFindings, type AgentLogFinding } from '@/shared/investigation/agent-log-findings';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router-dom';
@@ -25,7 +26,15 @@ import { parseAgentTargetContextFromLocation } from '../model/agent-workspace-co
 import { useAgentProviderController } from './use-agent-provider-controller';
 import { useAgentWorkspaceController } from './use-agent-workspace-controller';
 
-export function useAgentWorkspacePageController() {
+export function useAgentFindingsEntry() {
+  const { session } = useSession();
+  const location = useLocation();
+  const findings = readAgentLogFindings(location.state, session?.workspaceId, session?.username);
+  const key = JSON.stringify([session?.workspaceId, session?.username, findings && location.key]);
+  return { key, findings };
+}
+
+export function useAgentWorkspacePageController(initialFindings?: AgentLogFinding[]) {
   const { i18n } = useTranslation();
   const location = useLocation();
   const { session } = useSession();
@@ -33,6 +42,7 @@ export function useAgentWorkspacePageController() {
   const isAdmin = session?.roles.includes('ADMIN') ?? false;
   const targetContext = parseAgentTargetContextFromLocation(location);
   const workspace = useAgentWorkspaceController({
+    initialFindings,
     ...(targetContext.kind === 'valid' ? { target: targetContext.target } : {}),
     contextKey: targetContext.key,
     invalidTarget: targetContext.kind === 'invalid',

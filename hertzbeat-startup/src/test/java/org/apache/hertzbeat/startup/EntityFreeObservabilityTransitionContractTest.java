@@ -119,6 +119,7 @@ class EntityFreeObservabilityTransitionContractTest {
                 "/api/logs/archives===put===[admin]",
                 "/api/logs/archives/searches/**===put===[admin]",
                 "/api/logs/analysis/compare===post===[admin]",
+                "/api/logs/query-proposal===post===[admin]",
                 "/api/logs/sse/**===get===[admin]",
                 "/api/traces/**===get===[admin]",
                 "/api/otlp/v1/**===post===[admin,user]",

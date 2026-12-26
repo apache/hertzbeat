@@ -227,3 +227,36 @@ it('keeps the typed JSON tree visible while navigating field search hits', () =>
   fireEvent.click(screen.getByRole('button', { name: 'Previous field match' }));
   expect(screen.getByRole('status', { name: 'Field search matches' })).toHaveTextContent('1 / 2');
 });
+
+it('searches and displays the source numeric tokens under literal keys and array indices', () => {
+  const integer = '9007199254740993';
+  const decimal = '1.0000000000000000000000000001';
+  const source = JSON.stringify({ ...row, attributes: { 'order.ids': ['INTEGER', 'DECIMAL'] } })
+    .replace('"INTEGER"', integer)
+    .replace('"DECIMAL"', decimal);
+  render(
+    <I18nextProvider i18n={i18n}>
+      <ExploreLogInspector
+        id="exact"
+        row={JSON.parse(source)}
+        recordSource={source}
+        selectedIndex={0}
+        rowCount={1}
+        evidenceCurrent
+        onSelectIndex={() => {}}
+        onClose={() => {}}
+      />
+    </I18nextProvider>
+  );
+  const search = screen.getByRole('textbox', { name: 'Search fields in this log' });
+  for (const [index, token] of [integer, decimal].entries()) {
+    fireEvent.change(search, { target: { value: token } });
+    const field = document.querySelector(`[data-field="attributes.order.ids.${index}"]`);
+    expect(field).toHaveAttribute('data-match', 'true');
+    expect(field).toHaveTextContent(token);
+  }
+  fireEvent.click(screen.getByRole('tab', { name: 'JSON' }));
+  const json = screen.getByRole('tabpanel', { name: 'JSON' });
+  expect(json).toHaveTextContent(integer);
+  expect(json).toHaveTextContent(decimal);
+});

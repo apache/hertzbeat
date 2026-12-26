@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import { LogFacetVisibilityButton } from '../components/explore-log-facet-visibility';
+import { LogGroupToolbar } from '../components/log-group-toolbar';
 import { ExploreLogTransactionWorkspace } from './explore-log-transaction-workspace';
 import { useLogWorkspaceSources } from '../controller/use-log-workspace-sources';
 import { ExploreLogComparisonResult } from '../components/explore-log-comparison-result';
@@ -23,8 +23,11 @@ import { ExploreLogFormulaOnlyResult } from '../components/explore-log-formula-o
 import { comparisonNavigation, analysisNavigation } from '../controller/explore-log-comparison-navigation';
 import { readAnalysis, workspaceAnalysis } from '../controller/explore-log-workspace-analysis';
 import type { ReactNode } from 'react';
+import { logQueryEvidence } from '../model/explore-result-model';
+import type { LogExploreQuery } from '../model/explore-query';
 import type { TFunction } from 'i18next';
 import type { useExplorePageController } from '../controller/use-explore-page-controller';
+import { groupExportLoader } from '../controller/log-group-download';
 import { ExploreLogAnalysisResult } from '../components/explore-log-analysis-result';
 import { ExploreLogQuerySetResult } from '../components/explore-log-query-set-result';
 import { useCalculatedAnalysis } from '../controller/use-calculated-analysis';
@@ -45,7 +48,7 @@ export function ExploreLogWorkspaceResults({ controller, t, children }: Props) {
     return children;
   if (controller.query.logCalculatedV2 !== undefined || controller.query.logSubquery !== undefined)
     return (
-      <CalculatedWorkspace controller={controller} t={t}>
+      <CalculatedWorkspace controller={controller} query={controller.query} t={t}>
         {children}
       </CalculatedWorkspace>
     );
@@ -58,107 +61,104 @@ export function ExploreLogWorkspaceResults({ controller, t, children }: Props) {
   );
 }
 
-function CalculatedWorkspace({ controller, t, children }: Props) {
-  const { query, result } = controller;
-  if (query.signal !== 'logs') return children;
+function CalculatedWorkspace({ controller, query, t, children }: Props & { query: LogExploreQuery }) {
+  const { result } = controller;
   const analysis = readAnalysis(query.logAnalysis);
-  const evidence = result.kind === 'refreshing' || result.kind === 'stale_error' ? result.evidence : result;
-  const window =
-    'window' in evidence && 'signal' in evidence && evidence.signal === 'logs' ? evidence.window : undefined;
-  const revision = 'revision' in evidence ? evidence.revision : 0;
-  return <CalculatedAnalysisView {...{ controller, t, children, analysis, window, revision }} />;
-}
-
-function CalculatedAnalysisView({
-  controller,
-  t,
-  children,
-  analysis,
-  window,
-  revision
-}: Props & {
-  analysis: ReturnType<typeof readAnalysis>;
-  window: { from: number; to: number } | undefined;
-  revision: number;
-}) {
-  const { query, result } = controller;
-  const active = query.signal === 'logs' && analysis.valid && analysis.value.representation === 'timeseries';
-  const load = useCalculatedAnalysis(query as Extract<typeof query, { signal: 'logs' }>, window, active, revision);
+  const evidence = logQueryEvidence(result);
+  const window = evidence?.window;
+  const revision = evidence?.revision ?? 0;
+  const active = analysis.valid && analysis.value.representation === 'timeseries';
+  const load = useCalculatedAnalysis(query, window, active, revision);
   if (!active || !window) return children;
   const current =
     result.kind === 'ready' && JSON.stringify(controller.submission.draft) === JSON.stringify(draftFromQuery(query));
   return (
-    <ExploreCalculatedAnalysisResult
-      load={load}
-      t={t}
-      onTimeWindowChange={
-        current && load.state === 'ready' && window
-          ? selected => {
-              if (selected.from >= window.from && selected.to <= window.to && selected.from < selected.to)
-                controller.updateQuery({
-                  start: selected.from,
-                  end: selected.to,
-                  windowMode: undefined,
-                  pageIndex: undefined,
-                  autoRefreshMs: undefined
-                });
-            }
-          : undefined
-      }
-    />
+    <GroupedResult load={load}>
+      <ExploreCalculatedAnalysisResult
+        load={load}
+        t={t}
+        onTimeWindowChange={
+          current && load.state === 'ready'
+            ? selected => {
+                if (selected.from >= window.from && selected.to <= window.to && selected.from < selected.to)
+                  controller.updateQuery({
+                    start: selected.from,
+                    end: selected.to,
+                    windowMode: undefined,
+                    pageIndex: undefined,
+                    autoRefreshMs: undefined
+                  });
+              }
+            : undefined
+        }
+      />
+    </GroupedResult>
   );
 }
 
 function HistoricalLogWorkspace({ controller, t, children }: Props) {
   const { query, result } = controller;
   const { valid, applied } = workspaceAnalysis(controller);
-  const { window, enabled, load, comparison, querySet } = useLogWorkspaceSources(
-    query,
-    result,
-    applied,
-    valid,
-    controller.handoff
-  );
-  const useAutomaticInterval = () =>
+  const sources = useLogWorkspaceSources(query, result, applied, valid, controller.handoff);
+  if (!valid) return null;
+  if (!sources.enabled || applied.representation === 'logs') return children;
+  const { window, load, comparison, querySet } = sources;
+  const applyAutomaticInterval = () =>
     controller.submission.applyLogPatch({ logAnalysis: JSON.stringify({ ...applied, intervalMs: undefined }) });
   const resultProps = {
     t,
     timeZone: query.timeZone,
-    onUseAuto: useAutomaticInterval
+    onUseAuto: applyAutomaticInterval
   };
-  const resultView = applied.querySet ? (
-    <ExploreLogQuerySetResult
-      load={querySet}
-      t={t}
-      onUseAuto={resultProps.onUseAuto}
-      formulaFunctions={applied.querySet.formulas}
-    />
+  const loadAll = groupExportLoader(query, applied);
+  return applied.querySet ? (
+    <GroupedResult load={querySet}>
+      <ExploreLogQuerySetResult
+        load={querySet}
+        t={t}
+        onUseAuto={resultProps.onUseAuto}
+        formulaFunctions={applied.querySet.formulas}
+      />
+    </GroupedResult>
   ) : applied.comparison?.search !== undefined ? (
-    <ExploreLogComparisonResult
-      key={JSON.stringify(applied.comparison)}
-      load={comparison}
-      hidden={applied.comparison.hidden}
-      {...resultProps}
-      {...comparisonNavigation(controller, comparison, applied, window)}
-    />
+    <GroupedResult load={comparison}>
+      <ExploreLogComparisonResult
+        key={JSON.stringify(applied.comparison)}
+        load={comparison}
+        hidden={applied.comparison.hidden}
+        {...resultProps}
+        {...comparisonNavigation(controller, comparison, applied, window)}
+      />
+    </GroupedResult>
   ) : applied.comparison?.formula ? (
-    <ExploreLogFormulaOnlyResult
-      load={load}
-      formula={applied.comparison.formula}
-      hidden={applied.comparison.hidden ?? []}
-      {...resultProps}
-      onTimeWindowChange={analysisNavigation(controller, load, window).onTimeWindowChange}
-    />
+    <GroupedResult load={load}>
+      <ExploreLogFormulaOnlyResult
+        loadAll={loadAll}
+        load={load}
+        formula={applied.comparison.formula}
+        hidden={applied.comparison.hidden ?? []}
+        {...resultProps}
+        onTimeWindowChange={analysisNavigation(controller, load, window).onTimeWindowChange}
+      />
+    </GroupedResult>
   ) : (
-    <>
-      {(load.state !== 'ready' || !load.data) && <LogFacetVisibilityButton />}
+    <GroupedResult load={load}>
       <ExploreLogAnalysisResult
+        loadAll={loadAll}
         load={load}
         {...resultProps}
         representation={applied.representation}
         {...analysisNavigation(controller, load, window)}
       />
+    </GroupedResult>
+  );
+}
+
+function GroupedResult({ load, children }: { load: { state: string; data?: unknown }; children: ReactNode }) {
+  return (
+    <>
+      {(load.state !== 'ready' || !load.data) && <LogGroupToolbar />}
+      {children}
     </>
   );
-  return !valid ? null : applied.representation === 'logs' ? children : enabled ? resultView : children;
 }

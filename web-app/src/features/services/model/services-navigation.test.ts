@@ -16,9 +16,10 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { serviceReturnState } from '@/shared/navigation/service-return-state';
 import { appRouteCatalog } from '@/app/route-registry';
 import { buildServicesPath, parseServicesQuery, canonicalServicesReturnPath } from '@/shared/navigation/services-path';
-import { buildServiceSignalPath } from './services-navigation';
+import { buildServiceSignalPath, buildResourceSamplePath, buildObservedDeploymentPath } from './services-navigation';
 import { parseExploreQuery, buildExplorePath } from '../../explore/model/explore-url-model';
 import { exploreHandoffState } from '../../explore/model/explore-query';
 import { buildLogInvestigationPath } from '../../explore/model/explore-investigation-model';
@@ -44,6 +45,59 @@ const source = {
   timeZone: 'UTC',
   instance: 'instance-1'
 };
+describe('service endpoint navigation', () => {
+  const sample = { traceId: '1'.repeat(32), spanId: 'a'.repeat(16), sampleTime: source.start + 1 };
+  const observed = {
+    observed: true,
+    serviceName: source.serviceName,
+    serviceNamespace: source.serviceNamespace,
+    environment: source.environment,
+    start: source.start,
+    end: source.end,
+    timeZone: source.timeZone
+  };
+
+  it('links only the selected exact deployment without leaking catalog filters', () => {
+    expect(buildObservedDeploymentPath(source)).toBe(buildServicesPath(observed));
+    expect(buildObservedDeploymentPath({ ...source, serviceName: undefined })).toBeUndefined();
+    expect(buildObservedDeploymentPath({ ...source, end: source.start - 1 })).toBeUndefined();
+  });
+
+  it('restores map position only on the exact service return and excludes unrelated history state', () => {
+    const path = buildServicesPath(observed);
+    const endpointFlow = { expanded: true, identity: 'user-scope' };
+    const state = {
+      serviceMapReturn: { path, endpointFlow, catalog: { extra: 'ignore', serviceListSearch: '?page=1' } }
+    };
+    expect(serviceReturnState(path, state)).toEqual({ endpointFlow, serviceListSearch: '?page=1' });
+    expect(serviceReturnState(buildServicesPath({ ...observed, serviceName: 'other' }), state)).toBeUndefined();
+    const unsafe = 'https://external.invalid/' + path;
+    expect(serviceReturnState(unsafe, { serviceMapReturn: { path: unsafe, endpointFlow } })).toBeUndefined();
+  });
+
+  it('round-trips the endpoint, request filter and page through the focused span', () => {
+    const endpoint = {
+      ...observed,
+      resourcePage: 3,
+      endpointSelection: {
+        traceId: 'c'.repeat(32),
+        spanId: 'f'.repeat(16),
+        errorsOnly: true,
+        page: 2,
+        direction: 'upstream' as const
+      }
+    };
+    const url = new URL(buildResourceSamplePath(endpoint, sample)!, 'https://hertzbeat.local');
+    const query = parseExploreQuery(url.searchParams);
+    expect(query).toMatchObject({ traceId: sample.traceId, spanId: sample.spanId, signal: 'traces' });
+    expect(query.servicesReturnTo).toBe(buildServicesPath(endpoint));
+    expect(new URL(buildExplorePath(query), url).searchParams.get('servicesReturnTo')).toBe(
+      buildServicesPath(endpoint)
+    );
+    expect(buildResourceSamplePath(endpoint, { ...sample, sampleTime: source.end + 1 })).toBeUndefined();
+  });
+});
+
 describe('services investigation navigation', () => {
   it('registers the application observability services page', () => {
     expect(appRouteCatalog).toHaveProperty('services', expect.objectContaining({ path: '/observability/services' }));

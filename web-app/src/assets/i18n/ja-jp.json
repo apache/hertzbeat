@@ -1,11 +1,20 @@
 {
   "common": {
+    "columns": {
+      "moveLeft": "{{field}} を左へ移動",
+      "moveRight": "{{field}} を右へ移動",
+      "reset": "列をリセット",
+      "reorderHint": "列見出しをドラッグして列を並べ替えます。"
+    },
     "requiredField": "この項目は必須です。",
     "resizeColumn": "{{field}} の列幅を変更。境界をドラッグするか左右キーを使用し、Shift で大きく変更します。",
     "notFound": {
       "title": "ページが見つかりません",
       "description": "要求された HertzBeat ページは存在しません。"
     },
+    "previousPage": "前のページ",
+    "nextPage": "次のページ",
+    "close": "閉じる",
     "loading": "ページを読み込んでいます…",
     "routeError": {
       "title": "ページを利用できません",
@@ -33,8 +42,7 @@
     "delete": "削除",
     "back": "戻る",
     "retry": "再試行",
-    "unavailable": "サービスを利用できません。バックエンド接続を確認して再試行してください。",
-    "close": "閉じる"
+    "unavailable": "サービスを利用できません。バックエンド接続を確認して再試行してください。"
   },
   "menu": {
     "operatorConsole": "運用コンソール",
@@ -53,7 +61,42 @@
   },
   "serviceMap": {
     "relationBatch": "この期間にはさらに呼び出し関係があります。",
-    "missingProfiles": "一部のサービス情報を取得できません。マップには観測された呼び出しを表示しています。"
+    "missingProfiles": "一部のサービス情報を取得できません。マップには観測された呼び出しを表示しています。",
+    "collapseGroups": "グループを折りたたむ",
+    "downstream": "下流",
+    "errorsOnEdge": "エラー {{count}} 件",
+    "expandGroups": "グループを展開",
+    "groupBy": "グループ化",
+    "healthValues": {
+      "unknown": "不明",
+      "healthy": "正常",
+      "degraded": "低下",
+      "critical": "重大",
+      "paused": "一時停止"
+    },
+    "inferred": "推定依存先",
+    "nextResources": "次へ",
+    "otherServices": "その他のサービス",
+    "previousResources": "前へ",
+    "resource": "リソース",
+    "resourceMeasures": {
+      "requests": "回数",
+      "errors": "エラー"
+    },
+    "sampleError": "エラー",
+    "callerOperation": "呼び出し元の操作",
+    "expandInvestigation": "依存関係の調査を開く",
+    "invokedResources": "呼び出したリソース",
+    "noCalls": "呼び出しは観測されていません",
+    "noSamples": "選択した期間に一致するサンプルはありません",
+    "receiverP95": "受信側 P95",
+    "requestsErrors": "リクエストとエラー",
+    "resourceCount": "{{count}} グループ",
+    "searchResources": "リソースまたは操作を検索",
+    "senderP95": "送信側 P95",
+    "sampleSpan": "サンプルスパン",
+    "timingSamples": "計測 {{count}} 件",
+    "upstream": "上流"
   },
   "topology": {
     "title": "トポロジー",
@@ -207,6 +250,28 @@
       "missing": "観測対象外",
       "unavailable": "利用不可"
     }
+  },
+  "catalogDependency": {
+    "correct": "推定依存関係を修正",
+    "manage": "依存関係を管理",
+    "action": "処理方法",
+    "ignore": "推定を無視",
+    "retarget": "カタログサービスに関連付ける",
+    "add": "依存関係を追加",
+    "decisions": "保存された変更",
+    "restore": "推定を復元",
+    "remove": "宣言を取り消す",
+    "unspecified": "未指定",
+    "failed": "読み取りまたは保存に失敗しました。更新して現在の状態を確認してください。",
+    "empty": "この環境に手動の変更はありません。",
+    "state": {
+      "ignore": "無視済み",
+      "retarget": "再割り当て済み",
+      "declare": "手動で宣言済み"
+    },
+    "declared": "手動で宣言された依存関係",
+    "reassigned": "再割り当てされた推定依存関係",
+    "declaredCount": "手動の宣言 {{count}} 件"
   },
   "entity": {
     "results": {
@@ -697,6 +762,25 @@
       "discardConfirm": "保存していない変更を破棄しますか？",
       "discardAction": "変更を破棄"
     }
+  },
+  "exploreFinding": {
+    "openLog": "ログをエクスプローラーで開く",
+    "openLogQuery": "元のクエリを開く",
+    "askAi": "AI に質問",
+    "attached": "添付した調査結果（{{count}}）",
+    "detach": "添付を解除",
+    "aiLimit": "AI に質問する調査結果の数を減らしてください。",
+    "title": "調査結果",
+    "add": "調査結果に追加",
+    "addQuery": "クエリを調査結果に保存",
+    "saved": "調査結果を保存しました",
+    "empty": "保存済みの調査結果はありません。",
+    "unavailable": "このバージョンでは利用できません。",
+    "name": "調査結果のタイトル",
+    "note": "調査メモ",
+    "tooLarge": "調査結果のサイズが上限を超えています。",
+    "conflict": "この調査結果は更新されています。再度開いて編集してください。",
+    "failed": "調査結果のリクエストを処理できませんでした。"
   },
   "exploreMetric": {
     "series": "系列",
@@ -5759,6 +5843,8 @@
     }
   },
   "services": {
+    "showAllColumns": "すべての列",
+    "compactColumns": "列を絞る",
     "title": "サービス",
     "description": "登録済みサービス、リクエスト RED、観測されたトレース操作を調査します。",
     "search": "サービスを検索",
@@ -5845,7 +5931,56 @@
       "requestCount": "観測リクエスト",
       "latencyP95Ms": "P95 レイテンシ",
       "name": "サービス"
-    }
+    },
+    "databaseCalls": "データベース呼び出し",
+    "databaseOperation": "報告された操作",
+    "databaseSampling": "観測されたデータベースクライアントのスパン。P95 は概算です。",
+    "databaseTarget": "データベース",
+    "endpointFlow": {
+      "title": "依存関係マップ",
+      "coverage": "利用可能な {{shown}} 件のリクエスト経路のうち {{matched}} 件を表示。全 {{total}} 件から {{sampled}} 件を抽出しました。",
+      "setStart": "始点に設定",
+      "setEnd": "終点に設定",
+      "clearStart": "始点を解除 · {{name}}",
+      "clearEnd": "終点を解除 · {{name}}",
+      "edgeRequests": "サンプル内のリクエスト数 · {{count}}"
+    },
+    "endpointLatency": {
+      "title": "レイテンシー分布",
+      "empty": "選択したエンドポイントと期間の計測値はありません。",
+      "below": "{{max}} ms 未満",
+      "between": "{{min}}–<{{max}} ms",
+      "atLeast": "{{min}} ms 以上"
+    },
+    "endpointRequests": {
+      "back": "エンドポイントに戻る",
+      "view": "エンドポイントの観測結果",
+      "evidence": "根拠",
+      "parentSpans": "スパンの親子関係",
+      "noCallers": "このエンドポイントへの呼び出し元は観測されていません。",
+      "noDownstream": "このエンドポイントの下流の依存先は観測されていません。",
+      "empty": "選択した条件に一致するリクエストはありません。",
+      "duration": "所要時間"
+    },
+    "endpoints": "エンドポイント",
+    "noDatabaseCalls": "この期間にデータベースのスパンはありません",
+    "noObservedResources": "この時間範囲にサーバー Span の証跡がありません",
+    "observedResources": "サービス操作とエンドポイント",
+    "requestTime": {
+      "title": "リクエスト時間の内訳",
+      "average": "リクエスト当たりの平均時間",
+      "total": "合計実行時間",
+      "share": "実行時間の割合",
+      "measure": "時間の指標",
+      "empty": "この期間に観測されたサーバーリクエストはありません。",
+      "coverage": "観測した {{requests}} 件のリクエストのうち {{measured}} 件を計測しました。",
+      "sampled": "各時間帯から計 {{sampled}} 件を抽出しました。",
+      "incomplete": "{{skipped}} 件の時間情報が不足しているか整合していません。",
+      "limited": "{{skipped}} 件がトレースのサイズ上限を超えました。",
+      "overlap": "各区間は実行中の最も深いスパンに割り当てます。並列スパンの重複時間は均等に分配します。",
+      "other": "その他の内訳"
+    },
+    "resourceSampling": "観測されたサーバースパンを集計します。パーセンタイルは近似値です。"
   },
   "otlpNormalization": {
     "integrations": {
@@ -5936,6 +6071,17 @@
       "LOGS": "ログ",
       "METRICS": "メトリクス"
     }
+  },
+  "serviceAssignment": {
+    "action": "カタログとの関連付けを変更",
+    "scope": "この設定はすべての環境の {{service}} に適用されます。",
+    "mode": "関連付け",
+    "automatic": "自動で照合",
+    "assigned": "カタログから選択",
+    "detached": "関連付けを解除",
+    "missing": "割り当て先のリソースが削除されました。このサービスの照合方法を選択してください。",
+    "target": "カタログのサービス",
+    "failed": "更新できませんでした。もう一度開いて現在の選択を確認してください。"
   },
   "exploreSaved": {
     "views": "ビュー",
@@ -6041,9 +6187,6 @@
     "noTargets": "許可された HTTP 送信先がありません",
     "httpAction": "HTTP アクション",
     "addAction": "HTTP アクションを追加",
-    "allValues": "すべて",
-    "linkName": "リンク名",
-    "unknownValue": "不明",
     "actionName": "アクション名",
     "actionTarget": "許可された送信先",
     "bodyType": "本文の形式",
@@ -6073,23 +6216,6 @@
     "import": "ダッシュボードをインポート",
     "export": "ドキュメントをエクスポート",
     "exportOriginal": "元のデータをエクスポート",
-    "importOpenDraft": "インポートの下書きを開く",
-    "importPasteHint": "JSON を貼り付けたり編集したりできます。検証後に下書きを開けます。",
-    "importValidation": {
-      "fileType": ".json ファイルを選択してください。",
-      "fileSize": "入力が 256 KiB を超えています。内容を減らしてください。",
-      "read": "ファイルを読み込めません。もう一度選択してください。",
-      "syntax": "無効な JSON です。引用符、コンマ、括弧を確認してください。",
-      "structure": "対応する HertzBeat ダッシュボードの JSON オブジェクトを使用してください。",
-      "field": "フィールド {{path}} が無効か未対応です。ダッシュボードの形式を確認してください。",
-      "layout": "レイアウトに重なり、欠落、または重複するパネルがあります。",
-      "references": "未定義または互換性のない変数か監視が参照されています。",
-      "documentSize": "整形用の空白を除いても 65,535 バイトを超えます。パネルや説明を減らしてください。",
-      "submit": "下書きを開けませんでした。JSON は保持されています。権限を確認するか再試行してください。"
-    },
-    "importFileHint": "最大 256 KiB。ブラウザー内で読み込みます。",
-    "importChooseFile": "JSON ファイルを選択",
-    "importReading": "ファイルを読み込み中…",
     "importFile": "ダッシュボード JSON ファイル",
     "documentJson": "ダッシュボードの JSON",
     "importHelp": "対応する Perses サブセットをインポートします。保存前にローカルの下書きを確認してください。既存の記録は自動上書きされません。",
@@ -6132,28 +6258,6 @@
     "fixedWindow": "固定の調査時間範囲",
     "range": "過去 {{range}}",
     "invalidTime": "指定された時間範囲が無効です。プリセットを選択してクエリを実行してください。",
-    "addGroup": "グループを追加",
-    "addLink": "リンクを追加",
-    "addTab": "タブを追加",
-    "addTabs": "タブグループを追加",
-    "allowAll": "すべてを許可",
-    "defaultTab": "既定のタブ",
-    "direction": "方向",
-    "duplicatePanel": "パネルを複製",
-    "groupName": "グループ {{count}}",
-    "links": "リンク",
-    "maxPer": "行または列の最大数",
-    "multiple": "複数選択",
-    "newWindow": "新しいタブで開く",
-    "panelGroup": "パネルグループ",
-    "removeGroup": "空のグループを削除",
-    "repeatBy": "変数で繰り返す",
-    "tabName": "タブ {{count}}",
-    "tabs": "タブ",
-    "tooltip": "ツールチップ",
-    "undoRemovePanel": "パネルの削除を元に戻す",
-    "horizontal": "横",
-    "vertical": "縦",
     "layout": "配置位置とサイズ",
     "x": "列位置",
     "y": "行位置",
@@ -6233,7 +6337,49 @@
       "bulkContinue": "ダッシュボードを選択",
       "bulkTitle": "アクティブ監視の指標",
       "windowLimit": "追加するには24時間以内の範囲を選択してください。"
-    }
+    },
+    "allValues": "すべて",
+    "linkName": "リンク名",
+    "unknownValue": "不明",
+    "importOpenDraft": "インポートの下書きを開く",
+    "importPasteHint": "JSON を貼り付けたり編集したりできます。検証後に下書きを開けます。",
+    "importValidation": {
+      "fileType": ".json ファイルを選択してください。",
+      "fileSize": "入力が 256 KiB を超えています。内容を減らしてください。",
+      "read": "ファイルを読み込めません。もう一度選択してください。",
+      "syntax": "無効な JSON です。引用符、コンマ、括弧を確認してください。",
+      "structure": "対応する HertzBeat ダッシュボードの JSON オブジェクトを使用してください。",
+      "field": "フィールド {{path}} が無効か未対応です。ダッシュボードの形式を確認してください。",
+      "layout": "レイアウトに重なり、欠落、または重複するパネルがあります。",
+      "references": "未定義または互換性のない変数か監視が参照されています。",
+      "documentSize": "整形用の空白を除いても 65,535 バイトを超えます。パネルや説明を減らしてください。",
+      "submit": "下書きを開けませんでした。JSON は保持されています。権限を確認するか再試行してください。"
+    },
+    "importFileHint": "最大 256 KiB。ブラウザー内で読み込みます。",
+    "importChooseFile": "JSON ファイルを選択",
+    "importReading": "ファイルを読み込み中…",
+    "addGroup": "グループを追加",
+    "addLink": "リンクを追加",
+    "addTab": "タブを追加",
+    "addTabs": "タブグループを追加",
+    "allowAll": "すべてを許可",
+    "defaultTab": "既定のタブ",
+    "direction": "方向",
+    "duplicatePanel": "パネルを複製",
+    "groupName": "グループ {{count}}",
+    "links": "リンク",
+    "maxPer": "行または列の最大数",
+    "multiple": "複数選択",
+    "newWindow": "新しいタブで開く",
+    "panelGroup": "パネルグループ",
+    "removeGroup": "空のグループを削除",
+    "repeatBy": "変数で繰り返す",
+    "tabName": "タブ {{count}}",
+    "tabs": "タブ",
+    "tooltip": "ツールチップ",
+    "undoRemovePanel": "パネルの削除を元に戻す",
+    "horizontal": "横",
+    "vertical": "縦"
   },
   "dashboard.v3.rotationCountdown": "自動切り替えまで",
   "dashboard.v3.traceSamplesLoading": "異常トレースを読み込み中",

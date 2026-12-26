@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import type { AgentLogFinding } from '@/shared/investigation/agent-log-findings';
 import { useEffect, useMemo, useRef } from 'react';
 
 import type { AgentChatRequest, AgentSourceTarget } from '../model/agent-workspace-contract';
@@ -27,6 +28,7 @@ import { useAgentWorkspaceHistory } from './use-agent-workspace-history';
 import { useAgentWorkspaceRuntime, type AgentWorkspaceRefs } from './use-agent-workspace-runtime';
 
 export function useAgentWorkspaceController({
+  initialFindings,
   target,
   contextKey,
   invalidTarget = false,
@@ -36,10 +38,11 @@ export function useAgentWorkspaceController({
   contextKey?: string | undefined;
   invalidTarget?: boolean | undefined;
   language?: string | undefined;
+  initialFindings?: AgentLogFinding[] | undefined;
 } = {}): AgentWorkspaceViewModel {
   const refs = useWorkspaceRefs();
   const history = useAgentWorkspaceHistory(refs.isMounted);
-  const runtime = useAgentWorkspaceRuntime(history, refs, language);
+  const runtime = useAgentWorkspaceRuntime(history, refs, language, initialFindings);
   const actions = useAgentWorkspaceActions(history, runtime, refs, target, invalidTarget);
   const batch = useAgentBatch(runtime.run.runUid, runtime.executeBatch);
   const permission = useAgentPermissionMode(history.selectedSessionUid);
@@ -59,6 +62,7 @@ export function useAgentWorkspaceController({
     ...(displayedTarget ? { target: displayedTarget } : {}),
     invalidTarget,
     composer: runtime.composer,
+    ...findingContext(runtime),
     streaming: runtime.streaming,
     stopping: runtime.stopping || batch.stopping,
     ...(runtime.failure ? { failure: runtime.failure } : {}),
@@ -73,6 +77,11 @@ export function useAgentWorkspaceController({
       confirmSessionDeletion: deletion.confirmSessionDeletion
     }
   };
+}
+
+function findingContext(runtime: ReturnType<typeof useAgentWorkspaceRuntime>) {
+  if (!runtime.findings) return {};
+  return { findingContext: { items: runtime.findings, clear: () => runtime.setFindings(undefined) } };
 }
 
 function useSourceTargetLifecycle(key: string, reset: () => void) {
