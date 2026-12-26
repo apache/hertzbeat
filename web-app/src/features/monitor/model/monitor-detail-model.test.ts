@@ -65,7 +65,9 @@ describe('monitor detail model', () => {
         },
         { name: 'hidden', visible: false, fields: [{ field: 'value', type: 0 }] }
       ])
-    ).toEqual([{ key: 'summary.responseTime', group: 'summary', field: 'responseTime', unit: 'ms' }]);
+    ).toEqual([
+      { key: 'summary.responseTime', group: 'summary', field: 'responseTime', dimension: 'hostCode', unit: 'ms' }
+    ]);
   });
 
   it('keeps only visible numeric fields in history definition order', () => {

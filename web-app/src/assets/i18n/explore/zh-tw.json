@@ -1,5 +1,27 @@
 {
   "exploreTrace": {
+    "resultTools": {
+      "httpStatus": "HTTP 狀態碼",
+      "httpMethod": "HTTP 方法",
+      "execution": "整條鏈路耗時組成",
+      "timing": {
+        "incomplete": "Span 樹或時間資訊不完整",
+        "limit": "鏈路超過 256 個 Span",
+        "unavailable": "暫時無法讀取服務耗時"
+      },
+      "spanHeading": {
+        "duration": "耗時",
+        "httpMethod": "方法",
+        "httpStatus": "狀態碼",
+        "execution": "整條追蹤耗時"
+      },
+      "matchingSpans_one": "個符合的 Span",
+      "matchingSpans_other": "個符合的 Span",
+      "matchingTraces_one": "條符合的鏈路",
+      "matchingTraces_other": "條符合的鏈路",
+      "rowsPerPage": "每頁列數",
+      "export": "匯出"
+    },
     "httpStatus": "HTTP 狀態碼",
     "structure": {
       "modeLabel": "追蹤查詢模式",
@@ -96,7 +118,10 @@
       },
       "empty": "沒有符合的結果。請清除篩選或擴大時間範圍。",
       "traceBucketHint": "每條鏈路按目前時間窗內首個匹配 Span 的時間計數。縮小時間窗後，該鏈路可能透過其他 Span 再次匹配。",
-      "pageSubset": "顯示 {{total}} 個符合條件的 Span 中的 {{shown}} 個。"
+      "pageSubset": "顯示 {{total}} 個符合條件的 Span 中的 {{shown}} 個。",
+      "errorCount_zero": "{{count}} 筆錯誤",
+      "errorCount_one": "{{count}} 筆錯誤",
+      "errorCount_other": "{{count}} 筆錯誤"
     },
     "errorSpansOnly": "僅錯誤 Span",
     "errorTracesOnly": "僅錯誤鏈路",
@@ -160,7 +185,8 @@
       "openLogs": "開啟日誌",
       "openMetrics": "開啟指標",
       "openTopology": "開啟拓撲",
-      "focusTrace": "聚焦追蹤"
+      "focusTrace": "聚焦追蹤",
+      "openTraceById": "依追蹤 ID 查看"
     },
     "logPreview": {
       "truncated": "以下 {{count}} 筆日誌的屬性值最多顯示前 4,096 個字元。開啟日誌可查看完整值：{{fields}}。"
@@ -262,7 +288,8 @@
     "logs": {
       "anchor": "調查錨點",
       "exactTrace": "精確追蹤關聯",
-      "nearbyScope": "精確時間範圍內接近已選記錄的日誌。"
+      "nearbyScope": "精確時間範圍內接近已選記錄的日誌。",
+      "tracePreview": "鏈路預覽"
     },
     "metrics": {
       "red": "RED 摘要",
@@ -1066,7 +1093,13 @@
       "loading": "正在載入附近日誌…",
       "retry": "重試",
       "invalid": "此日誌無法作為上下文定位記錄。",
-      "staleHint": "日誌清單已過期。請先重新整理清單，再開啟附近上下文。"
+      "staleHint": "日誌清單已過期。請先重新整理清單，再開啟附近上下文。",
+      "hostResource": "主機 · {{name}}",
+      "containerResource": "容器工作負載 · {{name}}",
+      "browserSession": "瀏覽器工作階段 · {{id}}",
+      "sessionLimit": "顯示此時間範圍內最早的 50 筆活動。",
+      "loadingRelated": "正在載入關聯資源…",
+      "relatedUnavailable": "部分關聯資源暫時無法載入。"
     },
     "traceColumns": {
       "density": "列密度",
@@ -1752,7 +1785,7 @@
       "field": "關聯 ID 欄位",
       "limit": "最多顯示 ID 數",
       "pending": "交易設定尚未套用，點擊查詢後生效。",
-      "invalid": "請選擇根層級日誌屬性或資源屬性中的字串欄位，ID 數量限制為 1–100。",
+      "invalid": "請選擇根層級日誌屬性或資源屬性中的字串欄位，ID 數量限制為 1–500。",
       "explanation": "先從符合搜尋的日誌中找出 ID，再查看相同範圍和時間窗內每個 ID 的所有相關日誌。",
       "title": "交易",
       "seedCount": "搜尋符合數",
@@ -1783,7 +1816,22 @@
       "seedTotal": "{{count}} 筆搜尋符合",
       "usableTotal": "{{count}} 筆符合含有效 ID",
       "relatedTotal": "{{count}} 筆相關日誌",
-      "idTotal": "{{count}} 個 ID"
+      "idTotal": "{{count}} 個 ID",
+      "startQuery": "開始事件查詢（選填）",
+      "endQuery": "結束事件查詢（選填）",
+      "instanceLimit": "最多執行個體數",
+      "instanceTotal": "{{count}} 個執行個體",
+      "instanceHint": "每個開始事件為相同 ID 開啟一個執行個體，結束事件將其關閉。搜尋符合項目決定顯示目前時間範圍內的哪些執行個體。",
+      "boundaries": "已觀察到的邊界",
+      "bothObserved": "開始與結束",
+      "startObserved": "僅開始",
+      "endObserved": "僅結束",
+      "unboundedMatches": "{{count}} 筆符合的日誌有有效 ID，但未觀察到邊界。",
+      "instanceTruncated": "依相關日誌數排序，顯示 {{total}} 個執行個體中的 {{shown}} 個。",
+      "noBoundaries": "符合的執行個體中未觀察到邊界。",
+      "invalidBoundary": "請檢查交易中「{{field}}」的結構化運算式。",
+      "firstLog": "最早日誌",
+      "lastLog": "最晚日誌"
     },
     "metricChart": {
       "settings": "顯示設定",

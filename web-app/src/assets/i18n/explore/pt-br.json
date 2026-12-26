@@ -1,5 +1,27 @@
 {
   "exploreTrace": {
+    "resultTools": {
+      "httpStatus": "Status HTTP",
+      "httpMethod": "Método HTTP",
+      "execution": "Tempo do trace por serviço",
+      "timing": {
+        "incomplete": "Árvore de spans ou tempos incompletos",
+        "limit": "O trace tem mais de 256 spans",
+        "unavailable": "Tempo de execução indisponível"
+      },
+      "spanHeading": {
+        "duration": "Duração",
+        "httpMethod": "Método",
+        "httpStatus": "Status",
+        "execution": "Tempo do trace"
+      },
+      "matchingSpans_one": "span correspondente",
+      "matchingSpans_other": "spans correspondentes",
+      "matchingTraces_one": "trace correspondente",
+      "matchingTraces_other": "traces correspondentes",
+      "rowsPerPage": "Linhas por página",
+      "export": "Exportar"
+    },
     "httpStatus": "Status HTTP",
     "structure": {
       "modeLabel": "Modo de consulta de traces",
@@ -96,7 +118,10 @@
       },
       "empty": "Nenhuma correspondência. Limpe os filtros ou amplie a janela de tempo.",
       "traceBucketHint": "Cada trace é contado no primeiro span correspondente nesta janela. Uma janela menor pode corresponder ao trace novamente por outro span.",
-      "pageSubset": "Exibindo {{shown}} de {{total}} spans correspondentes."
+      "pageSubset": "Exibindo {{shown}} de {{total}} spans correspondentes.",
+      "errorCount_zero": "{{count}} erros",
+      "errorCount_one": "{{count}} erro",
+      "errorCount_other": "{{count}} erros"
     },
     "errorSpansOnly": "Somente spans com erro",
     "errorTracesOnly": "Somente traces com erro",
@@ -160,7 +185,8 @@
       "openLogs": "Abrir logs",
       "openMetrics": "Abrir métricas",
       "openTopology": "Abrir topologia",
-      "focusTrace": "Focar no trace"
+      "focusTrace": "Focar no trace",
+      "openTraceById": "Ver trace por ID"
     },
     "logPreview": {
       "truncated": "Os valores dos atributos de {{count}} registro(s) mostram até os primeiros 4.096 caracteres. Abra o log para ver os valores completos: {{fields}}."
@@ -262,7 +288,8 @@
     "logs": {
       "anchor": "Âncora da investigação",
       "exactTrace": "Correlação exata do trace",
-      "nearbyScope": "Logs próximos ao registro selecionado nesta janela exata."
+      "nearbyScope": "Logs próximos ao registro selecionado nesta janela exata.",
+      "tracePreview": "Prévia do trace"
     },
     "metrics": {
       "red": "Resumo RED",
@@ -1066,7 +1093,13 @@
       "loading": "Carregando logs próximos…",
       "retry": "Tentar novamente",
       "invalid": "Este log não pode ser usado como referência de contexto.",
-      "staleHint": "A lista de logs está desatualizada. Atualize a lista antes de abrir o contexto próximo."
+      "staleHint": "A lista de logs está desatualizada. Atualize a lista antes de abrir o contexto próximo.",
+      "hostResource": "Host · {{name}}",
+      "containerResource": "Carga de trabalho do contêiner · {{name}}",
+      "browserSession": "Sessão do navegador · {{id}}",
+      "sessionLimit": "Exibindo as primeiras 50 atividades deste intervalo.",
+      "loadingRelated": "Carregando recursos relacionados…",
+      "relatedUnavailable": "Alguns recursos relacionados não puderam ser carregados."
     },
     "traceColumns": {
       "density": "Densidade das linhas",
@@ -1752,7 +1785,7 @@
       "field": "Campo de identidade",
       "limit": "Máximo de IDs",
       "pending": "As configurações de transação estão pendentes. Execute a consulta para aplicar.",
-      "invalid": "Escolha um campo de texto na raiz dos atributos de log ou recurso e um limite de 1 a 100.",
+      "invalid": "Escolha um campo de texto na raiz dos atributos de log ou recurso e um limite de 1 a 500.",
       "explanation": "Encontre IDs nos logs correspondentes e inspecione todos os logs de cada ID no mesmo escopo e intervalo.",
       "title": "Transações",
       "seedCount": "Correspondências da busca",
@@ -1783,7 +1816,22 @@
       "seedTotal": "{{count}} correspondências da busca",
       "usableTotal": "{{count}} correspondências com IDs válidos",
       "relatedTotal": "{{count}} logs relacionados",
-      "idTotal": "{{count}} IDs"
+      "idTotal": "{{count}} IDs",
+      "startQuery": "Consulta do evento inicial (opcional)",
+      "endQuery": "Consulta do evento final (opcional)",
+      "instanceLimit": "Máximo de instâncias",
+      "instanceTotal": "{{count}} instâncias",
+      "instanceHint": "Cada início abre uma instância do mesmo ID. Um fim a encerra. A busca seleciona as instâncias nesta janela.",
+      "boundaries": "Limites observados",
+      "bothObserved": "Início e fim",
+      "startObserved": "Somente início",
+      "endObserved": "Somente fim",
+      "unboundedMatches": "{{count}} correspondências tinham um ID válido, mas nenhum limite observado.",
+      "instanceTruncated": "Exibindo {{shown}} de {{total}} instâncias por número de logs relacionados.",
+      "noBoundaries": "Nenhuma instância correspondente tem um limite observado.",
+      "invalidBoundary": "Verifique a expressão estruturada em {{field}} em Transações.",
+      "firstLog": "Primeiro log",
+      "lastLog": "Último log"
     },
     "metricChart": {
       "settings": "Configurações de exibição",

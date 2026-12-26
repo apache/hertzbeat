@@ -35,6 +35,7 @@ import { ExploreLogAuthoringRepresentation } from '../components/explore-log-aut
 import { ExploreLogAddAuthoring } from '../components/explore-log-add-authoring';
 import { ExploreLogFilterDraft } from './explore-log-filter-draft';
 import { ExploreRetiredLogReferenceNotice } from '../components/explore-retired-log-reference-notice';
+import { LogGroupActions } from './log-group-actions';
 import { ExploreLogLegacyAuthoring } from './explore-log-legacy-authoring';
 import styles from '../components/explore-log-analysis.module.css';
 
@@ -108,7 +109,14 @@ function LogAuthoringContent(props: Props & { fields: LogFacetField[]; searchSug
         onSettingsApply={value => applyAnalysisSettings(submission, draft.logCalculatedV2, value)}
         focusIntent={props.focusIntent}
         onFocused={props.onAnalysisFocused}
-        queryActions={props.queryActions}
+        queryActions={
+          <>
+            {!query.live && (!query.logAggregation || query.logAggregation === 'fields') && (
+              <LogGroupActions submission={submission} draft={draft} fields={fields} t={t} />
+            )}
+            {props.queryActions}
+          </>
+        }
         t={t}
       />
     </div>

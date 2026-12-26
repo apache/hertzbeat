@@ -398,3 +398,54 @@ it('preserves structured search syntax when returning a Dashboard panel to Explo
     query: 'status:error OR status:warn'
   });
 });
+
+it('does not reinterpret native monitor samples as an Explore metric', () => {
+  const panel = structuredClone(document.spec.panels.jvm!);
+  const query = panel.spec.queries[0].spec.plugin.spec.query;
+  if (query.signal !== 'metrics' || query.queryKind !== 'time-series') throw new Error('Metric fixture');
+  delete query.context;
+  delete query.limit;
+  query.metric = { name: 'keyword', monitor: { mode: 'fixed', app: 'website', group: 'summary', ids: [9] } };
+  const resolved = resolveDashboardPanelQuery({ panel, variables: [], variableValues: {}, timeWindow });
+  expect(resolved.state).toBe('ready');
+  if (resolved.state === 'ready')
+    expect(buildDashboardPanelExploreLink(resolved.query, 'UTC')).toEqual({ state: 'unsupported', reason: 'query' });
+});
+
+it('resolves only following monitor sources and preserves the saved selection', () => {
+  const panel = structuredClone(document.spec.panels.jvm!);
+  const query = panel.spec.queries[0].spec.plugin.spec.query;
+  if (query.signal !== 'metrics' || query.queryKind !== 'time-series') throw new Error('Metric fixture');
+  delete query.context;
+  delete query.limit;
+  query.metric = { name: 'keyword', monitor: { mode: 'follow', app: 'website', group: 'summary' } };
+  const input = { panel, variables: [], variableValues: {}, timeWindow };
+  expect(resolveDashboardPanelQuery(input)).toEqual({ state: 'invalid' });
+  expect(resolveDashboardPanelQuery({ ...input, monitorId: 9 })).toMatchObject({
+    query: { metric: { monitor: { mode: 'fixed', ids: [9] } } }
+  });
+  expect(query.metric.monitor?.mode).toBe('follow');
+  query.metric.monitor = { mode: 'fixed', app: 'website', group: 'summary', ids: [1, 2] };
+  expect(resolveDashboardPanelQuery({ ...input, monitorId: 9 })).toMatchObject({
+    query: { metric: { monitor: { ids: [1, 2] } } }
+  });
+});
+
+it('requires a compatible selector for a following panel without changing fixed sources', () => {
+  const candidate = structuredClone(document);
+  const query = candidate.spec.panels.jvm!.spec.queries[0].spec.plugin.spec.query;
+  if (query.signal !== 'metrics' || query.queryKind !== 'time-series') throw new Error('Metric fixture');
+  delete query.context;
+  delete query.limit;
+  query.metric = { name: 'keyword', monitor: { mode: 'follow', app: 'website', group: 'summary' } };
+  expect(() => parseHertzBeatDashboardDocument(candidate)).toThrow();
+  candidate.spec.monitorSelector = { app: 'linux', defaultId: 9 };
+  expect(() => parseHertzBeatDashboardDocument(candidate)).toThrow();
+  candidate.spec.monitorSelector = { app: 'website', defaultId: 0 };
+  expect(() => parseHertzBeatDashboardDocument(candidate)).toThrow();
+  candidate.spec.monitorSelector = { app: 'website', defaultId: 9 };
+  expect(parseHertzBeatDashboardDocument(candidate).spec.monitorSelector).toEqual({ app: 'website', defaultId: 9 });
+  query.metric.monitor = { mode: 'fixed', ids: [1], app: 'website', group: 'summary' };
+  delete candidate.spec.monitorSelector;
+  expect(parseHertzBeatDashboardDocument(candidate).spec.monitorSelector).toBeUndefined();
+});

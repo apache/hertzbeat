@@ -1,5 +1,27 @@
 {
   "exploreTrace": {
+    "resultTools": {
+      "httpStatus": "HTTP 状态码",
+      "httpMethod": "HTTP 方法",
+      "execution": "整链耗时构成",
+      "timing": {
+        "incomplete": "Span 树或时间信息不完整",
+        "limit": "链路超过 256 个 Span",
+        "unavailable": "暂时无法读取服务耗时"
+      },
+      "spanHeading": {
+        "duration": "耗时",
+        "httpMethod": "方法",
+        "httpStatus": "状态码",
+        "execution": "整链耗时"
+      },
+      "matchingSpans_one": "个匹配 Span",
+      "matchingSpans_other": "个匹配 Span",
+      "matchingTraces_one": "条匹配链路",
+      "matchingTraces_other": "条匹配链路",
+      "rowsPerPage": "每页行数",
+      "export": "导出"
+    },
     "httpStatus": "HTTP 状态码",
     "structure": {
       "modeLabel": "追踪查询模式",
@@ -96,7 +118,10 @@
       },
       "empty": "没有匹配结果。请清除筛选或扩大时间窗。",
       "traceBucketHint": "每条链路按当前时间窗内首个匹配 Span 的时间计数。缩小时间窗后，该链路可能通过其他 Span 再次匹配。",
-      "pageSubset": "显示 {{total}} 个匹配 Span 中的 {{shown}} 个。"
+      "pageSubset": "显示 {{total}} 个匹配 Span 中的 {{shown}} 个。",
+      "errorCount_zero": "{{count}} 条错误",
+      "errorCount_one": "{{count}} 条错误",
+      "errorCount_other": "{{count}} 条错误"
     },
     "errorSpansOnly": "仅错误 Span",
     "errorTracesOnly": "仅错误链路",
@@ -160,7 +185,8 @@
       "openLogs": "打开日志",
       "openMetrics": "打开指标",
       "openTopology": "打开拓扑",
-      "focusTrace": "聚焦链路"
+      "focusTrace": "聚焦链路",
+      "openTraceById": "按链路 ID 查看"
     },
     "logPreview": {
       "truncated": "以下 {{count}} 条日志的属性值最多展示前 4,096 个字符。打开日志可查看完整值：{{fields}}。"
@@ -262,7 +288,8 @@
     "logs": {
       "anchor": "调查锚点",
       "exactTrace": "精确链路关联",
-      "nearbyScope": "精确时间范围内靠近已选记录的日志。"
+      "nearbyScope": "精确时间范围内靠近已选记录的日志。",
+      "tracePreview": "链路预览"
     },
     "metrics": {
       "red": "RED 摘要",
@@ -1066,7 +1093,13 @@
       "loading": "正在加载附近日志…",
       "retry": "重试",
       "invalid": "此日志无法作为上下文定位记录。",
-      "staleHint": "日志列表已过期。请先刷新列表，再打开附近上下文。"
+      "staleHint": "日志列表已过期。请先刷新列表，再打开附近上下文。",
+      "hostResource": "主机 · {{name}}",
+      "containerResource": "容器工作负载 · {{name}}",
+      "browserSession": "浏览器会话 · {{id}}",
+      "sessionLimit": "显示此时间范围内最早的 50 条活动。",
+      "loadingRelated": "正在加载关联资源…",
+      "relatedUnavailable": "部分关联资源暂时无法加载。"
     },
     "traceColumns": {
       "density": "行密度",
@@ -1752,7 +1785,7 @@
       "field": "关联 ID 字段",
       "limit": "最多显示 ID 数",
       "pending": "事务设置尚未应用，点击查询后生效。",
-      "invalid": "请选择根级日志属性或资源属性中的字符串字段，ID 数量限制为 1–100。",
+      "invalid": "请选择根级日志属性或资源属性中的字符串字段，ID 数量限制为 1–500。",
       "explanation": "先从命中搜索的日志中找出 ID，再查看相同范围和时间窗内每个 ID 的所有相关日志。",
       "title": "事务",
       "seedCount": "搜索命中",
@@ -1783,7 +1816,22 @@
       "seedTotal": "{{count}} 条搜索命中",
       "usableTotal": "{{count}} 条命中含有效 ID",
       "relatedTotal": "{{count}} 条相关日志",
-      "idTotal": "{{count}} 个 ID"
+      "idTotal": "{{count}} 个 ID",
+      "startQuery": "开始事件查询（可选）",
+      "endQuery": "结束事件查询（可选）",
+      "instanceLimit": "最多实例数",
+      "instanceTotal": "{{count}} 个实例",
+      "instanceHint": "每个开始事件为同一 ID 开启一个实例，结束事件将其关闭。搜索命中决定显示当前时间窗口中的哪些实例。",
+      "boundaries": "已观测边界",
+      "bothObserved": "开始和结束",
+      "startObserved": "仅开始",
+      "endObserved": "仅结束",
+      "unboundedMatches": "{{count}} 条匹配日志有有效 ID，但未观测到边界。",
+      "instanceTruncated": "按相关日志数排序，显示 {{total}} 个实例中的 {{shown}} 个。",
+      "noBoundaries": "匹配实例中未观测到边界。",
+      "invalidBoundary": "请检查事务中“{{field}}”的结构化表达式。",
+      "firstLog": "最早日志",
+      "lastLog": "最晚日志"
     },
     "metricChart": {
       "settings": "显示设置",

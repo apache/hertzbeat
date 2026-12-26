@@ -32,6 +32,47 @@ const metricSeries: HertzBeatTimeSeries[] = [
 ];
 
 describe('Perses time-series adapter', () => {
+  it('retains independently timed native samples and breaks only a missed collection interval', () => {
+    const points = (times: number[]) => times.map(timestamp => ({ timestamp, value: 0 }));
+    const fast = { ...metricSeries[0]!, collectionIntervalMs: 1000, points: points([1000, 2003, 2999, 6000]) };
+    const slow = { ...metricSeries[0]!, collectionIntervalMs: 2000, points: points([1100, 3104, 5099]) };
+    const data = toPersesTimeSeriesData([fast, slow], { from: 500, to: 7000 }, true);
+    expect(data.stepMs).toBeGreaterThan(6500);
+    expect(data.series[0]?.values).toEqual([
+      [1000, 0],
+      [2003, 0],
+      [2999, 0],
+      [3999, null],
+      [6000, 0]
+    ]);
+    expect(data.series[1]?.values).toEqual([
+      [1100, 0],
+      [3104, 0],
+      [5099, 0]
+    ]);
+  });
+
+  it('keeps telemetry samples on their original grid and leaves short jitter alone', () => {
+    const series = {
+      ...metricSeries[0]!,
+      collectionIntervalMs: 1000,
+      points: [1000, 2500, 4300].map(timestamp => ({ timestamp, value: timestamp }))
+    };
+    const regular = toPersesTimeSeriesData([series], { from: 900, to: 5300 });
+    expect(regular.stepMs).toBe(1500);
+    expect(regular.series[0]?.values).toEqual([
+      [1000, 1000],
+      [2500, 2500],
+      [4300, 4300]
+    ]);
+    expect(toPersesTimeSeriesData([series], { from: 900, to: 5300 }, true).series[0]?.values).toEqual([
+      [1000, 1000],
+      [2500, 2500],
+      [3500, null],
+      [4300, 4300]
+    ]);
+  });
+
   it('converts authorized HertzBeat frames without losing labels or point values', () => {
     const data = toPersesTimeSeriesData(metricSeries, { from: 1_749_999_900_000, to: 1_750_000_100_000 });
 

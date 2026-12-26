@@ -1,5 +1,27 @@
 {
   "exploreTrace": {
+    "resultTools": {
+      "httpStatus": "HTTP ステータス",
+      "httpMethod": "HTTP メソッド",
+      "execution": "トレース時間の内訳",
+      "timing": {
+        "incomplete": "Span ツリーまたは時間情報が不完全です",
+        "limit": "トレースが 256 Span を超えています",
+        "unavailable": "実行時間を取得できません"
+      },
+      "spanHeading": {
+        "duration": "所要時間",
+        "httpMethod": "メソッド",
+        "httpStatus": "コード",
+        "execution": "トレース内訳"
+      },
+      "matchingSpans_one": "件の一致するスパン",
+      "matchingSpans_other": "件の一致するスパン",
+      "matchingTraces_one": "件の一致するトレース",
+      "matchingTraces_other": "件の一致するトレース",
+      "rowsPerPage": "ページあたりの行数",
+      "export": "エクスポート"
+    },
     "httpStatus": "HTTP ステータス",
     "structure": {
       "modeLabel": "トレースクエリモード",
@@ -96,7 +118,10 @@
       },
       "empty": "一致する結果がありません。フィルターを解除するか時間範囲を広げてください。",
       "traceBucketHint": "各トレースは、この時間範囲内で最初に一致した Span の時刻で計数されます。範囲を狭めると、別の Span を通じて再び一致する場合があります。",
-      "pageSubset": "一致した {{total}} 件の Span のうち {{shown}} 件を表示。"
+      "pageSubset": "一致した {{total}} 件の Span のうち {{shown}} 件を表示。",
+      "errorCount_zero": "{{count}} 件エラー",
+      "errorCount_one": "{{count}} 件エラー",
+      "errorCount_other": "{{count}} 件エラー"
     },
     "errorSpansOnly": "エラー Span のみ",
     "errorTracesOnly": "エラートレースのみ",
@@ -160,7 +185,8 @@
       "openLogs": "ログを開く",
       "openMetrics": "メトリクスを開く",
       "openTopology": "トポロジーを開く",
-      "focusTrace": "トレースにフォーカス"
+      "focusTrace": "トレースにフォーカス",
+      "openTraceById": "トレース ID で表示"
     },
     "logPreview": {
       "truncated": "{{count}} 件のログでは属性値を最大 4,096 文字まで表示しています。ログを開くと完全な値を確認できます：{{fields}}。"
@@ -262,7 +288,8 @@
     "logs": {
       "anchor": "調査アンカー",
       "exactTrace": "正確なトレース相関",
-      "nearbyScope": "この正確な時間範囲内で、選択したレコードに近いログです。"
+      "nearbyScope": "この正確な時間範囲内で、選択したレコードに近いログです。",
+      "tracePreview": "トレースのプレビュー"
     },
     "metrics": {
       "red": "RED 概要",
@@ -1066,7 +1093,13 @@
       "loading": "周辺ログを読み込み中…",
       "retry": "再試行",
       "invalid": "このログをコンテキストの基準に使用できません。",
-      "staleHint": "ログ一覧が古くなっています。周辺コンテキストを開く前に一覧を更新してください。"
+      "staleHint": "ログ一覧が古くなっています。周辺コンテキストを開く前に一覧を更新してください。",
+      "hostResource": "ホスト · {{name}}",
+      "containerResource": "コンテナのワークロード · {{name}}",
+      "browserSession": "ブラウザーセッション · {{id}}",
+      "sessionLimit": "この期間の最初の50件のアクティビティを表示しています。",
+      "loadingRelated": "関連リソースを読み込み中…",
+      "relatedUnavailable": "一部の関連リソースを読み込めませんでした。"
     },
     "traceColumns": {
       "density": "行の密度",
@@ -1752,7 +1785,7 @@
       "field": "関連付け ID フィールド",
       "limit": "表示する ID の上限",
       "pending": "トランザクション設定は未適用です。クエリを実行して適用してください。",
-      "invalid": "ルートのログ属性またはリソース属性にある文字列フィールドと、1～100 の上限を指定してください。",
+      "invalid": "ルートのログ属性またはリソース属性にある文字列フィールドと、1～500 の上限を指定してください。",
       "explanation": "検索に一致するログから ID を見つけ、同じ範囲と時間枠で各 ID の関連ログを表示します。",
       "title": "トランザクション",
       "seedCount": "検索一致数",
@@ -1783,7 +1816,22 @@
       "seedTotal": "検索一致 {{count}} 件",
       "usableTotal": "有効な ID を持つ一致 {{count}} 件",
       "relatedTotal": "関連ログ {{count}} 件",
-      "idTotal": "ID {{count}} 個"
+      "idTotal": "ID {{count}} 個",
+      "startQuery": "開始イベントのクエリ（任意）",
+      "endQuery": "終了イベントのクエリ（任意）",
+      "instanceLimit": "最大インスタンス数",
+      "instanceTotal": "{{count}} インスタンス",
+      "instanceHint": "開始イベントごとに同じ ID の新しいインスタンスが始まり、終了イベントで閉じます。この時間枠で検索に一致したインスタンスを表示します。",
+      "boundaries": "観測した境界",
+      "bothObserved": "開始と終了",
+      "startObserved": "開始のみ",
+      "endObserved": "終了のみ",
+      "unboundedMatches": "有効な ID を持つ一致ログ {{count}} 件で境界が観測されませんでした。",
+      "instanceTruncated": "関連ログ数順で全 {{total}} インスタンスのうち {{shown}} 件を表示。",
+      "noBoundaries": "境界が観測された一致インスタンスはありません。",
+      "invalidBoundary": "トランザクションの「{{field}}」の構造化式を確認してください。",
+      "firstLog": "最初のログ",
+      "lastLog": "最後のログ"
     },
     "metricChart": {
       "settings": "表示設定",

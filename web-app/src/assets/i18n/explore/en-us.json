@@ -1,5 +1,27 @@
 {
   "exploreTrace": {
+    "resultTools": {
+      "httpStatus": "HTTP status",
+      "httpMethod": "HTTP method",
+      "execution": "Trace time by service",
+      "timing": {
+        "incomplete": "Incomplete span tree or timing",
+        "limit": "Trace exceeds 256 spans",
+        "unavailable": "Execution time unavailable"
+      },
+      "spanHeading": {
+        "duration": "Duration",
+        "httpMethod": "Method",
+        "httpStatus": "Status",
+        "execution": "Trace time"
+      },
+      "matchingSpans_one": "matching span",
+      "matchingSpans_other": "matching spans",
+      "matchingTraces_one": "matching trace",
+      "matchingTraces_other": "matching traces",
+      "rowsPerPage": "Rows per page",
+      "export": "Export"
+    },
     "httpStatus": "HTTP status",
     "structure": {
       "modeLabel": "Trace query mode",
@@ -96,7 +118,10 @@
       },
       "empty": "No matches. Clear filters or widen the time window.",
       "traceBucketHint": "Each trace is counted at its first matching span in this window. A narrower window may match the trace again through another span.",
-      "pageSubset": "Showing {{shown}} of {{total}} matching spans."
+      "pageSubset": "Showing {{shown}} of {{total}} matching spans.",
+      "errorCount_zero": "{{count}} errors",
+      "errorCount_one": "{{count}} error",
+      "errorCount_other": "{{count}} errors"
     },
     "errorSpansOnly": "Error spans only",
     "errorTracesOnly": "Error traces only",
@@ -160,7 +185,8 @@
       "openLogs": "Open logs",
       "openMetrics": "Open metrics",
       "openTopology": "Open topology",
-      "focusTrace": "Focus trace"
+      "focusTrace": "Focus trace",
+      "openTraceById": "View trace by ID"
     },
     "logPreview": {
       "truncated": "Attribute values for {{count}} log(s) show up to the first 4,096 characters. Open the log to view the full values: {{fields}}."
@@ -262,7 +288,8 @@
     "logs": {
       "anchor": "Investigation anchor",
       "exactTrace": "Exact trace correlation",
-      "nearbyScope": "Logs near the selected record in this exact window."
+      "nearbyScope": "Logs near the selected record in this exact window.",
+      "tracePreview": "Trace preview"
     },
     "metrics": {
       "red": "RED summary",
@@ -1066,7 +1093,13 @@
       "loading": "Loading nearby logs…",
       "retry": "Retry",
       "invalid": "This log cannot be used as a context anchor.",
-      "staleHint": "The log list is stale. Refresh the list before opening nearby context."
+      "staleHint": "The log list is stale. Refresh the list before opening nearby context.",
+      "hostResource": "Host · {{name}}",
+      "containerResource": "Container workload · {{name}}",
+      "browserSession": "Browser session · {{id}}",
+      "sessionLimit": "Showing the first 50 activities in this window.",
+      "loadingRelated": "Loading related resources…",
+      "relatedUnavailable": "Some related resources could not be loaded."
     },
     "traceColumns": {
       "density": "Row density",
@@ -1752,7 +1785,7 @@
       "field": "Identity field",
       "limit": "Maximum IDs",
       "pending": "Transaction settings are pending. Run Query to apply.",
-      "invalid": "Choose a root attribute or resource string field and a limit from 1 to 100.",
+      "invalid": "Choose a root attribute or resource string field and a limit from 1 to 500.",
       "explanation": "Find IDs in matching logs, then inspect all logs with each ID in the same scope and time window.",
       "title": "Transactions",
       "seedCount": "Search matches",
@@ -1783,7 +1816,22 @@
       "seedTotal": "{{count}} search matches",
       "usableTotal": "{{count}} matches with valid IDs",
       "relatedTotal": "{{count}} related logs",
-      "idTotal": "{{count}} IDs"
+      "idTotal": "{{count}} IDs",
+      "startQuery": "Start event query (optional)",
+      "endQuery": "End event query (optional)",
+      "instanceLimit": "Maximum instances",
+      "instanceTotal": "{{count}} instances",
+      "instanceHint": "Each start opens an instance of the same ID. An end closes it. Search matches select instances within this window.",
+      "boundaries": "Observed boundaries",
+      "bothObserved": "Start and end",
+      "startObserved": "Start only",
+      "endObserved": "End only",
+      "unboundedMatches": "{{count}} matches had a valid ID but no observed boundary.",
+      "instanceTruncated": "Showing {{shown}} of {{total}} instances, ranked by related log count.",
+      "noBoundaries": "No matching instance has an observed boundary.",
+      "invalidBoundary": "Check the structured expression in {{field}} in Transactions.",
+      "firstLog": "First log",
+      "lastLog": "Last log"
     },
     "metricChart": {
       "settings": "Display settings",

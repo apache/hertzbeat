@@ -43,7 +43,10 @@ function buildHistoryChart(
   queries: ReturnType<typeof useMonitorMetricData>
 ) {
   const query = queries.historyCharts.find(candidate => candidate.metric.key === metric.key)?.query;
+  const monitor = queries.monitor;
+  const timeWindow = query?.data?.timeWindow;
   return {
+    source: monitor && timeWindow ? { id: monitor.id, app: monitor.app, timeWindow } : undefined,
     metric,
     history,
     interval,

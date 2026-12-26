@@ -20,6 +20,7 @@ import { useState } from 'react';
 import { useRuntimeStatusController } from '@/features/runtime-status';
 import type { Monitor, MonitorDetailMetric } from '../model/monitor-contract';
 import { monitorRealtimeGroups, type MonitorDetailRefreshSeconds } from '../model/monitor-detail-model';
+import { useMonitorHistoryOverview } from './use-monitor-history-overview';
 import { useMonitorHistorySelection } from './use-monitor-history-selection';
 import { useMonitorMetricData } from './use-monitor-metric-data';
 import { useMonitorMetricSelection } from './use-monitor-metric-selection';
@@ -41,15 +42,16 @@ export function useMonitorMetricSources(input: {
     defaultHistory: selection.history,
     runtimeStatus
   });
+  const historyOverview = useMonitorHistoryOverview(monitor, selection.catalog.options, historySelection.availability);
   const queries = useMonitorMetricData({
     monitor,
-    metric: selection.metric,
-    realtimeGroups: realtimeSelection.visible,
-    historyRequests: historySelection.requests,
+    metric: historyOverview.open ? undefined : selection.metric,
+    realtimeGroups: historyOverview.open ? [] : realtimeSelection.visible,
+    historyRequests: historyOverview.open ? [] : historySelection.requests,
     metricKey: selection.metricKey,
     refreshSeconds
   });
-  return { ...selection, realtimeSelection, historySelection, queries };
+  return { ...selection, realtimeSelection, historySelection, historyOverview, queries };
 }
 
 function useRealtimeGroupSelection(monitorId: number | undefined, definitions: MonitorDetailMetric[]) {
