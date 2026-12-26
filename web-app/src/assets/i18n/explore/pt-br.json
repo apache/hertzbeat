@@ -1871,6 +1871,29 @@
       "sampleCount": "{{count}} pontos válidos retornados",
       "scope": "Amostra retornada",
       "sampleSemantics": "Cada série usa apenas os pontos finitos válidos retornados nesta consulta. O valor mais recente usa o maior timestamp válido. A média não é ponderada pelo tempo; a soma adiciona valores amostrados, não é integral temporal nem aumento de contador. Pontos ausentes não são zero."
+    },
+    "desk": {
+      "sessionName": "Nome da sessão",
+      "renameSession": "Renomear sessão",
+      "duplicateSession": "Duplicar sessão",
+      "copyLink": "Copiar link da sessão",
+      "removeSession": "Remover do histórico",
+      "copyName": "Cópia de {{name}}",
+      "copyUnavailable": "O histórico está cheio. Remova uma sessão para guardar a cópia.",
+      "sessionActions": "Ações de {{name}}",
+      "hideSessions": "Recolher sessões de consulta",
+      "showSessions": "Expandir sessões de consulta",
+      "sessions": "Sessões de consulta",
+      "newQuery": "Nova consulta",
+      "searchSessions": "Pesquisar consultas",
+      "pinned": "Fixadas",
+      "recent": "Consultas recentes",
+      "pastMonth": "Últimos 30 dias",
+      "undated": "Consultas sem data",
+      "pin": "Fixar sessão",
+      "unpin": "Desafixar sessão",
+      "noSessionsFound": "Nenhuma sessão de consulta correspondente.",
+      "discardSessionDraft": "Descartar alterações não aplicadas e alternar a sessão de consulta?"
     }
   },
   "exploreSource": {
