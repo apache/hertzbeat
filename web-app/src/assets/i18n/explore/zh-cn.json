@@ -160,7 +160,8 @@
       "openLogs": "打开日志",
       "openMetrics": "打开指标",
       "openTopology": "打开拓扑",
-      "focusTrace": "聚焦链路"
+      "focusTrace": "聚焦链路",
+      "openTraceById": "按链路 ID 查看"
     },
     "logPreview": {
       "truncated": "以下 {{count}} 条日志的属性值最多展示前 4,096 个字符。打开日志可查看完整值：{{fields}}。"
@@ -262,7 +263,8 @@
     "logs": {
       "anchor": "调查锚点",
       "exactTrace": "精确链路关联",
-      "nearbyScope": "精确时间范围内靠近已选记录的日志。"
+      "nearbyScope": "精确时间范围内靠近已选记录的日志。",
+      "tracePreview": "链路预览"
     },
     "metrics": {
       "red": "RED 摘要",
@@ -1066,7 +1068,13 @@
       "loading": "正在加载附近日志…",
       "retry": "重试",
       "invalid": "此日志无法作为上下文定位记录。",
-      "staleHint": "日志列表已过期。请先刷新列表，再打开附近上下文。"
+      "staleHint": "日志列表已过期。请先刷新列表，再打开附近上下文。",
+      "hostResource": "主机 · {{name}}",
+      "containerResource": "容器工作负载 · {{name}}",
+      "browserSession": "浏览器会话 · {{id}}",
+      "sessionLimit": "显示此时间范围内最早的 50 条活动。",
+      "loadingRelated": "正在加载关联资源…",
+      "relatedUnavailable": "部分关联资源暂时无法加载。"
     },
     "traceColumns": {
       "density": "行密度",
@@ -1556,6 +1564,33 @@
       "failed": "无法读取问题证据。",
       "unresolved": "无法定位唯一的原始记录。"
     },
+    "logInsights": {
+      "found": "日志洞察 · 发现 {{count}} 项",
+      "quiet": "日志洞察 · 未发现显著变化或离群项",
+      "limited": "日志洞察 · 比较数据有限",
+      "empty": "日志洞察 · 无匹配日志",
+      "small": "日志洞察 · 匹配 {{count, number}} 条日志，比较至少需要 {{minimum, number}} 条。",
+      "limit": "日志洞察 · 共匹配 {{total, number}} 条。请将查询缩小到 {{limit, number}} 条以内。",
+      "analyze": "分析全部 {{count, number}} 条匹配日志",
+      "loading": "正在分析匹配日志…",
+      "unavailable": "日志洞察暂不可用。如果记录数有变化，请重新查询。",
+      "projected": "日志洞察需要使用普通历史日志搜索。",
+      "patterns": "异常警告与错误模式",
+      "halves": "前后半段分别有 {{earlier}} 和 {{later}} 条可比较的文本日志，共匹配 {{total}} 条。",
+      "noIncrease": "未发现显著增加的模式。",
+      "sparseTime": "每半段至少需要 {{minimum}} 条有时间戳且严重级别已分类的文本日志。",
+      "emerging": "后半段新出现 · {{before}} → {{after}} · {{scope}}",
+      "rising": "后半段显著增加 · {{before}} → {{after}} · {{scope}}",
+      "outliers": "错误离群项",
+      "cohorts": "已分类的 {{classified}} 条日志中有 {{errors}} 条错误，共匹配 {{total}} 条日志。",
+      "noOutlier": "各标签均未显示显著偏高的错误率。",
+      "sparseTags": "标签组与对照组各需至少 {{minimum}} 条严重级别已分类的日志。",
+      "tagLimit": "标签值过多，无法比较。请缩小查询范围。",
+      "shares": "错误 {{errors}}/{{totalErrors}}（{{errorShare}}）· 日志 {{logs}}/{{total}}（{{logShare}}）",
+      "detail": "日志洞察依据",
+      "members": "支持此结论的日志（{{count}} 条）。选择消息可查看原始记录。",
+      "mainPattern": "最常见的错误模式 · {{message}}（{{count}} 条）"
+    },
     "logPatterns": {
       "clusterField": "聚类字段",
       "groupFields": "分组字段",
@@ -1719,7 +1754,7 @@
       "field": "关联 ID 字段",
       "limit": "最多显示 ID 数",
       "pending": "事务设置尚未应用，点击查询后生效。",
-      "invalid": "请选择根级日志属性或资源属性中的字符串字段，ID 数量限制为 1–100。",
+      "invalid": "请选择根级日志属性或资源属性中的字符串字段，ID 数量限制为 1–500。",
       "explanation": "先从命中搜索的日志中找出 ID，再查看相同范围和时间窗内每个 ID 的所有相关日志。",
       "title": "事务",
       "seedCount": "搜索命中",
@@ -1750,7 +1785,22 @@
       "seedTotal": "{{count}} 条搜索命中",
       "usableTotal": "{{count}} 条命中含有效 ID",
       "relatedTotal": "{{count}} 条相关日志",
-      "idTotal": "{{count}} 个 ID"
+      "idTotal": "{{count}} 个 ID",
+      "startQuery": "开始事件查询（可选）",
+      "endQuery": "结束事件查询（可选）",
+      "instanceLimit": "最多实例数",
+      "instanceTotal": "{{count}} 个实例",
+      "instanceHint": "每个开始事件为同一 ID 开启一个实例，结束事件将其关闭。搜索命中决定显示当前时间窗口中的哪些实例。",
+      "boundaries": "已观测边界",
+      "bothObserved": "开始和结束",
+      "startObserved": "仅开始",
+      "endObserved": "仅结束",
+      "unboundedMatches": "{{count}} 条匹配日志有有效 ID，但未观测到边界。",
+      "instanceTruncated": "按相关日志数排序，显示 {{total}} 个实例中的 {{shown}} 个。",
+      "noBoundaries": "匹配实例中未观测到边界。",
+      "invalidBoundary": "请检查事务中“{{field}}”的结构化表达式。",
+      "firstLog": "最早日志",
+      "lastLog": "最晚日志"
     },
     "metricChart": {
       "settings": "显示设置",

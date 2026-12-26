@@ -670,7 +670,11 @@ describe('ExplorePage instrumentation context boundary', () => {
     ).toBeInTheDocument();
     expect(panel.querySelector('[data-explore-logs-region="authoring"] [role="group"]')).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: i18n.t('explore.logTransactions.groupInto') })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: i18n.t('explore.logPatterns.mode') })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: i18n.t('explore.logPatterns.mode') })).toBeEnabled();
+    expect(screen.getByRole('button', { name: i18n.t('explore.logTransactions.transactions') })).toHaveAttribute(
+      'aria-haspopup',
+      'dialog'
+    );
     expect(
       within(screen.getByRole('form', { name: i18n.t('explore.queryToolbar') })).queryByRole('button', {
         name: i18n.t('explore.logFacets.core.add')
@@ -719,6 +723,8 @@ describe('ExplorePage instrumentation context boundary', () => {
     fireEvent.click(screen.getByRole('button', { name: i18n.t('explore.logTransactions.fields') }));
     fireEvent.click(querySubmitButton());
     await waitFor(() => expect(locationParams().logAggregation).toBe('fields'));
+    expect(await screen.findByRole('button', { name: i18n.t('explore.logTransactions.transactions') })).toBeEnabled();
+    expect(screen.getByRole('button', { name: i18n.t('explore.logPatterns.mode') })).toBeEnabled();
     expect(screen.queryByRole('region', { name: i18n.t('explore.logTransactions.groupInto') })).not.toBeInTheDocument();
   });
 

@@ -15,16 +15,16 @@
  * limitations under the License.
  */
 
-import { ExploreLogTransactionInspection } from './explore-log-transaction-inspection';
-import { useRef, useState, type ReactNode } from 'react';
-import type { LogExploreQuery } from '../model/explore-query';
-import type { LogTransactionsView } from '../model/explore-log-transactions-view';
+import { lazy, Suspense, type ReactNode } from 'react';
 import type { TFunction } from 'i18next';
 import type { useExplorePageController } from '../controller/use-explore-page-controller';
-import { allLogTransactions } from '../controller/log-group-download';
-import { ExploreLogTransactions } from '../components/explore-log-transactions';
 import { ExploreLogPatternWorkspace } from './explore-log-pattern-workspace';
 import { ExploreLogCalculatedWorkspace } from './explore-log-calculated-workspace';
+
+const TransactionResults = lazy(async () => ({
+  default: (await import('./log-transaction-results')).TransactionResults
+}));
+
 export function ExploreLogTransactionWorkspace({
   controller,
   t,
@@ -53,7 +53,12 @@ function AppliedLogGrouping({
 }) {
   const { query, result, transactions } = controller;
   if (query.signal !== 'logs') return children;
-  if (transactions?.active) return <TransactionResults load={transactions} query={query} t={t} />;
+  if (transactions?.active)
+    return (
+      <Suspense fallback={<span role="status">{t('common.loading')}</span>}>
+        <TransactionResults load={transactions} query={query} t={t} />
+      </Suspense>
+    );
   if (
     !['patterns', 'calculated'].includes(query.logAggregation ?? '') ||
     !['ready', 'empty'].includes(result.kind) ||
@@ -64,41 +69,4 @@ function AppliedLogGrouping({
   if (query.logAggregation === 'calculated')
     return <ExploreLogCalculatedWorkspace query={query} window={result.window} revision={result.revision} t={t} />;
   return <ExploreLogPatternWorkspace query={query} window={result.window} revision={result.revision} t={t} />;
-}
-
-function TransactionResults({ load, query, t }: { load: LogTransactionsView; query: LogExploreQuery; t: TFunction }) {
-  const [selection, setSelection] = useState<{ owner: string; identity: string }>();
-  const buttons = useRef(new Map<string, HTMLElement>());
-  const item =
-    selection?.owner === load.owner ? load.data?.items.find(row => row.identity === selection.identity) : undefined;
-  const close = () => {
-    const identity = selection?.identity;
-    setSelection(undefined);
-    requestAnimationFrame(() => {
-      if (identity) buttons.current.get(identity)?.focus();
-    });
-  };
-  return (
-    <>
-      <ExploreLogTransactions
-        loadAll={(data, signal) => allLogTransactions(load, data, signal)}
-        load={load}
-        t={t}
-        selected={item?.identity}
-        onSelect={identity => setSelection({ owner: load.owner, identity })}
-        buttons={buttons}
-      />
-      {item && load.config && load.window && (
-        <ExploreLogTransactionInspection
-          key={JSON.stringify([load.owner, item.identity])}
-          query={query}
-          window={load.window}
-          config={load.config}
-          item={item}
-          onClose={close}
-          t={t}
-        />
-      )}
-    </>
-  );
 }

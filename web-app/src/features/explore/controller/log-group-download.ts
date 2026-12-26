@@ -23,7 +23,7 @@ import { LogExportError } from '../model/explore-log-export';
 import { completeLogGroups, type LoadAllLogGroups } from '../model/explore-log-group-export';
 import type { LogTransactionsView } from '../model/explore-log-transactions-view';
 import type { LogTransactionsResult } from '../model/explore-log-transactions-result';
-import { MAX_RANKED_TRANSACTIONS } from '../api/explore-log-transactions-schema';
+import { MAX_RANKED_TRANSACTIONS } from '../model/explore-log-transactions';
 
 const MAX_GROUPS = 100;
 export async function allLogTransactions(load: LogTransactionsView, data: LogTransactionsResult, signal: AbortSignal) {

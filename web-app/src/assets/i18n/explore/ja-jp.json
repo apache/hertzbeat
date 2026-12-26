@@ -160,7 +160,8 @@
       "openLogs": "ログを開く",
       "openMetrics": "メトリクスを開く",
       "openTopology": "トポロジーを開く",
-      "focusTrace": "トレースにフォーカス"
+      "focusTrace": "トレースにフォーカス",
+      "openTraceById": "トレース ID で表示"
     },
     "logPreview": {
       "truncated": "{{count}} 件のログでは属性値を最大 4,096 文字まで表示しています。ログを開くと完全な値を確認できます：{{fields}}。"
@@ -262,7 +263,8 @@
     "logs": {
       "anchor": "調査アンカー",
       "exactTrace": "正確なトレース相関",
-      "nearbyScope": "この正確な時間範囲内で、選択したレコードに近いログです。"
+      "nearbyScope": "この正確な時間範囲内で、選択したレコードに近いログです。",
+      "tracePreview": "トレースのプレビュー"
     },
     "metrics": {
       "red": "RED 概要",
@@ -1066,7 +1068,13 @@
       "loading": "周辺ログを読み込み中…",
       "retry": "再試行",
       "invalid": "このログをコンテキストの基準に使用できません。",
-      "staleHint": "ログ一覧が古くなっています。周辺コンテキストを開く前に一覧を更新してください。"
+      "staleHint": "ログ一覧が古くなっています。周辺コンテキストを開く前に一覧を更新してください。",
+      "hostResource": "ホスト · {{name}}",
+      "containerResource": "コンテナのワークロード · {{name}}",
+      "browserSession": "ブラウザーセッション · {{id}}",
+      "sessionLimit": "この期間の最初の50件のアクティビティを表示しています。",
+      "loadingRelated": "関連リソースを読み込み中…",
+      "relatedUnavailable": "一部の関連リソースを読み込めませんでした。"
     },
     "traceColumns": {
       "density": "行の密度",
@@ -1556,6 +1564,33 @@
       "failed": "問題の記録を取得できません。",
       "unresolved": "該当レコードを一意に特定できません。"
     },
+    "logInsights": {
+      "found": "ログインサイト · {{count}} 件を検出",
+      "quiet": "ログインサイト · 有意な変化や外れ値はありません",
+      "limited": "ログインサイト · 比較データが不足しています",
+      "empty": "ログインサイト · 一致するログはありません",
+      "small": "ログインサイト · 一致するログは {{count, number}} 件です。比較には {{minimum, number}} 件以上必要です。",
+      "limit": "ログインサイト · {{total, number}} 件が一致しました。{{limit, number}} 件以下に絞り込んでください。",
+      "analyze": "一致する {{count, number}} 件のログをすべて分析",
+      "loading": "一致するログを分析中…",
+      "unavailable": "ログインサイトを取得できません。件数が変わった場合は再検索してください。",
+      "projected": "ログインサイトには通常の履歴ログ検索が必要です。",
+      "patterns": "異常な警告・エラーパターン",
+      "halves": "一致した {{total}} 件のうち、比較可能なテキストログは前半 {{earlier}} 件、後半 {{later}} 件です。",
+      "noIncrease": "有意に増加したパターンはありません。",
+      "sparseTime": "前半と後半それぞれに、時刻と重大度が判明しているテキストログが {{minimum}} 件以上必要です。",
+      "emerging": "後半に出現 · {{before}} → {{after}} · {{scope}}",
+      "rising": "後半に増加 · {{before}} → {{after}} · {{scope}}",
+      "outliers": "エラーの外れ値",
+      "cohorts": "重大度を分類できた {{classified}} 件中、エラーは {{errors}} 件 · 一致したログは {{total}} 件",
+      "noOutlier": "エラー率が有意に高いタグはありません。",
+      "sparseTags": "タグのグループと比較対象のそれぞれに、重大度が判明しているログが {{minimum}} 件以上必要です。",
+      "tagLimit": "タグ値の種類が多すぎます。検索条件を絞り込んでください。",
+      "shares": "エラー {{errors}}/{{totalErrors}}（{{errorShare}}）· ログ {{logs}}/{{total}}（{{logShare}}）",
+      "detail": "ログインサイトの根拠",
+      "members": "根拠となるログ（{{count}} 件）。メッセージを選択すると元のレコードを確認できます。",
+      "mainPattern": "最も多いエラーパターン · {{message}}（{{count}} 件）"
+    },
     "logPatterns": {
       "clusterField": "分類対象",
       "groupFields": "グループ化",
@@ -1719,7 +1754,7 @@
       "field": "関連付け ID フィールド",
       "limit": "表示する ID の上限",
       "pending": "トランザクション設定は未適用です。クエリを実行して適用してください。",
-      "invalid": "ルートのログ属性またはリソース属性にある文字列フィールドと、1～100 の上限を指定してください。",
+      "invalid": "ルートのログ属性またはリソース属性にある文字列フィールドと、1～500 の上限を指定してください。",
       "explanation": "検索に一致するログから ID を見つけ、同じ範囲と時間枠で各 ID の関連ログを表示します。",
       "title": "トランザクション",
       "seedCount": "検索一致数",
@@ -1750,7 +1785,22 @@
       "seedTotal": "検索一致 {{count}} 件",
       "usableTotal": "有効な ID を持つ一致 {{count}} 件",
       "relatedTotal": "関連ログ {{count}} 件",
-      "idTotal": "ID {{count}} 個"
+      "idTotal": "ID {{count}} 個",
+      "startQuery": "開始イベントのクエリ（任意）",
+      "endQuery": "終了イベントのクエリ（任意）",
+      "instanceLimit": "最大インスタンス数",
+      "instanceTotal": "{{count}} インスタンス",
+      "instanceHint": "開始イベントごとに同じ ID の新しいインスタンスが始まり、終了イベントで閉じます。この時間枠で検索に一致したインスタンスを表示します。",
+      "boundaries": "観測した境界",
+      "bothObserved": "開始と終了",
+      "startObserved": "開始のみ",
+      "endObserved": "終了のみ",
+      "unboundedMatches": "有効な ID を持つ一致ログ {{count}} 件で境界が観測されませんでした。",
+      "instanceTruncated": "関連ログ数順で全 {{total}} インスタンスのうち {{shown}} 件を表示。",
+      "noBoundaries": "境界が観測された一致インスタンスはありません。",
+      "invalidBoundary": "トランザクションの「{{field}}」の構造化式を確認してください。",
+      "firstLog": "最初のログ",
+      "lastLog": "最後のログ"
     },
     "metricChart": {
       "settings": "表示設定",
