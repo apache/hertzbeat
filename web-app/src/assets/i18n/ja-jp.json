@@ -1,5 +1,11 @@
 {
   "common": {
+    "columns": {
+      "moveLeft": "{{field}} を左へ移動",
+      "moveRight": "{{field}} を右へ移動",
+      "reset": "列をリセット",
+      "reorderHint": "列見出しをドラッグして列を並べ替えます。"
+    },
     "requiredField": "この項目は必須です。",
     "resizeColumn": "{{field}} の列幅を変更。境界をドラッグするか左右キーを使用し、Shift で大きく変更します。",
     "notFound": {
@@ -56,7 +62,42 @@
   },
   "serviceMap": {
     "relationBatch": "この期間にはさらに呼び出し関係があります。",
-    "missingProfiles": "一部のサービス情報を取得できません。マップには観測された呼び出しを表示しています。"
+    "missingProfiles": "一部のサービス情報を取得できません。マップには観測された呼び出しを表示しています。",
+    "collapseGroups": "グループを折りたたむ",
+    "downstream": "下流",
+    "errorsOnEdge": "エラー {{count}} 件",
+    "expandGroups": "グループを展開",
+    "groupBy": "グループ化",
+    "healthValues": {
+      "unknown": "不明",
+      "healthy": "正常",
+      "degraded": "低下",
+      "critical": "重大",
+      "paused": "一時停止"
+    },
+    "inferred": "推定依存先",
+    "nextResources": "次へ",
+    "otherServices": "その他のサービス",
+    "previousResources": "前へ",
+    "resource": "リソース",
+    "resourceMeasures": {
+      "requests": "回数",
+      "errors": "エラー"
+    },
+    "sampleError": "エラー",
+    "callerOperation": "呼び出し元の操作",
+    "expandInvestigation": "依存関係の調査を開く",
+    "invokedResources": "呼び出したリソース",
+    "noCalls": "呼び出しは観測されていません",
+    "noSamples": "選択した期間に一致するサンプルはありません",
+    "receiverP95": "受信側 P95",
+    "requestsErrors": "リクエストとエラー",
+    "resourceCount": "{{count}} グループ",
+    "searchResources": "リソースまたは操作を検索",
+    "senderP95": "送信側 P95",
+    "sampleSpan": "サンプルスパン",
+    "timingSamples": "計測 {{count}} 件",
+    "upstream": "上流"
   },
   "topology": {
     "title": "トポロジー",
@@ -5801,6 +5842,8 @@
     }
   },
   "services": {
+    "showAllColumns": "すべての列",
+    "compactColumns": "列を絞る",
     "title": "サービス",
     "description": "登録済みサービス、リクエスト RED、観測されたトレース操作を調査します。",
     "search": "サービスを検索",
@@ -5887,7 +5930,56 @@
       "requestCount": "観測リクエスト",
       "latencyP95Ms": "P95 レイテンシ",
       "name": "サービス"
-    }
+    },
+    "databaseCalls": "データベース呼び出し",
+    "databaseOperation": "報告された操作",
+    "databaseSampling": "観測されたデータベースクライアントのスパン。P95 は概算です。",
+    "databaseTarget": "データベース",
+    "endpointFlow": {
+      "title": "依存関係マップ",
+      "coverage": "利用可能な {{shown}} 件のリクエスト経路のうち {{matched}} 件を表示。全 {{total}} 件から {{sampled}} 件を抽出しました。",
+      "setStart": "始点に設定",
+      "setEnd": "終点に設定",
+      "clearStart": "始点を解除 · {{name}}",
+      "clearEnd": "終点を解除 · {{name}}",
+      "edgeRequests": "サンプル内のリクエスト数 · {{count}}"
+    },
+    "endpointLatency": {
+      "title": "レイテンシー分布",
+      "empty": "選択したエンドポイントと期間の計測値はありません。",
+      "below": "{{max}} ms 未満",
+      "between": "{{min}}–<{{max}} ms",
+      "atLeast": "{{min}} ms 以上"
+    },
+    "endpointRequests": {
+      "back": "エンドポイントに戻る",
+      "view": "エンドポイントの観測結果",
+      "evidence": "根拠",
+      "parentSpans": "スパンの親子関係",
+      "noCallers": "このエンドポイントへの呼び出し元は観測されていません。",
+      "noDownstream": "このエンドポイントの下流の依存先は観測されていません。",
+      "empty": "選択した条件に一致するリクエストはありません。",
+      "duration": "所要時間"
+    },
+    "endpoints": "エンドポイント",
+    "noDatabaseCalls": "この期間にデータベースのスパンはありません",
+    "noObservedResources": "この時間範囲にサーバー Span の証跡がありません",
+    "observedResources": "サービス操作とエンドポイント",
+    "requestTime": {
+      "title": "リクエスト時間の内訳",
+      "average": "リクエスト当たりの平均時間",
+      "total": "合計実行時間",
+      "share": "実行時間の割合",
+      "measure": "時間の指標",
+      "empty": "この期間に観測されたサーバーリクエストはありません。",
+      "coverage": "観測した {{requests}} 件のリクエストのうち {{measured}} 件を計測しました。",
+      "sampled": "各時間帯から計 {{sampled}} 件を抽出しました。",
+      "incomplete": "{{skipped}} 件の時間情報が不足しているか整合していません。",
+      "limited": "{{skipped}} 件がトレースのサイズ上限を超えました。",
+      "overlap": "各区間は実行中の最も深いスパンに割り当てます。並列スパンの重複時間は均等に分配します。",
+      "other": "その他の内訳"
+    },
+    "resourceSampling": "観測されたサーバースパンを集計します。パーセンタイルは近似値です。"
   },
   "otlpNormalization": {
     "integrations": {

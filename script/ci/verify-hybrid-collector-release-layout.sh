@@ -201,8 +201,12 @@ fi
 for release_path in \
   "'pom.xml'" \
   "'.github/workflows/nightly-build.yml'" \
-  "'hertzbeat-observability/**'" \
-  "'hertzbeat-startup/**'"; do
+  "'hertzbeat-observability/pom.xml'" \
+  "'hertzbeat-startup/pom.xml'" \
+  "'hertzbeat-startup/**/resources/db/**'" \
+  "'hertzbeat-startup/**/ReleaseReadinessRuntimeAssemblyTest.java'" \
+  "'hertzbeat-log/**'" \
+  "'hertzbeat-otel/**'"; do
   if ! grep -Fq -- "- $release_path" "$release_workflow"; then
     echo "Hybrid Collector release workflow does not watch $release_path" >&2
     exit 1
