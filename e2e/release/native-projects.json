@@ -1,0 +1,16 @@
+{
+  "cpp": {
+    "cpp_install": "729dbc0aa08864f9597f7ba0751387fe64f3cbf1cfce6eb11dae21675633064f",
+    "cpp_link": "89719cbe36c60c83e3609dad62e7a9e88a8526e436bfd8ea6e6b465cb23da3d2",
+    "cpp_header": "07e57677b57feb8c8019ba27097bb0372b10aca66d60b20c22031516d194c5e7",
+    "cpp_include": "402b9a9412190f8b2b984d968c4b7ebaad96b0e4cc516b0d2c7c6ccda03bac67",
+    "cpp_operation": "c42c3b137f308032d18314319091cc628b16a257da15943ba37499dea4e46287",
+    "cpp_build": "25874e0a75588c2680b1e87d1529e09291a5b72c62027e4d5a68f2664d6add19"
+  },
+  "go": {
+    "install_install_command": "8028600b228aa1621cc18d565882610b23c6431d2dbca6483dcff60c3c6f3500",
+    "start_sdk_initialization": "d2e64cef2add5e008a4495dafc4be15670e4833fa584d4efe31b94fd40d11a61",
+    "start_application_startup": "eb525627dba27ad85742db5d42bef2c2b6f74ce5d7e042153053cc33576464be",
+    "go_operation": "904ad4845e3ff066a5b70b93cfa9a131e8db58a8a55bd491d149d3c1083270d3"
+  }
+}
