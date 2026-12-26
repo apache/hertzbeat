@@ -94,8 +94,10 @@ public class AlertToolsImpl implements AlertTools {
             if (alertType == null || alertType.trim().isEmpty()) {
                 alertType = "single";
             }
-            if (status == null || status.trim().isEmpty()) {
-                status = "all";
+            if (status == null || status.trim().isEmpty() || "all".equalsIgnoreCase(status.trim())) {
+                status = null;
+            } else {
+                status = status.trim();
             }
             if (sort == null || sort.trim().isEmpty()) {
                 sort = "startAt";
