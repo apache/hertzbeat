@@ -36,7 +36,8 @@
     "delete": "Delete",
     "back": "Back",
     "retry": "Retry",
-    "unavailable": "The service is unavailable. Check the backend connection and try again."
+    "unavailable": "The service is unavailable. Check the backend connection and try again.",
+    "close": "Close"
   },
   "menu": {
     "operatorConsole": "Operator console",
@@ -5875,6 +5876,96 @@
       "requestCount": "Observed requests",
       "latencyP95Ms": "P95 latency",
       "name": "Service"
+    }
+  },
+  "otlpNormalization": {
+    "integrations": {
+      "title": "Integration overrides",
+      "all": "Migrate all current and future integration overrides",
+      "intake": "Saving applies the policy to new spans across this workspace. Custom service names stay in place.",
+      "selected": "Individually selected ({{count}})",
+      "undoName": "Remove {{alias}} for {{base}} from the selection",
+      "empty": "No integration overrides in this window.",
+      "alias": "Reported override",
+      "base": "Base service",
+      "counts": "Migrated / observed spans",
+      "migrate": "Migrate",
+      "toggleName": "Migrate {{alias}} to {{base}}",
+      "review": "Review references",
+      "previous": "Previous",
+      "next": "Next",
+      "related": "References for {{alias}} → {{base}}",
+      "noAssets": "No related dashboards or bound monitors found.",
+      "spanFilter": "Dashboard · span service filter",
+      "scopedPanel": "Dashboard · service scope",
+      "boundMonitor": "Monitor · entity binding"
+    },
+    "title": "Telemetry normalization",
+    "intakeHelp": "Rules apply to new OTLP data. Each field uses the first matching rewrite. Tag rules fill missing values.",
+    "renames": "Rename rules",
+    "tags": "Tag enrichment",
+    "add": "Add rule",
+    "remove": "Remove",
+    "rule": "Rule",
+    "field": "Field",
+    "pattern": "RE2 pattern",
+    "replacement": "Replacement",
+    "tag": "Tag name",
+    "valueSource": "Value source",
+    "signals": "Signals",
+    "scope": {
+      "service": "Match service",
+      "namespace": "Match namespace",
+      "environment": "Match environment"
+    },
+    "any": "Any",
+    "conditions": "Match resource tags",
+    "conditionExample": "team.name=payments",
+    "conditionInvalid": "Enter each condition as name=value.",
+    "enabled": "Enabled for new telemetry",
+    "disabled": "Disabled",
+    "applyEdit": "Apply rule edit",
+    "moveUp": "Move rule up",
+    "moveDown": "Move rule down",
+    "preview": "Impact preview",
+    "previewService": "Filter sampled services",
+    "previewEnvironment": "Filter sampled environments",
+    "missingWindow": "Select a time range in the service list to preview telemetry.",
+    "runPreview": "Preview impact",
+    "sampleCounts": "Sampled service identities {{services}} → {{nextServices}}. Sampled resources {{resources}} → {{nextResources}}.",
+    "sampleSignalScope": "Trace and log samples show tag changes. The metric inventory contributes service identities.",
+    "sampleLimit": "The preview uses a bounded sample from the selected window.",
+    "changedOnly": "Show changes only",
+    "before": "Reported",
+    "after": "With draft rules",
+    "evidence": "Signals and rules",
+    "unreported": "Unreported",
+    "saved": "Rules saved.",
+    "conflict": "The saved policy has a newer revision. Reload it before saving.",
+    "reload": "Reload saved rules",
+    "invalid": "Check the rule fields and scope.",
+    "invalidPattern": "Enter a valid RE2 pattern.",
+    "permission": "Administrator access is required.",
+    "unavailable": "Telemetry normalization is unavailable.",
+    "kind": {
+      "SERVICE": "Service name",
+      "ENVIRONMENT": "Environment",
+      "RESOURCE": "Endpoint resource"
+    },
+    "source": {
+      "CATALOG": "Catalog metadata",
+      "ATTRIBUTE": "Telemetry attribute",
+      "FIXED": "Fixed value"
+    },
+    "sourceValue": {
+      "CATALOG": "Catalog field or label",
+      "ATTRIBUTE": "Source attribute name",
+      "FIXED": "Tag value"
+    },
+    "signal": {
+      "TRACES": "Traces",
+      "LOGS": "Logs",
+      "METRICS": "Metrics"
     }
   },
   "exploreSaved": {
