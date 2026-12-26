@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { serviceMapDisplayKeys } from '../model/service-map-query';
 import { serviceMapHistoryMs } from '@/shared/navigation/service-map-history';
 import { completeMapProfiles, loadMapProfiles } from './service-map-observations';
 import { ApiMessageError, apiMessageGet } from '@/core/http/api-message';
@@ -31,8 +32,8 @@ import { parseTopologyGraph } from './topology-schema';
 
 const topologyPath = '/api/topology';
 
-export async function loadTopologyGraph(query: TopologyQuery, signal?: AbortSignal) {
-  const graph = readGraph(query, signal);
+export async function loadTopologyGraph(query: TopologyQuery, signal?: AbortSignal, view: 'page' | 'map' = 'page') {
+  const graph = readGraph(query, signal, view);
   if (
     query.sourceKind !== serviceCallSource ||
     !query.window ||
@@ -46,11 +47,12 @@ export async function loadTopologyGraph(query: TopologyQuery, signal?: AbortSign
   return completeMapProfiles(result, profiles, query, signal);
 }
 
-async function readGraph(query: TopologyQuery, signal?: AbortSignal) {
+async function readGraph(query: TopologyQuery, signal: AbortSignal | undefined, view: 'page' | 'map') {
   const params = writeTopologyQuery(query);
   params.delete('centerNodeId');
+  for (const key of serviceMapDisplayKeys) params.delete(key);
   if (query.sourceKind === serviceCallSource && query.focusEntityId === undefined && query.window) {
-    return loadRelationBatch(params, signal);
+    return loadRelationBatch(params, signal, view);
   }
   const value = await apiMessageGet(`${topologyPath}?${params.toString()}`, signal ? { signal } : undefined);
   return parseTopologyGraph(value);

@@ -199,7 +199,31 @@
     "senderP95": "傳送端 P95",
     "sampleSpan": "範例 Span",
     "timingSamples": "{{count}} 個耗時樣本",
-    "upstream": "上游"
+    "upstream": "上游",
+    "loadRelations": "載入更多呼叫",
+    "monitorHealth": "監控健康",
+    "deployment": "部署",
+    "incidentState": "事故",
+    "deployedInWindow": "所選時段有部署",
+    "ongoing": "時段結束時仍在進行",
+    "resolved": "時段內已恢復",
+    "nodeOrigin": "服務來源",
+    "reported": "直接回報",
+    "technology": "技術類型",
+    "deliveries": "投遞次數",
+    "publishes": "發布次數",
+    "peerCounts": "{{nodes}} 個服務 · {{peers}} 個推斷依賴 · {{edges}} 條呼叫關係",
+    "visibleUpstream": "圖內上游 {{count}}",
+    "team": "團隊",
+    "noMatch": "目前條件下沒有相符的服務",
+    "counts": "{{nodes}} 個服務 · {{edges}} 條呼叫關係",
+    "direction": "依賴方向",
+    "both": "雙向依賴",
+    "expandPath": "展開 {{count}} 個中間服務",
+    "collapsePath": "收起中間服務",
+    "center": "中心服務",
+    "application": "應用",
+    "ungrouped": "未分組"
   },
   "topology": {
     "title": "拓撲",
@@ -257,7 +281,8 @@
       "useEntityRelations": "使用資源關係",
       "refreshFailure": "重新整理失敗，繼續顯示上一次確認的拓撲。",
       "runtimeLoading": "正在啟動圖形呈現器…",
-      "runtimeFailure": "圖形呈現器無法使用，表格證據仍可查看。"
+      "runtimeFailure": "圖形呈現器無法使用，表格證據仍可查看。",
+      "emptyCalls": "目前的時間範圍和篩選條件下沒有觀測到服務呼叫。"
     },
     "table": {
       "title": "關係證據",
@@ -984,6 +1009,7 @@
     },
     "defaultSum": "加總（預設）",
     "defaultRaw": "原始樣本（預設）",
+    "panelWindowDays": "請選擇不超過 {{count}} 天的面板時間範圍。",
     "identityGroupingHint": "聚合保留服務與實體身分；分組可追加標籤。",
     "temporalWindowHint": "速率、增量和差值使用固定 5 分鐘回看視窗；步長控制取點間隔。",
     "countSeriesHint": "計數統計參與聚合的序列數，不是請求數或觀測次數。",
@@ -6616,7 +6642,8 @@
       "Table": "指標表格",
       "LogsTable": "日誌表",
       "TraceTable": "追蹤表",
-      "TracingGanttChart": "追蹤瀑布圖"
+      "TracingGanttChart": "追蹤瀑布圖",
+      "HertzBeatServiceMap": "服務地圖"
     },
     "gaugeMaximum": "儀表最大值",
     "queryFailures": {

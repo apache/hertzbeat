@@ -19,6 +19,7 @@ import { Input, Select } from 'antd';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import type { HertzBeatDashboardDocument } from '@/platform/perses';
+import { ServiceMapSettings } from './service-map-settings';
 import { dashboardPanelKinds, newDashboardPanel } from '../model/signal-dashboard-panels';
 import type { PanelEditorProps } from '../model/signal-dashboard-view-model';
 
@@ -44,7 +45,9 @@ export function DashboardPanelDefinition(props: PanelEditorProps) {
         />
       </label>
 
-      {plugin.kind === 'HertzBeatEndpointChart' ? (
+      {plugin.kind === 'HertzBeatServiceMap' ? (
+        <ServiceMapSettings {...props} />
+      ) : plugin.kind === 'HertzBeatEndpointChart' ? (
         <>
           <strong>{t('signalDashboard.kinds.HertzBeatEndpointChart')}</strong>
           <span>
@@ -70,7 +73,7 @@ function PanelType({ document, panelId, disabled, update }: PanelEditorProps) {
   const panel = document.spec.panels[panelId]!;
   const { plugin } = panel.spec;
   const entry = panel.spec.queries[0];
-  if (!entry || plugin.kind === 'HertzBeatEndpointChart') return null;
+  if (!entry || plugin.kind === 'HertzBeatServiceMap' || plugin.kind === 'HertzBeatEndpointChart') return null;
   const query = entry.spec.plugin.spec.query;
   return (
     <label>

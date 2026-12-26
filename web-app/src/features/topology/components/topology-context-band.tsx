@@ -20,15 +20,20 @@ import { useTranslation } from 'react-i18next';
 
 import { OperationalPageHeader } from '@/shared/operational-page';
 
+import { MapDashboardLink } from './map-dashboard-link';
 import { formatTopologyWindow } from '../model/topology-display';
 import type { TopologyQuery } from '../model/topology-model';
-import type { TopologyPresentation } from '../model/topology-view-model';
+import type { TopologyInteraction, TopologyPresentation } from '../model/topology-view-model';
 import styles from './topology-page.module.css';
 
 export function TopologyContextBand({
+  canSaveDashboard,
   presentation,
-  query
+  query,
+  selected
 }: {
+  canSaveDashboard: boolean;
+  selected: TopologyInteraction['selected'];
   presentation: TopologyPresentation;
   query: TopologyQuery | undefined;
 }) {
@@ -39,6 +44,7 @@ export function TopologyContextBand({
       description={t('topology.context.subtitle')}
       actions={
         <div className={styles.contextFacts}>
+          {canSaveDashboard && query && <MapDashboardLink query={query} selected={selected} />}
           <ContextFact label={t('topology.summary.displayedNodes')} value={String(presentation.summary.nodeCount)} />
           <ContextFact label={t('topology.summary.displayedEdges')} value={String(presentation.summary.edgeCount)} />
           <ContextFact

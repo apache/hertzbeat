@@ -34,23 +34,35 @@ import {
 import type { DashboardPanelRuntimeProps } from '../model/dashboard-panel-runtime-model';
 import { useDashboardPanelQuery } from './use-dashboard-panel-query';
 
+const EmbeddedServiceMap = lazy(async () => ({ default: (await import('@/features/topology')).EmbeddedServiceMap }));
 const EmbeddedEndpointChart = lazy(async () => ({
   default: (await import('@/features/services')).EmbeddedEndpointChart
 }));
 
 export function DashboardPanelRuntime(props: DashboardPanelRuntimeProps) {
   const plugin = props.panel.spec.plugin;
-  if (plugin.kind !== 'HertzBeatEndpointChart') return <QueryPanelRuntime {...props} />;
+  if (plugin.kind !== 'HertzBeatEndpointChart' && plugin.kind !== 'HertzBeatServiceMap')
+    return <QueryPanelRuntime {...props} />;
   return (
     <div className={props.className}>
       {props.enabled ? (
         <Suspense fallback={props.messages.loading}>
-          <EmbeddedEndpointChart
-            scope={plugin.spec}
-            window={props.timeWindow}
-            timeZone={props.timeZone ?? 'UTC'}
-            revision={props.refreshRevision}
-          />
+          {plugin.kind === 'HertzBeatServiceMap' ? (
+            <EmbeddedServiceMap
+              scope={plugin.spec}
+              window={props.timeWindow}
+              timeZone={props.timeZone ?? 'UTC'}
+              revision={props.refreshRevision}
+              editing={props.rowAccess?.editing ?? false}
+            />
+          ) : (
+            <EmbeddedEndpointChart
+              scope={plugin.spec}
+              window={props.timeWindow}
+              timeZone={props.timeZone ?? 'UTC'}
+              revision={props.refreshRevision}
+            />
+          )}
         </Suspense>
       ) : (
         props.messages.inactive

@@ -199,7 +199,31 @@
     "senderP95": "送信側 P95",
     "sampleSpan": "サンプルスパン",
     "timingSamples": "計測 {{count}} 件",
-    "upstream": "上流"
+    "upstream": "上流",
+    "loadRelations": "呼び出しをさらに表示",
+    "monitorHealth": "監視の状態",
+    "deployment": "デプロイ",
+    "incidentState": "インシデント",
+    "deployedInWindow": "期間内にデプロイあり",
+    "ongoing": "期間終了時点で継続中",
+    "resolved": "期間内に解決",
+    "nodeOrigin": "サービスの取得元",
+    "reported": "直接報告",
+    "technology": "技術の種類",
+    "deliveries": "配信数",
+    "publishes": "発行数",
+    "peerCounts": "サービス {{nodes}} 件 · 推定依存先 {{peers}} 件 · 呼び出し経路 {{edges}} 件",
+    "visibleUpstream": "表示中の上流 {{count}}",
+    "team": "チーム",
+    "noMatch": "一致するサービスはありません",
+    "counts": "サービス {{nodes}} 件 · 呼び出し経路 {{edges}} 件",
+    "direction": "依存関係の方向",
+    "both": "両方向",
+    "expandPath": "中間サービス {{count}} 件を表示",
+    "collapsePath": "中間サービスを隠す",
+    "center": "中心サービス",
+    "application": "アプリケーション",
+    "ungrouped": "未分類"
   },
   "topology": {
     "title": "トポロジー",
@@ -257,7 +281,8 @@
       "useEntityRelations": "リソース関係を使用",
       "refreshFailure": "更新に失敗しました。最後に確認されたトポロジーを表示しています。",
       "runtimeLoading": "グラフレンダラーを起動しています…",
-      "runtimeFailure": "グラフレンダラーを利用できません。表の証拠は引き続き確認できます。"
+      "runtimeFailure": "グラフレンダラーを利用できません。表の証拠は引き続き確認できます。",
+      "emptyCalls": "現在の時間範囲とフィルターに一致するサービス呼び出しは観測されていません。"
     },
     "table": {
       "title": "関係の証拠",
@@ -984,6 +1009,7 @@
     },
     "defaultSum": "合計（既定）",
     "defaultRaw": "元のサンプル（既定）",
+    "panelWindowDays": "このパネルには {{count}} 日以内の期間を選択してください。",
     "identityGroupingHint": "集約でもサービスとエンティティを区別します。グループ化でラベルを追加できます。",
     "temporalWindowHint": "レート・増分・差分の参照期間は5分固定です。ステップは評価間隔です。",
     "countSeriesHint": "Countは集約対象の系列数です。リクエスト数や観測数ではありません。",
@@ -6616,7 +6642,8 @@
       "Table": "メトリクステーブル",
       "LogsTable": "ログテーブル",
       "TraceTable": "トレーステーブル",
-      "TracingGanttChart": "トレースウォーターフォール"
+      "TracingGanttChart": "トレースウォーターフォール",
+      "HertzBeatServiceMap": "サービスマップ"
     },
     "gaugeMaximum": "ゲージの最大値",
     "queryFailures": {

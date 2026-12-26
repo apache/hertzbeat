@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import type { ServiceMapPanelScope } from '@/shared/navigation/service-map-panel';
 import type { EndpointChartScope } from '@/shared/navigation/endpoint-chart';
 import { validLogColumns, type LogColumn } from './log-column';
 import { validTraceColumns, type HertzBeatTraceColumn } from '../runtime/perses-trace-display';
@@ -51,8 +52,15 @@ const tableTools = {
   selection: tableOption<{ enabled?: boolean }>('selection'),
   actions: tableOption<{ enabled?: boolean; actionsList: unknown[] }>('actions')
 };
+const validateMap = optionsValidator.getSchema(panelContract.$id + '#/definitions/HertzBeatServiceMap')!;
 const validateEndpointChart = optionsValidator.getSchema(panelContract.$id + '#/definitions/HertzBeatEndpointChart')!;
 const panelPluginSchema = z.discriminatedUnion('kind', [
+  z
+    .object({
+      kind: z.literal('HertzBeatServiceMap'),
+      spec: z.custom<ServiceMapPanelScope>(value => validateMap(value) === true)
+    })
+    .strict(),
   z
     .object({
       kind: z.literal('HertzBeatEndpointChart'),
@@ -147,7 +155,8 @@ export const dashboardPanelSchema = z
   })
   .strict()
   .refine(panel => {
-    if (panel.spec.plugin.kind === 'HertzBeatEndpointChart') return panel.spec.queries.length === 0;
+    if (panel.spec.plugin.kind === 'HertzBeatEndpointChart' || panel.spec.plugin.kind === 'HertzBeatServiceMap')
+      return panel.spec.queries.length === 0;
     const query = panel.spec.queries[0];
     if (!query) return false;
     const plugin = query.spec.plugin;

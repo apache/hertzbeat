@@ -199,7 +199,31 @@
     "senderP95": "发送端 P95",
     "sampleSpan": "示例 Span",
     "timingSamples": "{{count}} 个耗时样本",
-    "upstream": "上游"
+    "upstream": "上游",
+    "loadRelations": "加载更多调用",
+    "monitorHealth": "监控健康",
+    "deployment": "部署",
+    "incidentState": "事故",
+    "deployedInWindow": "所选时段有部署",
+    "ongoing": "时段结束时仍在进行",
+    "resolved": "时段内已恢复",
+    "nodeOrigin": "服务来源",
+    "reported": "直接上报",
+    "technology": "技术类型",
+    "deliveries": "投递次数",
+    "publishes": "发布次数",
+    "peerCounts": "{{nodes}} 个服务 · {{peers}} 个推断依赖 · {{edges}} 条调用关系",
+    "visibleUpstream": "图内上游 {{count}}",
+    "team": "团队",
+    "noMatch": "当前条件下没有匹配的服务",
+    "counts": "{{nodes}} 个服务 · {{edges}} 条调用关系",
+    "direction": "依赖方向",
+    "both": "双向依赖",
+    "expandPath": "展开 {{count}} 个中间服务",
+    "collapsePath": "收起中间服务",
+    "center": "中心服务",
+    "application": "应用",
+    "ungrouped": "未分组"
   },
   "topology": {
     "title": "拓扑",
@@ -257,7 +281,8 @@
       "useEntityRelations": "使用资源关系",
       "refreshFailure": "刷新失败，继续显示上一次确认的拓扑。",
       "runtimeLoading": "正在启动图形渲染器…",
-      "runtimeFailure": "图形渲染器不可用，表格证据仍可查看。"
+      "runtimeFailure": "图形渲染器不可用，表格证据仍可查看。",
+      "emptyCalls": "当前时间范围和筛选条件下没有观测到服务调用。"
     },
     "table": {
       "title": "关系证据",
@@ -984,6 +1009,7 @@
     },
     "defaultSum": "求和（默认）",
     "defaultRaw": "原始样本（默认）",
+    "panelWindowDays": "请选择不超过 {{count}} 天的面板时间范围。",
     "identityGroupingHint": "聚合保留服务和实体身份；分组可追加标签。",
     "temporalWindowHint": "速率、增量和差值使用固定 5 分钟回看窗口；步长控制取点间隔。",
     "countSeriesHint": "计数统计参与聚合的序列数，不是请求数或观测次数。",
@@ -6616,7 +6642,8 @@
       "Table": "指标表格",
       "LogsTable": "日志表",
       "TraceTable": "链路表",
-      "TracingGanttChart": "链路瀑布图"
+      "TracingGanttChart": "链路瀑布图",
+      "HertzBeatServiceMap": "服务地图"
     },
     "gaugeMaximum": "仪表最大值",
     "queryFailures": {

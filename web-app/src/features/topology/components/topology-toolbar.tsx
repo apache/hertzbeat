@@ -17,10 +17,12 @@
 
 import { FilterOutlined } from '@ant-design/icons';
 import { Button, Input, InputNumber, Select, Space, Switch, Typography } from 'antd';
+import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { TopologyPageActions } from '../model/topology-page-contract';
+import { MapDisplayTags } from './service-map-groups';
 import { ServiceCallEntry } from './service-call-entry';
 import {
   serviceCallSource,
@@ -32,11 +34,12 @@ import {
 import styles from './topology-page.module.css';
 
 type Props = {
+  children?: ReactNode;
   query: TopologyQuery;
   changeScope: TopologyPageActions['changeScope'];
 };
 
-export function TopologyToolbar({ query, changeScope }: Props) {
+export function TopologyToolbar({ query, changeScope, children }: Props) {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
   return (
@@ -50,6 +53,8 @@ export function TopologyToolbar({ query, changeScope }: Props) {
       >
         {t('topology.toolbar.filter')}
       </Button>
+      {children}
+      <MapDisplayTags query={query} changeScope={changeScope} />
       {query.sourceKind !== serviceCallSource && <ServiceCallEntry changeScope={changeScope} />}
       {expanded ? <TopologyScopeFields query={query} changeScope={changeScope} /> : null}
     </section>

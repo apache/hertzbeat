@@ -111,3 +111,12 @@ export type TopologyGraph = {
 export function peerBasis(node: TopologyNode) {
   return node.evidenceBadges.includes('inferred-peer') ? node.evidenceBadges.at(-1) : undefined;
 }
+
+export function serviceTechnology(node: TopologyNode) {
+  return peerBasis(node) ? node.entityType : node.observation?.profile.technology;
+}
+export function observedCountKey(metrics: TopologyRedMetrics) {
+  if (metrics.requestCount && metrics.measurements?.deliveries === metrics.requestCount) return 'serviceMap.deliveries';
+  if (metrics.requestCount && metrics.measurements?.publishes === metrics.requestCount) return 'serviceMap.publishes';
+  return 'services.requests';
+}

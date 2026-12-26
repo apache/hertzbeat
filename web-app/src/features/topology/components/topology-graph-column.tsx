@@ -24,6 +24,7 @@ import { TopologyCanvasControls } from './topology-canvas-controls';
 import { TopologyCanvasLegend } from './topology-canvas-legend';
 import { TopologyMetricTable } from './topology-metric-table';
 import { TopologyRelationPagination } from './topology-relation-pagination';
+import { ServiceMapGroups } from './service-map-groups';
 import { TopologyToolbar } from './topology-toolbar';
 import styles from './topology-page.module.css';
 
@@ -72,7 +73,16 @@ export function TopologyGraphColumn({
           onRuntimeStateChange={onRuntimeStateChange}
           onScaleChange={onScaleChange}
         />
-        {state.query ? <TopologyToolbar query={state.query} changeScope={actions.changeScope} /> : null}
+        {state.query ? (
+          <TopologyToolbar query={state.query} changeScope={actions.changeScope}>
+            <ServiceMapGroups
+              groupBy={state.query.groupBy}
+              nodes={presentation.graph.nodes}
+              selected={interaction.selected}
+              select={actions.selectNode}
+            />
+          </TopologyToolbar>
+        ) : null}
         <TopologyCanvasControls
           scale={scale}
           refreshing={state.refreshing}
