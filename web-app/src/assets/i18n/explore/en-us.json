@@ -193,7 +193,8 @@
       "openLogs": "Open logs",
       "openMetrics": "Open metrics",
       "openTopology": "Open topology",
-      "focusTrace": "Focus trace"
+      "focusTrace": "Focus trace",
+      "openTraceById": "View trace by ID"
     },
     "logPreview": {
       "truncated": "Attribute values for {{count}} log(s) show up to the first 4,096 characters. Open the log to view the full values: {{fields}}."
@@ -295,7 +296,8 @@
     "logs": {
       "anchor": "Investigation anchor",
       "exactTrace": "Exact trace correlation",
-      "nearbyScope": "Logs near the selected record in this exact window."
+      "nearbyScope": "Logs near the selected record in this exact window.",
+      "tracePreview": "Trace preview"
     },
     "metrics": {
       "red": "RED summary",
@@ -1099,7 +1101,13 @@
       "loading": "Loading nearby logs…",
       "retry": "Retry",
       "invalid": "This log cannot be used as a context anchor.",
-      "staleHint": "The log list is stale. Refresh the list before opening nearby context."
+      "staleHint": "The log list is stale. Refresh the list before opening nearby context.",
+      "hostResource": "Host · {{name}}",
+      "containerResource": "Container workload · {{name}}",
+      "browserSession": "Browser session · {{id}}",
+      "sessionLimit": "Showing the first 50 activities in this window.",
+      "loadingRelated": "Loading related resources…",
+      "relatedUnavailable": "Some related resources could not be loaded."
     },
     "traceColumns": {
       "density": "Row density",
@@ -1589,6 +1597,33 @@
       "failed": "Issue evidence unavailable.",
       "unresolved": "Exact record unavailable."
     },
+    "logInsights": {
+      "found": "Log insights · {{count}} detected",
+      "quiet": "Log insights · No significant changes or outliers",
+      "limited": "Log insights · Limited comparison",
+      "empty": "Log insights · No matching logs",
+      "small": "Log insights · {{count, number}} matching logs. Comparisons need at least {{minimum, number}}.",
+      "limit": "Log insights · {{total, number}} matches. Narrow the query to {{limit, number}} logs or fewer.",
+      "analyze": "Analyze all {{count, number}} matching logs",
+      "loading": "Analyzing matching logs…",
+      "unavailable": "Log insights unavailable. Run Query again if the result count changed.",
+      "projected": "Log insights require an ordinary historical log search.",
+      "patterns": "Unusual warning and error patterns",
+      "halves": "{{earlier}} comparable text logs in the first half, {{later}} in the second ({{total}} matches).",
+      "noIncrease": "No significant pattern increase.",
+      "sparseTime": "Each half needs at least {{minimum}} timestamped text logs with a classified severity.",
+      "emerging": "New in the second half · {{before}} → {{after}} · {{scope}}",
+      "rising": "Increased in the second half · {{before}} → {{after}} · {{scope}}",
+      "outliers": "Error outliers",
+      "cohorts": "{{errors}} errors among {{classified}} severity-classified logs · {{total}} matching logs",
+      "noOutlier": "No tag has a significantly higher error rate.",
+      "sparseTags": "A tag and its comparison group each need {{minimum}} severity-classified logs.",
+      "tagLimit": "Too many distinct tag values to compare. Narrow the query.",
+      "shares": "{{errors}}/{{totalErrors}} errors ({{errorShare}}) · {{logs}}/{{total}} logs ({{logShare}})",
+      "detail": "Log insight evidence",
+      "members": "Supporting logs ({{count}}). Select a message to inspect its record.",
+      "mainPattern": "Most frequent error pattern · {{message}} ({{count}})"
+    },
     "logPatterns": {
       "clusterField": "Cluster on",
       "groupFields": "Group by",
@@ -1752,7 +1787,7 @@
       "field": "Identity field",
       "limit": "Maximum IDs",
       "pending": "Transaction settings are pending. Run Query to apply.",
-      "invalid": "Choose a root attribute or resource string field and a limit from 1 to 100.",
+      "invalid": "Choose a root attribute or resource string field and a limit from 1 to 500.",
       "explanation": "Find IDs in matching logs, then inspect all logs with each ID in the same scope and time window.",
       "title": "Transactions",
       "seedCount": "Search matches",
@@ -1783,7 +1818,22 @@
       "seedTotal": "{{count}} search matches",
       "usableTotal": "{{count}} matches with valid IDs",
       "relatedTotal": "{{count}} related logs",
-      "idTotal": "{{count}} IDs"
+      "idTotal": "{{count}} IDs",
+      "startQuery": "Start event query (optional)",
+      "endQuery": "End event query (optional)",
+      "instanceLimit": "Maximum instances",
+      "instanceTotal": "{{count}} instances",
+      "instanceHint": "Each start opens an instance of the same ID. An end closes it. Search matches select instances within this window.",
+      "boundaries": "Observed boundaries",
+      "bothObserved": "Start and end",
+      "startObserved": "Start only",
+      "endObserved": "End only",
+      "unboundedMatches": "{{count}} matches had a valid ID but no observed boundary.",
+      "instanceTruncated": "Showing {{shown}} of {{total}} instances, ranked by related log count.",
+      "noBoundaries": "No matching instance has an observed boundary.",
+      "invalidBoundary": "Check the structured expression in {{field}} in Transactions.",
+      "firstLog": "First log",
+      "lastLog": "Last log"
     },
     "metricChart": {
       "settings": "Display settings",

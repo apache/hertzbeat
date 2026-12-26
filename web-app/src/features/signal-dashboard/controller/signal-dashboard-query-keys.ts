@@ -16,6 +16,10 @@
  */
 
 export const signalDashboardQueryKeys = {
+  monitors: (scope: unknown[], app: string | undefined, search: string) =>
+    ['dashboard-monitors', ...scope, app, search] as const,
+  monitor: (scope: unknown[], id: number) => ['dashboard-monitor', ...scope, id] as const,
+  catalog: (scope: unknown[], id: number | undefined) => ['dashboard-metric-catalog', ...scope, id] as const,
   actionTargets: (scope: string) => ['dashboard-action-targets', scope] as const,
   list: (scope: string) => ['signal-dashboard', 'list', scope] as const
 };

@@ -38,6 +38,7 @@ import { useMonitorMetricData } from './use-monitor-metric-data';
 import { useMonitorMetricLayoutController } from './use-monitor-metric-layout-controller';
 import { useMonitorMetricSources } from './use-monitor-metric-sources';
 import { useMonitorInvestigation } from './use-monitor-investigation';
+import { useMonitorCapabilities } from './use-monitor-capabilities';
 import { useMonitorMetricLabels } from './use-monitor-metric-labels';
 
 type MonitorMetricWorkbenchOptions = {
@@ -51,7 +52,11 @@ export function useMonitorMetricWorkbenchController(
   embedded: MonitorDetailMetric[],
   options: MonitorMetricWorkbenchOptions
 ): MonitorMetricWorkbenchController {
-  return composeMonitorMetricWorkbench(useMonitorMetricContext(monitor, embedded, options), options.refreshControl);
+  const { canWrite } = useMonitorCapabilities();
+  const context = useMonitorMetricContext(monitor, embedded, options);
+  const workbench = composeMonitorMetricWorkbench(context, options.refreshControl);
+  const dashboardMonitor = canWrite && monitor ? { id: monitor.id, app: monitor.app } : undefined;
+  return { ...workbench, state: { ...workbench.state, dashboardMonitor }, historyOverview: context.historyOverview };
 }
 
 function useMonitorMetricContext(
@@ -62,13 +67,9 @@ function useMonitorMetricContext(
   const { t } = useTranslation();
   const { message: appMessage } = App.useApp();
   const queryClient = useQueryClient();
-  const { catalog, history, metric, metricKey, urlActions, realtimeSelection, historySelection, queries } =
-    useMonitorMetricSources({ monitor, embedded, refreshSeconds: options.refreshControl.refreshSeconds });
-  const { favorite, favoriteCollection, historical, historySupported, realtime } = monitorMetricWorkbenchEvidence(
-    queries,
-    metric,
-    catalog
-  );
+  const sources = useMonitorMetricSources({ monitor, embedded, refreshSeconds: options.refreshControl.refreshSeconds });
+  const { catalog, history, metric, realtimeSelection, historySelection, queries } = sources;
+  const evidence = monitorMetricWorkbenchEvidence(queries, metric, catalog);
   const favoriteMutation = useMonitorFavoriteMutation({
     monitorId: monitor?.id,
     canonicalFavorites: queries.favorites.data,
@@ -85,7 +86,7 @@ function useMonitorMetricContext(
   const actions = buildWorkbenchActions({
     monitor,
     metric,
-    favorite,
+    favorite: evidence.favorite,
     realtimeGroups,
     queries,
     favoriteMutation,
@@ -94,8 +95,6 @@ function useMonitorMetricContext(
     refreshDetail: options.refreshDetail,
     investigation
   });
-  const sources = { catalog, history, metric, metricKey, urlActions, queries, realtimeSelection, historySelection };
-  const evidence = { favorite, favoriteCollection, historical, historySupported, realtime };
   return {
     ...sources,
     ...evidence,

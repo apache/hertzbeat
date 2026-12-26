@@ -15,10 +15,12 @@
  * limitations under the License.
  */
 
+import { useState } from 'react';
 import { Button, Input, Select } from 'antd';
 import { useTranslation } from 'react-i18next';
 import type { HertzBeatDashboardDocument } from '@/platform/perses';
 import { globalTimeRanges } from '@/shared/time';
+import { DashboardSelectorSetting } from './dashboard-selector-setting';
 import { DashboardLayoutControls } from './dashboard-layout-controls';
 import { DashboardLinksEditor } from './dashboard-links';
 import { DashboardSectionsEditor } from './dashboard-sections-editor';
@@ -161,8 +163,9 @@ function DashboardSettings({
 }) {
   const { t } = useTranslation();
   const { document, disabled } = editor;
+  const [expanded, setExpanded] = useState(false);
   return (
-    <details>
+    <details onToggle={event => setExpanded(event.currentTarget.open)}>
       <summary>{t('signalDashboard.settings')}</summary>
       <div className={styles.fields}>
         <label>
@@ -181,6 +184,7 @@ function DashboardSettings({
         <div>
           {t('signalDashboard.key')}: <code>{document.metadata.name}</code>
         </div>
+        {expanded && <DashboardSelectorSetting document={document} disabled={disabled} update={update} />}
         <DashboardDefaults document={document} timeZone={timeZone} disabled={disabled} update={update} />
         <DashboardSectionsEditor {...editor} />
         <DashboardLinksEditor
