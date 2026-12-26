@@ -60,6 +60,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 /**
@@ -107,6 +109,25 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
 
     @LocalServerPort
     private int serverPort;
+
+    // The shared container also holds the relation suite's high-cardinality traces.
+    // Give this application context its own database while keeping both workspaces together.
+    @DynamicPropertySource
+    static void authenticatedDatabase(DynamicPropertyRegistry registry) throws Exception {
+        String database = "authenticated_" + UUID.randomUUID().toString().replace("-", "");
+        String endpoint = "http://" + GREPTIME.getHost() + ":" + GREPTIME.getMappedPort(4000);
+        String sql = URLEncoder.encode("CREATE DATABASE " + database, StandardCharsets.UTF_8);
+        var request = HttpRequest.newBuilder(URI.create(endpoint + "/v1/sql?db=public"))
+                .timeout(REQUEST_TIMEOUT)
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .POST(HttpRequest.BodyPublishers.ofString("sql=" + sql)).build();
+        try (var client = HttpClient.newHttpClient()) {
+            var response = client.send(request, HttpResponse.BodyHandlers.ofByteArray());
+            assertThat(response.statusCode()).isEqualTo(200);
+            assertThat(OBJECT_MAPPER.readTree(response.body()).required("output").size()).isOne();
+        }
+        registry.add("warehouse.store.greptime.database", () -> database);
+    }
 
     @Test
     void authenticatedPublicApiIngestsDetectsAndQueriesThreeSignalsInGreptime() throws Exception {
