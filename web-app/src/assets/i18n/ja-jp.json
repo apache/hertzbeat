@@ -6609,6 +6609,7 @@
       "environment": "環境"
     },
     "kinds": {
+      "HertzBeatEndpointChart": "エンドポイントのグラフ",
       "TimeSeriesChart": "メトリクス時系列",
       "StatChart": "メトリクス統計",
       "GaugeChart": "メトリクスゲージ",

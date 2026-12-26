@@ -111,7 +111,7 @@ it('accepts multiple chartable fields from the same monitor and rejects a mixed-
   const incoming = readDashboardPanelHandoff(handoff);
   expect(Object.keys(incoming!.document.spec.panels)).toEqual(['monitor', 'monitor-1']);
   const changed = { ...handoff, document: structuredClone(incoming!.document) };
-  const query = changed.document.spec.panels['monitor-1']!.spec.queries[0].spec.plugin.spec.query;
+  const query = changed.document.spec.panels['monitor-1']!.spec.queries[0]!.spec.plugin.spec.query;
   if (query.signal !== 'metrics' || query.queryKind !== 'time-series' || query.metric.monitor?.mode !== 'fixed')
     throw new Error('Fixture');
   query.metric.monitor.ids = [8];
@@ -163,7 +163,7 @@ it('copies a maximum-length valid name without throwing or changing its source',
 
 it('removes a panel while another query is an invalid local draft, without claiming it is valid', () => {
   const draft = parseHertzBeatDashboardDocument(structuredClone(fixture));
-  const query = draft.spec.panels.jvm!.spec.queries[0].spec.plugin.spec.query;
+  const query = draft.spec.panels.jvm!.spec.queries[0]!.spec.plugin.spec.query;
   if (query.signal !== 'metrics' || query.queryKind !== 'time-series') throw new Error('Metric fixture');
   query.metric.name = '';
   const next = removeDashboardPanel(draft, 'logs');

@@ -6609,6 +6609,7 @@
       "environment": "環境"
     },
     "kinds": {
+      "HertzBeatEndpointChart": "端點圖",
       "TimeSeriesChart": "指標時間序列",
       "StatChart": "指標數值",
       "GaugeChart": "指標儀表",

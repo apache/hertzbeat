@@ -6609,6 +6609,7 @@
       "environment": "Ambiente"
     },
     "kinds": {
+      "HertzBeatEndpointChart": "Gráfico de endpoint",
       "TimeSeriesChart": "Série temporal de métricas",
       "StatChart": "Estatística de métricas",
       "GaugeChart": "Medidor de métricas",

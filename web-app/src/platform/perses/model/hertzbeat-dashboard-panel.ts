@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import type { EndpointChartScope } from '@/shared/navigation/endpoint-chart';
 import { validLogColumns, type LogColumn } from './log-column';
 import { validTraceColumns, type HertzBeatTraceColumn } from '../runtime/perses-trace-display';
 /* Licensed to the Apache Software Foundation (ASF) under the Apache License, Version 2.0. */
@@ -50,7 +51,14 @@ const tableTools = {
   selection: tableOption<{ enabled?: boolean }>('selection'),
   actions: tableOption<{ enabled?: boolean; actionsList: unknown[] }>('actions')
 };
+const validateEndpointChart = optionsValidator.getSchema(panelContract.$id + '#/definitions/HertzBeatEndpointChart')!;
 const panelPluginSchema = z.discriminatedUnion('kind', [
+  z
+    .object({
+      kind: z.literal('HertzBeatEndpointChart'),
+      spec: z.custom<EndpointChartScope>(value => validateEndpointChart(value) === true)
+    })
+    .strict(),
   z
     .object({
       kind: z.literal('TimeSeriesChart'),
@@ -133,13 +141,15 @@ export const dashboardPanelSchema = z
         links: dashboardLinksSchema.optional(),
         display: dashboardDisplaySchema,
         plugin: panelPluginSchema,
-        queries: z.tuple([querySchema])
+        queries: z.array(querySchema).max(1)
       })
       .strict()
   })
   .strict()
   .refine(panel => {
+    if (panel.spec.plugin.kind === 'HertzBeatEndpointChart') return panel.spec.queries.length === 0;
     const query = panel.spec.queries[0];
+    if (!query) return false;
     const plugin = query.spec.plugin;
     const analytical = plugin.spec.query;
     if (analytical.signal === 'logs' && analytical.queryKind === 'analysis') {

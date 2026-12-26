@@ -135,7 +135,7 @@ it('offers only same-type peers and retains the primary when adding a comparison
   expect(menu.queryByRole('option', { name: 'Site A · website (#2)' })).toBeNull();
   expect(menu.queryByRole('option', { name: 'Host · linux (#1)' })).toBeNull();
   fireEvent.click(peer);
-  expect(panel().spec.queries[0].spec.plugin.spec.query).toMatchObject({ metric: { monitor: { ids: [2, 3] } } });
+  expect(panel().spec.queries[0]!.spec.plugin.spec.query).toMatchObject({ metric: { monitor: { ids: [2, 3] } } });
 });
 
 it('clears the previous metric, dimension and comparison when the monitor application changes', async () => {
@@ -146,7 +146,7 @@ it('clears the previous metric, dimension and comparison when the monitor applic
   await choose('dimension', 'host');
   await choose('compare', 'Site B · website (#3)');
   await choose('monitor', 'Host · linux (#1)');
-  expect(panel().spec.queries[0].spec.plugin.spec.query).toEqual({
+  expect(panel().spec.queries[0]!.spec.plugin.spec.query).toEqual({
     signal: 'metrics',
     queryKind: 'time-series',
     metric: { name: '', monitor: { mode: 'fixed', app: 'linux', group: '', ids: [1] } }

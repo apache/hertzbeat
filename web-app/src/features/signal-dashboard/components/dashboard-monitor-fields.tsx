@@ -28,8 +28,8 @@ function monitorFieldTitle(group: string, field: string) {
 
 function useMonitorFields({ document, panelId, disabled, update }: PanelEditorProps) {
   const { t, i18n } = useTranslation();
-  const query = document.spec.panels[panelId]!.spec.queries[0].spec.plugin.spec.query;
-  if (query.signal !== 'metrics' || query.queryKind !== 'time-series' || !query.metric.monitor)
+  const query = document.spec.panels[panelId]!.spec.queries[0]?.spec.plugin.spec.query;
+  if (query?.signal !== 'metrics' || query.queryKind !== 'time-series' || !query.metric.monitor)
     throw new Error('Native monitor panel required');
   const source = query.metric.monitor;
   const selector = document.spec.monitorSelector;
@@ -42,7 +42,7 @@ function useMonitorFields({ document, panelId, disabled, update }: PanelEditorPr
   const change = (monitor: typeof source, name: string, defaultMonitor?: number) => {
     const next = structuredClone(document);
     const panel = next.spec.panels[panelId]!;
-    panel.spec.queries[0].spec.plugin.spec.query = {
+    panel.spec.queries[0]!.spec.plugin.spec.query = {
       signal: 'metrics',
       queryKind: 'time-series',
       metric: { name, monitor }

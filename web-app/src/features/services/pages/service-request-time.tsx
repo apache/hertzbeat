@@ -15,7 +15,8 @@
  * limitations under the License.
  */
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
+import type { EndpointTimeView } from '@/shared/navigation/endpoint-chart';
 import { RequestTimePanel } from '../components/request-time-panel';
 import { useRequestTime } from '../controller/use-request-time';
 import { endpointSampleParams, serviceProviderScope } from '../model/service-provider-scope';
@@ -24,9 +25,11 @@ import type { EndpointLatencyProps } from '../model/services-model';
 export function ServiceRequestTime({
   state,
   revision,
-  sample
+  sample,
+  dashboardLink
 }: Omit<EndpointLatencyProps, 'sample'> & {
   sample?: EndpointLatencyProps['sample'];
+  dashboardLink?: (view: EndpointTimeView) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const scope = serviceProviderScope(state);
@@ -40,6 +43,7 @@ export function ServiceRequestTime({
       timeZone={state.query.timeZone ?? 'UTC'}
       setOpen={setOpen}
       open={open}
+      dashboardLink={dashboardLink}
     />
   );
 }

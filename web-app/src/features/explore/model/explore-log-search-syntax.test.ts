@@ -85,8 +85,8 @@ it('retains syntax when creating a supported Dashboard panel', () => {
   expect(handoff.state).toBe('ready');
   if (handoff.state !== 'ready') throw new Error('Expected supported panel');
   expect(
-    Object.values(parseHertzBeatDashboardDocument(handoff.handoff.document).spec.panels)[0]?.spec.queries[0].spec.plugin
-      .spec.query
+    Object.values(parseHertzBeatDashboardDocument(handoff.handoff.document).spec.panels)[0]?.spec.queries[0]!.spec
+      .plugin.spec.query
   ).toMatchObject({
     searchSyntax: 'structured-v1',
     search: expression
@@ -153,7 +153,7 @@ it.each([
   });
   if (handoff.state !== 'ready') throw new Error('Expected supported panel');
   expect(
-    Object.values(parseHertzBeatDashboardDocument(handoff.handoff.document).spec.panels)[0]?.spec.queries[0].spec.plugin
-      .spec.query
+    Object.values(parseHertzBeatDashboardDocument(handoff.handoff.document).spec.panels)[0]?.spec.queries[0]!.spec
+      .plugin.spec.query
   ).toMatchObject({ search: expression, searchSyntax: 'structured-v1' });
 });

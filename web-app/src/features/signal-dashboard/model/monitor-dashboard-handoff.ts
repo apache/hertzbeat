@@ -57,9 +57,10 @@ function addMonitorPanel(
   id: string
 ) {
   const items = dashboardGrids(document.spec.layouts)[0]!.items;
-  document.spec.panels[id] = newDashboardPanel('TimeSeriesChart', metric.title.slice(0, 255));
+  const panel = newDashboardPanel('TimeSeriesChart', metric.title.slice(0, 255));
   items.push(placeDashboardPanel(items, id, 12, 6));
-  document.spec.panels[id].spec.queries[0].spec.plugin.spec.query = {
+  document.spec.panels[id] = panel;
+  panel.spec.queries[0].spec.plugin.spec.query = {
     signal: 'metrics',
     queryKind: 'time-series',
     metric: {

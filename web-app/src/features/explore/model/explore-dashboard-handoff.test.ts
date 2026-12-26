@@ -54,7 +54,7 @@ function ready(query: ExploreQuery) {
   expect(document.spec.variables).toEqual([]);
   expect(result.handoff.timeWindow).toEqual(options.timeWindow);
   expect(safeDashboardExploreReturnPath(result.handoff.returnTo)).toBe(result.handoff.returnTo);
-  return { ...result, document, panel, query: panel.spec.queries[0].spec.plugin.spec.query };
+  return { ...result, document, panel, query: panel.spec.queries[0]!.spec.plugin.spec.query };
 }
 
 function readReturnTo(path: string) {

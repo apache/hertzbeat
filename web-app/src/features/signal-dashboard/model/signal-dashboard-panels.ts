@@ -19,6 +19,7 @@ import { dashboardGrids } from '@/platform/perses';
 import type { HertzBeatDashboardDocument } from '@/platform/perses';
 
 type Panel = HertzBeatDashboardDocument['spec']['panels'][string];
+type SignalPanel = Panel & { spec: { queries: [Panel['spec']['queries'][number]] } };
 type PanelContext = Panel['spec']['queries'][0]['spec']['plugin']['spec']['query']['context'];
 export const dashboardPanelKinds = [
   'TimeSeriesChart',
@@ -31,7 +32,7 @@ export const dashboardPanelKinds = [
 ] as const;
 export type DashboardPanelKind = (typeof dashboardPanelKinds)[number];
 
-export function newDashboardPanel(kind: DashboardPanelKind, title: string, context?: PanelContext): Panel {
+export function newDashboardPanel(kind: DashboardPanelKind, title: string, context?: PanelContext): SignalPanel {
   const definitions = {
     TimeSeriesChart: {
       kind: 'TimeSeriesQuery',
