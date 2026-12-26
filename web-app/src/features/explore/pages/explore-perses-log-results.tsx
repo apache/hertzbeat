@@ -18,6 +18,7 @@
 import { useTranslation } from 'react-i18next';
 import type { ExactTimeWindow } from '@/shared/query-context';
 import { LogExportMenu } from '../components/explore-log-export-menu';
+import { ExploreErrorIssues } from './explore-error-issues';
 import { ExploreLogContext } from './explore-log-context';
 import { ExploreLogResultToolbar } from '../components/explore-log-result-toolbar';
 import { SelectablePersesLogTable } from '../components/explore-selectable-log-table';
@@ -88,6 +89,9 @@ export function LogResults(props: LogResultsProps) {
       }
     >
       <LogViewNotice display={display} />
+      {evidenceCurrent && !query.live && (
+        <ExploreErrorIssues query={query} window={timeWindow} revision={props.revision} />
+      )}
       <LogResultRows {...props} copyLabels={copyLabels} />
     </SignalResultFrame>
   );

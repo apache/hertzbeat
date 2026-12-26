@@ -6,6 +6,9 @@
       "title": "ページが見つかりません",
       "description": "要求された HertzBeat ページは存在しません。"
     },
+    "previousPage": "前のページ",
+    "nextPage": "次のページ",
+    "close": "閉じる",
     "loading": "ページを読み込んでいます…",
     "routeError": {
       "title": "ページを利用できません",
@@ -719,6 +722,25 @@
       "discardConfirm": "保存していない変更を破棄しますか？",
       "discardAction": "変更を破棄"
     }
+  },
+  "exploreFinding": {
+    "openLog": "ログをエクスプローラーで開く",
+    "openLogQuery": "元のクエリを開く",
+    "askAi": "AI に質問",
+    "attached": "添付した調査結果（{{count}}）",
+    "detach": "添付を解除",
+    "aiLimit": "AI に質問する調査結果の数を減らしてください。",
+    "title": "調査結果",
+    "add": "調査結果に追加",
+    "addQuery": "クエリを調査結果に保存",
+    "saved": "調査結果を保存しました",
+    "empty": "保存済みの調査結果はありません。",
+    "unavailable": "このバージョンでは利用できません。",
+    "name": "調査結果のタイトル",
+    "note": "調査メモ",
+    "tooLarge": "調査結果のサイズが上限を超えています。",
+    "conflict": "この調査結果は更新されています。再度開いて編集してください。",
+    "failed": "調査結果のリクエストを処理できませんでした。"
   },
   "exploreMetric": {
     "series": "系列",

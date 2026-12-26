@@ -6,6 +6,9 @@
       "title": "页面不存在",
       "description": "请求的 HertzBeat 页面不存在。"
     },
+    "previousPage": "上一页",
+    "nextPage": "下一页",
+    "close": "关闭",
     "loading": "正在加载页面…",
     "routeError": {
       "title": "页面暂不可用",
@@ -719,6 +722,25 @@
       "discardConfirm": "放弃尚未保存的更改吗？",
       "discardAction": "放弃更改"
     }
+  },
+  "exploreFinding": {
+    "openLog": "在日志探索中打开",
+    "openLogQuery": "打开原查询",
+    "askAi": "询问 AI",
+    "attached": "已附加的调查发现（{{count}}）",
+    "detach": "移除附件",
+    "aiLimit": "请减少所选调查发现后再询问 AI。",
+    "title": "调查发现",
+    "add": "保存为调查发现",
+    "addQuery": "保存当前查询为调查发现",
+    "saved": "已保存调查发现",
+    "empty": "尚未保存调查发现。",
+    "unavailable": "当前版本无法打开这条调查发现。",
+    "name": "调查发现标题",
+    "note": "调查笔记",
+    "tooLarge": "这条调查发现超过大小上限。",
+    "conflict": "这条调查发现已更新，请重新打开后再编辑。",
+    "failed": "未能完成调查发现请求。"
   },
   "exploreMetric": {
     "series": "序列",

@@ -115,6 +115,9 @@ export const exploreQueryKeys = {
       ...scopedQueryKey(['explore-investigation', 'log'], context, window, refreshRevision),
       { logRecordUid, source: source ?? 'external' }
     ] as const,
+  logFindings: (workspace: string, reader: string) => ['log-findings', workspace, reader] as const,
+  logFindingsPage: (workspace: string, reader: string, page: number) =>
+    [...exploreQueryKeys.logFindings(workspace, reader), page] as const,
   history: (query: ExploreQuery, window: ExactTimeWindow | undefined, refreshRevision: number) =>
     [
       ...scopedQueryKey(historyRootKey, exploreQueryContext(query), window, refreshRevision),

@@ -87,7 +87,7 @@ export type LogTrend = {
 };
 export type LogStatisticEvidence<T> = { kind: 'ready'; data: T } | { kind: 'error'; reason?: 'permission' };
 export type LogHistoryEvidence = {
-  page: ExplorePageResult<LogRow>;
+  page: ExplorePageResult<LogRow> & { recordSources?: (string | undefined)[] | undefined };
   overview: LogStatisticEvidence<LogOverview> | { kind: 'count_only'; data: { totalCount: number } };
   trend: LogStatisticEvidence<LogTrend>;
   calculated?: CalculatedPageResponse | undefined;

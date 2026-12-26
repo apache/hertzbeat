@@ -6,6 +6,9 @@
       "title": "Page not found",
       "description": "The requested HertzBeat page does not exist."
     },
+    "previousPage": "Previous page",
+    "nextPage": "Next page",
+    "close": "Close",
     "loading": "Loading page…",
     "routeError": {
       "title": "Page unavailable",
@@ -719,6 +722,25 @@
       "discardConfirm": "Discard your unsaved changes?",
       "discardAction": "Discard changes"
     }
+  },
+  "exploreFinding": {
+    "openLog": "Open log in Explorer",
+    "openLogQuery": "Open original query",
+    "askAi": "Ask AI",
+    "attached": "Attached findings ({{count}})",
+    "detach": "Remove findings",
+    "aiLimit": "Select fewer findings to ask AI.",
+    "title": "Findings",
+    "add": "Add finding",
+    "addQuery": "Save query as finding",
+    "saved": "Finding saved",
+    "empty": "No findings saved yet.",
+    "unavailable": "Unavailable in this version.",
+    "name": "Finding title",
+    "note": "Investigation note",
+    "tooLarge": "This finding exceeds the size limit.",
+    "conflict": "This finding changed. Reopen it before saving your edits.",
+    "failed": "Could not complete the finding request."
   },
   "exploreMetric": {
     "series": "Series",
