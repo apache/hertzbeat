@@ -21,6 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -100,6 +101,7 @@ class EntitySemanticRelationQueryServiceTest {
         SemanticRelationReadModel result = service.findRelations(
                 AuthTokenScopes.DEFAULT_WORKSPACE_ID, List.of(checkout), null, null);
 
+        verify(repository).queryRelationships(argThat(query -> AuthTokenScopes.DEFAULT_WORKSPACE_ID.equals(query.workspaceId())));
         assertEquals(Set.of(10L, 20L), result.entityById().keySet());
         assertEquals(1, result.relations().size());
         assertEquals(10L, result.relations().getFirst().getSourceEntityId());

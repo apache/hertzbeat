@@ -60,7 +60,7 @@ record GreptimeCallScope(String workspace, Long start, Long end, Set<String> out
         return load.apply(general);
     }
 
-    private GreptimeCallScope discoverOutsideTraces(Function<String, List<Map<String, Object>>> query) {
+    GreptimeCallScope discoverOutsideTraces(Function<String, List<Map<String, Object>>> query) {
         // A candidate can be in another workspace. Only use its time range to bound the
         // workspace-qualified read, never to select an ID or attribute a call.
         String probe = historyQuery("CAST(MIN(h.timestamp) AS TIMESTAMP(3)) AS history_first_ms,"

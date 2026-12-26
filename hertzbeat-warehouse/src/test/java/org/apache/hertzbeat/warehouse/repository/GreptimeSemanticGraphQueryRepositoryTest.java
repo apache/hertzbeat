@@ -70,8 +70,12 @@ class GreptimeSemanticGraphQueryRepositoryTest {
     @Test
     void readsOnlyBoundedAdjacentRelationshipsAndEscapesEntityValues() {
         when(executorProvider.getIfAvailable()).thenReturn(executor);
+        var table = List.of(Map.<String, Object>of("table_name", "hertzbeat_otlp_traces", "service_id", "service_name",
+                "table_schema", "public", "active_schema", "public"));
+        var owned = List.of(Map.<String, Object>of("scan_count", 84L, "owned_count", 84L));
         when(executor.executeStrict(anyString()))
                 .thenReturn(List.of(Map.of("table_name", "semantic_relationships")))
+                .thenReturn(table).thenReturn(owned)
                 .thenReturn(List.of(Map.ofEntries(
                         Map.entry("observed_at", "2026-02-02T02:40:00Z"),
                         Map.entry("src_type", "service"),
@@ -84,9 +88,10 @@ class GreptimeSemanticGraphQueryRepositoryTest {
                         Map.entry("request_count", 42L),
                         Map.entry("error_count", 2L),
                         Map.entry("duration_sum", 12.5D),
-                        Map.entry("duration_count", 42L))));
+                        Map.entry("duration_count", 42L))))
+                .thenReturn(table).thenReturn(owned);
 
-        var result = repository.queryRelationships(new RelationshipQuery(
+        var result = repository.queryRelationships(new RelationshipQuery("team-a",
                 Set.of(new EntityKey("service", "check'out")), NOW - 900_000L, NOW, 64));
 
         assertTrue(result.available());
@@ -95,20 +100,39 @@ class GreptimeSemanticGraphQueryRepositoryTest {
         assertEquals(42L, result.relationships().getFirst().requestCount());
 
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
-        verify(executor, times(2)).executeStrict(sql.capture());
-        String relationshipSql = sql.getAllValues().get(1);
+        verify(executor, times(6)).executeStrict(sql.capture());
+        assertTrue(sql.getAllValues().get(1).contains("entity_declarations IS NOT NULL"));
+        assertTrue(sql.getAllValues().get(1).contains("semantic_relationships_declared"));
+        assertTrue(sql.getAllValues().get(2).contains(GreptimeServiceSpans.tenant("team-a")));
+        assertEquals(sql.getAllValues().get(2), sql.getAllValues().getLast());
+        String relationshipSql = sql.getAllValues().get(3);
         assertTrue(relationshipSql.contains("observed_at >= to_timestamp_millis(" + (NOW - 900_000L) + ")"));
-        assertTrue(relationshipSql.contains("observed_at <= to_timestamp_millis(" + NOW + ")"));
+        assertTrue(relationshipSql.contains("observed_at < to_timestamp_millis(" + NOW + ")"));
         assertTrue(relationshipSql.contains("src_id = 'check''out'"));
         assertTrue(relationshipSql.contains("dst_id = 'check''out'"));
         assertTrue(relationshipSql.endsWith("ORDER BY observed_at DESC LIMIT 64"));
     }
 
     @Test
+    void rejectsSharedInputEvenWhenBothServiceNamesAreAccessible() {
+        when(executorProvider.getIfAvailable()).thenReturn(executor);
+        when(executor.executeStrict(anyString()))
+                .thenReturn(List.of(Map.of("table_name", "semantic_relationships")))
+                .thenReturn(List.of(Map.of("table_name", "hertzbeat_otlp_traces", "service_id", "service_name",
+                        "table_schema", "public", "active_schema", "public")))
+                .thenReturn(List.of(Map.of("scan_count", 3L, "owned_count", 2L)));
+        var result = repository.queryRelationships(new RelationshipQuery("team-a",
+                Set.of(new EntityKey("service", "checkout")), NOW - 900_000L, NOW, 32));
+        assertFalse(result.available());
+        assertTrue(result.relationships().isEmpty());
+        verify(executor, times(3)).executeStrict(anyString());
+    }
+
+    @Test
     void cachesUnsupportedCapabilityWithoutQueryingTheComputedGraph() {
         when(executorProvider.getIfAvailable()).thenReturn(executor);
         when(executor.executeStrict(anyString())).thenReturn(List.of());
-        RelationshipQuery query = new RelationshipQuery(
+        RelationshipQuery query = new RelationshipQuery("team-a",
                 Set.of(new EntityKey("service", "checkout")), NOW - 900_000L, NOW, 32);
 
         var first = repository.queryRelationships(query);
@@ -124,7 +148,7 @@ class GreptimeSemanticGraphQueryRepositoryTest {
     void probesUnsupportedCapabilityOnlyOnceUnderConcurrentLoad() {
         when(executorProvider.getIfAvailable()).thenReturn(executor);
         when(executor.executeStrict(anyString())).thenReturn(List.of());
-        RelationshipQuery query = new RelationshipQuery(
+        RelationshipQuery query = new RelationshipQuery("team-a",
                 Set.of(new EntityKey("service", "checkout")), NOW - 900_000L, NOW, 32);
 
         IntStream.range(0, 32).parallel()

@@ -120,7 +120,7 @@ public class EntitySemanticRelationQueryService {
 
         try {
             var queryResult = repository.queryRelationships(new RelationshipQuery(
-                    queryKeys, window.start(), window.end(), SemanticGraphQueryRepository.MAX_RELATIONSHIPS));
+                    workspaceId, queryKeys, window.start(), window.end(), SemanticGraphQueryRepository.MAX_RELATIONSHIPS));
             if (!queryResult.available() || queryResult.relationships().isEmpty()) {
                 return SemanticRelationReadModel.empty();
             }

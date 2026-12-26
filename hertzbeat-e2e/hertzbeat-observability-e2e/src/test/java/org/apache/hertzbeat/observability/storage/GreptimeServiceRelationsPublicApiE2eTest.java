@@ -30,6 +30,7 @@ import io.opentelemetry.proto.resource.v1.Resource;
 import io.opentelemetry.proto.trace.v1.ResourceSpans;
 import io.opentelemetry.proto.trace.v1.ScopeSpans;
 import io.opentelemetry.proto.trace.v1.Span;
+import io.opentelemetry.proto.trace.v1.Status;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -46,7 +47,9 @@ import java.util.Set;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
+import org.apache.hertzbeat.warehouse.db.GreptimeSqlQueryExecutor;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.jdbc.Sql;
@@ -168,6 +171,84 @@ class GreptimeServiceRelationsPublicApiE2eTest extends GreptimeThreeSignalE2eSup
         }
         assertThat(paymentDeployments).isEqualTo(1);
         assertRegistration(startedAt, windowEnd, token);
+    }
+
+    @Test
+    void overviewCountsEachFailedCallOnceAndNeverPairsAnotherWorkspacesSpans(@Autowired GreptimeSqlQueryExecutor sql) throws Exception {
+        initializeAdministrator();
+        String token = login();
+        long minute = (System.currentTimeMillis() / 60_000L - 90) * 60_000L;
+        String environment = "overview-proof";
+        var query = Map.of("start", Long.toString(minute + 15_000L), "end", Long.toString(minute + 195_000L),
+                "environment", environment);
+        var error = Status.newBuilder().setCode(Status.StatusCode.STATUS_CODE_ERROR).build();
+        // Two out-of-window errors, two partial-minute successes, and three different failure modes.
+        long[] offsets = {5_000, 20_000, 62_000, 68_000, 125_000, 185_000, 205_000};
+        var batch = ExportTraceServiceRequest.newBuilder();
+        for (int i = 0; i < offsets.length; i++) {
+            var trace = "8100000000000000000000000000000" + i;
+            var client = baseSpan(trace, REPORTED_CLIENT_SPAN_ID, null, "POST /orders", Span.SpanKind.SPAN_KIND_CLIENT,
+                    minute + offsets[i], 9);
+            var server = baseSpan(trace, REPORTED_SERVER_SPAN_ID, REPORTED_CLIENT_SPAN_ID, "POST /orders",
+                    Span.SpanKind.SPAN_KIND_SERVER, minute + offsets[i] + 1, 5);
+            if (i == 0 || i == 3 || i == 4 || i == 6) {
+                client.setStatus(error);
+            }
+            if (i == 2 || i == 3) {
+                server.setStatus(error);
+            }
+            batch.addResourceSpans(resourceSpans("overview-cart", SHOP_NAMESPACE, environment, client.build()));
+            batch.addResourceSpans(resourceSpans("overview-payment", SHOP_NAMESPACE, environment, server.build()));
+        }
+        postSignal("traces", batch.build().toByteArray(), token);
+        awaitRelations(query, token, page -> assertOverviewCalls(page, minute));
+
+        var nativeRows = sql.executeStrict("SELECT SUM(request_count) AS requests, SUM(error_count) AS errors"
+                + " FROM greptime_private.semantic_relationships WHERE rel_type='calls' AND confidence=1.0"
+                + " AND src_id='overview-cart' AND dst_id='overview-payment'"
+                + " AND observed_at >= to_timestamp_millis(" + (minute + 60_000L) + ")"
+                + " AND observed_at < to_timestamp_millis(" + (minute + 180_000L) + ")");
+        assertThat(nativeRows).hasSize(1);
+        assertThat(((Number) nativeRows.getFirst().get("requests")).longValue()).isEqualTo(3);
+        assertThat(((Number) nativeRows.getFirst().get("errors")).longValue()).isEqualTo(2);
+
+        // Reuse the exact trace and parent IDs. A server in a different workspace cannot
+        // add an error to an existing edge or introduce a new destination.
+        String insert = """
+                INSERT INTO hertzbeat_otlp_traces (timestamp,duration_nano,trace_id,span_id,parent_span_id,
+                    span_kind,span_name,span_status_code,service_name,resource_attributes,span_attributes)
+                VALUES (%d,90000000,'81000000000000000000000000000002','%s','6100000000000001',
+                    'SPAN_KIND_SERVER','foreign','STATUS_CODE_ERROR','%s',
+                    '{"hertzbeat.workspace_id":"other","service.namespace":"commerce","deployment.environment.name":"overview-proof"}','{}')
+                """;
+        sql.executeMutationStrict(insert.formatted((minute + 62_002L) * 1_000_000L, REPORTED_SERVER_SPAN_ID, "overview-payment"));
+        sql.executeMutationStrict(insert.formatted((minute + 62_003L) * 1_000_000L, "6100000000000003", "foreign-only"));
+        assertOverviewCalls(authenticatedGet(RELATION_ROUTE, query, token), minute);
+        var focused = new LinkedHashMap<>(query);
+        focused.put("centerService", "overview-cart");
+        focused.put("centerNamespace", SHOP_NAMESPACE);
+        focused.put("direction", "downstream");
+        focused.put("depth", "1");
+        assertOverviewCalls(authenticatedGet(RELATION_ROUTE, focused, token), minute);
+        var profiles = authenticatedGet("/api/entities/services/observations/map", query, token).path("services");
+        assertThat(profiles).hasSize(2);
+        // Node RED measures received calls. A sender-only failure belongs to the edge, not the payment server.
+        assertThat(profiles).anyMatch(profile -> "overview-payment".equals(profile.at("/identity/serviceName").asText())
+                && profile.at("/summary/requestCount").asLong() == 5 && profile.at("/summary/errorCount").asLong() == 2);
+    }
+
+    private void assertOverviewCalls(JsonNode page, long minute) {
+        var graph = assertGraphPage(page, 1, 1);
+        var edge = edgeTo(graph.path("edges"), nodesById(graph), "overview-payment");
+        var red = edge.path("redMetrics");
+        assertThat(red.path("requestCount").asLong()).isEqualTo(5);
+        assertThat(red.path("errorCount").asLong()).isEqualTo(3);
+        assertThat(red.path("errorRate").asDouble()).isEqualTo(0.6);
+        assertThat(red.path("latencyAvgMs").asDouble()).isEqualTo(5);
+        assertThat(red.path("latencyP95Ms").asDouble()).isPositive();
+        assertThat(edge.path("sampleTraceId").asText()).isEqualTo("81000000000000000000000000000004");
+        assertThat(edge.path("sampleSpanId").asText()).isEqualTo(REPORTED_CLIENT_SPAN_ID);
+        assertSampleTime(page, edge, minute + 125_000L);
     }
 
     private void assertRegistration(long start, long end, String token) throws Exception {

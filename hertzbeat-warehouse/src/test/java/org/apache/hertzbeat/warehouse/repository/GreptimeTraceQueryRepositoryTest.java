@@ -858,7 +858,8 @@ class GreptimeTraceQueryRepositoryTest {
 
         var queries = ArgumentCaptor.forClass(String.class);
         verify(greptimeSqlQueryExecutor, org.mockito.Mockito.atLeastOnce()).executeStrict(queries.capture());
-        var reads = queries.getAllValues();
+        assertTrue(queries.getAllValues().getFirst().contains("AS over_budget"));
+        var reads = queries.getAllValues().subList(1, queries.getAllValues().size());
         assertTrue(reads.getFirst().contains("SELECT producer_trace FROM message_refs"));
         assertTrue(reads.getFirst().contains("AS history_first_ms"));
         assertTrue(reads.getFirst().contains("RIGHT SEMI JOIN"));

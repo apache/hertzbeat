@@ -79,6 +79,24 @@ class GreptimeServiceMapNativeTest {
     }
 
     @Test
+    void endpointFlowLooksUpConcreteSampleIdsWithinTheWorkspace() {
+        var client = span(1, 1, 0, "CLIENT", "frontend", 980, "{}", "[]");
+        var server = span(1, 2, 1, "SERVER", "checkout", 1003, "{}", "[]");
+        var second = span(2, 3, 0, "SERVER", "checkout", 1005, "{}", "[]");
+        try (var guard = guard()) {
+            var executor = fixture(guard, List.of(client, server, second, server.replace("'shop'", "'other'").replace("'checkout'", "'foreign'")));
+            var first = new GreptimeServiceObservationRepository.RequestSample("%032x".formatted(1), "%016x".formatted(2), 1003L);
+            var last = new GreptimeServiceObservationRepository.RequestSample("%032x".formatted(2), "%016x".formatted(3), 1005L);
+            var samples = new GreptimeServiceObservationRepository.RequestSamples(2, 1, List.of(first, last));
+            var flow = GreptimeEndpointFlow.read(executor, "shop", samples);
+            assertEquals(2, flow.flows().size());
+            for (var invocation : flow.flows()) {
+                assertEquals("checkout", invocation.visits().get(invocation.center()).at().service());
+            }
+        }
+    }
+
+    @Test
     void mapKeepsOneArrivalPerInputAndOneWinnerPerIdentity() {
         String attrs = "{\"hertzbeat.normalization.integration.input_hash\":\"hash\",\"hertzbeat.normalization.integration.observed_at\":\"1\"}";
         String stamped = span(11, 1, 0, "SERVER", "original", 1001, attrs, "[]");

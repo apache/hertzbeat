@@ -39,7 +39,9 @@ import java.util.function.Supplier;
 import org.apache.hertzbeat.common.entity.manager.EntityIdentity;
 import org.apache.hertzbeat.common.entity.manager.ObserveEntity;
 import org.apache.hertzbeat.common.observability.gateway.AuthTokenScopes;
+import org.apache.hertzbeat.common.observability.gateway.TelemetrySourceContext;
 import org.apache.hertzbeat.common.support.exception.CommonException;
+import org.apache.hertzbeat.common.support.exception.TelemetryStorageUnavailableException;
 import org.apache.hertzbeat.warehouse.repository.ServiceCallMeasurements;
 import org.apache.hertzbeat.warehouse.repository.TraceQueryRepository;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -219,7 +221,7 @@ public class TraceCallTopologyQueryService {
                 ? seedServiceNames(workspaceId, seedEntities) : Collections.emptySet();
         var query = queryWithTimeout(() -> safeList(traceQueryRepository.queryTraceServiceGraphRows(
                 TRACE_ROW_LIMIT + 1, start, end, environment, workspaceId, seedServiceNames, hideInternal)),
-                serviceGraphQueryTimeout);
+                serviceGraphQueryTimeout, !scopeToSeedEntities);
         var model = mapServiceGraph(workspaceId, start, end, seedEntities, scopeToSeedEntities, query.value(),
                 services -> resolveEntityByService(workspaceId, seedEntities, services, null));
         return new QueryResult<>(model, query.succeeded());
@@ -320,8 +322,7 @@ public class TraceCallTopologyQueryService {
         return services;
     }
 
-    // These endpoints run two bounded warehouse statements and have no raw-span fallback.
-    // The fallback cutoff below would otherwise cancel a healthy second statement.
+    // These endpoints require a complete warehouse page. Never replace a rejected page with raw samples.
     private <T> T readServiceMap(Supplier<T> query) {
         try {
             return Objects.requireNonNull(query.get());
@@ -368,11 +369,12 @@ public class TraceCallTopologyQueryService {
                 ? serviceGraphQueryTimeout : RECENT_TRACE_QUERY_TIMEOUT;
         return queryWithTimeout(() -> safeList(traceQueryRepository.queryRecentTraceRows(
                 TRACE_ROW_LIMIT + 1, start, end, null, null, environment,
-                workspaceId, Map.of(), hideInternal)), timeout);
+                workspaceId, Map.of(), hideInternal)), timeout, false);
     }
 
-    private <T> QueryResult<List<T>> queryWithTimeout(Callable<List<T>> query, Duration timeout) {
-        FutureTask<List<T>> future = new FutureTask<>(query);
+    private <T> QueryResult<List<T>> queryWithTimeout(Callable<List<T>> query, Duration timeout, boolean overview) {
+        var route = TelemetrySourceContext.capture();
+        FutureTask<List<T>> future = new FutureTask<>(() -> TelemetrySourceContext.call(route, query));
         try {
             Thread.ofVirtual().name("trace-topology-query").start(future);
             return new QueryResult<>(
@@ -384,7 +386,12 @@ public class TraceCallTopologyQueryService {
         } catch (TimeoutException ex) {
             future.cancel(true);
             return new QueryResult<>(List.of(), false);
-        } catch (ExecutionException | RuntimeException ex) {
+        } catch (ExecutionException ex) {
+            if (overview && ex.getCause() instanceof TelemetryStorageUnavailableException) {
+                throw new CommonException(TRACE_TOPOLOGY_UNAVAILABLE);
+            }
+            return new QueryResult<>(List.of(), false);
+        } catch (RuntimeException ex) {
             return new QueryResult<>(List.of(), false);
         }
     }
