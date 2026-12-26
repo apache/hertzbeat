@@ -881,7 +881,8 @@
       "later": "将 {{field}} 后移",
       "moveLeft": "将 {{field}} 左移",
       "moveRight": "将 {{field}} 右移",
-      "reorderHint": "拖动列标题可调整列顺序。",
+      "width": "{{field}}列宽（px）",
+      "reorderHint": "拖动手柄可移动此列，也可以聚焦手柄后按左右方向键。",
       "actions": "所有列操作",
       "insertLeft": "在左侧插入列",
       "insertRight": "在右侧插入列",
@@ -1575,6 +1576,10 @@
     },
     "logCalculatedV2": {
       "formula": "公式",
+      "extractSelection": "提取选中文本",
+      "selectionHint": "选中部分样本文本以提取，再选一处可添加另一个字段。",
+      "tapToParse": "点选提取",
+      "selectionUnavailable": "无法在规则限制内单独提取所选内容。请调整选区或编辑模式。",
       "extraction": "提取",
       "engine": "方式",
       "source": "源字段",
@@ -1619,6 +1624,7 @@
       },
       "functionDescriptions": {
         "abs": "绝对值",
+        "ceil": "向上取整",
         "ceiling": "向上取整",
         "floor": "向下取整",
         "min": "取最小数值",

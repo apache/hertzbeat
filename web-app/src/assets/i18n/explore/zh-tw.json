@@ -881,7 +881,8 @@
       "later": "將 {{field}} 後移",
       "moveLeft": "將 {{field}} 左移",
       "moveRight": "將 {{field}} 右移",
-      "reorderHint": "拖曳欄標題即可調整欄位順序。",
+      "width": "{{field}}欄寬（px）",
+      "reorderHint": "拖曳把手可移動此欄，也可以先將焦點移到把手，再按左右方向鍵。",
       "actions": "所有欄位操作",
       "insertLeft": "在左側插入欄",
       "insertRight": "在右側插入欄",
@@ -1575,6 +1576,10 @@
     },
     "logCalculatedV2": {
       "formula": "公式",
+      "extractSelection": "擷取所選文字",
+      "selectionHint": "選取部分樣本文字以擷取，再選一處可新增另一個欄位。",
+      "tapToParse": "點選擷取",
+      "selectionUnavailable": "無法在規則限制內單獨擷取所選內容。請調整選取範圍或編輯模式。",
       "extraction": "擷取",
       "engine": "方式",
       "source": "來源欄位",
@@ -1619,6 +1624,7 @@
       },
       "functionDescriptions": {
         "abs": "絕對值",
+        "ceil": "向上取整",
         "ceiling": "向上取整",
         "floor": "向下取整",
         "min": "取最小數值",

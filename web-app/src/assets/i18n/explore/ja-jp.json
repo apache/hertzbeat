@@ -881,7 +881,8 @@
       "later": "{{field}} を後へ",
       "moveLeft": "{{field}} を左へ移動",
       "moveRight": "{{field}} を右へ移動",
-      "reorderHint": "列見出しをドラッグして列を並べ替えます。",
+      "width": "{{field}} の列幅（px）",
+      "reorderHint": "ハンドルをドラッグするか、ハンドルにフォーカスして左右の矢印キーを押すと列を移動できます。",
       "actions": "すべての列操作",
       "insertLeft": "左側に列を挿入",
       "insertRight": "右側に列を挿入",
@@ -1575,6 +1576,10 @@
     },
     "logCalculatedV2": {
       "formula": "数式",
+      "extractSelection": "選択範囲を抽出",
+      "selectionHint": "サンプルの一部を選択して抽出します。別の範囲を選ぶと抽出項目を追加できます。",
+      "tapToParse": "選択して抽出",
+      "selectionUnavailable": "ルールの制限内でこの範囲を特定できません。選択範囲またはパターンを変更してください。",
       "extraction": "抽出",
       "engine": "方式",
       "source": "元フィールド",
@@ -1619,6 +1624,7 @@
       },
       "functionDescriptions": {
         "abs": "絶対値",
+        "ceil": "整数に切り上げ",
         "ceiling": "整数に切り上げ",
         "floor": "整数に切り捨て",
         "min": "最小の数値",

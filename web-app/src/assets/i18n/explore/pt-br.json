@@ -881,7 +881,8 @@
       "later": "Mover {{field}} depois",
       "moveLeft": "Mover {{field}} para a esquerda",
       "moveRight": "Mover {{field}} para a direita",
-      "reorderHint": "Arraste o cabeçalho de uma coluna para reordená-la.",
+      "width": "Largura de {{field}} (px)",
+      "reorderHint": "Arraste a alça para mover a coluna ou coloque o foco na alça e use as setas para a esquerda ou para a direita.",
       "actions": "Todas as ações de coluna",
       "insertLeft": "Inserir coluna à esquerda",
       "insertRight": "Inserir coluna à direita",
@@ -1575,6 +1576,10 @@
     },
     "logCalculatedV2": {
       "formula": "Fórmula",
+      "extractSelection": "Extrair seleção",
+      "selectionHint": "Selecione parte da amostra para extraí-la. Selecione outra parte para adicionar uma captura.",
+      "tapToParse": "Selecionar para extrair",
+      "selectionUnavailable": "Não foi possível isolar a seleção dentro dos limites da regra. Altere a seleção ou edite o padrão.",
       "extraction": "Extração",
       "engine": "Método",
       "source": "Campo de origem",
@@ -1619,6 +1624,7 @@
       },
       "functionDescriptions": {
         "abs": "Valor absoluto",
+        "ceil": "Arredondar para cima",
         "ceiling": "Arredondar para cima",
         "floor": "Arredondar para baixo",
         "min": "Menor valor numérico",
