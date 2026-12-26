@@ -26,7 +26,7 @@ import { isSavedViewReference } from '../model/explore-saved-query-model';
 import { useQueryContextOptional } from '@/shared/query-context';
 import { useSharedTimeOptional } from '@/shared/time';
 
-import { classifyExploreSignalError } from '../api/explore-api';
+import { pageFailureKind } from './explore-page-failure';
 import { useExploreSubmission } from './use-explore-submission';
 import {
   buildExplorePath,
@@ -42,7 +42,6 @@ import {
 } from '../model/explore-model';
 import type {
   ExploreCurrentResultState,
-  ExploreFailureKind,
   ExplorePageResultState,
   HistoricalEvidence
 } from '../model/explore-result-model';
@@ -158,11 +157,6 @@ function immediateResult(
   if (handoff === 'invalid') return { kind: 'invalid' };
   if (query.signal === 'logs' && query.live) return { kind: 'live' };
   return pending && !evidence ? { kind: 'loading' } : undefined;
-}
-
-function pageFailureKind(error: Error): ExploreFailureKind {
-  const kind = classifyExploreSignalError(error);
-  return kind === 'missing' ? 'error' : kind;
 }
 
 function resolveDataResult(query: ExploreQuery, evidence: HistoricalEvidence): ExploreCurrentResultState | undefined {
