@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { HertzBeatMetricTimeSeriesResult, type HertzBeatPersesPrimitiveMessages } from '@/platform/perses';
@@ -25,39 +26,67 @@ import type {
   InvestigationPersesResults,
   TraceInvestigationSnapshot
 } from '../model/explore-investigation-contract';
+import type { TraceServiceRed } from '../model/trace-service-evidence';
 import { InvestigationBlockState } from './explore-investigation-view-primitives';
 import metricsStyles from './explore-investigation-metrics.module.css';
 import viewStyles from './explore-investigation-view.module.css';
 
 export function InvestigationMetrics({
   red,
+  observedRed,
   metricBlock,
   panels,
+  metricLoading,
+  metricControls,
   messages
 }: {
-  red?: TraceInvestigationSnapshot['red'] | undefined;
-  metricBlock: Pick<InvestigationBlock, 'state' | 'reason'>;
+  red?: TraceInvestigationSnapshot['red'] | TraceServiceRed | undefined;
+  observedRed?: boolean | undefined;
+  metricBlock: { state: InvestigationEvidenceState; reason?: InvestigationBlock['reason'] | undefined };
   panels: InvestigationPersesResults['metrics'];
+  metricLoading?: boolean | undefined;
+  metricControls?: ReactNode;
   messages: HertzBeatPersesPrimitiveMessages;
 }) {
   const { t } = useTranslation();
   return (
     <div className={metricsStyles.metricsBody}>
-      {red ? (
-        <section className={metricsStyles.redRegion} aria-label={t('exploreInvestigation.metrics.red')}>
-          <h3>{t('exploreInvestigation.metrics.red')}</h3>
-          {red.state === 'ready' && red.summary ? (
-            <RedSummary summary={red.summary} />
-          ) : (
-            <InvestigationBlockState state={red.state === 'empty' ? 'empty' : 'unavailable'} reason={red.reason} />
-          )}
-        </section>
-      ) : null}
+      {red && <RedEvidence red={red} observed={observedRed === true} />}
       <section className={metricsStyles.serviceMetrics} aria-label={t('exploreInvestigation.metrics.service')}>
         <h3>{t('exploreInvestigation.metrics.service')}</h3>
-        <InvestigationMetricPanels metricBlock={metricBlock} panels={panels} messages={messages} />
+        {metricControls}
+        {metricLoading ? (
+          <span role="status">{t('exploreInvestigation.metrics.loadingService')}</span>
+        ) : (
+          <InvestigationMetricPanels metricBlock={metricBlock} panels={panels} messages={messages} />
+        )}
       </section>
     </div>
+  );
+}
+
+function RedEvidence({
+  red,
+  observed
+}: {
+  red: TraceInvestigationSnapshot['red'] | TraceServiceRed;
+  observed: boolean;
+}) {
+  const { t } = useTranslation();
+  return (
+    <section className={metricsStyles.redRegion} aria-label={t('exploreInvestigation.metrics.red')}>
+      <h3>{t('exploreInvestigation.metrics.red')}</h3>
+      {observed && red.state === 'ready' && (
+        <p className={metricsStyles.metricScope}>{t('exploreInvestigation.metrics.observedSpans')}</p>
+      )}
+      {red.state === 'loading' ? (
+        <span role="status">{t('exploreInvestigation.metrics.loadingRed')}</span>
+      ) : red.state === 'ready' && red.summary ? (
+        <RedSummary summary={red.summary} />
+      ) : (
+        <InvestigationBlockState state={red.state === 'empty' ? 'empty' : 'unavailable'} reason={red.reason} />
+      )}
+    </section>
   );
 }
 
@@ -66,13 +95,13 @@ export function InvestigationMetricPanels({
   panels,
   messages
 }: {
-  metricBlock: Pick<InvestigationBlock, 'state' | 'reason'>;
+  metricBlock: { state: InvestigationEvidenceState; reason?: InvestigationBlock['reason'] | undefined };
   panels: InvestigationPersesResults['metrics'];
   messages: HertzBeatPersesPrimitiveMessages;
 }) {
   const readyPanels = readyMetricPanels(metricBlock, panels);
   return readyPanels.length > 0 ? (
-    <div className={metricsStyles.metricGrid}>
+    <div className={metricsStyles.metricGrid} data-single={readyPanels.length === 1}>
       {readyPanels.map((panel, index) => (
         <HertzBeatMetricTimeSeriesResult
           key={`${panel.query.metric.name}-${index}`}
@@ -92,6 +121,9 @@ export function InvestigationMetricPanels({
 function RedSummary({ summary }: { summary: NonNullable<TraceInvestigationSnapshot['red']['summary']> }) {
   const { t } = useTranslation();
   const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
+  const errorRate = new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 2 }).format(
+    summary.errorRate
+  );
   return (
     <dl className={metricsStyles.redSummary}>
       <Fact
@@ -100,9 +132,7 @@ function RedSummary({ summary }: { summary: NonNullable<TraceInvestigationSnapsh
       />
       <Fact
         label={t('exploreInvestigation.metrics.errorRate')}
-        value={new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 2 }).format(
-          summary.errorRate
-        )}
+        value={`${errorRate} (${number.format(summary.errorCount)}/${number.format(summary.requestCount)})`}
       />
       <Fact
         label={t('exploreInvestigation.metrics.latencyP95')}

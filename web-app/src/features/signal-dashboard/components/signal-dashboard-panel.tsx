@@ -24,6 +24,8 @@ import { useTranslation } from 'react-i18next';
 import { useSourceScopedValue } from '@/shared/query-context';
 import type { DashboardViewProps } from '../model/signal-dashboard-view-model';
 import { buildDashboardPanelExploreLink, resolveDashboardPanelQuery } from '../model/dashboard-panel-query';
+import { DashboardAnnotationsContext } from '@/platform/perses';
+import { chartAnnotations } from '../model/dashboard-chart-annotations';
 import { DashboardPanelRuntime } from '../runtime/dashboard-panel-runtime';
 import styles from './signal-dashboard.module.css';
 
@@ -59,17 +61,29 @@ export function SignalDashboardPanel({ state, panelId, select, selected }: Props
         <Typography.Text type="secondary">{t('signalDashboard.addFixedTrace')}</Typography.Text>
       )}
       {input ? (
-        <DashboardPanelRuntime
-          key={state.runtimeIdentity}
-          {...input}
-          panelId={panelId}
-          timeZone={state.timeZone}
-          refreshRevision={state.refreshRevision + revision}
-          enabled={state.validView && !cancelled}
-          messages={messages}
-          actions={{ retry, cancel: () => setCancelled(true), cancelled }}
-          className={styles.runtime}
-        />
+        <DashboardAnnotationsContext.Provider
+          value={
+            state.validView && !cancelled ? chartAnnotations(panel.spec.plugin.kind, state, panelId, revision) : []
+          }
+        >
+          <DashboardPanelRuntime
+            rowAccess={{
+              key: state.document!.metadata.name,
+              revision: state.active?.revision,
+              editing: !!state.editor,
+              canWrite: state.canWrite
+            }}
+            key={state.runtimeIdentity}
+            {...input}
+            panelId={panelId}
+            timeZone={state.timeZone}
+            refreshRevision={state.refreshRevision + revision}
+            enabled={state.validView && !cancelled}
+            messages={messages}
+            actions={{ retry, cancel: () => setCancelled(true), cancelled }}
+            className={styles.runtime}
+          />
+        </DashboardAnnotationsContext.Provider>
       ) : (
         <Typography.Paragraph role="status">{messages.inactive}</Typography.Paragraph>
       )}

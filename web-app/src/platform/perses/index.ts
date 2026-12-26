@@ -16,7 +16,10 @@
  */
 
 export { queryHertzBeatData, HERTZBEAT_QUERY_LIMITS } from './datasource/hertzbeat-query-client';
-export { orderHertzBeatLogRowsForPerses } from './runtime/perses-signal-data';
+export { orderHertzBeatLogRowsForPerses, toPersesLogData, toPersesTraceSearchData } from './runtime/perses-signal-data';
+export { DashboardAnnotationsContext } from './runtime/dashboard-annotations-context';
+export type { AnnotationSpec } from '@perses-dev/spec';
+
 export type {
   HertzBeatQuery,
   HertzBeatLogTableQuery,
@@ -39,6 +42,8 @@ export {
   type HertzBeatPersesPrimitiveMessages
 } from './runtime/hertzbeat-perses-primitives';
 
+export { toPersesTimeSeriesData } from './runtime/perses-time-series-model';
+export const loadDashboardSnapshot = () => import('./runtime/perses-dashboard-snapshot');
 export { parseHertzBeatDashboardDocument, type HertzBeatDashboardDocument } from './model/hertzbeat-dashboard-document';
 
 export { hertzBeatQuerySchema } from './datasource/hertzbeat-query-contract';
@@ -183,6 +188,7 @@ export type { HertzBeatLogAnalysisQuery } from './datasource/hertzbeat-query-con
 export { logAnalysisPath, loadLogAnalysis } from './logs/log-analysis-client';
 export { logComparisonRequest, loadLogComparison } from './logs/log-comparison-client';
 export { logQuerySetRequest, loadLogQuerySet } from './logs/log-query-set-client';
+export { logQuerySetValues } from './logs/log-query-set-values';
 export {
   addLogFormula,
   addLogSource,

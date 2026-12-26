@@ -1,11 +1,20 @@
 {
   "common": {
+    "columns": {
+      "moveLeft": "Mover {{field}} para a esquerda",
+      "moveRight": "Mover {{field}} para a direita",
+      "reset": "Redefinir colunas",
+      "reorderHint": "Arraste o cabeçalho de uma coluna para reordená-la."
+    },
     "requiredField": "Preencha este campo obrigatório.",
     "resizeColumn": "Redimensionar {{field}}. Arraste a borda ou use Esquerda/Direita; Shift aumenta o passo.",
     "notFound": {
       "title": "Página não encontrada",
       "description": "A página HertzBeat solicitada não existe."
     },
+    "previousPage": "Página anterior",
+    "nextPage": "Próxima página",
+    "close": "Fechar",
     "loading": "Carregando página…",
     "routeError": {
       "title": "Página indisponível",
@@ -881,6 +890,25 @@
         "k8s_workload": "Nome do workload"
       }
     }
+  },
+  "exploreFinding": {
+    "openLog": "Abrir log no explorador",
+    "openLogQuery": "Abrir consulta original",
+    "askAi": "Perguntar à IA",
+    "attached": "Descobertas anexadas ({{count}})",
+    "detach": "Remover anexos",
+    "aiLimit": "Selecione menos descobertas para perguntar à IA.",
+    "title": "Achados",
+    "add": "Adicionar achado",
+    "addQuery": "Salvar consulta como achado",
+    "saved": "Achado salvo",
+    "empty": "Nenhum achado salvo.",
+    "unavailable": "Indisponível nesta versão.",
+    "name": "Título do achado",
+    "note": "Nota da investigação",
+    "tooLarge": "Esta descoberta excede o limite de tamanho.",
+    "conflict": "Este achado mudou. Abra-o novamente antes de salvar suas alterações.",
+    "failed": "Não foi possível concluir a solicitação do achado."
   },
   "exploreMetric": {
     "series": "Séries",
@@ -2474,6 +2502,7 @@
       "environmentEmpty": "Nenhum ambiente"
     },
     "v3": {
+      "serverTime": "Hora do servidor {{time}}",
       "otherStatus": "Outros estados",
       "firingGroups": "{{count}} grupos de alertas ativos",
       "unavailableMonitors": "{{count}} monitores indisponíveis",
@@ -3343,6 +3372,7 @@
   },
   "systemConfig": {
     "title": "Configurações do sistema",
+    "description": "Configure o idioma e o fuso horário compartilhados.",
     "loading": "Carregando configurações do sistema…",
     "readOnly": "Somente administradores podem alterar as configurações do sistema.",
     "recovery": "Não foi possível confirmar as configurações salvas. Verifique as configurações atuais do servidor antes de continuar.",
@@ -3914,7 +3944,8 @@
       "clearSaved": "Limpar credencial salva",
       "retainHint": "Deixe em branco para manter a credencial salva",
       "enterHint": "Insira uma credencial",
-      "clearPending": "A credencial salva será removida"
+      "clearPending": "A credencial salva será removida",
+      "reenter": "O destino ou o tipo de autenticação mudou. Informe a credencial novamente."
     },
     "types": {
       "sms": "SMS",
@@ -5938,6 +5969,8 @@
     }
   },
   "services": {
+    "showAllColumns": "Todas as colunas",
+    "compactColumns": "Colunas compactas",
     "title": "Serviços",
     "description": "Inspecione serviços registrados, RED de solicitações e operações de traces observadas.",
     "search": "Buscar serviços",
@@ -6417,6 +6450,32 @@
     "edit": "Editar painel",
     "copy": "Copiar painel",
     "copyName": "Cópia de {{name}}",
+    "alertEvents": "Eventos de alerta",
+    "annotationError": "Falha ao carregar os alertas",
+    "annotationLimit": "Mostrando os primeiros 200 alertas",
+    "selectOneRow": "Selecione uma linha para inspecionar ou agir",
+    "previewFailed": "Falha na prévia da requisição",
+    "sendTest": "Enviar teste",
+    "sendFailed": "Falha ou resposta indisponível. Confira o destino antes de tentar novamente.",
+    "executeAction": "Executar ação",
+    "previewRequest": "Prévia da requisição",
+    "rowActions": "Ações da linha",
+    "selectRows": "Selecionar linhas e inspecionar valores",
+    "targetsFailed": "Falha ao carregar destinos",
+    "noTargets": "Nenhum destino HTTP configurado neste espaço",
+    "httpAction": "Ação HTTP",
+    "addAction": "Adicionar ação HTTP",
+    "actionName": "Nome da ação",
+    "actionTarget": "Destino permitido",
+    "bodyType": "Formato do corpo",
+    "requestBody": "Corpo da requisição",
+    "credentialRef": "Referência de credencial",
+    "httpMethod": "Método",
+    "openLog": "Abrir log",
+    "openMonitor": "Abrir monitor",
+    "openTrace": "Abrir rastreamento",
+    "originalValues": "Valores originais",
+    "parameters": "Parâmetros",
     "name": "Nome do painel",
     "description": "Descrição",
     "key": "ID do painel",

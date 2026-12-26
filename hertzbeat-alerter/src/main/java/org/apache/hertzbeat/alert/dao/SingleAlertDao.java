@@ -64,6 +64,18 @@ public interface SingleAlertDao extends JpaRepository<SingleAlert, Long>, JpaSpe
     List<SingleAlert> findAllByWorkspaceIdAndIdInForUpdate(@Param("workspaceId") String workspaceId,
                                                            @Param("ids") List<Long> ids);
 
+    /** Projection for dashboard time annotations. */
+    interface TimelineEvent {
+        long getStartAt();
+
+        String getContent();
+
+        Long getId();
+    }
+
+    List<TimelineEvent> findTop201ByWorkspaceIdAndStartAtBetweenOrderByStartAtAscIdAsc(
+            String workspaceId, long start, long end);
+
     long countByWorkspaceId(String workspaceId);
 
     /**

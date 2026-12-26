@@ -16,6 +16,7 @@
  */
 
 export const setupQueryKeys = {
+  loginReadiness: () => ['setup', 'login-readiness'] as const,
   status: () => ['setup', 'status'] as const,
   operation: (operationId: string) => ['setup', 'operation', operationId] as const
 };

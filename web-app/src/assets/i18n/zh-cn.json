@@ -1,11 +1,20 @@
 {
   "common": {
+    "columns": {
+      "moveLeft": "将 {{field}} 左移",
+      "moveRight": "将 {{field}} 右移",
+      "reset": "重置列",
+      "reorderHint": "拖动列标题可调整列顺序。"
+    },
     "requiredField": "请填写此必填项。",
     "resizeColumn": "调整 {{field}} 列宽。拖动边缘或使用左右键，Shift 加大步长。",
     "notFound": {
       "title": "页面不存在",
       "description": "请求的 HertzBeat 页面不存在。"
     },
+    "previousPage": "上一页",
+    "nextPage": "下一页",
+    "close": "关闭",
     "loading": "正在加载页面…",
     "routeError": {
       "title": "页面暂不可用",
@@ -881,6 +890,25 @@
         "k8s_workload": "工作负载名称"
       }
     }
+  },
+  "exploreFinding": {
+    "openLog": "在日志探索中打开",
+    "openLogQuery": "打开原查询",
+    "askAi": "询问 AI",
+    "attached": "已附加的调查发现（{{count}}）",
+    "detach": "移除附件",
+    "aiLimit": "请减少所选调查发现后再询问 AI。",
+    "title": "调查发现",
+    "add": "保存为调查发现",
+    "addQuery": "保存当前查询为调查发现",
+    "saved": "已保存调查发现",
+    "empty": "尚未保存调查发现。",
+    "unavailable": "当前版本无法打开这条调查发现。",
+    "name": "调查发现标题",
+    "note": "调查笔记",
+    "tooLarge": "这条调查发现超过大小上限。",
+    "conflict": "这条调查发现已更新，请重新打开后再编辑。",
+    "failed": "未能完成调查发现请求。"
   },
   "exploreMetric": {
     "series": "序列",
@@ -2474,6 +2502,7 @@
       "environmentEmpty": "暂无环境"
     },
     "v3": {
+      "serverTime": "服务器时间 {{time}}",
       "otherStatus": "其他状态",
       "firingGroups": "{{count}}组触发告警",
       "unavailableMonitors": "{{count}}个不可用监控",
@@ -3343,6 +3372,7 @@
   },
   "systemConfig": {
     "title": "系统设置",
+    "description": "配置全局语言和时区。",
     "loading": "正在加载系统设置…",
     "readOnly": "只有管理员可以修改系统设置。",
     "recovery": "无法确认已保存的设置，请先核对服务器当前设置再继续。",
@@ -3914,7 +3944,8 @@
       "clearSaved": "清除已保存凭证",
       "retainHint": "留空以保留已保存凭证",
       "enterHint": "输入凭证",
-      "clearPending": "保存后将清除凭证"
+      "clearPending": "保存后将清除凭证",
+      "reenter": "目标地址或认证方式已更改，请重新输入凭证。"
     },
     "types": {
       "sms": "短信",
@@ -5938,6 +5969,8 @@
     }
   },
   "services": {
+    "showAllColumns": "全部列",
+    "compactColumns": "精简列",
     "title": "服务",
     "description": "检查已登记服务、请求 RED 和已观测链路操作。",
     "search": "查找服务",
@@ -6417,6 +6450,32 @@
     "edit": "编辑仪表盘",
     "copy": "复制仪表盘",
     "copyName": "{{name}} 副本",
+    "alertEvents": "告警时间标注",
+    "annotationError": "告警时间标注加载失败",
+    "annotationLimit": "显示前 200 条告警",
+    "selectOneRow": "选择一行以查看原值或执行操作",
+    "previewFailed": "无法生成请求预览",
+    "sendTest": "发送测试请求",
+    "sendFailed": "发送失败或未收到响应，请核对接收端后再重试。",
+    "executeAction": "执行动作",
+    "previewRequest": "预览请求",
+    "rowActions": "行操作",
+    "selectRows": "选择行并查看原值",
+    "targetsFailed": "允许目标加载失败",
+    "noTargets": "此工作区尚未配置 HTTP 目标",
+    "httpAction": "HTTP 动作",
+    "addAction": "添加 HTTP 动作",
+    "actionName": "操作名称",
+    "actionTarget": "允许的目标",
+    "bodyType": "正文格式",
+    "requestBody": "请求正文",
+    "credentialRef": "凭据引用",
+    "httpMethod": "请求方法",
+    "openLog": "查看日志",
+    "openMonitor": "查看监控",
+    "openTrace": "查看链路",
+    "originalValues": "查看原值",
+    "parameters": "查询参数",
     "name": "仪表盘名称",
     "description": "说明",
     "key": "仪表盘 ID",

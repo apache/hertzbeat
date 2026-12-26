@@ -15,10 +15,20 @@
  * limitations under the License.
  */
 
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { ApiMessageError } from '@/core/http/api-message';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSession } from '@/core/auth/session-context';
-import { referenceTable, referenceTablePage } from '../api/metric-reference-tables';
+import {
+  importReferenceTable,
+  referenceTable,
+  referenceTablePage,
+  type ReferenceImport,
+  type ReferenceTable
+} from '../api/metric-reference-tables';
 import { exploreQueryKeys } from './explore-query-keys';
+
+export type { ReferenceTable } from '../api/metric-reference-tables';
 
 export function useMetricReferenceAccess() {
   const { session } = useSession();
@@ -47,4 +57,79 @@ export function useReferenceTableCatalog(
     retry: false
   });
   return { list, selected };
+}
+
+export function useMetricReferenceTables(
+  name: string,
+  { owner, enabled, admin }: ReturnType<typeof useMetricReferenceAccess>,
+  imported: (table: ReferenceTable) => void
+) {
+  const client = useQueryClient();
+  const { list, selected } = useReferenceTableCatalog(name, { owner, enabled });
+  async function saved(table: ReferenceTable) {
+    client.setQueryData(exploreQueryKeys.referenceTable(owner, table.name), table);
+    await Promise.all([
+      client.invalidateQueries({ queryKey: exploreQueryKeys.referenceTables(owner) }),
+      client.invalidateQueries({
+        queryKey: exploreQueryKeys.historyRoot,
+        predicate: query => query.queryKey.includes('metrics')
+      })
+    ]);
+  }
+  const importer = useReferenceImport(admin, saved, imported, () => {
+    if (name) void selected.refetch();
+  });
+  const names = list.data?.pages.flatMap(page => page.items.map(item => item.name)) ?? [];
+  return { list, selected, names, ...importer };
+}
+
+function importError(failure: Error | null) {
+  if (!failure) return undefined;
+  const status = failure instanceof ApiMessageError ? failure.status : undefined;
+  if (status === 409) return 'conflict';
+  return status === 400 ? 'invalidImport' : 'unavailable';
+}
+
+function useReferenceImport(
+  admin: boolean,
+  refresh: (table: ReferenceTable) => Promise<void>,
+  imported: (table: ReferenceTable) => void,
+  reload: () => void
+) {
+  const [target, edit] = useState<'new' | ReferenceTable>();
+  const original = target === 'new' ? undefined : target;
+  const lifetime = useRef<AbortController | null>(null);
+  useLayoutEffect(() => {
+    const controller = new AbortController();
+    lifetime.current = controller;
+    return () => controller.abort();
+  }, []);
+  const upload = useMutation({
+    mutationFn: async ({ file, ...draft }: Omit<ReferenceImport, 'csv'> & { file: File }) => {
+      const signal = lifetime.current?.signal;
+      if (!admin || !signal) throw new Error('Reference import unavailable');
+      const csv = await file.text();
+      signal.throwIfAborted();
+      return importReferenceTable({ ...draft, csv }, signal);
+    },
+    onSuccess: refresh
+  });
+  function save(name: string, primaryKey: string, file: File) {
+    upload.mutate(
+      { name, primaryKey, file, revision: original?.revision ?? null },
+      {
+        onSuccess: table => {
+          imported(table);
+          edit(undefined);
+        }
+      }
+    );
+  }
+  function cancel() {
+    edit(undefined);
+    upload.reset();
+    reload();
+  }
+  const form = target && { original, busy: upload.isPending, error: importError(upload.error), save, cancel };
+  return { edit, form };
 }

@@ -16,6 +16,7 @@
  */
 
 import { apiMessagePostWithErrorEnvelope } from '@/core/http/api-message';
+import { readLogRecordPage } from './log-record-page-api';
 import type { LogExploreQuery } from '../model/explore-query';
 import { validLogCalculatedV2Query, parseLogCalculatedV2 } from '../model/explore-log-calculated-v2';
 import { readLogSort } from '../model/explore-log-order';
@@ -157,8 +158,9 @@ function calculatedPageSort(query: LogExploreQuery) {
 
 export async function loadCalculatedPage(query: LogExploreQuery, signal?: AbortSignal) {
   const request = buildCalculatedPageRequest(query);
-  const data = await apiMessagePostWithErrorEnvelope('/api/logs/calculated/query', request, { signal: signal ?? null });
-  return parseCalculatedPageResponse(data, request);
+  const { data, recordSources } = await readLogRecordPage('/api/logs/calculated/query', signal, request);
+  const page = parseCalculatedPageResponse(data, request);
+  return { ...page, result: { ...page.result, ...(recordSources.length ? { recordSources } : {}) } };
 }
 
 export async function loadCalculatedTrend(query: LogExploreQuery, signal?: AbortSignal) {

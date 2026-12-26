@@ -21,7 +21,9 @@ import { useTranslation } from 'react-i18next';
 import type { HertzBeatDashboardDocument } from '@/platform/perses';
 import { globalTimeRanges } from '@/shared/time';
 import { removeDashboardPanel, updateDashboardLayout } from '../model/signal-dashboard-authoring';
-import type { DashboardViewProps } from '../model/signal-dashboard-view-model';
+import type { DashboardViewProps, PanelEditorProps } from '../model/signal-dashboard-view-model';
+import { DashboardActionSettings } from './dashboard-action-settings';
+import { AlertEvents } from './dashboard-alert-settings';
 import { SignalDashboardPanelEditor } from './signal-dashboard-panel-editor';
 import { SignalDashboardVariablesEditor } from './signal-dashboard-variables-editor';
 import styles from './signal-dashboard.module.css';
@@ -39,6 +41,7 @@ export function SignalDashboardDefinition({
     actions.update(next);
   };
   const disabled = state.busy || state.editor?.mode === 'upgrade';
+  const editor = { document, disabled, update: actions.update, scope: state.runtimeIdentity };
   return (
     <fieldset className={styles.fields} disabled={disabled}>
       <legend>{t('signalDashboard.definition')}</legend>
@@ -75,12 +78,11 @@ export function SignalDashboardDefinition({
             {t('signalDashboard.key')}: <code>{document.metadata.name}</code>
           </div>
           <DashboardDefaults document={document} timeZone={state.timeZone} disabled={disabled} update={update} />
+          <AlertEvents document={document} disabled={disabled} update={update} />
           <SignalDashboardVariablesEditor document={document} update={actions.update} disabled={disabled} />
         </div>
       </details>
-      {panelId && (
-        <SelectedPanelDefinition document={document} panelId={panelId} update={actions.update} disabled={disabled} />
-      )}
+      {panelId && <SelectedPanelDefinition {...editor} panelId={panelId} />}
     </fieldset>
   );
 }
@@ -190,21 +192,13 @@ function DashboardDefaults({
   );
 }
 
-function SelectedPanelDefinition({
-  document,
-  panelId,
-  update,
-  disabled
-}: {
-  document: HertzBeatDashboardDocument;
-  panelId: string;
-  update: (document: HertzBeatDashboardDocument) => void;
-  disabled: boolean;
-}) {
+function SelectedPanelDefinition(props: PanelEditorProps & { scope: string }) {
+  const { document, panelId, update, disabled } = props;
   const { t } = useTranslation();
   return (
     <>
-      <SignalDashboardPanelEditor document={document} panelId={panelId} update={update} disabled={disabled} />
+      <SignalDashboardPanelEditor {...props} />
+      <DashboardActionSettings {...props} />
       <DashboardLayoutControls document={document} panelId={panelId} update={update} />
       <Button danger disabled={disabled} onClick={() => update(removeDashboardPanel(document, panelId))}>
         {t('signalDashboard.removePanel')}

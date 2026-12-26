@@ -37,6 +37,7 @@ import org.apache.hertzbeat.common.observability.gateway.AuthTokenRequestContext
 import org.apache.hertzbeat.common.observability.gateway.AuthTokenScopes;
 import org.apache.hertzbeat.common.queue.CommonDataQueue;
 import org.apache.hertzbeat.observability.ingestion.redaction.OtlpIngestionRedactionService;
+import org.apache.hertzbeat.observability.logs.catalog.LogFacetAliases;
 import org.apache.hertzbeat.observability.ingestion.semantic.OtlpResourceSemanticAttributes;
 import org.apache.hertzbeat.observability.logs.sse.LogSseManager;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -51,6 +52,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.nio.charset.StandardCharsets;
 import java.util.zip.GZIPInputStream;
 
@@ -79,6 +81,13 @@ public class OtlpLogProtocolAdapter implements LogProtocolAdapter {
     private final ApplicationEventPublisher applicationEventPublisher;
     private final OtlpIngestionRedactionService redactionService;
 
+    private LogFacetAliases facetAliases = workspace -> List.of();
+
+    @Autowired
+    void setFacetAliases(LogFacetAliases facetAliases) {
+        this.facetAliases = facetAliases;
+    }
+
     @Autowired
     public OtlpLogProtocolAdapter(CommonDataQueue commonDataQueue,
                                   LogSseManager logSseManager,
@@ -106,7 +115,7 @@ public class OtlpLogProtocolAdapter implements LogProtocolAdapter {
         try {
             JsonFormat.parser().ignoringUnknownFields().merge(normalizeOtlpJson(content), builder);
             ExportLogsServiceRequest request = builder.build();
-            processLogsRequest(request, "JSON");
+            processLogsRequest(facetAliases.apply(AuthTokenRequestContext.currentAuthenticatedWorkspaceId(), request), "JSON");
         } catch (InvalidProtocolBufferException e) {
             log.error("Failed to parse OTLP JSON log payload.");
             throw new IllegalArgumentException("Invalid OTLP JSON log content", e);
@@ -125,7 +134,7 @@ public class OtlpLogProtocolAdapter implements LogProtocolAdapter {
         }
         try {
             ExportLogsServiceRequest request = ExportLogsServiceRequest.parseFrom(content);
-            processLogsRequest(request, "binary");
+            processLogsRequest(facetAliases.apply(AuthTokenRequestContext.currentAuthenticatedWorkspaceId(), request), "binary");
         } catch (InvalidProtocolBufferException e) {
             log.error("Failed to parse OTLP binary log payload.");
             throw new IllegalArgumentException("Invalid OTLP binary log content", e);
@@ -144,10 +153,10 @@ public class OtlpLogProtocolAdapter implements LogProtocolAdapter {
     }
 
     private void processLogsRequest(ExportLogsServiceRequest request, String format) {
-        List<LogEntry> logEntries = extractLogEntries(request, false);
+        List<LogEntry> logEntries = searchEntries(request);
         log.debug("Successfully extracted {} log entries from OTLP {} payload", logEntries.size(), format);
         // Alert expressions retain their existing normalized-key projection. Live search uses exact OTLP keys.
-        commonDataQueue.sendLogEntryToAlertBatch(extractLogEntries(request, true));
+        commonDataQueue.sendLogEntryToAlertBatch(extractLogEntries(request, Projection.ALERT));
         logEntries.forEach(logSseManager::broadcast);
         logEntries.forEach(this::publishLogIntakeEvent);
     }
@@ -201,34 +210,49 @@ public class OtlpLogProtocolAdapter implements LogProtocolAdapter {
      * @param request the OTLP export logs service request
      * @return list of extracted log entries
      */
-    private List<LogEntry> extractLogEntries(ExportLogsServiceRequest request, boolean normalizeKeys) {
+    public List<LogEntry> searchEntries(ExportLogsServiceRequest request) {
+        return extractLogEntries(request, Projection.LIVE_SEARCH);
+    }
+
+    /** Projects a previously governed archive with its original workspace and collector attributes. */
+    public List<LogEntry> archivedEntries(ExportLogsServiceRequest request) {
+        return extractLogEntries(request, Projection.ARCHIVE_SEARCH);
+    }
+
+    private enum Projection { ALERT, LIVE_SEARCH, ARCHIVE_SEARCH }
+
+    private List<LogEntry> extractLogEntries(ExportLogsServiceRequest request, Projection projection) {
         List<LogEntry> logEntries = new ArrayList<>();
+        boolean normalizeKeys = projection == Projection.ALERT;
 
         for (ResourceLogs resourceLogs : request.getResourceLogsList()) {
             // Extract resource attributes
             Map<String, Object> resourceAttributes = extractAttributes(
                 resourceLogs.getResource().getAttributesList(), normalizeKeys
             );
-            bindAuthenticatedResourceScope(resourceAttributes);
+            if (projection != Projection.ARCHIVE_SEARCH) {
+                bindAuthenticatedResourceScope(resourceAttributes);
+            }
 
             for (ScopeLogs scopeLogs : resourceLogs.getScopeLogsList()) {
-                // Extract instrumentation scope information
-                LogEntry.InstrumentationScope instrumentationScope = extractInstrumentationScope(scopeLogs, normalizeKeys);
-
-                for (LogRecord logRecord : scopeLogs.getLogRecordsList()) {
-                    LogEntry logEntry = convertLogRecordToLogEntry(
-                        logRecord,
-                        resourceAttributes,
-                        instrumentationScope,
-                        resourceLogs.getSchemaUrl(),
-                        scopeLogs.getSchemaUrl(), normalizeKeys
-                    );
-                    logEntries.add(logEntry);
-                }
+                var project = recordProjection(resourceLogs, resourceAttributes, scopeLogs, normalizeKeys);
+                scopeLogs.getLogRecordsList().forEach(record -> logEntries.add(project.apply(record)));
             }
         }
 
         return logEntries;
+    }
+
+    /** Projects successive versions of a record whose resource scope was bound during intake. */
+    public Function<LogRecord, LogEntry> governedRecordProjection(ResourceLogs resource, ScopeLogs scope) {
+        return recordProjection(resource, extractAttributes(resource.getResource().getAttributesList(), false), scope, false);
+    }
+
+    private Function<LogRecord, LogEntry> recordProjection(ResourceLogs resource, Map<String, Object> attributes,
+                                                            ScopeLogs scope, boolean normalizeKeys) {
+        var instrumentation = extractInstrumentationScope(scope, normalizeKeys);
+        return record -> convertLogRecordToLogEntry(record, attributes, instrumentation,
+                resource.getSchemaUrl(), scope.getSchemaUrl(), normalizeKeys);
     }
 
     private void bindAuthenticatedResourceScope(Map<String, Object> resourceAttributes) {
@@ -257,6 +281,7 @@ public class OtlpLogProtocolAdapter implements LogProtocolAdapter {
             .observedTimeUnixNano(logRecord.getObservedTimeUnixNano())
             .severityNumber(logRecord.getSeverityNumberValue())
             .severityText(logRecord.getSeverityText())
+            .eventName(emptyToNull(logRecord.getEventName()))
             .body(extractBody(logRecord.getBody(), normalizeKeys))
             .attributes(extractAttributes(logRecord.getAttributesList(), normalizeKeys))
             .droppedAttributesCount(logRecord.getDroppedAttributesCount())

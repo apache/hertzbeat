@@ -34,7 +34,13 @@ scratch=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/hb-ui-XXXXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
 export HERTZBEAT_VISUAL_BASELINES="$scratch/baselines"
 echo "Comparing $engine against $base"
-git -C .. archive "$base" -- web-app | tar -x -C "$scratch"
+# The dashboard model imports the panel schema from the same revision.
+paths=(web-app)
+schema=hertzbeat-manager/src/main/resources/perses/panel-v1.json
+if git -C .. cat-file -e "$base:$schema" 2>/dev/null; then
+  paths+=("$schema")
+fi
+git -C .. archive "$base" -- "${paths[@]}" | tar -x -C "$scratch"
 (
   cd "$scratch/web-app"
   pnpm install --frozen-lockfile --prefer-offline
