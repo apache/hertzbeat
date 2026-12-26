@@ -139,7 +139,7 @@ public class AlarmCommonReduce implements DisposableBean {
                 // Generate alert fingerprint
                 for (SingleAlert alert : alerts) {
                     stripReservedWorkspaceLabels(alert);
-                    String fingerprint = generateAlertFingerprint(alert.getLabels());
+                    String fingerprint = durableFingerprint(alert.getLabels());
                     alert.setFingerprint(fingerprint);
                 }
                 // Process the group alert
@@ -242,7 +242,7 @@ public class AlarmCommonReduce implements DisposableBean {
             try {
                 // Generate alert fingerprint
                 stripReservedWorkspaceLabels(alert);
-                String fingerprint = generateAlertFingerprint(alert.getLabels());
+                String fingerprint = durableFingerprint(alert.getLabels());
                 alert.setFingerprint(fingerprint);
                 alarmGroupReduce.processGroupAlert(alert);
             } catch (Exception e) {
@@ -255,7 +255,7 @@ public class AlarmCommonReduce implements DisposableBean {
      * Generate fingerprint for alert to identify duplicates
      * Fingerprint is based on labels excluding timestamp related fields
      */
-    private String generateAlertFingerprint(Map<String, String> labels) {
+    public static String durableFingerprint(Map<String, String> labels) {
         return labels.entrySet().stream()
                 .filter(e -> !"timestamp".equals(e.getKey())
                         && !"starts_at".equals(e.getKey()) && !"actives_at".equals(e.getKey())

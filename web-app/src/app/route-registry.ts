@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { incidentDirectoryPath } from '@/shared/navigation/incident-path';
 import {
   alertRoutePaths,
   applicationRoutePaths,
@@ -76,6 +77,9 @@ export const appRouteCatalog = {
   services: pageRoute('services', applicationRoutePaths.services, { resource: { labelKey: 'services.title' } }),
   explore: pageRoute('explore', applicationRoutePaths.explore, {
     resource: { labelKey: 'menu.explore' }
+  }),
+  incidents: pageRoute('incidents', incidentDirectoryPath, {
+    resource: { labelKey: 'incident.directory', requiredRoles: ['ADMIN'] }
   }),
   'signal-dashboards': pageRoute('signal-dashboards', signalDashboardPath, {
     resource: { labelKey: 'signalDashboard.title' }

@@ -137,9 +137,75 @@ jobs:
       working-directory: web-app
       run: pnpm test:browser:ai
 
+  browser-checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+    defaults:
+      run:
+        working-directory: web-app
+    env:
+      ENGINE: ${{ matrix.engine }}
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+        persist-credentials: false
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+    - name: Enable pnpm
+      run: |
+        corepack enable
+        corepack prepare pnpm@10.9.0 --activate
+    - name: Resolve pnpm store
+      id: pnpm-store
+      run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@v4
+      with:
+        path: ${{ steps.pnpm-store.outputs.path }}
+        key: pnpm-${{ runner.os }}-${{ hashFiles('web-app/pnpm-lock.yaml') }}
+        restore-keys: |
+          pnpm-${{ runner.os }}-
+    - name: Install browser and language fonts
+      run: |
+        pnpm install --frozen-lockfile
+        pnpm exec playwright install --with-deps "$ENGINE"
+        sudo apt-get install -y fonts-noto-cjk
+    - name: Build the UI for isolated browser tests
+      id: build
+      run: pnpm exec vite build
+    - name: Verify interaction, accessibility and visual hierarchy
+      run: pnpm test:browser:ui --project="$ENGINE"
+    - name: Measure all registered routes and signal states
+      if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+      run: pnpm test:browser:visual --project="$ENGINE"
+    - name: Verify preview interactions and compare screenshots against the base
+      if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+      env:
+        HERTZBEAT_VISUAL_BASE_REVISION: ${{ github.event.pull_request.base.sha || github.event.before }}
+      run: bash scripts/browser/compare-ui-builds.sh "$ENGINE"
+    - name: Preserve fixture measurements and visual differences
+      if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: ui-${{ matrix.engine }}-${{ github.run_attempt }}
+        include-hidden-files: true
+        retention-days: 7
+        path: |
+          web-app/.tmp/visual-results/**/measurements.json
+          web-app/.tmp/visual-results/**/*.png
+          web-app/.tmp/ui-results/**/*.png
+          web-app/.tmp/preview-results/**/*-expected.png
+          web-app/.tmp/preview-results/**/*-actual.png
+          web-app/.tmp/preview-results/**/*-diff.png
+
   verify:
     if: ${{ always() }}
-    needs: [static-checks, unit-tests, build-checks]
+    needs: [static-checks, unit-tests, build-checks, browser-checks]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -148,3 +214,4 @@ jobs:
         test "${{ needs.static-checks.result }}" = success
         test "${{ needs.unit-tests.result }}" = success
         test "${{ needs.build-checks.result }}" = success
+        test "${{ needs.browser-checks.result }}" = success
