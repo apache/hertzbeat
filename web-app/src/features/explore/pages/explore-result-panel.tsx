@@ -34,6 +34,7 @@ import { ExplorePersesTracePanel } from './explore-perses-trace-panel';
 type ResultPanelProps = LogInspectorFilterControls &
   LogInspectorAnalysisControls & {
     logOrder?: LogSortControls | undefined;
+    canDeclareIncident?: boolean | undefined;
     query: ExploreQuery;
     result: ExplorePageResultState;
     retry: () => Promise<void>;
@@ -120,12 +121,14 @@ function HistoricalResult({
   openPath,
   onTimeWindowChange,
   onMetricViewChange,
+  canDeclareIncident,
   evidenceCurrent,
   ...logControls
 }: Omit<ResultPanelProps, 'result'> & { result: ExploreCurrentResultState; evidenceCurrent: boolean }) {
   if (result.kind === 'metric') {
     return query.signal === 'metrics' ? (
       <ExploreMetricResult
+        canDeclareIncident={canDeclareIncident}
         query={query}
         result={result}
         retry={retry}
