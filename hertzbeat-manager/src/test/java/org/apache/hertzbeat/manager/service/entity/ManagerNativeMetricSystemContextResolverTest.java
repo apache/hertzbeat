@@ -27,6 +27,7 @@ import static org.mockito.Mockito.when;
 import java.util.List;
 import java.util.Optional;
 import org.apache.hertzbeat.common.entity.manager.EntityMonitorBind;
+import org.apache.hertzbeat.common.entity.manager.Monitor;
 import org.apache.hertzbeat.common.entity.manager.ObserveEntity;
 import org.apache.hertzbeat.common.entity.metric.NativeMetricSystemContext;
 import org.junit.jupiter.api.BeforeEach;
@@ -37,12 +38,61 @@ class ManagerNativeMetricSystemContextResolverTest {
     private EntityMonitorBindQueryService bindQueryService;
     private EntityWorkspaceQueryService entityQueryService;
     private ManagerNativeMetricSystemContextResolver resolver;
+    private OldMonitorCatalogQueryService monitors;
 
     @BeforeEach
     void setUp() {
         bindQueryService = mock(EntityMonitorBindQueryService.class);
         entityQueryService = mock(EntityWorkspaceQueryService.class);
-        resolver = new ManagerNativeMetricSystemContextResolver(bindQueryService, entityQueryService);
+        monitors = mock(OldMonitorCatalogQueryService.class);
+        resolver = new ManagerNativeMetricSystemContextResolver(bindQueryService, entityQueryService, monitors);
+    }
+
+    @Test
+    void rejectsBindingsFromAnotherWorkspace() {
+        when(monitors.findMonitorById(42L)).thenReturn(Optional.of(
+                Monitor.builder().id(42L).workspaceId("team-a").build()));
+        when(bindQueryService.findMonitorBindsByMonitorId(42L)).thenReturn(List.of(
+                EntityMonitorBind.builder().monitorId(42L).entityId(99L).status("active").build()));
+        when(entityQueryService.findEntityById(99L)).thenReturn(Optional.of(
+                ObserveEntity.builder().id(99L).workspaceId("team-b").type("host").build()));
+        var intrinsic = new NativeMetricSystemContext(null, null, null, 42L, "collector", "server");
+        var result = resolver.resolve(null, intrinsic);
+
+        assertEquals(new NativeMetricSystemContext("team-a", null, null, 42L, "collector", "server"), result);
+        assertEquals(result, resolver.resolve(null, intrinsic));
+        verify(monitors, times(1)).findMonitorById(42L);
+    }
+
+    @Test
+    void keepsTheDirectOwnerWithMultipleActiveBindings() {
+        when(monitors.findMonitorById(42L)).thenReturn(Optional.of(
+                Monitor.builder().id(42L).workspaceId("team-a").build()));
+        when(bindQueryService.findMonitorBindsByMonitorId(42L)).thenReturn(List.of(
+                EntityMonitorBind.builder().monitorId(42L).entityId(99L).status("active").build(),
+                EntityMonitorBind.builder().monitorId(42L).entityId(100L).status("active").build()));
+        var intrinsic = new NativeMetricSystemContext(null, null, null, 42L, null, null);
+
+        assertEquals(new NativeMetricSystemContext("team-a", null, null, 42L, null, null), resolver.resolve(null, intrinsic));
+    }
+
+    @Test
+    void includesMonitorOwnerOnFirstSampleWithoutAnEntity() {
+        when(monitors.findMonitorById(42L)).thenReturn(Optional.of(
+                Monitor.builder().id(42L).workspaceId("team-a").build()));
+        var result = resolver.resolve(null, new NativeMetricSystemContext(null, null, null, 42L, null, "same"));
+        assertEquals("team-a", result.workspaceId());
+        assertEquals(42L, result.monitorId());
+        assertNull(result.entityId());
+    }
+
+    @Test
+    void keepsMonitorOwnershipWhenOptionalBindingLookupFails() {
+        when(monitors.findMonitorById(42L)).thenReturn(Optional.of(Monitor.builder().id(42L).workspaceId("team-a").build()));
+        when(bindQueryService.findMonitorBindsByMonitorId(42L)).thenThrow(new IllegalStateException("Metadata unavailable"));
+        var result = resolver.resolve(null, new NativeMetricSystemContext(null, null, null, 42L, null, "same"));
+        assertEquals("team-a", result.workspaceId());
+        assertNull(result.entityId());
     }
 
     @Test
