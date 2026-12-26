@@ -1871,6 +1871,29 @@
       "sampleCount": "返された有効な点: {{count}}",
       "scope": "返されたサンプル",
       "sampleSemantics": "各系列を個別に、今回返された有限の有効な点のみで計算します。最新値は最新の有効な時刻を使用します。平均は時間で重み付けせず、合計はサンプル値の加算であり、時間積分やカウンター増分ではありません。欠損点はゼロに置換しません。"
+    },
+    "desk": {
+      "sessionName": "セッション名",
+      "renameSession": "セッション名を変更",
+      "duplicateSession": "セッションを複製",
+      "copyLink": "セッションのリンクをコピー",
+      "removeSession": "履歴から削除",
+      "copyName": "{{name}} のコピー",
+      "copyUnavailable": "セッション履歴がいっぱいです。コピーを保存するには、履歴からセッションを削除してください。",
+      "sessionActions": "{{name}} のセッション操作",
+      "hideSessions": "クエリセッションを折りたたむ",
+      "showSessions": "クエリセッションを展開",
+      "sessions": "クエリセッション",
+      "newQuery": "新しいクエリ",
+      "searchSessions": "クエリを検索",
+      "pinned": "ピン留め",
+      "recent": "最近のクエリ",
+      "pastMonth": "過去30日間",
+      "undated": "日時不明のクエリ",
+      "pin": "セッションを固定",
+      "unpin": "固定を解除",
+      "noSessionsFound": "一致するクエリセッションはありません。",
+      "discardSessionDraft": "未適用の変更を破棄してクエリセッションを切り替えますか？"
     }
   },
   "exploreSource": {

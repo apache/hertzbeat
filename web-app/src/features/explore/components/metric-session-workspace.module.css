@@ -1,0 +1,204 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+.workspace {
+  --session-control-height: var(--hb-workbench-control-height);
+  display: grid;
+  grid-template-columns: clamp(184px, 21%, 240px) minmax(0, 1fr);
+  column-gap: var(--hb-space-3);
+  min-width: 0;
+  min-height: 0;
+  flex: 1 0 auto;
+}
+.workspace:has(.rail[data-collapsed='true']) {
+  grid-template-columns: calc(var(--session-control-height) + var(--hb-space-2)) minmax(0, 1fr);
+}
+.main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.rail {
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-inline-end: 1px solid var(--hb-border-subtle);
+  padding-block: var(--hb-space-2);
+  padding-inline-end: var(--hb-space-3);
+  font-size: var(--hb-font-size-body);
+}
+.rail[data-collapsed='true'] {
+  padding-inline: var(--hb-space-1);
+}
+.rail header,
+.entry {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.rail header {
+  justify-content: space-between;
+  margin-bottom: var(--hb-toolbar-gap);
+}
+.rail h3,
+.rail h4 {
+  margin: 0;
+  line-height: var(--hb-line-height-secondary);
+}
+.rail h3 {
+  font-size: var(--hb-section-title-size);
+  line-height: var(--hb-line-height-body);
+  font-weight: var(--hb-font-weight-strong);
+}
+.rail h4 {
+  margin-bottom: var(--hb-space-1);
+  font-size: var(--hb-font-size-secondary);
+  font-weight: var(--hb-font-weight-medium);
+  color: var(--hb-text-muted);
+}
+.railContent:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--hb-toolbar-gap);
+}
+.rail header :global(.ant-btn),
+.railContent > :global(.ant-btn),
+.railContent > :global(.ant-input-affix-wrapper) {
+  height: var(--session-control-height);
+}
+.rail header :global(.ant-btn) {
+  width: var(--session-control-height);
+  color: var(--hb-text-muted);
+}
+.railContent > :global(.ant-input-affix-wrapper input) {
+  min-height: 0;
+  font-size: inherit;
+}
+.rail section {
+  padding-top: var(--hb-space-3);
+  min-width: 0;
+}
+.empty {
+  color: var(--hb-text-secondary);
+}
+.entry {
+  min-height: var(--session-control-height);
+  border-radius: var(--hb-radius-control);
+}
+.entry:hover {
+  background: var(--hb-bg-hover);
+}
+.entry[data-current='true'] {
+  background: var(--hb-bg-selected);
+  color: var(--hb-text-primary);
+}
+.entry button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.name {
+  display: flex;
+  align-items: center;
+  gap: var(--hb-space-1);
+  flex: 1;
+  min-width: 0;
+  padding: 0 var(--hb-space-1);
+  text-align: start;
+  min-height: var(--session-control-height);
+}
+.name > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.entryTail {
+  position: relative;
+  display: inline-grid;
+  align-items: center;
+  justify-items: end;
+  min-width: var(--session-control-height);
+  height: 100%;
+  padding-inline-end: var(--hb-space-1);
+}
+.entryTail time {
+  font-size: var(--hb-font-size-secondary);
+  color: var(--hb-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.entryActions {
+  position: absolute;
+  inset-inline-end: 0;
+  width: var(--session-control-height);
+  height: 100%;
+  opacity: 0;
+}
+.entry:is(:hover, :focus-within, :has(:global(.ant-dropdown-open))) .entryActions {
+  opacity: 1;
+}
+.entry:is(:hover, :focus-within, :has(:global(.ant-dropdown-open))) time {
+  visibility: hidden;
+}
+.rename {
+  width: 100%;
+  height: var(--session-control-height);
+  font: inherit;
+  padding-inline: var(--hb-space-1);
+}
+.entry button:focus-visible {
+  outline: 2px solid var(--hb-focus-ring);
+  outline-offset: 0;
+}
+
+@media (hover: none) {
+  .entryActions {
+    opacity: 1;
+  }
+  .entryTail time {
+    display: none;
+  }
+}
+@media (width <= 700px) {
+  .workspace {
+    --session-control-height: var(--hb-control-height-touch);
+  }
+}
+
+@media (width <= 768px) {
+  .workspace {
+    display: flex;
+    flex-direction: column;
+    gap: var(--hb-toolbar-gap);
+  }
+  .rail {
+    flex: none;
+    max-block-size: 30dvh;
+    padding-inline-end: 0;
+    border-inline-end: 0;
+    border-block-end: 1px solid var(--hb-border-subtle);
+  }
+  .rail[data-collapsed='true'] header {
+    margin-bottom: 0;
+  }
+  .main {
+    flex: 1;
+  }
+}
