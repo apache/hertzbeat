@@ -117,6 +117,26 @@
       "rawLabel": "進階"
     }
   },
+  "logFederation": {
+    "title": "外部日誌表",
+    "counts": "{{records}} 個記錄版本 · {{deliveries}} 筆來源資料 · {{conflicts}} 個識別衝突",
+    "records": "外部日誌記錄",
+    "record": "來源識別及原文",
+    "time": "事件時間（奈秒）",
+    "service": "服務",
+    "status": "狀態",
+    "sources": "來源",
+    "conflict": "記錄衝突",
+    "window": "UTC 時間範圍 [{{from}}, {{to}})",
+    "loadError": "無法讀取來源。",
+    "noSources": "此工作區尚未設定外部日誌表。",
+    "search": "搜尋",
+    "source_unavailable": "來源 {{source}} 無法使用。",
+    "source_denied": "來源 {{source}} 拒絕讀取。",
+    "source_malformed": "來源 {{source}} 傳回無效記錄。",
+    "source_limit": "來源 {{source}} 超出搜尋上限。請縮小時間範圍或調整篩選條件。",
+    "queryError": "無法完成搜尋。請檢查時間範圍和來源。"
+  },
   "exploreInvestigation": {
     "title": "聚焦調查",
     "exactWindow": "精確調查時間範圍",
