@@ -30,9 +30,12 @@
    `POSTGRES_PASSWORD` 为必填项，未设置时 `docker compose up` 会直接报错退出。
 
    ```shell
-   cp .env.example .env
+   umask 077
+   cp -n .env.example .env
    # 编辑 .env，将 POSTGRES_PASSWORD 设置为你自己的强密码
    ```
+
+   在同一个文件中设置 `COMMON_SECRET` 和 `CLUSTER_AUTH_ACTIVE_SECRET`。新装时分别用 `openssl rand -hex 16` 和 `openssl rand -hex 32` 生成独立的值。升级时保留原值，将它们安全配置给所有独立采集器。
 
 4. 执行
 

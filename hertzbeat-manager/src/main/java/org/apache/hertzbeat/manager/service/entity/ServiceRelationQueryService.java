@@ -92,7 +92,7 @@ public class ServiceRelationQueryService {
         long errors = ((Number) row.get("error_count")).longValue();
         String trace = (String) row.get("sample_trace_id");
         var metrics = new RedMetrics(calls * 1000.0 / windowMillis, calls, (double) errors / calls, errors,
-                decimal(row.get("latency_p95_ms")), decimal(row.get("latency_avg_ms")));
+                decimal(row.get("latency_p95_ms")), decimal(row.get("latency_avg_ms")), null);
         return new Edge(source.edgeIdTo(target), null, source.nodeId(), target.nodeId(), null, null,
                 "trace:" + trace, trace, (String) row.get("sample_span_id"), instant(row, "first_seen_ns"),
                 instant(row, "last_seen_ns"), "trace-call", SOURCE, errors > 0 ? "error" : "observed", null,
