@@ -35,6 +35,27 @@ import java.util.Map;
 
 class AgentWebsiteBatchProposalTest {
     @Test
+    void oneTwoAndFiftyWebsitesKeepReviewedIntentAndCountBounds() {
+        for (int count : List.of(1, 2, 50)) {
+            var domains = count == 1 ? List.of("www.baidu.com") : sites(count);
+            var arguments = Map.<String, Object>of("domains", domains);
+            assertEquals(true, AgentWebsiteBatchProposal.inspect(arguments).get("valid"));
+            var candidate = AgentWebsiteBatchProposal.parse(
+                    context("Create " + count + " website monitors including " + domains.getFirst()), call(arguments));
+            var approved = candidate.freeze(
+                    AgentRuntimeModelResponse.finalAnswer(JsonUtil.toJson(review(candidate, count)), null), clock);
+            assertEquals(count, approved.goal().createTargets().size());
+            var mismatch = review(candidate, count == 1 ? 2 : 1);
+            assertThrows(IllegalArgumentException.class, () -> candidate.freeze(
+                    AgentRuntimeModelResponse.finalAnswer(JsonUtil.toJson(mismatch), null), clock));
+        }
+        for (var invalid : List.of(List.<String>of(), sites(51), List.of("www.baidu.com", "www.baidu.com"),
+                List.of("localhost"), List.of("https://www.baidu.com/"))) {
+            assertEquals(false, AgentWebsiteBatchProposal.inspect(Map.of("domains", invalid)).get("valid"));
+        }
+    }
+
+    @Test
     void invalidCandidatesReturnBoundedActionableFeedbackWithoutAcceptingDuplicates() {
         var result = AgentWebsiteBatchProposal.inspect(Map.of("domains", List.of("Apache.org", "apache.org", "mozilla.org")));
         assertEquals(false, result.get("valid"));
@@ -284,6 +305,27 @@ class AgentWebsiteBatchProposalTest {
     }
 
     @Test
+    void singleFullBatchProposalPreservesExplicitTargetAndRequiresMatchingReview() {
+        var input = AgentRuntimeToolCall.builder().toolCallId("single-native")
+                .toolName("monitor.create_batch")
+                .arguments(Map.of("items", List.of(Map.of(
+                        "idempotencyKey", "single-baidu", "name", "Baidu",
+                        "url", "https://www.baidu.com/", "intervals", 600))))
+                .build();
+        var candidate = AgentWebsiteBatchProposal.parse(
+                context("Create one website monitor for https://www.baidu.com/"), input);
+        assertNotNull(candidate);
+        var draft = candidate.freeze(AgentRuntimeModelResponse.finalAnswer(
+                JsonUtil.toJson(review(candidate, 1)), null), clock);
+        assertEquals(1, draft.goal().createTargets().size());
+        assertEquals("single-baidu", draft.goal().createTargets().getFirst().idempotencyKey());
+        assertEquals("Baidu", draft.goal().createTargets().getFirst().name());
+        assertEquals("https://www.baidu.com/", draft.goal().createTargets().getFirst().url());
+        assertThrows(IllegalArgumentException.class, () -> candidate.freeze(
+                AgentRuntimeModelResponse.finalAnswer(JsonUtil.toJson(review(candidate, 2)), null), clock));
+    }
+
+    @Test
     void legacyFullBatchProposalUsesCompactReviewWithoutRequiringUserManifest() {
         var ctx = context("Choose two public domains and create monitors");
         var full =
@@ -352,7 +394,7 @@ class AgentWebsiteBatchProposalTest {
                         List.of("https://apache.org/", "mozilla.org"),
                         List.of("foo.internal", "apache.org"),
                         sites(51),
-                        List.of("apache.org"))) {
+                        List.of())) {
             assertThrows(
                     IllegalArgumentException.class,
                     () -> AgentWebsiteBatchProposal.describe(Map.of("domains", values)));

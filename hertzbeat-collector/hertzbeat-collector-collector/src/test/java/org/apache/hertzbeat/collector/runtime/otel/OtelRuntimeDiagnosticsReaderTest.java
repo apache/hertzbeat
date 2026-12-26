@@ -43,7 +43,7 @@ class OtelRuntimeDiagnosticsReaderTest {
         OtelRuntimeDiagnosticsReader reader =
                 new OtelRuntimeDiagnosticsReader(new OtelRuntimeFailureClassifier());
 
-        ManagedOtelRuntimeStatus.FailureCode code = reader.latestFailure(properties);
+        ManagedOtelRuntimeStatus.FailureCode code = reader.read(properties, OtelRuntimeDiagnosticsReader.Cursor.START).latest();
         String sanitized = reader.sanitize(
                 "Authorization: Bearer collector-secret-token\n"
                         + "-----BEGIN CERTIFICATE-----\ncertificate-content\n-----END CERTIFICATE-----",
@@ -58,6 +58,22 @@ class OtelRuntimeDiagnosticsReaderTest {
     }
 
     @Test
+    void readsOnlyCurrentDiagnosticsAndHandlesTruncatedLogs() throws Exception {
+        OtelRuntimeProperties properties = new OtelRuntimeProperties();
+        properties.setHome(tempDir);
+        properties.setLog(Path.of("runtime.log"));
+        Path log = tempDir.resolve(properties.getLog());
+        OtelRuntimeDiagnosticsReader reader =
+                new OtelRuntimeDiagnosticsReader(new OtelRuntimeFailureClassifier());
+        Files.writeString(log, "上次启动 failed to export: connection refused\n");
+        var start = OtelRuntimeDiagnosticsReader.mark(log);
+        assertEquals(ManagedOtelRuntimeStatus.FailureCode.NONE, reader.read(properties, start).latest());
+        Files.writeString(log, "HTTP 401\n");
+        assertEquals(ManagedOtelRuntimeStatus.FailureCode.AUTHENTICATION_FAILED,
+                reader.read(properties, start).latest());
+    }
+
+    @Test
     void classifiesBoundedStorageFailuresFromTheRuntimeLog() throws Exception {
         OtelRuntimeProperties properties = new OtelRuntimeProperties();
         properties.setHome(tempDir);
@@ -68,9 +84,9 @@ class OtelRuntimeDiagnosticsReaderTest {
                 new OtelRuntimeDiagnosticsReader(new OtelRuntimeFailureClassifier());
 
         Files.writeString(log, "persistent queue write failed: database reached maximum size\n");
-        assertEquals(ManagedOtelRuntimeStatus.FailureCode.STORAGE_FULL, reader.latestFailure(properties));
+        assertEquals(ManagedOtelRuntimeStatus.FailureCode.STORAGE_FULL, reader.read(properties, OtelRuntimeDiagnosticsReader.Cursor.START).latest());
 
         Files.writeString(log, "failed to open persistent queue: checksum error\n");
-        assertEquals(ManagedOtelRuntimeStatus.FailureCode.STORAGE_CORRUPTED, reader.latestFailure(properties));
+        assertEquals(ManagedOtelRuntimeStatus.FailureCode.STORAGE_CORRUPTED, reader.read(properties, OtelRuntimeDiagnosticsReader.Cursor.START).latest());
     }
 }

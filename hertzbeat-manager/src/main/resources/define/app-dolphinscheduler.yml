@@ -224,6 +224,7 @@ metrics:
       host: ^_^host^_^
       # http port
       port: ^_^port^_^
+      timeout: ^_^timeout^_^
       # http url
       url: /dolphinscheduler/monitor/MASTER
       # http method: GET POST PUT DELETE PATCH
@@ -387,6 +388,7 @@ metrics:
       host: ^_^host^_^
       # http port
       port: ^_^port^_^
+      timeout: ^_^timeout^_^
       # http url
       url: /dolphinscheduler/monitor/WORKER
       # http method: GET POST PUT DELETE PATCH
@@ -528,6 +530,7 @@ metrics:
       host: ^_^host^_^
       # http port
       port: ^_^port^_^
+      timeout: ^_^timeout^_^
       # http url
       url: /dolphinscheduler/monitor/ALERT_SERVER
       # http method: GET POST PUT DELETE PATCH
@@ -605,6 +608,7 @@ metrics:
       host: ^_^host^_^
       # http port
       port: ^_^port^_^
+      timeout: ^_^timeout^_^
       # http url
       url: /dolphinscheduler/monitor/databases
       # http method: GET POST PUT DELETE PATCH

@@ -17,6 +17,7 @@
 
 package org.apache.hertzbeat.collector.collect.ftp;
 
+import java.io.Closeable;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.List;
@@ -94,7 +95,6 @@ public class FtpCollectImpl extends AbstractCollect {
             isActive = ftpClient.changeWorkingDirectory(ftpProtocol.getDirection());
             long endTime = System.currentTimeMillis();
             responseTime = String.valueOf(endTime - startTime);
-            ftpClient.disconnect();
         } catch (Exception e) {
             log.info("[FTPClient] error: {}", CommonUtil.getMessageFromThrowable(e), e);
             throw new IllegalArgumentException(e.getMessage());
@@ -184,7 +184,8 @@ public class FtpCollectImpl extends AbstractCollect {
         // Collect data to load in CollectRep.ValueRow.Builder's object
         CollectRep.ValueRow.Builder valueRowBuilder = CollectRep.ValueRow.newBuilder();
         Map<String, String> valueMap;
-        try {
+        // Always release even a partially connected client. Keep a read failure primary if cleanup fails too.
+        try (Closeable disconnect = ftpClient::disconnect) {
             valueMap = collectValue(ftpClient, ftpProtocol);
             metrics.getAliasFields().forEach(it -> {
                 if (valueMap.containsKey(it)) {
@@ -198,14 +199,6 @@ public class FtpCollectImpl extends AbstractCollect {
             builder.setCode(CollectRep.Code.UN_CONNECTABLE);
             builder.setMsg(e.getMessage());
             return;
-        } finally {
-            if (ftpClient.isConnected()) {
-                try {
-                    ftpClient.disconnect();
-                } catch (IOException e) {
-                    log.warn("[FTPClient] error while disconnecting: {}", e.getMessage());
-                }
-            }
         }
         builder.addValueRow(valueRowBuilder.build());
     }
