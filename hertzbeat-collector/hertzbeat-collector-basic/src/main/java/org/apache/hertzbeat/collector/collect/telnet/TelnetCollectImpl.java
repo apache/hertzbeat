@@ -62,6 +62,8 @@ public class TelnetCollectImpl extends AbstractCollect {
         try {
             telnetClient = new TelnetClient("vt200");
             telnetClient.setConnectTimeout(timeout);
+            // also bound reads, otherwise a server that keeps the connection open blocks the collector thread
+            telnetClient.setDefaultTimeout(timeout);
             telnetClient.connect(telnet.getHost(), Integer.parseInt(telnet.getPort()));
             if (telnetClient.isConnected()) {
                 long responseTime = System.currentTimeMillis() - startTime;
