@@ -69,7 +69,11 @@ import org.apache.hertzbeat.common.support.exception.TelemetryStorageUnavailable
 import org.apache.hertzbeat.observability.ingestion.semantic.OtlpResourceSemanticAttributes;
 import org.apache.hertzbeat.observability.logs.query.LogVisibilityFilter;
 import org.apache.hertzbeat.observability.logs.service.LogQueryService;
+import org.apache.hertzbeat.observability.logs.service.LogReferenceTableLookup;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.apache.hertzbeat.warehouse.store.history.tsdb.HistoryDataReader;
+import org.apache.hertzbeat.warehouse.store.history.tsdb.LogIssuePopulation;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -94,6 +98,16 @@ public class LogQueryServiceImpl implements LogQueryService {
     private static final int DEFAULT_CONTEXT_LIMIT = 10;
     private static final int MAX_CONTEXT_LIMIT = 50;
     private static final long DEFAULT_CONTEXT_WINDOW_MS = 300_000L;
+
+    @Override
+    public LogIssuePopulation errorIssueRecords(FacetQuery query, String release) {
+        return appliedLogSource(query).map(source -> structuredRead(reader -> {
+            var population = reader.errorIssueRecords(source, release);
+            verifyAppliedRows(source, query, population.records());
+            return population;
+        }))
+                .orElseGet(() -> new LogIssuePopulation(false, List.of()));
+    }
 
     @Override
     public LogFacets.Fields facetFields(FacetQuery query) {
@@ -276,15 +290,27 @@ public class LogQueryServiceImpl implements LogQueryService {
     public LogSubquery.Result subquery(FacetQuery query, LogSubqueryParser.Envelope envelope) {
         var window = new LogFacets.Window(query.start(), query.end());
         var operation = envelope.operation();
-        var executed = new LogSubquery.Executed(envelope.parameters(), envelope.filter().descriptor(),
-                calculatedOperation(operation));
         var scope = facetScope(query);
+        var filter = envelope.filter();
+        var descriptor = filter.descriptor();
+        var reference = descriptor.reference();
+        if (reference != null) {
+            String workspace = query.workspaceId();
+            if (!workspace.equals(AuthTokenRequestContext.currentAuthenticatedWorkspaceId())
+                    || !workspace.equals(AuthTokenRequestContext.currentWorkspaceId())) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "metric_tag_workspace_required");
+            }
+            var table = referenceTables.orElseThrow(TelemetryStorageUnavailableException::new);
+            filter = new LogSubquery.Filter(descriptor, null, table.membership(workspace, reference));
+        }
+        var executed = new LogSubquery.Executed(envelope.parameters(), descriptor, calculatedOperation(operation),
+                filter.membership() == null ? null : filter.membership().revision());
         if (scope.isEmpty()) {
             return new LogSubquery.Result(1, window, executed, emptyCalculated(operation, window));
         }
         var selection = LogGroupSelectionParser.parse(query.logGroupSelection());
         var request = new LogCalculated.Query(scope.get(), envelope.search(),
-                new LogCalculated.Definitions(2, List.of()), operation, selection, envelope.filter());
+                new LogCalculated.Definitions(2, List.of()), operation, selection, filter);
         return new LogSubquery.Result(1, window, executed, calculatedResult(request, operation));
     }
 
@@ -440,35 +466,46 @@ public class LogQueryServiceImpl implements LogQueryService {
                 : structuredRead(reader -> reader.logAnalysis(scope.get(), null, request, interval));
     }
 
-    @Override
-    public Page<LogEntry> sortedList(FacetQuery query, Integer pageIndex, Integer pageSize,
-            LogSort sort) {
-        if (sort == null) { throw new ObservabilityQueryRequestException(); }
+    private Optional<LogComparison.Source> appliedLogSource(FacetQuery query) {
         LogSearchParser.validateSyntax(query.searchSyntax());
         boolean structured = LogSearchParser.SYNTAX.equals(query.searchSyntax());
         var expression = LogSearchParser.parse(structured ? query.search() : null);
         if (!structured && query.search() != null && query.search().length() > 512) { throw new ObservabilityQueryRequestException(); }
         var selection = LogGroupSelectionParser.parse(query.logGroupSelection());
-        int page = normalizeListPageIndex(pageIndex);
-        int size = normalizeListPageSize(pageSize);
-        long offset = (long) page * size;
-        if (offset > Integer.MAX_VALUE) { throw new ObservabilityQueryRequestException(); }
         var window = resolveTrendWindow(query.start(), query.end());
         var scopeQuery = new FacetQuery(query.workspaceId(), query.entityId(), window.start(), window.end(),
                 query.traceId(), query.spanId(), query.severityNumber(), query.severityText(), query.severityCategory(), structured ? null : query.search(),
                 query.serviceName(), query.serviceNamespace(), query.environment(), query.resourceFilter(), query.attributeFilter(),
                 query.hideInternal(), query.hideNoise(), null, null, query.logNumericRange());
         var scope = facetScope(scopeQuery);
-        if (scope.isEmpty()) { return Page.empty(PageRequest.of(page, size)); }
-        var source = new LogComparison.Source(scope.get(), expression, selection);
+        return scope.map(value -> new LogComparison.Source(value, expression, selection));
+    }
+
+    private void verifyAppliedRows(LogComparison.Source source, FacetQuery query, List<LogEntry> rows) {
+        var context = source.scope();
+        var guarded = filterQueryLogs(context.workspaceId(), rows, context.serviceName(), context.serviceNamespace(),
+                context.environment(), context.resourceFilters(), context.attributeFilters(), query.hideInternal(), query.hideNoise());
+        if (guarded.size() != rows.size()) {
+            throw new TelemetryStorageUnavailableException();
+        }
+    }
+
+    @Override
+    public Page<LogEntry> sortedList(FacetQuery query, Integer pageIndex, Integer pageSize,
+            LogSort sort) {
+        if (sort == null) { throw new ObservabilityQueryRequestException(); }
+        int page = normalizeListPageIndex(pageIndex);
+        int size = normalizeListPageSize(pageSize);
+        long offset = (long) page * size;
+        if (offset > Integer.MAX_VALUE) { throw new ObservabilityQueryRequestException(); }
+        var sourceScope = appliedLogSource(query);
+        if (sourceScope.isEmpty()) { return Page.empty(PageRequest.of(page, size)); }
+        var source = sourceScope.get();
         return structuredRead(reader -> {
             var rows = reader.querySortedLogs(source, (int) offset, size, sort);
             long count = reader.countSortedLogs(source);
-            var context = scope.get();
-            var guarded = filterQueryLogs(context.workspaceId(), rows, context.serviceName(), context.serviceNamespace(),
-                    context.environment(), context.resourceFilters(), context.attributeFilters(), query.hideInternal(), query.hideNoise());
-            if (guarded.size() != rows.size()) { throw new TelemetryStorageUnavailableException(); }
-            return new PageImpl<>(guarded, PageRequest.of(page, size), count);
+            verifyAppliedRows(source, query, rows);
+            return new PageImpl<>(rows, PageRequest.of(page, size), count);
         });
     }
 
@@ -548,10 +585,11 @@ public class LogQueryServiceImpl implements LogQueryService {
     public LogTransactions.DetailResult transactionDetail(FacetQuery query, ContextFilters context,
                                                           LogTransactions.Request request, LogTransactions.Detail detail) {
         java.util.Objects.requireNonNull(detail);
+        if ((request.version() == 2) != (detail.instanceId() != null)) { throw new ObservabilityQueryRequestException(); }
         var scoped = transactionScope(query, context, request);
         if (scoped.isEmpty()) {
             return new LogTransactions.DetailResult(new LogFacets.Window(query.start(), query.end()), request.field(),
-                    detail.identity(), false, null, List.of(), detail.offset(), detail.limit(), detail.sort());
+                    detail.identity(), false, null, List.of(), detail.offset(), detail.limit(), detail.sort(), detail.instanceId());
         }
         return structuredRead(reader -> {
             var result = reader.logTransactionDetail(scoped.get(), detail);
@@ -631,12 +669,21 @@ public class LogQueryServiceImpl implements LogQueryService {
     private final List<HistoryDataReader> historyDataReaders;
     private final ObservabilityWorkspaceQueryGateway workspaceQueryGateway;
 
+    private final Optional<LogReferenceTableLookup> referenceTables;
+
     @Autowired
     public LogQueryServiceImpl(List<HistoryDataReader> historyDataReaders,
-                               Optional<ObservabilityWorkspaceQueryGateway> workspaceQueryGateway) {
+                               Optional<ObservabilityWorkspaceQueryGateway> workspaceQueryGateway,
+                               Optional<LogReferenceTableLookup> referenceTables) {
+        this.referenceTables = referenceTables;
         this.historyDataReaders = historyDataReaders == null ? List.of()
                 : historyDataReaders.stream().filter(Objects::nonNull).toList();
         this.workspaceQueryGateway = workspaceQueryGateway.orElse(null);
+    }
+
+    public LogQueryServiceImpl(List<HistoryDataReader> historyDataReaders,
+                               Optional<ObservabilityWorkspaceQueryGateway> workspaceQueryGateway) {
+        this(historyDataReaders, workspaceQueryGateway, Optional.empty());
     }
 
     public LogQueryServiceImpl(List<HistoryDataReader> historyDataReaders) {

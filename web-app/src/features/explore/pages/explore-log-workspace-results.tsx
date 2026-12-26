@@ -25,6 +25,7 @@ import { readAnalysis, workspaceAnalysis } from '../controller/explore-log-works
 import type { ReactNode } from 'react';
 import type { TFunction } from 'i18next';
 import type { useExplorePageController } from '../controller/use-explore-page-controller';
+import { groupExportLoader } from '../controller/log-group-download';
 import { ExploreLogAnalysisResult } from '../components/explore-log-analysis-result';
 import { ExploreLogQuerySetResult } from '../components/explore-log-query-set-result';
 import { useCalculatedAnalysis } from '../controller/use-calculated-analysis';
@@ -126,6 +127,7 @@ function HistoricalLogWorkspace({ controller, t, children }: Props) {
     timeZone: query.timeZone,
     onUseAuto: useAutomaticInterval
   };
+  const loadAll = groupExportLoader(query, applied);
   const resultView = applied.querySet ? (
     <ExploreLogQuerySetResult
       load={querySet}
@@ -143,6 +145,7 @@ function HistoricalLogWorkspace({ controller, t, children }: Props) {
     />
   ) : applied.comparison?.formula ? (
     <ExploreLogFormulaOnlyResult
+      loadAll={loadAll}
       load={load}
       formula={applied.comparison.formula}
       hidden={applied.comparison.hidden ?? []}
@@ -153,6 +156,7 @@ function HistoricalLogWorkspace({ controller, t, children }: Props) {
     <>
       {(load.state !== 'ready' || !load.data) && <LogFacetVisibilityButton />}
       <ExploreLogAnalysisResult
+        loadAll={loadAll}
         load={load}
         {...resultProps}
         representation={applied.representation}

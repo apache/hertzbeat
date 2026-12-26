@@ -180,6 +180,7 @@ export type { HertzBeatLogAnalysisQuery } from './datasource/hertzbeat-query-con
 export { logAnalysisPath, loadLogAnalysis } from './logs/log-analysis-client';
 export { logComparisonRequest, loadLogComparison } from './logs/log-comparison-client';
 export { logQuerySetRequest, loadLogQuerySet } from './logs/log-query-set-client';
+export { logQuerySetValues } from './logs/log-query-set-values';
 export {
   addLogFormula,
   addLogSource,

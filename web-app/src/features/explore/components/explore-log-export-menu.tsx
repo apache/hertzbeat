@@ -17,58 +17,85 @@
 
 import { DownloadOutlined } from '@ant-design/icons';
 import { Button, Dropdown } from 'antd';
+import { useEffect, useRef, useState } from 'react';
 import type { TFunction } from 'i18next';
-import { useState } from 'react';
-
-import { saveBrowserDownload } from '@/shared/browser-download';
-import { resultDownload } from '../model/explore-log-export';
+import { saveBrowserDownload, type BrowserDownloadArtifact } from '@/shared/browser-download';
+import { LogExportError, type LogExportScope, type LogExportFormat } from '../model/explore-log-export';
 
 type Props = {
-  source: object;
-  scope: 'page' | 'results';
-  csv: () => string;
   t: TFunction;
+  owner: object;
+  enabled?: boolean;
+  current: 'page' | 'results';
+  all?: 'all' | 'sample' | false;
+  download: (
+    scope: LogExportScope,
+    format: LogExportFormat,
+    signal: AbortSignal
+  ) => BrowserDownloadArtifact | Promise<BrowserDownloadArtifact>;
 };
+const exportOptions = (['current', 'all'] as const).flatMap(scope =>
+  (['csv', 'json'] as const).map(format => ({ key: scope + '-' + format, scope, format }))
+);
+type DownloadState = { owner: object; status: 'busy' | 'failed' | LogExportError['reason'] };
 
-/** Only the visible page or returned analysis is available. Never query a wider scope on export. */
-export function LogExportMenu({ source, scope, csv, t }: Props) {
-  const [openedFor, setOpenedFor] = useState<object>();
-  const [failedFor, setFailedFor] = useState<object>();
-  const label = t('explore.logExport.action');
-  const prefix = t('explore.logExport.' + scope) + ' · ';
-  function download(key: string) {
-    if (source !== openedFor || (key !== 'csv' && key !== 'json')) return;
-    setOpenedFor(undefined);
-    setFailedFor(undefined);
+export function LogExportMenu({ t, owner, enabled = true, current, all = 'all', download }: Props) {
+  const pending = useRef<AbortController | undefined>(undefined);
+  const [state, setState] = useState<DownloadState>();
+  const status = enabled && state?.owner === owner ? state.status : undefined;
+  const busy = status === 'busy';
+  useEffect(() => () => pending.current?.abort(), [owner, enabled]);
+  async function run(scope: LogExportScope, format: LogExportFormat) {
+    if (!enabled || (pending.current && !pending.current.signal.aborted)) return;
+    const request = new AbortController();
+    pending.current = request;
+    setState({ owner, status: 'busy' });
+    let failure: DownloadState | undefined;
     try {
-      saveBrowserDownload(resultDownload(scope, key, source, csv));
-    } catch {
-      setFailedFor(source);
+      const result = await download(scope, format, request.signal);
+      if (!request.signal.aborted) saveBrowserDownload(result);
+    } catch (e) {
+      if (!request.signal.aborted) failure = { owner, status: e instanceof LogExportError ? e.reason : 'failed' };
+    } finally {
+      if (pending.current === request) {
+        pending.current = undefined;
+        setState(failure);
+      }
     }
   }
+  const options = all ? exportOptions : exportOptions.filter(option => option.scope === 'current');
+  const items = options.map(({ key, scope, format }) => {
+    const scopeLabel = t('explore.logExport.' + (scope === 'current' ? current : all));
+    const formatLabel = format === 'csv' ? 'CSV' : t('explore.logExport.source');
+    return { key, label: scopeLabel + ' · ' + formatLabel };
+  });
   return (
     <>
+      {/* In WebKit the opening scale animation can collapse the pressed item before pointerup. */}
       <Dropdown
-        open={openedFor === source}
-        onOpenChange={open => setOpenedFor(open ? source : undefined)}
-        destroyOnHidden
-        placement="bottomRight"
         transitionName=""
-        autoFocus
         trigger={['click']}
         menu={{
-          items: [
-            { key: 'csv', label: prefix + 'CSV' },
-            { key: 'json', label: prefix + t('explore.logExport.source') }
-          ],
-          onClick: ({ key }) => download(key)
+          items,
+          onClick: ({ key }) => {
+            const option = options.find(item => item.key === key);
+            if (option) void run(option.scope, option.format);
+          }
         }}
+        disabled={!enabled || busy}
       >
-        <Button icon={<DownloadOutlined aria-hidden />} aria-label={label}>
-          <span data-result-export-label>{label}</span>
+        <Button
+          icon={<DownloadOutlined />}
+          disabled={!enabled}
+          loading={busy}
+          aria-busy={busy}
+          aria-disabled={busy || undefined}
+          aria-label={t('explore.logExport.action')}
+        >
+          <span data-result-export-label>{t('explore.logExport.action')}</span>
         </Button>
       </Dropdown>
-      {failedFor === source && <span role="alert">{t('explore.logExport.failed')}</span>}
+      {status && !busy && <span role="alert">{t('explore.logExport.' + status)}</span>}
     </>
   );
 }

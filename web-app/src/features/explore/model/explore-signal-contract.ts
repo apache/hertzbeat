@@ -37,6 +37,7 @@ export type TracePageResult = ExplorePageResult<TraceRow> & { query?: TraceQuery
 export type { TraceEvidence as TraceRow } from '@/shared/trace-evidence';
 
 type SharedLogRow = {
+  eventName?: string | null | undefined;
   severityNumber: number | null;
   severityText: string | null;
   body: JsonValue;

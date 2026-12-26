@@ -884,6 +884,14 @@
       "page": "Current page",
       "results": "Returned results",
       "source": "Source JSON",
+      "all": "All matches",
+      "sample": "All matching sampled patterns",
+      "changed": "Results changed or could not be verified. Run the query again.",
+      "recordLimit": "Individual log exports are limited to 100,000 records. Narrow the query or download the current page.",
+      "limit": "This result exceeds the export limit of 500 transactions or 100 ranked groups. Narrow the query or download the returned results.",
+      "bounded": "Group limits or the minimum count exclude some matches. Narrow the query or download the returned groups.",
+      "size": "The download exceeds 64 MiB. Narrow the query.",
+      "precision": "This browser cannot export these integers exactly. Download the source JSON.",
       "failed": "Could not download the results. Try again."
     },
     "logAnalysis": {

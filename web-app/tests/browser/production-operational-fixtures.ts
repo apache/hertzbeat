@@ -62,13 +62,13 @@ export async function installInstrumentation(page: Page) {
 }
 
 export async function configureJavaService(page: Page) {
-  await page.locator('[data-source-id="java"]').click();
+  await page.getByRole('button', { name: /^Java(?:\s|$)/i }).click();
   await page.getByRole('button', { name: /Spring Boot/i }).click();
   await page
     .getByRole('button', { name: /主机|VM|virtual machine/i })
     .first()
     .click();
-  await page.getByRole('button', { name: /继续|Continue/i }).click();
+  await page.getByRole('button', { name: /继\s*续|Continue/i }).click();
 }
 
 export async function installMonitorHistory(page: Page) {
