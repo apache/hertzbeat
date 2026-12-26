@@ -2665,6 +2665,8 @@
     "loading": "正在加载指标数据…",
     "loadMore": "加载更多指标组",
     "loadMoreHistory": "加载更多历史图表",
+    "historyOverview": "历史图表",
+    "historyOverviewCount": "{{count}} 个可绘图指标",
     "realtime": "实时",
     "history": "历史",
     "historyUnsupported": "此仅实时指标组不支持历史数据。",

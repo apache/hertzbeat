@@ -16,21 +16,9 @@
  */
 
 import { Button } from 'antd';
-import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { issueTitle, formatIssueTime, type LogIssue } from '../model/log-error-issues';
 import styles from './log-issues.module.css';
-
-export function LogIssueDisclosure({ children }: { children: ReactNode }) {
-  const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
-  return (
-    <details className={styles.region} onToggle={event => setOpen(event.currentTarget.open)}>
-      <summary>{t('explore.logIssues.title')}</summary>
-      {open && children}
-    </details>
-  );
-}
 
 type Props = { items: LogIssue[]; zone: string | undefined; select: (issue: LogIssue, trigger: HTMLElement) => void };
 export function LogIssueTable({ items, zone, select }: Props) {

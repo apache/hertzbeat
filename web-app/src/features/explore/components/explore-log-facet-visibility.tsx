@@ -20,21 +20,32 @@ import { useContext } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from 'antd';
 
+import { ResultRailContext } from './explore-result-rail-context';
 import { LogFacetVisibilityContext } from './explore-log-facet-visibility-context';
 
 export function LogFacetVisibilityButton() {
   const visibility = useContext(LogFacetVisibilityContext);
+  return visibility ? <FacetVisibilityButton visible={visibility.visible} toggle={visibility.toggle} /> : null;
+}
+
+function FacetVisibilityButton(visibility: { visible: boolean; toggle: () => void; controls?: string }) {
   const { t } = useTranslation();
-  if (!visibility) return null;
   const label = t(visibility.visible ? 'explore.perses.hideFacets' : 'explore.perses.showFacets');
   return (
     <Button
       icon={visibility.visible ? <MenuFoldOutlined aria-hidden /> : <MenuUnfoldOutlined aria-hidden />}
       aria-label={label}
+      title={label}
       aria-expanded={visibility.visible}
+      aria-controls={visibility.controls}
       onClick={visibility.toggle}
     >
       <span data-facet-toggle-label>{label}</span>
     </Button>
   );
+}
+
+export function TraceFacetVisibilityButton() {
+  const rail = useContext(ResultRailContext);
+  return rail ? <FacetVisibilityButton {...rail} /> : null;
 }

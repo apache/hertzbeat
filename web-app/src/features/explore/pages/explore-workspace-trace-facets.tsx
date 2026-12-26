@@ -37,6 +37,8 @@ export function ExploreWorkspaceTraceFacets({
   return (
     <ExploreTraceFacets
       load={facets}
+      display={analytics.view?.invalid ? undefined : analytics.view}
+      queryShortcuts
       field={field}
       onFieldChange={onFieldChange}
       retry={facets.retry}

@@ -132,10 +132,10 @@ export function safeEntityReturnTo(value: string | null) {
   if (value && url) {
     const logPath = safeLogRecordReturnPath(value, url.searchParams);
     if (logPath) return logPath;
-  }
-  if (url?.pathname === applicationRoutePaths.topology) return safeTopologyReturnTo(value);
-  if (value && url?.pathname === applicationRoutePaths.services && url.searchParams.get('observed') === 'true') {
-    return canonicalServicesReturnPath(value) ?? entityRoutePaths.list;
+    if (url.pathname === applicationRoutePaths.topology) return safeTopologyReturnTo(value);
+    if (url.pathname === applicationRoutePaths.services && url.searchParams.get('observed') === 'true') {
+      return canonicalServicesReturnPath(value) ?? entityRoutePaths.list;
+    }
   }
   return safeEntityListPath(value);
 }
