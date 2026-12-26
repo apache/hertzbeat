@@ -59,6 +59,27 @@ const documentSchema = z
     spec: z
       .object({
         display: dashboardDisplaySchema,
+        annotations: z
+          .array(
+            z
+              .object({
+                display: z
+                  .object({
+                    name: dashboardPlainTextSchema.min(1).max(128),
+                    description: dashboardPlainTextSchema.max(256).optional(),
+                    color: z
+                      .string()
+                      .regex(/^#[0-9a-f]{6}$/iu)
+                      .optional(),
+                    hidden: z.boolean().optional()
+                  })
+                  .strict(),
+                plugin: z.object({ kind: z.literal('HertzBeatAlertEvents'), spec: z.object({}).strict() }).strict()
+              })
+              .strict()
+          )
+          .max(1)
+          .optional(),
         duration: z.enum(['15m', '30m', '1h', '6h', '24h']),
         refreshInterval: z.enum(['0s', '30s', '1m']).optional(),
         timezone: timezoneSchema.optional(),
