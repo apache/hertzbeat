@@ -141,18 +141,31 @@
   white-space: nowrap;
 }
 
+:global([data-metric-display]) .headerTools {
+  flex-basis: auto;
+  flex-wrap: wrap;
+}
+
+:global([data-metric-display]) .headerTools > :global(.ant-btn) {
+  flex: none;
+}
+
 .headerTools:empty {
   display: none;
 }
 
-@container signal-results (width >= 620px) {
-  .header:has([data-facet-toggle-label]) .headerTools {
-    flex: 0 1 auto;
-  }
+/* Log tools keep their intrinsic width next to Export. In traces this
+   slot holds the coverage note and must shrink before the actions wrap. */
+[data-explore-log-region='result'] .headerTools {
+  flex: 0 1 auto;
+}
+
+[data-explore-log-region='result'] .identity {
+  flex: 1 0 auto;
 }
 
 @container signal-results (width < 620px) {
-  .header:has([data-facet-toggle-label]) .headerTools {
+  [data-explore-log-region='result'] .headerTools {
     flex-basis: 100%;
   }
   .meta {
@@ -180,10 +193,6 @@
   :global([data-explore-workspace] [data-signal-result-toolbar] .ant-btn-icon-only) {
     width: var(--hb-control-height-touch);
   }
-}
-
-.header:has([data-facet-toggle-label]) > .identity {
-  flex: 1 0 auto;
 }
 
 @media (width <= 700px) {

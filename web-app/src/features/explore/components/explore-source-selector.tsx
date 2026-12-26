@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { useId } from 'react';
 import { Button, Select, Space, Typography } from 'antd';
 import type { TFunction } from 'i18next';
 import type { TelemetrySource } from '../model/explore-source';
@@ -30,13 +31,26 @@ type Props = {
 };
 
 export function ExploreSourceSelector({ source, selfAccessible, state, t, onChange, retry }: Props) {
-  const message = sourceMessage(source, state);
+  const descriptionId = useId();
+  const { message, optionHint } = sourceMessages(source, state, t);
   return (
     <>
       <Space wrap data-telemetry-source={source}>
         <Typography.Text>{t('exploreSource.label')}</Typography.Text>
         <Select<TelemetrySource>
           aria-label={t('exploreSource.label')}
+          aria-describedby={optionHint ? descriptionId : undefined}
+          popupMatchSelectWidth={!optionHint}
+          popupRender={menu => (
+            <>
+              {menu}
+              {optionHint && (
+                <span role="status" className={styles.optionHint}>
+                  {optionHint}
+                </span>
+              )}
+            </>
+          )}
           value={source === 'self' || source === 'external' ? source : null}
           placeholder={t('exploreSource.invalid')}
           onChange={onChange}
@@ -47,6 +61,11 @@ export function ExploreSourceSelector({ source, selfAccessible, state, t, onChan
         />
         {source === 'self' && state !== 'ready' && <Button onClick={retry}>{t('common.retry')}</Button>}
       </Space>
+      {optionHint && (
+        <span id={descriptionId} hidden>
+          {optionHint}
+        </span>
+      )}
       {message && (
         <Typography.Text
           className={styles.hint ?? ''}
@@ -61,8 +80,11 @@ export function ExploreSourceSelector({ source, selfAccessible, state, t, onChan
   );
 }
 
-function sourceMessage(source: string, state: string) {
-  if (source !== 'external' && source !== 'self') return 'invalid';
-  if (source === 'self') return state === 'ready' ? 'selfHint' : state;
-  return state !== 'ready' && state !== 'loading' ? state : undefined;
+function sourceMessages(source: string, state: string, t: TFunction) {
+  // An update about the unselected source must not shift an interactive query toolbar.
+  if (source === 'external') {
+    return state === 'ready' || state === 'loading' ? {} : { optionHint: t(`exploreSource.${state}`) };
+  }
+  if (source !== 'self') return { message: 'invalid' };
+  return { message: state === 'ready' ? 'selfHint' : state };
 }

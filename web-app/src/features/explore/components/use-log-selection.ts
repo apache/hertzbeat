@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { useReturnedLogRow } from './use-log-return-focus';
 import type { LogInspectorAnalysisControls } from '../model/explore-log-inspector-analysis';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { orderHertzBeatLogRowsForPerses } from '@/platform/perses';
@@ -32,6 +33,7 @@ export function useLogSelection(
     () => (sort === 'preserve' ? rows : orderHertzBeatLogRowsForPerses(rows, sort)),
     [rows, sort]
   );
+  useReturnedLogRow(hostRef, orderedRows, evidenceCurrent);
   const [selection, setSelection] = useState<{ identity: string; row: LogRow; at: number }>();
   const currentSelection =
     selection?.identity === runtimeIdentity && (rows.length > 0 || retainLiveSnapshot) ? selection : undefined;

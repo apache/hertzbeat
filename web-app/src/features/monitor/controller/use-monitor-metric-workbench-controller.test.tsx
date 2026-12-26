@@ -42,6 +42,7 @@ vi.mock('../api/monitor-api', async importOriginal => ({
 }));
 vi.mock('@/features/runtime-status', () => runtimeStatus);
 
+import { monitorQueryKeys } from './monitor-query-keys';
 import { useMonitorMetricWorkbenchController } from './use-monitor-metric-workbench-controller';
 
 const monitor = (id = 7): Monitor => ({ id, name: `monitor-${id}`, app: 'website', instance: `host-${id}`, status: 1 });
@@ -74,6 +75,80 @@ describe('useMonitorMetricWorkbenchController', () => {
     api.updateFavoriteMetric.mockResolvedValue(undefined);
   });
   afterEach(() => cleanup());
+
+  it('pauses the relative history tray while an exact overview is active and resumes on return', async () => {
+    const value = monitor();
+    const view = renderController(value, [], '/monitors/7?metric=summary.value&history=30m');
+    const current = () => view.result.current.controller;
+    await waitFor(() => expect(current().state.catalog.kind).toBe('ready'), routeConvergenceWait);
+    act(() => current().actions.activateHistoryChart('summary.value'));
+    await waitFor(() => expect(api.loadHistoryMetric).toHaveBeenCalledTimes(1));
+    const queryKey = monitorQueryKeys.history(value, 'summary.value', '30m', false);
+    const active = () => view.client.getQueryCache().find({ queryKey })?.isActive();
+    expect(active()).toBe(true);
+    act(() => current().historyOverview?.setOpen(true));
+    expect(active()).toBe(false);
+    api.loadRealtimeMetric.mockClear();
+    await act(async () => {
+      await view.client.invalidateQueries();
+    });
+    expect(api.loadRealtimeMetric).not.toHaveBeenCalled();
+    expect(api.loadHistoryMetric).toHaveBeenCalledTimes(1);
+    act(() => current().historyOverview?.setOpen(false));
+    await waitFor(() => expect(api.loadHistoryMetric).toHaveBeenCalledTimes(2));
+    expect(active()).toBe(true);
+  });
+
+  it('lists all chartable history fields but requests only revealed cards with an identical window', async () => {
+    api.loadMonitorMetricCatalog.mockResolvedValue({
+      metrics: [
+        {
+          name: 'summary',
+          visible: true,
+          fields: [
+            { type: 0, field: 'a', label: false },
+            { type: 0, field: 'b', label: false },
+            { type: 0, field: 'c', label: false },
+            { type: 1, field: 'name', label: false }
+          ]
+        }
+      ]
+    });
+    const view = renderController(monitor(), [], '/monitors/7?history=30m');
+    const overview = () => view.result.current.controller.historyOverview!;
+    await waitFor(() =>
+      expect(overview().charts.map(chart => chart.metric.key)).toEqual(['summary.a', 'summary.b', 'summary.c'])
+    );
+    act(() => overview().setOpen(true));
+    expect(api.loadHistoryMetric).not.toHaveBeenCalled();
+    act(() => {
+      overview().activate('summary.a', true);
+      overview().activate('summary.b', true);
+    });
+    await waitFor(() => expect(api.loadHistoryMetric).toHaveBeenCalledTimes(2));
+    expect(api.loadHistoryMetric).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 7 }),
+      expect.objectContaining({ key: 'summary.a' }),
+      '30m',
+      false,
+      expect.any(AbortSignal),
+      overview().window
+    );
+    expect(api.loadHistoryMetric).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 7 }),
+      expect.objectContaining({ key: 'summary.b' }),
+      '30m',
+      false,
+      expect.any(AbortSignal),
+      overview().window
+    );
+    act(() => overview().activate('summary.a', false));
+    expect(overview().charts[0]?.result.kind).toBe('loading');
+    act(() => overview().activate('summary.a', true));
+    expect(api.loadHistoryMetric).toHaveBeenCalledTimes(2);
+    view.rerender({ monitor: monitor(8), embedded: [] });
+    expect(overview().open).toBe(false);
+  });
 
   it('converges metric and history from URL Push, Back, and monitor changes', async () => {
     const view = renderController(
@@ -871,7 +946,7 @@ function renderController(
       )
     }
   );
-  return { ...rendered, refreshDetail };
+  return { ...rendered, refreshDetail, client };
 }
 
 function expectMetricReadsNotCalled() {

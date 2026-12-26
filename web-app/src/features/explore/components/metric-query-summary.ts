@@ -26,5 +26,17 @@ export function metricAdvancedSummary(row: MetricQueryRow, t: TFunction) {
   if (row.timeShiftSeconds) values.push(t('explore.metricComposition.shiftSummary', { value: row.timeShiftSeconds }));
   if (row.rollup) values.push(`${row.rollup.aggregation}(${row.rollup.intervalSeconds} s)`);
   if (row.nestedRollup) values.push(`→ ${row.nestedRollup.aggregation}(${row.nestedRollup.intervalSeconds} s)`);
+  if (row.rollupPlan) values.push(...windowSummary(row.rollupPlan, t));
   return values.join(' · ');
+}
+
+function windowSummary(window: NonNullable<MetricQueryRow['rollupPlan']>, t: TFunction) {
+  const interval =
+    window.mode === 'calendar'
+      ? [t('exploreMetric.calendarUnits.' + window.unit), window.alignment, window.timeZone].join(' ')
+      : window.intervalSeconds + ' s';
+  const layers = (window.layers ?? []).map(
+    layer => `→ ${layer.aggregation}(${layer.kind === 'time' ? layer.intervalSeconds + ' s' : layer.groupBy})`
+  );
+  return [`${t('exploreMetric.windowModes.' + window.mode)} ${window.aggregation}(${interval})`, ...layers];
 }

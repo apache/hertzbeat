@@ -25,6 +25,15 @@
   line-height: 1.6;
   margin: var(--hb-space-2) 0;
 }
+.patternResults {
+  composes: result;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--hb-toolbar-gap);
+}
+.patternResults > p {
+  margin: 0;
+}
 .rail header,
 .rail footer {
   display: flex;
@@ -102,15 +111,25 @@
   flex: 1;
 }
 .stats {
-  display: flex;
-  gap: var(--hb-space-6);
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--hb-space-3);
   margin: var(--hb-space-3) 0;
   padding-block: var(--hb-space-3);
   border-block: 1px solid var(--hb-border);
 }
+.stats > div {
+  grid-column: span 2;
+}
+.stats > .observedTime {
+  grid-column: span 3;
+}
+.stats .observedTime dd {
+  font-size: var(--hb-font-size-secondary, 12px);
+}
 .stats dt {
   color: var(--hb-text-secondary);
-  font-size: 12px;
+  font-size: var(--hb-font-size-secondary, 12px);
 }
 .stats dd {
   font-size: 18px;

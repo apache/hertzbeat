@@ -97,6 +97,7 @@ const baseQueryShape = {
 
 const nativeMonitorKey = z.string().regex(/^[^\p{C}\s]{1,256}$/u);
 const monitorId = z.number().int().safe().positive();
+export const dashboardMonitorSelectorSchema = z.object({ app: nativeMonitorKey, defaultId: monitorId }).strict();
 const nativeSource = { app: nativeMonitorKey, group: nativeMonitorKey, dimension: nativeMonitorKey.optional() };
 const monitorSource = z.discriminatedUnion('mode', [
   z

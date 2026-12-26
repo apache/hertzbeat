@@ -16,13 +16,13 @@
  */
 
 import { createContext, useContext } from 'react';
-import type { LogRow } from '../model/explore-signal-contract';
+import type { CalculatedFieldOrigin } from '../model/explore-log-calculated-field-expression';
 
 export type ContextValue = {
   enabled: boolean;
   identity: string;
-  request: { expression: string; row?: LogRow } | undefined;
-  open: (expression: string, row?: LogRow) => void;
+  request: CalculatedFieldOrigin | undefined;
+  open: (request: CalculatedFieldOrigin) => void;
   clear: () => void;
 };
 export const LogCalculatedFromFieldContext = createContext<ContextValue | undefined>(undefined);

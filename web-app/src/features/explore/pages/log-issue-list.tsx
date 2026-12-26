@@ -21,6 +21,7 @@ import { useTranslation } from 'react-i18next';
 import type { IssueFilters, LogIssue } from '../model/log-error-issues';
 import { useLogErrorIssues, type IssueRequest } from '../controller/use-log-error-issues';
 import { LogIssueTable } from '../components/log-issue-table';
+import { LogIssueMonitorAction } from './log-issue-monitor-action';
 import { LogIssueFilters } from '../components/log-issue-filters';
 import { PatternPager } from '../components/log-pattern-controls';
 import { LogIssueMembers } from './log-issue-members';
@@ -37,6 +38,7 @@ export function IssueList({ request, query }: Props) {
   const data = read.data;
   return (
     <>
+      <LogIssueMonitorAction scope={request.scope} filters={filters} />
       <LogIssueFilters
         filters={filters}
         onApply={v => {

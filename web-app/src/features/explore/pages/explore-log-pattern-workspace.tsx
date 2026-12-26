@@ -19,7 +19,6 @@ import type { TFunction } from 'i18next';
 import { Button } from 'antd';
 import type { ExactTimeWindow } from '@/shared/query-context';
 import { useLogPatternSample } from '../controller/use-log-pattern-sample';
-import { groupLogPatterns } from '../model/explore-log-patterns';
 import type { LogExploreQuery } from '../model/explore-query';
 import { LogGroupToolbar } from '../components/log-group-toolbar';
 import { ExploreLogPatterns } from '../components/explore-log-patterns';
@@ -43,7 +42,8 @@ export function ExploreLogPatternWorkspace({
   return (
     <ExploreLogPatterns
       key={`${path}:${revision}:${load.dataUpdatedAt}`}
-      {...groupLogPatterns(load.data.content, load.data.totalElements)}
+      rows={load.data.content}
+      total={load.data.totalElements}
       timeZone={query.timeZone}
       t={t}
     />

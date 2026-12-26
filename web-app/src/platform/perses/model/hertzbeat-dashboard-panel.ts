@@ -24,7 +24,7 @@ import { z } from 'zod';
 import { metricViewSchema } from '../metrics/metric-view';
 
 import { dashboardQuerySchema } from './hertzbeat-dashboard-query';
-import { dashboardPlainTextSchema } from './hertzbeat-dashboard-text';
+import { dashboardLinksSchema, dashboardPlainTextSchema } from './hertzbeat-dashboard-text';
 
 export const dashboardDisplaySchema = z
   .object({
@@ -130,6 +130,7 @@ export const dashboardPanelSchema = z
     kind: z.literal('Panel'),
     spec: z
       .object({
+        links: dashboardLinksSchema.optional(),
         display: dashboardDisplaySchema,
         plugin: panelPluginSchema,
         queries: z.tuple([querySchema])

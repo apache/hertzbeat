@@ -16,7 +16,7 @@
  */
 
 import { expect, it } from 'vitest';
-import { decorateLogColumns, logColumnGrid } from './hertzbeat-log-columns';
+import { decorateLogColumns, logColumnGrid, logColumnMinimumWidth } from './hertzbeat-log-columns';
 it('gives service and resource fields flexible tracks while keeping the time minimum stable', () => {
   const grid = logColumnGrid([
     { id: 'time', label: 'Time', kind: 'time' },
@@ -65,4 +65,13 @@ it('keeps repeated column decoration stable when a native cell is hidden', () =>
   expect(observer.takeRecords()).toHaveLength(0);
   observer.disconnect();
   expect(severity.hidden).toBe(true);
+});
+
+it('honors explicit track widths and includes them in the scrollable width', () => {
+  const columns = [
+    { id: 'time', kind: 'time' as const, label: 'Time', width: 210 },
+    { id: 'message', kind: 'message' as const, label: 'Message', width: 680 }
+  ];
+  expect(logColumnGrid(columns)).toBe('210px 680px');
+  expect(logColumnMinimumWidth(columns)).toBe(210 + 680 + 24 + 12);
 });

@@ -19,6 +19,7 @@ import { scopedQueryKey, queryContextScopeKey, type ExactTimeWindow, type QueryC
 
 import { exploreQueryContext, exploreUsesExactWindow, type ExploreQuery } from '../model/explore-model';
 
+import type { ExploreLogPreferenceScope } from '../model/explore-log-display-preferences';
 import type { QueryActivity } from '../model/explore-metric-inventory';
 
 const historyRootKey = ['explore-history'] as const;
@@ -36,6 +37,8 @@ export const exploreQueryKeys = {
     ['explore-service-runtime', kind, identity, query, revision] as const,
   referenceTables: (owner: string) => ['explore-metric-reference-tables', owner] as const,
   referenceTable: (owner: string, name: string) => [...exploreQueryKeys.referenceTables(owner), name] as const,
+  logInsights: (actor: ExploreLogPreferenceScope, path: string, revision: number, total: number) =>
+    ['explore-log-insights', actor, path, revision, total] as const,
   logPatterns: (path: string, revision: number) => ['explore-log-patterns', path, revision] as const,
   logCalculated: (path: string, revision: number) => ['explore-log-calculated', path, revision] as const,
   traceStructureAnalysis: (path: string, revision: number) =>
@@ -71,7 +74,7 @@ export const exploreQueryKeys = {
   metricInventoryColumns: (owner: string) => ['explore-metric-inventory-columns', owner] as const,
   metricLabelsRoot: ['explore-metric-labels'] as const,
   metricLabels: (path: string, identity: string) => [...exploreQueryKeys.metricLabelsRoot, path, identity] as const,
-  logScopeSuggestions: (path: string) => ['explore-log-scope-suggestions', path] as const,
+  logScopeSuggestions: (request: unknown) => ['explore-log-scope-suggestions', request] as const,
   metricInventoryScope: (query: ExploreQuery) =>
     [
       ...metricInventoryRootKey,
@@ -114,6 +117,13 @@ export const exploreQueryKeys = {
       ...scopedQueryKey(['explore-investigation', 'trace'], context, window, refreshRevision),
       { traceId, spanId, source: source ?? 'external' }
     ] as const,
+  logResourceContext: (
+    actor: import('../model/explore-log-display-preferences').ExploreLogPreferenceScope | undefined,
+    uid: string,
+    source: string | undefined,
+    window: ExactTimeWindow,
+    revision: number
+  ) => ['explore-log-resource-context', actor, source ?? 'external', uid, window.from, window.to, revision] as const,
   logInvestigation: (
     context: QueryContext,
     window: ExactTimeWindow,
