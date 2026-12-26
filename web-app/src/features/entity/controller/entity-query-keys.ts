@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import type { CatalogMonitorContext } from '@/shared/navigation/catalog-monitor';
 import { entityRegistrationQueryKeys } from '../model/entity-registration-query';
 import type { EntityMonitorQuery } from '../model/entity-contract';
 import { normalizeEntityMonitorQuery } from '../model/entity-monitor-query';
@@ -31,8 +32,16 @@ export const entityQueryKeys = {
   detail: (id: number | undefined) => [...entityQueryKeys.all, 'detail', id] as const,
   signal: (id: number, signal: string, window: string, refreshRevision: number, source = 'external') =>
     [...entityQueryKeys.detail(id), 'signal', signal, window, refreshRevision, source] as const,
+  monitorPages: (id: number | undefined) => [...entityQueryKeys.detail(id), 'monitors'] as const,
+  monitorCreation: (workspace: string | null | undefined, context: CatalogMonitorContext | undefined) =>
+    [
+      ...entityQueryKeys.detail(context?.entityId),
+      'monitor-create',
+      workspace,
+      context?.deployment ?? context?.identity
+    ] as const,
   monitors: (id: number | undefined, query: EntityMonitorQuery) =>
-    [...entityQueryKeys.detail(id), 'monitors', normalizeEntityMonitorQuery(query)] as const,
+    [...entityQueryKeys.monitorPages(id), normalizeEntityMonitorQuery(query)] as const,
   editor: (id: number | undefined) => [...entityQueryKeys.all, 'editor', id] as const,
   definitions: () => [...entityQueryKeys.all, 'definition'] as const,
   definition: (id: number | undefined, format: string) => [...entityQueryKeys.definitions(), id, format] as const,

@@ -34,11 +34,17 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import java.time.Duration;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import org.apache.hertzbeat.common.constants.CommonConstants;
+import org.apache.hertzbeat.common.entity.manager.Monitor;
+import org.apache.hertzbeat.common.entity.manager.MonitorBind;
 import org.apache.hertzbeat.common.entity.message.CollectRep;
+import org.apache.hertzbeat.common.observability.gateway.AuthTokenRequestContext;
 import org.apache.hertzbeat.common.queue.CommonDataQueue;
 import org.apache.hertzbeat.manager.maintenance.MetadataMaintenanceErrorCode;
 import org.apache.hertzbeat.manager.maintenance.MetadataMaintenanceException;
@@ -49,10 +55,57 @@ import org.apache.hertzbeat.manager.dao.MonitorDao;
 import org.apache.hertzbeat.manager.dao.ParamDao;
 import org.apache.hertzbeat.manager.scheduler.ManagerWorkerPool;
 import org.apache.hertzbeat.manager.service.MonitorService;
+import org.apache.hertzbeat.manager.service.entity.MonitorWorkspace;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 
 class ServiceDiscoveryWorkerTest {
+
+    @Test
+    void discoveryUsesPersistedParentScopeAndRejectsForeignChildrenBeforeChanges() {
+        MonitorDao monitors = mock(MonitorDao.class);
+        MonitorBindDao binds = mock(MonitorBindDao.class);
+        MonitorService service = mock(MonitorService.class);
+        var worker = new ServiceDiscoveryWorker(service, mock(ParamDao.class), monitors, binds,
+                mock(CollectorMonitorBindDao.class), mock(CommonDataQueue.class), mock(ManagerWorkerPool.class));
+        Monitor parent = Monitor.builder().id(42L).app("ping").name("sd").scrape("http_sd")
+                .status(CommonConstants.MONITOR_UP_CODE).build();
+        when(monitors.findById(42L)).thenReturn(Optional.of(parent));
+        when(binds.findMonitorBindsByBizId(42L)).thenReturn(List.of(
+                MonitorBind.builder().bizId(42L).monitorId(7L).keyStr("old:").build()));
+        when(monitors.countByWorkspaceIdAndIdIn("parent", Set.of(7L))).thenReturn(0L, 1L);
+        AuthTokenRequestContext.bindWorkspaceId("previous");
+        AuthTokenRequestContext.bindAuthenticatedWorkspaceId("other");
+        try (var data = CollectRep.MetricsData.newBuilder().setId(42L).setApp("http_sd")
+                .addField(CollectRep.Field.newBuilder().setName("host").setType(CommonConstants.TYPE_STRING).build())
+                .addValueRow(CollectRep.ValueRow.newBuilder().addColumn("127.0.0.1").build()).build()) {
+            worker.reconcile(data);
+            org.mockito.Mockito.verifyNoInteractions(binds, service);
+            parent.setWorkspaceId("parent");
+            assertThatThrownBy(() -> worker.reconcile(data)).isInstanceOf(IllegalArgumentException.class);
+            org.mockito.Mockito.verifyNoInteractions(service);
+            assertThat(MonitorWorkspace.current()).isEqualTo("other");
+            doAnswer(invocation -> {
+                assertThat(MonitorWorkspace.current()).isEqualTo("parent");
+                Monitor child = invocation.getArgument(0);
+                child.setId(8L);
+                return null;
+            }).when(service).addMonitor(any(), any(), any(), any());
+            doAnswer(invocation -> {
+                assertThat(MonitorWorkspace.current()).isEqualTo("parent");
+                return null;
+            }).when(service).deleteMonitors(Set.of(7L));
+
+            worker.reconcile(data);
+            verify(service).addMonitor(any(), any(), any(), any());
+            verify(service).deleteMonitors(Set.of(7L));
+            assertThat(AuthTokenRequestContext.currentWorkspaceId()).isEqualTo("previous");
+            assertThat(AuthTokenRequestContext.currentAuthenticatedWorkspaceId()).isEqualTo("other");
+        } finally {
+            AuthTokenRequestContext.clear();
+        }
+    }
+
 
     @Test
     void expectedPollInterruptionRestoresStatusAndStopsWithoutErrorDetail() throws Exception {

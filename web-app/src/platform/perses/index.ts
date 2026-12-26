@@ -156,6 +156,7 @@ export { metricDisplayData } from './metrics/metric-display-data';
 export { metricSourceOutcome } from './datasource/hertzbeat-metric-composition';
 
 export {
+  hasLogGroupResults,
   logAnalysisDraftSchema,
   type LogAnalysisState,
   DEFAULT_LOG_ANALYSIS,
@@ -247,4 +248,5 @@ export { metricAxisBoundsValid, metricAxisDataExtent, type MetricAxisDomain } fr
 export { metricAxisScaleValid } from './metrics/metric-axis-scale';
 export { metricLegendGroup, metricLegendNames } from './metrics/metric-display-data';
 export { observationControl } from './metrics/metric-rate-control';
-export { histogramSamples, shiftHistogramSamples } from './metrics/native-histogram';
+export { NativeHistogramChart } from './runtime/native-histogram-chart';
+export { histogramSamples, nativeHistogramJson, shiftHistogramSamples } from './metrics/native-histogram';

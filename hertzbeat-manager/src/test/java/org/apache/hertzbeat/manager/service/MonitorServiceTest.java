@@ -66,6 +66,7 @@ import org.apache.hertzbeat.manager.scheduler.CollectJobScheduling;
 import org.apache.hertzbeat.manager.component.validator.ParamValidatorManager;
 import org.apache.hertzbeat.manager.service.entity.EntityIdentityResolutionService;
 import org.apache.hertzbeat.manager.service.entity.EntityMonitorBindService;
+import org.apache.hertzbeat.manager.service.entity.MonitorWorkspaceExtension;
 import org.apache.hertzbeat.manager.service.entity.OldMonitorAlertBindWriteModelService;
 import org.apache.hertzbeat.manager.service.entity.OldMonitorCatalogQueryService;
 import org.apache.hertzbeat.manager.service.entity.OldMonitorCatalogWriteModelService;
@@ -132,7 +133,7 @@ import org.springframework.test.util.ReflectionTestUtils;
  *
  * @see LabelServiceTest
  */
-@ExtendWith(MockitoExtension.class)
+@ExtendWith({MockitoExtension.class, MonitorWorkspaceExtension.class})
 class MonitorServiceTest {
 
     @InjectMocks
@@ -271,6 +272,24 @@ class MonitorServiceTest {
     }
 
     @Test
+    void missingAndForeignMonitorsNeverReachCredentialRestoreOrJobScheduling() {
+        Monitor monitor = Monitor.builder().id(42L).workspaceId("owner").name("hidden").app("ollama").intervals(60).build();
+        MonitorDto dto = new MonitorDto();
+        dto.setMonitor(monitor);
+        dto.setParams(List.of(Param.builder().field("apiKey").paramValue(MonitorParam.SECRET_MASK).build()));
+        assertThrows(IllegalArgumentException.class, () -> monitorService.validate(dto, true));
+        assertThrows(IllegalArgumentException.class, () -> monitorService.validate(dto, null));
+        assertThrows(IllegalArgumentException.class, () -> monitorService.detectMonitor(monitor, List.of(), null));
+        assertThrows(IllegalArgumentException.class, () -> monitorService.modifyMonitor(monitor, List.of(), null, null));
+        assertThrows(MonitorCopySourceNotFoundException.class, () -> monitorService.copyMonitor(42L));
+        assertThrows(IllegalArgumentException.class, () -> monitorService.deleteMonitors(Set.of(42L, 43L)));
+        assertThrows(IllegalArgumentException.class, () -> monitorService.cancelManageMonitors(Set.of(42L, 43L)));
+        assertThrows(IllegalArgumentException.class, () -> monitorService.enableManageMonitors(Set.of(42L, 43L)));
+        org.mockito.Mockito.verifyNoInteractions(paramDao, collectJobScheduling, monitorBindDao);
+        verify(monitorDao, never()).save(any());
+    }
+
+    @Test
     void validateModifyRestoresTheStoredCredentialBehindTheResponseMask() {
         long monitorId = 101L;
         Monitor monitor = Monitor.builder()
@@ -297,11 +316,12 @@ class MonitorServiceTest {
                 .build();
         MonitorDto dto = new MonitorDto();
         dto.setMonitor(monitor);
+        when(monitorDao.findByWorkspaceIdAndId("owner", monitor.getId())).thenReturn(Optional.of(monitor));
         dto.setParams(List.of(submitted));
         when(appService.getAppParamDefines("ollama"))
                 .thenReturn(List.of(newParamDefine("apiKey", "password", false)));
         when(appService.getAppDefineOption("ollama-local")).thenReturn(Optional.empty());
-        when(monitorDao.findMonitorByNameEquals("ollama-local")).thenReturn(Optional.of(monitor));
+        when(monitorDao.findByWorkspaceIdAndName("owner", "ollama-local")).thenReturn(Optional.of(monitor));
         when(paramDao.findParamsByMonitorId(monitorId)).thenReturn(List.of(stored));
         Job job = new Job();
         job.setMetrics(Collections.emptyList());
@@ -342,6 +362,7 @@ class MonitorServiceTest {
                 .build();
         MonitorDto dto = new MonitorDto();
         dto.setMonitor(monitor);
+        when(monitorDao.findByWorkspaceIdAndId("owner", monitor.getId())).thenReturn(Optional.of(monitor));
         dto.setParams(List.of(submitted));
         when(appService.getAppParamDefines("ollama"))
                 .thenReturn(List.of(newParamDefine("apiKey", "password", false)));
@@ -395,12 +416,13 @@ class MonitorServiceTest {
                 .build();
         MonitorDto dto = new MonitorDto();
         dto.setMonitor(monitor);
+        when(monitorDao.findByWorkspaceIdAndId("owner", monitor.getId())).thenReturn(Optional.of(monitor));
         dto.setParams(List.of(submittedHost, submittedSecret));
         when(appService.getAppParamDefines("ollama")).thenReturn(List.of(
                 newParamDefine("host", "host", true),
                 newParamDefine("apiKey", "password", false)));
         when(appService.getAppDefineOption("ollama-remote")).thenReturn(Optional.empty());
-        when(monitorDao.findMonitorByNameEquals("ollama-remote")).thenReturn(Optional.of(monitor));
+        when(monitorDao.findByWorkspaceIdAndName("owner", "ollama-remote")).thenReturn(Optional.of(monitor));
         when(paramDao.findParamsByMonitorId(monitorId)).thenReturn(List.of(storedHost, storedSecret));
 
         assertThrows(IllegalArgumentException.class, () -> monitorService.validate(dto, true));
@@ -440,13 +462,14 @@ class MonitorServiceTest {
                 .build();
         MonitorDto dto = new MonitorDto();
         dto.setMonitor(monitor);
+        when(monitorDao.findByWorkspaceIdAndId("owner", monitor.getId())).thenReturn(Optional.of(monitor));
         dto.setParams(List.of(submittedUrl, submittedToken));
         when(appService.getAppParamDefines("prometheus")).thenReturn(Collections.emptyList());
         when(appService.getAppParamDefines("http_sd")).thenReturn(List.of(
                 newParamDefine("__sd_url__", "text", true),
                 newParamDefine("__sd_token__", "password", false)));
         when(appService.getAppDefineOption("discovered-prometheus")).thenReturn(Optional.empty());
-        when(monitorDao.findMonitorByNameEquals("discovered-prometheus")).thenReturn(Optional.of(monitor));
+        when(monitorDao.findByWorkspaceIdAndName("owner", "discovered-prometheus")).thenReturn(Optional.of(monitor));
         when(paramDao.findParamsByMonitorId(monitorId)).thenReturn(List.of(storedUrl, storedToken));
         Job applicationJob = new Job();
         applicationJob.setMetrics(Collections.emptyList());
@@ -498,6 +521,7 @@ class MonitorServiceTest {
         when(appService.getAppDefine("mysql")).thenReturn(applicationJob);
         when(appService.getAppDefine("http_sd")).thenReturn(scrapeJob);
 
+        when(monitorDao.findByWorkspaceIdAndId("owner", 104L)).thenReturn(Optional.of(monitor));
         monitorService.validate(dto, null);
 
         verify(paramValidatorManager).validate(
@@ -523,6 +547,7 @@ class MonitorServiceTest {
         when(collectJobScheduling.collectSyncJobData(job)).thenReturn(collectRep);
 
         List<Param> params = Collections.singletonList(new Param());
+        when(monitorDao.findByWorkspaceIdAndId("owner", 1L)).thenReturn(Optional.of(monitor));
         assertThrows(MonitorDetectException.class, () -> monitorService.detectMonitor(monitor, params, null));
     }
 
@@ -548,6 +573,7 @@ class MonitorServiceTest {
         when(collectJobScheduling.collectSyncJobData(job)).thenReturn(List.of(failCode, otherGroup));
 
         List<Param> params = Collections.singletonList(new Param());
+        when(monitorDao.findByWorkspaceIdAndId("owner", 1L)).thenReturn(Optional.of(monitor));
         var failure = assertThrows(MonitorDetectException.class, () -> monitorService.detectMonitor(monitor, params, null));
         assertEquals("collect timeout", failure.getMessage());
         verify(failCode).close();
@@ -671,12 +697,16 @@ class MonitorServiceTest {
         List<Param> params = Collections.singletonList(
                 Param.builder().field("host").paramValue("localhost").build());
         when(paramDao.saveAll(params)).thenReturn(params);
+        params.getFirst().setId(4242L);
+        params.getFirst().setMonitorId(4343L);
         monitor.setWorkspaceId("untrusted");
         AuthTokenRequestContext.bindWorkspaceId("worker");
         AuthTokenRequestContext.bindAuthenticatedWorkspaceId("authenticated");
         try {
             assertDoesNotThrow(() -> monitorService.addMonitor(monitor, params, null, null));
             assertEquals("authenticated", monitor.getWorkspaceId());
+            assertNull(params.getFirst().getId());
+            assertEquals(monitor.getId(), params.getFirst().getMonitorId());
         } finally {
             AuthTokenRequestContext.clear();
         }
@@ -794,7 +824,7 @@ class MonitorServiceTest {
         long monitorId = 7L;
         Monitor stored = Monitor.builder().jobId(1L).intervals(60).app("demoApp").name("ssl")
                 .instance("www.example.com:443").id(monitorId).build();
-        when(monitorDao.findById(monitorId)).thenReturn(Optional.of(stored));
+        when(monitorDao.findByWorkspaceIdAndId("owner", monitorId)).thenReturn(Optional.of(stored));
         List<Param> params = List.of(Param.builder().field("host").paramValue("www.example.com").build(),
                 Param.builder().field("port").paramValue("443").build());
 
@@ -834,8 +864,9 @@ class MonitorServiceTest {
         Monitor monitor = Monitor.builder().name("memory").instance("host").id(1L).build();
         dto.setMonitor(monitor);
         Boolean isModify = true;
+        when(monitorDao.findByWorkspaceIdAndId("owner", monitor.getId())).thenReturn(Optional.of(monitor));
         Monitor existMonitor = Monitor.builder().name("memory").instance("host").id(2L).build();
-        when(monitorDao.findMonitorByNameEquals(monitor.getName())).thenReturn(Optional.of(existMonitor));
+        when(monitorDao.findByWorkspaceIdAndName("owner", monitor.getName())).thenReturn(Optional.of(existMonitor));
         try {
             monitorService.validate(dto, isModify);
         } catch (IllegalArgumentException e) {
@@ -850,6 +881,7 @@ class MonitorServiceTest {
         dto.setCollector("collector-a");
         Monitor monitor = Monitor.builder().name("memory").instance("host").app("demoApp").id(1L).build();
         dto.setMonitor(monitor);
+        when(monitorDao.findByWorkspaceIdAndId("owner", monitor.getId())).thenReturn(Optional.of(monitor));
         when(collectorDao.findCollectorByName("collector-a")).thenReturn(Optional.empty());
 
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
@@ -865,6 +897,7 @@ class MonitorServiceTest {
         dto.setCollector("collector-a");
         Monitor monitor = Monitor.builder().name("memory").instance("host").app("demoApp").id(1L).build();
         dto.setMonitor(monitor);
+        when(monitorDao.findByWorkspaceIdAndId("owner", monitor.getId())).thenReturn(Optional.of(monitor));
         when(collectorDao.findCollectorByName("collector-a")).thenReturn(Optional.of(new Collector()));
 
         assertDoesNotThrow(() -> monitorService.validate(dto, null));
@@ -888,8 +921,9 @@ class MonitorServiceTest {
         Monitor monitor = Monitor.builder().name("memory").instance("host").id(1L).build();
         dto.setMonitor(monitor);
         Boolean isModify = true;
+        when(monitorDao.findByWorkspaceIdAndId("owner", monitor.getId())).thenReturn(Optional.of(monitor));
         Monitor existMonitor = Monitor.builder().name("memory").instance("host").id(1L).build();
-        when(monitorDao.findMonitorByNameEquals(monitor.getName())).thenReturn(Optional.of(existMonitor));
+        when(monitorDao.findByWorkspaceIdAndName("owner", monitor.getName())).thenReturn(Optional.of(existMonitor));
         List<ParamDefineInfo> paramDefines = new ArrayList<>();
         ParamDefineInfo pd = newParamDefine(field, null, true);
         paramDefines.add(pd);
@@ -918,8 +952,9 @@ class MonitorServiceTest {
         Monitor monitor = Monitor.builder().name("memory").instance("host").id(1L).build();
         dto.setMonitor(monitor);
         Boolean isModify = true;
+        when(monitorDao.findByWorkspaceIdAndId("owner", monitor.getId())).thenReturn(Optional.of(monitor));
         Monitor existMonitor = Monitor.builder().name("memory").instance("host").id(1L).build();
-        when(monitorDao.findMonitorByNameEquals(monitor.getName())).thenReturn(Optional.of(existMonitor));
+        when(monitorDao.findByWorkspaceIdAndName("owner", monitor.getName())).thenReturn(Optional.of(existMonitor));
         List<ParamDefineInfo> paramDefines = new ArrayList<>();
         ParamDefineInfo paramDefine = newParamDefine(field, "number", true);
         paramDefine.setRange("[0,233]");
@@ -953,8 +988,9 @@ class MonitorServiceTest {
         Monitor monitor = Monitor.builder().name("memory").instance("host").id(1L).build();
         dto.setMonitor(monitor);
         Boolean isModify = true;
+        when(monitorDao.findByWorkspaceIdAndId("owner", monitor.getId())).thenReturn(Optional.of(monitor));
         Monitor existMonitor = Monitor.builder().name("memory").instance("host").id(1L).build();
-        when(monitorDao.findMonitorByNameEquals(monitor.getName())).thenReturn(Optional.of(existMonitor));
+        when(monitorDao.findByWorkspaceIdAndName("owner", monitor.getName())).thenReturn(Optional.of(existMonitor));
         List<ParamDefineInfo> paramDefines = new ArrayList<>();
         ParamDefineInfo paramDefine = newParamDefine(field, "number", true);
         paramDefine.setRange("[0,233]");
@@ -988,8 +1024,9 @@ class MonitorServiceTest {
         Monitor monitor = Monitor.builder().name("memory").instance("host").id(1L).build();
         dto.setMonitor(monitor);
         Boolean isModify = true;
+        when(monitorDao.findByWorkspaceIdAndId("owner", monitor.getId())).thenReturn(Optional.of(monitor));
         Monitor existMonitor = Monitor.builder().name("memory").instance("host").id(1L).build();
-        when(monitorDao.findMonitorByNameEquals(monitor.getName())).thenReturn(Optional.of(existMonitor));
+        when(monitorDao.findByWorkspaceIdAndName("owner", monitor.getName())).thenReturn(Optional.of(existMonitor));
         List<ParamDefineInfo> paramDefines = new ArrayList<>();
         Short limit = 3;
         ParamDefineInfo paramDefine = newParamDefine(field, "text", true);
@@ -1030,8 +1067,9 @@ class MonitorServiceTest {
         Monitor monitor = Monitor.builder().name("memory").instance("host").id(1L).build();
         dto.setMonitor(monitor);
         Boolean isModify = true;
+        when(monitorDao.findByWorkspaceIdAndId("owner", monitor.getId())).thenReturn(Optional.of(monitor));
         Monitor existMonitor = Monitor.builder().name("memory").instance("host").id(1L).build();
-        when(monitorDao.findMonitorByNameEquals(monitor.getName())).thenReturn(Optional.of(existMonitor));
+        when(monitorDao.findByWorkspaceIdAndName("owner", monitor.getName())).thenReturn(Optional.of(existMonitor));
         List<ParamDefineInfo> paramDefines = new ArrayList<>();
         Short limit = 3;
         ParamDefineInfo paramDefine = newParamDefine(field, "host", true);
@@ -1076,8 +1114,9 @@ class MonitorServiceTest {
         Monitor monitor = Monitor.builder().name("memory").instance("host").id(1L).build();
         dto.setMonitor(monitor);
         Boolean isModify = true;
+        when(monitorDao.findByWorkspaceIdAndId("owner", monitor.getId())).thenReturn(Optional.of(monitor));
         Monitor existMonitor = Monitor.builder().name("memory").instance("host").id(1L).build();
-        when(monitorDao.findMonitorByNameEquals(monitor.getName())).thenReturn(Optional.of(existMonitor));
+        when(monitorDao.findByWorkspaceIdAndName("owner", monitor.getName())).thenReturn(Optional.of(existMonitor));
         List<ParamDefineInfo> paramDefines = new ArrayList<>();
         Short limit = 3;
         String type = "boolean";
@@ -1123,8 +1162,9 @@ class MonitorServiceTest {
         Monitor monitor = Monitor.builder().name("memory").instance("host").id(1L).build();
         dto.setMonitor(monitor);
         Boolean isModify = true;
+        when(monitorDao.findByWorkspaceIdAndId("owner", monitor.getId())).thenReturn(Optional.of(monitor));
         Monitor existMonitor = Monitor.builder().name("memory").instance("host").id(1L).build();
-        when(monitorDao.findMonitorByNameEquals(monitor.getName())).thenReturn(Optional.of(existMonitor));
+        when(monitorDao.findByWorkspaceIdAndName("owner", monitor.getName())).thenReturn(Optional.of(existMonitor));
         List<ParamDefineInfo> paramDefines = new ArrayList<>();
         Short limit = 3;
         String type = "radio";
@@ -1175,8 +1215,9 @@ class MonitorServiceTest {
         Monitor monitor = Monitor.builder().name("memory").instance("host").id(1L).build();
         dto.setMonitor(monitor);
         Boolean isModify = true;
+        when(monitorDao.findByWorkspaceIdAndId("owner", monitor.getId())).thenReturn(Optional.of(monitor));
         Monitor existMonitor = Monitor.builder().name("memory").instance("host").id(1L).build();
-        when(monitorDao.findMonitorByNameEquals(monitor.getName())).thenReturn(Optional.of(existMonitor));
+        when(monitorDao.findByWorkspaceIdAndName("owner", monitor.getName())).thenReturn(Optional.of(existMonitor));
         List<ParamDefineInfo> paramDefines = new ArrayList<>();
         Short limit = 3;
         String type = "none";
@@ -1226,6 +1267,9 @@ class MonitorServiceTest {
             dto.setParams(Collections.emptyList());
 
             if (valid) {
+                if (isModify) {
+                    when(monitorDao.findByWorkspaceIdAndId("owner", 1L)).thenReturn(Optional.of(dto.getMonitor()));
+                }
                 assertDoesNotThrow(() -> monitorService.validate(dto, isModify));
                 assertEquals("interval", dto.getMonitor().getScheduleType());
                 assertEquals(null, dto.getMonitor().getCronExpression());
@@ -1254,6 +1298,9 @@ class MonitorServiceTest {
             dto.setParams(Collections.emptyList());
 
             if (valid) {
+                if (isModify) {
+                    when(monitorDao.findByWorkspaceIdAndId("owner", 1L)).thenReturn(Optional.of(dto.getMonitor()));
+                }
                 assertDoesNotThrow(() -> monitorService.validate(dto, isModify));
                 assertEquals(10, dto.getMonitor().getIntervals());
             } else {
@@ -1293,18 +1340,18 @@ class MonitorServiceTest {
         Monitor monitor = Monitor.builder().jobId(1L).intervals(10).app("app").name("memory").instance("host")
                 .id(monitorId).build();
         dto.setMonitor(monitor);
-        when(monitorDao.findById(monitorId)).thenReturn(Optional.empty());
+        when(monitorDao.findByWorkspaceIdAndId("owner", monitorId)).thenReturn(Optional.empty());
         try {
             monitorService.modifyMonitor(dto.getMonitor(), dto.getParams(), null, null);
         } catch (IllegalArgumentException e) {
-            assertEquals("The Monitor " + monitorId + " not exists", e.getMessage());
+            assertEquals("Monitor not found", e.getMessage());
         }
         reset();
         /*
          * The [monitoring type] of monitor cannot be modified.
          */
         Monitor existErrorMonitor = Monitor.builder().app("app2").name("memory").instance("host").id(monitorId).build();
-        when(monitorDao.findById(monitorId)).thenReturn(Optional.of(existErrorMonitor));
+        when(monitorDao.findByWorkspaceIdAndId("owner", monitorId)).thenReturn(Optional.of(existErrorMonitor));
         try {
             monitorService.modifyMonitor(dto.getMonitor(), dto.getParams(), null, null);
         } catch (IllegalArgumentException e) {
@@ -1313,7 +1360,7 @@ class MonitorServiceTest {
         reset();
         Monitor existOkMonitor = Monitor.builder().jobId(1L).intervals(10).app("app").name("memory").instance("host")
                 .id(monitorId).build();
-        when(monitorDao.findById(monitorId)).thenReturn(Optional.of(existOkMonitor));
+        when(monitorDao.findByWorkspaceIdAndId("owner", monitorId)).thenReturn(Optional.of(existOkMonitor));
         when(monitorDao.save(any(Monitor.class))).thenThrow(RuntimeException.class);
 
         assertThrows(MonitorDatabaseException.class,
@@ -1349,7 +1396,7 @@ class MonitorServiceTest {
         availableMetric.setPriority((byte) 0);
         job.setMetrics(List.of(availableMetric));
 
-        when(monitorDao.findById(monitorId)).thenReturn(Optional.of(existOkMonitor));
+        when(monitorDao.findByWorkspaceIdAndId("owner", monitorId)).thenReturn(Optional.of(existOkMonitor));
         when(appService.getAppDefine("mysql")).thenReturn(job);
         when(collectJobScheduling.updateAsyncCollectJob(any(Job.class))).thenReturn(11L);
         lenient().doThrow(new AssertionError("save must not block on one-time detect"))
@@ -1392,7 +1439,7 @@ class MonitorServiceTest {
                 Param.builder().field("host").paramValue("https://example.com:8443/path").build(),
                 Param.builder().field("port").paramValue("443").build());
         Job job = new Job();
-        when(monitorDao.findById(monitorId)).thenReturn(Optional.of(existing));
+        when(monitorDao.findByWorkspaceIdAndId("owner", monitorId)).thenReturn(Optional.of(existing));
         when(appService.getAppDefine("website")).thenReturn(job);
         when(collectJobScheduling.updateAsyncCollectJob(job)).thenReturn(21L);
 
@@ -1430,7 +1477,7 @@ class MonitorServiceTest {
                 Param.builder().field("host").paramValue("db.example.com").build(),
                 Param.builder().field("port").paramValue("3306").build());
         Job job = new Job();
-        when(monitorDao.findById(monitorId)).thenReturn(Optional.of(existing));
+        when(monitorDao.findByWorkspaceIdAndId("owner", monitorId)).thenReturn(Optional.of(existing));
         when(appService.getAppDefine("kubernetes")).thenReturn(job);
         when(collectJobScheduling.updateAsyncCollectJob(job)).thenReturn(31L);
 
@@ -1450,7 +1497,8 @@ class MonitorServiceTest {
                     .build();
             monitors.add(monitor);
         }
-        when(monitorDao.findMonitorsByIdIn(ids)).thenReturn(monitors);
+        when(monitorDao.countByWorkspaceIdAndIdIn("owner", ids)).thenReturn((long) ids.size());
+        when(monitorDao.findByWorkspaceIdAndIdIn("owner", ids)).thenReturn(monitors);
 
         assertDoesNotThrow(() -> monitorService.deleteMonitor(1L));
     }
@@ -1467,7 +1515,8 @@ class MonitorServiceTest {
                     .build();
             monitors.add(monitor);
         }
-        when(monitorDao.findMonitorsByIdIn(ids)).thenReturn(monitors);
+        when(monitorDao.countByWorkspaceIdAndIdIn("owner", ids)).thenReturn((long) ids.size());
+        when(monitorDao.findByWorkspaceIdAndIdIn("owner", ids)).thenReturn(monitors);
         assertDoesNotThrow(() -> monitorService.deleteMonitors(ids));
         verify(entityMonitorBindService).deleteMonitorBindsByMonitorIds(ids);
     }
@@ -1482,7 +1531,8 @@ class MonitorServiceTest {
                 .bizId(1L)
                 .monitorId(3L)
                 .build()));
-        when(monitorDao.findMonitorsByIdIn(expandedIds)).thenReturn(List.of(
+        when(monitorDao.countByWorkspaceIdAndIdIn("owner", ids)).thenReturn((long) ids.size());
+        when(monitorDao.findByWorkspaceIdAndIdIn("owner", expandedIds)).thenReturn(List.of(
                 Monitor.builder().jobId(1L).intervals(10).app("app").name("memory").instance("host").id(1L).build(),
                 Monitor.builder().jobId(2L).intervals(10).app("app").name("disk").instance("host").id(2L).build(),
                 Monitor.builder().jobId(3L).intervals(10).app("app").name("child").instance("host").id(3L).build()));
@@ -1508,14 +1558,15 @@ class MonitorServiceTest {
                         .bizId(2L)
                         .monitorId(3L)
                         .build()));
-        when(monitorDao.findMonitorsByIdIn(expandedIds)).thenReturn(List.of(
+        when(monitorDao.countByWorkspaceIdAndIdIn("owner", ids)).thenReturn((long) ids.size());
+        when(monitorDao.findByWorkspaceIdAndIdIn("owner", expandedIds)).thenReturn(List.of(
                 Monitor.builder().jobId(1L).intervals(10).app("app").name("memory").instance("host").id(1L).build(),
                 Monitor.builder().jobId(2L).intervals(10).app("app").name("disk").instance("host").id(2L).build(),
                 Monitor.builder().jobId(3L).intervals(10).app("app").name("child").instance("host").id(3L).build()));
 
         assertDoesNotThrow(() -> monitorService.deleteMonitors(ids));
 
-        verify(monitorDao).findMonitorsByIdIn(expandedIds);
+        verify(monitorDao).findByWorkspaceIdAndIdIn("owner", expandedIds);
         verify(paramDao).deleteParamsByMonitorIdIn(expandedIds);
         verify(entityMonitorBindService).deleteMonitorBindsByMonitorIds(expandedIds);
     }
@@ -1531,14 +1582,15 @@ class MonitorServiceTest {
                 .bizId(1L)
                 .monitorId(3L)
                 .build()));
-        when(monitorDao.findMonitorsByIdIn(expandedIds)).thenReturn(List.of(
+        when(monitorDao.countByWorkspaceIdAndIdIn("owner", sanitizedIds)).thenReturn((long) sanitizedIds.size());
+        when(monitorDao.findByWorkspaceIdAndIdIn("owner", expandedIds)).thenReturn(List.of(
                 Monitor.builder().jobId(1L).intervals(10).app("app").name("memory").instance("host").id(1L).build(),
                 Monitor.builder().jobId(3L).intervals(10).app("app").name("child").instance("host").id(3L).build()));
 
         assertDoesNotThrow(() -> monitorService.deleteMonitors(submittedIds));
 
         verify(monitorBindDao).findMonitorBindsByBizIdIn(sanitizedIds);
-        verify(monitorDao).findMonitorsByIdIn(expandedIds);
+        verify(monitorDao).findByWorkspaceIdAndIdIn("owner", expandedIds);
         verify(paramDao).deleteParamsByMonitorIdIn(expandedIds);
         verify(entityMonitorBindService).deleteMonitorBindsByMonitorIds(expandedIds);
     }
@@ -1548,7 +1600,7 @@ class MonitorServiceTest {
         long id = 1L;
         Monitor monitor = Monitor.builder().jobId(id).intervals(10).app("app").name("memory").instance("host").id(id)
                 .build();
-        when(monitorDao.findById(id)).thenReturn(Optional.of(monitor));
+        when(monitorDao.findByWorkspaceIdAndId("owner", id)).thenReturn(Optional.of(monitor));
         List<Param> params = Collections.singletonList(new Param());
         when(paramDao.findParamsByMonitorId(id)).thenReturn(params);
         Job job = new Job();
@@ -1577,7 +1629,7 @@ class MonitorServiceTest {
                 .paramValue(ciphertext)
                 .type(CommonConstants.PARAM_TYPE_PASSWORD)
                 .build();
-        when(monitorDao.findById(id)).thenReturn(Optional.of(monitor));
+        when(monitorDao.findByWorkspaceIdAndId("owner", id)).thenReturn(Optional.of(monitor));
         when(paramDao.findParamsByMonitorId(id)).thenReturn(List.of(secret));
         Job job = new Job();
         job.setMetrics(new ArrayList<>());
@@ -1613,11 +1665,14 @@ class MonitorServiceTest {
             CriteriaBuilder cb = mock(CriteriaBuilder.class);
             CriteriaQuery<?> query = mock(CriteriaQuery.class);
             Root<Monitor> root = mock(Root.class);
+            Path<String> workspacePath = mock(Path.class);
+            when(root.<String>get("workspaceId")).thenReturn(workspacePath);
             Path<String> labelsPath = mock(Path.class);
             when(root.<String>get("labels")).thenReturn(labelsPath);
 
             spec.toPredicate(root, query, cb);
 
+            verify(cb).equal(workspacePath, "owner");
             verify(cb).like(labelsPath, "%\"team\":\"platform\"%");
             return Page.empty();
         });
@@ -1638,7 +1693,8 @@ class MonitorServiceTest {
                     .build();
             monitors.add(monitor);
         }
-        when(monitorDao.findMonitorsByIdIn(ids)).thenReturn(monitors);
+        when(monitorDao.countByWorkspaceIdAndIdIn("owner", ids)).thenReturn((long) ids.size());
+        when(monitorDao.findByWorkspaceIdAndIdIn("owner", ids)).thenReturn(monitors);
         assertDoesNotThrow(() -> monitorService.cancelManageMonitors(ids));
     }
 
@@ -1650,7 +1706,8 @@ class MonitorServiceTest {
                 .bizId(1L)
                 .monitorId(3L)
                 .build()));
-        when(monitorDao.findMonitorsByIdIn(expandedIds)).thenReturn(List.of(
+        when(monitorDao.countByWorkspaceIdAndIdIn("owner", submittedIds)).thenReturn((long) submittedIds.size());
+        when(monitorDao.findByWorkspaceIdAndIdIn("owner", expandedIds)).thenReturn(List.of(
                 Monitor.builder().jobId(1L).status(CommonConstants.MONITOR_PAUSED_CODE).id(1L).build(),
                 Monitor.builder().jobId(2L).status(CommonConstants.MONITOR_PAUSED_CODE).id(2L).build(),
                 Monitor.builder().jobId(3L).status(CommonConstants.MONITOR_PAUSED_CODE).id(3L).build()));
@@ -1658,7 +1715,7 @@ class MonitorServiceTest {
         assertDoesNotThrow(() -> monitorService.cancelManageMonitors(submittedIds));
 
         assertEquals(Set.of(1L, 2L), submittedIds);
-        verify(monitorDao).findMonitorsByIdIn(expandedIds);
+        verify(monitorDao).findByWorkspaceIdAndIdIn("owner", expandedIds);
     }
 
     @Test
@@ -1676,7 +1733,8 @@ class MonitorServiceTest {
             monitor.setStatus(CommonConstants.MONITOR_PAUSED_CODE);
             monitors.add(monitor);
         }
-        when(monitorDao.findMonitorsByIdIn(ids)).thenReturn(monitors);
+        when(monitorDao.countByWorkspaceIdAndIdIn("owner", ids)).thenReturn((long) ids.size());
+        when(monitorDao.findByWorkspaceIdAndIdIn("owner", ids)).thenReturn(monitors);
         Job job = new Job();
         job.setMetrics(new ArrayList<>());
         job.setParams(new ArrayList<>());
@@ -1698,7 +1756,8 @@ class MonitorServiceTest {
                 .bizId(1L)
                 .monitorId(3L)
                 .build()));
-        when(monitorDao.findMonitorsByIdIn(expandedIds)).thenReturn(List.of(
+        when(monitorDao.countByWorkspaceIdAndIdIn("owner", submittedIds)).thenReturn((long) submittedIds.size());
+        when(monitorDao.findByWorkspaceIdAndIdIn("owner", expandedIds)).thenReturn(List.of(
                 Monitor.builder().jobId(1L).status(CommonConstants.MONITOR_UP_CODE).id(1L).build(),
                 Monitor.builder().jobId(2L).status(CommonConstants.MONITOR_UP_CODE).id(2L).build(),
                 Monitor.builder().jobId(3L).status(CommonConstants.MONITOR_UP_CODE).id(3L).build()));
@@ -1706,7 +1765,7 @@ class MonitorServiceTest {
         assertDoesNotThrow(() -> monitorService.enableManageMonitors(submittedIds));
 
         assertEquals(Set.of(1L, 2L), submittedIds);
-        verify(monitorDao).findMonitorsByIdIn(expandedIds);
+        verify(monitorDao).findByWorkspaceIdAndIdIn("owner", expandedIds);
     }
 
     @Test
@@ -1717,7 +1776,7 @@ class MonitorServiceTest {
         appCount.setApp("test");
         appCount.setStatus(CommonConstants.MONITOR_UP_CODE);
         appCounts.add(appCount);
-        when(monitorDao.findAppsStatusCount()).thenReturn(appCounts);
+        when(monitorDao.findAppsStatusCount("owner")).thenReturn(appCounts);
 
         Job job = new Job();
         job.setMetrics(new ArrayList<>());
@@ -1729,7 +1788,7 @@ class MonitorServiceTest {
     @Test
     void getAllAppMonitorsCountIncludesPendingMonitorsInTotal() {
         AppCount pending = new AppCount("test", CommonConstants.MONITOR_PENDING_CODE, 2L);
-        when(monitorDao.findAppsStatusCount()).thenReturn(List.of(pending));
+        when(monitorDao.findAppsStatusCount("owner")).thenReturn(List.of(pending));
         Job job = new Job();
         job.setMetrics(new ArrayList<>());
         when(appService.getAppDefine("test")).thenReturn(job);
@@ -1746,18 +1805,19 @@ class MonitorServiceTest {
     @Test
     void getMonitor() {
         long monitorId = 1L;
-        when(monitorDao.findById(monitorId)).thenReturn(Optional.empty());
+        when(monitorDao.findByWorkspaceIdAndId("owner", monitorId)).thenReturn(Optional.empty());
         assertDoesNotThrow(() -> monitorService.getMonitor(monitorId));
     }
 
     @Test
     void updateMonitorStatus() {
+        when(monitorDao.updateMonitorStatus("owner", 1L, CommonConstants.MONITOR_UP_CODE)).thenReturn(1);
         assertDoesNotThrow(() -> monitorService.updateMonitorStatus(1L, CommonConstants.MONITOR_UP_CODE));
     }
 
     @Test
     void getAppMonitors() {
-        when(monitorDao.findMonitorsByAppEquals("test")).thenReturn(List.of());
+        when(monitorDao.findByWorkspaceIdAndApp("owner", "test")).thenReturn(List.of());
 
         assertDoesNotThrow(() -> monitorService.getAppMonitors("test"));
     }
@@ -1779,14 +1839,14 @@ class MonitorServiceTest {
         when(appService.getAppDefine(monitor.getApp())).thenReturn(job);
         List<Param> params = Collections.singletonList(
                 Param.builder().field("host").paramValue("localhost").build());
-        when(monitorDao.findById(1L)).thenReturn(Optional.of(monitor));
+        when(monitorDao.findByWorkspaceIdAndId("owner", 1L)).thenReturn(Optional.of(monitor));
         when(paramDao.findParamsByMonitorId(1L)).thenReturn(params);
         assertDoesNotThrow(() -> monitorService.copyMonitor(1L));
     }
 
     @Test
     void copyMonitorMissingSourceUsesNamedDomainException() {
-        when(monitorDao.findById(1L)).thenReturn(Optional.empty());
+        when(monitorDao.findByWorkspaceIdAndId("owner", 1L)).thenReturn(Optional.empty());
 
         assertThrows(MonitorCopySourceNotFoundException.class, () -> monitorService.copyMonitor(1L));
     }
@@ -1801,14 +1861,14 @@ class MonitorServiceTest {
                 .build();
         Job job = new Job();
         when(appService.getAppDefine(monitor.getApp())).thenReturn(job);
-        when(monitorDao.findById(1L)).thenReturn(Optional.of(monitor));
+        when(monitorDao.findByWorkspaceIdAndId("owner", 1L)).thenReturn(Optional.of(monitor));
         when(paramDao.findParamsByMonitorId(1L)).thenReturn(Collections.singletonList(
                 Param.builder().field("host").paramValue("localhost").build()));
-        when(monitorDao.findMonitorByNameEquals("memory_copy"))
+        when(monitorDao.findByWorkspaceIdAndName("owner", "memory_copy"))
                 .thenReturn(Optional.of(Monitor.builder().id(2L).name("memory_copy").build()));
-        when(monitorDao.findMonitorByNameEquals("memory_copy_2"))
+        when(monitorDao.findByWorkspaceIdAndName("owner", "memory_copy_2"))
                 .thenReturn(Optional.of(Monitor.builder().id(3L).name("memory_copy_2").build()));
-        when(monitorDao.findMonitorByNameEquals("memory_copy_3")).thenReturn(Optional.empty());
+        when(monitorDao.findByWorkspaceIdAndName("owner", "memory_copy_3")).thenReturn(Optional.empty());
 
         assertDoesNotThrow(() -> monitorService.copyMonitor(1L));
 
@@ -1817,13 +1877,7 @@ class MonitorServiceTest {
 
     @Test
     void exportAll() throws Exception {
-        // Create some test monitors
-        Monitor monitor1 = Monitor.builder().id(1L).name("test1").app("app1").build();
-        Monitor monitor2 = Monitor.builder().id(2L).name("test2").app("app2").build();
-        List<Monitor> allMonitors = List.of(monitor1, monitor2);
-
-        // Mock the behavior of monitorDao.findAll
-        when(monitorDao.findAll()).thenReturn(allMonitors);
+        when(monitorDao.findIdsByWorkspaceId("owner")).thenReturn(List.of(1L, 2L));
 
         // Create a mock HttpServletResponse
         jakarta.servlet.http.HttpServletResponse mockResponse = org.mockito.Mockito

@@ -24,6 +24,7 @@ import { monitorEditorReturnTo } from '../model/monitor-model';
 import { createMonitorEditorActions } from './monitor-editor-actions';
 import type { MonitorEditorCommandText } from './monitor-editor-command-model';
 import { useMonitorEditorCommands } from './use-monitor-editor-commands';
+import { useCatalogMonitorCheck } from './use-catalog-monitor-check';
 import { useMonitorEditorDraft } from './use-monitor-editor-draft';
 import { useMonitorEditorUnsavedNavigation } from './use-monitor-editor-unsaved-navigation';
 import { useMonitorEditorResources } from './use-monitor-editor-resources';
@@ -33,29 +34,32 @@ export function useMonitorEditorController(mode: MonitorEditorMode) {
   const { t } = useTranslation();
   const { message } = App.useApp();
   const { route, resources, draftState } = useMonitorEditorSession(mode);
+  const catalog = useCatalogMonitorCheck(route.catalog);
+  const draft = catalog.status === 'ready' ? draftState.draft : undefined;
   const navigation = useMonitorEditorUnsavedNavigation(draftState.dirty, resources.source, draftState.draft);
   const commands = useMonitorEditorCommands({
     saved: navigation.allow,
     mode,
     id: route.id,
     source: resources.source,
-    draft: draftState.draft,
+    draft,
     defines: resources.defines,
-    returnTo: monitorEditorReturnTo(route.returnTo, mode === 'edit' ? resources.app : undefined),
+    returnTo:
+      route.catalog?.returnTo ?? monitorEditorReturnTo(route.returnTo, mode === 'edit' ? resources.app : undefined),
+    catalog: route.catalog && { entityId: route.catalog.entityId, recheck: catalog.recheck },
     navigate: route.navigate,
     message,
     text: monitorEditorCommandText(t)
   });
   const actions = createMonitorEditorActions({
-    mode,
-    id: route.id,
-    app: resources.app,
-    draft: draftState.draft,
+    draft,
     searchParams: route.searchParams,
     pathname: route.pathname,
     navigate: route.navigate,
     updateDraft: draftState.update,
-    prepareTransition: draftState.prepareTransition,
+    prepareTransition: (scrape, app) => {
+      if (app === undefined || route.catalog) draftState.prepareTransition(resources.sourceFor(scrape, app));
+    },
     detect: commands.detect,
     save: commands.save,
     cancel: () => {
@@ -68,8 +72,9 @@ export function useMonitorEditorController(mode: MonitorEditorMode) {
   });
   return {
     state: {
-      evidence: resources.evidence,
-      draft: draftState.draft,
+      fromCatalogService: Boolean(route.catalog),
+      evidence: catalog.status === 'ready' ? resources.evidence : { kind: catalog.status },
+      draft,
       defines: resources.defines,
       apps: resources.apps,
       collectors: resources.collectors,
@@ -88,14 +93,17 @@ export function useMonitorEditorController(mode: MonitorEditorMode) {
 
 function useMonitorEditorSession(mode: MonitorEditorMode) {
   const route = useMonitorEditorRoute(mode);
-  const resources = useMonitorEditorResources({
-    mode,
-    id: route.id,
-    validRoute: route.validRoute,
-    requestedApp: route.requestedApp,
-    requestedScrape: route.requestedScrape,
-    rawScrape: route.rawScrape
-  });
+  const resources = useMonitorEditorResources(
+    {
+      mode,
+      id: route.id,
+      validRoute: route.validRoute,
+      requestedApp: route.requestedApp,
+      requestedScrape: route.requestedScrape,
+      rawScrape: route.rawScrape
+    },
+    route.catalog
+  );
   const draftState = useMonitorEditorDraft(
     resources.source,
     resources.canonicalDraft,

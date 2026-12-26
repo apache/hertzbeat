@@ -47,7 +47,7 @@ public class OldMonitorCatalogWriteModelService {
         if (monitorIds == null || monitorIds.isEmpty()) {
             return Collections.emptyList();
         }
-        List<Monitor> monitors = monitorDao.findMonitorsByIdIn(monitorIds);
+        List<Monitor> monitors = MonitorWorkspace.requireAll(monitorDao, monitorIds);
         if (!monitors.isEmpty()) {
             monitorDao.deleteAll(monitors);
         }

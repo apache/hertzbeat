@@ -936,6 +936,10 @@
     "failed": "Could not complete the finding request."
   },
   "exploreMetric": {
+    "distribution": "Distribution",
+    "histogram": "Histogram",
+    "heatmap": "Heatmap",
+    "observations": "Observations · {{count}}",
     "series": "Series",
     "value": "Value",
     "trend": "Metric trend",
@@ -6039,6 +6043,13 @@
     "requestRate": "Requests / second",
     "errorRate": "Error rate",
     "latencyP95": "P95 latency",
+    "runtime": {
+      "title": "Runtime metrics",
+      "metric": "Metric",
+      "empty": "No runtime metrics were reported in this window.",
+      "window": "Choose a window of 24 hours or less to read runtime metrics.",
+      "truncated": "Only the first {{count}} metrics are shown."
+    },
     "operations": "Observed root trace operations",
     "operationLimit": "Up to 20 groups ordered by error traces. This is observed root trace evidence, not an exhaustive request inventory; downstream services may have RED without root operations.",
     "operation": "Operation",
@@ -6736,5 +6747,10 @@
     "changed": "The graph or declaration changed. Reopen the graph and review its measurements.",
     "limit": "This graph is too large to retain. Narrow its range or groups.",
     "failed": "Could not complete the incident request."
+  },
+  "catalogMonitor": {
+    "unverified": "Could not confirm this service association. Return to the service record to review it.",
+    "create": "Create monitor",
+    "probeAddress": "Labels link the monitor to this service. Enter the address you want to probe."
   }
 }

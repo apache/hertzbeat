@@ -43,15 +43,14 @@ record GreptimeCallScope(String workspace, Long start, Long end, Set<String> out
             throw new IllegalArgumentException("Missing service map workspace");
         }
         var general = general(workspace, start, end);
-        String discovery = general.discoverOutsideTraces();
-        var scope = general.withHistory(query.apply(discovery));
+        var scope = general.discoverOutsideTraces(query);
         // New producers and backfilled parents of an existing trace can both widen the scan.
         for (int attempt = 0; attempt < 2 && scope.outsideTraces.size() <= MAX_OUTSIDE_TRACES; attempt++) {
             if (scope.outsideTraces.stream().anyMatch(id -> id.length() > 64)) {
                 break;
             }
             T result = load.apply(scope);
-            var current = general.withHistory(query.apply(discovery));
+            var current = general.discoverOutsideTraces(query);
             if (scope.scanStart <= current.scanStart && scope.scanEnd >= current.scanEnd
                     && scope.outsideTraces.containsAll(current.outsideTraces)) {
                 return result;
@@ -61,23 +60,40 @@ record GreptimeCallScope(String workspace, Long start, Long end, Set<String> out
         return load.apply(general);
     }
 
-    private String discoverOutsideTraces() {
-        String tenant = GreptimeServiceSpans.tenant(workspace);
+    private GreptimeCallScope discoverOutsideTraces(Function<String, List<Map<String, Object>>> query) {
+        // A candidate can be in another workspace. Only use its time range to bound the
+        // workspace-qualified read, never to select an ID or attribute a call.
+        String probe = historyQuery("CAST(MIN(h.timestamp) AS TIMESTAMP(3)) AS history_first_ms,"
+                + "CAST(MAX(h.timestamp) AS TIMESTAMP(3)) AS history_last_ms", "");
+        var bounds = query.apply(probe + " HAVING COUNT(*) > 0");
+        if (bounds.isEmpty()) {
+            return withHistory(List.of());
+        }
+        if (bounds.size() != 1 || !(bounds.getFirst().get("history_first_ms") instanceof Number first)
+                || !(bounds.getFirst().get("history_last_ms") instanceof Number last) || first.longValue() > last.longValue()) {
+            throw new IllegalStateException("Invalid service map history bounds");
+        }
+        // Casting the native timestamps to milliseconds can lose a fraction at either edge.
+        String range = GreptimeServiceSpans.inWindow("timestamp", Math.subtractExact(first.longValue(), 1),
+                Math.addExact(last.longValue(), 1));
+        String verified = historyQuery("h.trace_id AS outside_trace_id,CAST(MIN(h.timestamp) AS TIMESTAMP(3)) AS outside_first_ms,"
+                + "CAST(MAX(h.timestamp) AS TIMESTAMP(3)) AS outside_last_ms", GreptimeServiceSpans.tenant(workspace) + " AND " + range + " AND ");
+        return withHistory(query.apply(verified + " GROUP BY h.trace_id LIMIT " + (MAX_OUTSIDE_TRACES + 1)));
+    }
+
+    private String historyQuery(String projection, String filter) {
         String window = GreptimeServiceSpans.inWindow("timestamp", start, end);
         String raw = "WITH RECURSIVE scoped AS (SELECT trace_id,span_id,parent_span_id,span_kind,span_links,timestamp,"
                 + GreptimePeerCalls.literal(workspace) + " AS workspace FROM " + TRACE_TABLE_NAME
-                + " WHERE " + tenant + " AND " + window + ")";
-        // Bound the expensive JSON scan with just the timestamps and IDs of possible matches.
-        // Empty bounds exclude all rows. A collision in another workspace can only widen the
-        // bound. Both the reference set and every returned ID still require the exact tenant.
-        String outside = "NOT (" + window + ") AND trace_id <> '' AND trace_id IN (SELECT trace_id FROM referenced)";
+                + " WHERE " + GreptimeServiceSpans.tenant(workspace) + " AND " + window + ")";
+        // Greptime builds the hash table on the left when cardinality estimates are absent.
+        // Keep only window references there. IN (SELECT ...) builds on the whole history,
+        // and repeating a candidate CTE in scalar MIN/MAX subqueries duplicates that build.
         return raw + GreptimeServiceSpans.messageRefs(GreptimeServiceSpans.inWindow("c.timestamp", start, end))
                 + ", referenced AS (SELECT trace_id FROM scoped UNION ALL SELECT producer_trace FROM message_refs)"
-                + ", candidates AS (SELECT timestamp FROM " + TRACE_TABLE_NAME + " WHERE " + outside + ")"
-                + " SELECT trace_id AS outside_trace_id,CAST(MIN(timestamp) AS TIMESTAMP(3)) AS outside_first_ms,"
-                + "CAST(MAX(timestamp) AS TIMESTAMP(3)) AS outside_last_ms FROM " + TRACE_TABLE_NAME
-                + " WHERE " + tenant + " AND " + outside + " AND timestamp BETWEEN (SELECT MIN(timestamp) FROM candidates)"
-                + " AND (SELECT MAX(timestamp) FROM candidates) GROUP BY trace_id LIMIT " + (MAX_OUTSIDE_TRACES + 1);
+                + " SELECT " + projection + " FROM (SELECT DISTINCT trace_id FROM referenced WHERE trace_id <> '') r"
+                + " RIGHT SEMI JOIN (SELECT trace_id,timestamp FROM " + TRACE_TABLE_NAME + " WHERE " + filter
+                + "NOT (" + window + ") AND trace_id <> '') h ON r.trace_id = h.trace_id";
     }
 
     private GreptimeCallScope withHistory(List<Map<String, Object>> rows) {
@@ -110,7 +126,7 @@ record GreptimeCallScope(String workspace, Long start, Long end, Set<String> out
         String range = outsideTraces.isEmpty() ? window : GreptimeServiceSpans.inWindow("timestamp", scanStart, scanEnd)
                 + " AND (" + window + " OR trace_id IN ("
                 + outsideTraces.stream().map(GreptimePeerCalls::literal).collect(Collectors.joining(",")) + "))";
-        return "WITH RECURSIVE scoped AS " + GreptimeServiceSpans.observations(workspace, range);
+        return "WITH RECURSIVE scoped AS " + GreptimeServiceSpans.mapObservations(workspace, range);
     }
 
     String reported() {

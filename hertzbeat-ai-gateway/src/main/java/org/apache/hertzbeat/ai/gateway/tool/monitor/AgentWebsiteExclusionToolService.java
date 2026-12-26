@@ -97,7 +97,7 @@ public class AgentWebsiteExclusionToolService {
         if (ids.size() != total) return unavailable("WEBSITE_EXCLUSIONS_CHANGED");
         var domains = new java.util.TreeSet<String>();
         if (!ids.isEmpty()) {
-            var rows = params.findWebsiteHostProjection(List.copyOf(ids));
+            var rows = params.findWebsiteHostProjection(List.copyOf(ids), request.getWorkspaceId());
             var found = new LinkedHashSet<Long>();
             for (var row : rows) {
                 if (row == null

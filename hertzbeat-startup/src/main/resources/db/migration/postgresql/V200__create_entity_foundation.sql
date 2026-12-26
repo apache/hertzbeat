@@ -540,15 +540,20 @@ CREATE INDEX idx_service_assignment_name ON hzb_service_assignment(workspace_id,
 ALTER TABLE hzb_monitor ADD COLUMN workspace_id VARCHAR(64);
 CREATE INDEX idx_hzb_monitor_workspace_app ON hzb_monitor(workspace_id, app);
 
+-- Released monitors had no workspace. Do not claim ambiguous or orphaned bindings.
+UPDATE hzb_monitor SET workspace_id = 'default'
+WHERE NOT EXISTS (SELECT 1 FROM hzb_entity_monitor_bind b WHERE b.monitor_id = hzb_monitor.id);
+
 UPDATE hzb_monitor SET workspace_id = (
   SELECT MAX(e.workspace_id) FROM hzb_entity_monitor_bind b
   JOIN hzb_entity e ON e.id = b.entity_id
-  WHERE b.monitor_id = hzb_monitor.id AND LOWER(b.status) = 'active'
+  WHERE b.monitor_id = hzb_monitor.id AND LOWER(b.status) = 'active' AND TRIM(e.workspace_id) <> ''
 ) WHERE 1 = (SELECT COUNT(*) FROM hzb_entity_monitor_bind b
              WHERE b.monitor_id = hzb_monitor.id AND LOWER(b.status) = 'active');
 
 -- Signal dashboard workspace
 ALTER TABLE hzb_signal_dashboard ADD COLUMN workspace_id VARCHAR(64);
+UPDATE hzb_signal_dashboard SET workspace_id = 'default' WHERE workspace_id IS NULL;
 CREATE INDEX idx_hzb_signal_dashboard_workspace ON hzb_signal_dashboard(workspace_id, update_time);
 
 -- Service map binding
@@ -578,6 +583,7 @@ ALTER TABLE hzb_service_map_binding ADD COLUMN burn_rate_json TEXT;
 
 -- Alert definition workspace
 ALTER TABLE hzb_alert_define ADD COLUMN workspace_id VARCHAR(64);
+UPDATE hzb_alert_define SET workspace_id = 'default' WHERE workspace_id IS NULL;
 CREATE INDEX idx_hzb_alert_define_workspace ON hzb_alert_define(workspace_id, type, id);
 
 -- Workspace incident

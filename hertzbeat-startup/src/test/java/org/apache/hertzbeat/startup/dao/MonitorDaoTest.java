@@ -52,7 +52,7 @@ class MonitorDaoTest extends AbstractSpringIntegrationTest {
                 .id(1L)
                 .jobId(2L)
                 .app("jvm")
-                .name("jvm_test")
+                .workspaceId("owner").name("jvm_test")
                 .instance("192.34.5.43:8989")
                 .status((byte) 1)
                 .build();
@@ -100,13 +100,13 @@ class MonitorDaoTest extends AbstractSpringIntegrationTest {
 
     @Test
     void findMonitorByNameEquals() {
-        Optional<Monitor> monitorOptional = monitorDao.findMonitorByNameEquals("jvm_test");
+        Optional<Monitor> monitorOptional = monitorDao.findByWorkspaceIdAndName("owner", "jvm_test");
         assertTrue(monitorOptional.isPresent());
     }
 
     @Test
     void findAppsStatusCount() {
-        List<AppCount> appCounts = monitorDao.findAppsStatusCount();
+        List<AppCount> appCounts = monitorDao.findAppsStatusCount("owner");
         assertNotNull(appCounts);
         assertFalse(appCounts.isEmpty());
     }
@@ -116,7 +116,8 @@ class MonitorDaoTest extends AbstractSpringIntegrationTest {
         Optional<Monitor> monitorOptional = monitorDao.findById(1L);
         assertTrue(monitorOptional.isPresent());
         assertEquals((byte) 1, monitorOptional.get().getStatus());
-        monitorDao.updateMonitorStatus(1L, (byte) 0);
+        assertEquals(0, monitorDao.updateMonitorStatus("other", 1L, (byte) 0));
+        assertEquals(1, monitorDao.updateMonitorStatus("owner", 1L, (byte) 0));
         monitorOptional = monitorDao.findById(1L);
         assertTrue(monitorOptional.isPresent());
         assertEquals((byte) 0, monitorOptional.get().getStatus());

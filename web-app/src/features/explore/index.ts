@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+export { ServiceRuntimeMetrics } from './pages/service-runtime-metrics';
 export { ExplorePage } from './pages/explore-page';
 export { buildExplorePath } from './model/explore-url-model';
 export { loadCalculatedPage } from './api/explore-log-calculated-v2-api';

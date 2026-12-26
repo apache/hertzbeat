@@ -48,8 +48,10 @@ public class OldMonitorPageQueryService {
 
     public Page<Monitor> findMonitorPage(List<Long> monitorIds, String app, String search, Byte status, String sort,
             String order, int pageIndex, int pageSize, String labels) {
+        String workspace = MonitorWorkspace.current();
         Specification<Monitor> specification = (root, query, criteriaBuilder) -> {
             List<Predicate> andList = new ArrayList<>();
+            andList.add(criteriaBuilder.equal(root.get("workspaceId"), workspace));
             if (!CollectionUtils.isEmpty(monitorIds)) {
                 CriteriaBuilder.In<Long> inPredicate = criteriaBuilder.in(root.get("id"));
                 for (long id : monitorIds) {
@@ -100,9 +102,6 @@ public class OldMonitorPageQueryService {
                 if (!labelPredicates.isEmpty()) {
                     andList.add(criteriaBuilder.or(labelPredicates.toArray(new Predicate[0])));
                 }
-            }
-            if (andList.isEmpty()) {
-                return query.where().getRestriction();
             }
             return criteriaBuilder.and(andList.toArray(new Predicate[0]));
         };

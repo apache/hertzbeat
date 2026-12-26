@@ -936,6 +936,10 @@
     "failed": "Não foi possível concluir a solicitação do achado."
   },
   "exploreMetric": {
+    "distribution": "Distribuição",
+    "histogram": "Histograma",
+    "heatmap": "Mapa de calor",
+    "observations": "Observações · {{count}}",
     "series": "Séries",
     "value": "Valor",
     "trend": "Tendência da métrica",
@@ -6039,6 +6043,13 @@
     "requestRate": "Solicitações / segundo",
     "errorRate": "Taxa de erros",
     "latencyP95": "Latência P95",
+    "runtime": {
+      "title": "Métricas de runtime",
+      "metric": "Métrica",
+      "empty": "Nenhuma métrica de runtime foi informada neste intervalo.",
+      "window": "Escolha um intervalo de até 24 horas para consultar as métricas de runtime.",
+      "truncated": "Exibindo somente as primeiras {{count}} métricas."
+    },
     "operations": "Operações de traces raiz observadas",
     "operationLimit": "Até 20 grupos ordenados por traces com erro. São evidências de traces raiz observados, não um inventário completo de solicitações; serviços dependentes podem ter RED sem operações raiz.",
     "operation": "Operação",
@@ -6736,5 +6747,10 @@
     "changed": "O gráfico ou a declaração mudou. Reabra o gráfico e confira as medições.",
     "limit": "O gráfico excede o limite de armazenamento. Reduza o período ou os grupos.",
     "failed": "Não foi possível concluir a solicitação de incidente."
+  },
+  "catalogMonitor": {
+    "unverified": "Não foi possível confirmar o vínculo com o serviço. Volte ao registro do serviço para conferi-lo.",
+    "create": "Criar monitor",
+    "probeAddress": "Os rótulos vinculam o monitor ao serviço. Informe o endereço que deseja verificar."
   }
 }

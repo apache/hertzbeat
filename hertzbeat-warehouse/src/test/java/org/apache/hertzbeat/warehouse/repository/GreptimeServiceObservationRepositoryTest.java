@@ -24,12 +24,16 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
 import java.util.Map;
 import org.apache.hertzbeat.warehouse.db.GreptimeSqlQueryExecutor;
+import org.apache.hertzbeat.warehouse.repository.GreptimeServiceObservationRepository.RequestSample;
+import org.apache.hertzbeat.warehouse.repository.GreptimeServiceObservationRepository.RequestSamples;
 import org.apache.hertzbeat.warehouse.repository.GreptimeServiceObservationRepository.Scope;
 import org.junit.jupiter.api.Test;
 
@@ -71,6 +75,14 @@ class GreptimeServiceObservationRepositoryTest {
         assertThrows(IllegalArgumentException.class, () -> repository.find(scope, 102, 0));
         assertThrows(IllegalArgumentException.class, () -> repository.find(scope, 1, -1));
         assertTrue(repository.find(scope, 1, 0).isEmpty());
+    }
+
+    @Test
+    void endpointFlowUsesDistinctQuotedTraceIdsAsValues() {
+        var samples = new RequestSamples(3, 1, List.of(new RequestSample("a", "1", 1),
+                new RequestSample("a", "2", 1), new RequestSample("b'c", "3", 2)));
+        GreptimeEndpointFlow.read(executor, "shop", samples);
+        verify(executor).executeStrict(contains(GreptimeServiceSpans.tenant("shop") + " AND trace_id IN ('a','b''c')"));
     }
 
     private Map<String, Object> column(String table, String name) {

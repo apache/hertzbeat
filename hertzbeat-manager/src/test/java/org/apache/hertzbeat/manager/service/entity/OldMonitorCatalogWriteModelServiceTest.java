@@ -36,7 +36,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 /**
  * Contract for old monitor catalog row persistence.
  */
-@ExtendWith(MockitoExtension.class)
+@ExtendWith({MockitoExtension.class, MonitorWorkspaceExtension.class})
 class OldMonitorCatalogWriteModelServiceTest {
 
     @InjectMocks
@@ -67,12 +67,12 @@ class OldMonitorCatalogWriteModelServiceTest {
         List<Monitor> monitors = List.of(
                 Monitor.builder().id(1L).name("api").build(),
                 Monitor.builder().id(2L).name("database").build());
-        when(monitorDao.findMonitorsByIdIn(monitorIds)).thenReturn(monitors);
+        when(monitorDao.findByWorkspaceIdAndIdIn("owner", monitorIds)).thenReturn(monitors);
 
         List<Monitor> deletedMonitors = oldMonitorCatalogWriteModelService.deleteMonitorsByIds(monitorIds);
 
         Assertions.assertSame(monitors, deletedMonitors);
-        verify(monitorDao).findMonitorsByIdIn(monitorIds);
+        verify(monitorDao).findByWorkspaceIdAndIdIn("owner", monitorIds);
         verify(monitorDao).deleteAll(monitors);
     }
 
@@ -81,7 +81,7 @@ class OldMonitorCatalogWriteModelServiceTest {
         Assertions.assertEquals(Collections.emptyList(),
                 oldMonitorCatalogWriteModelService.deleteMonitorsByIds(Collections.emptySet()));
 
-        verify(monitorDao, never()).findMonitorsByIdIn(Collections.emptySet());
+        verify(monitorDao, never()).findByWorkspaceIdAndIdIn("owner", Collections.emptySet());
         verify(monitorDao, never()).deleteAll(Collections.emptyList());
     }
 
@@ -89,7 +89,7 @@ class OldMonitorCatalogWriteModelServiceTest {
     void deleteMonitorsByIdsSkipsNullInput() {
         Assertions.assertEquals(Collections.emptyList(), oldMonitorCatalogWriteModelService.deleteMonitorsByIds(null));
 
-        verify(monitorDao, never()).findMonitorsByIdIn(null);
+        verify(monitorDao, never()).findByWorkspaceIdAndIdIn("owner", null);
         verify(monitorDao, never()).deleteAll(Collections.emptyList());
     }
 }

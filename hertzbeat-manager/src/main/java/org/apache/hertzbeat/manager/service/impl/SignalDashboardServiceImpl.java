@@ -107,7 +107,7 @@ public class SignalDashboardServiceImpl implements SignalDashboardService {
         }
         authorizeServicePanels(entity.getWorkspaceId(), document);
         httpActions.authorizeDocument(entity.getWorkspaceId(), document);
-        nativeMetrics.authorizeDocument(document, entity.getWorkspaceId() != null);
+        nativeMetrics.authorizeDocument(document, true);
         entity.setTitle(title);
         entity.setDescription(description);
         entity.setTags(tags);
@@ -132,7 +132,7 @@ public class SignalDashboardServiceImpl implements SignalDashboardService {
     }
 
     private void requireVisible(SignalDashboardEntity entity, String workspace) {
-        if (entity != null && entity.getWorkspaceId() != null && !entity.getWorkspaceId().equals(workspace)) {
+        if (entity != null && !workspace.equals(entity.getWorkspaceId())) {
             throw new SignalDashboardConflictException();
         }
     }
@@ -168,7 +168,7 @@ public class SignalDashboardServiceImpl implements SignalDashboardService {
     private SignalDashboard toDto(SignalDashboardEntity entity) {
         return SignalDashboard.builder()
                 .id(entity.getId())
-                .sharingScope(entity.getWorkspaceId() == null ? "installation" : "workspace")
+                .sharingScope("workspace")
                 .dashboardKey(entity.getDashboardKey())
                 .title(entity.getTitle())
                 .description(entity.getDescription())

@@ -20,6 +20,7 @@ import { graphAlertOutputs, type GraphAlertOutput } from '../model/metric-graph-
 import { MetricChartActions } from './metric-chart-actions';
 import { metricChartPresentation } from '../model/metric-chart-presentation';
 import { MetricResultVisualization } from './metric-result-visualization';
+import { Flex } from 'antd';
 import { useId, useMemo, useState } from 'react';
 import { visibleMetricSeries, metricPoints, metricAxisDataExtent } from '@/platform/perses';
 import { parseMetricView, type MetricView } from '@/platform/perses';
@@ -101,7 +102,8 @@ export function MetricReadyResult(props: Props) {
             <p role="status">{t('explore.metricChart.incompatibleUnit', { unit: view.chart?.displayUnit })}</p>
           )}
         </MetricPlotPanel>
-        <MetricResultDetails {...{ query, data, t }} hasSeries={series.length > 0} />
+        <BucketBoundaryHelp active={series.length > 0} query={query} t={t} />
+        <MetricExecutedQuery query={data.query} t={t} />
       </SignalResultFrame>
       {alertGraph && <MetricGraphAlertDialog {...alertGraph} leaveGraph={props.onLeaveGraph} close={close} />}
     </div>
@@ -134,20 +136,6 @@ function MetricUnitNotice({ series, t }: Pick<Props, 'series' | 't'>) {
 
 function metricSeriesExtent(series: MetricSeries[]) {
   return metricAxisDataExtent(series.flatMap(item => metricPoints(item).map(point => point.value)));
-}
-
-function MetricResultDetails({
-  query,
-  data,
-  t,
-  hasSeries
-}: Pick<Props, 'query' | 'data' | 't'> & { hasSeries: boolean }) {
-  return (
-    <>
-      <BucketBoundaryHelp active={hasSeries} query={query} t={t} />
-      <MetricExecutedQuery query={data.query} t={t} />
-    </>
-  );
 }
 
 function useMetricPlot({ data, series: allSeries, query, revision, timeWindow }: Props) {
@@ -202,19 +190,8 @@ function MetricResultActions({
 }) {
   const { onViewChange, openIncident, revision, query, timeWindow, t, data } = props;
   const [legacyDisplay, setDisplay] = preference;
-  return (
-    <>
-      {onViewChange ? (
-        <MetricViewSelector
-          panelId={panelId}
-          view={view}
-          onChange={onViewChange}
-          units={series.map(item => item.unit)}
-          dataExtent={metricSeriesExtent(series)}
-        />
-      ) : (
-        <MetricResultToolbar received={received} display={legacyDisplay} onDisplayChange={setDisplay} t={t} />
-      )}
+  const actions = (
+    <Flex wrap align="center" gap="var(--hb-toolbar-gap)">
       {(openAlert || openIncident) && <MetricChartActions onDeclare={openIncident} onAlert={openAlert} />}
       <MetricResultExport
         key={`${revision}:${query.metricView ?? ''}`}
@@ -222,6 +199,22 @@ function MetricResultActions({
         received={received}
         executedQuery={data.query}
       />
+    </Flex>
+  );
+  return onViewChange ? (
+    <MetricViewSelector
+      panelId={panelId}
+      view={view}
+      onChange={onViewChange}
+      units={series.map(item => item.unit)}
+      dataExtent={metricSeriesExtent(series)}
+    >
+      {actions}
+    </MetricViewSelector>
+  ) : (
+    <>
+      <MetricResultToolbar received={received} display={legacyDisplay} onDisplayChange={setDisplay} t={t} />
+      {actions}
     </>
   );
 }

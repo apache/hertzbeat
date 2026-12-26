@@ -16,41 +16,50 @@
  */
 
 import { skipToken, useQuery } from '@tanstack/react-query';
+import { createPath, useLocation, useNavigate, type Location } from 'react-router-dom';
 
-import { useSourceScopedValue } from '@/shared/query-context';
+import { useSession } from '@/core/auth/session-context';
+import { monitorCapabilities, useCatalogMonitorCheck } from '@/features/monitor';
+import { buildCatalogMonitorCreatePath, catalogMonitorOrigin } from '@/shared/navigation/catalog-monitor';
 
 import { classifyEntityReadError, loadEntityMonitors } from '../api/entity-api';
-import type { EntityMonitorQuery } from '../model/entity-contract';
-import { defaultEntityMonitorQuery, normalizeEntityMonitorQuery } from '../model/entity-monitor-query';
+import { registeredMonitorService } from '../model/catalog-service-identity';
+import type { EntityDetail, EntityMonitorQuery } from '../model/entity-contract';
+import {
+  normalizeEntityMonitorQuery,
+  readEntityMonitorQuery,
+  writeEntityMonitorQuery
+} from '../model/entity-monitor-query';
 import type { EntityMonitorEvidence } from '../model/entity-view-model';
 import { entityQueryKeys } from './entity-query-keys';
 
-type MonitorScope = EntityMonitorQuery & { entityId: number | undefined };
-
-export function useEntityMonitorsController(entityId: number | undefined) {
-  const { value: scope, setValue: setScope } = useSourceScopedValue(
-    entityId === undefined ? 'missing' : String(entityId),
-    monitorScope(entityId)
-  );
-  const query = normalizeEntityMonitorQuery(scope);
+export function useEntityMonitorsController(entityId: number | undefined, detail: EntityDetail | undefined) {
+  const location: Location<unknown> = useLocation();
+  const navigate = useNavigate();
+  const query = readEntityMonitorQuery(new URLSearchParams(location.search));
+  const setQuery = (next: EntityMonitorQuery) =>
+    void navigate(
+      { pathname: location.pathname, search: writeEntityMonitorQuery(location.search, next), hash: location.hash },
+      { replace: true, state: location.state, preventScrollReset: true }
+    );
   const result = useQuery({
     queryKey: entityQueryKeys.monitors(entityId, query),
     queryFn: entityId === undefined ? skipToken : ({ signal }) => loadEntityMonitors(entityId, query, signal),
     retry: false
   });
+  const evidence = resolveMonitors(result.isPending, result.error, result.data);
+  const createPath = useServiceMonitorPath(detail, location, evidence);
   return {
     state: {
       query,
-      evidence: resolveMonitors(result.isPending, result.error, result.data),
+      evidence,
+      createPath,
       refreshing: result.isFetching && !result.isPending
     },
     actions: {
-      changeMonitorPage: (pageIndex: number) => {
-        setScope({ ...scope, pageIndex });
-      },
-      changeMonitorFilters: (filters: Pick<EntityMonitorQuery, 'status' | 'app'>) => {
-        setScope({ ...monitorScope(entityId), ...normalizeEntityMonitorQuery(filters) });
-      },
+      changeMonitorPage: (pageIndex: number) => setQuery(normalizeEntityMonitorQuery({ ...query, pageIndex })),
+      changeMonitorFilters: (filters: Pick<EntityMonitorQuery, 'status' | 'app'>) =>
+        setQuery(normalizeEntityMonitorQuery(filters)),
       refreshMonitors: () => {
         void result.refetch();
       }
@@ -58,8 +67,22 @@ export function useEntityMonitorsController(entityId: number | undefined) {
   };
 }
 
-function monitorScope(entityId: number | undefined): MonitorScope {
-  return { entityId, ...defaultEntityMonitorQuery };
+function useServiceMonitorPath(
+  detail: EntityDetail | undefined,
+  location: Location<unknown>,
+  evidence: EntityMonitorEvidence
+) {
+  const { canWrite } = monitorCapabilities(useSession().session?.roles ?? []);
+  const showCreate =
+    canWrite && detail?.entity.type === 'service' && (evidence.kind === 'ready' || evidence.kind === 'empty');
+  const origin = showCreate
+    ? catalogMonitorOrigin(
+        createPath({ ...location, hash: '#entity-monitors' }),
+        registeredMonitorService(detail.entity, detail.identities)
+      )
+    : undefined;
+  const check = useCatalogMonitorCheck(origin?.deployment ? origin : undefined);
+  return origin && check.status === 'ready' ? buildCatalogMonitorCreatePath(origin) : undefined;
 }
 
 function resolveMonitors(

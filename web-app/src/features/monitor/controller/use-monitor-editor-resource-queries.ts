@@ -50,7 +50,7 @@ export function useMonitorEditorResourceQueries(input: MonitorEditorResourceInpu
       ? normalizeMonitorScrape(input.rawScrape ?? base.detail.data?.monitor.scrape)
       : input.requestedScrape;
   const definitions = useMonitorEditorDefinitionQueries(input, app, scrape, base.locale);
-  return { ...base, ...definitions, app, scrape, source: `${input.mode}:${input.id ?? 'new'}:${app}:${scrape}` };
+  return { ...base, ...definitions, app, scrape };
 }
 
 function useMonitorEditorBaseQueries(input: MonitorEditorResourceInput) {

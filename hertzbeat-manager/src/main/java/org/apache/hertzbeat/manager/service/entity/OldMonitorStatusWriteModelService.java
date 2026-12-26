@@ -24,6 +24,7 @@ import org.apache.hertzbeat.common.constants.CommonConstants;
 import org.apache.hertzbeat.common.entity.manager.Monitor;
 import org.apache.hertzbeat.manager.dao.MonitorDao;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
 
 /**
@@ -38,15 +39,18 @@ public class OldMonitorStatusWriteModelService {
         this.monitorDao = monitorDao;
     }
 
+    @Transactional
     public void updateMonitorStatus(Long monitorId, byte status) {
-        monitorDao.updateMonitorStatus(monitorId, status);
+        if (monitorDao.updateMonitorStatus(MonitorWorkspace.current(), monitorId, status) != 1) {
+            throw new IllegalArgumentException("Monitor not found");
+        }
     }
 
     public List<Monitor> findAndMarkManagedMonitorsPaused(Set<Long> monitorIds) {
         if (CollectionUtils.isEmpty(monitorIds)) {
             return List.of();
         }
-        return monitorDao.findMonitorsByIdIn(monitorIds)
+        return MonitorWorkspace.requireAll(monitorDao, monitorIds)
                 .stream()
                 .filter(monitor -> monitor.getStatus() != CommonConstants.MONITOR_PAUSED_CODE)
                 .peek(monitor -> monitor.setStatus(CommonConstants.MONITOR_PAUSED_CODE))
@@ -57,7 +61,7 @@ public class OldMonitorStatusWriteModelService {
         if (CollectionUtils.isEmpty(monitorIds)) {
             return List.of();
         }
-        return monitorDao.findMonitorsByIdIn(monitorIds)
+        return MonitorWorkspace.requireAll(monitorDao, monitorIds)
                 .stream()
                 .filter(monitor -> monitor.getStatus() == CommonConstants.MONITOR_PAUSED_CODE)
                 .peek(monitor -> monitor.setStatus(CommonConstants.MONITOR_PENDING_CODE))

@@ -195,7 +195,10 @@ public class GreptimeServiceObservationRepository {
         }
         var sources = new ArrayList<String>();
         if (columns.getOrDefault(TRACE_TABLE_NAME, Set.of()).contains("resource_attributes")) {
-            sources.add(source(scope, GreptimeServiceSpans.observations(scope.workspace(), scope.start(), scope.end()) + " spans", "traces", attribute("service.namespace"),
+            String spans = tracesOnly
+                    ? GreptimeServiceSpans.mapObservations(scope.workspace(), GreptimeServiceSpans.inWindow("timestamp", scope.start(), scope.end()))
+                    : GreptimeServiceSpans.observations(scope.workspace(), scope.start(), scope.end());
+            sources.add(source(scope, spans + " spans", "traces", attribute("service.namespace"),
                     attribute("deployment.environment.name"), GreptimeNativeLogs.WORKSPACE, "timestamp", hideInternal, !services.isEmpty(), false));
         }
         if (columns.getOrDefault(LOG_TABLE_NAME, Set.of()).contains("resource_attributes")

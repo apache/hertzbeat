@@ -17,6 +17,7 @@
 
 import type { TFunction } from 'i18next';
 import {
+  NativeHistogramChart,
   metricAxisScaleValid,
   metricAxisDataExtent,
   metricPoints,
@@ -81,7 +82,15 @@ export function MetricResultVisualization({
             {...{ data, series, query, timeWindow, revision, t, view, onViewChange }}
           />
         ) : display === 'chart' ? (
-          result && <MetricChart {...{ result, series, t, view, onTimeWindowChange, onOpenLogs }} />
+          result && (
+            <NativeHistogramChart
+              series={series}
+              mode={view.distribution}
+              onChange={onViewChange && (distribution => onViewChange({ ...view, distribution }))}
+            >
+              <MetricChart {...{ result, series, t, view, onTimeWindowChange, onOpenLogs }} />
+            </NativeHistogramChart>
+          )
         ) : (
           <MetricSampleTable timeZone={query.timeZone} series={series} snapshot={snapshot} t={t} />
         ))

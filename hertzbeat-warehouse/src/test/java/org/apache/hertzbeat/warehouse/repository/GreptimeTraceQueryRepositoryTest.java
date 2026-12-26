@@ -847,6 +847,9 @@ class GreptimeTraceQueryRepositoryTest {
         String outside = "0123456789abcdef0123456789abcdef";
         when(greptimeSqlQueryExecutor.executeStrict(anyString())).thenAnswer(invocation -> {
             String sql = invocation.getArgument(0);
+            if (sql.contains("AS history_first_ms")) {
+                return List.of(Map.of("history_first_ms", 880L, "history_last_ms", 900L));
+            }
             return sql.contains("AS outside_trace_id") ? List.of(Map.of(
                     "outside_trace_id", outside, "outside_first_ms", 880L, "outside_last_ms", 900L)) : List.of();
         });
@@ -857,26 +860,24 @@ class GreptimeTraceQueryRepositoryTest {
         verify(greptimeSqlQueryExecutor, org.mockito.Mockito.atLeastOnce()).executeStrict(queries.capture());
         var reads = queries.getAllValues();
         assertTrue(reads.getFirst().contains("SELECT producer_trace FROM message_refs"));
-        assertTrue(reads.getFirst().contains("AS outside_trace_id"));
-        String outsideFilter = "NOT (timestamp BETWEEN to_timestamp_millis(1000) AND to_timestamp_millis(2000))"
-                + " AND trace_id <> '' AND trace_id IN (SELECT trace_id FROM referenced)";
-        assertTrue(reads.getFirst().contains("FROM hertzbeat_otlp_traces WHERE "
-                + GreptimeServiceSpans.tenant("team-a") + " AND " + outsideFilter));
-        assertTrue(reads.getFirst().contains("candidates AS (SELECT timestamp FROM hertzbeat_otlp_traces WHERE "
-                + outsideFilter + ")"));
-        assertTrue(reads.getFirst().contains("timestamp BETWEEN (SELECT MIN(timestamp) FROM candidates)"
-                + " AND (SELECT MAX(timestamp) FROM candidates) GROUP BY trace_id LIMIT 257"));
-        assertEquals(reads.getFirst(), reads.getLast());
-        for (String aggregate : reads.subList(1, reads.size() - 1)) {
+        assertTrue(reads.getFirst().contains("AS history_first_ms"));
+        assertTrue(reads.getFirst().contains("RIGHT SEMI JOIN"));
+        assertFalse(reads.getFirst().contains("trace_id IN (SELECT"));
+        assertEquals(6, reads.size());
+        assertEquals(reads.getFirst(), reads.get(4));
+        assertEquals(reads.get(1), reads.getLast());
+        assertTrue(reads.get(1).contains("AS outside_trace_id"));
+        assertTrue(reads.get(1).contains(GreptimeServiceSpans.tenant("team-a")
+                + " AND timestamp BETWEEN to_timestamp_millis(879) AND to_timestamp_millis(901)"));
+        for (String aggregate : reads.subList(2, 4)) {
             assertTrue(aggregate.contains("timestamp BETWEEN to_timestamp_millis(879) AND to_timestamp_millis(2000)"));
             assertTrue(aggregate.contains("trace_id IN ('" + outside + "')"));
             assertTrue(aggregate.contains("= 'team-a'"));
             assertTrue(aggregate.contains("COUNT(sdk_hash) OVER compatible"));
             assertFalse(aggregate.contains("trace_id IN (SELECT"));
         }
-        assertEquals(4, reads.size());
-        assertTrue(reads.get(1).contains("JOIN scoped p ON p.trace_id=r.producer_trace"));
-        assertTrue(reads.get(2).contains("LEFT ANTI JOIN children c"));
+        assertTrue(reads.get(2).contains("JOIN scoped p ON p.trace_id=r.producer_trace"));
+        assertTrue(reads.get(3).contains("LEFT ANTI JOIN children c"));
     }
 
     @Test
@@ -927,7 +928,7 @@ class GreptimeTraceQueryRepositoryTest {
         ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
         verify(greptimeSqlQueryExecutor, times(4)).executeStrict(sqlCaptor.capture());
         var queries = sqlCaptor.getAllValues();
-        assertTrue(queries.getFirst().contains("AS outside_trace_id"));
+        assertTrue(queries.getFirst().contains("AS history_first_ms"));
         assertTrue(queries.getFirst().contains("= 'team-a'"));
         assertEquals(queries.getFirst(), queries.getLast());
         String sql = queries.get(1);
