@@ -58,6 +58,8 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -171,8 +173,11 @@ public class AlertDefineServiceImpl implements AlertDefineService {
         }
         saveNewCustomLabel(alertDefine);
         alertDefine = alertDefineDao.saveAndFlush(alertDefine);
-        periodicAlertRuleScheduler.updateSchedule(alertDefine);
-        CacheFactory.clearAlertDefineCache();
+        final AlertDefine savedRule = alertDefine;
+        runAfterCommitOrImmediate(() -> {
+            periodicAlertRuleScheduler.updateSchedule(savedRule);
+            CacheFactory.clearAlertDefineCache();
+        });
     }
 
     @Override
@@ -197,8 +202,11 @@ public class AlertDefineServiceImpl implements AlertDefineService {
         alertDefine.setGmtCreate(stored.getGmtCreate());
         saveNewCustomLabel(alertDefine);
         alertDefineDao.saveAndFlush(alertDefine);
-        periodicAlertRuleScheduler.updateSchedule(alertDefine);
-        CacheFactory.clearAlertDefineCache();
+        final AlertDefine modifiedRule = alertDefine;
+        runAfterCommitOrImmediate(() -> {
+            periodicAlertRuleScheduler.updateSchedule(modifiedRule);
+            CacheFactory.clearAlertDefineCache();
+        });
     }
 
     @Override
@@ -209,8 +217,10 @@ public class AlertDefineServiceImpl implements AlertDefineService {
         }
         stored.setEnable(false);
         alertDefineDao.saveAndFlush(stored);
-        periodicAlertRuleScheduler.cancelSchedule(id);
-        CacheFactory.clearAlertDefineCache();
+        runAfterCommitOrImmediate(() -> {
+            periodicAlertRuleScheduler.cancelSchedule(id);
+            CacheFactory.clearAlertDefineCache();
+        });
     }
 
     private void saveNewCustomLabel(AlertDefine alertDefine) {
@@ -252,10 +262,25 @@ public class AlertDefineServiceImpl implements AlertDefineService {
             return;
         }
         alertDefineDao.deleteAlertDefinesByIdIn(ids);
-        for (Long alertId : ids) {
-            periodicAlertRuleScheduler.cancelSchedule(alertId);
+        runAfterCommitOrImmediate(() -> {
+            for (Long alertId : ids) {
+                periodicAlertRuleScheduler.cancelSchedule(alertId);
+            }
+            CacheFactory.clearAlertDefineCache();
+        });
+    }
+
+    private void runAfterCommitOrImmediate(Runnable action) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            action.run();
+            return;
         }
-        CacheFactory.clearAlertDefineCache();
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                action.run();
+            }
+        });
     }
 
     /** Identifier projection for visible batch mutations. */
