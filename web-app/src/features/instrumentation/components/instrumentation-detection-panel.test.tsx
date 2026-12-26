@@ -21,6 +21,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { formatShortLocalTime } from '@/shared/time';
 import { i18n, initializeI18n, loadLocale } from '@/core/i18n/i18n';
+import { catalogReceipt } from '../model/catalog-receipt';
 import type { DetectionResponse } from '../model/instrumentation-v2-contract';
 import { InstrumentationDetectionPanel } from './instrumentation-detection-panel';
 
@@ -102,7 +103,7 @@ describe('fixed-window signal observation', () => {
   });
 
   it.each([{ example: true }, { launch: 'sample' as const }])(
-    'labels standalone application receipts for %o',
+    'labels standalone application receipts and prevents catalog registration for %o',
     parameters => {
       const app: DetectionResponse = {
         ...response,
@@ -127,6 +128,13 @@ describe('fixed-window signal observation', () => {
       );
       expect(screen.getByRole('status')).toHaveTextContent(i18n.t('instrumentation.v2.directory.group.quick_start'));
       expect(screen.getByRole('link').getAttribute('href')).toMatch(/#onboarding-demo$/);
+      expect(catalogReceipt(app, 'UTC', parameters)).toBeUndefined();
+      expect(catalogReceipt(app, 'UTC', { launch: 'script' })).toBeDefined();
+      const deployed = {
+        ...app,
+        context: { ...app.context, recipeId: 'go_go_generic_sdk', environment: 'kubernetes' }
+      };
+      expect(catalogReceipt(deployed, 'UTC', { launch: 'sample' })).toBeDefined();
     }
   );
 
@@ -210,3 +218,50 @@ function renderPanel(detecting: boolean, onRetry: () => void, onNewCheck: () => 
     </I18nextProvider>
   );
 }
+
+describe('catalog receipt window', () => {
+  it('requires a real signal inside the checked window and carries across the catalog scope', () => {
+    const start = 1_800_000;
+    const end = start + 120_000;
+    const actual = {
+      ...response,
+      detectedAt: end + 50,
+      context: {
+        ...response.context,
+        sourceKind: 'application' as const,
+        recipeId: 'java_spring_boot_zero_code',
+        service: { name: 'Pay', namespace: 'Shop', environment: 'staging' },
+        startedAt: start,
+        windowEndAt: end
+      },
+      signals: { ...response.signals, metrics: { status: 'received' as const, lastReceivedAt: end } }
+    };
+    const receipt = catalogReceipt(actual, 'Asia/Shanghai');
+    expect(receipt?.scope).toEqual({
+      serviceName: 'Pay',
+      serviceNamespace: 'Shop',
+      environment: 'staging',
+      start,
+      end
+    });
+    const browse = new URL(receipt!.directory, 'https://example.test');
+    expect(browse.searchParams.get('start')).toBe(String(end - 1_800_000));
+    expect(browse.searchParams.get('environment')).toBe('staging');
+    expect(
+      catalogReceipt(
+        {
+          ...actual,
+          context: { ...actual.context, sourceKind: 'quick_start', recipeId: 'opentelemetry_telemetrygen' }
+        },
+        'UTC'
+      )
+    ).toBeUndefined();
+    expect(catalogReceipt({ ...actual, detectedAt: start }, 'UTC')).toBeUndefined();
+    expect(
+      catalogReceipt(
+        { ...actual, signals: { ...actual.signals, metrics: { status: 'received', lastReceivedAt: end + 1 } } },
+        'UTC'
+      )
+    ).toBeUndefined();
+  });
+});
