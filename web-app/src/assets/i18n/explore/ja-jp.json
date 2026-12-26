@@ -140,6 +140,14 @@
       "missing": "除外条件には欠損値が含まれます。有界カバレッジは観測済みの候補行を示します。",
       "spanMeaning": "条件は同じ観測済みSpanに一致します。操作を除外しても、同じトレースの他のSpanは一致する場合があります。",
       "rawLabel": "詳細"
+    },
+    "searchBar": {
+      "findValues": "値を検索",
+      "hideFacet": "ファセットを非表示",
+      "restoreFacets": "非表示の項目を戻す（{{count}}）",
+      "findFacets": "ファセットを検索",
+      "noFields": "一致するフィールドがありません",
+      "noValues": "一致する値がありません"
     }
   },
   "logFederation": {

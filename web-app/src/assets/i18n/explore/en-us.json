@@ -140,6 +140,14 @@
       "missing": "Missing values remain included by exclusions. Bounded coverage describes the observed candidate rows.",
       "spanMeaning": "Filters match one observed span. Other spans in the same trace can still match after an operation is excluded.",
       "rawLabel": "Advanced"
+    },
+    "searchBar": {
+      "findValues": "Find value",
+      "hideFacet": "Hide facet",
+      "restoreFacets": "Restore hidden fields ({{count}})",
+      "findFacets": "Find facets",
+      "noFields": "No matching fields",
+      "noValues": "No matching values"
     }
   },
   "logFederation": {
