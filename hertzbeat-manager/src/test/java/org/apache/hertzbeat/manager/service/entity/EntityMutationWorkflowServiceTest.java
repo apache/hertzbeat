@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -36,6 +37,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantLock;
 import org.apache.hertzbeat.common.entity.manager.EntityIdentity;
 import org.apache.hertzbeat.common.entity.manager.EntityMonitorBind;
 import org.apache.hertzbeat.common.entity.manager.EntityRelation;
@@ -219,6 +221,8 @@ class EntityMutationWorkflowServiceTest {
                             .name(input.getName())
                             .build();
                 });
+        Map<?, ?> locks = (Map<?, ?>) ReflectionTestUtils.getField(
+                entityMutationWorkflowService, "mutationReferenceLocks");
         ExecutorService executor = Executors.newFixedThreadPool(2);
 
         TransactionSynchronizationManager.initSynchronization();
@@ -227,7 +231,8 @@ class EntityMutationWorkflowServiceTest {
             Future<Long> oldNameAdd = executor.submit(() -> entityMutationWorkflowService.addEntity(oldNameDto));
             Future<Long> newNameAdd = executor.submit(() -> entityMutationWorkflowService.addEntity(newNameDto));
 
-            TimeUnit.MILLISECONDS.sleep(150);
+            awaitQueued((ReentrantLock) locks.get("entity-name:checkout"));
+            awaitQueued((ReentrantLock) locks.get("entity-name:checkout-api"));
             assertFalse(oldNameAdd.isDone());
             assertFalse(newNameAdd.isDone());
 
@@ -542,6 +547,90 @@ class EntityMutationWorkflowServiceTest {
     }
 
     @Test
+    void modifyEntityByDefinitionHoldsReferenceLocksAndRecordsActivityInsideLock() throws Exception {
+        EntityDefinitionRequest request = new EntityDefinitionRequest();
+        request.setFormat("json");
+        EntityDto updateDto = new EntityDto();
+        ObserveEntity update = ObserveEntity.builder()
+                .id(8L)
+                .type("service")
+                .namespace("product-design")
+                .name("checkout-api")
+                .build();
+        updateDto.setEntity(update);
+        updateDto.setIdentities(List.of(EntityIdentity.builder()
+                .identityKey("service.name")
+                .identityValue("checkout-api")
+                .primaryIdentity(true)
+                .build()));
+        ObserveEntity current = ObserveEntity.builder()
+                .id(8L)
+                .type("service")
+                .namespace("product-design")
+                .name("checkout")
+                .build();
+        when(entityDefinitionDraftService.parseEntityDefinition(request, 8L)).thenReturn(updateDto);
+        when(entityWorkspaceAccessService.requireAccessibleEntityForMutation(8L)).thenReturn(current);
+        when(entityIdentityReadModelService.findIdentities(8L)).thenReturn(List.of(EntityIdentity.builder()
+                .identityKey("service.name")
+                .identityValue("checkout")
+                .primaryIdentity(true)
+                .build()));
+        when(entityWorkspaceAccessService.findAccessibleEntityByNameForRequestWorkspace("checkout-api"))
+                .thenReturn(Optional.empty());
+        when(entityWorkspaceAccessService.findAccessibleEntityByReferenceForRequestWorkspace(
+                "service", "product-design", "checkout-api")).thenReturn(Optional.empty());
+        when(entityCoreWriteModelService.createEntity(any(ObserveEntity.class), anyString()))
+                .thenAnswer(invocation -> {
+                    ObserveEntity input = invocation.getArgument(0);
+                    return ObserveEntity.builder()
+                            .id(99L)
+                            .type(input.getType())
+                            .namespace(input.getNamespace())
+                            .name(input.getName())
+                            .build();
+                });
+        Map<?, ?> locks = (Map<?, ?>) ReflectionTestUtils.getField(
+                entityMutationWorkflowService, "mutationReferenceLocks");
+        doAnswer(invocation -> {
+            assertTrue(locks.containsKey("entity-id:8"));
+            assertTrue(locks.containsKey("entity-name:checkout"));
+            assertTrue(locks.containsKey("entity-name:checkout-api"));
+            return null;
+        }).when(entityActivityWriteModelService)
+                .recordDefinitionActivity(8L, "definition_update", "json", update);
+        EntityDto newNameDto = new EntityDto();
+        newNameDto.setEntity(ObserveEntity.builder()
+                .type("service")
+                .namespace("product-design")
+                .name("checkout-api")
+                .build());
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            entityMutationWorkflowService.modifyEntityByDefinition(8L, request);
+
+            Future<Long> concurrentAdd = executor.submit(() -> entityMutationWorkflowService.addEntity(newNameDto));
+            awaitQueued((ReentrantLock) locks.get("entity-name:checkout-api"));
+            assertFalse(concurrentAdd.isDone());
+
+            TransactionSynchronizationManager.getSynchronizations()
+                    .forEach(synchronization -> synchronization.afterCompletion(
+                            TransactionSynchronization.STATUS_COMMITTED));
+            TransactionSynchronizationManager.clearSynchronization();
+
+            assertEquals(99L, concurrentAdd.get(2, TimeUnit.SECONDS));
+            assertTrue(locks.isEmpty());
+        } finally {
+            if (TransactionSynchronizationManager.isSynchronizationActive()) {
+                TransactionSynchronizationManager.clearSynchronization();
+            }
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
     void modifyEntityByDefinitionRecordsFailureActivityBeforeRethrow() {
         EntityDefinitionRequest request = new EntityDefinitionRequest();
         request.setFormat("json");
@@ -557,5 +646,13 @@ class EntityMutationWorkflowServiceTest {
         inOrder.verify(entityDefinitionDraftService).parseEntityDefinition(request, 9L);
         inOrder.verify(entityActivityWriteModelService)
                 .recordDefinitionActivityFailure(9L, "definition_update", "json", parseFailure);
+    }
+
+    private static void awaitQueued(ReentrantLock lock) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+        while (!lock.hasQueuedThreads() && System.nanoTime() < deadline) {
+            TimeUnit.MILLISECONDS.sleep(5);
+        }
+        assertTrue(lock.hasQueuedThreads(), "Expected thread to queue on the mutation reference lock");
     }
 }

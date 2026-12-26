@@ -165,15 +165,31 @@ public class EntityMutationWorkflowService {
         if (lockKeys.isEmpty()) {
             return supplier.get();
         }
-        List<ReentrantLock> locks = new ArrayList<>(lockKeys.size());
-        boolean releaseAfterTransaction = false;
+        List<String> acquiredLockKeys = new ArrayList<>(lockKeys.size());
+        List<ReentrantLock> acquiredLocks = new ArrayList<>(lockKeys.size());
         try {
             for (String lockKey : lockKeys) {
-                ReentrantLock lock = mutationReferenceLocks.computeIfAbsent(
-                        lockKey, ignored -> new ReentrantLock());
-                locks.add(lock);
-                lock.lock();
+                acquireMutationReferenceLock(lockKey, acquiredLockKeys, acquiredLocks);
             }
+        } catch (RuntimeException | Error ex) {
+            releaseMutationLocks(acquiredLockKeys, acquiredLocks);
+            throw ex;
+        }
+        return withAcquiredMutationReferenceLocks(acquiredLockKeys, acquiredLocks, supplier);
+    }
+
+    private void acquireMutationReferenceLock(String lockKey, List<String> acquiredLockKeys,
+                                              List<ReentrantLock> acquiredLocks) {
+        ReentrantLock lock = mutationReferenceLocks.computeIfAbsent(lockKey, ignored -> new ReentrantLock());
+        lock.lock();
+        acquiredLockKeys.add(lockKey);
+        acquiredLocks.add(lock);
+    }
+
+    private <T> T withAcquiredMutationReferenceLocks(List<String> lockKeys, List<ReentrantLock> locks,
+                                                     Supplier<T> supplier) {
+        boolean releaseAfterTransaction = false;
+        try {
             if (TransactionSynchronizationManager.isSynchronizationActive()) {
                 TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                     @Override
@@ -302,12 +318,12 @@ public class EntityMutationWorkflowService {
         try {
             EntityDto entityDto = entityDefinitionDraftService.parseEntityDefinition(definitionRequest, entityId);
             entityValidationService.validate(entityDto, true);
-            withModifyMutationReferenceLocks(entityDto, entityId, false);
-            entityActivityWriteModelService.recordDefinitionActivity(
-                    entityId,
-                    ACTIVITY_TYPE_DEFINITION_UPDATE,
-                    definitionRequest == null ? null : definitionRequest.getFormat(),
-                    entityDto.getEntity());
+            withModifyMutationReferenceLocks(entityDto, entityId, false, () ->
+                    entityActivityWriteModelService.recordDefinitionActivity(
+                            entityId,
+                            ACTIVITY_TYPE_DEFINITION_UPDATE,
+                            definitionRequest == null ? null : definitionRequest.getFormat(),
+                            entityDto.getEntity()));
         } catch (RuntimeException ex) {
             entityActivityWriteModelService.recordDefinitionActivityFailure(
                     entityId,
@@ -335,16 +351,32 @@ public class EntityMutationWorkflowService {
     }
 
     private void withModifyMutationReferenceLocks(EntityDto entityDto, long entityId, boolean recordLifecycleActivity) {
-        withMutationReferenceLocks(Collections.emptyList(), List.of("entity-id:" + entityId), () -> {
-            ObserveEntity existingEntity = entityWorkspaceAccessService.requireAccessibleEntityForMutation(entityId);
-            EntityDto existingDto = new EntityDto();
+        withModifyMutationReferenceLocks(entityDto, entityId, recordLifecycleActivity, () -> { });
+    }
+
+    private void withModifyMutationReferenceLocks(EntityDto entityDto, long entityId, boolean recordLifecycleActivity,
+                                                  Runnable afterModify) {
+        List<String> acquiredLockKeys = new ArrayList<>();
+        List<ReentrantLock> acquiredLocks = new ArrayList<>();
+        ObserveEntity existingEntity;
+        EntityDto existingDto;
+        try {
+            acquireMutationReferenceLock("entity-id:" + entityId, acquiredLockKeys, acquiredLocks);
+            existingEntity = entityWorkspaceAccessService.requireAccessibleEntityForMutation(entityId);
+            existingDto = new EntityDto();
             existingDto.setEntity(existingEntity);
             existingDto.setIdentities(entityIdentityReadModelService.findIdentities(entityId));
-            withMutationReferenceLocks(List.of(entityDto, existingDto), () -> {
-                requireModifiableEntityReferences(entityId, entityDto);
-                modifyEntity(entityDto, existingEntity, recordLifecycleActivity);
-                return null;
-            });
+            for (String lockKey : mutationLockKeys(List.of(entityDto, existingDto))) {
+                acquireMutationReferenceLock(lockKey, acquiredLockKeys, acquiredLocks);
+            }
+        } catch (RuntimeException | Error ex) {
+            releaseMutationLocks(acquiredLockKeys, acquiredLocks);
+            throw ex;
+        }
+        withAcquiredMutationReferenceLocks(acquiredLockKeys, acquiredLocks, () -> {
+            requireModifiableEntityReferences(entityId, entityDto);
+            modifyEntity(entityDto, existingEntity, recordLifecycleActivity);
+            afterModify.run();
             return null;
         });
     }
