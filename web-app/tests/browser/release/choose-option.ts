@@ -15,26 +15,12 @@
  * limitations under the License.
  */
 
-package org.apache.hertzbeat.common.entity.dto;
+import { expect, type Locator, type Page } from '@playwright/test';
 
-import io.swagger.v3.oas.annotations.media.Schema;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
-
-/**
- * collector info
- */
-@Data
-@Builder
-@AllArgsConstructor
-@NoArgsConstructor
-@Schema(description = "manager server info")
-public class ServerInfo {
-
-    /**
-     * the aes secret key value for aes encode decode
-     */
-    private String aesSecret;
+export async function chooseOption(page: Page, select: Locator, option: string) {
+  await expect(select).toBeEnabled();
+  await select.press('Enter');
+  const entry = page.locator('.ant-select-dropdown:visible .ant-select-item-option').filter({ hasText: option });
+  await expect(entry).toHaveCount(1);
+  await entry.click();
 }
