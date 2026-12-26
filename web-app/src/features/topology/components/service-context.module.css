@@ -1,0 +1,155 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+.context {
+  margin-block: 12px;
+  font-size: var(--hb-font-size-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.heading,
+.section summary {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  align-items: center;
+}
+.heading > button {
+  padding-inline: 2px;
+}
+.section {
+  border-bottom: 1px solid var(--hb-border-subtle);
+}
+.section summary {
+  list-style: none;
+  min-height: 31px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.section summary::-webkit-details-marker {
+  display: none;
+}
+.section summary::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  flex: none;
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  transform: rotate(-45deg);
+  transition: transform var(--ant-motion-duration-fast);
+}
+.section[open] summary::before {
+  transform: rotate(45deg);
+}
+.section summary span {
+  margin-inline-start: auto;
+  min-width: 0;
+  color: var(--hb-text-secondary);
+  text-align: end;
+}
+.section summary:focus-visible {
+  outline: 2px solid var(--ant-color-primary);
+  outline-offset: -2px;
+}
+.context p,
+.item small,
+.version small {
+  color: var(--hb-text-secondary);
+  margin: 3px 0 8px;
+}
+.item,
+.version {
+  padding-block: 4px;
+}
+.item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+}
+.item > div:last-child {
+  text-align: end;
+}
+.item strong,
+.item b,
+.version strong {
+  font-weight: var(--hb-font-weight-strong);
+}
+.item small,
+.version small,
+.item b {
+  display: block;
+}
+.item,
+.version,
+.section p {
+  overflow-wrap: anywhere;
+}
+.context [data-missed='true'] {
+  color: var(--ant-color-error-text);
+}
+@media (prefers-reduced-motion: reduce) {
+  .section summary::before {
+    transition: none;
+  }
+}
+
+.componentMenu {
+  max-width: calc(100vw - 32px);
+}
+.componentMenu :global(.ant-select-item-option-content) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.settingsBody {
+  max-height: calc(100dvh - 140px);
+  overflow-y: auto;
+}
+.settingsForm :global(.ant-form-item) {
+  margin-block-end: 12px;
+}
+.metricCounters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 16px;
+}
+.additionalTarget {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  align-items: end;
+  column-gap: 16px;
+}
+.removeTarget {
+  margin-block-end: 12px;
+}
+@media (max-width: 540px) {
+  .metricCounters,
+  .additionalTarget {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .removeTarget {
+    justify-self: start;
+  }
+}
+
+.monitorLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 12px;
+  overflow-wrap: anywhere;
+  font-size: var(--hb-font-size-secondary);
+}
