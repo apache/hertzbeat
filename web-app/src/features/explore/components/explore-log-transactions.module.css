@@ -25,6 +25,15 @@
   line-height: 1.6;
   margin: var(--hb-space-2) 0;
 }
+.patternResults {
+  composes: result;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--hb-toolbar-gap);
+}
+.patternResults > p {
+  margin: 0;
+}
 .rail header,
 .rail footer {
   display: flex;
