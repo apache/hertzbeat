@@ -18,6 +18,12 @@
 import type { MetricPlan } from '@/platform/perses';
 import type { MetricDiscoveryProps } from './metric-label-discovery';
 export type MetricPlanEditorProps = MetricDiscoveryProps & {
+  percentileMenu?: {
+    values: readonly string[];
+    loading: boolean;
+    unavailable?: boolean;
+    open: (value: boolean) => void;
+  };
   pristine?: boolean | undefined;
   plan: MetricPlan;
   onChange: (plan: MetricPlan) => void;

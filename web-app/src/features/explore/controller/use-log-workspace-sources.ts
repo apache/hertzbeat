@@ -16,7 +16,7 @@
  */
 
 import type { ExploreQuery } from '../model/explore-query';
-import type { ExplorePageResultState } from '../model/explore-result-model';
+import { logQueryEvidence, type ExplorePageResultState } from '../model/explore-result-model';
 import type { LogAnalysisState } from '@/platform/perses';
 import { useLogAnalysis } from './use-log-analysis';
 import { useLogComparison } from './use-log-comparison';
@@ -28,9 +28,7 @@ export function useLogWorkspaceSources(
   valid: boolean,
   handoff: string
 ) {
-  const evidence = result.kind === 'refreshing' || result.kind === 'stale_error' ? result.evidence : result;
-  const window =
-    'window' in evidence && 'signal' in evidence && evidence.signal === 'logs' ? evidence.window : undefined;
+  const window = logQueryEvidence(result)?.window;
   const enabled = valid && handoff !== 'invalid' && ['ready', 'empty', 'refreshing'].includes(result.kind);
   const logs = query as Extract<ExploreQuery, { signal: 'logs' }>;
   const load = useLogAnalysis(

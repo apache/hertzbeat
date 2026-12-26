@@ -15,15 +15,23 @@
  * limitations under the License.
  */
 
+import type { AgentLogFinding } from '@/shared/investigation/agent-log-findings';
 import { AgentProviderDialog } from '../components/agent-provider-dialog';
 import { AgentWorkspaceView } from '../components/agent-workspace-view';
-import { useAgentWorkspacePageController } from '../controller/use-agent-workspace-page-controller';
+import {
+  useAgentWorkspacePageController,
+  useAgentFindingsEntry
+} from '../controller/use-agent-workspace-page-controller';
 import { applicationRoutePaths } from '@/shared/navigation/app-paths';
 import { useNavigate } from 'react-router-dom';
 
 export function AgentWorkspacePage() {
+  const { key, findings } = useAgentFindingsEntry();
+  return <ScopedAgentWorkspace key={key} initialFindings={findings} />;
+}
+function ScopedAgentWorkspace({ initialFindings }: { initialFindings: AgentLogFinding[] | undefined }) {
   const navigate = useNavigate();
-  const controller = useAgentWorkspacePageController();
+  const controller = useAgentWorkspacePageController(initialFindings);
   return (
     <>
       <AgentWorkspaceView

@@ -43,7 +43,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: var(--hb-toolbar-gap);
   padding: var(--hb-space-1) var(--hb-space-3) var(--hb-space-2) 0;
   font-size: 12px;
 }
@@ -106,8 +106,9 @@
   .metric {
     min-height: 36px;
   }
-  .search :global(.ant-input) {
-    min-height: 36px;
+  .search > :global(.ant-input),
+  .search > :global(.ant-btn) {
+    min-height: var(--hb-control-height-touch);
   }
 }
 
@@ -157,8 +158,8 @@
   font-weight: normal;
 }
 .search > :global(.ant-input) {
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 12em;
+  min-width: min(100%, 144px);
 }
 .search > .selectedMetadata {
   flex: none;

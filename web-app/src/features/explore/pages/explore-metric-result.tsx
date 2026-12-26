@@ -25,6 +25,8 @@ import { buildCrossSignalPath, mergeExploreQuery, querySubmissionTimePatch } fro
 import type { MetricExploreQuery } from '../model/explore-query';
 import type { ExploreCurrentResultState } from '../model/explore-result-model';
 
+import { MetricExemplarEvidence } from './metric-exemplar-evidence';
+
 type Props = {
   query: MetricExploreQuery;
   result: Extract<ExploreCurrentResultState, { kind: 'metric' }>;
@@ -53,18 +55,23 @@ export function ExploreMetricResult({
       buildCrossSignalPath(mergeExploreQuery(query, querySubmissionTimePatch(query, result.window)), 'logs', {})
     );
   return (
-    <DeclaringMetricResult
-      canDeclare={Boolean(canDeclareIncident && evidenceCurrent && result.state.kind === 'ready')}
-      data={result.data}
-      state={result.state}
-      retry={retry}
-      t={t}
-      query={query}
-      timeWindow={result.window}
-      revision={result.revision}
-      onTimeWindowChange={evidenceCurrent ? onTimeWindowChange : undefined}
-      onOpenLogs={canOpenLogs ? openLogs : undefined}
-      onViewChange={onViewChange}
-    />
+    <>
+      <DeclaringMetricResult
+        canDeclare={Boolean(canDeclareIncident && evidenceCurrent && result.state.kind === 'ready')}
+        data={result.data}
+        state={result.state}
+        retry={retry}
+        t={t}
+        query={query}
+        timeWindow={result.window}
+        revision={result.revision}
+        onTimeWindowChange={evidenceCurrent ? onTimeWindowChange : undefined}
+        onOpenLogs={canOpenLogs ? openLogs : undefined}
+        onViewChange={onViewChange}
+      />
+      {evidenceCurrent && (result.state.kind === 'ready' || result.state.kind === 'empty') && (
+        <MetricExemplarEvidence query={query} window={result.window} revision={result.revision} />
+      )}
+    </>
   );
 }

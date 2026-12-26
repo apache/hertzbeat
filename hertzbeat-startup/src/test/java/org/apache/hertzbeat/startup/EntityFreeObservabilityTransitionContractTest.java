@@ -111,6 +111,7 @@ class EntityFreeObservabilityTransitionContractTest {
                 "/api/ingestion/otlp/metrics/console===get===[admin]",
                 "/api/otlp/**===post===[admin,user]",
                 "/api/logs/**===get===[admin]",
+                "/api/logs/error-issues/*/lifecycle===put===[admin]",
                 "/api/logs/facets/catalog===put===[admin]",
                 "/api/logs/generated-metrics===put===[admin]",
                 "/api/logs/pipelines===put===[admin]",
@@ -118,6 +119,7 @@ class EntityFreeObservabilityTransitionContractTest {
                 "/api/logs/archives===put===[admin]",
                 "/api/logs/archives/searches/**===put===[admin]",
                 "/api/logs/analysis/compare===post===[admin]",
+                "/api/logs/query-proposal===post===[admin]",
                 "/api/logs/sse/**===get===[admin]",
                 "/api/traces/**===get===[admin]",
                 "/api/otlp/v1/**===post===[admin,user]",
@@ -140,6 +142,10 @@ class EntityFreeObservabilityTransitionContractTest {
                 assertEquals("[admin,user]", tree.searchPathFilterRoles(path + "===post"), relativePath + path);
             }
             assertEquals("[admin]", tree.searchPathFilterRoles("/api/alert/define/preview/query===get"), relativePath);
+            assertEquals("[admin]", tree.searchPathFilterRoles("/api/log-findings===get"), relativePath);
+            assertEquals("[admin]", tree.searchPathFilterRoles("/api/log-findings/key===put"), relativePath);
+            assertEquals("[admin]", tree.searchPathFilterRoles("/api/log-findings/key===delete"), relativePath);
+            assertEquals("[admin]", tree.searchPathFilterRoles("/api/logs/error-issues/id/lifecycle===put"), relativePath);
         }
     }
 

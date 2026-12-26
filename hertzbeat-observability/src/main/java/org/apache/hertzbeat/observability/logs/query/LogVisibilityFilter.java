@@ -18,6 +18,7 @@
 package org.apache.hertzbeat.observability.logs.query;
 
 import java.util.LinkedHashSet;
+import java.util.Locale;
 import java.util.Set;
 import org.springframework.util.StringUtils;
 
@@ -70,12 +71,13 @@ public record LogVisibilityFilter(boolean hideInternal, boolean hideNoise) {
      * Return whether a decoded log row must be hidden.
      */
     public boolean hides(String serviceName) {
-        if (!StringUtils.hasText(serviceName)) {
-            return requireServiceName();
+        if (!requireServiceName()) {
+            return false;
         }
-        if (requireServiceName() && WORKSPACE_INFRA_SERVICE_NAMES.contains(serviceName)) {
+        if (!StringUtils.hasText(serviceName)) {
             return true;
         }
-        return hideNoise && DEMO_INFRA_SERVICE_NAMES.contains(serviceName);
+        String name = serviceName.toLowerCase(Locale.ROOT);
+        return WORKSPACE_INFRA_SERVICE_NAMES.contains(name) || (hideNoise && DEMO_INFRA_SERVICE_NAMES.contains(name));
     }
 }

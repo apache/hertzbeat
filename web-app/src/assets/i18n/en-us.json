@@ -1,11 +1,20 @@
 {
   "common": {
+    "columns": {
+      "moveLeft": "Move {{field}} left",
+      "moveRight": "Move {{field}} right",
+      "reset": "Reset columns",
+      "reorderHint": "Drag a column header to reorder columns."
+    },
     "requiredField": "Please fill in this required field.",
     "resizeColumn": "Resize {{field}}. Drag the edge or use Left/Right; hold Shift for larger steps.",
     "notFound": {
       "title": "Page not found",
       "description": "The requested HertzBeat page does not exist."
     },
+    "previousPage": "Previous page",
+    "nextPage": "Next page",
+    "close": "Close",
     "loading": "Loading page…",
     "routeError": {
       "title": "Page unavailable",
@@ -744,6 +753,25 @@
       "discardConfirm": "Discard your unsaved changes?",
       "discardAction": "Discard changes"
     }
+  },
+  "exploreFinding": {
+    "openLog": "Open log in Explorer",
+    "openLogQuery": "Open original query",
+    "askAi": "Ask AI",
+    "attached": "Attached findings ({{count}})",
+    "detach": "Remove findings",
+    "aiLimit": "Select fewer findings to ask AI.",
+    "title": "Findings",
+    "add": "Add finding",
+    "addQuery": "Save query as finding",
+    "saved": "Finding saved",
+    "empty": "No findings saved yet.",
+    "unavailable": "Unavailable in this version.",
+    "name": "Finding title",
+    "note": "Investigation note",
+    "tooLarge": "This finding exceeds the size limit.",
+    "conflict": "This finding changed. Reopen it before saving your edits.",
+    "failed": "Could not complete the finding request."
   },
   "exploreMetric": {
     "series": "Series",
@@ -5804,6 +5832,8 @@
     }
   },
   "services": {
+    "showAllColumns": "All columns",
+    "compactColumns": "Compact columns",
     "title": "Services",
     "description": "Inspect registered services, request RED and observed trace operations.",
     "search": "Find services",
@@ -6134,6 +6164,29 @@
     "alertEvents": "Alert events",
     "annotationError": "Could not load alert events",
     "annotationLimit": "Showing the first 200 alert events",
+    "selectOneRow": "Select one row to inspect or act",
+    "previewFailed": "Could not preview this request",
+    "sendTest": "Send test request",
+    "sendFailed": "Request failed or response unavailable. Check the receiver before retrying.",
+    "executeAction": "Execute action",
+    "previewRequest": "Preview request",
+    "rowActions": "Row actions",
+    "selectRows": "Select rows and inspect values",
+    "targetsFailed": "Could not load allowed destinations",
+    "noTargets": "No HTTP destinations configured for this workspace",
+    "httpAction": "HTTP action",
+    "addAction": "Add HTTP action",
+    "actionName": "Action name",
+    "actionTarget": "Allowed destination",
+    "bodyType": "Body format",
+    "requestBody": "Request body",
+    "credentialRef": "Credential reference",
+    "httpMethod": "Request method",
+    "openLog": "Open log",
+    "openMonitor": "Open monitor",
+    "openTrace": "Open trace",
+    "originalValues": "Original values",
+    "parameters": "Query parameters",
     "name": "Dashboard name",
     "description": "Description",
     "key": "Dashboard ID",

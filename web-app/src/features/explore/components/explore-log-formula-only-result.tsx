@@ -15,6 +15,10 @@
  * limitations under the License.
  */
 
+import { formulaCsv } from '../model/explore-log-analysis-export';
+import { LogGroupToolbar } from './log-group-toolbar';
+import { LogGroupExport } from './explore-log-group-export';
+import { resolveAllGroupExport, type LoadAllLogGroups } from '../model/explore-log-group-export';
 import type { TFunction } from 'i18next';
 import { Button } from 'antd';
 import type { ExactTimeWindow } from '@/shared/query-context';
@@ -32,6 +36,7 @@ import { ExploreLogIntervalFailure } from './explore-log-interval-controls';
 import styles from './explore-log-analysis.module.css';
 
 export function ExploreLogFormulaOnlyResult({
+  loadAll,
   load,
   formula,
   hidden,
@@ -39,6 +44,7 @@ export function ExploreLogFormulaOnlyResult({
   onTimeWindowChange,
   onUseAuto
 }: {
+  loadAll?: LoadAllLogGroups | undefined;
   load: LogAnalysisLoad;
   formula: string;
   hidden: ('a' | 'b' | 'formula')[];
@@ -51,10 +57,7 @@ export function ExploreLogFormulaOnlyResult({
   const values = formulaOnlyValues(data, formula);
   return (
     <section className={styles.result} aria-label={t('explore.logAdd.formula', { ref: 'f1' })}>
-      <header>
-        <span>{t('explore.logAnalysis.matching', { count: data.matchingTotal })}</span>
-        {values.truncated && <span>{t('explore.logAnalysis.truncated')}</span>}
-      </header>
+      <FormulaHeader {...{ data, formula, hidden, t, loadAll }} />
       <p>{t('explore.logAdd.singleFormulaHint')}</p>
       {!hidden.includes('formula') && <p>{t('explore.logAnalysis.formulaUnitHint')}</p>}
       {values.groups.length === 0 ? (
@@ -87,6 +90,38 @@ export function ExploreLogFormulaOnlyResult({
         </>
       )}
     </section>
+  );
+}
+
+function FormulaHeader({
+  loadAll,
+  data,
+  formula,
+  hidden,
+  t
+}: {
+  loadAll?: LoadAllLogGroups | undefined;
+  data: NonNullable<LogAnalysisLoad['data']>;
+  formula: string;
+  hidden: ('a' | 'b' | 'formula')[];
+  t: TFunction;
+}) {
+  return (
+    <LogGroupToolbar
+      actions={
+        <LogGroupExport
+          t={t}
+          data={data}
+          kind="formula"
+          all={resolveAllGroupExport(data, loadAll)}
+          csv={result => formulaCsv(result, formula, hidden)}
+          source={result => ({ result, formula, hidden })}
+        />
+      }
+    >
+      <span>{t('explore.logAnalysis.matching', { count: data.matchingTotal })}</span>
+      {data.truncated && <span>{t('explore.logAnalysis.truncated')}</span>}
+    </LogGroupToolbar>
   );
 }
 

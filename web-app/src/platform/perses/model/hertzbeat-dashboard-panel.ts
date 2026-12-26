@@ -18,6 +18,8 @@
 import { validLogColumns, type LogColumn } from './log-column';
 import { validTraceColumns, type HertzBeatTraceColumn } from '../runtime/perses-trace-display';
 /* Licensed to the Apache Software Foundation (ASF) under the Apache License, Version 2.0. */
+import Ajv from 'ajv';
+import panelContract from '../../../../../hertzbeat-manager/src/main/resources/perses/panel-v1.json';
 import { z } from 'zod';
 import { metricViewSchema } from '../metrics/metric-view';
 
@@ -37,6 +39,17 @@ const emptyOptions = z.object({}).strict();
 const scalarOptions = z
   .object({ calculation: z.literal('last-number'), format: z.object({ unit: z.literal('decimal') }).strict() })
   .strict();
+const optionsValidator = new Ajv({ ownProperties: true, strictRequired: true, allowUnionTypes: true }).addSchema(
+  panelContract
+);
+function tableOption<T>(kind: 'actions' | 'selection') {
+  const validate = optionsValidator.getSchema(panelContract.$id + '#/definitions/' + kind)!;
+  return z.custom<T>(value => validate(value) === true).optional();
+}
+const tableTools = {
+  selection: tableOption<{ enabled?: boolean }>('selection'),
+  actions: tableOption<{ enabled?: boolean; actionsList: unknown[] }>('actions')
+};
 const panelPluginSchema = z.discriminatedUnion('kind', [
   z
     .object({
@@ -56,12 +69,15 @@ const panelPluginSchema = z.discriminatedUnion('kind', [
   z
     .object({ kind: z.literal('GaugeChart'), spec: scalarOptions.extend({ max: z.number().positive().finite() }) })
     .strict(),
-  z.object({ kind: z.literal('Table'), spec: z.object({ density: z.literal('compact') }).strict() }).strict(),
+  z
+    .object({ kind: z.literal('Table'), spec: z.object({ ...tableTools, density: z.literal('compact') }).strict() })
+    .strict(),
   z
     .object({
       kind: z.literal('LogsTable'),
       spec: z
         .object({
+          ...tableTools,
           columns: z.custom<LogColumn[]>(validLogColumns).optional(),
           density: z.enum(['compact', 'comfortable']).optional(),
           allowWrap: z.boolean().optional(),
@@ -75,6 +91,7 @@ const panelPluginSchema = z.discriminatedUnion('kind', [
       kind: z.literal('TraceTable'),
       spec: z
         .object({
+          ...tableTools,
           columns: z.custom<HertzBeatTraceColumn[]>(validTraceColumns).optional(),
           density: z.enum(['compact', 'comfortable']).optional()
         })
