@@ -219,7 +219,7 @@ describe('alert rule model', () => {
     expect(validateAlertRuleDraft({ ...draft, expr: 'x'.repeat(201) })).toContain('expr');
   });
 
-  it('enforces the source 100-character periodic PromQL write limit', () => {
+  it('preserves complete scoped periodic PromQL up to the alert query budget', () => {
     const draft = {
       ...createAlertRuleDraft(),
       name: 'Complete periodic rule',
@@ -229,8 +229,8 @@ describe('alert rule model', () => {
       labelsText: 'severity:warning'
     };
 
-    expect(validateAlertRuleDraft({ ...draft, expr: 'x'.repeat(100) })).not.toContain('expr');
-    expect(validateAlertRuleDraft({ ...draft, expr: 'x'.repeat(101) })).toContain('expr');
+    expect(validateAlertRuleDraft({ ...draft, expr: 'x'.repeat(8192) })).not.toContain('expr');
+    expect(validateAlertRuleDraft({ ...draft, expr: 'x'.repeat(8193) })).toContain('expr');
   });
 
   it('keeps the selected metric context visible but rejects an empty threshold', () => {
@@ -373,6 +373,20 @@ describe('alert rule model', () => {
     expect(buildAlertRuleStrategyPatch(selected, 'periodic', 'metric')).toMatchObject({
       labelsText: 'severity:critical'
     });
+  });
+
+  it('retires a native graph window when switching away and back to a periodic metric', () => {
+    const graph = {
+      ...createAlertRuleDraft(),
+      kind: 'periodic' as const,
+      dataType: 'metric' as const,
+      metricWindow: true,
+      annotations: { hertzbeat_metric_datasource: 'greptime-sql' }
+    };
+    const log = { ...graph, ...buildAlertRuleStrategyPatch(graph, 'periodic', 'log') };
+    const back = { ...log, ...buildAlertRuleStrategyPatch(log, 'periodic', 'metric') };
+    expect(back.metricWindow).toBeFalsy();
+    expect(back.annotations?.hertzbeat_metric_datasource).toBeUndefined();
   });
 
   it('does not revive nullable persisted expression evidence after a strategy change', () => {

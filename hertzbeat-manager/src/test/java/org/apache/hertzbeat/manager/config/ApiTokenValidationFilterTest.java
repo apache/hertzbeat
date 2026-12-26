@@ -111,6 +111,38 @@ class ApiTokenValidationFilterTest {
     }
 
     @Test
+    void entityRedRejectsSelfWithoutExplicitAdminScope() throws Exception {
+        when(request.getRequestURI()).thenReturn("/api/entities/901/signals/red");
+        when(request.getMethod()).thenReturn("GET");
+        when(request.getParameter("source")).thenReturn("self");
+        mockErrorWriter();
+
+        assertFalse(preHandle(mockSubject()));
+        verify(response).setStatus(403);
+    }
+
+    @Test
+    void entityRedRejectsAmbiguousSources() throws Exception {
+        when(request.getRequestURI()).thenReturn("/api/entities/901/signals/red");
+        when(request.getMethod()).thenReturn("GET");
+        when(request.getParameterValues("source")).thenReturn(new String[]{"self", "external"});
+        mockErrorWriter();
+
+        assertFalse(preHandle(mockSubject()));
+        verify(response).setStatus(400);
+    }
+
+    @Test
+    void unboundLegacyPreviewCannotSilentlyReadExternalWhenSelfIsRequested() throws Exception {
+        when(request.getRequestURI()).thenReturn("/api/alert/define/preview/promql");
+        when(request.getMethod()).thenReturn("GET");
+        when(request.getParameter("source")).thenReturn("self");
+        mockErrorWriter();
+        assertFalse(preHandle(mockSubject()));
+        verify(response).setStatus(400);
+    }
+
+    @Test
     void testManagedSubjectWithoutTokenRejected() throws Exception {
         when(request.getHeader(NetworkConstants.AUTHORIZATION)).thenReturn(null);
         mockErrorWriter();
@@ -283,10 +315,13 @@ class ApiTokenValidationFilterTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/api/logs/analysis/compare", "/api/logs/analysis/compare/other",
-            "/api/logs/query-proposal", "/api/metrics/query-proposal", "/api/monitors/manage"})
-    void comparisonPostAloneUsesReadOnlyScope(String uri) throws Exception {
-        String required = "/api/logs/analysis/compare".equals(uri) ? AuthTokenScopes.READONLY_QUERY : AuthTokenScopes.API_ADMIN;
+    @ValueSource(strings = {"/api/logs/analysis/compare", "/api/logs/analysis/compare/other", "/api/monitors/manage",
+            "/api/logs/query-proposal", "/api/metrics/query-proposal", "/api/alert/define/preview/log_window",
+            "/api/alert/define/preview/promql", "/api/alert/define/preview/Greptime-promql/nested", "/api/alert/define"})
+    void onlyNamedQueryPostRoutesUseReadOnlyScope(String uri) throws Exception {
+        String required = List.of("/api/logs/analysis/compare", "/api/alert/define/preview/promql",
+                "/api/alert/define/preview/log_window").contains(uri)
+                ? AuthTokenScopes.READONLY_QUERY : AuthTokenScopes.API_ADMIN;
         when(request.getHeader(NetworkConstants.AUTHORIZATION)).thenReturn("Bearer " + managedToken);
         when(request.getMethod()).thenReturn("POST");
         when(request.getRequestURI()).thenReturn(uri);

@@ -70,11 +70,18 @@ function RoutedSampleTraceLink({ trace, children }: { trace: SampleTraceQuery; c
   const window = query.window ?? effectiveWindow;
   const search = writeTopologyQuery({ ...query, ...(window ? { window } : {}), timeZone: trace.timeZone });
   const returnTo = location.pathname + '?' + writeTopologySelection(search, parseTopologySelection(params)).toString();
-  const { dependencyResources } = (location.state ?? {}) as { dependencyResources?: unknown };
+  const { dependencyResources, serviceVersionComparison } = (location.state ?? {}) as {
+    dependencyResources?: unknown;
+    serviceVersionComparison?: unknown;
+  };
   return (
     <Link
       to={buildExplorePath({ ...trace, returnTo })}
-      state={dependencyResources ? { serviceMapReturn: { path: returnTo, dependencyResources } } : undefined}
+      state={
+        dependencyResources || serviceVersionComparison
+          ? { serviceMapReturn: { path: returnTo, dependencyResources, serviceVersionComparison } }
+          : undefined
+      }
     >
       {children}
     </Link>

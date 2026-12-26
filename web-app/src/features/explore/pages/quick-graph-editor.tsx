@@ -156,6 +156,7 @@ function QuickGraphPreview({ graph, title, leave }: { graph: Graph; title: strin
     <DeclaringMetricResult
       {...graph}
       graphTitle={title}
+      alertReturnPath={graph.canDeclare ? graph.sharePath(title) : undefined}
       onLeaveGraph={leave}
       t={t}
       onViewChange={graph.updateView}

@@ -167,8 +167,8 @@ export function buildMonitorListPath(context: MonitorListRouteContext = {}) {
   return search ? `${monitorRoutePaths.list}?${search}` : monitorRoutePaths.list;
 }
 
-export function buildMonitorDetailPath(monitorId: number) {
-  return monitorRoutePaths.detail.replace(':monitorId', String(monitorId));
+export function buildMonitorDetailPath(monitorId: number | string) {
+  return monitorRoutePaths.detail.replace(':monitorId', encodeURIComponent(String(monitorId)));
 }
 
 export function buildMonitorEditPath(monitorId: number) {

@@ -18,7 +18,8 @@
 import { useRef, useState } from 'react';
 
 import { useSharedTimeOptional } from '@/shared/time';
-import { renderCallEvidence } from './observed-call-evidence';
+import { ServiceSettingsEditor, type ServiceSettingsRequest } from './observed-service-context';
+import { callEvidenceFor } from './observed-call-evidence';
 import { TopologyPageView } from '../components/topology-page-view';
 import { type TopologyCanvasHandle, type TopologyCanvasRuntimeState } from '../components/topology-canvas';
 import { useTopologyPageController } from '../controller/use-topology-page-controller';
@@ -33,22 +34,30 @@ export function TopologyPage() {
   const [runtimeState, setRuntimeState] = useState<TopologyCanvasRuntimeState>({ kind: 'loading' });
   const [scale, setScale] = useState(1);
   const { interaction, ...state } = controller.state;
+  // Resizing switches between an aside and a drawer. Keep the active edit above both.
+  const [editing, setEditing] = useState<ServiceSettingsRequest>();
+  if (editing && (interaction.selected.kind !== 'node' || interaction.selected.nodeId !== editing.scope.source.id)) {
+    setEditing(undefined);
+  }
   const refresh = time?.manualRefreshOwner === 'time_revision' ? time.requestRefresh : controller.actions.refresh;
   return (
-    <TopologyPageView
-      renderCalls={renderCallEvidence}
-      state={state}
-      actions={controller.actions}
-      interaction={interaction}
-      canvasRef={canvasRef}
-      runtimeState={runtimeState}
-      onRuntimeStateChange={setRuntimeState}
-      scale={scale}
-      onFit={() => canvasRef.current?.fit()}
-      onScaleChange={setScale}
-      onZoomIn={() => canvasRef.current?.zoomIn()}
-      onZoomOut={() => canvasRef.current?.zoomOut()}
-      onRefresh={refresh}
-    />
+    <>
+      <TopologyPageView
+        renderCalls={callEvidenceFor(setEditing)}
+        state={state}
+        actions={controller.actions}
+        interaction={interaction}
+        canvasRef={canvasRef}
+        runtimeState={runtimeState}
+        onRuntimeStateChange={setRuntimeState}
+        scale={scale}
+        onFit={() => canvasRef.current?.fit()}
+        onScaleChange={setScale}
+        onZoomIn={() => canvasRef.current?.zoomIn()}
+        onZoomOut={() => canvasRef.current?.zoomOut()}
+        onRefresh={refresh}
+      />
+      {editing && <ServiceSettingsEditor {...editing} close={() => setEditing(undefined)} />}
+    </>
   );
 }

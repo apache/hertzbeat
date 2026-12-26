@@ -16,18 +16,31 @@
  */
 
 import { apiMessageGet } from '@/core/http/api-message';
-import type { ExactTimeWindow } from '@/shared/query-context';
+import type { ExactTimeWindow, QueryContext } from '@/shared/query-context';
 
 import { EntityRedSignalContractError, parseEntityRedSignal } from './entity-signal-schema';
 
 const MAX_WINDOW_MS = 24 * 60 * 60 * 1_000;
 
-export async function loadEntityRedSignal(id: number, window: ExactTimeWindow, signal?: AbortSignal) {
+export async function loadEntityRedSignal(
+  id: number,
+  window: ExactTimeWindow,
+  signal?: AbortSignal,
+  source?: string,
+  deployment?: QueryContext
+) {
   if (!Number.isSafeInteger(id) || id <= 0 || !validWindow(window)) throw new EntityRedSignalContractError();
-  const value = await apiMessageGet(
-    `/api/entities/${id}/signals/red?start=${window.from}&end=${window.to}`,
-    signal ? { signal } : undefined
-  );
+  const params = new URLSearchParams({ start: String(window.from), end: String(window.to) });
+  if (source !== undefined) {
+    if (source !== 'external' && source !== 'self') throw new EntityRedSignalContractError();
+    params.set('source', source);
+  }
+  if (deployment?.serviceName) {
+    params.set('serviceName', deployment.serviceName);
+    if (deployment.serviceNamespace) params.set('serviceNamespace', deployment.serviceNamespace);
+    if (deployment.environment) params.set('environment', deployment.environment);
+  }
+  const value = await apiMessageGet(`/api/entities/${id}/signals/red?${params}`, signal ? { signal } : undefined);
   return parseEntityRedSignal(value, id, window);
 }
 

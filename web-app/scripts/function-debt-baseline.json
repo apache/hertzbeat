@@ -225,12 +225,6 @@
     },
     {
       "rule": "function-size",
-      "path": "features/explore/components/metric-ready-result.tsx",
-      "identity": "function:MetricReadyResult",
-      "allowedMax": 63
-    },
-    {
-      "rule": "function-size",
       "path": "features/signal-dashboard/components/signal-dashboard-composition-editor.tsx",
       "identity": "function:Source",
       "allowedMax": 74

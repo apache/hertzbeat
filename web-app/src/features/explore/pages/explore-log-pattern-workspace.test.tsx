@@ -16,7 +16,7 @@
  */
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { TFunction } from 'i18next';
 import { afterEach, expect, it, vi } from 'vitest';
 import { loadLogPatternSample } from '../api/explore-log-patterns-api';
@@ -50,4 +50,54 @@ it('shows sample failure and recovers the same query through Retry', async () =>
   fireEvent.click(screen.getByRole('button', { name: 'common.retry' }));
   expect(await screen.findByText('explore.logPatterns.empty')).toBeVisible();
   expect(loadLogPatternSample).toHaveBeenCalledTimes(2);
+});
+
+it('opens the chosen variable, counts exact values, and filters raw members', async () => {
+  const content = ['order 4 status=paid', 'order 5 status=pending', 'order 6 status=paid'].map((body, i) => ({
+    body,
+    logRecordUid: String(i),
+    timeUnixNano: '1780000000000000000',
+    observedTimeUnixNano: null,
+    severityNumber: 9,
+    severityText: 'INFO',
+    traceId: null,
+    spanId: null,
+    traceFlags: null,
+    resource: { 'service.name': 'orders' },
+    resourceSchemaUrl: null,
+    attributes: null,
+    instrumentationScope: null,
+    scopeSchemaUrl: null,
+    droppedAttributesCount: null
+  }));
+  vi.mocked(loadLogPatternSample).mockResolvedValue({ content, totalElements: 3 });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const t = ((key: string, options?: { index?: number }) => key + (options?.index ?? '')) as TFunction;
+  render(
+    <QueryClientProvider client={client}>
+      <ExploreLogPatternWorkspace
+        query={{ signal: 'logs', timeRange: 'last-30m', logAggregation: 'patterns' }}
+        window={{ from: 1000, to: 2000 }}
+        revision={0}
+        t={t}
+      />
+    </QueryClientProvider>
+  );
+  fireEvent.click(await screen.findByText('?2', { selector: 'mark' }));
+  const distribution = await screen.findByRole('region', { name: 'explore.logPatterns.distribution2' });
+  const paid = within(distribution).getByRole('row', { name: /paid/ });
+  expect(paid).toHaveTextContent('66.67%');
+  fireEvent.click(within(paid).getByRole('button', { name: 'paid' }));
+  const members = screen.getByRole('region', { name: 'explore.logPatterns.inspect' });
+  expect(
+    within(members)
+      .getAllByRole('button', { name: /^order /u })
+      .map(b => b.textContent)
+  ).toEqual(['order 4 status=paid', 'order 6 status=paid']);
+  fireEvent.click(screen.getByRole('button', { name: 'explore.logPatterns.variable1' }));
+  expect(
+    within(screen.getByRole('region', { name: 'explore.logPatterns.inspect' })).getByRole('button', {
+      name: 'order 5 status=pending'
+    })
+  ).toBeVisible();
 });

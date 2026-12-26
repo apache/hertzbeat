@@ -17,6 +17,8 @@
 
 import { QuestionCircleOutlined } from '@ant-design/icons';
 import { Tooltip } from 'antd';
+import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import alignmentStyles from '@/shared/horizontal-field/horizontal-field-alignment.module.css';
 
@@ -53,5 +55,30 @@ export function AlertRuleFieldLabel({
       )}
       {colon && label && <span aria-hidden="true">:</span>}
     </span>
+  );
+}
+
+export function AlertRuleFieldRow(props: {
+  label: string;
+  help?: string;
+  required?: boolean;
+  invalid?: boolean;
+  children: ReactNode;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className={styles.fieldRow} data-invalid={props.invalid || undefined}>
+      <AlertRuleFieldLabel
+        className={styles.fieldLabel}
+        colon={Boolean(props.label)}
+        help={props.help}
+        label={props.label}
+        required={props.required}
+      />
+      <div className={`${styles.fieldControl} ${alignmentStyles.control}`}>
+        {props.children}
+        {props.invalid && <span className={styles.fieldError}>{t('alertRules.required')}</span>}
+      </div>
+    </div>
   );
 }
