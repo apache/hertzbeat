@@ -22,6 +22,37 @@
   gap: var(--hb-space-3);
   padding: 0;
 }
+.additional {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--hb-space-2);
+  justify-items: start;
+  flex: 1 0 100%;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.additional > legend {
+  width: auto;
+  margin: 0;
+  padding-block-end: var(--hb-space-1);
+  font: inherit;
+  border: 0;
+}
+.measureRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.65fr) auto;
+  width: min(100%, 32rem);
+  min-width: 0;
+  align-items: end;
+  gap: var(--hb-space-2);
+}
+.measureRow label,
+.measureRow label :global(.ant-select) {
+  min-width: 0;
+  width: 100%;
+}
 .authoring {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

@@ -68,7 +68,7 @@ it('uses span table labels for choices and reordering, and resets to span defaul
   });
   fireEvent.click(screen.getByRole('button', { name: i18n.t('explore.logColumns.reset') }));
   expect(onChange).toHaveBeenLastCalledWith({
-    columns: ['traceName', 'service', 'errorCount', 'duration', 'startTime'],
+    columns: ['startTime', 'service', 'traceName', 'duration', 'httpMethod', 'httpStatus', 'execution'],
     density: 'compact'
   });
 });

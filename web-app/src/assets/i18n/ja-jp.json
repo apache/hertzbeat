@@ -2665,6 +2665,8 @@
     "loading": "メトリクスデータを読み込んでいます…",
     "loadMore": "メトリクスグループをさらに読み込む",
     "loadMoreHistory": "履歴チャートをさらに読み込む",
+    "historyOverview": "履歴チャート",
+    "historyOverviewCount": "グラフ化できる指標 {{count}} 件",
     "realtime": "リアルタイム",
     "history": "履歴",
     "historyUnsupported": "このリアルタイム専用メトリクスグループでは履歴を利用できません。",
