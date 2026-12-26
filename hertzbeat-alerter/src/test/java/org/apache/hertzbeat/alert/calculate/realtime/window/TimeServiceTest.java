@@ -346,7 +346,7 @@ class TimeServiceTest {
 
             clock.advance(20_000);
             service.broadcastWatermark();
-            assertEquals(baseTime + 25_000, receivedWatermarks.get(receivedWatermarks.size() - 1));
+            assertEquals(baseTime, receivedWatermarks.get(receivedWatermarks.size() - 1));
         } finally {
             service.stop();
         }
@@ -364,11 +364,16 @@ class TimeServiceTest {
         try {
             service.updateMaxTimestamp(maxEventTime);
             service.broadcastWatermark();
+            assertEquals(maxEventTime - TimeService.DEFAULT_WATERMARK_DELAY_MS,
+                    receivedWatermarks.get(receivedWatermarks.size() - 1));
+
             clock.advance(TimeService.IDLE_WATERMARK_TIMEOUT_MS);
             service.broadcastWatermark();
+            assertEquals(maxEventTime, receivedWatermarks.get(receivedWatermarks.size() - 1));
 
-            assertEquals(maxEventTime + TimeService.IDLE_WATERMARK_TIMEOUT_MS,
-                    receivedWatermarks.get(receivedWatermarks.size() - 1));
+            clock.advance(5_000);
+            service.broadcastWatermark();
+            assertEquals(maxEventTime + 5_000, receivedWatermarks.get(receivedWatermarks.size() - 1));
         } finally {
             service.stop();
         }

@@ -36,6 +36,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Watermark Generator responsible for:
@@ -56,9 +57,9 @@ public class TimeService {
     private static final long MAX_FUTURE_TIME_MS = 60_000; // Allow 1 minute future time
     private static final long MAX_PAST_TIME_MS = 24 * 60 * 60 * 1000; // Allow 24 hours past time
 
-    private final AtomicLong maxTimestamp = new AtomicLong(0);
+    private final AtomicReference<TimestampState> timestampState =
+            new AtomicReference<>(new TimestampState(0, 0));
     private final AtomicLong currentWatermark = new AtomicLong(0);
-    private final AtomicLong lastEventReceivedWallClockMs = new AtomicLong(0);
     private final CopyOnWriteArrayList<WatermarkListener> listeners = new CopyOnWriteArrayList<>();
     private volatile Clock clock = Clock.systemUTC();
     private ScheduledExecutorService scheduler;
@@ -119,7 +120,7 @@ public class TimeService {
      * Check if timestamp is within acceptable range
      */
     public boolean isValidTimestamp(long timestamp) {
-        long currentTime = System.currentTimeMillis();
+        long currentTime = clock.millis();
         return timestamp >= (currentTime - MAX_PAST_TIME_MS) && timestamp <= (currentTime + MAX_FUTURE_TIME_MS);
     }
 
@@ -134,8 +135,10 @@ public class TimeService {
      * Update max timestamp from WindowedLogRealTimeAlertCalculator
      */
     public void updateMaxTimestamp(long timestamp) {
-        maxTimestamp.getAndUpdate(current -> Math.max(current, timestamp));
-        lastEventReceivedWallClockMs.set(clock.millis());
+        long receivedAt = clock.millis();
+        timestampState.updateAndGet(state -> new TimestampState(
+                Math.max(state.maxTimestamp(), timestamp),
+                Math.max(state.lastEventReceivedWallClockMs(), receivedAt)));
     }
 
     void setClock(Clock clock) {
@@ -167,7 +170,7 @@ public class TimeService {
      * Get max timestamp
      */
     public long getMaxTimestamp() {
-        return maxTimestamp.get();
+        return timestampState.get().maxTimestamp();
     }
 
     /**
@@ -176,16 +179,18 @@ public class TimeService {
     void broadcastWatermark() {
 
         try {
-            long maxTs = maxTimestamp.get();
+            TimestampState state = timestampState.get();
+            long maxTs = state.maxTimestamp();
             if (maxTs <= 0) {
                 return;
             }
             long now = clock.millis();
-            long lastEventWallClock = lastEventReceivedWallClockMs.get();
+            long lastEventWallClock = state.lastEventReceivedWallClockMs();
             long idleElapsed = lastEventWallClock > 0 ? Math.max(0, now - lastEventWallClock) : 0;
             long newWatermark;
             if (idleElapsed >= IDLE_WATERMARK_TIMEOUT_MS) {
-                newWatermark = Math.min(now - DEFAULT_WATERMARK_DELAY_MS, maxTs + idleElapsed);
+                newWatermark = Math.min(now - DEFAULT_WATERMARK_DELAY_MS,
+                        maxTs + idleElapsed - DEFAULT_WATERMARK_DELAY_MS);
             } else {
                 // Calculate watermark: maxTimestamp - delay
                 newWatermark = maxTs - DEFAULT_WATERMARK_DELAY_MS;
@@ -229,5 +234,8 @@ public class TimeService {
      */
     public interface WatermarkListener {
         void onWatermark(Watermark watermark);
+    }
+
+    private record TimestampState(long maxTimestamp, long lastEventReceivedWallClockMs) {
     }
 }
