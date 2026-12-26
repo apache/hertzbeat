@@ -94,6 +94,28 @@ public class EntityIdentityWriteModelService {
         entityIdentityDao.saveAll(rows);
     }
 
+    public void refreshDerivedIdentities(ObserveEntity entity) {
+        List<EntityIdentity> existing = entityIdentityDao.findAllByEntityIdOrderByPriorityDescIdAsc(entity.getId());
+        List<EntityIdentity> derived = existing.stream()
+                .filter(row -> SOURCE_DERIVED.equals(row.getIdentityType())).toList();
+        if (derived.isEmpty()) {
+            return;
+        }
+        Set<String> retained = new LinkedHashSet<>();
+        for (EntityIdentity row : existing) {
+            if (!SOURCE_DERIVED.equals(row.getIdentityType())) {
+                retained.add(row.getIdentityKey() + "\u0000" + row.getNormalizedValue());
+            }
+        }
+        List<EntityIdentity> replacements = buildDefaultIdentities(entity).stream()
+                .filter(row -> !retained.contains(row.getIdentityKey() + "\u0000" + row.getNormalizedValue()))
+                .toList();
+        rejectPrimaryIdentityCollisions(entity, replacements);
+        entityIdentityDao.deleteAll(derived);
+        entityIdentityDao.flush();
+        entityIdentityDao.saveAll(replacements);
+    }
+
     public void deleteIdentities(long entityId) {
         entityIdentityDao.deleteAllByEntityId(entityId);
     }

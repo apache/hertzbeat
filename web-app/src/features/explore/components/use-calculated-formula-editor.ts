@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { calculatedOutputName } from '../model/explore-log-calculated-field-expression';
 import { useEffect, useRef, useState } from 'react';
 import {
   parseLogCalculatedV2,
@@ -33,16 +34,12 @@ export function useCalculatedEditor(
   validate: ValidateCalculatedFields,
   onClose: () => void,
   onApply: (raw: string) => void,
-  initialExpression?: string
+  initialExpression?: string,
+  sourceKey?: string
 ) {
-  const state = parseLogCalculatedV2(raw);
-  const editing = state?.fields.find(field => field.id === editingId && field.kind === 'formula');
-  const [name, setName] = useState(
-    editing?.kind === 'formula' ? editing.name : `calculated${state?.nextFieldSeq ?? 1}`
-  );
-  const [expression, setExpression] = useState(
-    editing?.kind === 'formula' ? editing.expression : (initialExpression ?? '')
-  );
+  const initial = initialFormula(raw, editingId, sourceKey, initialExpression);
+  const [name, setName] = useState(initial.name);
+  const [expression, setExpression] = useState(initial.expression);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
   const [errorPath, setErrorPath] = useState<string>();
@@ -83,6 +80,16 @@ export function useCalculatedEditor(
     }
   };
   return { name, expression, pending, error, errorPath, candidate, cancel, editName, editExpression, save };
+}
+
+function initialFormula(raw?: string, editingId?: string, sourceKey?: string, initialExpression?: string) {
+  const state = parseLogCalculatedV2(raw);
+  const editing = state?.fields.find(field => field.id === editingId);
+  if (editing?.kind === 'formula') return editing;
+  return {
+    name: calculatedOutputName(sourceKey ?? `calculated${state?.nextFieldSeq ?? 1}`, state?.fields),
+    expression: initialExpression ?? ''
+  };
 }
 
 function useAbortOnUnmount(activeRef: { current: AbortController | undefined }, mountedRef: { current: boolean }) {

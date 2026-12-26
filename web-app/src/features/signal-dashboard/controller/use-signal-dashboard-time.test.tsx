@@ -85,4 +85,9 @@ it('executes Query again when the exact window and controls are unchanged', asyn
   act(() => current.commit());
   await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
   expect(current.timeWindow).toEqual(window);
+  act(() => current.setControls({ ...current.controls, variables: { serviceName: 'changed-service' } }));
+  act(() => current.commit());
+  await waitFor(() => expect(current.query.variables).toEqual({ serviceName: 'changed-service' }));
+  expect(request).toHaveBeenCalledTimes(3);
+  expect(current.timeWindow).toEqual(window);
 });

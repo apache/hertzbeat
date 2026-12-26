@@ -15,9 +15,9 @@
  * limitations under the License.
  */
 
+import { servicesQueryRoot as root } from '@/shared/service-catalog/service-profile';
 import { servicesExactWindow, type ServicesQuery } from '@/shared/navigation/services-path';
 import { scopedQueryKey } from '@/shared/query-context';
-const root = ['services'] as const;
 export const servicesQueryKeys = {
   resources: (workspace: string, query: ServicesQuery, revision: number) =>
     scopedQueryKey(

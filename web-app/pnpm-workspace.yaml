@@ -14,6 +14,8 @@
 # limitations under the License.
 
 patchedDependencies:
+  # Import the original helper directly so G6's edge transform does not load all plugins.
+  '@antv/g6@5.1.1': patches/@antv__g6@5.1.1.patch
   '@perses-dev/canvas-plugin@0.2.0-beta.3': patches/@perses-dev__canvas-plugin@0.2.0-beta.3.patch
   '@perses-dev/logs-table-plugin@0.3.0': patches/@perses-dev__logs-table-plugin@0.3.0.patch
   '@perses-dev/trace-table-plugin@0.11.0': patches/@perses-dev__trace-table-plugin@0.11.0.patch

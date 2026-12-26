@@ -107,7 +107,7 @@ it.each([
   [ganttQuery + '.traceId', 'ABC'],
   ['spec.variables.0.spec.value', ' padded '],
   ['spec.variables.0.spec.name', 'instance'],
-  ['spec.variables.2.spec.allowMultiple', true],
+  ['spec.variables.2.spec.allowMultiple', 1],
   ['spec.variables.2.spec.defaultValue', 'unknown'],
   ['spec.variables.2.spec.plugin.kind', 'HertzBeatStaticListVariable'],
   ['spec.variables.2.spec.plugin.spec.version', 1],
@@ -238,4 +238,39 @@ it('only accepts the workspace alert event source for time annotations', () => {
   expect(parseHertzBeatDashboardDocument(doc)).toEqual(doc);
   Object.assign(annotation.plugin.spec, { workspace: 'other' });
   expect(() => parseHertzBeatDashboardDocument(doc)).toThrow();
+});
+
+it('preserves tabs, variable repeats through the document boundary', () => {
+  const doc = structuredClone(fixture);
+  const items = doc.spec.layouts[0]!.spec.items;
+  Object.assign(items[0]!, { repeatVariable: { value: 'environment', maxPer: 2, alignment: 'horizontal' } });
+  Object.assign(doc.spec, {
+    layouts: [
+      {
+        kind: 'Tabs',
+        spec: {
+          defaultTab: 1,
+          tabs: [
+            { name: 'Metrics', items: [items[0]] },
+            { name: 'Details', items: items.slice(1) }
+          ]
+        }
+      }
+    ]
+  });
+  expect(parseHertzBeatDashboardDocument(doc)).toEqual(doc);
+});
+
+it('keeps default selections within the declared values and allows all only when enabled', () => {
+  const doc = structuredClone(fixture);
+  const variable = doc.spec.variables[2]!.spec;
+  const values = variable.plugin!.spec.values;
+  Object.assign(variable, { allowMultiple: true, defaultValue: values.slice(0, 2) });
+  expect(parseHertzBeatDashboardDocument(doc)).toEqual(doc);
+  for (const list of [[values[0], values[0]], ['outside'], '$__all']) {
+    Object.assign(variable, { defaultValue: list });
+    expect(() => parseHertzBeatDashboardDocument(doc)).toThrow();
+  }
+  Object.assign(variable, { allowAllValue: true });
+  expect(parseHertzBeatDashboardDocument(doc)).toEqual(doc);
 });
