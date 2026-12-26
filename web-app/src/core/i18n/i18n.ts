@@ -57,6 +57,11 @@ const exploreLocaleLoaders: Record<SupportedLocale, () => Promise<Record<string,
 };
 
 export const i18n = i18next.createInstance();
+i18n.on('languageChanged', () => {
+  const root = globalThis.document?.documentElement;
+  if (root && i18n.resolvedLanguage) root.lang = i18n.resolvedLanguage;
+});
+
 const loadedCatalogs = new Map<
   SupportedLocale,
   { root: LocaleMessages; shell: LocaleMessages; explore: LocaleMessages }
@@ -93,6 +98,7 @@ function publishLocaleMessages(
     {
       ...messages,
       ...shellMessages,
+      logFederation: messageGroup(exploreMessages.logFederation),
       exploreSource: {
         ...messageGroup(messages.exploreSource),
         ...messageGroup(exploreMessages.exploreSource)

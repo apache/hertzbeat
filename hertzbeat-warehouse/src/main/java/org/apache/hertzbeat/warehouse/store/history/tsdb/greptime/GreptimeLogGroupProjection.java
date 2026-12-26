@@ -29,9 +29,11 @@ final class GreptimeLogGroupProjection {
         if (field == null) { return "'all'"; }
         if ("builtin".equals(field.source())) { return "CASE WHEN " + expression + " IS NULL THEN 'missing' ELSE 'value' END"; }
         String column = "resource".equals(field.source()) ? "resource_attributes" : "log_attributes";
-        String path = "'$[\"" + field.key() + "\"]'";
-        return "CASE WHEN NOT COALESCE(json_path_exists(" + column + ", " + path + "), false) THEN 'missing'"
-                + " WHEN COALESCE(json_path_match(" + column + ", '$[\"" + field.key() + "\"] == null'), false) THEN 'null'"
+        String path = "$[\"" + field.key() + "\"]";
+        // JSONPath equality also tests immediate array elements. A nonempty array cannot be a scalar null.
+        return "CASE WHEN NOT COALESCE(json_path_exists(" + column + ", '" + path + "'), false) THEN 'missing'"
+                + " WHEN json_path_match(" + column + ", '" + path + " == null')"
+                + " AND NOT json_path_exists(" + column + ", '" + path + "[0]') THEN 'null'"
                 + " WHEN " + expression + " IS NULL THEN 'non_scalar' ELSE 'value' END";
     }
 

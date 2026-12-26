@@ -35,6 +35,7 @@ import org.apache.hertzbeat.manager.pojo.dto.EntityDetailDto;
 import org.apache.hertzbeat.manager.pojo.dto.EntityDiscoveryGovernanceActivityInfo;
 import org.apache.hertzbeat.manager.pojo.dto.EntityDiscoveryGovernancePresetInfo;
 import org.apache.hertzbeat.manager.pojo.dto.EntityDto;
+import org.apache.hertzbeat.manager.pojo.dto.EntityManagementPatch;
 import org.apache.hertzbeat.manager.pojo.dto.EntityMonitorBindingCandidate;
 import org.apache.hertzbeat.manager.pojo.dto.EntitySummaryInfo;
 import org.apache.hertzbeat.manager.service.ObserveEntityService;
@@ -92,6 +93,11 @@ public class ObserveEntityServiceImpl implements ObserveEntityService {
     @Override
     public void modifyEntity(EntityDto entityDto) {
         entityMutationWorkflowService.modifyEntity(entityDto);
+    }
+
+    @Override
+    public void modifyEntityManagement(long entityId, EntityManagementPatch patch) {
+        entityMutationWorkflowService.modifyEntityManagement(entityId, patch);
     }
 
     @Override

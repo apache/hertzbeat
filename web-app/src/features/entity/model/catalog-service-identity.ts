@@ -17,15 +17,19 @@
 
 import type { CatalogDeployment } from '@/shared/navigation/catalog-deployment';
 import type { EntityRecord, EntityIdentity } from './entity-contract';
-function preferredIdentity(identities: EntityIdentity[], key: string) {
+import type { EditableEntityInfo, EditableIdentity, LinkedServiceIdentity } from './entity-editor-contract';
+
+type IdentityRow = Pick<EditableIdentity, 'identityKey' | 'identityValue' | 'identityType' | 'primaryIdentity'>;
+
+function preferredIdentity(identities: IdentityRow[], key: string) {
   const matching = identities.filter(item => item.identityKey === key && item.identityValue?.trim());
   return matching.find(item => item.primaryIdentity) ?? matching[0];
 }
 
-function linkedServiceIdentity(
-  entity: Pick<EntityRecord, 'type' | 'source'> | undefined,
-  identities: EntityIdentity[]
-): { name: string | undefined; namespace: string | undefined } | undefined {
+export function linkedServiceIdentity(
+  entity: Pick<EditableEntityInfo, 'type' | 'source'> | undefined,
+  identities: IdentityRow[]
+): LinkedServiceIdentity | undefined {
   if (!entity) return;
   const observed = entity.source === 'otel_resource';
   if (!observed && entity.type !== 'service') return;

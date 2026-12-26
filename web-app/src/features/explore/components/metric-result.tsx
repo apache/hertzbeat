@@ -36,6 +36,10 @@ type MetricResultProps = {
   timeWindow: ExactTimeWindow | undefined;
   revision: number;
   onOpenLogs?: (() => void) | undefined;
+  alertReturnPath?: string | undefined;
+  openIncident?: (() => void) | undefined;
+  graphTitle?: string | undefined;
+  onLeaveGraph?: (() => void) | undefined;
   onTimeWindowChange?: ((window: ExactTimeWindow) => void) | undefined;
 };
 
@@ -49,6 +53,9 @@ export function MetricResult({
   revision,
   onTimeWindowChange,
   onOpenLogs,
+  openIncident,
+  alertReturnPath,
+  onLeaveGraph,
   onViewChange
 }: MetricResultProps) {
   if (state.kind === 'selection_required') {
@@ -85,6 +92,9 @@ export function MetricResult({
         t={t}
         onTimeWindowChange={onTimeWindowChange}
         onOpenLogs={onOpenLogs}
+        alertReturnPath={alertReturnPath}
+        onLeaveGraph={onLeaveGraph}
+        openIncident={openIncident}
       />
     </ExploreResultFrame>
   );

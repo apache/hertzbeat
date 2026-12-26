@@ -19,12 +19,13 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import primitiveStyles from './hertzbeat-perses-primitives.module.css?raw';
+import primitive from './hertzbeat-perses-primitives.module.css';
 import { logColumnMinimumWidth } from './hertzbeat-log-columns';
 import { HertzBeatLogsTableAdapter } from './hertzbeat-logs-table-adapter';
 
-describe('HertzBeatLogsTableAdapter', () => {
-  afterEach(cleanup);
+afterEach(cleanup);
 
+describe('HertzBeatLogsTableAdapter', () => {
   it('makes official Perses rows keyboard reachable and reports the selected row without replacing the table', () => {
     const onSelect = vi.fn();
     const view = render(
@@ -279,6 +280,47 @@ it('gives service grids priority over the existing three-column row and message 
   );
 });
 
+it('keeps the custom header and cells on the same horizontal tracks in the compact phone layout', () => {
+  const { container } = render(
+    <div className={primitive.primitive} data-log-density="compact">
+      <div className={primitive.runtime}>
+        <HertzBeatLogsTableAdapter
+          ariaLabel="Logs"
+          columns={[
+            { id: 'time', kind: 'time', label: 'Time' },
+            { id: 'message', kind: 'message', label: 'Message' }
+          ]}
+        >
+          <div data-log-index="0">
+            <div>
+              <time>12:00</time>
+              <div>
+                <p>cart query slow but recovered</p>
+              </div>
+            </div>
+          </div>
+        </HertzBeatLogsTableAdapter>
+      </div>
+    </div>
+  );
+  // jsdom has no viewport layout. Activate the same phone rules that apply in Chromium at 390px.
+  const phone = document.createElement('style');
+  phone.textContent = Array.from(document.styleSheets)
+    .flatMap(sheet => Array.from(sheet.cssRules))
+    .filter((rule): rule is CSSMediaRule => rule instanceof CSSMediaRule && rule.conditionText === '(width <= 420px)')
+    .flatMap(rule => Array.from(rule.cssRules, child => child.cssText))
+    .join('\n');
+  container.append(phone);
+  const header = getComputedStyle(within(container).getByRole('columnheader', { name: 'Time' }).parentElement!);
+  const cells = getComputedStyle(container.querySelector('[data-hertzbeat-custom-columns]')!);
+  // jsdom keeps shorthand and longhand gap values separately.
+  const gap = (style: CSSStyleDeclaration) =>
+    style.columnGap === 'normal' ? style.gap.split(' ').at(-1) : style.columnGap;
+  expect(cells.gap.split(' ')[0]).toBe('2px');
+  expect(gap(cells)).toBe(gap(header));
+  expect(getComputedStyle(within(container).getByText('cart query slow but recovered')).overflow).toBe('hidden');
+});
+
 it('keeps native message/copy nodes while reordering and adding exact custom columns', () => {
   const onCopy = vi.fn();
   const props = { ariaLabel: 'Logs', controlsId: 'inspector', getAriaLabel: () => 'Record', onSelect: vi.fn() };
@@ -386,6 +428,110 @@ it('moves reorderable columns through the accessible header menu', async () => {
   fireEvent.contextMenu(within(view.container).getByRole('columnheader', { name: /Time/u }));
   const menu = await screen.findByRole('menu');
   expect(menu.firstElementChild).not.toHaveClass('ant-dropdown-menu-item-divider');
+});
+
+it('previews a dragged column width, commits once, and supports bounded keyboard resizing without opening sorting', () => {
+  const resize = vi.fn();
+  const sort = vi.fn();
+  const view = render(
+    <HertzBeatLogsTableAdapter
+      ariaLabel="Logs"
+      columns={[
+        {
+          id: 'time',
+          kind: 'time',
+          label: 'Time',
+          reorderable: true,
+          header: <button onClick={sort}>Sort Time</button>
+        },
+        { id: 'message', kind: 'message', label: 'Message', reorderable: true }
+      ]}
+      onColumnResize={resize}
+      columnResizeLabel={label => `Resize ${label}`}
+    >
+      <div data-log-index="0">
+        <div>
+          <time>time</time>
+          <div>message</div>
+        </div>
+      </div>
+    </HertzBeatLogsTableAdapter>
+  );
+  const handle = screen.getByRole('button', { name: 'Resize Time' });
+  handle.setPointerCapture = vi.fn();
+  handle.releasePointerCapture = vi.fn();
+  vi.spyOn(handle.parentElement!, 'getBoundingClientRect').mockReturnValue({ width: 144 } as DOMRect);
+  fireEvent.pointerDown(handle, { button: 0, pointerId: 1, clientX: 200 });
+  fireEvent.pointerMove(handle, { pointerId: 1, clientX: 296 });
+  expect(view.container.querySelector('[role="row"]')).toHaveStyle({
+    gridTemplateColumns: '240px minmax(200px, 1.6fr)'
+  });
+  expect(resize).not.toHaveBeenCalled();
+  fireEvent.pointerUp(handle, { pointerId: 1, clientX: 296 });
+  expect(resize).toHaveBeenCalledExactlyOnceWith('time', 240);
+  fireEvent.keyDown(handle, { key: 'Home' });
+  expect(resize).toHaveBeenLastCalledWith('time', 64);
+  fireEvent.keyDown(handle, { key: 'End' });
+  expect(resize).toHaveBeenLastCalledWith('time', 2000);
+  resize.mockClear();
+  fireEvent.pointerDown(handle, { button: 0, pointerId: 2, clientX: 200 });
+  fireEvent.pointerMove(handle, { pointerId: 2, clientX: 250 });
+  fireEvent.pointerCancel(handle, { pointerId: 2 });
+  expect(resize).not.toHaveBeenCalled();
+  expect(view.container.querySelector('[role="row"]')).toHaveStyle({
+    gridTemplateColumns: '144px minmax(200px, 1.6fr)'
+  });
+  fireEvent.pointerDown(handle, { button: 0, pointerId: 3, clientX: 200 });
+  fireEvent.pointerUp(handle, { pointerId: 3, clientX: 200 });
+  fireEvent.click(handle);
+  expect(resize).not.toHaveBeenCalled();
+  expect(sort).not.toHaveBeenCalled();
+});
+
+it('reorders by captured pointer without requiring HTML drag events and exposes the same keyboard move', () => {
+  const drop = vi.fn();
+  const move = vi.fn();
+  const view = render(
+    <HertzBeatLogsTableAdapter
+      ariaLabel="Logs"
+      reorderHint="Drag columns"
+      onColumnMove={move}
+      onColumnDrop={drop}
+      columns={[
+        { id: 'time', kind: 'time', label: 'Time', reorderable: true },
+        { id: 'message', kind: 'message', label: 'Message', reorderable: true }
+      ]}
+    >
+      <div />
+    </HertzBeatLogsTableAdapter>
+  );
+  const handle = screen.getByRole('button', { name: 'Time: Drag columns' });
+  handle.setPointerCapture = vi.fn();
+  handle.releasePointerCapture = vi.fn();
+  const target = view.container.querySelector<HTMLElement>('[data-log-column-id="message"]')!;
+  vi.spyOn(target, 'getBoundingClientRect').mockReturnValue({ left: 300, width: 200 } as DOMRect);
+  const previous = Object.getOwnPropertyDescriptor(document, 'elementFromPoint');
+  Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: () => target });
+  try {
+    fireEvent.pointerDown(handle, { button: 0, pointerId: 1, clientX: 100 });
+    fireEvent.pointerMove(handle, { pointerId: 1, clientX: 450, clientY: 16 });
+    expect(target).toHaveAttribute('data-drop-side', 'after');
+    fireEvent.pointerUp(handle, { pointerId: 1, clientX: 450 });
+    expect(drop).toHaveBeenCalledExactlyOnceWith('time', 'message', true);
+    expect(target).not.toHaveAttribute('data-drop-side');
+    drop.mockClear();
+    fireEvent.pointerDown(handle, { button: 0, pointerId: 2, clientX: 100 });
+    fireEvent.pointerMove(handle, { pointerId: 2, clientX: 450, clientY: 16 });
+    fireEvent.pointerMove(handle, { pointerId: 2, clientX: 101, clientY: 16 });
+    fireEvent.pointerUp(handle, { pointerId: 2, clientX: 101 });
+    expect(drop).not.toHaveBeenCalled();
+    expect(target).not.toHaveAttribute('data-drop-side');
+    fireEvent.keyDown(handle, { key: 'ArrowRight' });
+    expect(move).toHaveBeenCalledExactlyOnceWith('time', 'right');
+  } finally {
+    if (previous) Object.defineProperty(document, 'elementFromPoint', previous);
+    else Reflect.deleteProperty(document, 'elementFromPoint');
+  }
 });
 
 it('keeps content on its expanded row and hides only its rendered column when disabled', () => {

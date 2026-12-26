@@ -19,6 +19,7 @@ import type { ReactNode } from 'react';
 import { Button, Input, Modal } from 'antd';
 import type { TFunction } from 'i18next';
 import type { ValidateCalculatedFields } from '../model/explore-calculated-validation-contract';
+import type { CalculatedFieldOrigin } from '../model/explore-log-calculated-field-expression';
 import type { LogRow } from '../model/explore-signal-contract';
 import { ExploreCalculatedExpressionField } from './explore-calculated-expression-field';
 import { useCalculatedEditor } from './use-calculated-formula-editor';
@@ -36,7 +37,7 @@ export function FormulaEditor({
   onApply,
   modeControl,
   initialExpression,
-  contextRow
+  origin
 }: {
   raw: string | undefined;
   editingId?: string | undefined;
@@ -48,8 +49,8 @@ export function FormulaEditor({
   onClose: () => void;
   onApply: (raw: string) => void;
   modeControl: ReactNode;
-  initialExpression?: string;
-  contextRow?: LogRow;
+  initialExpression?: string | undefined;
+  origin?: CalculatedFieldOrigin | undefined;
 }) {
   const editor = useCalculatedEditor(
     raw,
@@ -60,7 +61,8 @@ export function FormulaEditor({
     validate,
     onClose,
     onApply,
-    initialExpression
+    initialExpression,
+    origin?.field.key
   );
   return (
     <Modal
@@ -71,7 +73,7 @@ export function FormulaEditor({
     >
       <div className={styles.calculatedEditor}>
         {modeControl}
-        <FormulaInputs editor={editor} t={t} contextRow={contextRow} />
+        <FormulaInputs editor={editor} t={t} contextRow={origin?.row} />
       </div>
     </Modal>
   );
@@ -113,7 +115,14 @@ function FormulaActions({ editor, t }: { editor: ReturnType<typeof useCalculated
   return (
     <div className={styles.calculatedActions}>
       <Button onClick={editor.cancel}>{t('common.cancel')}</Button>
-      <Button type="primary" loading={editor.pending} disabled={!editor.candidate} onClick={() => void editor.save()}>
+      <Button
+        type="primary"
+        aria-label={t('common.confirm')}
+        aria-busy={editor.pending}
+        loading={editor.pending}
+        disabled={!editor.candidate}
+        onClick={() => void editor.save()}
+      >
         {t('common.confirm')}
       </Button>
     </div>

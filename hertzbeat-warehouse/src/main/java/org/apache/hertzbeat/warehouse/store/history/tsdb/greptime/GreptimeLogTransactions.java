@@ -35,6 +35,7 @@ final class GreptimeLogTransactions {
     private GreptimeLogTransactions() { }
 
     static String sql(LogTransactions.Query query, String populationWhere, String seedWhere, String table) {
+        if (query.request().version() == 2) { return GreptimeTransactionInstances.list(query, populationWhere, seedWhere, table); }
         return projected(query, populationWhere, table)
                 + ", seed AS (SELECT * FROM projected" + seedWhere + "),"
                 + " seed_ids AS (SELECT transaction_identity,COUNT(*) AS seed_count FROM seed WHERE " + usable()
@@ -57,6 +58,7 @@ final class GreptimeLogTransactions {
 
     static String detailSql(LogTransactions.Query query, LogTransactions.Detail detail, String populationWhere,
                             String seedWhere, String localWhere, String table) {
+        if (query.request().version() == 2) { return GreptimeTransactionInstances.detail(query, detail, populationWhere, seedWhere, localWhere, table); }
         String direction = "oldest".equals(detail.sort()) ? "ASC" : "DESC";
         return projected(query, populationWhere, table)
                 + ", selected_identity AS (SELECT * FROM projected WHERE " + usable()
@@ -71,7 +73,7 @@ final class GreptimeLogTransactions {
                 + " ORDER BY p.timestamp " + direction + ",p.log_record_uid " + direction;
     }
 
-    private static String projected(LogTransactions.Query query, String populationWhere, String table) {
+    static String projected(LogTransactions.Query query, String populationWhere, String table) {
         var field = query.request().field();
         String column = "resource".equals(field.source()) ? "resource_attributes" : "log_attributes";
         String value = GreptimeLogFacets.expression(field);
@@ -83,7 +85,7 @@ final class GreptimeLogTransactions {
                 + "'[\\x{0}-\\x{FFFF}]','','g')) AS identity_units FROM typed)";
     }
 
-    private static String usable() {
+    static String usable() {
         return "transaction_identity IS NOT NULL AND transaction_identity<>'' AND identity_units<=1024";
     }
 
@@ -94,6 +96,9 @@ final class GreptimeLogTransactions {
         var first = rows.getFirst();
         var items = new ArrayList<LogTransactions.Item>();
         for (var row : rows) {
+            if (query.request().version() == 2 && number(first.get("unbounded_seed")) != number(row.get("unbounded_seed"))) {
+                throw new IllegalArgumentException("Inconsistent unmatched seed count");
+            }
             for (String counter : COUNTERS) {
                 if (number(first.get(counter)) != number(row.get(counter))) { throw new IllegalArgumentException("Inconsistent transaction counters"); }
             }
@@ -105,12 +110,23 @@ final class GreptimeLogTransactions {
             if (number(row.get("ordinal")) != items.size() + 1L) { throw new IllegalArgumentException("Invalid transaction ordinal"); }
             items.add(new LogTransactions.Item(identity, number(row.get("seed_count")), number(row.get("related_count")),
                     Long.toString(number(row.get("first_ns"))), Long.toString(number(row.get("last_ns"))),
-                    Long.toString(number(row.get("duration_ns"))), severity(row.get("max_severity"))));
+                    Long.toString(number(row.get("duration_ns"))), severity(row.get("max_severity")), instance(query.request(), row)));
         }
         long count = number(first.get("transaction_total"));
         return new LogTransactions.Result(query.population().window(), query.request(), number(first.get("seed_total")),
                 number(first.get("usable_seed")), number(first.get("oversized_seed")), number(first.get("other_seed")), count,
-                number(first.get("related_total")), count > query.request().limit(), items);
+                number(first.get("related_total")), count > query.request().limit(), items, query.request().version() == 2 ? number(first.get("unbounded_seed")) : null);
+    }
+
+    private static LogTransactions.Instance instance(LogTransactions.Request request, Map<String, Object> row) {
+        if (request.version() == 1) { return null; }
+        return new LogTransactions.Instance((String) row.get("instance_id"), flag(row.get("start_observed")), flag(row.get("end_observed")));
+    }
+
+    private static boolean flag(Object raw) {
+        long value = number(raw);
+        if (value > 1) { throw new IllegalArgumentException("Invalid transaction boundary flag"); }
+        return value == 1;
     }
 
     static LogTransactions.DetailResult mapDetail(List<Map<String, Object>> rows, LogTransactions.Query query,
@@ -133,7 +149,7 @@ final class GreptimeLogTransactions {
         if (seedCount == 0 && (total != 0 || !nativeRows.isEmpty())) { throw new IllegalArgumentException("Unqualified transaction detail"); }
         var result = mapper.apply(nativeRows).stream().map(HistoricalLogRow::from).toList();
         return new LogTransactions.DetailResult(query.population().window(), query.request().field(), detail.identity(), seedCount > 0,
-                seedCount > 0 ? total : null, result, detail.offset(), detail.limit(), detail.sort());
+                seedCount > 0 ? total : null, result, detail.offset(), detail.limit(), detail.sort(), detail.instanceId());
     }
 
     private static LogSeverityCategory severity(Object raw) {

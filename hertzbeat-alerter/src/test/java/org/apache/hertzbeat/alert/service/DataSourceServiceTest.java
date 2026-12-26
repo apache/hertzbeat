@@ -30,6 +30,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -53,6 +54,23 @@ class DataSourceServiceTest {
     @BeforeEach
     void setUp() {
         dataSourceService = new DataSourceServiceImpl(null);
+    }
+
+    @Test
+    void advertisesOnlyTheNamedProvidersThatAcceptPromql() {
+        QueryExecutor timeseries = Mockito.mock(QueryExecutor.class);
+        when(timeseries.getDatasource()).thenReturn("timeseries");
+        when(timeseries.support("promql")).thenReturn(true);
+        QueryExecutor database = Mockito.mock(QueryExecutor.class);
+        when(database.getDatasource()).thenReturn("database");
+        when(database.support("sql")).thenReturn(true);
+        dataSourceService.setExecutors(List.of(database, timeseries));
+
+        Map<String, Object> status = dataSourceService.getAvailableExecutors();
+        assertEquals(Set.of("timeseries"), status.get("promqlExecutors"));
+        assertEquals(Set.of("database", "timeseries"), status.get("availableExecutors"));
+        assertEquals(true, status.get("hasSqlExecutor"));
+        assertEquals(true, status.get("hasPromqlExecutor"));
     }
 
     @Test
@@ -170,6 +188,34 @@ class DataSourceServiceTest {
 
         verify(mockExecutor).execute("SELECT * FROM hertzbeat_otlp_logs LIMIT 10;");
         verify(mockExecutor, never()).executePreview(anyString());
+    }
+
+    @Test
+    void calculatePreservesWhitespaceInsideSqlStringLiterals() {
+        QueryExecutor mockExecutor = Mockito.mock(QueryExecutor.class);
+        when(mockExecutor.support("sql")).thenReturn(true);
+        when(mockExecutor.execute(anyString())).thenReturn(List.of());
+        dataSourceService.setExecutors(List.of(mockExecutor));
+
+        dataSourceService.calculate("sql", "SELECT  'a  b'  AS v");
+        dataSourceService.calculate("sql", "SELECT 'a\tb' AS v");
+
+        verify(mockExecutor).execute("SELECT 'a  b' AS v");
+        verify(mockExecutor).execute("SELECT 'a\tb' AS v");
+    }
+
+    @Test
+    void queryPreviewPreservesWhitespaceInsideSqlStringLiterals() {
+        QueryExecutor mockExecutor = Mockito.mock(QueryExecutor.class);
+        when(mockExecutor.support("sql")).thenReturn(true);
+        when(mockExecutor.executePreview(anyString())).thenReturn(List.of());
+        dataSourceService.setExecutors(List.of(mockExecutor));
+
+        dataSourceService.queryPreview(
+                "sql", "SELECT   'a  b' AS v", LOG_ALERT_THRESHOLD_TYPE_PERIODIC);
+
+        verify(mockExecutor).executePreview(
+                "SELECT * FROM (SELECT 'a  b' AS v) AS hertzbeat_preview LIMIT 100");
     }
 
     @Test
@@ -1076,6 +1122,73 @@ class DataSourceServiceTest {
 
         assertThrows(AlertExpressionException.class,
                 () -> dataSourceService.query("promql", "metric_name"));
+    }
+
+    @Test
+    void scheduledAndPreviewUseTheNamedProviderAndExactPromqlLiteral() {
+        QueryExecutor first = Mockito.mock(QueryExecutor.class);
+        when(first.getDatasource()).thenReturn("Victoria-metrics-promql");
+        when(first.support("promql")).thenReturn(true);
+        QueryExecutor greptime = Mockito.mock(QueryExecutor.class);
+        when(greptime.getDatasource()).thenReturn("Greptime-promql");
+        when(greptime.support("promql")).thenReturn(true);
+        dataSourceService.setExecutors(List.of(first, greptime));
+
+        String query = "max_over_time(load{team=\"O\\x27Brien  Ops\",path=\"a\\\\b\\\"c\"}[5m])";
+        String rule = "promql('" + query + "') > -1.25e+0";
+        List<Map<String, Object>> rows = List.of(Map.of("team", "matched", "__value__", "-1"),
+                Map.of("team", "below", "__value__", "-2"));
+        when(greptime.executeStrict(query)).thenReturn(rows);
+        when(greptime.executePreview(query)).thenReturn(rows);
+        var matched = dataSourceService.calculate("promql", rule, "Greptime-promql");
+        assertEquals(2, matched.size());
+        assertEquals("-1", matched.getFirst().get("__value__"));
+        assertNull(matched.getLast().get("__value__"));
+        assertEquals(matched, dataSourceService.calculatePreview("promql", rule, "Greptime-promql"));
+        assertThrows(AlertExpressionException.class, () -> dataSourceService.calculatePreview("promql", rule, "absent-promql"));
+        assertThrows(AlertExpressionException.class, () -> dataSourceService.calculate("promql", rule, "absent-promql"));
+        dataSourceService.calculate("promql", "up");
+        verify(first).execute("up");
+        verify(first, never()).execute(query);
+        verify(first, never()).executePreview(query);
+    }
+
+    @Test
+    void missingOrNonfiniteMeasurementCannotBecomeMeasuredRecovery() {
+        QueryExecutor executor = Mockito.mock(QueryExecutor.class);
+        when(executor.support("promql")).thenReturn(true);
+        dataSourceService.setExecutors(List.of(executor));
+        when(executor.executePreview("load")).thenReturn(List.of(Map.of("team", "missing"),
+                Map.of("team", "stale", "__value__", "NaN"), Map.of("team", "infinite", "__value__", "+Inf"),
+                Map.of("team", "zero", "__value__", "0"), Map.of("team", "below", "__value__", "-2")));
+        var rows = dataSourceService.calculatePreview("promql", "promql('load') >= +0");
+        assertEquals(2, rows.size());
+        assertEquals("0", rows.getFirst().get("__value__"));
+        assertEquals("below", rows.getLast().get("team"));
+        assertNull(rows.getLast().get("__value__"));
+    }
+
+    @Test
+    void invalidExpressionsStayRejectedOnRepeatWithoutReadingTheProvider() {
+        QueryExecutor executor = Mockito.mock(QueryExecutor.class);
+        when(executor.support("promql")).thenReturn(true);
+        dataSourceService.setExecutors(List.of(executor));
+        for (String expression : List.of("promql('load') > 3)", "promql('load') > --1", "promql('load') > 1e999")) {
+            for (int attempt = 0; attempt < 2; attempt++) {
+                assertThrows(AlertExpressionException.class, () -> dataSourceService.calculatePreview("promql", expression));
+            }
+        }
+        verify(executor, never()).executePreview(anyString());
+    }
+
+    @Test
+    void comparisonMatchesTheTeamAcrossBothProviderTimestampFields() {
+        QueryExecutor executor = Mockito.mock(QueryExecutor.class);
+        when(executor.support("promql")).thenReturn(true);
+        when(executor.execute("orders")).thenReturn(List.of(Map.of("team", "a", "__ts__", 10, "__value__", 7)));
+        when(executor.execute("cart")).thenReturn(List.of(Map.of("team", "a", "__timestamp__", 20, "__value__", 6)));
+        dataSourceService.setExecutors(List.of(executor));
+        assertEquals(7, dataSourceService.calculate("promql", "orders > cart").getFirst().get("__value__"));
     }
 
     @Test

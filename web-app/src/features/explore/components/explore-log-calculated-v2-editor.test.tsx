@@ -45,6 +45,8 @@ it('keeps function descriptions and validation messages in every locale', () => 
 
 it('lists supported calculated functions and resource source with exact names and examples', () => {
   const byName = new Map(calculatedFunctions.map(item => [item.name, item]));
+  expect(byName.get('ceil')?.signature).toBe('ceil(value)');
+  expect(byName.has('ceiling')).toBe(true);
   expect(byName.get('resource')).toMatchObject({
     supported: true,
     signature: 'resource("key")',
@@ -57,7 +59,7 @@ it('lists supported calculated functions and resource source with exact names an
   });
   expect(byName.get('regexp_replace')).toMatchObject({
     supported: true,
-    signature: 'regexp_replace(text, pattern, replacement)',
+    signature: 'regexp_replace(text, pattern, replacement, [start, [limit]])',
     example: 'regexp_replace("1x2x3", "[0-9]", "#") → "#x2x3"'
   });
   expect(byName.get('levenshtein_distance')).toMatchObject({
@@ -288,8 +290,11 @@ it('prefills a selected field expression and exposes the matching log context', 
   render(
     <ExploreLogCalculatedV2Editor
       raw={undefined}
-      initialExpression="@event.name"
-      contextRow={row}
+      origin={{
+        field: { id: 'attribute:event.name', source: 'attribute', key: 'event.name' },
+        row,
+        sample: 'codex.api_request'
+      }}
       validate={vi.fn().mockResolvedValue({ valid: true })}
       t={t}
       onApply={vi.fn()}
@@ -298,8 +303,37 @@ it('prefills a selected field expression and exposes the matching log context', 
   );
   const view = EditorView.findFromDOM(screen.getByRole('textbox', { name: 'explore.logCalculatedV2.expression' }))!;
   expect(view.state.doc.toString()).toBe('@event.name');
+  expect(screen.getByLabelText('explore.logCalculated.name')).toHaveValue('event_name');
   fireEvent.click(screen.getByText('explore.logFieldMenu.showContextFromLog'));
   expect(screen.getByText(/codex\.api_request/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('radio', { name: 'explore.logCalculatedV2.extraction' }));
+  expect(screen.getByLabelText('explore.logCalculatedV2.sample')).toHaveValue('codex.api_request');
+});
+
+it('opens extraction for a key outside formula syntax and generates a distinct valid output name', async () => {
+  const validate = vi.fn().mockResolvedValue({ valid: true });
+  const field = { id: 'attribute:7-ms', source: 'attribute' as const, key: '7-ms' };
+  const raw = JSON.stringify({
+    version: 2,
+    nextFieldSeq: 2,
+    fields: [{ id: 'c1', kind: 'formula', name: 'field_7_ms', expression: '1' }]
+  });
+  render(
+    <ExploreLogCalculatedV2Editor
+      raw={raw}
+      origin={{ field, sample: '41' }}
+      validate={validate}
+      t={t}
+      onApply={vi.fn()}
+      onClose={vi.fn()}
+    />
+  );
+  expect(screen.getByLabelText('explore.logCalculatedV2.sample')).toHaveValue('41');
+  fireEvent.click(screen.getByRole('button', { name: 'explore.logCalculatedV2.generate' }));
+  await waitFor(() => expect(validate).toHaveBeenCalledOnce());
+  const captured = JSON.parse(String(validate.mock.calls[0]?.[0])).fields[1];
+  expect(captured).toMatchObject({ source: field.id, captures: [{ name: 'field_7_ms_2' }] });
+  expect(validate.mock.calls[0]?.[1]).toEqual({ definitionId: 'c2', sourceText: '41' });
 });
 
 it('appends a function when the expression editor was never focused', () => {
@@ -455,6 +489,8 @@ it('previews explicit sample extraction without applying it and preserves null s
   await waitFor(() => expect(validate).toHaveBeenCalledOnce());
   expect(validate.mock.calls[0]?.[1]).toEqual({ definitionId: 'c1', sourceText: 'GET' });
   expect(screen.getByText('explore.logCalculatedV2.sampleOnly')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'explore.logCalculatedV2.preview' })).toHaveAttribute('aria-busy', 'false');
+  expect(screen.getByRole('button', { name: 'common.confirm' })).toHaveAttribute('aria-busy', 'false');
   expect(screen.getByText('explore.logCalculatedV2.noValue')).toBeInTheDocument();
   expect(screen.getByText('explore.logCalculatedV2.emptyValue')).toBeInTheDocument();
   expect(screen.getAllByText('explore.logCalculatedV2.previewTypes.string')).toHaveLength(2);

@@ -19,9 +19,8 @@ import type { TFunction } from 'i18next';
 import { Button } from 'antd';
 import type { ExactTimeWindow } from '@/shared/query-context';
 import { useLogPatternSample } from '../controller/use-log-pattern-sample';
-import { groupLogPatterns } from '../model/explore-log-patterns';
 import type { LogExploreQuery } from '../model/explore-query';
-import { LogFacetVisibilityButton } from '../components/explore-log-facet-visibility';
+import { LogGroupToolbar } from '../components/log-group-toolbar';
 import { ExploreLogPatterns } from '../components/explore-log-patterns';
 import styles from '../components/explore-log-transactions.module.css';
 
@@ -43,7 +42,8 @@ export function ExploreLogPatternWorkspace({
   return (
     <ExploreLogPatterns
       key={`${path}:${revision}:${load.dataUpdatedAt}`}
-      {...groupLogPatterns(load.data.content, load.data.totalElements)}
+      rows={load.data.content}
+      total={load.data.totalElements}
       timeZone={query.timeZone}
       t={t}
     />
@@ -52,10 +52,12 @@ export function ExploreLogPatternWorkspace({
 
 function PatternStatus({ message, retry, t }: { message: string; retry?: () => void; t?: TFunction }) {
   return (
-    <section className={styles.status} role="status">
-      <LogFacetVisibilityButton />
-      <p>{message}</p>
-      {retry && t && <Button onClick={retry}>{t('common.retry')}</Button>}
-    </section>
+    <>
+      <LogGroupToolbar />
+      <section className={styles.status} role="status">
+        <p>{message}</p>
+        {retry && t && <Button onClick={retry}>{t('common.retry')}</Button>}
+      </section>
+    </>
   );
 }

@@ -19,10 +19,13 @@ import { useState } from 'react';
 import type { ExactTimeWindow } from '@/shared/query-context';
 import type { ExploreQuery } from '../model/explore-query';
 import { useMetricLabelSuggestions } from './use-metric-label-suggestions';
-import { encodeMetricPlan, metricPlanFromQuery, type MetricPlan } from '@/platform/perses';
+import { encodeMetricPlan, metricPlanFromQuery, updateMetricQueryRow, type MetricPlan } from '@/platform/perses';
 import type { ExploreSubmissionViewModel } from '../model/explore-submission-model';
 import { metricMatcherLocks } from '../model/metric-label-matchers';
 import { temporalAggregationValue } from '../model/explore-parity-filter-model';
+
+import { useMetricPercentiles } from './use-metric-governance';
+import { catalogMetricPatch, type MetricCatalogSelection } from '../model/explore-metric-inventory';
 
 export function useMetricPlanEditor(
   submission: ExploreSubmissionViewModel,
@@ -34,14 +37,19 @@ export function useMetricPlanEditor(
   const parsed = readPlan(submission);
   const activeRow = parsed?.queries.find(row => row.refId === selectedRef) ?? parsed?.queries[0];
   const scoped = metricDiscoveryScope(query, submission, activeRow);
+  const percentileMenu = useMetricPercentiles(scoped);
   const labelKeys = useMetricLabelSuggestions(scoped, window);
   const labelValues = useMetricLabelSuggestions(selectedLabel ? scoped : undefined, window, selectedLabel || undefined);
   if (submission.draft.signal !== 'metrics') return undefined;
   if (!parsed) return { invalid: true as const };
   const plan = parsed;
-  const activeRef = plan.queries.some(row => row.refId === selectedRef) ? selectedRef : plan.queries[0]!.refId;
+  const active = activeRow!;
+  const activeRef = active.refId;
   const onChange = (next: MetricPlan) => submission.updateField({ field: 'metricPlan', value: encodeMetricPlan(next) });
+  const select: MetricCatalogSelection = (metric, metadata) =>
+    onChange(updateMetricQueryRow(plan, activeRef, catalogMetricPatch(metric, active, metadata)));
   return {
+    percentileMenu,
     invalid: false as const,
     plan,
     pristine: !submission.draft.metricPlan && !submission.draft.query && Object.keys(submission.errors).length === 0,
@@ -61,8 +69,7 @@ export function useMetricPlanEditor(
     selectedLabel,
     onSelectedLabelChange: setSelectedLabel,
     onChange,
-    select: (metric: string) =>
-      onChange({ ...plan, queries: plan.queries.map(row => (row.refId === activeRef ? { ...row, metric } : row)) })
+    select
   };
 }
 

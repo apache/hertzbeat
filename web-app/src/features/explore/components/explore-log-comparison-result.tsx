@@ -15,6 +15,9 @@
  * limitations under the License.
  */
 
+import { comparisonCsv } from '../model/explore-log-analysis-export';
+import { LogGroupToolbar } from './log-group-toolbar';
+import { LogGroupExport } from './explore-log-group-export';
 import { logFilterFailureDescription } from '../model/explore-log-filter-failure';
 import { focusLogSyntaxDiagnostic } from './focus-log-syntax-diagnostic';
 import { ExploreLogComparisonWindows } from './explore-log-comparison-windows';
@@ -52,7 +55,7 @@ export function ExploreLogComparisonResult({
   const sources: ComparisonSource[] = data.formula ? ['a', 'b', 'formula'] : ['a', 'b'];
   return (
     <section className={styles.result} aria-label={t('explore.logComparison.label')}>
-      <ComparisonSummary data={data} t={t} />
+      <ComparisonSummary data={data} visible={sources.filter(source => !hidden.includes(source))} t={t} />
       <ExploreLogComparisonWindows data={data} timeZone={timeZone} t={t} />
       <p className={styles.measureHint}>{t('explore.logComparison.anchor')}</p>
       <ComparisonFormulaHint formula={data.formula} additionalMeasures={data.analysis.additionalMeasures} t={t} />
@@ -169,10 +172,28 @@ function ComparisonSources({
   );
 }
 
-function ComparisonSummary({ data, t }: { data: NonNullable<LogComparisonLoad['data']>; t: TFunction }) {
+function ComparisonSummary({
+  data,
+  t,
+  visible
+}: {
+  visible: ComparisonSource[];
+  data: NonNullable<LogComparisonLoad['data']>;
+  t: TFunction;
+}) {
   return (
     <>
-      <header>
+      <LogGroupToolbar
+        actions={
+          <LogGroupExport
+            data={data}
+            kind="comparison"
+            t={t}
+            csv={result => comparisonCsv(result, visible)}
+            source={result => ({ result, visible })}
+          />
+        }
+      >
         {(['a', 'b'] as const).map(source => (
           <span key={source}>
             {t('explore.logComparison.matching', { source, count: source === 'a' ? data.matchingA : data.matchingB })}
@@ -180,7 +201,7 @@ function ComparisonSummary({ data, t }: { data: NonNullable<LogComparisonLoad['d
         ))}
         <ExploreLogIntervalSummary intervalMs={data.intervalMs} t={t} />
         {data.truncated && <span>{t('explore.logAnalysis.truncated')}</span>}
-      </header>
+      </LogGroupToolbar>
       {data.analysis.transform && <p className={styles.measureHint}>{t('explore.logAnalysis.rawSummary')}</p>}
     </>
   );

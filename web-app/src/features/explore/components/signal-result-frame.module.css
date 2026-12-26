@@ -19,6 +19,49 @@
   min-width: 0;
 }
 
+.groupToolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--hb-toolbar-gap);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.groupToolbar:empty {
+  display: none;
+}
+
+.groupSummary {
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  min-width: 0;
+  align-items: center;
+  gap: var(--hb-space-1) var(--hb-toolbar-gap);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--hb-font-size-body);
+  line-height: var(--hb-line-height-body);
+}
+
+.groupSummary > span:first-child {
+  font-weight: var(--hb-font-weight-strong);
+}
+
+.groupSummary > span:not(:first-child) {
+  color: var(--hb-text-secondary);
+}
+
+.groupToolbar > :global(.ant-btn) {
+  flex: none;
+}
+
+.groupToolbar > [role='alert'] {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+  color: var(--ant-color-error);
+}
+
 .header {
   display: flex;
   align-items: center;
@@ -98,18 +141,31 @@
   white-space: nowrap;
 }
 
+:global([data-metric-display]) .headerTools {
+  flex-basis: auto;
+  flex-wrap: wrap;
+}
+
+:global([data-metric-display]) .headerTools > :global(.ant-btn) {
+  flex: none;
+}
+
 .headerTools:empty {
   display: none;
 }
 
-@container signal-results (width >= 620px) {
-  .header:has([data-facet-toggle-label]) .headerTools {
-    flex: 0 1 auto;
-  }
+/* Log tools keep their intrinsic width next to Export. In traces this
+   slot holds the coverage note and must shrink before the actions wrap. */
+[data-explore-log-region='result'] .headerTools {
+  flex: 0 1 auto;
+}
+
+[data-explore-log-region='result'] .identity {
+  flex: 1 0 auto;
 }
 
 @container signal-results (width < 620px) {
-  .header:has([data-facet-toggle-label]) .headerTools {
+  [data-explore-log-region='result'] .headerTools {
     flex-basis: 100%;
   }
   .meta {
@@ -137,10 +193,6 @@
   :global([data-explore-workspace] [data-signal-result-toolbar] .ant-btn-icon-only) {
     width: var(--hb-control-height-touch);
   }
-}
-
-.header:has([data-facet-toggle-label]) > .identity {
-  flex: 1 0 auto;
 }
 
 @media (width <= 700px) {

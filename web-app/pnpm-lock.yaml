@@ -5,6 +5,9 @@ settings:
   excludeLinksFromLockfile: false
 
 patchedDependencies:
+  '@antv/g6@5.1.1':
+    hash: 79b875b6c3b9f78e00b1daf89aea6906782a6ef28cb23ac571f5f646a1dab27a
+    path: patches/@antv__g6@5.1.1.patch
   '@perses-dev/canvas-plugin@0.2.0-beta.3':
     hash: 9f2d543111667c630714c38fcfecb39c0d7970480d34fc13e74e492ce2d7025b
     path: patches/@perses-dev__canvas-plugin@0.2.0-beta.3.patch
@@ -39,7 +42,7 @@ importers:
         version: 6.3.1
       '@antv/g6':
         specifier: 5.1.1
-        version: 5.1.1
+        version: 5.1.1(patch_hash=79b875b6c3b9f78e00b1daf89aea6906782a6ef28cb23ac571f5f646a1dab27a)
       '@codemirror/autocomplete':
         specifier: 6.20.0
         version: 6.20.0
@@ -88,6 +91,9 @@ importers:
       '@lezer/highlight':
         specifier: 1.2.3
         version: 1.2.3
+      '@lezer/json':
+        specifier: 1.0.3
+        version: 1.0.3
       '@mui/material':
         specifier: 6.5.0
         version: 6.5.0(@emotion/react@11.14.0(@types/react@18.3.28)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.28)(react@18.3.1))(@types/react@18.3.28)(react@18.3.1))(@types/react@18.3.28)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -175,6 +181,9 @@ importers:
       immer:
         specifier: 10.2.0
         version: 10.2.0
+      js-sha256:
+        specifier: 0.11.1
+        version: 0.11.1
       lodash:
         specifier: 4.17.21
         version: 4.17.21
@@ -3346,6 +3355,9 @@ packages:
     resolution: {integrity: sha512-AC/7JofJvZGrrneWNaEnJeOLUx+JlGt7tNa0wZiRPT4MY1wmfKjt2+6O2p2uz2+skll8OZZmJMNqeke7kKbNgQ==}
     hasBin: true
 
+  js-sha256@0.11.1:
+    resolution: {integrity: sha512-o6WSo/LUvY2uC4j7mO50a2ms7E/EAdbP0swigLV+nzHKTTaYnaLIWJ02VdXrsJX0vGedDESQnLsOekr94ryfjg==}
+
   js-tokens@4.0.0:
     resolution: {integrity: sha512-RdJUflcE3cUzKiMqQgsCu06FPu9UdIJO0beYbPhHN4k6apgJtifcoCtT9bcxOpYBtpD2kCM6Sbzg4CausW/PKQ==}
 
@@ -5035,7 +5047,7 @@ snapshots:
       '@babel/runtime': 7.29.7
       tslib: 2.8.1
 
-  '@antv/g6@5.1.1':
+  '@antv/g6@5.1.1(patch_hash=79b875b6c3b9f78e00b1daf89aea6906782a6ef28cb23ac571f5f646a1dab27a)':
     dependencies:
       '@antv/algorithm': 0.1.26
       '@antv/component': 2.1.11
@@ -8372,6 +8384,8 @@ snapshots:
   jiti@2.4.2: {}
 
   jiti@2.7.0: {}
+
+  js-sha256@0.11.1: {}
 
   js-tokens@4.0.0: {}
 

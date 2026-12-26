@@ -29,6 +29,12 @@
   padding-inline: var(--hb-space-4);
 }
 
+/* Keep SVGs centered independently of the active typeface's text baseline. */
+.workspace :global(.ant-btn > .ant-btn-icon) {
+  display: inline-flex;
+  align-items: center;
+}
+
 .pageHeader {
   flex: none;
   min-width: 0;
@@ -71,6 +77,11 @@
   width: max-content;
   min-width: 144px;
   flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  max-width: 100%;
+  gap: var(--hb-toolbar-gap);
 }
 .viewSlot :global(.ant-btn) {
   height: 32px;
@@ -115,7 +126,8 @@
   flex-shrink: 0;
 }
 
-.resultRegion:has(> [data-result-layout='fill']) {
+.resultRegion:has(> [data-result-layout='fill']),
+.resultRegion:has(> [data-explore-log-region]) {
   overflow: hidden;
 }
 
@@ -138,11 +150,6 @@
 }
 .draftNotice[aria-hidden='true'] {
   visibility: hidden;
-}
-
-.resultRegion:has(> [data-explore-log-region]) {
-  min-height: 0;
-  overflow: hidden;
 }
 
 .navigationRow {
@@ -195,7 +202,8 @@
   .metricWorkspace {
     flex-direction: column;
   }
-  .metricResult {
+  .metricResult,
+  .resultRegion {
     overflow: visible;
   }
   :global(body:has([data-explore-workspace='true']) [data-testid='shell-time-policy']),
@@ -206,7 +214,6 @@
 
   .workspace {
     height: auto;
-    min-height: 0;
     overflow: visible;
     padding-inline: var(--hb-space-2);
   }
@@ -218,10 +225,6 @@
   .headingRow {
     flex-wrap: wrap;
     gap: var(--hb-space-2);
-  }
-
-  .resultRegion {
-    overflow: visible;
   }
 }
 

@@ -122,6 +122,37 @@ async function openTable(page: Page, withTabs = false) {
   return { main, table, dashboardKey };
 }
 
+for (const width of [1331, 390]) {
+  test(`Closing a rejected dashboard import restores keyboard focus at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 901 });
+    await prepareVisualPage(page, 'dashboards', 'en-US');
+    await page.goto('/observability/dashboards');
+
+    const trigger = page.getByRole('button', { name: 'Import dashboard', exact: true });
+    const dialog = page.getByRole('dialog', { name: 'Import dashboard' });
+    const text = dialog.getByRole('textbox', { name: 'Dashboard document JSON' });
+    const copy = dialog.getByRole('checkbox', { name: 'Import as a copy with a new ID' });
+    await trigger.focus();
+    await page.keyboard.press('Enter');
+    await copy.press('Space');
+    await expect(copy).toBeChecked();
+    await text.fill('{');
+    await expect(dialog.getByRole('alert')).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Open import draft' })).toBeDisabled();
+    await text.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(trigger).toBeFocused();
+
+    await page.keyboard.press('Enter');
+    await expect(text).toHaveValue('');
+    await expect(copy).not.toBeChecked();
+    await expect(dialog.getByRole('alert')).toHaveCount(0);
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(trigger).toBeFocused();
+  });
+}
+
 test('Dashboard row selection aligns the checkbox with its label at each editor width', async ({ page }) => {
   const { main } = await openTable(page);
   await main.getByRole('button', { name: 'Edit dashboard', exact: true }).click();
