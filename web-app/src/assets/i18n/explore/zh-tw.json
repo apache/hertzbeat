@@ -747,6 +747,26 @@
       "sourceUnavailable": "原始碼位置無法使用。",
       "openFile": "開啟原始檔"
     },
+    "metricAlert": {
+      "create": "建立告警規則",
+      "continue": "繼續設定規則",
+      "output": "圖表輸出",
+      "reduce": "時間彙總",
+      "minutes": "評估時間範圍（分鐘）",
+      "compare": "比較方式",
+      "threshold": "閾值（{{unit}}）",
+      "pooledPercentile": "全部觀測值的 {{percentile}}",
+      "ratioOfSums": "視窗內兩項總和之比",
+      "unknownUnit": "未提供單位",
+      "unavailable": "目前的告警計算器無法重現這項圖表輸出。",
+      "invalid": "請檢查評估時間範圍與所選查詢的長度。",
+      "reducers": {
+        "avg": "平均值",
+        "min": "最小值",
+        "max": "最大值",
+        "sum": "總和"
+      }
+    },
     "metricComposition": {
       "editor": "指標查詢與公式",
       "addQuery": "新增查詢",
@@ -1441,6 +1461,26 @@
       },
       "comparisonExtent": "a/b 共用篩選；範圍基於 a。"
     },
+    "logMonitor": {
+      "create": "建立日誌監控",
+      "condition": "日誌條件",
+      "count": "相符日誌數",
+      "rolling": "每次計算最近 {{seconds}} 秒的資料。",
+      "observed": "Explore 在 {{start}} 至 {{end}} 測得 {{value}}。",
+      "noValue": "無測量值",
+      "comparator": "比較運算子",
+      "threshold": "閾值",
+      "dirty": "請先套用變更，再建立監控。",
+      "pending": "請執行查詢，等待目前結果。",
+      "source": "日誌監控支援外部遙測資料來源。",
+      "history": "請選取歷史日誌結果以建立監控。",
+      "derived": "請選取單一日誌搜尋。交易、模式、計算欄位和子查詢使用不同的結果集。",
+      "series": "請選取整個時間範圍的單一值。時間分桶、速率、比較、公式和多個度量需要其他條件。",
+      "groups": "請選取未分組的計數或單一儲存欄位度量，並將最小群組計數設為 1。",
+      "window": "請選取不超過 24 小時的時間範圍。",
+      "length": "條件超過 8192 個字元。",
+      "invalid": "無法讀取已套用的日誌條件。"
+    },
     "logIssues": {
       "suspect": {
         "title": "疑似引入提交",
@@ -1763,6 +1803,13 @@
       "min": "縱軸最小值",
       "max": "縱軸最大值",
       "auto": "自動",
+      "displayUnit": "圖形單位",
+      "unitModes": {
+        "auto": "自動",
+        "source": "回報單位"
+      },
+      "sourceBounds": "座標軸範圍使用回報單位。",
+      "incompatibleUnit": "這些序列無法共用 {{unit}} 刻度。請選擇自動或回報單位。",
       "autoHint": "留空表示該邊界使用自動縮放。",
       "apply": "套用縱軸範圍",
       "invalidNumber": "請輸入有限數值，或留空使用自動縮放。",

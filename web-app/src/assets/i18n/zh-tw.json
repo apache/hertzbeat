@@ -925,6 +925,16 @@
       "increase": "增量",
       "delta": "差值"
     },
+    "windowModes": {
+      "fixed": "固定時間桶",
+      "moving": "滑動視窗",
+      "calendar": "日曆對齊"
+    },
+    "calendarUnits": {
+      "day": "日",
+      "week": "週",
+      "month": "月"
+    },
     "step": "步長（秒）",
     "copyQuery": "複製查詢",
     "queryCopied": "查詢已複製",
@@ -4522,6 +4532,7 @@
     "previewInputInvalid": "預覽運算式無效或超出輸入限制。",
     "previewFailed": "運算式計算失敗。",
     "datasource": {
+      "missingProvider": "指標資料來源 {{provider}} 目前無法使用。",
       "checking": "正在檢查週期計算能力。",
       "none": "目前沒有可用的週期計算執行器，仍可建立即時規則。",
       "promqlOnly": "PromQL 計算可用，週期日誌和鏈路規則已停用。",

@@ -17,11 +17,12 @@
 
 package org.apache.hertzbeat.alert.service.impl;
 
-import org.apache.hertzbeat.alert.service.DataSourceService;
 import org.apache.hertzbeat.common.entity.dto.query.DatasourceQuery;
 import org.apache.hertzbeat.common.entity.dto.query.DatasourceQueryData;
 import org.apache.hertzbeat.common.support.exception.AlertExpressionException;
 import org.apache.hertzbeat.warehouse.db.QueryExecutor;
+
+import static org.apache.hertzbeat.alert.service.DataSourceService.MAX_QUERY_LENGTH;
 
 import java.math.BigInteger;
 import java.util.List;
@@ -41,8 +42,6 @@ import java.util.regex.Pattern;
  */
 final class AlertQueryBudgetExecutor implements QueryExecutor {
 
-    static final int MAX_QUERY_LENGTH = DataSourceService.MAX_QUERY_LENGTH;
-
     static final int MAX_RESULT_ROWS = 1_000;
 
     private static final BigInteger MAX_RANGE_MILLIS = BigInteger.valueOf(86_400_000L);
@@ -60,8 +59,21 @@ final class AlertQueryBudgetExecutor implements QueryExecutor {
 
     private final QueryExecutor delegate;
 
+    private final String approvedThresholdQuery;
+
     AlertQueryBudgetExecutor(QueryExecutor delegate) {
+        this(delegate, null);
+    }
+
+    AlertQueryBudgetExecutor(QueryExecutor delegate, String approvedThresholdQuery) {
         this.delegate = delegate;
+        this.approvedThresholdQuery = approvedThresholdQuery;
+    }
+
+    private void validateQuery(String query) {
+        if (!query.equals(approvedThresholdQuery)) {
+            validateInput(query);
+        }
     }
 
     static void validateInput(String query) {
@@ -111,13 +123,19 @@ final class AlertQueryBudgetExecutor implements QueryExecutor {
 
     @Override
     public List<Map<String, Object>> execute(String query) {
-        validateInput(query);
+        validateQuery(query);
         return validateResult(delegate.execute(query));
     }
 
     @Override
+    public List<Map<String, Object>> executeStrict(String query) {
+        validateQuery(query);
+        return validateResult(delegate.executeStrict(query));
+    }
+
+    @Override
     public List<Map<String, Object>> executePreview(String query) {
-        validateInput(query);
+        validateQuery(query);
         return validateResult(delegate.executePreview(query));
     }
 

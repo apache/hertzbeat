@@ -747,6 +747,26 @@
       "sourceUnavailable": "Local do código-fonte indisponível.",
       "openFile": "Abrir arquivo de origem"
     },
+    "metricAlert": {
+      "create": "Criar regra de alerta",
+      "continue": "Continuar para a regra",
+      "output": "Saída do gráfico",
+      "reduce": "Agregação temporal",
+      "minutes": "Janela de avaliação (minutos)",
+      "compare": "Comparação",
+      "threshold": "Limite ({{unit}})",
+      "pooledPercentile": "{{percentile}} de todas as observações",
+      "ratioOfSums": "Razão entre as somas da janela",
+      "unknownUnit": "unidade não informada",
+      "unavailable": "O avaliador de alertas não consegue reproduzir esta saída.",
+      "invalid": "Verifique a janela de avaliação e o tamanho da consulta selecionada.",
+      "reducers": {
+        "avg": "Média",
+        "min": "Mínimo",
+        "max": "Máximo",
+        "sum": "Soma"
+      }
+    },
     "metricComposition": {
       "editor": "Consultas de métricas e fórmulas",
       "addQuery": "Adicionar consulta",
@@ -1441,6 +1461,26 @@
       },
       "comparisonExtent": "Filtro comum a a/b; limites usam a."
     },
+    "logMonitor": {
+      "create": "Criar monitor de logs",
+      "condition": "Condição de logs",
+      "count": "Contagem de logs correspondentes",
+      "rolling": "Avaliar os últimos {{seconds}} segundos.",
+      "observed": "O Explore mediu {{value}} de {{start}} a {{end}}.",
+      "noValue": "Sem valor medido",
+      "comparator": "Operador de comparação",
+      "threshold": "Limite",
+      "dirty": "Aplique as alterações antes de criar o monitor.",
+      "pending": "Execute a consulta e aguarde o resultado atual.",
+      "source": "Monitores de logs aceitam a fonte de telemetria externa.",
+      "history": "Selecione resultados históricos de logs para criar um monitor.",
+      "derived": "Selecione uma pesquisa de logs. Transações, padrões, campos calculados e subconsultas usam populações diferentes.",
+      "series": "Escolha um valor para a janela inteira. Intervalos, taxas, comparações, fórmulas e múltiplas medidas exigem outra condição.",
+      "groups": "Escolha uma contagem ou uma medida de um campo armazenado, sem agrupamento e com contagem mínima de grupo igual a 1.",
+      "window": "Selecione uma janela de até 24 horas.",
+      "length": "A condição excede o limite de 8192 caracteres.",
+      "invalid": "Não foi possível ler a condição de logs aplicada."
+    },
     "logIssues": {
       "suspect": {
         "title": "Commit suspeito",
@@ -1763,6 +1803,13 @@
       "min": "Mínimo do eixo Y",
       "max": "Máximo do eixo Y",
       "auto": "Automático",
+      "displayUnit": "Unidade do gráfico",
+      "unitModes": {
+        "auto": "Automática",
+        "source": "Unidade informada"
+      },
+      "sourceBounds": "Os limites do eixo usam a unidade informada.",
+      "incompatibleUnit": "Estas séries não podem compartilhar a escala {{unit}}. Selecione Automática ou Unidade informada.",
       "autoHint": "Deixe um limite vazio para ajuste automático.",
       "apply": "Aplicar intervalo do eixo",
       "invalidNumber": "Insira um número finito ou deixe o limite vazio para ajuste automático.",

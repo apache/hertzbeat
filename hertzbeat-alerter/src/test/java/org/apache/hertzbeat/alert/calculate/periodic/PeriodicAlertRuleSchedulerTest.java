@@ -403,4 +403,15 @@ class PeriodicAlertRuleSchedulerTest {
                 VirtualThreadProperties.PoolProperties.warehouseDefaults(),
                 VirtualThreadProperties.AsyncProperties.defaults());
     }
+
+    @Test
+    void disablingAnExistingRuleCancelsItsSchedule() {
+        AlertDefine rule = metricRule(42L);
+        scheduler.updateSchedule(rule);
+        rule.setEnable(false);
+        scheduler.updateSchedule(rule);
+        var tasks = (java.util.Map<?, ?>) ReflectionTestUtils.getField(scheduler, "scheduledTasks");
+        assertFalse(tasks.containsKey(rule.getId()));
+    }
+
 }
