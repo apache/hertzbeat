@@ -18,6 +18,7 @@
 package org.apache.hertzbeat.collector.dispatch;
 
 import java.util.List;
+import org.apache.hertzbeat.collector.dispatch.unit.impl.DataSizeConvert;
 import org.apache.hertzbeat.collector.timer.WheelTimerTask;
 import org.apache.hertzbeat.common.constants.CommonConstants;
 import org.apache.hertzbeat.common.entity.job.Job;
@@ -100,5 +101,34 @@ class MetricsCollectTest {
         assertEquals("-12.5", rows.get(1).getColumns(0));
         assertEquals("-12.5", rows.get(2).getColumns(0));
         assertEquals(CommonConstants.NULL_VALUE, rows.get(3).getColumns(0));
+    }
+
+    @Test
+    void calculateFieldsDoesNotReuseAliasUnitFromPreviousRow() {
+        Metrics metrics = Metrics.builder()
+                .name("memory")
+                .priority((byte) 0)
+                .fields(List.of(Metrics.Field.builder()
+                        .field("used").type(CommonConstants.TYPE_NUMBER).unit("GB").build()))
+                .aliasFields(List.of("used"))
+                .units(List.of("used=MB->GB"))
+                .build();
+
+        Timeout timeout = mock(Timeout.class);
+        WheelTimerTask timerTask = mock(WheelTimerTask.class);
+        when(timeout.task()).thenReturn(timerTask);
+        when(timerTask.getJob()).thenReturn(Job.builder().build());
+        MetricsCollect metricsCollect = new MetricsCollect(
+                metrics, timeout, null, "test", List.of(new DataSizeConvert()));
+
+        CollectRep.MetricsData.Builder collectData = CollectRep.MetricsData.newBuilder();
+        collectData.addValueRow(CollectRep.ValueRow.newBuilder().addColumn("2048KB").build());
+        collectData.addValueRow(CollectRep.ValueRow.newBuilder().addColumn("1024").build());
+
+        metricsCollect.calculateFields(metrics, collectData);
+
+        List<CollectRep.ValueRow> rows = collectData.getValuesList();
+        assertEquals("0.002", rows.get(0).getColumns(0));
+        assertEquals("1", rows.get(1).getColumns(0));
     }
 }
