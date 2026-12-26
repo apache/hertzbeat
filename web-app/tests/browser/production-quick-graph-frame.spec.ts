@@ -16,83 +16,9 @@
  */
 
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+import { openMetric } from './production-metric-chart-fixture';
 import { installBackendContract } from './production-browser-support';
-
-async function openMetric(page: Page, paged = false) {
-  const start = 1_750_000_000_000;
-  const end = start + 60_000;
-  const metric = 'test_water_level';
-  await installBackendContract(page, { setupComplete: true, authenticated: true });
-  await page.route('**/api/ingestion/otlp/metrics/console?*', route =>
-    route.fulfill({
-      json: {
-        code: 0,
-        msg: null,
-        data: {
-          context: {
-            start,
-            end,
-            entityId: null,
-            entityType: null,
-            entityName: null,
-            serviceName: null,
-            serviceNamespace: null,
-            environment: null,
-            operationName: null
-          },
-          query: metric,
-          datasource: 'Greptime-promql',
-          queryMode: 'promql',
-          results: {
-            refId: 'otlp-metrics-console',
-            status: 200,
-            msg: null,
-            frames: [
-              {
-                schema: {
-                  fields: [
-                    { name: '__ts__', type: 'time', unit: null },
-                    { name: '__value__', type: 'number', unit: 'm' }
-                  ],
-                  labels: paged
-                    ? {
-                        __name__: metric,
-                        service_name: 'checkout',
-                        service_namespace: 'orders',
-                        deployment_environment_name: 'production'
-                      }
-                    : { __name__: metric, station: 'harbor' },
-                  meta: null
-                },
-                data: paged
-                  ? Array.from({ length: 101 }, (_, index) => [start + index * 600, '0.392107'])
-                  : [
-                      [start, '2.5'],
-                      [end, '3.5']
-                    ]
-              }
-            ]
-          },
-          stats: { totalSeries: 1, nonEmptySeries: 1, latestObservedAt: end },
-          emptyStateReason: null,
-          errorMessage: null
-        }
-      }
-    })
-  );
-  const params = new URLSearchParams({
-    signal: 'metrics',
-    query: metric,
-    groupBy: paged ? 'service_name' : 'station',
-    start: String(start),
-    end: String(end)
-  });
-  await page.goto('/explore?' + params.toString());
-  const exploreChart = page.getByRole('img', { name: 'Metric trend' }).locator('canvas').first();
-  await expect(exploreChart).toBeVisible({ timeout: 45000 });
-  return exploreChart;
-}
 
 test('metric samples fit below the sticky header without scrolling into the inactive chart', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 760 });

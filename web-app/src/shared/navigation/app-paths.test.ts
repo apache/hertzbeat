@@ -38,6 +38,8 @@ describe('application path builders', () => {
       '/monitors?app=website&labels=env%3Aprod'
     );
     expect(buildMonitorDetailPath(7)).toBe('/monitors/7');
+    expect(buildMonitorDetailPath('9007199254740993')).toBe('/monitors/9007199254740993');
+    expect(buildMonitorDetailPath('7/extra')).toBe('/monitors/7%2Fextra');
     expect(buildMonitorEditPath(7)).toBe('/monitors/7/edit');
   });
 

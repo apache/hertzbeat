@@ -28,15 +28,20 @@ import { TopologyInspectorMetrics } from './topology-inspector-metrics';
 import { TopologyMetricValue } from './topology-metric-value';
 import styles from './topology-inspector.module.css';
 
-export function TopologyInspectorContent({ selected, window, actions }: TopologyInspectorProps) {
+export function TopologyInspectorContent({ selected, window, actions, evidence }: TopologyInspectorProps) {
   return selected.kind === 'node' ? (
-    <NodeInspector selected={selected} window={window} actions={actions} />
+    <NodeInspector selected={selected} window={window} actions={actions} evidence={evidence} />
   ) : (
-    <EdgeInspector selected={selected} window={window} actions={actions} />
+    <EdgeInspector selected={selected} window={window} actions={actions} evidence={evidence} />
   );
 }
 
-function NodeInspector({ selected, window, actions }: TopologyInspectorProps & { selected: NodeInspectorSelection }) {
+function NodeInspector({
+  selected,
+  window,
+  actions,
+  evidence
+}: TopologyInspectorProps & { selected: NodeInspectorSelection }) {
   const { t } = useTranslation();
   const { node } = selected;
   return (
@@ -46,19 +51,31 @@ function NodeInspector({ selected, window, actions }: TopologyInspectorProps & {
         <Descriptions size="small" column={1} items={nodeIdentityItems(t, node)} />
       </InspectorSection>
       <TopologyInspectorMetrics metrics={node.redMetrics} />
-      <RelationSection
-        title={t('topology.detail.upstream', { count: selected.upstream.length })}
-        icon={<ArrowUpOutlined />}
-        relations={selected.upstream}
-      />
-      <RelationSection
-        title={t('topology.detail.downstream', { count: selected.downstream.length })}
-        icon={<ArrowDownOutlined />}
-        relations={selected.downstream}
-      />
+      {evidence ?? (
+        <>
+          <RelationSection
+            title={t('topology.detail.upstream', { count: selected.upstream.length })}
+            icon={<ArrowUpOutlined />}
+            relations={selected.upstream}
+          />
+          <RelationSection
+            title={t('topology.detail.downstream', { count: selected.downstream.length })}
+            icon={<ArrowDownOutlined />}
+            relations={selected.downstream}
+          />
+        </>
+      )}
       <InspectorActions
         openLabel={t('topology.detail.openEntity')}
         queryLabel={t('topology.detail.querySignals')}
+        alternatives={
+          node.entityType === 'service' && window
+            ? (['logs', 'traces'] as const).map(signal => ({
+                label: t(signal === 'logs' ? 'entity.explore.logs' : 'entity.explore.traces'),
+                open: () => actions.querySignals(node, window, signal)
+              }))
+            : []
+        }
         canQuery={Boolean(window && node.entityType === 'service')}
         onOpen={node.entityId === null ? undefined : () => actions.openEntity(node.entityId!)}
         onQuery={() => {

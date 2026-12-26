@@ -15,12 +15,17 @@
  * limitations under the License.
  */
 
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Grid } from 'antd';
-import { ServicePerformanceDirectory } from './service-performance-directory';
+import { ServicePerformanceDirectory as PerformanceDirectory } from './service-performance-directory';
+import { useServiceTableLayout } from './use-service-table-layout';
 import type { ServicesViewProps } from '../model/services-model';
 import type { ServicePerformancePage } from '../model/service-performance-model';
+function ServicePerformanceDirectory(props: ServicesViewProps) {
+  const layout = useServiceTableLayout();
+  return <PerformanceDirectory {...props} layout={layout} />;
+}
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 beforeEach(() => vi.spyOn(Grid, 'useBreakpoint').mockReturnValue({ sm: true }));
 afterEach(() => {
@@ -201,4 +206,40 @@ it('keeps the same sort controls mounted while pending without old ranked row ac
   expect(screen.queryByRole('table')).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'checkout' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'common.retry' })).not.toBeInTheDocument();
+});
+
+it('resizes a metric, keeps keyboard focus when reordered and restores the initial layout', async () => {
+  const { rerender } = render(<ServicePerformanceDirectory {...props} />);
+  const header = () => screen.getByRole('columnheader', { name: 'services.requests' });
+  const handle = () => within(header()).getByRole('separator');
+  const field = () => within(header()).getByRole('button', { name: 'services.requests' });
+  const order = () => screen.getAllByRole('columnheader').map(el => el.getAttribute('aria-label'));
+  const initial = order();
+  const width = Number(handle().getAttribute('aria-valuenow'));
+  expect(width).toBeGreaterThan(0);
+  fireEvent.keyDown(handle(), { key: 'ArrowRight' });
+  expect(handle()).toHaveAttribute('aria-valuenow', String(width + 16));
+  field().focus();
+  fireEvent.keyDown(field(), { key: 'ArrowLeft' });
+  expect(field()).toHaveFocus();
+  expect(order()[0]).toBe('services.service');
+  expect(order()[1]).toBe('services.requests');
+  rerender(<ServicePerformanceDirectory {...props} state={{ ...props.state, performance: { kind: 'loading' } }} />);
+  rerender(<ServicePerformanceDirectory {...props} />);
+  expect(handle()).toHaveAttribute('aria-valuenow', String(width + 16));
+  expect(order()[1]).toBe('services.requests');
+  fireEvent.click(field());
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'common.columns.reset' }));
+  expect(order()).toEqual(initial);
+  expect(handle()).toHaveAttribute('aria-valuenow', String(width));
+});
+
+it('offers all fields on demand without losing the compact ranking', () => {
+  vi.spyOn(Grid, 'useBreakpoint').mockReturnValue({ sm: false });
+  render(<ServicePerformanceDirectory {...props} />);
+  expect(screen.getAllByRole('columnheader')).toHaveLength(2);
+  fireEvent.click(screen.getByRole('button', { name: 'services.showAllColumns' }));
+  expect(screen.getAllByRole('columnheader')).toHaveLength(7);
+  fireEvent.click(screen.getByRole('button', { name: 'services.compactColumns' }));
+  expect(screen.getAllByRole('columnheader')).toHaveLength(2);
 });

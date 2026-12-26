@@ -93,7 +93,11 @@ describe('HertzBeat Perses plugin loader', () => {
       '@perses-dev/gauge-chart-plugin',
       '@perses-dev/table-plugin'
     ]);
-    expect(resources[0]!.spec.plugins.map(plugin => plugin.kind)).toEqual(['TimeSeriesQuery', 'LogQuery']);
+    expect(resources[0]!.spec.plugins.map(plugin => plugin.kind)).toEqual([
+      'Annotation',
+      'TimeSeriesQuery',
+      'LogQuery'
+    ]);
   });
 
   it('registers the snapshot bridges and official panels still used by the multi-signal runtime', async () => {

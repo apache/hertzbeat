@@ -117,6 +117,26 @@
       "rawLabel": "Avançado"
     }
   },
+  "logFederation": {
+    "title": "Tabelas externas",
+    "counts": "{{records}} variantes de registro · {{deliveries}} linhas na origem · {{conflicts}} IDs em conflito",
+    "records": "Registros de logs externos",
+    "record": "Identidade na origem e registro bruto",
+    "time": "Hora do evento (ns)",
+    "service": "Serviço",
+    "status": "Status",
+    "sources": "Origens",
+    "conflict": "Registros em conflito",
+    "window": "Intervalo UTC [{{from}}, {{to}})",
+    "loadError": "Não foi possível carregar as origens.",
+    "noSources": "Nenhuma tabela externa configurada para este espaço de trabalho.",
+    "search": "Pesquisar",
+    "source_unavailable": "A origem {{source}} está indisponível.",
+    "source_denied": "A origem {{source}} negou acesso de leitura.",
+    "source_malformed": "A origem {{source}} retornou registros inválidos.",
+    "source_limit": "A origem {{source}} excedeu o limite da pesquisa. Reduza o intervalo ou refine os filtros.",
+    "queryError": "Não foi possível concluir a pesquisa. Confira o intervalo e as origens."
+  },
   "exploreInvestigation": {
     "title": "Investigação focada",
     "exactWindow": "Janela exata da investigação",
@@ -727,6 +747,26 @@
       "sourceUnavailable": "Local do código-fonte indisponível.",
       "openFile": "Abrir arquivo de origem"
     },
+    "metricAlert": {
+      "create": "Criar regra de alerta",
+      "continue": "Continuar para a regra",
+      "output": "Saída do gráfico",
+      "reduce": "Agregação temporal",
+      "minutes": "Janela de avaliação (minutos)",
+      "compare": "Comparação",
+      "threshold": "Limite ({{unit}})",
+      "pooledPercentile": "{{percentile}} de todas as observações",
+      "ratioOfSums": "Razão entre as somas da janela",
+      "unknownUnit": "unidade não informada",
+      "unavailable": "O avaliador de alertas não consegue reproduzir esta saída.",
+      "invalid": "Verifique a janela de avaliação e o tamanho da consulta selecionada.",
+      "reducers": {
+        "avg": "Média",
+        "min": "Mínimo",
+        "max": "Máximo",
+        "sum": "Soma"
+      }
+    },
     "metricComposition": {
       "editor": "Consultas de métricas e fórmulas",
       "addQuery": "Adicionar consulta",
@@ -861,7 +901,8 @@
       "later": "Mover {{field}} depois",
       "moveLeft": "Mover {{field}} para a esquerda",
       "moveRight": "Mover {{field}} para a direita",
-      "reorderHint": "Arraste o cabeçalho de uma coluna para reordená-la.",
+      "width": "Largura de {{field}} (px)",
+      "reorderHint": "Arraste a alça para mover a coluna ou coloque o foco na alça e use as setas para a esquerda ou para a direita.",
       "actions": "Todas as ações de coluna",
       "insertLeft": "Inserir coluna à esquerda",
       "insertRight": "Inserir coluna à direita",
@@ -1426,6 +1467,26 @@
       },
       "comparisonExtent": "Filtro comum a a/b; limites usam a."
     },
+    "logMonitor": {
+      "create": "Criar monitor de logs",
+      "condition": "Condição de logs",
+      "count": "Contagem de logs correspondentes",
+      "rolling": "Avaliar os últimos {{seconds}} segundos.",
+      "observed": "O Explore mediu {{value}} de {{start}} a {{end}}.",
+      "noValue": "Sem valor medido",
+      "comparator": "Operador de comparação",
+      "threshold": "Limite",
+      "dirty": "Aplique as alterações antes de criar o monitor.",
+      "pending": "Execute a consulta e aguarde o resultado atual.",
+      "source": "Monitores de logs aceitam a fonte de telemetria externa.",
+      "history": "Selecione resultados históricos de logs para criar um monitor.",
+      "derived": "Selecione uma pesquisa de logs. Transações, padrões, campos calculados e subconsultas usam populações diferentes.",
+      "series": "Escolha um valor para a janela inteira. Intervalos, taxas, comparações, fórmulas e múltiplas medidas exigem outra condição.",
+      "groups": "Escolha uma contagem ou uma medida de um campo armazenado, sem agrupamento e com contagem mínima de grupo igual a 1.",
+      "window": "Selecione uma janela de até 24 horas.",
+      "length": "A condição excede o limite de 8192 caracteres.",
+      "invalid": "Não foi possível ler a condição de logs aplicada."
+    },
     "logIssues": {
       "suspect": {
         "title": "Commit suspeito",
@@ -1588,6 +1649,10 @@
     },
     "logCalculatedV2": {
       "formula": "Fórmula",
+      "extractSelection": "Extrair seleção",
+      "selectionHint": "Selecione parte da amostra para extraí-la. Selecione outra parte para adicionar uma captura.",
+      "tapToParse": "Selecionar para extrair",
+      "selectionUnavailable": "Não foi possível isolar a seleção dentro dos limites da regra. Altere a seleção ou edite o padrão.",
       "extraction": "Extração",
       "engine": "Método",
       "source": "Campo de origem",
@@ -1632,6 +1697,7 @@
       },
       "functionDescriptions": {
         "abs": "Valor absoluto",
+        "ceil": "Arredondar para cima",
         "ceiling": "Arredondar para cima",
         "floor": "Arredondar para baixo",
         "min": "Menor valor numérico",
@@ -1728,6 +1794,13 @@
       "min": "Mínimo do eixo Y",
       "max": "Máximo do eixo Y",
       "auto": "Automático",
+      "displayUnit": "Unidade do gráfico",
+      "unitModes": {
+        "auto": "Automática",
+        "source": "Unidade informada"
+      },
+      "sourceBounds": "Os limites do eixo usam a unidade informada.",
+      "incompatibleUnit": "Estas séries não podem compartilhar a escala {{unit}}. Selecione Automática ou Unidade informada.",
       "autoHint": "Deixe um limite vazio para ajuste automático.",
       "apply": "Aplicar intervalo do eixo",
       "invalidNumber": "Insira um número finito ou deixe o limite vazio para ajuste automático.",

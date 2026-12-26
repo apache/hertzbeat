@@ -51,6 +51,17 @@ const edgePageSchema: z.ZodType<TopologyEdgePage> = z
   })
   .strict();
 
+export const callMeasurementsSchema = z
+  .object({
+    senderP95Ms: nullableMetricSchema,
+    senderSamples: countSchema,
+    receiverP95Ms: nullableMetricSchema,
+    receiverSamples: countSchema,
+    deliveries: countSchema,
+    publishes: countSchema
+  })
+  .strict();
+
 const redMetricsSchema: z.ZodType<TopologyRedMetrics> = z
   .object({
     requestRatePerSecond: nullableMetricSchema,
@@ -58,7 +69,8 @@ const redMetricsSchema: z.ZodType<TopologyRedMetrics> = z
     errorRate: nullableMetricSchema,
     errorCount: nullableCountSchema,
     latencyP95Ms: nullableMetricSchema,
-    latencyAvgMs: nullableMetricSchema
+    latencyAvgMs: nullableMetricSchema,
+    measurements: callMeasurementsSchema.nullish()
   })
   .strict();
 
@@ -68,8 +80,8 @@ const nodeSchema: z.ZodType<TopologyNode> = z
     entityId: nullableIdSchema,
     entityName: nonblankSchema,
     entityType: nonblankSchema,
-    namespace: z.string(),
-    environment: z.string(),
+    namespace: nonblankSchema.nullable().transform(value => value ?? ''),
+    environment: nonblankSchema.nullable().transform(value => value ?? ''),
     health: nonblankSchema,
     focus: z.boolean(),
     evidenceBadges: z.array(nonblankSchema),

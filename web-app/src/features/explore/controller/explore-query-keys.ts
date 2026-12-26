@@ -72,7 +72,7 @@ export const exploreQueryKeys = {
   metricInventoryColumns: (owner: string) => ['explore-metric-inventory-columns', owner] as const,
   metricLabelsRoot: ['explore-metric-labels'] as const,
   metricLabels: (path: string, identity: string) => [...exploreQueryKeys.metricLabelsRoot, path, identity] as const,
-  logScopeSuggestions: (path: string) => ['explore-log-scope-suggestions', path] as const,
+  logScopeSuggestions: (request: unknown) => ['explore-log-scope-suggestions', request] as const,
   metricInventoryScope: (query: ExploreQuery) =>
     [
       ...metricInventoryRootKey,
@@ -96,6 +96,13 @@ export const exploreQueryKeys = {
       ),
       { identity, search, limit, source: query.source ?? 'external', activity }
     ] as const,
+  traceServiceEvidence: (
+    identity: string,
+    scope: unknown,
+    revision: number,
+    kind: 'candidates' | 'samples' | 'red',
+    metric?: string
+  ) => ['explore-investigation', 'service-evidence', identity, scope, revision, kind, metric] as const,
   traceInvestigation: (
     context: QueryContext,
     window: ExactTimeWindow,

@@ -15,26 +15,12 @@
  * limitations under the License.
  */
 
-package org.apache.hertzbeat.common.entity.dto;
+import { apiMessageGet, apiMessagePost } from '@/core/http/api-message';
 
-import io.swagger.v3.oas.annotations.media.Schema;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
-
-/**
- * collector info
- */
-@Data
-@Builder
-@AllArgsConstructor
-@NoArgsConstructor
-@Schema(description = "manager server info")
-public class ServerInfo {
-
-    /**
-     * the aes secret key value for aes encode decode
-     */
-    private String aesSecret;
+export function readEndpointGraph(graph: 'operation-latency' | 'request-time', scope: string, signal: AbortSignal) {
+  const path = '/api/entities/services/observations/' + graph;
+  const params = new URLSearchParams(scope);
+  if (!params.has('endpointResource')) return apiMessageGet(path + '?' + scope, { signal });
+  const query = Object.fromEntries(params);
+  return apiMessagePost(path, { ...query, start: Number(query.start), end: Number(query.end) }, { signal });
 }

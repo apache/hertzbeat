@@ -56,7 +56,7 @@ import { exploreQueryNavigation, updateExploreSearch } from './update-explore-se
 export function useExplorePageController() {
   const navigate = useNavigate();
   const location = useLocation();
-  const openPath = useTraceReturnFocus(location.pathname + location.search, path => void navigate(path));
+  const openPath = useTraceReturnFocus(location.pathname + location.search, navigate, location.state);
   const { query: parsedQuery, setSearchParams } = useExploreLocationQuery();
   const sharedTime = useSharedTimeOptional();
   const query = useMemo(() => traceBackgroundQuery(parsedQuery), [parsedQuery]);

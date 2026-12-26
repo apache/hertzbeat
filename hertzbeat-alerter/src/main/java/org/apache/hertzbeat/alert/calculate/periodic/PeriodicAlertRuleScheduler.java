@@ -148,7 +148,7 @@ public class PeriodicAlertRuleScheduler {
             return;
         }
         cancelSchedule(rule.getId());
-        if (isPeriodicRule(rule.getType())) {
+        if (rule.isEnable() && isPeriodicRule(rule.getType())) {
             ScheduledExecutorService currentScheduledExecutor = scheduledExecutor;
             ExecutorService currentPeriodicExecutor = periodicExecutor;
             Semaphore currentPeriodicPermits = periodicPermits;

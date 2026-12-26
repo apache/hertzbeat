@@ -91,7 +91,8 @@ class ServiceAssignmentIntegrationTest {
         beans.registerSingleton("observations", observations);
         var registry = new ObservedServiceRegistry(entities, new EntityIdentityQueryService(identities), assignments);
         var catalog = new ObservedServiceCatalog(new EntityWorkspaceAccessService(new EntityWorkspaceQueryService(entities)),
-                beans.getBeanProvider(GreptimeServiceObservationRepository.class), registry, installation, mock(EntityMutationWorkflowService.class));
+                beans.getBeanProvider(GreptimeServiceObservationRepository.class), null, registry, null,
+                mock(EntityMutationWorkflowService.class), installation, null, null);
         api = new ServiceAssignmentController(new ServiceAssignmentService(catalog, assignments, entities), catalog);
     }
 

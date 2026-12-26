@@ -781,13 +781,17 @@ describe('ExplorePage instrumentation context boundary', () => {
     expect(screen.queryByRole('combobox', { name: i18n.t('explore.logColumns.sort') })).not.toBeInTheDocument();
     const columns = screen.getByRole('group', { name: i18n.t('explore.logColumns.title') });
     expect(within(columns).getByRole('combobox', { name: i18n.t('explore.logColumns.addColumn') })).toBeInTheDocument();
+    const timeMenu = i18n.t('explore.logSort.menu', { field: i18n.t('explore.logColumns.fields.time') });
+    expect(within(columns).getByRole('button', { name: timeMenu })).toBeInTheDocument();
     fireEvent.keyDown(columns, { key: 'Escape' });
     expect(screen.getByRole('button', { name: i18n.t('explore.perses.options') })).toHaveFocus();
-    fireEvent.click(
-      screen.getByRole('button', {
-        name: i18n.t('explore.logSort.menu', { field: i18n.t('explore.logColumns.fields.time') })
-      })
+    expect(screen.getByRole('button', { name: i18n.t('explore.perses.options') })).toHaveAttribute(
+      'aria-expanded',
+      'false'
     );
+    // The popover also offers sorting and can stay mounted during its exit transition.
+    const header = screen.getByRole('columnheader', { name: i18n.t('explore.logColumns.fields.time') });
+    fireEvent.click(within(header).getByRole('button', { name: timeMenu }));
     fireEvent.click(await screen.findByRole('menuitem', { name: i18n.t('explore.logColumns.oldest') }));
     await waitFor(() => expect(locationParams()).toMatchObject({ start: '1000', end: '2000', sort: 'oldest' }));
     await waitFor(() =>
