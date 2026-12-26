@@ -91,3 +91,20 @@ describe('receipt observations', () => {
     await expect(loadServiceObservation(query, 'a')).rejects.toThrow('scope mismatch');
   });
 });
+
+it('keeps the observation mounted when changing sources and isolates provider data by workspace', () => {
+  const filtered = { ...query, frontendActivity: { journey: 'cart' }, insightSource: 'infrastructure' } as const;
+  expect(servicesQueryKeys.observation('a', filtered)).toEqual(servicesQueryKeys.observation('a', query));
+  expect(servicesQueryKeys.observation('a', { ...query, environment: 'canary' })).not.toEqual(
+    servicesQueryKeys.observation('a', query)
+  );
+  const keys = (workspace: string) => [
+    servicesQueryKeys.frontendActivity('store', workspace),
+    servicesQueryKeys.profileInventory('store', workspace),
+    servicesQueryKeys.insightSource('logs', 'store', workspace),
+    servicesQueryKeys.costConfiguration(workspace),
+    servicesQueryKeys.costs('store', workspace)
+  ];
+  const other = keys('b');
+  keys('a').forEach((key, index) => expect(key).not.toEqual(other[index]));
+});
