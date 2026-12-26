@@ -17,6 +17,7 @@
 
 package org.apache.hertzbeat.manager.service.entity;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
@@ -46,7 +47,7 @@ public class EntityMutationWorkflowService {
     private static final String ACTIVITY_TYPE_DEFINITION_IMPORT = "definition_import";
     private static final String ACTIVITY_TYPE_DEFINITION_UPDATE = "definition_update";
 
-    private final ConcurrentMap<String, ReentrantLock> mutationReferenceLocks = new ConcurrentHashMap<>();
+    private final ConcurrentMap<String, MutationReferenceLock> mutationReferenceLocks = new ConcurrentHashMap<>();
 
     private final EntityCoreWriteModelService entityCoreWriteModelService;
     private final EntityIdentityWriteModelService entityIdentityWriteModelService;
@@ -153,39 +154,69 @@ public class EntityMutationWorkflowService {
         if (lockKeys.isEmpty()) {
             return supplier.get();
         }
-        List<ReentrantLock> locks = lockKeys.stream()
-                .map(key -> mutationReferenceLocks.computeIfAbsent(key, ignored -> new ReentrantLock()))
-                .toList();
-        locks.forEach(ReentrantLock::lock);
-        boolean releaseAfterTransaction = TransactionSynchronizationManager.isSynchronizationActive();
-        if (releaseAfterTransaction) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCompletion(int status) {
-                    releaseMutationLocks(lockKeys, locks);
-                }
-            });
-        }
+        List<MutationLockHandle> lockHandles = new ArrayList<>(lockKeys.size());
+        boolean releaseAfterTransaction = false;
         try {
+            for (String lockKey : lockKeys) {
+                lockHandles.add(acquireMutationReferenceLock(lockKey));
+            }
+            if (TransactionSynchronizationManager.isSynchronizationActive()) {
+                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                    @Override
+                    public void afterCompletion(int status) {
+                        releaseMutationLocks(lockHandles);
+                    }
+                });
+                releaseAfterTransaction = true;
+            }
             return supplier.get();
         } finally {
             if (!releaseAfterTransaction) {
-                releaseMutationLocks(lockKeys, locks);
+                releaseMutationLocks(lockHandles);
             }
         }
     }
 
-    private void releaseMutationLocks(List<String> lockKeys, List<ReentrantLock> locks) {
-        for (int index = locks.size() - 1; index >= 0; index--) {
-            ReentrantLock lock = locks.get(index);
-            String lockKey = lockKeys.get(index);
+    private MutationLockHandle acquireMutationReferenceLock(String lockKey) {
+        MutationReferenceLock referenceLock = mutationReferenceLocks.compute(lockKey, (key, existing) -> {
+            MutationReferenceLock target = existing == null ? new MutationReferenceLock() : existing;
+            target.references++;
+            return target;
+        });
+        referenceLock.lock.lock();
+        return new MutationLockHandle(lockKey, referenceLock);
+    }
+
+    private void releaseMutationLocks(List<MutationLockHandle> lockHandles) {
+        for (int index = lockHandles.size() - 1; index >= 0; index--) {
+            MutationLockHandle handle = lockHandles.get(index);
+            MutationReferenceLock referenceLock = handle.referenceLock;
             try {
-                lock.unlock();
+                referenceLock.lock.unlock();
             } finally {
-                if (!lock.isLocked() && !lock.hasQueuedThreads()) {
-                    mutationReferenceLocks.remove(lockKey, lock);
-                }
+                mutationReferenceLocks.compute(handle.lockKey, (key, existing) -> {
+                    if (existing != referenceLock) {
+                        return existing;
+                    }
+                    referenceLock.references--;
+                    return referenceLock.references == 0 ? null : referenceLock;
+                });
             }
+        }
+    }
+
+    private static final class MutationReferenceLock {
+        private final ReentrantLock lock = new ReentrantLock();
+        private int references;
+    }
+
+    private static final class MutationLockHandle {
+        private final String lockKey;
+        private final MutationReferenceLock referenceLock;
+
+        private MutationLockHandle(String lockKey, MutationReferenceLock referenceLock) {
+            this.lockKey = lockKey;
+            this.referenceLock = referenceLock;
         }
     }
 
