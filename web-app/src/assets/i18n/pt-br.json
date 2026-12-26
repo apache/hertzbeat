@@ -62,7 +62,32 @@
   },
   "serviceMap": {
     "relationBatch": "Há mais relações de chamada neste período.",
-    "missingProfiles": "Alguns detalhes dos serviços estão indisponíveis. O mapa exibe as chamadas observadas."
+    "missingProfiles": "Alguns detalhes dos serviços estão indisponíveis. O mapa exibe as chamadas observadas.",
+    "collapseGroups": "Recolher grupos",
+    "downstream": "Destino",
+    "errorsOnEdge": "Erros ({{count}})",
+    "expandGroups": "Expandir grupos",
+    "groupBy": "Agrupar por",
+    "healthValues": {
+      "unknown": "Desconhecida",
+      "healthy": "Saudável",
+      "degraded": "Degradada",
+      "critical": "Crítica",
+      "paused": "Pausada"
+    },
+    "inferred": "Dependência inferida",
+    "nextResources": "Próxima",
+    "otherServices": "Outros serviços",
+    "previousResources": "Anterior",
+    "resource": "Recurso",
+    "resourceMeasures": {
+      "requests": "Chamadas",
+      "errors": "Erros"
+    },
+    "sampleError": "Erro",
+    "sampleSpan": "Span de exemplo",
+    "timingSamples": "{{count}} medições",
+    "upstream": "Origem"
   },
   "topology": {
     "title": "Topologia",
@@ -5895,7 +5920,56 @@
       "requestCount": "Solicitações observadas",
       "latencyP95Ms": "Latência P95",
       "name": "Serviço"
-    }
+    },
+    "databaseCalls": "Chamadas ao banco",
+    "databaseOperation": "Operação informada",
+    "databaseSampling": "Spans observados no cliente do banco. O P95 é aproximado.",
+    "databaseTarget": "Banco de dados",
+    "endpointFlow": {
+      "title": "Mapa de dependências",
+      "coverage": "Exibindo {{matched}} dos {{shown}} caminhos disponíveis. A amostra inclui {{sampled}} de {{total}} requisições.",
+      "setStart": "Definir como início",
+      "setEnd": "Definir como fim",
+      "clearStart": "Limpar início · {{name}}",
+      "clearEnd": "Limpar fim · {{name}}",
+      "edgeRequests": "Requisições na amostra · {{count}}"
+    },
+    "endpointLatency": {
+      "title": "Distribuição da latência",
+      "empty": "Sem durações medidas para este endpoint e período.",
+      "below": "Abaixo de {{max}} ms",
+      "between": "{{min}}–<{{max}} ms",
+      "atLeast": "{{min}} ms ou mais"
+    },
+    "endpointRequests": {
+      "back": "Voltar aos endpoints",
+      "view": "Evidências do endpoint",
+      "evidence": "Origem",
+      "parentSpans": "Relações entre spans pai e filho",
+      "noCallers": "Nenhum chamador observado para este endpoint.",
+      "noDownstream": "Nenhuma dependência de destino observada para este endpoint.",
+      "empty": "Nenhuma solicitação corresponde a esta seleção.",
+      "duration": "Duração"
+    },
+    "endpoints": "Endpoints",
+    "noDatabaseCalls": "Nenhum span de banco neste período",
+    "noObservedResources": "Nenhum span de servidor registrado neste período",
+    "observedResources": "Operações e endpoints do serviço",
+    "requestTime": {
+      "title": "Distribuição do tempo por requisição",
+      "average": "Média por requisição",
+      "total": "Tempo total gasto",
+      "share": "Percentual do tempo",
+      "measure": "Medida de tempo",
+      "empty": "Nenhuma requisição de servidor observada neste intervalo.",
+      "coverage": "{{measured}} de {{requests}} requisições observadas puderam ser medidas.",
+      "sampled": "A amostra abrange {{sampled}} requisições ao longo do intervalo.",
+      "incomplete": "{{skipped}} têm dados de tempo incompletos ou inconsistentes.",
+      "limited": "{{skipped}} excederam o limite de tamanho do trace.",
+      "overlap": "Cada intervalo é atribuído aos spans ativos mais profundos. Spans paralelos dividem igualmente o tempo de sobreposição.",
+      "other": "Outros participantes"
+    },
+    "resourceSampling": "Spans de servidor observados. Os percentis são aproximados."
   },
   "otlpNormalization": {
     "integrations": {
