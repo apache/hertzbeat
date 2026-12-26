@@ -20,6 +20,7 @@ import type { Ref } from 'react';
 import type { RefSelectProps } from 'antd';
 import type { LogAnalysisState } from '@/platform/perses';
 import type { LogFacetField } from '../model/explore-log-facets';
+import { ExploreAdditionalMeasures } from './explore-additional-measures';
 import { LogMeasureSelector } from './explore-log-measure-selector';
 export function ExploreLogMeasureControls({
   value,
@@ -37,24 +38,30 @@ export function ExploreLogMeasureControls({
   t: TFunction;
 }) {
   return (
-    <LogMeasureSelector
-      fieldRef={fieldRef}
-      measure={value.measure}
-      fields={fields}
-      extraFields={extraFields}
-      allowCount
-      t={t}
-      onChange={measure => {
-        const next: LogAnalysisState = {
-          ...value,
-          order: `${measure ? 'measure' : 'count'}-${value.order.endsWith('asc') ? 'asc' : 'desc'}`
-        };
-        if (measure) onChange({ ...next, measure });
-        else {
-          delete next.measure;
-          onChange(next);
-        }
-      }}
-    />
+    <>
+      <LogMeasureSelector
+        fieldRef={fieldRef}
+        measure={value.measure}
+        excludedMeasures={value.additionalMeasures ?? []}
+        fields={fields}
+        extraFields={extraFields}
+        allowCount
+        t={t}
+        onChange={measure => {
+          const next: LogAnalysisState = {
+            ...value,
+            order: `${measure ? 'measure' : 'count'}-${value.order.endsWith('asc') ? 'asc' : 'desc'}`
+          };
+          if (measure) onChange({ ...next, measure });
+          else {
+            delete next.measure;
+            onChange(next);
+          }
+        }}
+      />
+      {['table', 'toplist'].includes(value.representation) && (
+        <ExploreAdditionalMeasures {...{ value, fields, extraFields, onChange, t }} />
+      )}
+    </>
   );
 }
