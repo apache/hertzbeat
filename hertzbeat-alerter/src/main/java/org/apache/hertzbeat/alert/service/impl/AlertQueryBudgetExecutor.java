@@ -17,6 +17,7 @@
 
 package org.apache.hertzbeat.alert.service.impl;
 
+import org.apache.hertzbeat.alert.service.DataSourceService;
 import org.apache.hertzbeat.common.entity.dto.query.DatasourceQuery;
 import org.apache.hertzbeat.common.entity.dto.query.DatasourceQueryData;
 import org.apache.hertzbeat.common.support.exception.AlertExpressionException;
@@ -40,7 +41,7 @@ import java.util.regex.Pattern;
  */
 final class AlertQueryBudgetExecutor implements QueryExecutor {
 
-    static final int MAX_QUERY_LENGTH = 8_192;
+    static final int MAX_QUERY_LENGTH = DataSourceService.MAX_QUERY_LENGTH;
 
     static final int MAX_RESULT_ROWS = 1_000;
 
