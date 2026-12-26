@@ -1,5 +1,27 @@
 {
   "exploreTrace": {
+    "resultTools": {
+      "httpStatus": "HTTP 狀態碼",
+      "httpMethod": "HTTP 方法",
+      "execution": "整條鏈路耗時組成",
+      "timing": {
+        "incomplete": "Span 樹或時間資訊不完整",
+        "limit": "鏈路超過 256 個 Span",
+        "unavailable": "暫時無法讀取服務耗時"
+      },
+      "spanHeading": {
+        "duration": "耗時",
+        "httpMethod": "方法",
+        "httpStatus": "狀態碼",
+        "execution": "整條追蹤耗時"
+      },
+      "matchingSpans_one": "個符合的 Span",
+      "matchingSpans_other": "個符合的 Span",
+      "matchingTraces_one": "條符合的鏈路",
+      "matchingTraces_other": "條符合的鏈路",
+      "rowsPerPage": "每頁列數",
+      "export": "匯出"
+    },
     "httpStatus": "HTTP 狀態碼",
     "structure": {
       "modeLabel": "追蹤查詢模式",
@@ -96,7 +118,10 @@
       },
       "empty": "沒有符合的結果。請清除篩選或擴大時間範圍。",
       "traceBucketHint": "每條鏈路按目前時間窗內首個匹配 Span 的時間計數。縮小時間窗後，該鏈路可能透過其他 Span 再次匹配。",
-      "pageSubset": "顯示 {{total}} 個符合條件的 Span 中的 {{shown}} 個。"
+      "pageSubset": "顯示 {{total}} 個符合條件的 Span 中的 {{shown}} 個。",
+      "errorCount_zero": "{{count}} 筆錯誤",
+      "errorCount_one": "{{count}} 筆錯誤",
+      "errorCount_other": "{{count}} 筆錯誤"
     },
     "errorSpansOnly": "僅錯誤 Span",
     "errorTracesOnly": "僅錯誤鏈路",

@@ -1,13 +1,13 @@
 diff --git a/lib/DataTable.d.ts b/lib/DataTable.d.ts
-index 2df16cd0f51980761d16a5ab3c32553e18839a16..e04dc3363406fbddad406a69fe5995fcf17aec8f 100644
+index 2df16cd0f51980761d16a5ab3c32553e18839a16..8602d1af6e43347ec80fbbcd0fc4e015f0ebe304 100644
 --- a/lib/DataTable.d.ts
 +++ b/lib/DataTable.d.ts
-@@ -1,14 +1,37 @@
+@@ -1,14 +1,38 @@
  import { PanelData } from '@perses-dev/plugin-system';
  import { ReactElement } from 'react';
 -import { QueryDefinition, TraceData } from '@perses-dev/spec';
 +import { QueryDefinition, TraceData, TraceSearchResult } from '@perses-dev/spec';
-+import { GridColDef } from '@mui/x-data-grid';
++import { GridColDef, DataGridProps } from '@mui/x-data-grid';
  import { TraceTableOptions } from './trace-table-model';
  export type TraceLink = (params: {
      query: QueryDefinition;
@@ -32,6 +32,7 @@ index 2df16cd0f51980761d16a5ab3c32553e18839a16..e04dc3363406fbddad406a69fe5995fc
 +    serverPagination?: TraceTableServerPagination;
 +    displayColumns?: GridColDef<TraceTableRow>[];
 +    density?: 'compact' | 'standard';
++    gridPresentation?: Pick<DataGridProps<TraceTableRow>, 'rowHeight' | 'columnHeaderHeight' | 'localeText'>;
 +}
 +export interface TraceTableServerPagination {
 +    page: number;
@@ -44,7 +45,7 @@ index 2df16cd0f51980761d16a5ab3c32553e18839a16..e04dc3363406fbddad406a69fe5995fc
  //# sourceMappingURL=DataTable.d.ts.map
 \ No newline at end of file
 diff --git a/lib/DataTable.js b/lib/DataTable.js
-index 018790a8bdce8c329e59b9d63f6cccb292841900..7a15b62718ad887c6701272504f464830eacb1d8 100644
+index 018790a8bdce8c329e59b9d63f6cccb292841900..e728a6a6f72c1df5a58d0681cc521bf9d10a1513 100644
 --- a/lib/DataTable.js
 +++ b/lib/DataTable.js
 @@ -35,7 +35,7 @@ const dateFormatterUTC = new Intl.DateTimeFormat(undefined, {
@@ -105,18 +106,19 @@ index 018790a8bdce8c329e59b9d63f6cccb292841900..7a15b62718ad887c6701272504f46483
      ]);
      return /*#__PURE__*/ _jsxs(_Fragment, {
          children: [
-@@ -243,16 +245,29 @@ export function DataTable(props) {
+@@ -243,16 +245,30 @@ export function DataTable(props) {
                  sx: {
                      borderWidth: 0
                  },
 -                columns: columns,
-+                columns: displayColumns ?? columns,
++                columns: displayColumns?.map(column => ({ ...columns.find(base => base.field === column.field), ...column })) ?? columns,
 +                density: density,
                  rows: rows,
                  getRowId: (row)=>row.traceId,
 -                getRowHeight: ()=>'auto',
 +                getRowHeight: displayColumns ? undefined : ()=>'auto',
 +                rowHeight: displayColumns ? 60 : undefined,
++                ...props.gridPresentation,
                  getEstimatedRowHeight: ()=>66,
                  checkboxSelection: selectionEnabled,
                  rowSelectionModel: selectionEnabled ? rowSelectionModel : undefined,
@@ -139,7 +141,7 @@ index 018790a8bdce8c329e59b9d63f6cccb292841900..7a15b62718ad887c6701272504f46483
                      20,
                      50,
 diff --git a/lib/cjs/DataTable.js b/lib/cjs/DataTable.js
-index 611d5f8673895a49423aa42fb53f41dacb156bfb..7dd427b58cd5fc84fdecf467557c4aab13352ec3 100644
+index 611d5f8673895a49423aa42fb53f41dacb156bfb..6e51cbb8f92018ec3dc6fac0f2acfdf2411f3fd0 100644
 --- a/lib/cjs/DataTable.js
 +++ b/lib/cjs/DataTable.js
 @@ -50,7 +50,7 @@ const dateFormatterUTC = new Intl.DateTimeFormat(undefined, {
@@ -200,18 +202,19 @@ index 611d5f8673895a49423aa42fb53f41dacb156bfb..7dd427b58cd5fc84fdecf467557c4aab
      ]);
      return /*#__PURE__*/ (0, _jsxruntime.jsxs)(_jsxruntime.Fragment, {
          children: [
-@@ -258,16 +260,29 @@ function DataTable(props) {
+@@ -258,16 +260,30 @@ function DataTable(props) {
                  sx: {
                      borderWidth: 0
                  },
 -                columns: columns,
-+                columns: displayColumns ?? columns,
++                columns: displayColumns?.map(column => ({ ...columns.find(base => base.field === column.field), ...column })) ?? columns,
 +                density: density,
                  rows: rows,
                  getRowId: (row)=>row.traceId,
 -                getRowHeight: ()=>'auto',
 +                getRowHeight: displayColumns ? undefined : ()=>'auto',
 +                rowHeight: displayColumns ? 60 : undefined,
++                ...props.gridPresentation,
                  getEstimatedRowHeight: ()=>66,
                  checkboxSelection: selectionEnabled,
                  rowSelectionModel: selectionEnabled ? rowSelectionModel : undefined,

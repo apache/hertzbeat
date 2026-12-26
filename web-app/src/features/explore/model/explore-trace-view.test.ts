@@ -64,12 +64,25 @@ it('resets paging only when changing the row population', () => {
   const spans = encodeTraceView({ ...view, columns: [...view.columns], population: 'matched_spans' });
   expect(traceViewPatch(before, spans)).toEqual({ traceView: spans, pageIndex: undefined });
 });
-it('uses service and error evidence for the default span columns while preserving custom columns', () => {
+it('resets paging on a span page size change and rejects invalid sizes', () => {
+  const spans = { ...DEFAULT_TRACE_VIEW, population: 'matched_spans' as const };
+  const before = { ...query, pageIndex: 3, traceView: encodeTraceView(spans) };
+  const enlarged = encodeTraceView({ ...spans, spanPageSize: 50 });
+  expect(traceViewPatch(before, enlarged)).toEqual({ traceView: enlarged, pageIndex: undefined });
+  expect(parseSavedExploreQuery({ ...query, traceView: enlarged })?.signal).toBe('traces');
+  for (const invalid of [0, 101, 10.5]) {
+    expect(() => parseTraceView(JSON.stringify({ ...spans, spanPageSize: invalid }))).toThrow();
+  }
+});
+
+it('uses HTTP status and service execution evidence for the default span columns while preserving custom columns', () => {
   const next = { ...DEFAULT_TRACE_VIEW, population: 'matched_spans' as const };
   const patch = traceViewPatch(query, encodeTraceView(next));
   const columns = parseTraceView(patch.traceView!).columns;
   expect(columns).toContain('service');
-  expect(columns).toContain('errorCount');
+  expect(columns).toContain('httpStatus');
+  expect(columns).toContain('httpMethod');
+  expect(columns).toContain('execution');
   expect(columns).not.toContain('spanCount');
   const custom = { ...next, columns: ['traceName', 'traceId'] as ('traceName' | 'traceId')[] };
   expect(parseTraceView(traceViewPatch(query, encodeTraceView(custom)).traceView!).columns).toEqual(custom.columns);
