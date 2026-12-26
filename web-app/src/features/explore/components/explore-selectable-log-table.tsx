@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import type { LogFacetField } from '../model/explore-log-facets';
 import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HertzBeatLogsTableResult } from '@/platform/perses';
@@ -63,7 +64,7 @@ export function SelectablePersesLogTable(props: SelectionProps) {
             selectedIndex,
             selectTableRow,
             t,
-            calculatedField?.enabled ? expression => calculatedField.open(expression) : undefined
+            calculatedField?.enabled ? field => calculatedField.open({ field }) : undefined
           )}
           messages={explorePersesMessages(t)}
         />
@@ -93,7 +94,7 @@ function selectionProps(
   selectedIndex: number | undefined,
   onSelect: (index: number) => void,
   t: ReturnType<typeof useTranslation>['t'],
-  onCalculateField: ((expression: string) => void) | undefined
+  onCalculateField: ((source: LogFacetField) => void) | undefined
 ) {
   return logRowSelection(
     rows,

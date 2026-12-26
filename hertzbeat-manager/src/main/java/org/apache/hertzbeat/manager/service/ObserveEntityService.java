@@ -31,6 +31,7 @@ import org.apache.hertzbeat.manager.pojo.dto.EntityDetailDto;
 import org.apache.hertzbeat.manager.pojo.dto.EntityDiscoveryGovernanceActivityInfo;
 import org.apache.hertzbeat.manager.pojo.dto.EntityDiscoveryGovernancePresetInfo;
 import org.apache.hertzbeat.manager.pojo.dto.EntityDto;
+import org.apache.hertzbeat.manager.pojo.dto.EntityManagementPatch;
 import org.apache.hertzbeat.manager.pojo.dto.EntityMonitorBindingCandidate;
 import org.apache.hertzbeat.manager.pojo.dto.EntitySummaryInfo;
 import org.springframework.data.domain.Page;
@@ -45,6 +46,8 @@ public interface ObserveEntityService {
     long addEntity(EntityDto entityDto);
 
     void modifyEntity(EntityDto entityDto);
+
+    void modifyEntityManagement(long entityId, EntityManagementPatch patch);
 
     void deleteEntity(long entityId);
 

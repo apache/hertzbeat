@@ -71,6 +71,14 @@ describe('submitted log scope suggestions', () => {
     await waitFor(() => expect(hook.result.current.serviceName.values).toEqual(['payment']));
     expect(hook.result.current.environment).toEqual({ state: 'empty', values: [] });
   });
+  it('does not construct requests for malformed calculated definitions during navigation', () => {
+    const hook = renderHook(
+      () => useLogScopeSuggestions({ ...query, searchSyntax: 'structured-v2', logCalculatedV2: '{}' }, loading),
+      { wrapper: wrapper() }
+    );
+    expect(hook.result.current.serviceName.state).toBe('idle');
+    expect(loadLogScopeSuggestions).not.toHaveBeenCalled();
+  });
   it('disables live, invalid and malformed-window scopes and separates failed suggestions', async () => {
     const hook = renderHook(({ value, result }) => useLogScopeSuggestions(value, result), {
       initialProps: { value: { ...query, live: true }, result: loading as ExplorePageResultState },

@@ -29,13 +29,11 @@
   gap: var(--hb-toolbar-gap);
   min-width: 0;
 }
-.fields > label {
+.fields > label,
+.metric {
   display: flex;
   align-items: center;
   gap: var(--hb-space-1);
-  min-width: 0;
-}
-.metric {
   min-width: 0;
 }
 .metric > :global(.ant-input) {
