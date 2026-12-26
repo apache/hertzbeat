@@ -925,6 +925,16 @@
       "increase": "Aumento",
       "delta": "Delta"
     },
+    "windowModes": {
+      "fixed": "Intervalos fixos",
+      "moving": "Janela móvel",
+      "calendar": "Calendário"
+    },
+    "calendarUnits": {
+      "day": "Dia",
+      "week": "Semana",
+      "month": "Mês"
+    },
     "step": "Passo (segundos)",
     "copyQuery": "Copiar consulta",
     "queryCopied": "Consulta copiada",
@@ -4522,6 +4532,7 @@
     "previewInputInvalid": "A expressão da prévia é inválida ou excede o limite de entrada.",
     "previewFailed": "Não foi possível avaliar a expressão.",
     "datasource": {
+      "missingProvider": "A fonte de métricas {{provider}} está indisponível.",
       "checking": "Verificando os recursos de avaliação periódica.",
       "none": "Nenhum executor de avaliação periódica está disponível. As regras em tempo real continuam disponíveis.",
       "promqlOnly": "A avaliação PromQL está disponível. Regras periódicas de logs e traces estão desativadas.",

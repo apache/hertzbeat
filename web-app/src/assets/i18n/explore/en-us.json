@@ -747,6 +747,26 @@
       "sourceUnavailable": "Source location unavailable.",
       "openFile": "Open source file"
     },
+    "metricAlert": {
+      "create": "Create alert rule",
+      "continue": "Continue to rule",
+      "output": "Graph output",
+      "reduce": "Time aggregation",
+      "minutes": "Evaluation window (minutes)",
+      "compare": "Comparison",
+      "threshold": "Threshold ({{unit}})",
+      "pooledPercentile": "{{percentile}} of all observations",
+      "ratioOfSums": "Ratio of window sums",
+      "unknownUnit": "unit unreported",
+      "unavailable": "The alert evaluator cannot reproduce this output.",
+      "invalid": "Check the evaluation window and the size of the selected query.",
+      "reducers": {
+        "avg": "Average",
+        "min": "Minimum",
+        "max": "Maximum",
+        "sum": "Sum"
+      }
+    },
     "metricComposition": {
       "editor": "Metric queries and formulas",
       "addQuery": "Add query",
@@ -1441,6 +1461,26 @@
       },
       "comparisonExtent": "a/b share the filter; bounds use a."
     },
+    "logMonitor": {
+      "create": "Create log monitor",
+      "condition": "Log condition",
+      "count": "Matching log count",
+      "rolling": "Evaluate over the last {{seconds}} seconds.",
+      "observed": "Explore measured {{value}} from {{start}} to {{end}}.",
+      "noValue": "No measured value",
+      "comparator": "Comparison operator",
+      "threshold": "Threshold",
+      "dirty": "Apply your changes before creating a monitor.",
+      "pending": "Run the query and wait for a current result.",
+      "source": "Log monitors support the external telemetry source.",
+      "history": "Select historical log results to create a monitor.",
+      "derived": "Monitors support a single log search. Transactions, patterns, calculated fields and subqueries have separate result populations.",
+      "series": "Choose a full-window scalar. Time buckets, rates, comparisons, formulas and multiple measures require a different condition.",
+      "groups": "Choose an ungrouped count or one stored-field measure with a minimum group count of 1.",
+      "window": "Select a window of up to 24 hours.",
+      "length": "The condition exceeds the 8192-character limit.",
+      "invalid": "The applied log condition could not be read."
+    },
     "logIssues": {
       "suspect": {
         "title": "Suspect commit",
@@ -1721,6 +1761,13 @@
       "min": "Y-axis minimum",
       "max": "Y-axis maximum",
       "auto": "Auto",
+      "displayUnit": "Graph unit",
+      "unitModes": {
+        "auto": "Automatic",
+        "source": "Reported unit"
+      },
+      "sourceBounds": "Axis limits use the reported unit.",
+      "incompatibleUnit": "These series cannot share a {{unit}} scale. Choose Automatic or Reported unit.",
       "autoHint": "Leave a bound empty for automatic scaling.",
       "apply": "Apply axis range",
       "invalidNumber": "Enter a finite number or leave the bound empty for Auto.",
