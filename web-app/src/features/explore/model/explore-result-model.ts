@@ -22,6 +22,7 @@ import type {
   MetricConsole,
   MetricSignalEvidence
 } from './explore-signal-contract';
+import type { TraceLoad } from './explore-trace-analytics';
 import type { MetricResultState } from './explore-signal-model';
 import type { ExactTimeWindow } from '@/shared/query-context';
 
@@ -77,6 +78,18 @@ export type ExplorePageResultState =
       syntaxDiagnostic?: import('./explore-log-filter-failure').LogSyntaxDiagnostic | undefined;
       evidence: ExploreCurrentResultState;
     };
+
+export function showTracePrimaryQueryState(result: ExplorePageResultState, load: TraceLoad<unknown>) {
+  if (result.kind === 'permission' || result.kind === 'invalid') return true;
+  if (result.kind === 'empty' && result.signal === 'traces' && result.data.query?.outsideRetention) return true;
+  if (hasTraceQueryEvidence(result)) return false;
+  return load.state === 'idle' || (load.state === 'error' && !load.data);
+}
+
+export function hasTraceQueryEvidence(result: ExplorePageResultState) {
+  const evidence = result.kind === 'refreshing' || result.kind === 'stale_error' ? result.evidence : result;
+  return (evidence.kind === 'ready' || evidence.kind === 'empty') && evidence.signal === 'traces';
+}
 
 export function hasMetricQueryEvidence(result: ExplorePageResultState) {
   const evidence = result.kind === 'refreshing' || result.kind === 'stale_error' ? result.evidence : result;

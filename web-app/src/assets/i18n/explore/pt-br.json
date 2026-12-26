@@ -1,5 +1,27 @@
 {
   "exploreTrace": {
+    "resultTools": {
+      "httpStatus": "Status HTTP",
+      "httpMethod": "Método HTTP",
+      "execution": "Tempo do trace por serviço",
+      "timing": {
+        "incomplete": "Árvore de spans ou tempos incompletos",
+        "limit": "O trace tem mais de 256 spans",
+        "unavailable": "Tempo de execução indisponível"
+      },
+      "spanHeading": {
+        "duration": "Duração",
+        "httpMethod": "Método",
+        "httpStatus": "Status",
+        "execution": "Tempo do trace"
+      },
+      "matchingSpans_one": "span correspondente",
+      "matchingSpans_other": "spans correspondentes",
+      "matchingTraces_one": "trace correspondente",
+      "matchingTraces_other": "traces correspondentes",
+      "rowsPerPage": "Linhas por página",
+      "export": "Exportar"
+    },
     "httpStatus": "Status HTTP",
     "structure": {
       "modeLabel": "Modo de consulta de traces",
@@ -96,7 +118,10 @@
       },
       "empty": "Nenhuma correspondência. Limpe os filtros ou amplie a janela de tempo.",
       "traceBucketHint": "Cada trace é contado no primeiro span correspondente nesta janela. Uma janela menor pode corresponder ao trace novamente por outro span.",
-      "pageSubset": "Exibindo {{shown}} de {{total}} spans correspondentes."
+      "pageSubset": "Exibindo {{shown}} de {{total}} spans correspondentes.",
+      "errorCount_zero": "{{count}} erros",
+      "errorCount_one": "{{count}} erro",
+      "errorCount_other": "{{count}} erros"
     },
     "errorSpansOnly": "Somente spans com erro",
     "errorTracesOnly": "Somente traces com erro",
@@ -115,6 +140,14 @@
       "missing": "Exclusões continuam incluindo valores ausentes. A cobertura limitada descreve as linhas candidatas observadas.",
       "spanMeaning": "Os filtros correspondem ao mesmo span observado. Outros spans do mesmo trace ainda podem corresponder após excluir uma operação.",
       "rawLabel": "Avançado"
+    },
+    "searchBar": {
+      "findValues": "Buscar valor",
+      "hideFacet": "Ocultar faceta",
+      "restoreFacets": "Restaurar campos ocultos ({{count}})",
+      "findFacets": "Buscar campos",
+      "noFields": "Nenhum campo correspondente",
+      "noValues": "Nenhum valor correspondente"
     }
   },
   "logFederation": {
@@ -1276,7 +1309,9 @@
       "noData": "Nenhum grupo correspondente.",
       "interval": "Intervalo de agregação: {{seconds}} segundos",
       "invalid": "As configurações de análise salvas são inválidas. Redefina as configurações.",
-      "legacyUnsupported": "Esta visualização salva contém medidas extras que não podem ser transferidas para Logs ou Timeseries. As configurações permanecem até você redefinir e confirmar.",
+      "additionalMeasures": "Medidas adicionais",
+      "addMeasure": "Adicionar medida",
+      "removeMeasure": "Remover medida {{index}}",
       "unavailable": "O armazenamento da análise de logs está indisponível.",
       "reset": "Redefinir análise",
       "openGroup": "Ver logs de origem para {{value}}",
@@ -1319,9 +1354,6 @@
       "rollupMinutes": "{{count}} min",
       "rollupHours": "{{count}} h",
       "rollupDays": "{{count}} d",
-      "additionalMeasures": "Medidas adicionais",
-      "addMeasure": "Adicionar medida",
-      "removeMeasure": "Remover medida {{index}}",
       "primaryRanking": "A medida principal determina a classificação. As medidas adicionais descrevem os mesmos grupos.",
       "additionalTableOnly": "{{count}} medidas adicionais estão salvas para a Tabela. Elas não se aplicam a esta visualização.",
       "showTable": "Mudar para Tabela",
