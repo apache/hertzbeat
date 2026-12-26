@@ -17,6 +17,7 @@
 
 import { apiMessageDelete, apiMessageGet, apiMessagePost } from '@/core/http/api-message';
 import { monitorTypes, type Monitor, type MonitorMetricOption } from '../model/monitor-contract';
+import { monitorHistoryDuration } from '../model/monitor-history-model';
 import { monitorMetricHistoryUsesInterval, type MonitorMetricHistory } from '../model/monitor-detail-model';
 import {
   parseFavoriteMetrics,
@@ -87,11 +88,12 @@ export async function loadHistoryMetric(
   metric: MonitorMetricOption,
   history: MonitorMetricHistory,
   interval: boolean,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  window?: { from: number; to: number }
 ) {
-  const value = await apiMessageGet(
-    buildHistoryMetricPath(monitor, metric, history, interval),
-    signal ? { signal } : undefined
-  );
-  return parseHistoryMetric(value, monitor.instance, metric.group, metric.field);
+  const to = window?.to ?? Date.now();
+  const timeWindow = window ?? { from: to - monitorHistoryDuration[history], to };
+  const path = buildHistoryMetricPath(monitor, metric, history, interval);
+  const value = await apiMessageGet(path + '&start=' + timeWindow.from + '&end=' + to, signal ? { signal } : undefined);
+  return { ...parseHistoryMetric(value, monitor.instance, metric.group, metric.field), timeWindow };
 }

@@ -18,11 +18,11 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Space, Typography } from 'antd';
-import isEqual from 'lodash/isEqual';
-import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { useSourceScopedValue } from '@/shared/query-context';
 import type { DashboardViewProps } from '../model/signal-dashboard-view-model';
+import { isNativeMonitorPanel } from '../model/signal-dashboard-authoring';
+import { appliedPanelInput, panelMessages } from '../model/dashboard-panel-presentation';
 import { buildDashboardPanelExploreLink, resolveDashboardPanelQuery } from '../model/dashboard-panel-query';
 import { DashboardAnnotationsContext } from '@/platform/perses';
 import { chartAnnotations } from '../model/dashboard-chart-annotations';
@@ -76,7 +76,7 @@ function PanelInstance(props: Props & { variableLabel: string }) {
     query?.state === 'ready'
       ? buildDashboardPanelExploreLink(query.query, state.timeZone, state.returnPath, input?.panel.spec.plugin)
       : undefined;
-  const messages = panelMessages(t, cancelled);
+  const messages = panelMessages(t, cancelled, isNativeMonitorPanel(panel));
   const retry = () => {
     setCancelled(false);
     setRevision(value => value + 1);
@@ -118,45 +118,6 @@ function PanelInstance(props: Props & { variableLabel: string }) {
       )}
     </div>
   );
-}
-
-function appliedPanelInput(state: DashboardViewProps['state'], panelId: string) {
-  const panel = state.document!.spec.panels[panelId]!;
-  const candidate = state.preview?.spec.panels[panelId];
-  const applied =
-    candidate &&
-    isEqual(candidate.spec.queries, panel.spec.queries) &&
-    isEqual(candidate.spec.plugin, panel.spec.plugin) &&
-    isEqual(state.preview?.spec.variables, state.document!.spec.variables)
-      ? candidate
-      : undefined;
-
-  if (!applied || !state.timeWindow) return undefined;
-  return {
-    panel: applied,
-    variables: state.preview!.spec.variables,
-    variableValues: state.variables,
-    timeWindow: state.timeWindow
-  };
-}
-function panelMessages(t: TFunction, cancelled: boolean) {
-  return {
-    loading: t('signalDashboard.loadingPanel'),
-    empty: t('signalDashboard.emptyPanel'),
-    truncated: t('signalDashboard.truncated'),
-    truncationUnknown: t('signalDashboard.unknownCoverage'),
-    bounded: (rowLimit: number | null) =>
-      t('signalDashboard.bounded', { limit: rowLimit ?? t('signalDashboard.unknownValue') }),
-    runtimeError: t('signalDashboard.runtimeError'),
-    inactive: t(cancelled ? 'signalDashboard.cancelled' : 'signalDashboard.applyFirst'),
-    failures: {
-      'perses.query.invalid': t('signalDashboard.queryFailures.invalid'),
-      'perses.query.permission': t('signalDashboard.queryFailures.permission'),
-      'perses.query.overloaded': t('signalDashboard.queryFailures.overloaded'),
-      'perses.query.unavailable': t('signalDashboard.queryFailures.unavailable'),
-      'perses.query.contract': t('signalDashboard.queryFailures.contract')
-    }
-  };
 }
 
 function DashboardPanelHeader({

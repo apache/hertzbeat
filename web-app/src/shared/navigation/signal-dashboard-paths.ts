@@ -109,6 +109,14 @@ export function safeDashboardExploreReturnPath(value: string | null | undefined)
   return `${prefix}${params}`;
 }
 
+export function safeMonitorDashboardReturnPath(value: string): string | undefined {
+  const path = /^(\/monitors\/[1-9]\d*)\?([^#\\\r\n]+)$/u.exec(value);
+  if (!path || value.length > 1024) return undefined;
+  const params = new URLSearchParams(path[2]);
+  if (params.size !== 3 || !validExactWindow(params)) return undefined;
+  return path[1] + '?' + params.toString();
+}
+
 function validExactWindow(params: URLSearchParams) {
   const zone = params.get('timeZone');
   if (!zone || normalizeInvestigationTimeZone(zone) !== zone) return false;

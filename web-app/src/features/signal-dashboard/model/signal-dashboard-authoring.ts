@@ -27,7 +27,7 @@ import {
 
 type GridItems = DashboardGridItems;
 
-function placeDashboardPanel(items: GridItems, id: string, width: number, height: number): GridItems[number] {
+export function placeDashboardPanel(items: GridItems, id: string, width: number, height: number): GridItems[number] {
   let position = { x: 0, y: Math.max(0, ...items.map(item => item.y + item.height)) };
   if (width < 24) {
     const byRow = [...items].sort((a, b) => a.y - b.y);
@@ -95,7 +95,8 @@ export function appendDashboardPanel(
   }
   next.spec.panels[id] = source.spec.panels[sourceId]!;
   const items = dashboardGrids(next.spec.layouts)[0]!.items;
-  items.push(placeDashboardPanel(items, id, 24, sourceItem.height));
+  const width = isNativeMonitorPanel(next.spec.panels[id]) ? sourceItem.width : 24;
+  items.push(placeDashboardPanel(items, id, width, sourceItem.height));
   return parseHertzBeatDashboardDocument(next);
 }
 
@@ -210,4 +211,18 @@ export function projectDashboardItems(items: GridItems, narrow: boolean): GridIt
       y += item.height;
       return projected;
     });
+}
+
+export function followsDashboardMonitor(panel: HertzBeatDashboardDocument['spec']['panels'][string]) {
+  return panel.spec.queries.some(entry => {
+    const query = entry.spec.plugin.spec.query;
+    return query.signal === 'metrics' && query.queryKind === 'time-series' && query.metric.monitor?.mode === 'follow';
+  });
+}
+
+export function isNativeMonitorPanel(panel: HertzBeatDashboardDocument['spec']['panels'][string]) {
+  return panel.spec.queries.some(entry => {
+    const query = entry.spec.plugin.spec.query;
+    return query.signal === 'metrics' && query.queryKind === 'time-series' && !!query.metric.monitor;
+  });
 }

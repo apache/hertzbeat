@@ -17,6 +17,7 @@
 
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
+import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { i18n, initializeI18n, loadLocale } from '@/core/i18n/i18n';
@@ -66,6 +67,65 @@ describe('MonitorMetricWorkbench', () => {
     expect(screen.getByRole('button', { name: 'summary.value' })).toBeInTheDocument();
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'summary.value' } });
     expect(screen.getByRole('button', { name: 'summary.value' })).toBeInTheDocument();
+  });
+
+  it('adds the displayed history window to a dashboard when the investigation refreshed separately', () => {
+    const timeWindow = { from: 1788631200000, to: 1788633000000 };
+    const monitor = { id: 7, app: 'website' };
+    const value = controller({
+      dashboardMonitor: monitor,
+      investigation: { kind: 'loading', window: { ...timeWindow, to: timeWindow.to + 60_000, timeZone: 'UTC' } },
+      selectedHistoryChart: {
+        ...historyChart('summary.responseTime', { kind: 'empty', rows: [] }),
+        source: { ...monitor, timeWindow }
+      }
+    });
+    const router = createMemoryRouter([
+      { path: '/', element: workbenchNode(value) },
+      { path: '/observability/dashboards', element: null }
+    ]);
+    render(<RouterProvider router={router} />);
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('signalDashboard.addFromExplore') }));
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('signalDashboard.native.bulkContinue') }));
+    expect(router.state.location.state).toMatchObject({ dashboardPanelHandoff: { timeWindow } });
+  });
+
+  it('selects all chartable metrics or one collection group from monitor history before handing off', () => {
+    const monitor = { id: 7, app: 'website' };
+    const value = controller({
+      dashboardMonitor: monitor,
+      investigation: { kind: 'loading', window: { from: 1788631200000, to: 1788633000000, timeZone: 'UTC' } },
+      selectedHistoryChart: historyChart('summary.responseTime', { kind: 'empty', rows: [] }),
+      catalog: {
+        kind: 'ready',
+        options: [
+          { key: 'summary.responseTime', group: 'summary', field: 'responseTime' },
+          { key: 'summary.status', group: 'summary', field: 'status' },
+          { key: 'system.mem', group: 'system', field: 'mem' },
+          { key: 'system.host', group: 'system', field: 'host', historySupported: false }
+        ]
+      }
+    });
+    const router = createMemoryRouter([
+      { path: '/', element: workbenchNode(value) },
+      { path: '/observability/dashboards', element: null }
+    ]);
+    render(<RouterProvider router={router} />);
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('signalDashboard.addFromExplore') }));
+    const all = screen.getByRole('checkbox', { name: i18n.t('signalDashboard.native.bulkAll') });
+    expect(all).toBePartiallyChecked();
+    fireEvent.click(all);
+    expect(all).toBeChecked();
+    expect(screen.queryByRole('checkbox', { name: 'host' })).not.toBeInTheDocument();
+    fireEvent.click(all);
+    fireEvent.click(
+      screen.getByRole('checkbox', { name: i18n.t('signalDashboard.native.bulkGroup', { name: 'summary' }) })
+    );
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('signalDashboard.native.bulkContinue') }));
+    const state = router.state.location.state as {
+      dashboardPanelHandoff: { document: { spec: { panels: Record<string, unknown> } } };
+    };
+    expect(Object.keys(state.dashboardPanelHandoff.document.spec.panels)).toHaveLength(2);
   });
 
   it('updates aliases without remapping the table identity when display resources change', () => {
@@ -277,6 +337,30 @@ describe('MonitorMetricWorkbench', () => {
 
     expect(screen.getByRole('radiogroup', { name: i18n.t('monitorMetrics.metricView') })).toHaveClass('ant-segmented');
     expect(screen.getByRole('radiogroup', { name: i18n.t('monitorMetrics.historyMode') })).toHaveClass('ant-segmented');
+  });
+
+  it('keeps a keyboard control for on-demand history without IntersectionObserver', () => {
+    vi.stubGlobal('IntersectionObserver', undefined);
+    const activate = vi.fn();
+    const value = controller();
+    value.historyOverview = {
+      open: true,
+      setOpen: vi.fn(),
+      history: '30m',
+      setHistory: vi.fn(),
+      window: { from: 1_700_000_000_000, to: 1_700_001_800_000 },
+      refresh: vi.fn(),
+      activate,
+      charts: [historyChart('summary.value', { kind: 'loading', rows: [] })]
+    };
+    renderWorkbench(value);
+    const trigger = within(screen.getByRole('article')).getByRole('button', { expanded: false });
+    expect(activate).not.toHaveBeenCalled();
+    fireEvent.click(trigger);
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    expect(activate).toHaveBeenCalledWith('summary.value', true);
+    fireEvent.click(trigger);
+    expect(activate).toHaveBeenLastCalledWith('summary.value', false);
   });
 
   it('loads the next realtime group batch when the fallback control enters the viewport', () => {

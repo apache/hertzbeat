@@ -21,6 +21,8 @@ import type { DashboardViewProps } from '../model/signal-dashboard-view-model';
 import { addEmptyDashboardPanel } from '../model/signal-dashboard-panels';
 import { SignalDashboardDefinition } from './signal-dashboard-definition';
 import { SignalDashboardGrid } from './signal-dashboard-grid';
+import { DashboardMonitorPicker } from './dashboard-monitor-picker';
+import { useSourceScopedValue } from '@/shared/query-context';
 import { dashboardGrids } from '@/platform/perses';
 import { dashboardVariableScopes } from '../model/dashboard-variable-values';
 import { addDashboardGroup, duplicateDashboardPanel } from '../model/signal-dashboard-authoring';
@@ -34,6 +36,12 @@ type Tools = ReturnType<typeof useDashboardLayoutSelection> &
 export function SignalDashboardWorkspace({ state, actions: source }: DashboardViewProps) {
   const { t } = useTranslation();
   const document = state.document!;
+  const selector = document.spec.monitorSelector;
+  const override = useSourceScopedValue<number | undefined>(
+    JSON.stringify([state.runtimeIdentity, document.metadata.name, selector]),
+    undefined
+  );
+  const monitorId = override.value ?? selector?.defaultId;
   const selection = useDashboardLayoutSelection(document, source.update);
   const actions = { ...source, update: selection.update };
   const removal = useDashboardPanelRemoval({ state, actions });
@@ -54,7 +62,20 @@ export function SignalDashboardWorkspace({ state, actions: source }: DashboardVi
         </aside>
       )}
       <section data-dashboard-layouts className={styles.gridHost} aria-label={t('signalDashboard.panels')}>
-        <DashboardLayouts state={state} actions={actions} tools={tools} />
+        {selector && monitorId && (
+          <div className={styles.controls}>
+            <DashboardMonitorPicker
+              ids={[monitorId]}
+              app={selector.app}
+              disabled={state.busy}
+              label={t('signalDashboard.native.boardMonitor')}
+              onChange={([target]) => {
+                if (target) override.setValue(target.id);
+              }}
+            />
+          </div>
+        )}
+        <DashboardLayouts state={{ ...state, monitorId }} actions={actions} tools={tools} />
         {!ids.length && <Typography.Paragraph>{t('signalDashboard.noPanels')}</Typography.Paragraph>}
       </section>
     </div>
