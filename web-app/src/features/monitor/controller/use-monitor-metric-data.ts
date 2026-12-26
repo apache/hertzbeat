@@ -36,8 +36,7 @@ export function useMonitorMetricData(input: {
 }) {
   const { monitor, metric, realtimeGroups, historyRequests, metricKey, refreshSeconds } = input;
   const refetchInterval = monitorDetailRefreshInterval(refreshSeconds);
-  // Monitor metric endpoints accept the route-local history range, not the shell's exact time window.
-  // Keeping query keys aligned with those request inputs avoids refetching an identical request.
+  // The selected-metric tray uses relative ranges. Overview charts use separate keys for their exact window.
   // `enabled: false` still permits manual refetch; skipToken removes the unsafe query function entirely.
   const favorites = useQuery(favoriteMetricQueryOptions(monitor, refetchInterval));
   const realtime = useQuery(realtimeMetricQueryOptions(monitor, metric, refetchInterval));
@@ -61,6 +60,7 @@ export function useMonitorMetricData(input: {
   const historyCharts = historyRequests.map((request, index) => ({ ...request, query: historyQueries[index]! }));
   return {
     favorites,
+    monitor,
     realtime,
     realtimeGroups: realtimeGroups.map((group, index) => ({ group: group.group, query: realtimeGroupQueries[index]! })),
     historyCharts,

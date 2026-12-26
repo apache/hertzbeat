@@ -82,6 +82,7 @@ import org.apache.hertzbeat.manager.pojo.dto.EntityMonitorBindingCandidate;
 import org.apache.hertzbeat.manager.pojo.dto.EntitySummaryInfo;
 import org.apache.hertzbeat.common.observability.gateway.EntityObservabilityGateway;
 import org.apache.hertzbeat.common.observability.dto.trace.EntityTraceSummaryDto;
+import org.apache.hertzbeat.manager.setup.installation.InstallationRecordRepository;
 import org.apache.hertzbeat.observability.shared.service.impl.EntityObservabilityGatewayImpl;
 import org.apache.hertzbeat.observability.shared.service.impl.TelemetryIntakeServiceImpl;
 import org.apache.hertzbeat.observability.traces.service.EntityTraceQueryService;
@@ -243,6 +244,9 @@ class ObserveEntityServiceTest {
     private EntityMonitorBindWriteModelService entityMonitorBindWriteModelService;
     private EntityMonitorEvidenceReadModelService entityMonitorEvidenceReadModelService;
     private EntityMonitorQueryService entityMonitorQueryService;
+    @Mock
+    private InstallationRecordRepository installationRecordRepository;
+
     private EntityMutationWorkflowService entityMutationWorkflowService;
     private EntityNoiseControlRuleQueryService entityNoiseControlRuleQueryService;
     private EntityNoiseControlReadModelService entityNoiseControlReadModelService;
@@ -386,7 +390,8 @@ class ObserveEntityServiceTest {
                 entityActivityWriteModelService,
                 entityDefinitionDraftService,
                 entityValidationService,
-                entityWorkspaceAccessService);
+                entityWorkspaceAccessService,
+                installationRecordRepository);
         ReflectionTestUtils.setField(observeEntityService, "entityMutationWorkflowService", entityMutationWorkflowService);
         entityDetailObservabilityReadModelService = new EntityDetailObservabilityReadModelService(
                 entityDetailReadModelService,

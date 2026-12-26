@@ -34,24 +34,65 @@
   padding: 0 12px;
   border-bottom: 1px solid var(--hb-border-subtle);
   color: var(--hb-text-secondary);
-  font-size: 12px;
+  font-size: var(--hb-font-size-secondary);
 }
 
 .columns > [role='columnheader'] {
   position: relative;
+  align-self: stretch;
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
+  overflow: hidden;
 }
 
-.columns > [role='columnheader'] > button {
+.columns > [role='columnheader'] > button:not([data-column-drag], [data-column-resize]) {
   flex: none;
   border: 0;
   padding: 0 3px;
   color: var(--hb-text-secondary);
   background: transparent;
   cursor: pointer;
+}
+
+.columnLabel {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.columns > [role='columnheader'] > :is([data-column-drag], [data-column-resize], .menuTrigger) {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  transform: translateY(-50%);
+  opacity: 0;
+  pointer-events: none;
+  background: var(--hb-bg-raised);
+}
+.columns
+  > [role='columnheader']:is(:hover, :focus-within, [data-actions-open='true'])
+  > :is([data-column-drag], [data-column-resize], .menuTrigger) {
+  opacity: 1;
+  pointer-events: auto;
+}
+.columns > [role='columnheader'] > [data-column-drag] {
+  inset-inline-end: 27px;
+}
+.menuTrigger {
+  inset-inline-end: 8px;
+}
+.columns > [role='columnheader'] > [data-column-resize] {
+  inset-inline-end: 0;
+}
+.columns > [data-drop-side='before'] {
+  box-shadow: inset 2px 0 var(--ant-color-primary);
+}
+.columns > [data-drop-side='after'] {
+  box-shadow: inset -2px 0 var(--ant-color-primary);
 }
 
 .columns > [role='columnheader'] > button:hover,
@@ -106,7 +147,7 @@
   grid-column: 2;
   grid-row: 1;
   font-size: 11px;
-  font-weight: 600;
+  font-weight: var(--hb-font-weight-strong);
   color: var(--hb-text-secondary);
 }
 
@@ -155,7 +196,7 @@
   overflow: hidden;
   color: var(--hb-text-secondary);
   font-family: var(--ant-font-family);
-  font-size: 12px;
+  font-size: var(--hb-font-size-secondary);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -233,7 +274,7 @@
   transform: translateY(-50%);
 }
 .adapter[data-custom-columns='true'] .columns > span {
-  position: static;
+  position: relative;
   width: auto;
   height: auto;
   clip-path: none;

@@ -1,5 +1,27 @@
 {
   "exploreTrace": {
+    "resultTools": {
+      "httpStatus": "HTTP 狀態碼",
+      "httpMethod": "HTTP 方法",
+      "execution": "整條鏈路耗時組成",
+      "timing": {
+        "incomplete": "Span 樹或時間資訊不完整",
+        "limit": "鏈路超過 256 個 Span",
+        "unavailable": "暫時無法讀取服務耗時"
+      },
+      "spanHeading": {
+        "duration": "耗時",
+        "httpMethod": "方法",
+        "httpStatus": "狀態碼",
+        "execution": "整條追蹤耗時"
+      },
+      "matchingSpans_one": "個符合的 Span",
+      "matchingSpans_other": "個符合的 Span",
+      "matchingTraces_one": "條符合的鏈路",
+      "matchingTraces_other": "條符合的鏈路",
+      "rowsPerPage": "每頁列數",
+      "export": "匯出"
+    },
     "httpStatus": "HTTP 狀態碼",
     "structure": {
       "modeLabel": "追蹤查詢模式",
@@ -96,7 +118,10 @@
       },
       "empty": "沒有符合的結果。請清除篩選或擴大時間範圍。",
       "traceBucketHint": "每條鏈路按目前時間窗內首個匹配 Span 的時間計數。縮小時間窗後，該鏈路可能透過其他 Span 再次匹配。",
-      "pageSubset": "顯示 {{total}} 個符合條件的 Span 中的 {{shown}} 個。"
+      "pageSubset": "顯示 {{total}} 個符合條件的 Span 中的 {{shown}} 個。",
+      "errorCount_zero": "{{count}} 筆錯誤",
+      "errorCount_one": "{{count}} 筆錯誤",
+      "errorCount_other": "{{count}} 筆錯誤"
     },
     "errorSpansOnly": "僅錯誤 Span",
     "errorTracesOnly": "僅錯誤鏈路",
@@ -115,7 +140,35 @@
       "missing": "排除條件仍包含缺失值。有界覆蓋範圍描述的是已觀測候選列。",
       "spanMeaning": "條件匹配同一個已觀測 Span。排除操作後，同一鏈路的其他 Span 仍可能匹配。",
       "rawLabel": "進階"
+    },
+    "searchBar": {
+      "findValues": "尋找值",
+      "hideFacet": "隱藏篩選欄位",
+      "restoreFacets": "顯示已隱藏欄位（{{count}}）",
+      "findFacets": "搜尋篩選欄位",
+      "noFields": "沒有相符的欄位",
+      "noValues": "沒有相符的值"
     }
+  },
+  "logFederation": {
+    "title": "外部日誌表",
+    "counts": "{{records}} 個記錄版本 · {{deliveries}} 筆來源資料 · {{conflicts}} 個識別衝突",
+    "records": "外部日誌記錄",
+    "record": "來源識別及原文",
+    "time": "事件時間（奈秒）",
+    "service": "服務",
+    "status": "狀態",
+    "sources": "來源",
+    "conflict": "記錄衝突",
+    "window": "UTC 時間範圍 [{{from}}, {{to}})",
+    "loadError": "無法讀取來源。",
+    "noSources": "此工作區尚未設定外部日誌表。",
+    "search": "搜尋",
+    "source_unavailable": "來源 {{source}} 無法使用。",
+    "source_denied": "來源 {{source}} 拒絕讀取。",
+    "source_malformed": "來源 {{source}} 傳回無效記錄。",
+    "source_limit": "來源 {{source}} 超出搜尋上限。請縮小時間範圍或調整篩選條件。",
+    "queryError": "無法完成搜尋。請檢查時間範圍和來源。"
   },
   "exploreInvestigation": {
     "title": "聚焦調查",
@@ -140,7 +193,8 @@
       "openLogs": "開啟日誌",
       "openMetrics": "開啟指標",
       "openTopology": "開啟拓撲",
-      "focusTrace": "聚焦追蹤"
+      "focusTrace": "聚焦追蹤",
+      "openTraceById": "依追蹤 ID 查看"
     },
     "logPreview": {
       "truncated": "以下 {{count}} 筆日誌的屬性值最多顯示前 4,096 個字元。開啟日誌可查看完整值：{{fields}}。"
@@ -242,7 +296,8 @@
     "logs": {
       "anchor": "調查錨點",
       "exactTrace": "精確追蹤關聯",
-      "nearbyScope": "精確時間範圍內接近已選記錄的日誌。"
+      "nearbyScope": "精確時間範圍內接近已選記錄的日誌。",
+      "tracePreview": "鏈路預覽"
     },
     "metrics": {
       "red": "RED 摘要",
@@ -881,7 +936,8 @@
       "later": "將 {{field}} 後移",
       "moveLeft": "將 {{field}} 左移",
       "moveRight": "將 {{field}} 右移",
-      "reorderHint": "拖曳欄標題即可調整欄位順序。",
+      "width": "{{field}}欄寬（px）",
+      "reorderHint": "拖曳把手可移動此欄，也可以先將焦點移到把手，再按左右方向鍵。",
       "actions": "所有欄位操作",
       "insertLeft": "在左側插入欄",
       "insertRight": "在右側插入欄",
@@ -1045,7 +1101,13 @@
       "loading": "正在載入附近日誌…",
       "retry": "重試",
       "invalid": "此日誌無法作為上下文定位記錄。",
-      "staleHint": "日誌清單已過期。請先重新整理清單，再開啟附近上下文。"
+      "staleHint": "日誌清單已過期。請先重新整理清單，再開啟附近上下文。",
+      "hostResource": "主機 · {{name}}",
+      "containerResource": "容器工作負載 · {{name}}",
+      "browserSession": "瀏覽器工作階段 · {{id}}",
+      "sessionLimit": "顯示此時間範圍內最早的 50 筆活動。",
+      "loadingRelated": "正在載入關聯資源…",
+      "relatedUnavailable": "部分關聯資源暫時無法載入。"
     },
     "traceColumns": {
       "density": "列密度",
@@ -1205,6 +1267,7 @@
     "logExport": {
       "action": "匯出",
       "page": "目前頁面",
+      "returnedSample": "目前樣本",
       "results": "已傳回的結果",
       "source": "來源 JSON",
       "all": "所有符合項目",
@@ -1246,7 +1309,9 @@
       "noData": "沒有符合的分組。",
       "interval": "每桶 {{seconds}} 秒",
       "invalid": "已儲存的分析設定無效。請重設設定。",
-      "legacyUnsupported": "此已儲存的檢視含有無法轉入 Logs 或 Timeseries 的額外度量。重設並確認前，原設定會保留。",
+      "additionalMeasures": "附加度量",
+      "addMeasure": "新增度量",
+      "removeMeasure": "移除度量 {{index}}",
       "unavailable": "日誌分析儲存不可用。",
       "reset": "重設分析條件",
       "openGroup": "查看 {{value}} 的來源日誌",
@@ -1289,9 +1354,6 @@
       "rollupMinutes": "{{count}} 分鐘",
       "rollupHours": "{{count}} 小時",
       "rollupDays": "{{count}} 天",
-      "additionalMeasures": "附加度量",
-      "addMeasure": "新增度量",
-      "removeMeasure": "移除度量 {{index}}",
       "primaryRanking": "主要度量決定排名，附加度量統計同一批分組。",
       "additionalTableOnly": "已保留 {{count}} 個表格附加度量，目前檢視不使用這些度量。",
       "showTable": "切換至表格",
@@ -1534,25 +1596,59 @@
       "failed": "無法讀取問題證據。",
       "unresolved": "無法定位唯一的原始記錄。"
     },
+    "logInsights": {
+      "found": "日誌洞察 · 發現 {{count}} 項",
+      "quiet": "日誌洞察 · 未發現顯著變化或離群項目",
+      "limited": "日誌洞察 · 比較資料有限",
+      "empty": "日誌洞察 · 無符合條件的日誌",
+      "small": "日誌洞察 · 符合條件的日誌共 {{count, number}} 筆，比較至少需要 {{minimum, number}} 筆。",
+      "limit": "日誌洞察 · 共符合 {{total, number}} 筆。請將查詢縮小至 {{limit, number}} 筆以內。",
+      "analyze": "分析全部 {{count, number}} 筆符合條件的日誌",
+      "loading": "正在分析符合條件的日誌…",
+      "unavailable": "日誌洞察暫時無法使用。若筆數已變更，請重新查詢。",
+      "projected": "日誌洞察需要使用一般歷史日誌查詢。",
+      "patterns": "異常警告與錯誤模式",
+      "halves": "前後半段分別有 {{earlier}} 和 {{later}} 筆可比較的文字日誌，共符合 {{total}} 筆。",
+      "noIncrease": "未發現顯著增加的模式。",
+      "sparseTime": "每半段至少需要 {{minimum}} 筆具有時間戳記且嚴重性已分類的文字日誌。",
+      "emerging": "後半段新出現 · {{before}} → {{after}} · {{scope}}",
+      "rising": "後半段顯著增加 · {{before}} → {{after}} · {{scope}}",
+      "outliers": "錯誤離群項目",
+      "cohorts": "已分類的 {{classified}} 筆日誌中有 {{errors}} 筆錯誤，共符合 {{total}} 筆日誌。",
+      "noOutlier": "各標籤均未顯示顯著偏高的錯誤率。",
+      "sparseTags": "標籤組與對照組各需至少 {{minimum}} 筆嚴重性已分類的日誌。",
+      "tagLimit": "標籤值過多，無法比較。請縮小查詢範圍。",
+      "shares": "錯誤 {{errors}}/{{totalErrors}}（{{errorShare}}）· 日誌 {{logs}}/{{total}}（{{logShare}}）",
+      "detail": "日誌洞察依據",
+      "members": "支持此判斷的日誌（{{count}} 筆）。選取訊息可查看原始紀錄。",
+      "mainPattern": "最常見的錯誤模式 · {{message}}（{{count}} 筆）"
+    },
     "logPatterns": {
       "clusterField": "分群欄位",
       "groupFields": "分組欄位",
       "rarest": "罕見模式優先",
       "findPattern": "尋找模式",
+      "variable": "變數 {{index}}",
+      "sampleWindow": "取樣記錄時間 · {{range}}",
+      "distribution": "變數 {{index}} 的值",
+      "share": "模式內占比",
+      "value": "值",
+      "clearValue": "清除值篩選（{{value}}）",
+      "findValue": "尋找值",
       "mode": "模式",
       "title": "日誌模式",
       "summary": "{{count}} 個模式 · 已取樣 {{sampled}} / {{total}} 筆符合的日誌",
-      "method": "將字串訊息中的數字替換為 ? 後分組，服務與層級分別統計。數量及成員只涵蓋最新樣本，不代表整個時間範圍。",
+      "method": "最多使用最新 10,000 筆符合條件的日誌。數字、UUID、帶引號的值、指定值與共同上下文中變動的詞可歸為變數。",
       "truncated": "只取樣了 {{total}} 筆符合日誌中最新的 {{sampled}} 筆。",
-      "excluded": "{{count}} 筆樣本訊息為空或不是字串，已排除。",
+      "excluded": "樣本中有 {{count}} 筆日誌的所選欄位沒有文字。",
       "pattern": "訊息模式",
       "service": "服務",
       "severity": "層級",
       "count": "樣本日誌",
-      "empty": "樣本中沒有字串訊息。",
+      "empty": "樣本的所選欄位沒有文字。",
       "inspect": "模式成員",
       "back": "返回模式清單",
-      "memberHint": "此取樣模式包含 {{count}} 筆原始日誌。選擇訊息可檢查來源欄位。",
+      "memberHint": "樣本成員（{{count}}）。選取訊息可查看原始欄位。",
       "page": "第 {{page}} / {{total}} 頁",
       "loading": "正在載入模式樣本…",
       "error": "模式樣本無法使用。請重試相同查詢。",
@@ -1587,6 +1683,10 @@
     },
     "logCalculatedV2": {
       "formula": "公式",
+      "extractSelection": "擷取所選文字",
+      "selectionHint": "選取部分樣本文字以擷取，再選一處可新增另一個欄位。",
+      "tapToParse": "點選擷取",
+      "selectionUnavailable": "無法在規則限制內單獨擷取所選內容。請調整選取範圍或編輯模式。",
       "extraction": "擷取",
       "engine": "方式",
       "source": "來源欄位",
@@ -1631,6 +1731,7 @@
       },
       "functionDescriptions": {
         "abs": "絕對值",
+        "ceil": "向上取整",
         "ceiling": "向上取整",
         "floor": "向下取整",
         "min": "取最小數值",
@@ -1685,7 +1786,7 @@
       "field": "關聯 ID 欄位",
       "limit": "最多顯示 ID 數",
       "pending": "交易設定尚未套用，點擊查詢後生效。",
-      "invalid": "請選擇根層級日誌屬性或資源屬性中的字串欄位，ID 數量限制為 1–100。",
+      "invalid": "請選擇根層級日誌屬性或資源屬性中的字串欄位，ID 數量限制為 1–500。",
       "explanation": "先從符合搜尋的日誌中找出 ID，再查看相同範圍和時間窗內每個 ID 的所有相關日誌。",
       "title": "交易",
       "seedCount": "搜尋符合數",
@@ -1716,7 +1817,22 @@
       "seedTotal": "{{count}} 筆搜尋符合",
       "usableTotal": "{{count}} 筆符合含有效 ID",
       "relatedTotal": "{{count}} 筆相關日誌",
-      "idTotal": "{{count}} 個 ID"
+      "idTotal": "{{count}} 個 ID",
+      "startQuery": "開始事件查詢（選填）",
+      "endQuery": "結束事件查詢（選填）",
+      "instanceLimit": "最多執行個體數",
+      "instanceTotal": "{{count}} 個執行個體",
+      "instanceHint": "每個開始事件為相同 ID 開啟一個執行個體，結束事件將其關閉。搜尋符合項目決定顯示目前時間範圍內的哪些執行個體。",
+      "boundaries": "已觀察到的邊界",
+      "bothObserved": "開始與結束",
+      "startObserved": "僅開始",
+      "endObserved": "僅結束",
+      "unboundedMatches": "{{count}} 筆符合的日誌有有效 ID，但未觀察到邊界。",
+      "instanceTruncated": "依相關日誌數排序，顯示 {{total}} 個執行個體中的 {{shown}} 個。",
+      "noBoundaries": "符合的執行個體中未觀察到邊界。",
+      "invalidBoundary": "請檢查交易中「{{field}}」的結構化運算式。",
+      "firstLog": "最早日誌",
+      "lastLog": "最晚日誌"
     },
     "metricChart": {
       "settings": "顯示設定",

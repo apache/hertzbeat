@@ -131,7 +131,7 @@ describe('ExplorePage instrumentation context boundary', () => {
     expect(await screen.findByText(i18n.t('explore.logAuthoring.syntaxIssue.unclosed_quote'))).toBeVisible();
   });
 
-  it('keeps legacy extra measures intact until an explicit reset and blocks Run and Save', async () => {
+  it('runs and saves a legacy table with its original extra measures', async () => {
     const legacy = JSON.stringify({
       version: 1,
       representation: 'table',
@@ -141,22 +141,19 @@ describe('ExplorePage instrumentation context boundary', () => {
       additionalMeasures: [{ function: 'avg', field: 'attribute:duration' }]
     });
     renderPage(`/explore?signal=logs&start=1000&end=2000&logAnalysis=${encodeURIComponent(legacy)}`, true);
-    expect(await screen.findByText(i18n.t('explore.logAnalysis.legacyUnsupported'))).toBeVisible();
-    expect(querySubmitButton()).toBeDisabled();
+    expect(await screen.findByRole('button', { name: i18n.t('explore.logAnalysis.table') })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    expect(querySubmitButton()).toBeEnabled();
     fireEvent.submit(screen.getByRole('form', { name: i18n.t('explore.queryToolbar') }));
-    expect(locationParams().logAnalysis).toBe(legacy);
+    expect(JSON.parse(locationParams().logAnalysis!)).toEqual(JSON.parse(legacy));
     fireEvent.click(screen.getByRole('button', { name: i18n.t('exploreSaved.myView') }));
     expect(
       within(await screen.findByRole('complementary', { name: i18n.t('exploreSaved.views') })).getByRole('button', {
         name: i18n.t('exploreSaved.saveAs')
       })
-    ).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: i18n.t('explore.logAnalysis.label') }));
-    expect(screen.getByRole('button', { name: i18n.t('common.confirm') })).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: i18n.t('explore.logAnalysis.reset') }));
-    fireEvent.click(screen.getByRole('button', { name: i18n.t('common.confirm') }));
-    await waitFor(() => expect(locationParams().logAnalysis).not.toBe(legacy));
-    expect(querySubmitButton()).toBeEnabled();
+    ).toBeEnabled();
   });
 
   it('selects a catalog metric into the draft and commits only the explicit Query action', async () => {
@@ -670,7 +667,11 @@ describe('ExplorePage instrumentation context boundary', () => {
     ).toBeInTheDocument();
     expect(panel.querySelector('[data-explore-logs-region="authoring"] [role="group"]')).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: i18n.t('explore.logTransactions.groupInto') })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: i18n.t('explore.logPatterns.mode') })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: i18n.t('explore.logPatterns.mode') })).toBeEnabled();
+    expect(screen.getByRole('button', { name: i18n.t('explore.logTransactions.transactions') })).toHaveAttribute(
+      'aria-haspopup',
+      'dialog'
+    );
     expect(
       within(screen.getByRole('form', { name: i18n.t('explore.queryToolbar') })).queryByRole('button', {
         name: i18n.t('explore.logFacets.core.add')
@@ -719,6 +720,8 @@ describe('ExplorePage instrumentation context boundary', () => {
     fireEvent.click(screen.getByRole('button', { name: i18n.t('explore.logTransactions.fields') }));
     fireEvent.click(querySubmitButton());
     await waitFor(() => expect(locationParams().logAggregation).toBe('fields'));
+    expect(await screen.findByRole('button', { name: i18n.t('explore.logTransactions.transactions') })).toBeEnabled();
+    expect(screen.getByRole('button', { name: i18n.t('explore.logPatterns.mode') })).toBeEnabled();
     expect(screen.queryByRole('region', { name: i18n.t('explore.logTransactions.groupInto') })).not.toBeInTheDocument();
   });
 
@@ -784,13 +787,17 @@ describe('ExplorePage instrumentation context boundary', () => {
     expect(screen.queryByRole('combobox', { name: i18n.t('explore.logColumns.sort') })).not.toBeInTheDocument();
     const columns = screen.getByRole('group', { name: i18n.t('explore.logColumns.title') });
     expect(within(columns).getByRole('combobox', { name: i18n.t('explore.logColumns.addColumn') })).toBeInTheDocument();
+    const timeMenu = i18n.t('explore.logSort.menu', { field: i18n.t('explore.logColumns.fields.time') });
+    expect(within(columns).getByRole('button', { name: timeMenu })).toBeInTheDocument();
     fireEvent.keyDown(columns, { key: 'Escape' });
     expect(screen.getByRole('button', { name: i18n.t('explore.perses.options') })).toHaveFocus();
-    fireEvent.click(
-      screen.getByRole('button', {
-        name: i18n.t('explore.logSort.menu', { field: i18n.t('explore.logColumns.fields.time') })
-      })
+    expect(screen.getByRole('button', { name: i18n.t('explore.perses.options') })).toHaveAttribute(
+      'aria-expanded',
+      'false'
     );
+    // The popover also offers sorting and can stay mounted during its exit transition.
+    const header = screen.getByRole('columnheader', { name: i18n.t('explore.logColumns.fields.time') });
+    fireEvent.click(within(header).getByRole('button', { name: timeMenu }));
     fireEvent.click(await screen.findByRole('menuitem', { name: i18n.t('explore.logColumns.oldest') }));
     await waitFor(() => expect(locationParams()).toMatchObject({ start: '1000', end: '2000', sort: 'oldest' }));
     await waitFor(() =>

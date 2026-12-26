@@ -67,7 +67,7 @@ it('keeps aggregation controls out of the raw log list', () => {
   expect(screen.queryByRole('combobox', { name: 'explore.logAnalysis.by' })).not.toBeInTheDocument();
 });
 
-it('preserves unsupported legacy table measures until an explicit settings reset is confirmed', () => {
+it('reopens a saved table and keeps its additional measures when ranking changes', async () => {
   const legacy = {
     ...DEFAULT_LOG_ANALYSIS,
     representation: 'table' as const,
@@ -86,16 +86,19 @@ it('preserves unsupported legacy table measures until an explicit settings reset
       t={t}
     />
   );
-  expect(screen.getByRole('alert')).toHaveTextContent('explore.logAnalysis.legacyUnsupported');
-  expect(screen.getByRole('button', { name: 'explore.logAnalysis.logs' })).toBeDisabled();
-  expect(screen.getByRole('button', { name: 'explore.logAnalysis.timeseries' })).toBeDisabled();
-  expect(screen.queryByRole('button', { name: 'explore.logAnalysis.table' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'explore.logAnalysis.table' })).toHaveAttribute('aria-pressed', 'true');
   fireEvent.click(screen.getByRole('button', { name: 'explore.logAnalysis.label' }));
-  expect(screen.getByRole('button', { name: 'common.confirm' })).toBeDisabled();
-  expect(apply).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: 'explore.logAnalysis.reset' }));
+  expect(screen.getByText('explore.logAnalysis.avg')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'explore.logAnalysis.removeMeasure' })).toHaveAccessibleName(
+    'explore.logAnalysis.removeMeasure'
+  );
+  expect(screen.getByRole('combobox', { name: 'explore.logAnalysis.limit' })).toBeEnabled();
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: 'explore.logAnalysis.order' }));
+  fireEvent.click(
+    await screen.findByText('explore.logAnalysis.bottom', { selector: '.ant-select-item-option-content' })
+  );
   fireEvent.click(screen.getByRole('button', { name: 'common.confirm' }));
-  expect(apply).toHaveBeenCalledWith(DEFAULT_LOG_ANALYSIS);
+  expect(apply).toHaveBeenCalledWith({ ...legacy, order: 'count-asc' });
 });
 
 it('keeps a query set on time series without exposing incompatible group actions', () => {

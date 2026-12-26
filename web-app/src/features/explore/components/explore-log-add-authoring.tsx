@@ -110,8 +110,7 @@ export function ExploreLogAddMenu(props: Props) {
         onChange={onCalculatedChange}
         onSyntaxChange={onSyntaxChange}
         sources={sources}
-        {...(calculatedEditor.expression ? { initialExpression: calculatedEditor.expression } : {})}
-        {...(calculatedEditor.row ? { contextRow: calculatedEditor.row } : {})}
+        origin={calculatedEditor.origin}
       />
     </span>
   );
@@ -123,8 +122,7 @@ function useCalculatedEditorRequest() {
   return {
     open: open || Boolean(context?.request),
     setOpen,
-    expression: context?.request?.expression,
-    row: context?.request?.row,
+    origin: context?.request,
     close: () => {
       setOpen(false);
       context?.clear();

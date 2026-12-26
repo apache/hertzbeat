@@ -25,6 +25,7 @@ import type {
   InvestigationEvidenceState,
   TraceInvestigationViewState
 } from '../model/explore-investigation-contract';
+import type { TraceServiceEvidenceControls } from '../model/trace-service-evidence';
 import { TraceSupportingEvidence } from './explore-trace-supporting-evidence';
 import { investigationPrimitiveMessages } from './explore-investigation-messages';
 import { InvestigationTraceEvidence } from './explore-investigation-trace-evidence';
@@ -35,6 +36,7 @@ import { ExploreTraceDetailContext } from './explore-trace-detail-context';
 
 type ReadyState = Extract<TraceInvestigationViewState, { kind: 'ready' }>;
 type Props = SpanFilterControls & {
+  supportingEvidence?: TraceServiceEvidenceControls | undefined;
   drawerPresentation?: boolean;
   state: ReadyState;
   evidenceCurrent: boolean;
@@ -55,7 +57,7 @@ export function ExploreTraceInvestigationView(props: Props) {
   const messages = investigationPrimitiveMessages(t);
   const ganttState = persesState(snapshot.gantt, perses.gantt);
   const logsState = persesState(snapshot.sameTraceLogs, perses.logs);
-  const metricsState = combinedMetricsState(state);
+  const metricsState = combinedMetricsState(state, props.supportingEvidence);
   return (
     <section
       className={`${styles.workspace} ${workspaceStyles.workspace}`}
@@ -97,6 +99,7 @@ export function ExploreTraceInvestigationView(props: Props) {
         onOpenSpanLogs={props.onOpenSpanLogs}
       />
       <TraceSupportingEvidence
+        supportingEvidence={props.supportingEvidence}
         state={state}
         evidenceCurrent={evidenceCurrent}
         onOpenMetrics={props.onOpenMetrics}
@@ -166,7 +169,15 @@ function persesState(
   return panel?.outcome.state === 'empty' ? 'empty' : 'unavailable';
 }
 
-function combinedMetricsState(state: ReadyState): InvestigationEvidenceState {
+function combinedMetricsState(
+  state: ReadyState,
+  related: TraceServiceEvidenceControls | undefined
+): InvestigationEvidenceState {
+  if (related?.metrics?.state.state === 'ready' || related?.red?.state === 'ready') return 'ready';
+  return snapshotMetricsState(state);
+}
+
+function snapshotMetricsState(state: ReadyState): InvestigationEvidenceState {
   if (state.snapshot.red.state === 'ready' && state.snapshot.red.summary) return 'ready';
   if (state.snapshot.metrics.state === 'ready' && state.perses.metrics.some(panel => panel.outcome.state === 'ready'))
     return 'ready';

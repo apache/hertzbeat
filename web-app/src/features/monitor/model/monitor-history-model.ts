@@ -22,6 +22,16 @@ import type {
   MonitorMetricValue
 } from './monitor-contract';
 
+export const monitorHistoryDuration = {
+  '30m': 30 * 60_000,
+  '1h': 60 * 60_000,
+  '6h': 6 * 60 * 60_000,
+  '24h': 24 * 60 * 60_000,
+  '1W': 7 * 24 * 60 * 60_000,
+  '4W': 28 * 24 * 60 * 60_000,
+  '12W': 84 * 24 * 60 * 60_000
+} as const;
+
 export type MonitorHistorySeries = { name: string; points: Array<[number, number]> };
 
 /** History has a stricter contract than realtime: only visible, non-label numeric fields are queryable. */

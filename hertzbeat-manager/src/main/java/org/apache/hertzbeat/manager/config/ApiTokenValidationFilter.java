@@ -76,6 +76,7 @@ import org.springframework.web.servlet.AsyncHandlerInterceptor;
 public class ApiTokenValidationFilter implements AsyncHandlerInterceptor {
 
     private static final Pattern ALERT_PREVIEW_PATH = Pattern.compile("/api/alert/define/preview/[A-Za-z0-9_-]+");
+    private static final Pattern ENTITY_RED_PATH = Pattern.compile("/api/entities/[0-9]+/signals/red");
     private static final String ROLES_CLAIM = "roles";
     private static final String TOKEN_VALIDATION_UNAVAILABLE = "Token validation unavailable";
     private static final String WORKSPACE_ACCESS_DENIED = "Workspace access denied";
@@ -156,7 +157,7 @@ public class ApiTokenValidationFilter implements AsyncHandlerInterceptor {
             throws IOException {
         String uri = request.getRequestURI();
         boolean signalRead = uri != null && (uri.equals("/api/logs") || uri.startsWith("/api/logs/")
-                || uri.equals("/api/traces") || uri.startsWith("/api/traces/"));
+                || uri.equals("/api/traces") || uri.startsWith("/api/traces/") || ENTITY_RED_PATH.matcher(uri).matches());
         String method = request.getMethod();
         boolean metricRule = "/api/alert/define".equals(uri) && ("POST".equals(method) || "PUT".equals(method))
                 || ("/api/alert/define/preview/promql".equals(uri) || "/api/alert/define/preview/metric_window".equals(uri)) && "POST".equals(method);

@@ -20,7 +20,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeAll, expect, it } from 'vitest';
 import { I18nextProvider } from 'react-i18next';
 import { initializeI18n, loadLocale, i18n } from '@/core/i18n/i18n';
-import { parseHertzBeatDashboardDocument, type HertzBeatDashboardDocument } from '@/platform/perses';
+import { dashboardGrids, parseHertzBeatDashboardDocument, type HertzBeatDashboardDocument } from '@/platform/perses';
 import fixture from '@/platform/perses/model/fixtures/supported-dashboard.json';
 import { updateDashboardLayout } from '../model/signal-dashboard-authoring';
 import { resolveDashboardPanelQuery } from '../model/dashboard-panel-query';
@@ -238,7 +238,7 @@ it('preserves analytical query and return display on title changes without raw-q
   expect(parseHertzBeatDashboardDocument(changed).spec.panels.logs!.spec.queries[0].spec.plugin.spec.query).toEqual(
     query
   );
-  const items = structuredClone(changed.spec.layouts[0].spec.items);
+  const items = structuredClone(dashboardGrids(changed.spec.layouts)[0]!.items);
   items[0]!.height -= 1;
   const resized = updateDashboardLayout(changed, items);
   expect(resized.spec.panels.logs!.spec.queries[0].spec.plugin.spec.query).toEqual(query);

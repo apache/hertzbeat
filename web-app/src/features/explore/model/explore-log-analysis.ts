@@ -50,15 +50,6 @@ export function readLogAnalysisDraft(raw: string | undefined): LogAnalysisState 
   }
 }
 
-export function hasUnsupportedLegacyLogAnalysis(raw: string | undefined) {
-  const state = readLogAnalysisDraft(raw);
-  return Boolean(
-    state &&
-    (state.representation === 'table' || state.representation === 'toplist') &&
-    state.additionalMeasures?.length
-  );
-}
-
 export type LogAnalysisLoad = {
   state: 'idle' | 'loading' | 'ready' | 'error' | 'permission' | 'unavailable' | 'interval_too_small';
   data: LogAnalysisResult | undefined;

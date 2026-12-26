@@ -39,6 +39,8 @@ import java.util.Set;
 import java.util.UUID;
 import org.apache.hertzbeat.alert.dao.SingleAlertDao;
 import org.apache.hertzbeat.common.entity.alerter.SingleAlert;
+import org.apache.hertzbeat.manager.setup.installation.InstallationCompletionService;
+import org.apache.hertzbeat.manager.setup.installation.InstallationFingerprint;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -77,6 +79,9 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
             .build();
 
     @Autowired
+    private InstallationCompletionService installation;
+
+    @Autowired
     private SingleAlertDao singleAlertDao;
 
     @LocalServerPort
@@ -91,8 +96,12 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
         byte[] detectionBody = detectionBody(startedAt);
 
         assertUnauthenticatedRequestsAreRejected(detectionBody);
+        // The production server has a completed installation before catalog writes can take its lock.
+        installation.complete(new InstallationFingerprint("a".repeat(64)));
         String adminToken = login();
+        assertFederatedSources(adminToken);
         long entityId = createEntity(adminToken, SERVICE_NAME, SERVICE_NAMESPACE, ENVIRONMENT, INSTANCE_ID);
+        verifyEntityManagementPatch(adminToken, entityId);
         long mismatchedEntityId = createEntity(
                 adminToken, "other-service", SERVICE_NAMESPACE, ENVIRONMENT, INSTANCE_ID);
 
@@ -142,6 +151,14 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
         assertCatalogPolicies(signalTimeNanos / 1_000_000L, adminToken);
         assertLogConfiguration(adminToken);
         assertQueryProposals(adminToken);
+    }
+
+    private void assertFederatedSources(String token) throws Exception {
+        String root = "/api/logs/federated";
+        assertThat(send(get(root + "/sources", null)).statusCode()).isEqualTo(401);
+        assertThat(authenticatedGet(root + "/sources", Map.of(), token).isArray()).isTrue();
+        assertThat(send(get(root + "/search?id=unconfigured&start=1&end=2", token)).statusCode()).isEqualTo(404);
+        assertThat(send(get(root + "/search?id=unconfigured&start=2&end=1", token)).statusCode()).isEqualTo(400);
     }
 
     private void assertUnauthenticatedRequestsAreRejected(byte[] detectionBody) throws Exception {
@@ -1010,6 +1027,24 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
         ObjectNode mismatch = base.deepCopy();
         ((ObjectNode) mismatch.path("service")).put(field, value);
         return mismatch;
+    }
+
+    private void verifyEntityManagementPatch(String token, long entityId) throws Exception {
+        String path = "/api/entities/" + entityId;
+        JsonNode before = authenticatedGet(path, Map.of(), token);
+        assertThat(before.path("identities").size()).isPositive();
+        byte[] patch = OBJECT_MAPPER.writeValueAsBytes(Map.of("owner", "service-operators"));
+        HttpRequest put = authorize(request(path + "/management").header("Content-Type", "application/json")
+                .PUT(HttpRequest.BodyPublishers.ofByteArray(patch)), token).build();
+        HttpResponse<byte[]> response = send(put);
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(OBJECT_MAPPER.readTree(response.body()).path("code").asInt()).isZero();
+        JsonNode after = authenticatedGet(path, Map.of(), token);
+        assertThat(after.at("/entity/owner").asText()).isEqualTo("service-operators");
+        assertThat(after.at("/entity/name").asText()).isEqualTo(SERVICE_NAME);
+        for (String field : List.of("identities", "monitorBinds", "relations")) {
+            assertThat(after.path(field)).as(field).isEqualTo(before.path(field));
+        }
     }
 
     private long createEntity(String token, String name, String namespace, String environment, String instance)

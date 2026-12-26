@@ -54,6 +54,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedList;
@@ -267,37 +268,58 @@ public class NoticeConfigServiceImpl implements NoticeConfigService {
                     }
                 }
 
-                LocalDateTime nowDate = LocalDateTime.now();
-                // filter day
-                int currentDayOfWeek = nowDate.toLocalDate().getDayOfWeek().getValue();
-                if (rule.getDays() != null && !rule.getDays().isEmpty()) {
-                    boolean dayMatch = rule.getDays().stream().anyMatch(item -> item == currentDayOfWeek);
-                    if (!dayMatch) {
-                        return false;
-                    }
-                }
-                // filter time, compare wall-clock times in the server time zone,
-                // the stored date part is meaningless (it is the day the user picked the time on the ui)
-                LocalTime nowTime = nowDate.toLocalTime();
-                LocalTime startTime = rule.getPeriodStart() == null
-                    ? null : rule.getPeriodStart().withZoneSameInstant(ZoneId.systemDefault()).toLocalTime();
-                LocalTime endTime = rule.getPeriodEnd() == null
-                    ? null : rule.getPeriodEnd().withZoneSameInstant(ZoneId.systemDefault()).toLocalTime();
-                if (startTime == null && endTime == null) {
-                    return true;
-                }
-                if (startTime == null) {
-                    return !nowTime.isAfter(endTime);
-                }
-                if (endTime == null) {
-                    return !nowTime.isBefore(startTime);
-                }
-                if (!startTime.isAfter(endTime)) {
-                    return !nowTime.isBefore(startTime) && !nowTime.isAfter(endTime);
-                }
-                // cross-midnight window, e.g. 22:00-06:00
-                return !nowTime.isBefore(startTime) || !nowTime.isAfter(endTime);
+                return matchesSchedule(rule, currentDateTime());
             }).collect(Collectors.toList());
+    }
+
+    protected ZonedDateTime currentDateTime() {
+        return ZonedDateTime.now(ZoneId.systemDefault());
+    }
+
+    private boolean matchesSchedule(NoticeRule rule, ZonedDateTime nowDate) {
+        // filter time, compare wall-clock times in the server time zone,
+        // the stored date part is meaningless (it is the day the user picked the time on the ui)
+        ZoneId zoneId = nowDate.getZone();
+        LocalTime nowTime = nowDate.toLocalTime();
+        LocalTime startTime = rule.getPeriodStart() == null
+            ? null : rule.getPeriodStart().withZoneSameInstant(zoneId).toLocalTime();
+        LocalTime endTime = rule.getPeriodEnd() == null
+            ? null : rule.getPeriodEnd().withZoneSameInstant(zoneId).toLocalTime();
+        List<Byte> days = rule.getDays();
+        boolean hasDaysFilter = days != null && !days.isEmpty();
+        int currentDayOfWeek = nowDate.toLocalDate().getDayOfWeek().getValue();
+
+        if (startTime != null && endTime != null && startTime.isAfter(endTime)) {
+            // Cross-midnight window, e.g. 22:00-06:00:
+            // pre-midnight [startTime, 24:00) belongs to currentDayOfWeek,
+            // post-midnight [00:00, endTime] belongs to the previous day.
+            if (!nowTime.isBefore(startTime)) {
+                return !hasDaysFilter || containsDay(days, currentDayOfWeek);
+            }
+            if (!nowTime.isAfter(endTime)) {
+                int previousDayOfWeek = nowDate.toLocalDate().minusDays(1).getDayOfWeek().getValue();
+                return !hasDaysFilter || containsDay(days, previousDayOfWeek);
+            }
+            return false;
+        }
+
+        if (hasDaysFilter && !containsDay(days, currentDayOfWeek)) {
+            return false;
+        }
+        if (startTime == null && endTime == null) {
+            return true;
+        }
+        if (startTime == null) {
+            return !nowTime.isAfter(endTime);
+        }
+        if (endTime == null) {
+            return !nowTime.isBefore(startTime);
+        }
+        return !nowTime.isBefore(startTime) && !nowTime.isAfter(endTime);
+    }
+
+    private boolean containsDay(List<Byte> days, int dayOfWeek) {
+        return days.stream().anyMatch(item -> item != null && item == dayOfWeek);
     }
 
     @Override
