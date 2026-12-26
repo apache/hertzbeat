@@ -17,10 +17,10 @@
 
 import { FileTextOutlined, LineChartOutlined } from '@ant-design/icons';
 import { Input, InputNumber, Radio, Select, Switch, Tooltip, Typography } from 'antd';
-import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import alignmentStyles from '@/shared/horizontal-field/horizontal-field-alignment.module.css';
+import { AlertRuleQueryInput } from './alert-rule-query-input';
+import { missingMetricProvider, periodicQueryLanguage, usesLogWindow } from '../model/alert-rule-draft-contract';
 
 import {
   alertRuleCustomLabels,
@@ -40,13 +40,13 @@ import type { AlertRulePreviewState } from '../model/alert-rule-editor-evidence'
 import { AlertRulePreviewAction } from './alert-rule-preview-action';
 import type { AlertRuleMetricTargetState } from '../model/alert-rule-metric-target-state';
 import styles from '../shared/alert-rule-editor.module.css';
-import { AlertRuleFieldLabel } from './alert-rule-field-label';
+import { AlertRuleFieldRow as FieldRow } from './alert-rule-field-label';
 import { AlertRuleLabelSelector } from './alert-rule-label-selector';
 import { AlertRuleMapField } from './alert-rule-map-field';
+import { AlertRuleLogWindowFields } from './alert-rule-log-window-fields';
 import { AlertRuleLogConditionEditor } from './alert-rule-log-condition-editor';
 import { AlertRuleMetricBindingField, type MetricBindingViewState } from './alert-rule-metric-binding-field';
 import { AlertRuleMetricTargetFields } from './alert-rule-metric-target-fields';
-import { AlertRuleSqlEditor } from './alert-rule-sql-editor';
 import { AlertRuleTemplateField } from './alert-rule-template-field';
 
 type AlertRuleFieldsProps = {
@@ -95,7 +95,7 @@ export function AlertRuleFields(props: AlertRuleFieldsProps) {
           onChange={event => props.update({ name: event.target.value })}
         />
       </FieldRow>
-      {!props.draft.persisted && <SignalField {...props} />}
+      {!props.draft.persisted && !usesLogWindow(props.draft) && <SignalField {...props} />}
       <ConditionFields {...props} />
       <EvaluationFields {...props} />
       <NotificationFields {...props} />
@@ -152,6 +152,14 @@ function dataTypeIcon(dataType: AlertRuleDataType) {
 }
 
 function ConditionFields(props: AlertRuleFieldsProps) {
+  const { t } = useTranslation();
+  if (usesLogWindow(props.draft))
+    return (
+      <FieldRow label={t('explore.logMonitor.condition')} required invalid={hasInvalid(props, 'expr')}>
+        <AlertRuleLogWindowFields draft={props.draft} busy={props.busy} update={props.update} />
+        <AlertRulePreviewAction busy={props.busy} state={props.previewState} preview={props.preview} />
+      </FieldRow>
+    );
   if (props.draft.kind === 'realtime' && props.draft.dataType === 'metric') {
     return (
       <div className={styles.metricSection}>
@@ -201,39 +209,29 @@ function ConditionFields(props: AlertRuleFieldsProps) {
 function QueryExpressionFields(props: AlertRuleFieldsProps) {
   const { t } = useTranslation();
   const periodic = props.draft.kind === 'periodic';
-  const datasource = props.draft.dataType === 'metric' ? 'promql' : 'sql';
+  const datasource = periodicQueryLanguage(props.draft);
   return (
     <>
       {periodic && <PeriodicQueryLanguage busy={props.busy} dataType={props.draft.dataType} datasource={datasource} />}
       <FieldRow
-        label={periodic ? '' : t('alertRules.expression')}
+        label={periodic && datasource !== 'metric_window' ? '' : t('alertRules.expression')}
         required={!periodic}
         invalid={hasInvalid(props, 'expr')}
       >
         <div className={styles.queryEditor}>
-          {periodic && props.draft.dataType === 'log' ? (
-            <AlertRuleSqlEditor
-              ariaLabel={t('alertRules.expression')}
-              disabled={props.busy}
-              invalid={hasInvalid(props, 'expr')}
-              value={props.draft.expr}
-              onChange={expr => props.update({ expr })}
-            />
-          ) : (
-            <Input.TextArea
-              aria-invalid={hasInvalid(props, 'expr')}
-              aria-label={t('alertRules.expression')}
-              disabled={props.busy}
-              maxLength={periodic ? 100 : 2048}
-              placeholder={periodic ? t('alertRules.query.promqlPlaceholder') : undefined}
-              required
-              rows={periodic ? 3 : 4}
-              showCount={periodic ? { formatter: ({ count, maxLength }) => `${count}/${maxLength}` } : false}
-              value={props.draft.expr}
-              onChange={event => props.update({ expr: event.target.value })}
+          <AlertRuleQueryInput
+            draft={props.draft}
+            busy={props.busy}
+            invalid={hasInvalid(props, 'expr')}
+            update={props.update}
+          />
+          {periodic && (
+            <AlertRulePreviewAction
+              busy={props.busy || Boolean(missingMetricProvider(props.draft, props.datasource))}
+              state={props.previewState}
+              preview={props.preview}
             />
           )}
-          {periodic && <AlertRulePreviewAction busy={props.busy} state={props.previewState} preview={props.preview} />}
         </div>
       </FieldRow>
       {!periodic && <FinalExpressionField expression={props.draft.expr} />}
@@ -248,10 +246,10 @@ function PeriodicQueryLanguage({
 }: {
   busy: boolean;
   dataType: AlertRuleDataType;
-  datasource: 'promql' | 'sql';
+  datasource: 'promql' | 'sql' | 'metric_window';
 }) {
   const { t } = useTranslation();
-  return (
+  return datasource !== 'metric_window' ? (
     <FieldRow
       label={t('alertRules.query.label')}
       help={t(dataType === 'log' ? 'alertRules.help.queryLog' : 'alertRules.help.queryMetric')}
@@ -273,7 +271,7 @@ function PeriodicQueryLanguage({
         <PeriodicQueryDescription datasource={datasource} />
       </div>
     </FieldRow>
-  );
+  ) : null;
 }
 
 const periodicQueryExamples = {
@@ -348,8 +346,8 @@ function EvaluationFields(props: AlertRuleFieldsProps) {
         </FieldRow>
       )}
       <SeverityField {...props} />
-      {props.draft.dataType === 'log' && <AlertModeField {...props} />}
-      {!(props.draft.kind === 'periodic' && props.draft.dataType === 'log') && (
+      {props.draft.dataType === 'log' && !usesLogWindow(props.draft) && <AlertModeField {...props} />}
+      {(!(props.draft.kind === 'periodic' && props.draft.dataType === 'log') || usesLogWindow(props.draft)) && (
         <FieldRow
           label={t('alertRules.times')}
           help={t('alertRules.help.times')}
@@ -486,25 +484,6 @@ function templateHierarchyForApp(state: AlertRuleMetricTargetState, app: string)
     return state.catalog.hierarchies.find(candidate => candidate.value === app);
   }
   return undefined;
-}
-
-function FieldRow(props: { label: string; help?: string; required?: boolean; invalid?: boolean; children: ReactNode }) {
-  const { t } = useTranslation();
-  return (
-    <div className={styles.fieldRow} data-invalid={props.invalid || undefined}>
-      <AlertRuleFieldLabel
-        className={styles.fieldLabel}
-        colon={Boolean(props.label)}
-        help={props.help}
-        label={props.label}
-        required={props.required}
-      />
-      <div className={`${styles.fieldControl} ${alignmentStyles.control}`}>
-        {props.children}
-        {props.invalid && <span className={styles.fieldError}>{t('alertRules.required')}</span>}
-      </div>
-    </div>
-  );
 }
 
 function hasInvalid(props: AlertRuleFieldsProps, field: InvalidAlertRuleDraftField) {

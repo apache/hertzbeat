@@ -17,6 +17,7 @@
 
 package org.apache.hertzbeat.observability.storage;
 
+import static org.apache.hertzbeat.common.constants.CommonConstants.PARAM_INVALID_CODE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
@@ -139,6 +140,7 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
         JsonNode queryContext = awaitReceivedDetection(detectionBody, adminToken);
         assertMismatchedDetectionScopesNotReceived(detectionBody, signalTimeNanos / 1_000_000L, adminToken);
         awaitPublicQueries(queryContext, adminToken);
+        assertWindowPreviews(adminToken, signalTimeNanos / 1_000_000L, entityId);
         assertMetricIncident(queryContext, adminToken);
         assertDashboardSources(adminToken, signalTimeNanos / 1_000_000L);
         assertReceiptMeasurements(queryContext, adminToken, signalTimeNanos / 1_000_000L);
@@ -190,6 +192,49 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
 
         HttpResponse<byte[]> query = send(get("/api/ingestion/otlp/metrics/console", null));
         assertThat(query.statusCode()).isEqualTo(401);
+    }
+
+    private void assertWindowPreviews(String token, long timestamp, long entityId) throws Exception {
+        String root = "/api/alert/define/preview/";
+        String logs = root + "log_window?end=" + (timestamp + 1000);
+        Map<String, String> input = Map.of("serviceName", SERVICE_NAME, "serviceNamespace", SERVICE_NAMESPACE,
+                "environment", ENVIRONMENT, "searchSyntax", "structured-v1", "search", LOG_BODY);
+        var rule = new LinkedHashMap<String, Object>(Map.of("version", 1, "windowMs", 5000, "input", input,
+                "comparator", ">", "threshold", 0));
+        String expression = OBJECT_MAPPER.writeValueAsString(rule);
+        JsonNode rows = catalogData(logs, Map.of("type", "periodic_log", "expr", expression), token);
+        assertThat(rows.size()).isOne();
+        assertThat(rows.at("/0/start").asLong()).isEqualTo(timestamp - 4000);
+        assertThat(rows.at("/0/end").asLong()).isEqualTo(timestamp + 1000);
+        assertThat(rows.at("/0/value").asLong()).isPositive();
+        assertThat(rows.at("/0/matched").asBoolean()).isTrue();
+        assertInvalidWindow(catalogPost(logs, Map.of("type", "periodic_metric", "expr", expression), token));
+        var forged = new LinkedHashMap<>(input);
+        forged.put("workspaceId", "another-workspace");
+        rule.put("input", forged);
+        assertInvalidWindow(catalogPost(logs, Map.of("type", "periodic_log", "expr", OBJECT_MAPPER.writeValueAsString(rule)), token));
+
+        var rollup = "rollup_v2:" + OBJECT_MAPPER.writeValueAsString(
+                Map.of("mode", "fixed", "aggregation", "max", "intervalSeconds", 15));
+        // Other E2E classes share Greptime and can write the same metric for the same service without this entity.
+        var metricInput = Map.of("query", METRIC_QUERY, "entityId", Long.toString(entityId),
+                "aggregation", "max", "step", "15", "temporalAggregation", rollup);
+        String metric = OBJECT_MAPPER.writeValueAsString(Map.of("version", 1, "input", metricInput, "scale", 1,
+                "offsetSeconds", 0, "windowSeconds", 300, "reducer", "max", "comparator", ">", "threshold", 0));
+        var results = catalogData(root + "metric_window", Map.of("type", "periodic_metric", "expr", metric,
+                "provider", "greptime-sql"), token);
+        assertThat(results.size()).isOne();
+        assertThat(results.at("/0/hertzbeat_entity_id").asText()).isEqualTo(Long.toString(entityId));
+        assertThat(results.at("/0/__value__").asDouble()).isEqualTo(1.0);
+        assertThat(catalogPost(root + "metric_window", Map.of("type", "periodic_metric", "expr", metric),
+                token).statusCode()).isEqualTo(400);
+    }
+
+    private void assertInvalidWindow(HttpResponse<byte[]> response) throws Exception {
+        assertThat(response.statusCode()).isEqualTo(200);
+        var error = OBJECT_MAPPER.readTree(response.body());
+        assertThat(error.path("code").asInt(-1)).isEqualTo(PARAM_INVALID_CODE);
+        assertThat(error.path("data").isMissingNode() || error.path("data").isNull()).isTrue();
     }
 
     private String login() throws Exception {

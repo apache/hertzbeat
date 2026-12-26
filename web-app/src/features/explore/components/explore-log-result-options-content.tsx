@@ -22,7 +22,9 @@ import type { LogExploreQuery } from '../model/explore-query';
 import { ExploreLogColumns } from './explore-log-columns';
 import type { ExploreLogDisplayPreferences } from './explore-log-display-preferences';
 import styles from './explore-log-result-options.module.css';
+import type { LogSortControls } from '../model/explore-log-order';
 type LogResultOptionsContentProps = {
+  logOrder?: LogSortControls | undefined;
   logColumns?: LogColumnControls | undefined;
   availableColumns?: LogColumn[] | undefined;
   query: LogExploreQuery;
@@ -34,6 +36,7 @@ type LogResultOptionsContentProps = {
 export function LogResultOptionsContent({
   logColumns,
   availableColumns,
+  logOrder,
   query,
   preferences,
   onPreferencesChange,
@@ -42,20 +45,18 @@ export function LogResultOptionsContent({
   return (
     <>
       {!query.live && (
-        <>
-          <div className={styles.optionSection}>
-            <PreferenceToggle
-              label={t('explore.perses.timelineGraph')}
-              checked={preferences.showTimeline ?? true}
-              onChange={showTimeline => onPreferencesChange({ ...preferences, showTimeline })}
-            />
-            <PreferenceToggle
-              label={t('explore.perses.standardizeHeaders')}
-              checked={preferences.standardizeHeaders ?? true}
-              onChange={standardizeHeaders => onPreferencesChange({ ...preferences, standardizeHeaders })}
-            />
-          </div>
-        </>
+        <div className={styles.optionSection}>
+          <PreferenceToggle
+            label={t('explore.perses.timelineGraph')}
+            checked={preferences.showTimeline ?? true}
+            onChange={showTimeline => onPreferencesChange({ ...preferences, showTimeline })}
+          />
+          <PreferenceToggle
+            label={t('explore.perses.standardizeHeaders')}
+            checked={preferences.standardizeHeaders ?? true}
+            onChange={standardizeHeaders => onPreferencesChange({ ...preferences, standardizeHeaders })}
+          />
+        </div>
       )}
       <div className={styles.optionSection}>
         <h4>{t('explore.logColumns.title')}</h4>
@@ -80,7 +81,13 @@ export function LogResultOptionsContent({
       )}
       {logColumns && (
         <div className={styles.columnSection}>
-          <ExploreLogColumns controls={logColumns} availableColumns={availableColumns} />
+          <ExploreLogColumns
+            controls={logColumns}
+            availableColumns={availableColumns}
+            query={query}
+            logOrder={logOrder}
+            display={preferences}
+          />
         </div>
       )}
     </>

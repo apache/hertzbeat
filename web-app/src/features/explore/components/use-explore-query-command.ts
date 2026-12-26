@@ -61,6 +61,7 @@ function restoreLogFilters(
 ) {
   editor.reset();
   Object.entries({
+    logAskWindow: undefined,
     logGroupSelection: undefined,
     logAnalysis: undefined,
     logSort: undefined,

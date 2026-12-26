@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.timeout;
@@ -79,6 +80,30 @@ class AlarmCommonReduceTest {
         alarmCommonReduce.reduceAndSendAlarm(testAlert);
 
         verify(alarmGroupReduce, timeout(2000)).processGroupAlert(testAlert);
+    }
+
+    @Test
+    void genericAdmissionRecomputesEvenAnInternalLookingFingerprint() {
+        testAlert.setLabels(Map.of("defineid", "7", "team", "ops"));
+        testAlert.setFingerprint("mw/7/" + "a".repeat(64));
+        alarmCommonReduce.reduceAndSendAlarm("owner", testAlert);
+        verify(alarmGroupReduce, timeout(2000)).processGroupAlert(testAlert);
+        assertEquals("defineid:7,team:ops", testAlert.getFingerprint());
+    }
+
+    @Test
+    void onlyTheOwnedPeriodicGroupCanSupplyItsBoundedFingerprint() {
+        String team = "o".repeat(950);
+        String rack = "r".repeat(950);
+        var labels = Map.of("defineid", "7", "team", team, "rack", rack);
+        String owned = "mw/7/" + "a".repeat(64);
+        for (String candidate : java.util.List.of(owned, owned.replace("mw/7/", "mw/8/"), "legacy-cache-key")) {
+            var alert = SingleAlert.builder().labels(labels).fingerprint("caller").build();
+            alarmCommonReduce.reduceAndSendPeriodicAlarm("owner", alert, candidate);
+            verify(alarmGroupReduce, timeout(2000)).processGroupAlert(same(alert));
+            assertEquals(owned.equals(candidate) ? owned : AlarmCommonReduce.durableFingerprint(labels), alert.getFingerprint());
+            assertEquals(labels, alert.getLabels());
+        }
     }
 
     @Test

@@ -59,7 +59,7 @@ export function DeclaringMetricResult({ canDeclare, ...props }: Props) {
     isEqual(draft.signal.query, graph.signal.query);
   return (
     <>
-      <MetricResult {...props} openIncident={open} />
+      <MetricResult {...props} openIncident={open} alertReturnPath={workspace ? props.alertReturnPath : undefined} />
       {current && (
         <IncidentDialog key={draft.key} draft={draft} close={() => setDraft(undefined)} leave={props.onLeaveGraph} />
       )}
