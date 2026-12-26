@@ -41,6 +41,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import org.apache.hertzbeat.common.entity.dto.SignalDashboard;
+import org.apache.hertzbeat.common.util.JsonUtil;
 import org.apache.hertzbeat.manager.service.SignalDashboardService;
 import org.apache.hertzbeat.manager.service.impl.SignalDashboardConflictException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -66,6 +67,14 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 class SignalDashboardControllerTest {
 
     private static final String USER = "operator";
+    private static final String DOCUMENT = """
+            {"kind":"Dashboard","metadata":{"name":"signals-overview","project":"hertzbeat"},
+            "spec":{"display":{"name":"Signals overview"},"duration":"30m","variables":[],
+            "panels":{},"layouts":[{"kind":"Grid","spec":{"items":[]}}]}}
+            """;
+    private static final String REQUEST = """
+            {"dashboardKey":"signals-overview","version":"hertzbeat-perses-v1","document":%s}
+            """.formatted(DOCUMENT);
 
     private MockMvc mockMvc;
 
@@ -89,9 +98,8 @@ class SignalDashboardControllerTest {
                 .id(1L)
                 .dashboardKey("signals-overview")
                 .title("Signals overview")
-                .layout("[]")
-                .widgets("[]")
-                .version("v1")
+                .document(JsonUtil.fromJsonQuietly(DOCUMENT))
+                .version("hertzbeat-perses-v1")
                 .build();
         when(signalDashboardService.listSignalDashboards(USER)).thenReturn(List.of(dashboard));
 
@@ -100,7 +108,10 @@ class SignalDashboardControllerTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.code").value((int) SUCCESS_CODE))
                     .andExpect(jsonPath("$.data[0].dashboardKey").value("signals-overview"))
-                    .andExpect(jsonPath("$.data[0].version").value("v1"));
+                    .andExpect(jsonPath("$.data[0].version").value("hertzbeat-perses-v1"))
+                    .andExpect(jsonPath("$.data[0].document.metadata.name").value("signals-overview"))
+                    .andExpect(jsonPath("$.data[0].widgets").doesNotExist())
+                    .andExpect(jsonPath("$.data[0].layout").doesNotExist());
         }
 
         verify(signalDashboardService).listSignalDashboards(USER);
@@ -112,9 +123,8 @@ class SignalDashboardControllerTest {
                 .id(9L)
                 .dashboardKey("signals-overview")
                 .title("Signals overview")
-                .layout("[]")
-                .widgets("[]")
-                .version("v1")
+                .document(JsonUtil.fromJsonQuietly(DOCUMENT))
+                .version("hertzbeat-perses-v1")
                 .build();
         when(signalDashboardService.upsertSignalDashboard(any(String.class), any(SignalDashboard.class)))
                 .thenReturn(saved);
@@ -122,15 +132,7 @@ class SignalDashboardControllerTest {
         try (var ignored = bindUser(USER)) {
             mockMvc.perform(put("/api/signal/dashboard")
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("""
-                                    {
-                                      "dashboardKey": "signals-overview",
-                                      "title": "Signals overview",
-                                      "layout": "[]",
-                                      "widgets": "[]",
-                                      "version": "v1"
-                                    }
-                                    """))
+                            .content(REQUEST))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.code").value((int) SUCCESS_CODE))
                     .andExpect(jsonPath("$.data.id").value(9))
@@ -140,8 +142,17 @@ class SignalDashboardControllerTest {
         verify(signalDashboardService).upsertSignalDashboard(any(String.class), any(SignalDashboard.class));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"layout", "widgets", "variables", "panelMap"})
+    void rejectsAdditionalContentSourcesBeforeSaving(String field) throws Exception {
+        mockMvc.perform(put("/api/signal/dashboard").contentType(MediaType.APPLICATION_JSON)
+                        .content(REQUEST.replaceFirst("\\{", "{\"" + field + "\":\"[]\",")))
+                .andExpect(status().isBadRequest());
+        verify(signalDashboardService, never()).upsertSignalDashboard(any(), any());
+    }
+
     @Test
-    void documentOnlyRequestDoesNotRequireLegacyCompositionFields() throws Exception {
+    void documentOnlyRequestIsAccepted() throws Exception {
         when(signalDashboardService.upsertSignalDashboard(any(String.class), any(SignalDashboard.class)))
                 .thenReturn(SignalDashboard.builder().dashboardKey("document-only").build());
         try (var ignored = bindUser(USER)) {
@@ -162,15 +173,7 @@ class SignalDashboardControllerTest {
         try (var ignored = bindUser("viewer", "guest")) {
             mockMvc.perform(put("/api/signal/dashboard")
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("""
-                                    {
-                                      "dashboardKey": "signals-overview",
-                                      "title": "Signals overview",
-                                      "layout": "[]",
-                                      "widgets": "[]",
-                                      "version": "v1"
-                                    }
-                                    """))
+                            .content(REQUEST))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.code").value((int) FAIL_CODE))
                     .andExpect(jsonPath("$.msg").value("No permission"));

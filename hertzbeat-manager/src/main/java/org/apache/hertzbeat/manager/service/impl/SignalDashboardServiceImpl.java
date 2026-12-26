@@ -17,11 +17,10 @@
 
 package org.apache.hertzbeat.manager.service.impl;
 
+import org.apache.hertzbeat.manager.service.metric.NativeDashboardMetricService;
+import org.apache.hertzbeat.manager.service.dashboard.DashboardHttpActions;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
-import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hertzbeat.common.entity.dto.SignalDashboard;
@@ -29,6 +28,9 @@ import org.apache.hertzbeat.common.entity.manager.SignalDashboardEntity;
 import org.apache.hertzbeat.common.util.JsonUtil;
 import org.apache.hertzbeat.manager.dao.SignalDashboardDao;
 import org.apache.hertzbeat.manager.service.SignalDashboardService;
+import org.apache.hertzbeat.manager.service.entity.EntityWorkspaceAccessService;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
@@ -41,20 +43,32 @@ import tools.jackson.databind.JsonNode;
 @Transactional(rollbackFor = Exception.class)
 public class SignalDashboardServiceImpl implements SignalDashboardService {
 
-    private static final int MAX_TITLE_LENGTH = 255;
-    private static final int MAX_DESCRIPTION_LENGTH = 512;
-    private static final int MAX_TAGS_LENGTH = 512;
-    private static final int MAX_VERSION_LENGTH = 32;
-    private static final int MAX_TEXT_LENGTH = 65535;
-
     private final SignalDashboardDao signalDashboardDao;
     private final PersesDashboardDocumentValidator documentValidator;
+    private final NativeDashboardMetricService nativeMetrics;
+    private final DashboardHttpActions httpActions;
+    private final EntityWorkspaceAccessService entityAccess;
+
+    private void authorizeServicePanels(String workspace, JsonNode document) {
+        for (var panel : document.at("/spec/panels")) {
+            var plugin = panel.at("/spec/plugin");
+            String kind = plugin.path("kind").asText();
+            if (!"HertzBeatServiceMap".equals(kind) && !"HertzBeatEndpointChart".equals(kind)) {
+                continue;
+            }
+            var options = plugin.path("spec");
+            if (workspace == null || (options.has("focusEntityId")
+                    && entityAccess.findAccessibleEntityById(options.path("focusEntityId").asLong(), workspace).isEmpty())) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+            }
+        }
+    }
 
     @Override
     @Transactional(readOnly = true)
     public List<SignalDashboard> listSignalDashboards(String creator) {
         requireText(creator, "creator");
-        return signalDashboardDao.findAllByOrderByUpdateTimeDesc()
+        return signalDashboardDao.findVisible(NativeDashboardMetricService.workspace())
                 .stream()
                 .map(this::toDto)
                 .toList();
@@ -67,70 +81,38 @@ public class SignalDashboardServiceImpl implements SignalDashboardService {
             throw new IllegalArgumentException("Signal dashboard is required");
         }
         String dashboardKey = normalizeDashboardKey(dashboard.getDashboardKey());
-        boolean documentMode = dashboard.getDocument() != null;
-        if (documentMode) {
-            documentValidator.validate(dashboardKey, dashboard.getDocument());
-            if (!PersesDashboardDocumentValidator.VERSION.equals(dashboard.getVersion())) {
-                throw new IllegalArgumentException("signal_dashboard_document_version_invalid");
-            }
+        JsonNode document = dashboard.getDocument();
+        if (document == null) {
+            throw new IllegalArgumentException("signal_dashboard_document_required");
         }
-        String title = documentMode ? documentValidator.title(dashboard.getDocument())
-                : limit(requireText(dashboard.getTitle(), "title"), MAX_TITLE_LENGTH, "title");
-        String description = documentMode ? documentValidator.description(dashboard.getDocument())
-                : limit(StringUtils.trimToEmpty(dashboard.getDescription()), MAX_DESCRIPTION_LENGTH, "description");
-        String tags = documentMode ? documentValidator.tags(dashboard.getDocument())
-                : limit(StringUtils.trimToEmpty(dashboard.getTags()), MAX_TAGS_LENGTH, "tags");
-        String layout = documentMode ? null : limitJson(requireText(dashboard.getLayout(), "layout"), MAX_TEXT_LENGTH, "layout");
-        String widgets = documentMode ? null : limitJson(requireText(dashboard.getWidgets(), "widgets"), MAX_TEXT_LENGTH, "widgets");
-        String variables = documentMode ? null : limitJsonNullable(dashboard.getVariables(), MAX_TEXT_LENGTH, "variables");
-        String panelMap = documentMode ? null : limitJsonNullable(dashboard.getPanelMap(), MAX_TEXT_LENGTH, "panelMap");
-        String version = documentMode ? PersesDashboardDocumentValidator.VERSION
-                : limit(StringUtils.defaultIfBlank(dashboard.getVersion(), "v1"), MAX_VERSION_LENGTH, "version");
-        if (documentMode) {
-            consistentMetadata(dashboard.getTitle(), title);
-            consistentMetadata(dashboard.getDescription(), description);
-            consistentMetadata(dashboard.getTags(), tags);
-            if (dashboard.getLayout() != null || dashboard.getWidgets() != null
-                    || dashboard.getVariables() != null || dashboard.getPanelMap() != null) {
-                throw new IllegalArgumentException("signal_dashboard_document_has_legacy_fields");
-            }
+        if (!PersesDashboardDocumentValidator.VERSION.equals(dashboard.getVersion())) {
+            throw new IllegalArgumentException("signal_dashboard_document_version_invalid");
         }
+        documentValidator.validate(dashboardKey, document);
+        String title = documentValidator.title(document);
+        String description = documentValidator.description(document);
+        String tags = documentValidator.tags(document);
+        consistentMetadata(dashboard.getTitle(), title);
+        consistentMetadata(dashboard.getDescription(), description);
+        consistentMetadata(dashboard.getTags(), tags);
         SignalDashboardEntity entity = signalDashboardDao.findByDashboardKey(dashboardKey).orElse(null);
+        String workspace = NativeDashboardMetricService.workspace();
+        requireVisible(entity, workspace);
         checkRevision(entity, dashboard.getRevision());
-        boolean create = entity == null;
-        if (create) {
-            if (!documentMode) {
-                throw new IllegalArgumentException("signal_dashboard_document_required");
-            }
-            entity = SignalDashboardEntity.builder().creator(normalizedCreator).dashboardKey(dashboardKey)
-                    .createTime(LocalDateTime.now()).build();
-        } else if (documentMode && entity.getDocument() == null) {
-            if (!emptyLegacy(entity) || !Objects.equals(title, entity.getTitle())
-                    || !Objects.equals(description, StringUtils.defaultString(entity.getDescription()))
-                    || !Objects.equals(tags, StringUtils.defaultString(entity.getTags()))
-                    || !legacyTagsMatch(entity.getTags(), dashboard.getDocument())
-                    || !exactEmptyConversion(entity, dashboard.getDocument())) {
-                throw new IllegalArgumentException("signal_dashboard_legacy_conversion_unsupported");
-            }
-        } else if (!documentMode && entity.getDocument() != null) {
-            throw new IllegalArgumentException("signal_dashboard_legacy_write_blocked");
+        if (entity == null) {
+            entity = SignalDashboardEntity.builder().workspaceId(workspace).creator(normalizedCreator).dashboardKey(dashboardKey)
+                    .layout("[]").widgets("[]").createTime(LocalDateTime.now()).build();
+        } else if (entity.getDocument() == null || !PersesDashboardDocumentValidator.VERSION.equals(entity.getVersion())) {
+            throw new IllegalArgumentException("signal_dashboard_document_version_invalid");
         }
+        authorizeServicePanels(entity.getWorkspaceId(), document);
+        httpActions.authorizeDocument(entity.getWorkspaceId(), document);
+        nativeMetrics.authorizeDocument(document, entity.getWorkspaceId() != null);
         entity.setTitle(title);
         entity.setDescription(description);
         entity.setTags(tags);
-        if (documentMode) {
-            entity.setDocument(dashboard.getDocument().toString());
-            if (create) {
-                entity.setLayout("[]");
-                entity.setWidgets("[]");
-            }
-        } else {
-            entity.setLayout(layout);
-            entity.setWidgets(widgets);
-            entity.setVariables(variables);
-            entity.setPanelMap(panelMap);
-        }
-        entity.setVersion(version);
+        entity.setDocument(document.toString());
+        entity.setVersion(PersesDashboardDocumentValidator.VERSION);
         entity.setUpdateTime(LocalDateTime.now());
         return toDto(signalDashboardDao.saveAndFlush(entity));
     }
@@ -143,9 +125,16 @@ public class SignalDashboardServiceImpl implements SignalDashboardService {
         }
         SignalDashboardEntity entity = signalDashboardDao.findByDashboardKey(normalizeDashboardKey(dashboardKey))
                 .orElseThrow(SignalDashboardConflictException::new);
+        requireVisible(entity, NativeDashboardMetricService.workspace());
         checkRevision(entity, revision);
         signalDashboardDao.delete(entity);
         signalDashboardDao.flush();
+    }
+
+    private void requireVisible(SignalDashboardEntity entity, String workspace) {
+        if (entity != null && entity.getWorkspaceId() != null && !entity.getWorkspaceId().equals(workspace)) {
+            throw new SignalDashboardConflictException();
+        }
     }
 
     private void checkRevision(SignalDashboardEntity entity, Long revision) {
@@ -158,36 +147,6 @@ public class SignalDashboardServiceImpl implements SignalDashboardService {
         if (supplied != null && !supplied.equals(derived)) {
             throw new IllegalArgumentException("signal_dashboard_document_metadata_conflict");
         }
-    }
-
-    private boolean exactEmptyConversion(SignalDashboardEntity entity, JsonNode document) {
-        JsonNode spec = document.path("spec");
-        return "30m".equals(spec.path("duration").asText()) && spec.path("variables").isEmpty()
-                && spec.path("panels").isEmpty() && !spec.has("timezone") && !spec.has("refreshInterval")
-                && spec.path("display").has("description") == (entity.getDescription() != null)
-                && document.path("metadata").has("tags") == StringUtils.isNotEmpty(entity.getTags());
-    }
-
-    private boolean legacyTagsMatch(String tags, JsonNode document) {
-        List<String> oldTags = tags == null || tags.isEmpty() ? List.of() : Arrays.asList(tags.split(",", -1));
-        List<String> newTags = new ArrayList<>();
-        document.path("metadata").path("tags").forEach(tag -> newTags.add(tag.asText()));
-        return oldTags.equals(newTags);
-    }
-
-    private boolean emptyLegacy(SignalDashboardEntity entity) {
-        return "v1".equals(entity.getVersion()) && emptyFragment(entity.getLayout(), false, false)
-                && emptyFragment(entity.getWidgets(), false, false)
-                && emptyFragment(entity.getVariables(), true, false)
-                && emptyFragment(entity.getPanelMap(), true, true);
-    }
-
-    private boolean emptyFragment(String value, boolean optional, boolean object) {
-        if (value == null) {
-            return optional;
-        }
-        var node = JsonUtil.fromJsonQuietly(value);
-        return node != null && node.isEmpty() && (object ? node.isObject() : node.isArray());
     }
 
     private String normalizeDashboardKey(String dashboardKey) {
@@ -206,40 +165,14 @@ public class SignalDashboardServiceImpl implements SignalDashboardService {
         return normalized;
     }
 
-    private String limitJsonNullable(String value, int limit, String field) {
-        String normalized = StringUtils.trimToNull(value);
-        if (normalized == null) {
-            return null;
-        }
-        return limitJson(normalized, limit, field);
-    }
-
-    private String limitJson(String value, int limit, String field) {
-        String normalized = limit(value, limit, field);
-        if (!JsonUtil.isJsonStr(normalized)) {
-            throw new IllegalArgumentException(field + " must be valid JSON");
-        }
-        return normalized;
-    }
-
-    private String limit(String value, int limit, String field) {
-        if (value.length() > limit) {
-            throw new IllegalArgumentException(field + " is too long");
-        }
-        return value;
-    }
-
     private SignalDashboard toDto(SignalDashboardEntity entity) {
         return SignalDashboard.builder()
                 .id(entity.getId())
+                .sharingScope(entity.getWorkspaceId() == null ? "installation" : "workspace")
                 .dashboardKey(entity.getDashboardKey())
                 .title(entity.getTitle())
                 .description(entity.getDescription())
                 .tags(entity.getTags())
-                .layout(entity.getLayout())
-                .widgets(entity.getWidgets())
-                .variables(entity.getVariables())
-                .panelMap(entity.getPanelMap())
                 .version(entity.getVersion())
                 .document(entity.getDocument() == null ? null : JsonUtil.fromJson(entity.getDocument(), JsonNode.class))
                 .revision(entity.getRevision())
