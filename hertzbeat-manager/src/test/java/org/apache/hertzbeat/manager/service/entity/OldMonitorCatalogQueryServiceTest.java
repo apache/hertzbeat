@@ -37,7 +37,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 /**
  * Contract for old monitor catalog and app status query evidence.
  */
-@ExtendWith(MockitoExtension.class)
+@ExtendWith({MockitoExtension.class, MonitorWorkspaceExtension.class})
 class OldMonitorCatalogQueryServiceTest {
 
     @InjectMocks
@@ -49,12 +49,12 @@ class OldMonitorCatalogQueryServiceTest {
     @Test
     void findMonitorByIdReturnsPersistedMonitor() {
         Monitor monitor = Monitor.builder().id(42L).name("api").build();
-        when(monitorDao.findById(42L)).thenReturn(Optional.of(monitor));
+        when(monitorDao.findByWorkspaceIdAndId("owner", 42L)).thenReturn(Optional.of(monitor));
 
         Optional<Monitor> actual = oldMonitorCatalogQueryService.findMonitorById(42L);
 
         assertEquals(Optional.of(monitor), actual);
-        verify(monitorDao).findById(42L);
+        verify(monitorDao).findByWorkspaceIdAndId("owner", 42L);
     }
 
     @Test
@@ -67,46 +67,43 @@ class OldMonitorCatalogQueryServiceTest {
     @Test
     void findMonitorByNameReturnsPersistedMonitor() {
         Monitor monitor = Monitor.builder().id(42L).name("api").build();
-        when(monitorDao.findMonitorByNameEquals("api")).thenReturn(Optional.of(monitor));
+        when(monitorDao.findByWorkspaceIdAndName("owner", "api")).thenReturn(Optional.of(monitor));
 
         Optional<Monitor> actual = oldMonitorCatalogQueryService.findMonitorByName("api");
 
         assertEquals(Optional.of(monitor), actual);
-        verify(monitorDao).findMonitorByNameEquals("api");
+        verify(monitorDao).findByWorkspaceIdAndName("owner", "api");
     }
 
     @Test
     void findMonitorsByAppReturnsPersistedRows() {
         List<Monitor> monitors = List.of(Monitor.builder().id(1L).app("jvm").build());
-        when(monitorDao.findMonitorsByAppEquals("jvm")).thenReturn(monitors);
+        when(monitorDao.findByWorkspaceIdAndApp("owner", "jvm")).thenReturn(monitors);
 
         List<Monitor> actual = oldMonitorCatalogQueryService.findMonitorsByApp("jvm");
 
         assertEquals(monitors, actual);
-        verify(monitorDao).findMonitorsByAppEquals("jvm");
+        verify(monitorDao).findByWorkspaceIdAndApp("owner", "jvm");
     }
 
     @Test
     void findAllMonitorIdsReturnsPersistedIds() {
-        List<Monitor> monitors = List.of(
-                Monitor.builder().id(1L).name("api").build(),
-                Monitor.builder().id(2L).name("db").build());
-        when(monitorDao.findAll()).thenReturn(monitors);
+        when(monitorDao.findIdsByWorkspaceId("owner")).thenReturn(List.of(1L, 2L));
 
         List<Long> actual = oldMonitorCatalogQueryService.findAllMonitorIds();
 
         assertEquals(List.of(1L, 2L), actual);
-        verify(monitorDao).findAll();
+        verify(monitorDao).findIdsByWorkspaceId("owner");
     }
 
     @Test
     void findAppStatusCountsReturnsPersistedCounts() {
         List<AppCount> counts = List.of(new AppCount());
-        when(monitorDao.findAppsStatusCount()).thenReturn(counts);
+        when(monitorDao.findAppsStatusCount("owner")).thenReturn(counts);
 
         List<AppCount> actual = oldMonitorCatalogQueryService.findAppStatusCounts();
 
         assertEquals(counts, actual);
-        verify(monitorDao).findAppsStatusCount();
+        verify(monitorDao).findAppsStatusCount("owner");
     }
 }

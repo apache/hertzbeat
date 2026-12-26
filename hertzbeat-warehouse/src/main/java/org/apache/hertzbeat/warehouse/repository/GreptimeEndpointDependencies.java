@@ -46,7 +46,7 @@ public final class GreptimeEndpointDependencies {
 
     static Page read(GreptimeSqlQueryExecutor executor, Scope scope, String endpointPopulation, Direction direction, int page) {
         String scoped = "WITH RECURSIVE " + endpointPopulation.substring("WITH ".length())
-                + ", scoped AS " + GreptimeServiceSpans.observationsForTraces(scope.workspace(),
+                + ", scoped AS " + GreptimeServiceSpans.observationsForTraceQuery(scope.workspace(),
                 "SELECT trace_id FROM endpoint_spans");
         String sql = direction == Direction.upstream ? scoped + upstream(scope) : downstream(scope, scoped);
         sql += """

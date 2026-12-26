@@ -6719,5 +6719,10 @@
     "changed": "The graph or declaration changed. Reopen the graph and review its measurements.",
     "limit": "This graph is too large to retain. Narrow its range or groups.",
     "failed": "Could not complete the incident request."
+  },
+  "catalogMonitor": {
+    "unverified": "Could not confirm this service association. Return to the service record to review it.",
+    "create": "Create monitor",
+    "probeAddress": "Labels link the monitor to this service. Enter the address you want to probe."
   }
 }

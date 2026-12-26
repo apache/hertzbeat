@@ -50,13 +50,13 @@ export function useEntityDetailController() {
   const [params] = useSearchParams();
   const capabilities = useEntityCapabilities();
   const id = parseEntityId(entityId);
-  const monitors = useEntityMonitorsController(id);
   const result = useQuery({
     queryKey: entityQueryKeys.detail(id),
     queryFn: id === undefined ? skipToken : ({ signal }) => loadEntityDetailEvidence(id, signal),
     retry: false
   });
   const evidence = resolveDetail(id, result.isPending, result.error, result.data);
+  const monitors = useEntityMonitorsController(id, evidence.kind === 'ready' ? evidence.detail : undefined);
   const entity = entityFromEvidence(evidence);
   const signals = useEntitySignalController(signalSourceFromEvidence(evidence));
   const deletion = useEntityDeletion(entity, params.get('returnTo'), capabilities.canDelete);

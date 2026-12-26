@@ -264,6 +264,7 @@ class ObserveEntityServiceTest {
 
     @BeforeEach
     void setUpNoiseControlDefaults() {
+        AuthTokenRequestContext.bindAuthenticatedWorkspaceId("team-a");
         previousLocale = Locale.getDefault();
         Locale.setDefault(Locale.US);
         telemetryIntakeService = org.mockito.Mockito.spy(new TelemetryIntakeServiceImpl(logQueryRepository));
@@ -452,7 +453,7 @@ class ObserveEntityServiceTest {
                 "service.name", "payment-service",
                 "service.namespace", "prod"
         ));
-        when(monitorDao.findById(101L)).thenReturn(Optional.of(monitor));
+        when(monitorDao.findByWorkspaceIdAndId("team-a", 101L)).thenReturn(Optional.of(monitor));
 
         EntityIdentity serviceNameIdentity = EntityIdentity.builder()
                 .entityId(1L)
@@ -506,7 +507,7 @@ class ObserveEntityServiceTest {
                 "container.name", "checkout-sidecar",
                 "cloud.region", "cn-shanghai"
         ));
-        when(monitorDao.findById(102L)).thenReturn(Optional.of(monitor));
+        when(monitorDao.findByWorkspaceIdAndId("team-a", 102L)).thenReturn(Optional.of(monitor));
 
         EntityIdentity containerIdentity = EntityIdentity.builder()
                 .entityId(2L)
@@ -552,7 +553,7 @@ class ObserveEntityServiceTest {
         monitor.setApp("springboot3");
         monitor.setName("checkout-api");
         monitor.setLabels(Map.of("service.name", "checkout-api"));
-        when(monitorDao.findById(105L)).thenReturn(Optional.of(monitor));
+        when(monitorDao.findByWorkspaceIdAndId("team-a", 105L)).thenReturn(Optional.of(monitor));
 
         EntityIdentity teamAlphaIdentity = EntityIdentity.builder()
                 .entityId(5L)
@@ -924,7 +925,7 @@ class ObserveEntityServiceTest {
         monitor.setApp("mysql");
         monitor.setName("orders-db");
         monitor.setInstance("127.0.0.1:3306");
-        when(monitorDao.findById(102L)).thenReturn(Optional.of(monitor));
+        when(monitorDao.findByWorkspaceIdAndId("team-a", 102L)).thenReturn(Optional.of(monitor));
 
         EntityIdentity serviceNameIdentity = EntityIdentity.builder()
                 .entityId(2L)
@@ -965,7 +966,7 @@ class ObserveEntityServiceTest {
         monitor.setApp("kafka");
         monitor.setName("orders-events");
         monitor.setInstance("broker-a:9092");
-        when(monitorDao.findById(104L)).thenReturn(Optional.of(monitor));
+        when(monitorDao.findByWorkspaceIdAndId("team-a", 104L)).thenReturn(Optional.of(monitor));
 
         EntityIdentity queueIdentity = EntityIdentity.builder()
                 .entityId(4L)
@@ -1007,7 +1008,7 @@ class ObserveEntityServiceTest {
         monitor.setName("checkout-site");
         monitor.setInstance("https://checkout.example.com");
         monitor.setLabels(Map.of("endpoint.url", "https://checkout.example.com"));
-        when(monitorDao.findById(103L)).thenReturn(Optional.of(monitor));
+        when(monitorDao.findByWorkspaceIdAndId("team-a", 103L)).thenReturn(Optional.of(monitor));
 
         EntityIdentity endpointIdentity = EntityIdentity.builder()
                 .entityId(3L)
@@ -1087,7 +1088,7 @@ class ObserveEntityServiceTest {
                 .instance("payment-service.default.svc.cluster.local")
                 .status(CommonConstants.MONITOR_UP_CODE)
                 .build();
-        when(monitorDao.findMonitorsByIdIn(Set.of(101L))).thenReturn(List.of(monitor));
+        when(monitorDao.findByWorkspaceIdAndIdIn("team-a", Set.of(101L))).thenReturn(List.of(monitor));
 
         SingleAlert singleAlert = SingleAlert.builder()
                 .id(10L)
@@ -1145,7 +1146,7 @@ class ObserveEntityServiceTest {
                 .instance("checkout.default.svc.cluster.local")
                 .status(CommonConstants.MONITOR_UP_CODE)
                 .build();
-        when(monitorDao.findMonitorsByIdIn(Set.of(7301L))).thenReturn(List.of(monitor));
+        when(monitorDao.findByWorkspaceIdAndIdIn("team-a", Set.of(7301L))).thenReturn(List.of(monitor));
 
         SingleAlert teamAlphaAlert = SingleAlert.builder()
                 .id(7303L)
@@ -1216,7 +1217,7 @@ class ObserveEntityServiceTest {
                 .app("springboot3")
                 .status(CommonConstants.MONITOR_DOWN_CODE)
                 .build();
-        lenient().when(monitorDao.findMonitorsByIdIn(Set.of(7201L))).thenReturn(List.of(monitor));
+        lenient().when(monitorDao.findByWorkspaceIdAndIdIn("team-a", Set.of(7201L))).thenReturn(List.of(monitor));
         SingleAlert alert = SingleAlert.builder()
                 .id(7202L)
                 .status(CommonConstants.ALERT_STATUS_FIRING)
@@ -1325,7 +1326,7 @@ class ObserveEntityServiceTest {
                 .status(CommonConstants.MONITOR_DOWN_CODE)
                 .gmtUpdate(LocalDateTime.of(2026, 3, 19, 8, 50))
                 .build();
-        when(monitorDao.findMonitorsByIdIn(Set.of(201L))).thenReturn(List.of(downMonitor));
+        when(monitorDao.findByWorkspaceIdAndIdIn("team-a", Set.of(201L))).thenReturn(List.of(downMonitor));
 
         SingleAlert alert = SingleAlert.builder()
                 .id(301L)
@@ -1414,7 +1415,7 @@ class ObserveEntityServiceTest {
                 .instance("noise-control-api.default.svc.cluster.local")
                 .status(CommonConstants.MONITOR_UP_CODE)
                 .build();
-        when(monitorDao.findMonitorsByIdIn(Set.of(401L))).thenReturn(List.of(monitor));
+        when(monitorDao.findByWorkspaceIdAndIdIn("team-a", Set.of(401L))).thenReturn(List.of(monitor));
 
         SingleAlert alert = SingleAlert.builder()
                 .id(501L)
@@ -1498,7 +1499,7 @@ class ObserveEntityServiceTest {
                 .status(CommonConstants.MONITOR_UP_CODE)
                 .labels(Map.of("hertzbeat.workspace_id", "team-a"))
                 .build();
-        when(monitorDao.findMonitorsByIdIn(Set.of(1401L))).thenReturn(List.of(monitor));
+        when(monitorDao.findByWorkspaceIdAndIdIn("team-a", Set.of(1401L))).thenReturn(List.of(monitor));
         when(singleAlertDao.findAll(any(Specification.class), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(Collections.emptyList()));
 
@@ -1617,7 +1618,7 @@ class ObserveEntityServiceTest {
                 .instance("example.biz:443")
                 .status(CommonConstants.MONITOR_UP_CODE)
                 .build();
-        when(monitorDao.findMonitorsByIdIn(Set.of(301L))).thenReturn(List.of(boundMonitor));
+        when(monitorDao.findByWorkspaceIdAndIdIn("team-a", Set.of(301L))).thenReturn(List.of(boundMonitor));
 
         SingleAlert firstAlert = SingleAlert.builder()
                 .id(401L)
@@ -2092,7 +2093,7 @@ class ObserveEntityServiceTest {
                 .instance("checkout.default.svc.cluster.local")
                 .status(CommonConstants.MONITOR_DOWN_CODE)
                 .build();
-        when(monitorDao.findMonitorsByIdIn(Set.of(401L))).thenReturn(List.of(monitor));
+        when(monitorDao.findByWorkspaceIdAndIdIn("team-a", Set.of(401L))).thenReturn(List.of(monitor));
 
         SingleAlert alert = SingleAlert.builder()
                 .id(501L)
@@ -2142,7 +2143,7 @@ class ObserveEntityServiceTest {
                 .instance("checkout.default.svc.cluster.local")
                 .status(CommonConstants.MONITOR_DOWN_CODE)
                 .build();
-        when(monitorDao.findMonitorsByIdIn(Set.of(407L))).thenReturn(List.of(monitor));
+        when(monitorDao.findByWorkspaceIdAndIdIn("team-a", Set.of(407L))).thenReturn(List.of(monitor));
 
         SingleAlert teamAlphaAlert = SingleAlert.builder()
                 .id(623L)
@@ -2192,7 +2193,7 @@ class ObserveEntityServiceTest {
                 .instance("checkout.default.svc.cluster.local")
                 .status(CommonConstants.MONITOR_DOWN_CODE)
                 .build();
-        when(monitorDao.findMonitorsByIdIn(Set.of(403L))).thenReturn(List.of(monitor));
+        when(monitorDao.findByWorkspaceIdAndIdIn("team-a", Set.of(403L))).thenReturn(List.of(monitor));
 
         SingleAlert criticalAlert = SingleAlert.builder()
                 .id(601L)
@@ -2234,7 +2235,7 @@ class ObserveEntityServiceTest {
                 .instance("checkout.default.svc.cluster.local")
                 .status(CommonConstants.MONITOR_DOWN_CODE)
                 .build();
-        when(monitorDao.findMonitorsByIdIn(Set.of(405L))).thenReturn(List.of(monitor));
+        when(monitorDao.findByWorkspaceIdAndIdIn("team-a", Set.of(405L))).thenReturn(List.of(monitor));
 
         SingleAlert resolvedAlert = SingleAlert.builder()
                 .id(613L)
@@ -2271,7 +2272,7 @@ class ObserveEntityServiceTest {
                 .instance("checkout.default.svc.cluster.local")
                 .status(CommonConstants.MONITOR_DOWN_CODE)
                 .build();
-        when(monitorDao.findMonitorsByIdIn(Set.of(406L))).thenReturn(List.of(monitor));
+        when(monitorDao.findByWorkspaceIdAndIdIn("team-a", Set.of(406L))).thenReturn(List.of(monitor));
 
         SingleAlert acknowledgedAlert = SingleAlert.builder()
                 .id(614L)
@@ -2307,7 +2308,7 @@ class ObserveEntityServiceTest {
                 .instance("checkout.default.svc.cluster.local")
                 .status(CommonConstants.MONITOR_DOWN_CODE)
                 .build();
-        when(monitorDao.findMonitorsByIdIn(Set.of(404L))).thenReturn(List.of(monitor));
+        when(monitorDao.findByWorkspaceIdAndIdIn("team-a", Set.of(404L))).thenReturn(List.of(monitor));
 
         SingleAlert warningAlert = SingleAlert.builder()
                 .id(611L)
@@ -2357,7 +2358,7 @@ class ObserveEntityServiceTest {
                 .status(CommonConstants.MONITOR_UP_CODE)
                 .gmtUpdate(LocalDateTime.of(2026, 3, 19, 8, 30))
                 .build();
-        when(monitorDao.findMonitorsByIdIn(Set.of(601L, 602L))).thenReturn(List.of(mysqlDown, redisUp));
+        when(monitorDao.findByWorkspaceIdAndIdIn("team-a", Set.of(601L, 602L))).thenReturn(List.of(mysqlDown, redisUp));
 
         var page = observeEntityService.getEntityMonitors(51L, CommonConstants.MONITOR_DOWN_CODE, "mysql", 0, 10);
 
@@ -2393,7 +2394,7 @@ class ObserveEntityServiceTest {
                 .status(CommonConstants.MONITOR_DOWN_CODE)
                 .gmtUpdate(LocalDateTime.of(2026, 3, 19, 10, 0))
                 .build();
-        when(monitorDao.findMonitorsByIdIn(Set.of(611L, 612L))).thenReturn(List.of(recentHealthyMonitor, olderDownMonitor));
+        when(monitorDao.findByWorkspaceIdAndIdIn("team-a", Set.of(611L, 612L))).thenReturn(List.of(recentHealthyMonitor, olderDownMonitor));
 
         var page = observeEntityService.getEntityMonitors(53L, null, null, 0, 10);
 

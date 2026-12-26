@@ -46,6 +46,17 @@ public final class GreptimeNativeTraces {
      * (workspace, trace/span IDs, event time). Distinct input hashes and conflicting historical payloads survive.
      */
     public static String acceptedRows(String immutablePredicate) {
+        return acceptedRows(TABLE, immutablePredicate);
+    }
+
+    /** Probe historical rows with a set of referenced traces, without hashing the history itself. */
+    public static String acceptedTraceRows(String traceSelection, String immutablePredicate) {
+        String source = "(SELECT DISTINCT trace_id FROM (" + traceSelection + ") selected) refs"
+                + " RIGHT SEMI JOIN " + TABLE + " history ON refs.trace_id=history.trace_id";
+        return acceptedRows(source, immutablePredicate);
+    }
+
+    private static String acceptedRows(String source, String immutablePredicate) {
         String hash = span(WarehouseConstants.APM_INTEGRATION_INPUT_HASH);
         String observed = span(WarehouseConstants.APM_INTEGRATION_OBSERVED_AT);
         String revision = span("hertzbeat.normalization.revision");
@@ -54,11 +65,11 @@ public final class GreptimeNativeTraces {
                 + ",trace_id,span_id," + hash + " ORDER BY TRY_CAST(" + observed + " AS BIGINT) ASC NULLS LAST,"
                 + "TRY_CAST(" + revision + " AS BIGINT) ASC NULLS LAST,service_name,"
                 + "json_get(resource_attributes,'$'),json_get(span_attributes,'$')) AS arrival"
-                + " FROM " + TABLE + " WHERE " + immutablePredicate;
+                + " FROM " + source + " WHERE " + immutablePredicate;
         String accepted = "SELECT DISTINCT " + NATIVE_COLUMNS + "," + hash + " AS sdk_hash,"
                 + "COALESCE(" + span(WarehouseConstants.APM_INTEGRATION_ORIGINAL) + "," + span("service.name") + ") AS reported_alias"
                 + " FROM (" + ranked + ") ranked WHERE arrival=1 OR " + hash + " IS NULL";
-        String sdkAttributes = "CASE WHEN " + span("_dd.base_service") + " IS NOT NULL AND " + span("_dd.svc_src") + " IS NOT NULL THEN ";
+        String sdkAttributes = "CASE WHEN " + legacyCandidate() + " THEN ";
         String attributes = "SELECT *,"
                 + sdkAttributes + "json_object_keys(CAST(json_get(span_attributes,'$') AS BYTEA)) END AS attribute_keys,"
                 + sdkAttributes + "CAST(json_get(span_attributes,'$.*') AS ARRAY<BYTEA>) END AS attribute_values"
@@ -69,6 +80,15 @@ public final class GreptimeNativeTraces {
                 + "COUNT(sdk_hash) OVER compatible AS stamped FROM (" + compared + ") compared WINDOW compatible AS (PARTITION BY "
                 + STABLE_COLUMNS + ",reported_alias,business_attributes)) checked"
                 + " WHERE sdk_hash IS NULL OR business_attributes IS NULL OR versions<>2 OR stamped<>1";
+    }
+
+    /** Only stamped inputs and their possible legacy counterparts participate in integration resolution. */
+    public static String integrationCandidate() {
+        return "(" + span(WarehouseConstants.APM_INTEGRATION_INPUT_HASH) + " IS NOT NULL OR (" + legacyCandidate() + "))";
+    }
+
+    private static String legacyCandidate() {
+        return span("_dd.base_service") + " IS NOT NULL AND " + span("_dd.svc_src") + " IS NOT NULL";
     }
 
     /** Legacy installation-wide reads only rank trace IDs with stamped SDK inputs. */

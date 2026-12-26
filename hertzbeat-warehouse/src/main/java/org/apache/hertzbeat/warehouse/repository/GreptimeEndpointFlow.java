@@ -24,7 +24,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.stream.Collectors;
 import org.apache.hertzbeat.warehouse.db.GreptimeSqlQueryExecutor;
 import org.apache.hertzbeat.warehouse.repository.GreptimeServiceObservationRepository.RequestSamples;
 
@@ -51,10 +50,9 @@ public record GreptimeEndpointFlow(long requests, int sampled, List<Invocation> 
         if (samples.rows().isEmpty()) {
             return new GreptimeEndpointFlow(samples.total(), 0, List.of());
         }
-        String traceIds = samples.rows().stream().map(row -> row.traceId()).distinct()
-                .map(GreptimePeerCalls::literal).collect(Collectors.joining(","));
+        var traceIds = samples.rows().stream().map(row -> row.traceId()).toList();
         String scoped = "WITH counted AS (SELECT s.*,COUNT(*) OVER (PARTITION BY trace_id) AS trace_size FROM "
-                + GreptimeServiceSpans.observationsForTraces(workspace, traceIds) + " s),"
+                + GreptimeServiceSpans.observationsForTraceIds(workspace, traceIds) + " s),"
                 + " scoped AS (SELECT * FROM counted WHERE trace_size <= " + TraceQueryRepository.DISPLAY_SPAN_LIMIT + ")";
         String sql = GreptimePeerCalls.withPeers(scoped, null, null, null, false)
                 + " SELECT s.trace_id,s.span_id,s.parent_span_id,s.service_name,s.ns,s.env,s.span_kind,"

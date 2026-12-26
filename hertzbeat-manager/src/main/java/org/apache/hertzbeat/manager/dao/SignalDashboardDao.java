@@ -28,10 +28,10 @@ import org.springframework.data.jpa.repository.JpaRepository;
  */
 public interface SignalDashboardDao extends JpaRepository<SignalDashboardEntity, Long> {
 
-    @Query("select d from SignalDashboardEntity d where d.workspaceId = :workspace or d.workspaceId is null order by d.updateTime desc")
+    @Query("select d from SignalDashboardEntity d where d.workspaceId = :workspace and trim(:workspace) <> '' order by d.updateTime desc")
     List<SignalDashboardEntity> findVisible(String workspace);
 
-    @Query("select d from SignalDashboardEntity d where d.workspaceId = :workspace or d.workspaceId is null order by d.id")
+    @Query("select d from SignalDashboardEntity d where d.workspaceId = :workspace and trim(:workspace) <> '' order by d.id")
     org.springframework.data.domain.Slice<SignalDashboardEntity> findVisible(String workspace, org.springframework.data.domain.Pageable page);
 
     Optional<SignalDashboardEntity> findByDashboardKey(String dashboardKey);

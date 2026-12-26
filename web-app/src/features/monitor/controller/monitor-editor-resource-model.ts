@@ -30,6 +30,7 @@ import { isSelectableMonitorApp } from '../model/monitor-model';
 
 export type MonitorEditorCanonicalInput = {
   mode: MonitorEditorMode;
+  initialLabels?: Record<string, string> | undefined;
   id: number | undefined;
   app: string;
   apps: MonitorApp[] | undefined;
@@ -70,7 +71,11 @@ export function createMonitorEditorCanonicalDraft(input: MonitorEditorCanonicalI
     if (input.mode === 'edit' && input.detail && normalizeMonitorScrape(input.detail.monitor.scrape) !== input.scrape) {
       return createTransitionedDraft(input);
     }
-    return createMonitorEditorDraft(input.detail, input.app, input.scrape, input.defines);
+    const draft = createMonitorEditorDraft(input.detail, input.app, input.scrape, input.defines);
+    if (input.mode === 'new' && input.initialLabels) {
+      draft.monitor.labels = { ...input.initialLabels, ...draft.monitor.labels };
+    }
+    return draft;
   } catch (error) {
     if (error instanceof MonitorParamDraftError) return error;
     throw error;

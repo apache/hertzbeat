@@ -38,6 +38,7 @@ export type MonitorEditorCommandInput = {
   draft: MonitorEditorDraft | undefined;
   defines: MonitorParamDefine[];
   returnTo: string;
+  catalog?: { entityId: number; recheck: () => Promise<boolean> } | undefined;
   navigate: NavigateFunction;
   queryClient: QueryClient;
   message: {

@@ -45,7 +45,7 @@ import static org.mockito.Mockito.when;
 /**
  * Executes monitor filter specifications against H2 to verify their result sets.
  */
-@ExtendWith(MockitoExtension.class)
+@ExtendWith({MockitoExtension.class, MonitorWorkspaceExtension.class})
 class OldMonitorPageFilterTest {
 
     private static SessionFactory sessionFactory;
@@ -161,7 +161,7 @@ class OldMonitorPageFilterTest {
 
     @Test
     void labelValuesRetainDelimitersAfterTheFirstSeparator() {
-        session.persist(Monitor.builder().id(5L).name("URI endpoint").instance("uri.example").app("website")
+        session.persist(Monitor.builder().workspaceId("owner").id(5L).name("URI endpoint").instance("uri.example").app("website")
                 .status((byte) 1).labels(Map.of("endpoint", "http://web.example.com?a=b")).build());
         session.persist(monitor(6L, "Region endpoint", "region.example", "website", (byte) 1, "region=west"));
         session.flush();
@@ -185,7 +185,7 @@ class OldMonitorPageFilterTest {
     }
 
     private Monitor monitor(long id, String name, String instance, String app, byte status, String environment) {
-        return Monitor.builder().id(id).name(name).instance(instance).app(app).status(status)
+        return Monitor.builder().workspaceId("owner").id(id).name(name).instance(instance).app(app).status(status)
                 .labels(Map.of("env", environment)).build();
     }
 }

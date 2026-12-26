@@ -17,22 +17,19 @@
 
 import type { NavigateFunction } from 'react-router-dom';
 
-import { normalizeMonitorScrape, type MonitorEditorMode } from '../model/monitor-contract';
+import { normalizeMonitorScrape, type MonitorScrape } from '../model/monitor-contract';
 import { transitionMonitorEditorParam } from '../model/monitor-editor-draft';
 import type { MonitorEditorDraft, MonitorParamFormValue } from '../model/monitor-editor-model';
 
 type DraftUpdater = (updater: (value: MonitorEditorDraft) => MonitorEditorDraft) => void;
 
 type MonitorEditorActionsInput = {
-  mode: MonitorEditorMode;
-  id: number | undefined;
-  app: string;
   draft: MonitorEditorDraft | undefined;
   searchParams: URLSearchParams;
   pathname: string;
   navigate: NavigateFunction;
   updateDraft: DraftUpdater;
-  prepareTransition: (target: string) => void;
+  prepareTransition: (scrape: MonitorScrape, app?: string) => void;
   detect: () => Promise<void>;
   save: () => Promise<void>;
   cancel: () => void;
@@ -88,9 +85,8 @@ function changeMonitorEditorSource(input: MonitorEditorActionsInput, next: { app
   const params = new URLSearchParams(input.searchParams);
   if (next.app !== undefined) params.set('app', next.app);
   if (next.scrape !== undefined) params.set('scrape', normalizeMonitorScrape(next.scrape));
-  if (input.draft && next.app === undefined && next.scrape !== undefined) {
-    const target = `${input.mode}:${input.id ?? 'new'}:${input.app}:${normalizeMonitorScrape(next.scrape)}`;
-    input.prepareTransition(target);
+  if (input.draft && (next.scrape !== undefined || next.app !== undefined)) {
+    input.prepareTransition(normalizeMonitorScrape(params.get('scrape')), next.app);
   }
   void input.navigate(`${input.pathname}?${params.toString()}`);
 }

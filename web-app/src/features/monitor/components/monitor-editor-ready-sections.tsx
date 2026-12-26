@@ -55,7 +55,10 @@ export function MonitorEditorConnectionSection({
 }) {
   const { t } = useTranslation();
   return (
-    <OperationalSection title={t('monitor.editor.connection')}>
+    <OperationalSection
+      title={t('monitor.editor.connection')}
+      description={controller.state.fromCatalogService ? t('catalogMonitor.probeAddress') : undefined}
+    >
       <div className={`${styles.formRail} ${styles.form}`}>
         <MonitorEditorSourceFields
           mode={mode}

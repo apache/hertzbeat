@@ -150,7 +150,7 @@ public class WebsiteMonitorBatchService implements AutoCloseable {
         long deadline =
                 System.nanoTime()
                         + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(budgetMillis);
-        var existing = Set.copyOf(params.findExistingWebsiteHosts(hosts));
+        var existing = Set.copyOf(params.findExistingWebsiteHosts(hosts, caller.workspace()));
         List<Map<String, Object>> results = new ArrayList<>();
         for (String host : hosts) {
             boolean active = !closed.get() && System.nanoTime() < deadline && allowed(mayContinue);
@@ -223,7 +223,7 @@ public class WebsiteMonitorBatchService implements AutoCloseable {
                                 params.findExistingWebsiteHosts(
                                         prepared.stream()
                                                 .map(item -> item.params().get("host"))
-                                                .toList()));
+                                                .toList(), caller.workspace()));
         for (Prepared item : prepared) {
             items.findById(key(scope, item.input().idempotencyKey()))
                     .ifPresent(row -> requireSame(row, item));

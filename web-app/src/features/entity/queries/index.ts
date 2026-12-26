@@ -18,6 +18,7 @@
 export { loadEntities, classifyEntityReadError } from '../api/entity-api';
 export { readEntityQuery } from '../model/entity-query';
 
+export { registeredMonitorService } from '../model/catalog-service-identity';
 export { loadEntityDetail } from '../api/entity-api';
 export { loadEntityRedSignal } from '../api/entity-signal-api';
 export type { EntitySummary, EntityDetail, EntityPage } from '../model/entity-contract';

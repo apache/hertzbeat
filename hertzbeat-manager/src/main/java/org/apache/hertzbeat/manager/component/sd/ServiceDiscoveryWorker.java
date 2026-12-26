@@ -47,10 +47,12 @@ import org.apache.hertzbeat.manager.maintenance.MetadataMaintenanceParticipant;
 import org.apache.hertzbeat.manager.maintenance.MetadataMaintenancePhase;
 import org.apache.hertzbeat.manager.scheduler.ManagerWorkerPool;
 import org.apache.hertzbeat.manager.service.MonitorService;
+import org.apache.hertzbeat.manager.service.entity.MonitorWorkspace;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 
 /**
  * Service Discovery Worker
@@ -114,6 +116,91 @@ public class ServiceDiscoveryWorker
         maintenanceGate.stop();
     }
 
+    void reconcile(CollectRep.MetricsData metricsData) {
+        Monitor parent = monitorDao.findById(metricsData.getId()).orElse(null);
+        if (parent == null || !StringUtils.hasText(parent.getWorkspaceId())
+                || !StringUtils.hasText(parent.getScrape()) || CommonConstants.SCRAPE_STATIC.equals(parent.getScrape())
+                || parent.getStatus() == CommonConstants.MONITOR_PAUSED_CODE) {
+            return;
+        }
+        MonitorWorkspace.runAsWorker(parent.getWorkspaceId(), () -> reconcileChildren(parent, metricsData));
+    }
+
+    private void reconcileChildren(Monitor mainMonitor, CollectRep.MetricsData metricsData) {
+        Long monitorId = mainMonitor.getId();
+        // collector
+        final Optional<CollectorMonitorBind> collectorBind = collectorMonitorBindDao.findCollectorMonitorBindByMonitorId(monitorId);
+        String collector = collectorBind.map(CollectorMonitorBind::getCollector).orElse(null);
+        // params
+        List<Param> mainMonitorParams = paramDao.findParamsByMonitorId(monitorId);
+        final Map<String, MonitorBind> subMonitorBindMap = monitorBindDao.findMonitorBindsByBizId(monitorId)
+                .stream().collect(Collectors.toMap(MonitorBind::getKeyStr, item -> item));
+        Set<Long> existing = subMonitorBindMap.values().stream().map(MonitorBind::getMonitorId)
+                .collect(Collectors.toSet());
+        if (!existing.isEmpty() && monitorDao.countByWorkspaceIdAndIdIn(MonitorWorkspace.current(), existing) != existing.size()) {
+            throw new IllegalArgumentException("Monitor not found");
+        }
+        RowWrapper rowWrapper = metricsData.readRow();
+        Map<String, String> fieldsValue = Maps.newHashMapWithExpectedSize(8);
+        String defaultPort = mainMonitorParams.stream()
+                .filter(param -> FILED_PORT.equals(param.getField()))
+                .findFirst()
+                .map(Param::getParamValue)
+                .orElse("");
+        while (rowWrapper.hasNextRow()) {
+            rowWrapper = rowWrapper.nextRow();
+            fieldsValue.clear();
+            rowWrapper.cellStream().forEach(cell -> {
+                String value = cell.getValue();
+                fieldsValue.put(cell.getField().getName(), value);
+            });
+            final String host = fieldsValue.get(FILED_HOST);
+            final String port = Optional.ofNullable(fieldsValue.get(FILED_PORT))
+                    .filter(p -> !p.isEmpty())
+                    .orElse(defaultPort);
+            final String keyStr = host + ":" + port;
+            final String instance = port.isEmpty() ? host : host + ":" + port;
+            if (subMonitorBindMap.containsKey(keyStr)) {
+                subMonitorBindMap.remove(keyStr);
+                continue;
+            }
+            Monitor newMonitor = mainMonitor.clone();
+            newMonitor.setId(null);
+            newMonitor.setInstance(instance);
+            newMonitor.setName(newMonitor.getName() + "-" + host + ":" + port);
+            newMonitor.setScrape(CommonConstants.SCRAPE_STATIC);
+            newMonitor.setGmtCreate(LocalDateTime.now());
+            newMonitor.setGmtUpdate(LocalDateTime.now());
+            // replace host port
+            List<Param> newParams = new LinkedList<>();
+            for (Param param : mainMonitorParams) {
+                Param newParam = param.clone();
+                newParam.setId(null);
+                newParam.setGmtUpdate(null);
+                newParam.setGmtCreate(null);
+                if (FILED_HOST.equals(newParam.getField())) {
+                    newParam.setParamValue(host);
+                } else if (FILED_PORT.equals(newParam.getField())) {
+                    newParam.setParamValue(port);
+                }
+                newParams.add(newParam);
+            }
+            monitorService.addMonitor(newMonitor, newParams, collector, null);
+            MonitorBind monitorBind = MonitorBind.builder()
+                    .bizId(monitorId)
+                    .monitorId(newMonitor.getId())
+                    .keyStr(keyStr)
+                    .build();
+            monitorBindDao.save(monitorBind);
+        }
+        // hostMonitorMap only contains monitors which are already existed but not in service discovery data
+        // due to monitors that coincide with service discovery data are removed.
+        // Thus, all monitors still in hostMonitorMap need to be cancelled.
+        final Set<Long> needCancelMonitorIdSet = subMonitorBindMap.values().stream()
+                .map(MonitorBind::getMonitorId).collect(Collectors.toSet());
+        monitorService.deleteMonitors(needCancelMonitorIdSet);
+    }
+
     private class SdUpdateTask implements Runnable {
         @Override
         public void run() {
@@ -153,78 +240,7 @@ public class ServiceDiscoveryWorker
                         continue;
                     }
                     backoff.reset();
-                    Long monitorId = metricsData.getId();
-                    final Monitor mainMonitor = monitorDao.findById(monitorId).orElse(null);
-                    if (mainMonitor == null) {
-                        log.warn("No monitor found for id {}", monitorId);
-                        continue;
-                    }
-                    // collector
-                    final Optional<CollectorMonitorBind> collectorBind = collectorMonitorBindDao.findCollectorMonitorBindByMonitorId(monitorId);
-                    String collector = collectorBind.map(CollectorMonitorBind::getCollector).orElse(null);
-                    // params
-                    List<Param> mainMonitorParams = paramDao.findParamsByMonitorId(monitorId);
-                    final Map<String, MonitorBind> subMonitorBindMap = monitorBindDao.findMonitorBindsByBizId(monitorId)
-                            .stream().collect(Collectors.toMap(MonitorBind::getKeyStr, item -> item));
-                    RowWrapper rowWrapper = metricsData.readRow();
-                    Map<String, String> fieldsValue = Maps.newHashMapWithExpectedSize(8);
-                    String defaultPort = mainMonitorParams.stream()
-                            .filter(param -> FILED_PORT.equals(param.getField()))
-                            .findFirst()
-                            .map(Param::getParamValue)
-                            .orElse("");
-                    while (rowWrapper.hasNextRow()) {
-                        rowWrapper = rowWrapper.nextRow();
-                        fieldsValue.clear();
-                        rowWrapper.cellStream().forEach(cell -> {
-                            String value = cell.getValue();
-                            fieldsValue.put(cell.getField().getName(), value);
-                        });
-                        final String host = fieldsValue.get(FILED_HOST);
-                        final String port = Optional.ofNullable(fieldsValue.get(FILED_PORT))
-                                .filter(p -> !p.isEmpty())
-                                .orElse(defaultPort);
-                        final String keyStr = host + ":" + port;
-                        final String instance = port.isEmpty() ? host : host + ":" + port;
-                        if (subMonitorBindMap.containsKey(keyStr)) {
-                            subMonitorBindMap.remove(keyStr);
-                            continue;
-                        }
-                        Monitor newMonitor = mainMonitor.clone();
-                        newMonitor.setId(null);
-                        newMonitor.setInstance(instance);
-                        newMonitor.setName(newMonitor.getName() + "-" + host + ":" + port);
-                        newMonitor.setScrape(CommonConstants.SCRAPE_STATIC);
-                        newMonitor.setGmtCreate(LocalDateTime.now());
-                        newMonitor.setGmtUpdate(LocalDateTime.now());
-                        // replace host port
-                        List<Param> newParams = new LinkedList<>();
-                        for (Param param : mainMonitorParams) {
-                            Param newParam = param.clone();
-                            newParam.setId(null);
-                            newParam.setGmtUpdate(null);
-                            newParam.setGmtCreate(null);
-                            if (FILED_HOST.equals(newParam.getField())) {
-                                newParam.setParamValue(host);
-                            } else if (FILED_PORT.equals(newParam.getField())) {
-                                newParam.setParamValue(port);
-                            }
-                            newParams.add(newParam);
-                        }
-                        monitorService.addMonitor(newMonitor, newParams, collector, null);
-                        MonitorBind monitorBind = MonitorBind.builder()
-                                .bizId(monitorId)
-                                .monitorId(newMonitor.getId())
-                                .keyStr(keyStr)
-                                .build();
-                        monitorBindDao.save(monitorBind);
-                    }
-                    // hostMonitorMap only contains monitors which are already existed but not in service discovery data
-                    // due to monitors that coincide with service discovery data are removed.
-                    // Thus, all monitors still in hostMonitorMap need to be cancelled.
-                    final Set<Long> needCancelMonitorIdSet = subMonitorBindMap.values().stream()
-                            .map(MonitorBind::getMonitorId).collect(Collectors.toSet());
-                    monitorService.deleteMonitors(needCancelMonitorIdSet);
+                    reconcile(metricsData);
                 } catch (CommonDataQueueUnknownException ue) {
                     if (!BackoffUtils.shouldContinueAfterBackoff(backoff)) {
                         break;
