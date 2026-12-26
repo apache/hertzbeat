@@ -250,6 +250,7 @@ metrics:
     http:
       host: ^_^host^_^
       port: ^_^port^_^
+      timeout: ^_^timeout^_^
       url: /actuator/metrics/jvm.threads.states
       method: GET
       ssl: ^_^ssl^_^
@@ -290,6 +291,7 @@ metrics:
     http:
       host: ^_^host^_^
       port: ^_^port^_^
+      timeout: ^_^timeout^_^
       url: /actuator/metrics/jvm.threads.states?tag=state:^o^state^o^
       method: GET
       ssl: ^_^ssl^_^
@@ -320,6 +322,7 @@ metrics:
     http:
       host: ^_^host^_^
       port: ^_^port^_^
+      timeout: ^_^timeout^_^
       url: /actuator/metrics/jvm.memory.used
       method: GET
       ssl: ^_^ssl^_^
@@ -363,6 +366,7 @@ metrics:
     http:
       host: ^_^host^_^
       port: ^_^port^_^
+      timeout: ^_^timeout^_^
       url: /actuator/metrics/jvm.memory.used?tag=id:^o^id^o^
       method: GET
       ssl: ^_^ssl^_^

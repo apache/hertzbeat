@@ -27,6 +27,7 @@ import type {
   GuideBlock,
   RenderResponse
 } from '../model/instrumentation-v2-contract';
+import type { ReceiptCatalogActionsView } from '../model/receipt-catalog-actions-model';
 import { InstrumentationDetectionPanel } from './instrumentation-detection-panel';
 import { selectedTransport } from '../model/instrumentation-setup';
 import { launchAdvice } from '../model/instrumentation-launch';
@@ -46,6 +47,7 @@ export function InstrumentationGuideWorkspace(props: {
   detection?: DetectionResponse;
   detecting: boolean;
   detectionError: boolean;
+  receiptActions?: ReceiptCatalogActionsView;
   onCopy: (block: GuideBlock) => Promise<void>;
   onEdit: () => void;
   onDetect: () => void;
@@ -141,6 +143,7 @@ function DestinationRail({
         signals={props.guide.signals}
         navigationDisabled={Boolean(props.tokenAcknowledgementRequired)}
         {...(props.detection ? { response: props.detection } : {})}
+        {...(props.receiptActions ? { receiptActions: props.receiptActions } : {})}
         detecting={props.detecting}
         error={props.detectionError}
         onRetry={props.onDetect}
