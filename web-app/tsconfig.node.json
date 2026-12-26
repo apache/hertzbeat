@@ -14,6 +14,7 @@
     "types": ["node"]
   },
   "include": [
+    "playwright.ordering.config.ts",
     "vite.config.ts",
     "playwright.config.ts",
     "playwright.visual.config.ts",
@@ -22,6 +23,8 @@
     "tests/browser/**/*.ts",
     "eslint.config.mjs",
     "scripts/locale-catalog-plugin.ts",
+    "playwright.telemetry.config.ts",
+    "playwright.release.config.ts",
     "playwright.ai.config.ts"
   ]
 }

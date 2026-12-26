@@ -15,16 +15,62 @@
  * limitations under the License.
  */
 
-import { useState, type ReactNode } from 'react';
-import { useTranslation } from 'react-i18next';
-import styles from './log-issues.module.css';
-export function LogIssueDisclosure({ children }: { children: ReactNode }) {
-  const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
-  return (
-    <details className={styles.region} onToggle={event => setOpen(event.currentTarget.open)}>
-      <summary>{t('explore.logIssues.title')}</summary>
-      {open && children}
-    </details>
-  );
+.search {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+}
+
+.search form,
+.field {
+  display: grid;
+  gap: 6px;
+}
+
+.search fieldset {
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.records {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.records table {
+  width: 100%;
+  min-width: 38rem;
+  border-collapse: collapse;
+}
+
+.search th,
+.search td {
+  padding: 6px;
+  text-align: start;
+  vertical-align: top;
+  border-bottom: 1px solid var(--ant-color-border-secondary);
+  overflow-wrap: anywhere;
+}
+
+.records th,
+.records td:nth-child(2) {
+  white-space: nowrap;
+}
+
+.records td:nth-child(2) {
+  font-variant-numeric: tabular-nums;
+}
+
+.records td:nth-child(3) {
+  min-width: 15ch;
+}
+
+.search summary {
+  cursor: pointer;
+}
+
+.search pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }

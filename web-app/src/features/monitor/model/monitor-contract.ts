@@ -172,6 +172,7 @@ export type MonitorMetricOption = {
   field: string;
   unit?: string;
   historySupported?: false;
+  dimension?: string;
 };
 export type MonitorMetricValue = {
   origin: string | null;

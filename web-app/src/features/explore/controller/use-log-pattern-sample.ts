@@ -34,7 +34,7 @@ export function useLogPatternSample(
       mode === 'patterns'
         ? exploreQueryKeys.logPatterns(path, revision)
         : exploreQueryKeys.logCalculated(path, revision),
-    queryFn: ({ signal }) => loadLogPatternSample(path, signal),
+    queryFn: ({ signal }) => loadLogPatternSample(path, signal, mode),
     enabled,
     retry: false,
     refetchOnWindowFocus: false

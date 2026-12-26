@@ -18,6 +18,7 @@
 import type { PluginLoader } from '@perses-dev/plugin-system';
 import { getPluginModuleCompoundKey } from '@perses-dev/plugin-system';
 
+import { HertzBeatAlertEvents } from './dashboard-alert-events';
 import { HertzBeatSnapshotLogQuery, HertzBeatSnapshotTimeSeriesQuery } from './hertzbeat-snapshot-query';
 
 export function withCompoundPluginKeys(loader: PluginLoader): PluginLoader {
@@ -46,6 +47,7 @@ export function withCompoundPluginKeys(loader: PluginLoader): PluginLoader {
 }
 
 export const hertzBeatSnapshotPlugin = {
+  HertzBeatAlertEvents,
   HertzBeatSnapshotLogQuery,
   HertzBeatSnapshotTimeSeriesQuery
 };

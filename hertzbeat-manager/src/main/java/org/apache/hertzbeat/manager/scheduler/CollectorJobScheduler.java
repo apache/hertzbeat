@@ -59,7 +59,10 @@ import org.apache.hertzbeat.manager.service.helper.MonitorJobConfigmapMapper;
 import org.apache.hertzbeat.manager.service.helper.MonitorJobScheduleMapper;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.AutoConfigureAfter;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * collector service
@@ -72,6 +75,10 @@ public class CollectorJobScheduler implements CollectorScheduling, CollectJobSch
     private final Map<Long, Job> jobContentCache = new ConcurrentHashMap<>(16);
 
     // Cache and assignment mutations are serialized on this scheduler, including rebalance dispatch.
+    private record PendingJob(Job snapshot, String collector, Long replacedId) {
+    }
+
+    private final Map<Long, PendingJob> retryJobs = new HashMap<>();
     private final Map<Long, Long> monitorJobIds = new ConcurrentHashMap<>(16);
 
     private final Map<String, CompletableFuture<List<CollectRep.MetricsData>>> pendingInvocations = new ConcurrentHashMap<>();
@@ -384,8 +391,52 @@ public class CollectorJobScheduler implements CollectorScheduling, CollectJobSch
 
     @Override
     public synchronized long addAsyncCollectJob(Job job, String collector) {
-        Long previousJobId = monitorJobIds.get(job.getMonitorId());
+        return scheduleJob(job, collector, null);
+    }
+
+    private long scheduleJob(Job job, String collector, Long replacedId) {
         long jobId = SnowFlakeIdGenerator.generateId();
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            // The caller persists this ID together with the monitor, its parameters and bindings.
+            // Publishing the job earlier would let the first result arrive before its owner exists.
+            PendingJob pending = new PendingJob(job.clone(), collector, replacedId);
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    dispatchCommittedMonitor(jobId, pending);
+                }
+            });
+        } else {
+            activateJob(jobId, job, collector, replacedId);
+        }
+        return jobId;
+    }
+
+    private synchronized void dispatchCommittedMonitor(long jobId, PendingJob pending) {
+        retryJobs.remove(jobId);
+        long monitorId = pending.snapshot().getMonitorId();
+        try {
+            Monitor monitor = monitorDao.findById(monitorId).orElse(null);
+            if (monitor != null && Objects.equals(monitor.getJobId(), jobId)
+                    && !Objects.equals(monitor.getStatus(), CommonConstants.MONITOR_PAUSED_CODE)) {
+                activateJob(jobId, pending.snapshot().clone(), pending.collector(), pending.replacedId());
+            }
+        } catch (RuntimeException failure) {
+            // A commit cannot be rolled back here. Never issue an accepted job twice on a cleanup error.
+            if (!Objects.equals(monitorJobIds.get(monitorId), jobId)) {
+                retryJobs.put(jobId, pending);
+            }
+            log.warn("Failed to activate committed collection job {} for monitor {}", jobId, monitorId, failure);
+        }
+    }
+
+    @Scheduled(fixedDelay = 30_000)
+    public synchronized void retryCommittedMonitors() {
+        Map.copyOf(retryJobs).forEach(this::dispatchCommittedMonitor);
+    }
+
+    private void activateJob(long jobId, Job job, String collector, Long replacedId) {
+        Long previousJobId = monitorJobIds.get(job.getMonitorId());
         job.setId(jobId);
         jobContentCache.put(jobId, job.clone());
         monitorJobIds.put(job.getMonitorId(), jobId);
@@ -409,7 +460,9 @@ public class CollectorJobScheduler implements CollectorScheduling, CollectJobSch
         if (previousJobId != null) {
             cancelAsyncCollectJob(previousJobId);
         }
-        return jobId;
+        if (replacedId != null && !replacedId.equals(previousJobId)) {
+            cancelAsyncCollectJob(replacedId);
+        }
     }
 
     private void dispatchAsyncCollectJob(Job job, String collector) {
@@ -447,20 +500,12 @@ public class CollectorJobScheduler implements CollectorScheduling, CollectJobSch
 
     @Override
     public synchronized long updateAsyncCollectJob(Job modifyJob) {
-        // delete and add
-        long preJobId = modifyJob.getId();
-        long newJobId = addAsyncCollectJob(modifyJob, null);
-        cancelAsyncCollectJob(preJobId);
-        return newJobId;
+        return updateAsyncCollectJob(modifyJob, null);
     }
 
     @Override
     public synchronized long updateAsyncCollectJob(Job modifyJob, String collector) {
-        // delete and add
-        long preJobId = modifyJob.getId();
-        long newJobId = addAsyncCollectJob(modifyJob, collector);
-        cancelAsyncCollectJob(preJobId);
-        return newJobId;
+        return scheduleJob(modifyJob, collector, modifyJob.getId());
     }
 
     @Override
@@ -468,6 +513,7 @@ public class CollectorJobScheduler implements CollectorScheduling, CollectJobSch
         if (jobId == null) {
             return;
         }
+        retryJobs.remove(jobId);
         Job removed = jobContentCache.remove(jobId);
         if (removed != null) {
             monitorJobIds.remove(removed.getMonitorId(), jobId);

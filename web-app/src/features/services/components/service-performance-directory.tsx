@@ -15,22 +15,47 @@
  * limitations under the License.
  */
 
-import { Button, Grid, Select, Table } from 'antd';
+import { Button, Grid, Select } from 'antd';
+import { useState, type PropsWithChildren } from 'react';
+import { ServiceDirectoryTable } from './service-directory-table';
+import type { ServiceTableLayout } from './use-service-table-layout';
 import { useTranslation } from 'react-i18next';
 import { OperationalStatePanel } from '@/shared/operational-page';
 import { serviceSortKeys, type ServicePerformancePage } from '../model/service-performance-model';
 import type { ServicesViewProps } from '../model/services-model';
 import { performanceColumns } from './service-performance-columns';
 import styles from './services-view.module.css';
-export function ServicePerformanceDirectory({ state, actions }: ServicesViewProps) {
+type DirectoryProps = ServicesViewProps & { layout: ServiceTableLayout };
+function performanceState(state: ServicesViewProps['state']) {
   const read = state.performance;
   const page = read?.kind === 'ready' ? read.data : undefined;
   const kind = !state.validWindow ? 'invalid' : (page?.state ?? read?.kind ?? 'loading');
+  return { page, kind };
+}
+
+export function ServicePerformanceDirectory({ state, actions, layout }: DirectoryProps) {
+  const { t } = useTranslation();
+  const narrow = Grid.useBreakpoint().sm === false;
+  const [allColumns, setAllColumns] = useState(false);
+  const { page, kind } = performanceState(state);
   return (
     <>
-      <PerformanceToolbar state={state} actions={actions} total={kind === 'ready' ? page?.totalElements : undefined} />
+      <PerformanceToolbar state={state} actions={actions} total={kind === 'ready' ? page?.totalElements : undefined}>
+        {narrow && kind === 'ready' && Boolean(page?.content.length) && (
+          <Button aria-pressed={allColumns} onClick={() => setAllColumns(shown => !shown)}>
+            {t(allColumns ? 'services.compactColumns' : 'services.showAllColumns')}
+          </Button>
+        )}
+      </PerformanceToolbar>
       <div className={kind === 'loading' ? styles.pendingPerformance : undefined}>
-        <PerformanceContent state={state} actions={actions} kind={kind} page={page} />
+        <PerformanceContent
+          layout={layout}
+          compact={narrow && !allColumns}
+          state={state}
+          actions={actions}
+          kind={kind}
+          page={page}
+        />
       </div>
     </>
   );
@@ -39,24 +64,31 @@ function PerformanceContent({
   state,
   actions,
   kind,
-  page
-}: ServicesViewProps & { kind: string; page: ServicePerformancePage | undefined }) {
+  page,
+  layout,
+  compact
+}: DirectoryProps & { compact: boolean; kind: string; page: ServicePerformancePage | undefined }) {
   if (kind !== 'ready' || !page) return <PerformanceState kind={kind} actions={actions} />;
   if (!page.content.length)
     return <ServiceDirectoryEmpty state={state} actions={actions} total={page.totalElements ?? 0} />;
-  return <PerformanceResults state={state} actions={actions} page={page} />;
+  return <PerformanceResults compact={compact} layout={layout} state={state} actions={actions} page={page} />;
 }
-function PerformanceResults({ state, actions, page }: ServicesViewProps & { page: ServicePerformancePage }) {
+function PerformanceResults({
+  state,
+  actions,
+  page,
+  layout,
+  compact
+}: DirectoryProps & { page: ServicePerformancePage; compact: boolean }) {
   const { t } = useTranslation();
-  const compact = Grid.useBreakpoint().sm === false;
   return (
     <>
-      <Table
-        size="small"
+      <ServiceDirectoryTable
+        layout={layout}
+        compact={compact}
         rowKey={row => row.entity.id}
         columns={performanceColumns(t, actions, compact, state.query.sort)}
         dataSource={page.content}
-        {...(compact ? { tableLayout: 'fixed' as const } : { scroll: { x: 1050 } })}
         pagination={{
           current: page.pageIndex + 1,
           pageSize: 10,
@@ -68,13 +100,19 @@ function PerformanceResults({ state, actions, page }: ServicesViewProps & { page
     </>
   );
 }
-function PerformanceToolbar({ state, actions, total }: ServicesViewProps & { total: number | null | undefined }) {
+function PerformanceToolbar({
+  state,
+  actions,
+  total,
+  children
+}: PropsWithChildren<ServicesViewProps & { total: number | null | undefined }>) {
   const { t } = useTranslation();
   return (
     <>
       <p className={styles.note}>{t('services.performanceScope')}</p>
       <div className={styles.performanceControls}>
         <span>{total == null ? t('services.directory') : t('services.resultCount', { count: total })}</span>
+        {children}
         <label>
           {t('services.sort')}
           <Select

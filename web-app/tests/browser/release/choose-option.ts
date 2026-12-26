@@ -1,10 +1,10 @@
 /*
  * Licensed to the Apache Software Foundation (ASF) under one or more
- * contributor license agreements. See the NOTICE file distributed with
+ * contributor license agreements.  See the NOTICE file distributed with
  * this work for additional information regarding copyright ownership.
  * The ASF licenses this file to You under the Apache License, Version 2.0
  * (the "License"); you may not use this file except in compliance with
- * the License. You may obtain a copy of the License at
+ * the License.  You may obtain a copy of the License at
  *
  *     http://www.apache.org/licenses/LICENSE-2.0
  *
@@ -15,18 +15,12 @@
  * limitations under the License.
  */
 
-import type { ExactTimeWindow } from '@/shared/query-context';
-import type { ExploreLogPreferenceScope } from '../model/explore-log-display-preferences';
-import type { LogExploreQuery } from '../model/explore-query';
-import { issueScopePath } from '../api/log-issue-scope';
+import { expect, type Locator, type Page } from '@playwright/test';
 
-export function issueRequest(
-  actor: ExploreLogPreferenceScope,
-  query: LogExploreQuery,
-  window: ExactTimeWindow,
-  revision: number
-) {
-  return { actor, scope: issueScopePath(query, window), revision };
+export async function chooseOption(page: Page, select: Locator, option: string) {
+  await expect(select).toBeEnabled();
+  await select.press('Enter');
+  const entry = page.locator('.ant-select-dropdown:visible .ant-select-item-option').filter({ hasText: option });
+  await expect(entry).toHaveCount(1);
+  await entry.click();
 }
-
-export type IssueRequest = ReturnType<typeof issueRequest>;

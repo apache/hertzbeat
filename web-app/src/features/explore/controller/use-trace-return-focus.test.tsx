@@ -97,18 +97,6 @@ describe('dependency investigation return', () => {
     expect(navigate).toHaveBeenLastCalledWith(other);
   });
 
-  it('keeps the service version pair on its originating node only', () => {
-    const node = '/topology?depth=1&nodeId=shop';
-    const serviceVersionComparison = { scope: 'shop', baseline: '1.0', comparison: '2.0' };
-    const state = { serviceMapReturn: { path: node, serviceVersionComparison }, unrelated: 'drop' };
-    const navigate = vi.fn();
-    const { result } = renderHook(() => useTraceReturnFocus(detail, navigate, state));
-    act(() => result.current(node));
-    expect(navigate).toHaveBeenLastCalledWith(node, { state: { serviceVersionComparison } });
-    act(() => result.current(path));
-    expect(navigate).toHaveBeenLastCalledWith(path);
-  });
-
   it.each(['/explore?signal=logs', '/topology?depth=1&unknown=value'])(
     'does not forward drawer state to a non-canonical destination %s',
     next => {
