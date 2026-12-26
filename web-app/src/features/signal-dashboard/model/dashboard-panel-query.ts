@@ -29,7 +29,7 @@ import {
   type ExactTimeWindow
 } from '@/shared/query-context';
 
-type DashboardVariableValues = Partial<Record<'serviceName' | 'serviceNamespace' | 'environment', string>>;
+import type { DashboardVariables as DashboardVariableValues } from './signal-dashboard-view-query';
 export type DashboardPanelQueryInput = {
   panel: HertzBeatDashboardDocument['spec']['panels'][string];
   variables: HertzBeatDashboardDocument['spec']['variables'];
@@ -75,14 +75,29 @@ function resolveVariableValues(
   if (names.size !== variables.length || Object.keys(variableValues).some(name => !names.has(name))) return undefined;
   const values = new Map<string, string>();
   for (const variable of variables) {
-    const value =
-      variableValues[variable.spec.name] ??
-      (variable.kind === 'TextVariable' ? variable.spec.value : variable.spec.defaultValue);
-    if (!validVariableValue(value)) return undefined;
+    const value = scalarVariable(variable, variableValues);
+    if (typeof value !== 'string' || !validVariableValue(value)) return undefined;
     if (variable.kind === 'ListVariable' && !variable.spec.plugin.spec.values.includes(value)) return undefined;
     values.set(variable.spec.name, value);
   }
   return values;
+}
+
+function scalarVariable(
+  variable: DashboardPanelQueryInput['variables'][number],
+  variableValues: DashboardVariableValues
+) {
+  const selected =
+    variableValues[variable.spec.name] ??
+    (variable.kind === 'TextVariable' ? variable.spec.value : variable.spec.defaultValue);
+  return variable.kind === 'ListVariable' && variable.spec.allowAllValue && selected === '$__all'
+    ? variable.spec.plugin.spec.values[0]
+    : Array.isArray(selected) &&
+        variable.kind === 'ListVariable' &&
+        variable.spec.allowMultiple &&
+        selected.every(item => variable.spec.plugin.spec.values.includes(item))
+      ? selected[0]
+      : selected;
 }
 
 function validVariableValue(value: string) {

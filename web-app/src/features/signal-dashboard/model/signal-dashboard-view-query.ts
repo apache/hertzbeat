@@ -23,7 +23,7 @@ import {
 import { parseExactTimeWindow, type GlobalTimeRange } from '@/shared/time';
 import type { ExactTimeWindow } from '@/shared/query-context';
 
-export type DashboardVariables = Partial<Record<'serviceName' | 'serviceNamespace' | 'environment', string>>;
+export type DashboardVariables = Partial<Record<'serviceName' | 'serviceNamespace' | 'environment', string | string[]>>;
 export type DashboardQueryControls = {
   duration: GlobalTimeRange;
   variables: DashboardVariables;
@@ -38,7 +38,9 @@ const variableParams = {
 export function readDashboardViewQuery(params: URLSearchParams) {
   const variables: DashboardVariables = {};
   for (const [name, field] of Object.entries(variableParams)) {
+    const list = params.getAll(field + 'List');
     if (params.has(field)) variables[name as keyof DashboardVariables] = params.get(field)!;
+    else if (list.length) variables[name as keyof DashboardVariables] = list;
   }
   return {
     key: params.get('dashboard') ?? undefined,
@@ -66,7 +68,8 @@ export function buildDashboardViewPath(
   } else params.set('duration', time.duration);
   for (const [name, field] of Object.entries(variableParams)) {
     const value = variables[name as keyof DashboardVariables];
-    if (value !== undefined) params.set(field, value);
+    if (Array.isArray(value)) value.forEach(item => params.append(field + 'List', item));
+    else if (value !== undefined) params.set(field, value);
   }
   const result = canonicalSignalDashboardPath(`${signalDashboardPath}?${params}`);
   if (!result) throw new Error('Invalid dashboard view');

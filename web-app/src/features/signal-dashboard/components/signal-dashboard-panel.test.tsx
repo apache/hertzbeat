@@ -144,6 +144,19 @@ it('does not reuse the previous runtime revision when global refresh follows a p
   expect(runtime('logs').enabled).toBe(true);
 });
 
+it('shows the applied UTC range without a second identical zone label', () => {
+  const input = props();
+  input.state.timeZone = 'UTC';
+  render(
+    <I18nextProvider i18n={i18n}>
+      <SignalDashboardQueryControls {...input} />
+    </I18nextProvider>
+  );
+  const window = input.state.timeWindow!;
+  const label = formatShortLocalTimeRange(window.from, window.to, { timeZone: 'UTC' });
+  expect(screen.getByText(label, { normalizer: value => value })).toBeVisible();
+});
+
 it('formats the committed window in its displayed dashboard timezone', () => {
   vi.stubEnv('TZ', 'UTC');
   const input = props();
@@ -191,4 +204,30 @@ it('refreshes alert markers on a local retry and discards them when cancelled', 
   input.state.refreshRevision = 1;
   rerender(view());
   expect(current()).not.toEqual(local);
+});
+
+it('passes each selected variable with the applied query and exact time window to the runtime', () => {
+  const input = props();
+  const doc = structuredClone(document);
+  const environment = doc.spec.variables[2]!;
+  if (environment.kind !== 'ListVariable') throw new Error('List fixture');
+  environment.spec.allowMultiple = true;
+  input.state.document = doc;
+  input.state.preview = doc;
+  input.state.variables = { environment: ['staging', 'local-proof'] };
+  render(
+    <I18nextProvider i18n={i18n}>
+      <SignalDashboardPanel {...input} panelId="jvm" select={vi.fn()} selected={undefined} />
+    </I18nextProvider>
+  );
+  const rendered = screen.getAllByTestId('jvm').map(el => JSON.parse(el.textContent) as DashboardPanelRuntimeProps);
+  expect(rendered).toHaveLength(2);
+  for (const [index, env] of ['staging', 'local-proof'].entries()) {
+    expect(rendered[index]).toMatchObject({
+      panel: doc.spec.panels.jvm,
+      variables: doc.spec.variables,
+      variableValues: { environment: env },
+      timeWindow: input.state.timeWindow
+    });
+  }
 });

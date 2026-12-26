@@ -27,10 +27,44 @@ import { buildDashboardPanelExploreLink, resolveDashboardPanelQuery } from '../m
 import { DashboardAnnotationsContext } from '@/platform/perses';
 import { chartAnnotations } from '../model/dashboard-chart-annotations';
 import { DashboardPanelRuntime } from '../runtime/dashboard-panel-runtime';
-import styles from './signal-dashboard.module.css';
+import { DashboardLinks } from './dashboard-links';
+import { dashboardLinkValues, dashboardVariableScopes } from '../model/dashboard-variable-values';
+import styles from './signal-dashboard-panel.module.css';
 
-type Props = DashboardViewProps & { panelId: string; select: (id: string) => void; selected: string | undefined };
-export function SignalDashboardPanel({ state, panelId, select, selected }: Props) {
+type Props = DashboardViewProps & {
+  restoreFocus?: ((id: string, button: HTMLButtonElement | null) => void) | undefined;
+  repeatLabel?: string | undefined;
+  panelId: string;
+  select: (id: string) => void;
+  selected: string | undefined;
+};
+export function SignalDashboardPanel(props: Props) {
+  const { t } = useTranslation();
+  const doc = props.state.document!;
+  const panel = doc.spec.panels[props.panelId]!;
+  const referenced = new Set<string>();
+  for (const entry of panel.spec.queries)
+    for (const [name, value] of Object.entries(entry.spec.plugin.spec.query.context ?? {})) {
+      if (value === '$' + '{' + name + '}') referenced.add(name);
+    }
+  const scopes = dashboardVariableScopes(doc, props.state.variables, referenced);
+  if (!scopes.length) return <p role="alert">{t('signalDashboard.queryFailures.invalid')}</p>;
+  return (
+    <>
+      {scopes.map(scope => (
+        <PanelInstance
+          key={JSON.stringify(scope.labels)}
+          {...props}
+          state={{ ...props.state, variables: scope.values }}
+          variableLabel={scopes.length > 1 ? scope.labels.join(' · ') : (props.repeatLabel ?? '')}
+        />
+      ))}
+    </>
+  );
+}
+
+function PanelInstance(props: Props & { variableLabel: string }) {
+  const { state, panelId, select, selected, variableLabel, restoreFocus } = props;
   const { t } = useTranslation();
   const panel = state.document!.spec.panels[panelId]!;
   const input = appliedPanelInput(state, panelId);
@@ -48,8 +82,11 @@ export function SignalDashboardPanel({ state, panelId, select, selected }: Props
     setRevision(value => value + 1);
   };
   return (
-    <>
+    <div className={styles.instance}>
       <DashboardPanelHeader
+        restoreFocus={restoreFocus}
+        variableLabel={variableLabel}
+        variables={dashboardLinkValues(state.document!, state.variables)}
         panel={panel}
         panelId={panelId}
         editing={!!state.editor}
@@ -57,9 +94,6 @@ export function SignalDashboardPanel({ state, panelId, select, selected }: Props
         select={select}
         link={link}
       />
-      {panel.spec.plugin.kind === 'TracingGanttChart' && (
-        <Typography.Text type="secondary">{t('signalDashboard.addFixedTrace')}</Typography.Text>
-      )}
       {input ? (
         <DashboardAnnotationsContext.Provider
           value={
@@ -67,12 +101,7 @@ export function SignalDashboardPanel({ state, panelId, select, selected }: Props
           }
         >
           <DashboardPanelRuntime
-            rowAccess={{
-              key: state.document!.metadata.name,
-              revision: state.active?.revision,
-              editing: !!state.editor,
-              canWrite: state.canWrite
-            }}
+            rowAccess={rowAccess(state)}
             key={state.runtimeIdentity}
             {...input}
             panelId={panelId}
@@ -87,7 +116,7 @@ export function SignalDashboardPanel({ state, panelId, select, selected }: Props
       ) : (
         <Typography.Paragraph role="status">{messages.inactive}</Typography.Paragraph>
       )}
-    </>
+    </div>
   );
 }
 
@@ -116,7 +145,8 @@ function panelMessages(t: TFunction, cancelled: boolean) {
     empty: t('signalDashboard.emptyPanel'),
     truncated: t('signalDashboard.truncated'),
     truncationUnknown: t('signalDashboard.unknownCoverage'),
-    bounded: (rowLimit: number | null) => t('signalDashboard.bounded', { limit: rowLimit ?? t('common.unknown') }),
+    bounded: (rowLimit: number | null) =>
+      t('signalDashboard.bounded', { limit: rowLimit ?? t('signalDashboard.unknownValue') }),
     runtimeError: t('signalDashboard.runtimeError'),
     inactive: t(cancelled ? 'signalDashboard.cancelled' : 'signalDashboard.applyFirst'),
     failures: {
@@ -130,6 +160,9 @@ function panelMessages(t: TFunction, cancelled: boolean) {
 }
 
 function DashboardPanelHeader({
+  restoreFocus,
+  variableLabel,
+  variables,
   panel,
   panelId,
   editing,
@@ -137,6 +170,9 @@ function DashboardPanelHeader({
   select,
   link
 }: {
+  restoreFocus: Props['restoreFocus'];
+  variableLabel: string;
+  variables: DashboardViewProps['state']['variables'];
   panel: NonNullable<DashboardViewProps['state']['document']>['spec']['panels'][string];
   panelId: string;
   editing: boolean;
@@ -149,6 +185,8 @@ function DashboardPanelHeader({
     <header className={styles.panelHeader} data-dashboard-drag-handle>
       {editing ? (
         <button
+          ref={button => restoreFocus?.(panelId, button)}
+          data-dashboard-edit-panel
           className={styles.selectPanel}
           type="button"
           aria-pressed={selected === panelId}
@@ -159,9 +197,23 @@ function DashboardPanelHeader({
       ) : (
         <h3>{panel.spec.display.name}</h3>
       )}
+      {variableLabel && <span>{variableLabel}</span>}
       <Space size="small" wrap>
+        <DashboardLinks links={panel.spec.links} variables={variables} />
         {link?.state === 'ready' && <Link to={link.path}>{t('signalDashboard.openExplore')}</Link>}
       </Space>
+      {panel.spec.plugin.kind === 'TracingGanttChart' && (
+        <Typography.Text type="secondary">{t('signalDashboard.addFixedTrace')}</Typography.Text>
+      )}
     </header>
   );
+}
+
+function rowAccess(state: DashboardViewProps['state']) {
+  return {
+    key: state.document!.metadata.name,
+    revision: state.active?.revision,
+    editing: !!state.editor,
+    canWrite: state.canWrite
+  };
 }

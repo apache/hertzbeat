@@ -17,6 +17,9 @@
 
 import { z } from 'zod';
 
+export const servicesQueryRoot = ['services'] as const;
+export const servicePerformanceQueryKey = [...servicesQueryRoot, 'performance'] as const;
+
 export const serviceProfileSchema = z.object({
   technology: z.string().nullable(),
   team: z.string().nullable(),
