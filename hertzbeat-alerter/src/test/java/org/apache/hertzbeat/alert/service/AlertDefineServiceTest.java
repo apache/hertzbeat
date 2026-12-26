@@ -43,6 +43,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.LocalDateTime;
 import java.util.HashMap;
@@ -64,6 +66,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.anySet;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -251,6 +255,83 @@ class AlertDefineServiceTest {
         alertDefineService.deleteAlertDefines(Set.of(1L));
         verify(alertDefineDao, Mockito.never()).deleteAlertDefinesByIdIn(anySet());
         Mockito.verifyNoInteractions(periodicAlertRuleScheduler);
+    }
+
+    @Test
+    void addAlertDefineSchedulesOnlyAfterCommitWhenTransactionActive() {
+        alertDefine.setId(null);
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            when(alertDefineDao.saveAndFlush(alertDefine)).thenReturn(alertDefine);
+            alertDefineService.addAlertDefine(alertDefine);
+
+            verify(periodicAlertRuleScheduler, never()).updateSchedule(any());
+
+            TransactionSynchronizationManager.getSynchronizations()
+                    .forEach(TransactionSynchronization::afterCommit);
+
+            verify(periodicAlertRuleScheduler, times(1)).updateSchedule(alertDefine);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
+    void addAlertDefineDoesNotScheduleWhenTransactionRollsBack() {
+        alertDefine.setId(null);
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            when(alertDefineDao.saveAndFlush(alertDefine)).thenReturn(alertDefine);
+            alertDefineService.addAlertDefine(alertDefine);
+
+            verify(periodicAlertRuleScheduler, never()).updateSchedule(any());
+
+            TransactionSynchronizationManager.getSynchronizations()
+                    .forEach(synchronization -> synchronization.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK));
+
+            verify(periodicAlertRuleScheduler, never()).updateSchedule(any());
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
+    void deleteAlertDefineCancelsOnlyAfterCommitWhenTransactionActive() {
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            when(alertDefineDao.findBy(any(Specification.class), any())).thenReturn(Set.of(1L));
+            doNothing().when(alertDefineDao).deleteAlertDefinesByIdIn(anySet());
+            alertDefineService.deleteAlertDefine(1L);
+
+            verify(periodicAlertRuleScheduler, never()).cancelSchedule(any());
+
+            TransactionSynchronizationManager.getSynchronizations()
+                    .forEach(TransactionSynchronization::afterCommit);
+
+            verify(periodicAlertRuleScheduler, times(1)).cancelSchedule(1L);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
+    void deleteAlertDefinesCancelsOnlyAfterCommitWhenTransactionActive() {
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            when(alertDefineDao.findBy(any(Specification.class), any())).thenReturn(Set.of(1L, 2L));
+            doNothing().when(alertDefineDao).deleteAlertDefinesByIdIn(anySet());
+            alertDefineService.deleteAlertDefines(Set.of(1L, 2L));
+
+            verify(periodicAlertRuleScheduler, never()).cancelSchedule(any());
+
+            TransactionSynchronizationManager.getSynchronizations()
+                    .forEach(TransactionSynchronization::afterCommit);
+
+            verify(periodicAlertRuleScheduler, times(1)).cancelSchedule(1L);
+            verify(periodicAlertRuleScheduler, times(1)).cancelSchedule(2L);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
     }
 
     @Test
