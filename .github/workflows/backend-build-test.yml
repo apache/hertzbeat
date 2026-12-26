@@ -52,6 +52,16 @@ on:
       - 'e2e/README.md'
       - 'hip/**/*.md'
       - 'mcp-servers/**/*.md'
+      - 'mcp-servers/mcp-bash-server/**'
+      - '.github/workflows/mcp-bashserver-test.yml'
+      - '.github/workflows/frontend-build-test.yml'
+      - '.github/workflows/doc-build-test.yml'
+      - '.markdownlint-cli2.jsonc'
+      - 'script/ci/docs/**'
+      - 'script/ci/exclude_files.txt'
+      - 'script/ci/link_check.json'
+      - 'web-app/tests/**'
+      - 'web-app/playwright*.config.ts'
       - 'web-app/**/*.md'
       - 'home/**'
 
@@ -73,7 +83,7 @@ jobs:
       - id: scope
         run: python3 script/ci/pr_scope.py
 
-  backend-package:
+  backend-package-and-image-e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -124,12 +134,46 @@ jobs:
           python3 script/ci/verify-server-release-package.py "$server_archive"
 
       - name: Upload backend distribution
+        if: github.event_name == 'push'
         uses: actions/upload-artifact@v4
         with:
           name: backend-dist-${{ github.run_id }}
           path: dist/
           retention-days: 1
           compression-level: 0
+
+      - name: Build Image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
+        with:
+          context: ./dist
+          file: ./script/docker/server/Dockerfile
+          push: false
+          tags: apache/hertzbeat:test
+
+      - name: Start E2E environment
+        working-directory: e2e
+        run: |
+          docker compose version
+          docker compose up -d --wait hertzbeat checker
+
+      - name: Run authentication contract tests
+        env:
+          SERVER: http://localhost:1157
+        run: python3 script/ci/auth_contract_test.py
+
+      - name: Run API E2E tests
+        working-directory: e2e
+        run: docker compose up --exit-code-from testing --remove-orphans
+
+      # upload application logs
+      - name: Upload logs & API test reports
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hz-logs-${{ github.run_id }}
+          path: |
+            e2e/logs/
+            e2e/report/
 
   backend-test:
     needs: changes
@@ -229,48 +273,3 @@ jobs:
               exit 1
             fi
           done
-
-  backend-image-e2e:
-    needs: backend-package
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Download backend distribution
-        uses: actions/download-artifact@v4
-        with:
-          name: backend-dist-${{ github.run_id }}
-          path: dist/
-
-      - name: Build Image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
-        with:
-          context: ./dist
-          file: ./script/docker/server/Dockerfile
-          push: false
-          tags: apache/hertzbeat:test
-
-      - name: Start E2E environment
-        working-directory: e2e
-        run: |
-          docker compose version
-          docker compose up -d --wait hertzbeat checker
-
-      - name: Run authentication contract tests
-        env:
-          SERVER: http://localhost:1157
-        run: python3 script/ci/auth_contract_test.py
-
-      - name: Run API E2E tests
-        working-directory: e2e
-        run: docker compose up --exit-code-from testing --remove-orphans
-
-      # upload application logs
-      - name: Upload logs & API test reports
-        uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: hz-logs-${{ github.run_id }}
-          path: |
-            e2e/logs/
-            e2e/report/

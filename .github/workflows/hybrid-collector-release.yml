@@ -147,7 +147,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-24.04, macos-15, windows-2025]
+        # The Ubuntu contract already runs these tests through verify-hybrid-collector-java.sh.
+        runner: [macos-15, windows-2025]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     steps:

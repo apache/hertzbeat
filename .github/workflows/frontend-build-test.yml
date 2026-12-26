@@ -52,7 +52,7 @@ jobs:
       - id: scope
         run: python3 script/ci/pr_scope.py
 
-  static-checks:
+  static-and-build-checks:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -81,7 +81,17 @@ jobs:
       run: pnpm install --frozen-lockfile
     - name: Verify static contracts
       working-directory: web-app
-      run: pnpm toolchain:check && pnpm architecture && pnpm i18n:check && pnpm format:check && pnpm lint && pnpm typecheck && pnpm diff:check
+      run: pnpm toolchain:check && pnpm architecture && pnpm i18n:check && pnpm format:check && pnpm lint && pnpm typecheck
+
+    - name: Verify production build
+      working-directory: web-app
+      run: pnpm build && pnpm budget && pnpm dead-code && pnpm diff:check
+    - name: Install isolated browser runtime
+      working-directory: web-app
+      run: pnpm exec playwright install --with-deps chromium
+    - name: Verify production AI history, session recovery and five locales
+      working-directory: web-app
+      run: pnpm test:browser:ai
 
   unit-tests:
     if: github.event_name != 'schedule'
@@ -117,43 +127,6 @@ jobs:
     - name: Verify unit tests
       working-directory: web-app
       run: pnpm test --shard=${{ matrix.shard }}/4
-
-  build-checks:
-    if: github.event_name != 'schedule'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-    - uses: actions/checkout@v4
-      with:
-        fetch-depth: 0
-    - uses: actions/setup-node@v4
-      with:
-        node-version: 22
-    - name: Enable pnpm
-      run: |
-        corepack enable
-        corepack prepare pnpm@10.9.0 --activate
-    - name: Resolve pnpm store
-      id: pnpm-store
-      run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-    - uses: actions/cache@v4
-      with:
-        path: ${{ steps.pnpm-store.outputs.path }}
-        key: pnpm-${{ runner.os }}-${{ hashFiles('web-app/pnpm-lock.yaml') }}
-        restore-keys: |
-          pnpm-${{ runner.os }}-
-    - name: Install
-      working-directory: web-app
-      run: pnpm install --frozen-lockfile
-    - name: Verify production build
-      working-directory: web-app
-      run: pnpm build && pnpm budget && pnpm dead-code && pnpm diff:check
-    - name: Install isolated browser runtime
-      working-directory: web-app
-      run: pnpm exec playwright install --with-deps chromium
-    - name: Verify production AI history, session recovery and five locales
-      working-directory: web-app
-      run: pnpm test:browser:ai
 
   browser-checks:
     needs: changes
@@ -224,16 +197,3 @@ jobs:
           web-app/.tmp/preview-results/**/*-expected.png
           web-app/.tmp/preview-results/**/*-actual.png
           web-app/.tmp/preview-results/**/*-diff.png
-
-  verify:
-    if: ${{ always() && github.event_name != 'schedule' }}
-    needs: [static-checks, unit-tests, build-checks, browser-checks]
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-    - name: Require every frontend gate
-      run: |
-        test "${{ needs.static-checks.result }}" = success
-        test "${{ needs.unit-tests.result }}" = success
-        test "${{ needs.build-checks.result }}" = success
-        test "${{ needs.browser-checks.result }}" = success
