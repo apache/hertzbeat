@@ -53,6 +53,7 @@ public class GreptimeInvestigationQueryRepository implements InvestigationQueryR
 
     private static final Pattern TRACE_ID = Pattern.compile("[0-9a-f]{32}");
     private static final Pattern SPAN_ID = Pattern.compile("[0-9a-f]{16}");
+    private static final Pattern STATUS_WHITESPACE = Pattern.compile("[\\r\\n\\t]+");
     private static final String LOG_TABLE = GreptimeNativeLogs.SOURCE;
 
     private static final String TRACE_COLUMNS = "CAST(timestamp AS BIGINT) / 1000000 AS start_time, "
@@ -719,7 +720,15 @@ public class GreptimeInvestigationQueryRepository implements InvestigationQueryR
             return null;
         }
         text = text.trim();
-        if (text.length() > maxLength || text.codePoints().anyMatch(Character::isISOControl)) {
+        if (text.length() > maxLength) {
+            throw new MalformedRowException();
+        }
+        // RPC descriptions can span lines. Keep the waterfall's single-line text contract
+        // without weakening identifier checks or allowing whitespace to bypass the length bound.
+        if ("span_status_message".equals(key)) {
+            text = STATUS_WHITESPACE.matcher(text).replaceAll(" ");
+        }
+        if (text.codePoints().anyMatch(Character::isISOControl)) {
             throw new MalformedRowException();
         }
         return text;

@@ -340,6 +340,20 @@ class GreptimeInvestigationQueryRepositoryTest {
     }
 
     @Test
+    void keepsSelectedErrorSpanWithMultilineRpcStatusInTheWaterfall() {
+        when(executorProvider.getIfAvailable()).thenReturn(executor);
+        var row = new HashMap<>(traceRow());
+        row.put("span_status_code", "STATUS_CODE_ERROR");
+        row.put("span_status_message", "rpc failed\r\n\tcause: deadline exceeded\npeer closed");
+        when(executor.executeStrict(anyString())).thenReturn(List.of(row));
+        var result = repository.trace(new TraceQuery("team-a", "0123456789abcdef0123456789abcdef",
+                START, END, "0123456789abcdef"));
+        assertEquals(Status.AVAILABLE, result.status());
+        assertEquals("rpc failed cause: deadline exceeded peer closed", result.rows().getFirst().statusMessage());
+        assertEquals("STATUS_CODE_ERROR", result.rows().getFirst().status());
+    }
+
+    @Test
     void rejectsTracePayloadsThatTheWaterfallReaderCannotDecode() {
         when(executorProvider.getIfAvailable()).thenReturn(executor);
         var query = new TraceQuery("team-a", "0123456789abcdef0123456789abcdef", START, END);
@@ -347,6 +361,8 @@ class GreptimeInvestigationQueryRepositoryTest {
         var badLink = Map.of("trace_id", "0".repeat(32), "span_id", "6ac72aa8fd4349fc");
         var badState = Map.of("trace_id", query.traceId(), "span_id", "6ac72aa8fd4349fc", "trace_state", "a\nb");
         for (var change : List.of(Map.of("span_status_message", "a".repeat(2_049)), Map.of("entity_id", "007"),
+                Map.of("span_status_message", "a" + "\n".repeat(2_047) + "b"), Map.of("span_status_message", "bad\033message"),
+                Map.of("service_name", "cart\nother"),
                 Map.of("span_attributes", oversized), Map.of("resource_attributes", oversized),
                 Map.of("span_events", List.of(Map.of("time_unix_nano", 1, "attributes", oversized))),
                 Map.of("span_links", List.of(badLink)), Map.of("span_links", List.of(badState)))) {

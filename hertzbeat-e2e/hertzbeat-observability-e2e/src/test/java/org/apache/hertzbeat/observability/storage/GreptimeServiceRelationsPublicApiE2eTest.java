@@ -192,7 +192,7 @@ class GreptimeServiceRelationsPublicApiE2eTest extends GreptimeThreeSignalE2eSup
             var server = baseSpan(trace, REPORTED_SERVER_SPAN_ID, REPORTED_CLIENT_SPAN_ID, "POST /orders",
                     Span.SpanKind.SPAN_KIND_SERVER, minute + offsets[i] + 1, 5);
             if (i == 0 || i == 3 || i == 4 || i == 6) {
-                client.setStatus(error);
+                client.setStatus(error.toBuilder().setMessage("rpc failed\r\n\tcause: deadline exceeded"));
             }
             if (i == 2 || i == 3) {
                 server.setStatus(error);
@@ -223,7 +223,17 @@ class GreptimeServiceRelationsPublicApiE2eTest extends GreptimeThreeSignalE2eSup
                 """;
         sql.executeMutationStrict(insert.formatted((minute + 62_002L) * 1_000_000L, REPORTED_SERVER_SPAN_ID, "overview-payment"));
         sql.executeMutationStrict(insert.formatted((minute + 62_003L) * 1_000_000L, "6100000000000003", "foreign-only"));
-        assertOverviewCalls(authenticatedGet(RELATION_ROUTE, query, token), minute);
+        var page = authenticatedGet(RELATION_ROUTE, query, token);
+        assertOverviewCalls(page, minute);
+        var graph = page.path("graph");
+        var sample = edgeTo(graph.path("edges"), nodesById(graph), "overview-payment");
+        var waterfall = authenticatedGet("/api/traces/" + sample.path("sampleTraceId").asText(),
+                Map.of("start", query.get("start"), "end", query.get("end"), "spanId", sample.path("sampleSpanId").asText()), token);
+        assertThat(waterfall.at("/gantt/state").asText()).isEqualTo("ready");
+        assertThat(waterfall.path("selectedSpanId").asText()).isEqualTo(REPORTED_CLIENT_SPAN_ID);
+        assertThat(waterfall.at("/gantt/detail/spans")).hasSize(2).anyMatch(span ->
+                REPORTED_CLIENT_SPAN_ID.equals(span.path("spanId").asText())
+                        && "rpc failed cause: deadline exceeded".equals(span.path("statusMessage").asText()));
         var focused = new LinkedHashMap<>(query);
         focused.put("centerService", "overview-cart");
         focused.put("centerNamespace", SHOP_NAMESPACE);
