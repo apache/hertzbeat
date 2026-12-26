@@ -92,6 +92,7 @@
   max-width: 280px;
 }
 .controls input[type='number'] {
+  color-scheme: var(--hb-native-color-scheme);
   width: 100px;
 }
 .controls p {

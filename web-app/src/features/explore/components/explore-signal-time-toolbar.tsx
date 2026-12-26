@@ -42,7 +42,7 @@ export function ExploreSignalTimeToolbar(
         <Button
           disabled={Boolean(live)}
           {...(live ? { title: t('explore.liveFlow.incomingHint') } : {})}
-          autoInsertSpace={false}
+
           onClick={() => void refresh()}
         >
           {t('common.refresh')}

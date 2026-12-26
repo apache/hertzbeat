@@ -72,6 +72,19 @@ function view(node: React.ReactNode) {
 }
 
 describe('Logs saved views', () => {
+  it('keeps the filter and its keyboard focus when retrying a failed signal', () => {
+    const retry = vi.fn();
+    const current = model({ open: true, groups: [{ signal: 'logs', state: 'transport_error', records: [], retry }] });
+    view(<ExploreLogsViewsRail model={current} />);
+    const input = screen.getByRole('textbox', { name: i18n.t('exploreSaved.filterViews') });
+    fireEvent.change(input, { target: { value: 'checkout' } });
+    expect(screen.getByText(i18n.t('exploreSaved.states.transport_error'))).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('common.retry') }));
+    expect(retry).toHaveBeenCalledOnce();
+    expect(input).toHaveFocus();
+    expect(input).toHaveValue('checkout');
+    expect(current.refresh).not.toHaveBeenCalled();
+  });
   it('offers the audited directory controls without exposing excluded view links', () => {
     const current = model({ open: true, active: record });
     view(<ExploreLogsViewsRail model={current} />);

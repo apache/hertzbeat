@@ -189,7 +189,13 @@ def initialize(root, admin):
         "ADMINISTRATOR_PASSWORD_FILE": str(root / "administrator"),
         "UNATTENDED_ACKNOWLEDGED_WARNINGS": "h2_non_production",
     }
-    return {"HERTZBEAT_SETUP_" + k: v for k, v in settings.items()}
+    # The packaged Collector needs the same installation keys before its first
+    # manager handshake. Keep them outside the browser environment and proof tree.
+    cluster = {"COMMON_SECRET": secrets.token_hex(16), "CLUSTER_AUTH_ACTIVE_SECRET": secrets.token_hex(32)}
+    with (root / "cluster.json").open("x") as stream:
+        os.fchmod(stream.fileno(), 0o600)
+        json.dump(cluster, stream)
+    return {"HERTZBEAT_SETUP_" + k: v for k, v in settings.items()} | cluster
 
 
 def test_env(work, arch, run, name, password):

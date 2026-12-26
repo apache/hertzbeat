@@ -62,7 +62,8 @@ export function ExploreLogContext(props: ContextProps) {
     state.snapshot.selectedLog.state === 'ready' &&
     state.snapshot.logRecordUid === row.logRecordUid;
   const metrics = ready ? buildLogInvestigationMetricsPath(focusedQuery, state.snapshot) : undefined;
-  const topology = ready && query.source !== 'self' ? buildLogInvestigationTopologyPath(state.snapshot) : undefined;
+  const topology =
+    ready && query.source !== 'self' ? buildLogInvestigationTopologyPath(state.snapshot, query.timeZone) : undefined;
   return (
     <>
       {ready && row.logRecordUid && (

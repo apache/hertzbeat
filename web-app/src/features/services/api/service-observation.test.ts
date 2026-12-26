@@ -19,7 +19,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { apiMessageGet } from '@/core/http/api-message';
 import { buildServicesPath, parseServicesQuery } from '@/shared/navigation/services-path';
 import { servicesQueryKeys } from '../controller/services-query-keys';
-import { loadServiceObservation } from './service-observation';
+import { loadServiceDirectory, loadServiceObservation } from './service-observation';
 
 vi.mock('@/core/http/api-message', () => ({ apiMessageGet: vi.fn() }));
 const query = { start: 1000, end: 61000, serviceName: 'checkout', environment: 'prod', serviceNamespace: 'shop' };
@@ -107,4 +107,46 @@ it('keeps the observation mounted when changing sources and isolates provider da
   ];
   const other = keys('b');
   keys('a').forEach((key, index) => expect(key).not.toEqual(other[index]));
+});
+
+describe('catalog observation directory', () => {
+  const scope = { start: 1000, end: 61000, search: 'check + pay', environment: 'prod', pageIndex: 1 };
+  const answer = { ...page, pageIndex: 1, totalElements: 11, sort: 'name', order: 'asc' };
+  it('lists deployments by name using an independent page and no exact-service selection', async () => {
+    const signal = new AbortController().signal;
+    vi.mocked(apiMessageGet).mockResolvedValueOnce(answer);
+    await expect(loadServiceDirectory(scope, 'a', signal)).resolves.toMatchObject(answer);
+    const [path, options] = vi.mocked(apiMessageGet).mock.calls.at(-1)!;
+    const url = new URL(path, 'https://example.test');
+    expect(url.pathname).toBe('/api/entities/services/observations/directory');
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      start: '1000',
+      end: '61000',
+      search: scope.search,
+      environment: 'prod',
+      pageIndex: '1',
+      pageSize: '10',
+      sort: 'name',
+      order: 'asc'
+    });
+    expect(options?.signal).toBe(signal);
+  });
+  it.each([
+    { pageIndex: 0 },
+    { window: { start: 1000, end: 61001 } },
+    { order: 'desc' },
+    { sort: 'errorCount' },
+    { content: [{ ...row, identity: { ...identity, workspaceId: 'b' } }] },
+    { content: [{ ...row, identity: { ...identity, deploymentEnvironment: null } }] }
+  ])('discards an out-of-scope directory %o', async mismatch => {
+    vi.mocked(apiMessageGet).mockResolvedValueOnce({ ...answer, ...mismatch });
+    await expect(loadServiceDirectory(scope, 'a')).rejects.toThrow();
+  });
+  it('rejects invalid scopes without issuing a broader read', async () => {
+    vi.mocked(apiMessageGet).mockClear();
+    for (const patch of [{ start: NaN }, { end: 99_000_000 }, { pageIndex: 1.2 }, { pageIndex: 2 ** 31 }]) {
+      await expect(loadServiceDirectory({ ...scope, ...patch }, 'a')).rejects.toThrow();
+    }
+    expect(apiMessageGet).not.toHaveBeenCalled();
+  });
 });

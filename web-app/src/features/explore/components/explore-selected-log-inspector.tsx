@@ -31,28 +31,30 @@ import { ExploreLogInspector } from './explore-log-inspector';
 import type { SelectionProps } from './explore-log-table-selection-contract';
 const inspectorId = 'explore-log-inspector';
 
+type SelectedLogInspectorProps = {
+  props: SelectionProps;
+  selectedRow: LogRow;
+  selectedIndex: number | undefined;
+  selectedAt: number | undefined;
+  recordSource: string | undefined;
+  orderedRows: LogRow[];
+  selectOrNavigate: (index: number) => void;
+  closeInspectorAndCancelNavigation: (restoreFocus?: boolean) => void;
+};
+
 export function SelectedLogInspector({
   props,
   selectedRow,
   selectedIndex,
   selectedAt,
+  recordSource,
   orderedRows,
   selectOrNavigate,
   closeInspectorAndCancelNavigation
-}: {
-  props: SelectionProps;
-  selectedRow: LogRow;
-  selectedIndex: number | undefined;
-  selectedAt: number | undefined;
-  orderedRows: LogRow[];
-  selectOrNavigate: (index: number) => void;
-  closeInspectorAndCancelNavigation: (restoreFocus?: boolean) => void;
-}) {
+}: SelectedLogInspectorProps) {
   const { query, evidenceCurrent, openPath } = props;
   const { t } = useTranslation();
   const window = query.live ? liveTraceWindow(query.timeRange, selectedRow, selectedAt!) : props.timeWindow;
-  // The displayed order can change without changing the page returned by the server.
-  const recordSource = props.page?.recordSources?.[props.page.content.indexOf(selectedRow)];
   return (
     <ExploreLogInspector
       recordSource={recordSource}

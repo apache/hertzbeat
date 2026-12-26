@@ -50,6 +50,7 @@ describe('entity definition model', () => {
     expect(route).toContain('/entities/7/definition?returnTo=');
     expect(decodeURIComponent(route)).toContain('/entities/7?returnTo=');
     expect(decodeURIComponent(route)).not.toContain('token');
+    expect(safeEntityDefinitionReturnTo(7, '//[')).toBe('/entities/7');
     expect(safeEntityDefinitionReturnTo(7, 'https://evil.example')).toBe('/entities/7');
     expect(safeEntityDefinitionReturnTo(7, '//')).toBe('/entities/7');
     expect(safeEntityDefinitionReturnTo(7, '//[::1')).toBe('/entities/7');

@@ -15,12 +15,13 @@
  * limitations under the License.
  */
 
+import { useMemo, useState, type ReactNode } from 'react';
+import { metricSampleLabel, metricUnitLabel } from '../model/metric-sample-model';
 import type { TFunction } from 'i18next';
 import {
   NativeHistogramChart,
-  metricAxisScaleValid,
-  metricAxisDataExtent,
-  metricPoints,
+  MetricNumberResult,
+  metricChartScaleValid,
   HertzBeatMetricTimeSeriesResult,
   type MetricSeries,
   type MetricView
@@ -29,14 +30,16 @@ import type { ExactTimeWindow } from '@/shared/query-context';
 import type { MetricExploreQuery } from '../model/explore-query';
 import type { MetricConsole } from '../model/explore-signal-contract';
 import { createExploreMetricPersesResult } from '../model/explore-perses-result-model';
-import { buildMetricSampleSnapshot } from '../model/metric-sample-model';
-import { MetricNumberResult } from './metric-number-result';
 import { MetricSplitResult } from './metric-split-result';
 import { MetricSeriesSummary } from './metric-series-summary';
-import { MetricSampleTable } from './metric-sample-table';
+import { MetricSampleTable } from '@/platform/perses';
 import { explorePersesMessages } from './explore-perses-messages';
 import styles from './metric-ready-result.module.css';
 type Props = {
+  display: MetricView['mode'];
+  allSeries: MetricSeries[];
+  view: MetricView;
+  result: ReturnType<typeof createExploreMetricPersesResult> | undefined;
   series: MetricSeries[];
   data: MetricConsole;
   query: MetricExploreQuery;
@@ -48,55 +51,79 @@ type Props = {
   onTimeWindowChange?: ((window: ExactTimeWindow) => void) | undefined;
 };
 
-export function MetricResultVisualization({
-  display,
-  series,
-  allSeries,
-  view,
-  data,
-  query,
-  timeWindow,
-  revision,
-  t,
-  onViewChange,
-  onTimeWindowChange,
-  onOpenLogs,
-  result,
-  snapshot
-}: Props & {
-  display: MetricView['mode'];
-  allSeries: MetricSeries[];
-  view: MetricView;
-  result: ReturnType<typeof createExploreMetricPersesResult> | undefined;
-  snapshot: ReturnType<typeof buildMetricSampleSnapshot>;
-}) {
+export function MetricResultVisualization(props: Props) {
+  const { display, series, view, query, t, onViewChange, onOpenLogs } = props;
+  const readings = useMemo(() => displayReadings(series, t), [series, t]);
   return (
     <>
       {display === 'number' ? (
-        <MetricNumberResult series={series} calculation={view.numberCalculation ?? 'latest'} t={t} />
+        <MetricNumberResult
+          series={readings}
+          timeZone={query.timeZone}
+          calculation={view.numberCalculation ?? 'latest'}
+          t={t}
+        />
       ) : (
         series.length > 0 &&
         (display === 'split' && onViewChange ? (
-          <MetricSplitResult
-            rankingSeries={allSeries}
-            {...{ data, series, query, timeWindow, revision, t, view, onViewChange }}
-          />
-        ) : display === 'chart' ? (
-          result && (
-            <NativeHistogramChart
-              series={series}
-              mode={view.distribution}
-              onChange={onViewChange && (distribution => onViewChange({ ...view, distribution }))}
-            >
-              <MetricChart {...{ result, series, t, view, onTimeWindowChange, onOpenLogs }} />
-            </NativeHistogramChart>
-          )
+          <MetricSplitResult {...props} rankingSeries={props.allSeries} onViewChange={onViewChange} />
         ) : (
-          <MetricSampleTable timeZone={query.timeZone} series={series} snapshot={snapshot} t={t} />
+          <>
+            {props.result && (
+              <ChartLayer key={props.result.runtimeIdentity} inactive={display !== 'chart'}>
+                <NativeHistogramChart
+                  series={series}
+                  mode={view.distribution}
+                  onChange={onViewChange && (distribution => onViewChange({ ...view, distribution }))}
+                >
+                  <MetricChart
+                    result={props.result}
+                    series={series}
+                    t={t}
+                    view={view}
+                    onTimeWindowChange={props.onTimeWindowChange}
+                  />
+                </NativeHistogramChart>
+              </ChartLayer>
+            )}
+            {display !== 'chart' && (
+              <MetricSampleTable timeZone={query.timeZone} series={readings} context="explore" t={t} />
+            )}
+          </>
         ))
       )}
+      <MetricSeriesSummary
+        series={display === 'chart' ? series : []}
+        t={t}
+        collapsible={Boolean(onViewChange)}
+        onOpenLogs={onOpenLogs}
+      />
     </>
   );
+}
+
+function ChartLayer({ inactive, children }: { inactive: boolean; children: ReactNode }) {
+  // A table-only visit needs no chart. A different result identity resets this state.
+  const [visited, setVisited] = useState(!inactive);
+  if (!inactive && !visited) setVisited(true);
+  if (!visited) return null;
+  return (
+    <div className={styles.chartLayer} aria-hidden={inactive || undefined} inert={inactive ? '' : undefined}>
+      {children}
+    </div>
+  );
+}
+
+// Keep translated units and mixed-window labels out of series identity, exports and calculations.
+function displayReadings(series: MetricSeries[], t: TFunction) {
+  const mixed = series.some(item => item.sampleSemantics !== series[0]?.sampleSemantics);
+  return series.map(item => {
+    const meaning = mixed && metricSampleLabel(t, item.sampleSemantics);
+    const unit = metricUnitLabel(t, item.unit);
+    if (!meaning) return item.unit === unit ? item : { ...item, unit };
+    const caption = [item.alias ?? item.name, meaning].join(' · ');
+    return item.alias ? { ...item, unit, alias: caption } : { ...item, unit, name: caption };
+  });
 }
 
 function MetricChart({
@@ -104,41 +131,32 @@ function MetricChart({
   series,
   t,
   onTimeWindowChange,
-  onOpenLogs,
   view
 }: {
   view: MetricView;
   result: ReturnType<typeof createExploreMetricPersesResult>;
   series: MetricSeries[];
-  onOpenLogs: Props['onOpenLogs'];
   t: TFunction;
   onTimeWindowChange: Props['onTimeWindowChange'];
 }) {
-  return (
-    <>
-      {metricAxisScaleValid(
-        view.chart ?? {},
-        metricAxisDataExtent(series.flatMap(item => metricPoints(item).map(point => point.value))),
-        view.chart?.display === 'bar'
-      ) ? (
-        <HertzBeatMetricTimeSeriesResult
-          className={styles.chart}
-          variant="fill"
-          title={t('explore.signals.metrics')}
-          ariaLabel={t('exploreMetric.trend')}
-          query={result.query}
-          outcome={result.outcome}
-          runtimeIdentity={result.runtimeIdentity}
-          timeSeriesDisplay={view.chart?.display}
-          timeSeriesLegend={view.chart?.legend}
-          timeSeriesYDomain={view.chart && { min: view.chart.min, max: view.chart.max }}
-          messages={explorePersesMessages(t)}
-          onTimeWindowChange={onTimeWindowChange}
-        />
-      ) : (
-        <p role="alert">{t('explore.metricChart.unsafeRange')}</p>
-      )}
-      <MetricSeriesSummary series={series} t={t} onOpenLogs={onOpenLogs} />
-    </>
+  return metricChartScaleValid(series, view.chart, view.chart?.display) ? (
+    <HertzBeatMetricTimeSeriesResult
+      className={styles.chart}
+      variant="fill"
+      title={t('explore.signals.metrics')}
+      ariaLabel={t('exploreMetric.trend')}
+      query={result.query}
+      outcome={result.outcome}
+      runtimeIdentity={result.runtimeIdentity}
+      timeSeriesDisplay={view.chart?.display}
+      timeSeriesAppearance="workbench"
+      timeSeriesStyle={view.chart}
+      timeSeriesLegend={view.chart?.legend}
+      timeSeriesYDomain={view.chart && { min: view.chart.min, max: view.chart.max }}
+      messages={explorePersesMessages(t)}
+      onTimeWindowChange={onTimeWindowChange}
+    />
+  ) : (
+    <p role="alert">{t('explore.metricChart.unsafeRange')}</p>
   );
 }

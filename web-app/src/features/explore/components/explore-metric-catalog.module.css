@@ -79,6 +79,14 @@
   overflow-wrap: anywhere;
   line-height: 18px;
 }
+@media (min-width: 768px) {
+  .metric > span {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+}
 .metric:hover {
   background: var(--hb-bg-hover);
 }
@@ -171,4 +179,30 @@
 }
 .search > .selectedMetadata[open] {
   flex-basis: 100%;
+}
+
+.grouping {
+  min-width: 0;
+  padding: 0 var(--hb-space-3) var(--hb-space-2) 0;
+}
+.groups {
+  max-block-size: calc(4 * var(--hb-control-height-regular));
+  overflow: auto;
+}
+.groups .group {
+  justify-content: start;
+  height: auto;
+  min-height: var(--hb-control-height-regular);
+  padding-inline: var(--hb-space-2);
+  text-align: start;
+  white-space: normal;
+}
+.group[aria-pressed='true'] {
+  color: var(--hb-brand-accent);
+  background: var(--hb-bg-hover);
+}
+@media (width <= 768px) {
+  .groups .group {
+    min-height: var(--hb-control-height-touch);
+  }
 }

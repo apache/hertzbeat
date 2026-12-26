@@ -75,7 +75,7 @@ def build(work, ident):
 def verify_fonts(manager):
     dist = manager / "dist"
     license_index = (manager / "LICENSE").read_text()
-    for name, pattern in [("geist", "fonts/geist/*.woff2"), ("inter", "assets/inter-*.woff*")]:
+    for name, pattern in [("geist", "assets/fonts/geist/*.woff2"), ("inter", "assets/inter-*.woff*")]:
         if not any(dist.glob(pattern)):
             continue
         path = f"dist/assets/licenses/LICENSE-{name}.txt"

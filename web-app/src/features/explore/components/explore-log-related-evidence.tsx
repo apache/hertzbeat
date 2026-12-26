@@ -56,13 +56,13 @@ export function LogRelatedEvidence(props: Props) {
       )}
       {log.traceId && <LogTracePreview {...props} />}
       {hasMetrics && (
-        <EvidencePreview label={t('explore.signals.metrics')}>
+        <LogEvidencePreview label={t('explore.signals.metrics')}>
           <InvestigationMetrics
             metricBlock={snapshot.metrics}
             panels={perses.metrics}
             messages={investigationPrimitiveMessages(t)}
           />
-        </EvidencePreview>
+        </LogEvidencePreview>
       )}
     </div>
   );
@@ -73,7 +73,7 @@ function LogTracePreview({ state, evidenceCurrent, onOpenWholeTrace }: Props) {
   const trace = state.snapshot.trace;
   const panel = state.perses.gantt;
   return (
-    <EvidencePreview label={t('exploreInvestigation.logs.tracePreview')}>
+    <LogEvidencePreview label={t('exploreInvestigation.logs.tracePreview')}>
       {trace.state === 'ready' && panel?.outcome.state === 'ready' ? (
         <>
           {panel.outcome.truncated && (
@@ -98,11 +98,11 @@ function LogTracePreview({ state, evidenceCurrent, onOpenWholeTrace }: Props) {
           onOpenWholeTrace={onOpenWholeTrace}
         />
       )}
-    </EvidencePreview>
+    </LogEvidencePreview>
   );
 }
 
-function EvidencePreview({ label, children }: { label: string; children: ReactNode }) {
+export function LogEvidencePreview({ label, children }: { label: string; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
     <details className={styles.session} onToggle={event => setOpen(event.currentTarget.open)}>

@@ -15,12 +15,11 @@
  * limitations under the License.
  */
 
-import { Button, Checkbox, Grid, Input, Popover, Select } from 'antd';
+import { Button, Grid, Input, Popover } from 'antd';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  metricDisplayScale,
-  metricDisplayUnits,
+  MetricGraphOptions,
   metricAxisBoundsValid,
   metricAxisScaleValid,
   type MetricAxisDomain,
@@ -44,6 +43,8 @@ export function MetricChartSettings({
   return (
     <Popover
       trigger="click"
+      arrow={false}
+      styles={{ body: { padding: 'var(--hb-space-1)' } }}
       placement={narrow ? 'bottom' : 'bottomRight'}
       content={<ChartSettingsContent units={units} view={view} onChange={onChange} dataExtent={dataExtent} />}
     >
@@ -62,39 +63,9 @@ function ChartSettingsContent({
   onChange: (view: MetricView) => void;
   dataExtent: MetricAxisDomain | undefined;
 }) {
-  const { t } = useTranslation();
-  const change = (chart: MetricView['chart']) => onChange({ ...view, chart });
   return (
     <div className={styles.settings}>
-      <label>
-        <span>{t('explore.metricChart.style')}</span>
-        <Select
-          aria-label={t('explore.metricChart.style')}
-          value={view.chart?.display ?? 'line'}
-          options={(['line', 'bar'] as const).map(value => ({ value, label: t(`explore.metricChart.${value}`) }))}
-          onChange={display => change({ ...view.chart, display })}
-        />
-      </label>
-      <label>
-        <span>{t('explore.metricChart.displayUnit')}</span>
-        <Select
-          virtual={false}
-          aria-label={t('explore.metricChart.displayUnit')}
-          value={view.chart?.displayUnit ?? 'auto'}
-          onChange={displayUnit => change({ ...view.chart, displayUnit })}
-          options={metricDisplayUnits.map(value => ({
-            value,
-            disabled: units !== undefined && metricDisplayScale(units, value) === undefined,
-            label: value === 'source' || value === 'auto' ? t('explore.metricChart.unitModes.' + value) : value
-          }))}
-        />
-      </label>
-      <Checkbox
-        checked={view.chart?.legend ?? true}
-        onChange={event => change({ ...view.chart, legend: event.target.checked })}
-      >
-        {t('explore.metricChart.legend')}
-      </Checkbox>
+      <MetricGraphOptions view={view} onChange={onChange} units={units} />
       {view.mode === 'chart' && <AxisSettings view={view} onChange={onChange} dataExtent={dataExtent} />}
     </div>
   );

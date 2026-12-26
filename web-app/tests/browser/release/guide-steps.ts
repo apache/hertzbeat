@@ -100,8 +100,15 @@ export async function copyChecks(page: Page, root: Locator, merging = false) {
   expect(checks).toContain('java.specification.version');
   expect(checks).toContain('FAIL: Java 25+');
   for (const arch of ['amd64', 'arm64']) expect(checks).toContain('runtime/linux-' + arch + '/hertzbeat-otel-runtime');
-  if (merging) expect(checks).not.toContain('netstat -tln');
-  else expect(checks).toContain('1159 4317 4318 8888 13133');
+  if (merging) {
+    expect(checks).not.toMatch(/netstat -tln|COMMON_SECRET|CLUSTER_AUTH_ACTIVE_SECRET/);
+  } else {
+    expect(checks).toContain('1159 4317 4318 8888 13133');
+    expect(checks).toContain('FAIL: COMMON_SECRET');
+    expect(checks).toContain('FAIL: CLUSTER_AUTH_ACTIVE_SECRET');
+  }
+  await expect(preflight).toContainText('COMMON_SECRET');
+  await expect(preflight).toContainText('CLUSTER_AUTH_ACTIVE_SECRET');
   expect(checks).not.toMatch(/chmod|chown|mkdir|sudo|touch/);
   if ((await root.getAttribute('data-instructions')) === 'nginx') {
     expect(checks).toContain("test -r '/var/log/nginx/access.log'");

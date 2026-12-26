@@ -68,18 +68,18 @@ describe('Explore investigation responsive contract', () => {
     expect(traceStyles).toMatch(/\.inspectorSlot\s*\{[^}]*min-height:\s*0/s);
   });
 
-  it('removes secondary shell summaries only from a narrow focused investigation header', () => {
+  it('leaves narrow runtime diagnostics to the shell and hides the redundant time policy', () => {
     expect(viewStyles).toMatch(
-      /@media \(max-width:\s*768px\)[\s\S]*body:has\(\[data-explore-investigation='true'\]\)[\s\S]*\[data-testid='shell-time-policy'\][\s\S]*\[data-testid='shell-status-greptime'\][\s\S]*\[data-testid='shell-status-collector'\][\s\S]*\{[^}]*display:\s*none/s
+      /@media \(max-width:\s*768px\)[\s\S]*body:has\(\[data-explore-investigation='true'\]\)[\s\S]*\[data-testid='shell-time-policy'\][\s\S]*\{[^}]*display:\s*none/s
     );
-    expect(viewStyles).not.toMatch(/\[data-testid='shell-status-server'\]/);
+    expect(viewStyles).not.toContain('shell-status-');
   });
 
   it('contains ordinary Explore through tablet width', () => {
     expect(workspaceStyles).toMatch(
-      /body:has\(\[data-explore-workspace='true'\]\)[\s\S]*\[data-testid='shell-time-policy'\][\s\S]*\[data-testid='shell-status-greptime'\][\s\S]*\[data-testid='shell-status-collector'\][\s\S]*display:\s*none/s
+      /body:has\(\[data-explore-workspace='true'\]\)[\s\S]*\[data-testid='shell-time-policy'\][\s\S]*display:\s*none/s
     );
-    expect(workspaceStyles).not.toMatch(/\[data-testid='shell-status-server'\]/);
+    expect(workspaceStyles).not.toContain('shell-status-');
     expect(queryStyles).toMatch(/@media \(max-width:\s*700px\)[\s\S]*grid-template-columns:\s*minmax\(0,\s*1fr\)/s);
     expect(queryStyles).toMatch(
       /@media \(max-width:\s*1000px\)[\s\S]*\.logCommandFields\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/s

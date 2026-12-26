@@ -168,7 +168,3 @@
   text-align: end;
   font-size: 12px;
 }
-
-.traceItems {
-  border-top: 1px solid var(--start-border);
-}

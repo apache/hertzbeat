@@ -21,7 +21,7 @@ import { useSourceScopedValue } from '@/shared/query-context';
 import { parseHertzBeatDashboardDocument, type HertzBeatDashboardDocument } from '@/platform/perses';
 import { deleteSignalDashboard, saveSignalDashboard } from '../api/signal-dashboard-api';
 import type { SignalDashboardRecord } from '../model/signal-dashboard-record';
-import type { DashboardEditor, DashboardEditorState } from '../model/signal-dashboard-editor-model';
+import type { DashboardEditor, DashboardEditorState, PanelJsonChange } from '../model/signal-dashboard-editor-model';
 
 type Options = {
   source: string;
@@ -42,7 +42,7 @@ export function useSignalDashboardEditor(options: Options) {
     if (options.canWrite && !state.busy) setState({ draft, busy: false, error: undefined });
   };
   const save = async () => {
-    if (!state.draft) return;
+    if (!state.draft || state.draft.invalidPanelJson) return;
     try {
       parseHertzBeatDashboardDocument(state.draft.document);
     } catch {
@@ -62,9 +62,16 @@ export function useSignalDashboardEditor(options: Options) {
     cancel: () => {
       if (!state.busy) setState({ draft: undefined, busy: false, error: undefined });
     },
-    update: (document: HertzBeatDashboardDocument) => {
-      if (state.draft && !state.busy && state.draft.mode !== 'upgrade')
-        setState({ ...state, draft: { ...state.draft, document }, error: undefined });
+    update: (document: HertzBeatDashboardDocument, json?: PanelJsonChange) => {
+      if (!state.draft || state.busy) return;
+      const raw = new Map(Object.entries(state.draft.invalidPanelJson ?? {}));
+      if (json) {
+        if (json.invalidText === undefined) raw.delete(json.id);
+        else raw.set(json.id, json.invalidText);
+      }
+      for (const id of raw.keys()) if (!Object.hasOwn(document.spec.panels, id)) raw.delete(id);
+      const draft = { ...state.draft, document, invalidPanelJson: raw.size ? Object.fromEntries(raw) : undefined };
+      setState({ ...state, draft, error: undefined });
     },
     remove: (record: SignalDashboardRecord) =>
       run(

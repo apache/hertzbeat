@@ -17,12 +17,15 @@
 
 import { useTranslation } from 'react-i18next';
 import type { TraceGroups } from '../datasource/hertzbeat-trace-analytics-schema';
+import { TracePaletteMark, type TracePaletteMode } from './trace-palette-mark';
 import styles from './trace-analytics-table.module.css';
 export function TraceGroupRows({
   data,
   enabled,
-  onGroup
+  onGroup,
+  paletteMode
 }: {
+  paletteMode?: TracePaletteMode | undefined;
   data: NonNullable<TraceGroups['data']>;
   enabled: boolean;
   onGroup?: ((value: string) => void) | undefined;
@@ -42,6 +45,7 @@ export function TraceGroupRows({
           {data.groups.map(group => (
             <tr key={JSON.stringify(group.value)}>
               <td>
+                <TracePaletteMark value={group.value} mode={paletteMode} />
                 <GroupAction value={group.value} enabled={enabled} onGroup={onGroup} />
               </td>
               <td>{group.count.toLocaleString()}</td>

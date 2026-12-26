@@ -23,6 +23,10 @@
   container-type: inline-size;
 }
 
+.drawer :global([data-trace-waterfall] > div:has([data-inspector-wide='true'])) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .drawer :global([data-trace-waterfall] > div) {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(360px, 0.58fr);
@@ -36,8 +40,9 @@
 }
 
 .drawer :global([data-trace-inspector-focus] > header) {
-  scroll-margin-top: calc(var(--trace-context-height, 112px) + 8px);
-  scroll-margin-bottom: 8px;
+  /* The header sits below the inspector padding. Clear both the ring and the sticky context. */
+  scroll-margin-top: calc(var(--trace-context-height, 112px) + var(--hb-space-3) + var(--hb-space-2));
+  scroll-margin-bottom: var(--hb-space-2);
 }
 
 .drawer :global([data-trace-inspector-focus] > header strong) {

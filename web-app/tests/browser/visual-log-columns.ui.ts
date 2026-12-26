@@ -62,6 +62,19 @@ for (const width of [1331, 390]) {
     await expect(time).toHaveAttribute('aria-colindex', '2');
     await expect(headers.nth(1)).toHaveAttribute('data-log-column-id', '["time"]');
     await expectTracks(grid);
+    const row = grid.locator('[data-log-index="0"]').first();
+    const preferences = new URL(page.url()).searchParams.get('logView');
+    await row.click();
+    const inspector = page.getByRole('dialog', { name: 'Log details' });
+    await expect(inspector).toBeFocused();
+    if (width === 1331) {
+      const toolbar = page.locator('[data-signal-result-toolbar]');
+      const bounds = await rect(toolbar);
+      await toolbar.click({ position: { x: 2, y: bounds.height - 2 } });
+    } else await page.keyboard.press('Escape');
+    await expect(inspector).toBeHidden();
+    await expect(row).toBeFocused();
+    expect(new URL(page.url()).searchParams.get('logView')).toBe(preferences);
     await page.reload();
     await expect(time).toHaveAttribute('aria-colindex', '2');
     await expect.poll(async () => (await rect(time)).width).toBe(initial.width + 56);

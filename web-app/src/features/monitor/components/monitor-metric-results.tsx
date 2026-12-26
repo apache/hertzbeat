@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { Alert, Button } from 'antd';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -55,6 +56,9 @@ export function MonitorMetricResults({ state, actions }: MonitorMetricWorkbenchC
           setGroupFilter('');
         }}
       />
+      {(state.favoriteCollection.kind === 'error' || state.favoriteCollection.kind === 'unavailable') && (
+        <FavoriteQueryFailure kind={state.favoriteCollection.kind} retry={actions.retryFavorites} />
+      )}
       <MonitorSelectedHistoryTray state={state} actions={actions} />
       <MetricResultsBody
         state={state}
@@ -120,6 +124,22 @@ function useActivateSelectedHistory(
   }, [actions, state.historySupported, state.selectedHistoryChart?.metric.key]);
 }
 
+function FavoriteQueryFailure({ kind, retry }: { kind: 'error' | 'unavailable'; retry: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <Alert
+      type={kind === 'error' ? 'error' : 'warning'}
+      showIcon
+      message={t('monitorMetrics.favoritesError')}
+      action={
+        <Button size="small" onClick={retry}>
+          {t('common.retry')}
+        </Button>
+      }
+    />
+  );
+}
+
 function FavoriteCollectionState({ kind }: { kind: 'loading' | 'empty' | 'unavailable' | 'error' }) {
   const { t } = useTranslation();
   switch (kind) {
@@ -128,8 +148,7 @@ function FavoriteCollectionState({ kind }: { kind: 'loading' | 'empty' | 'unavai
     case 'empty':
       return <OperationalStatePanel kind="empty" title={t('monitorMetrics.favoriteEmpty')} />;
     case 'unavailable':
-      return <OperationalStatePanel kind="unavailable" title={t('common.unavailable')} />;
     case 'error':
-      return <OperationalStatePanel kind="error" title={t('common.routeError.description')} />;
+      return null;
   }
 }

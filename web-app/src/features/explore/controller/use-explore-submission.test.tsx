@@ -16,7 +16,7 @@
  */
 
 import { act, renderHook, waitFor } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { MemoryRouter, useNavigate, useSearchParams } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -195,6 +195,34 @@ describe('useExploreSubmission', () => {
     });
     await waitFor(() => expect(history.result.current.query.query).toBe('previous'));
     expect(history.result.current.draft.query).toBe('previous');
+  });
+
+  it('keeps the first edit when a deleted metric session is replaced by an empty query', () => {
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <MemoryRouter initialEntries={['/explore?signal=metrics&query=test_water_level']}>{children}</MemoryRouter>
+    );
+    const { result } = renderHook(
+      () => {
+        const [params] = useSearchParams();
+        const query = parseExploreQuery(params);
+        const { draft, updateField } = useExploreSubmission(query, vi.fn());
+        const edited = useRef(false);
+        // An edit in the replacement session must see its new draft, even before passive effects run.
+        useLayoutEffect(() => {
+          if (!query.query && !edited.current) {
+            edited.current = true;
+            updateField({ field: 'query', value: 'first_edit' });
+          }
+        }, [query.query, updateField]);
+        return { draft, navigate: useNavigate() };
+      },
+      { wrapper }
+    );
+    expect(result.current.draft.query).toBe('test_water_level');
+    act(() => {
+      void result.current.navigate('/explore?signal=metrics', { state: { replaceExploreQuery: true } });
+    });
+    expect(result.current.draft.query).toBe('first_edit');
   });
 });
 

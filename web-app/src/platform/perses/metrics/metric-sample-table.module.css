@@ -1,0 +1,92 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements. See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License. You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+.samples {
+  container-type: inline-size;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--hb-space-2);
+}
+.pager {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--hb-space-2);
+  font-size: var(--hb-font-size-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.viewport {
+  max-height: 360px;
+  overflow: auto;
+}
+.viewport:focus-visible,
+.seriesLabels:focus-visible {
+  outline: 2px solid var(--ant-color-primary);
+  outline-offset: -2px;
+}
+.table {
+  border-collapse: collapse;
+  font-size: var(--hb-font-size-secondary);
+}
+.table th,
+.table td {
+  height: 36px;
+  padding: var(--hb-space-1) var(--hb-space-2);
+  border-bottom: 1px solid var(--hb-border-subtle);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.table td.value,
+.table th[data-column-id='value'] {
+  text-align: right;
+}
+.table tbody tr:hover {
+  background: var(--hb-bg-hover);
+}
+.table th {
+  position: sticky;
+  top: 0;
+  background: var(--hb-bg-canvas);
+  color: var(--hb-text-secondary);
+  font-weight: 600;
+}
+.table td {
+  font-variant-numeric: tabular-nums;
+  font-family: var(--hb-font-family-mono);
+}
+.seriesLabels {
+  display: grid;
+  max-height: 120px;
+  overflow: auto;
+  gap: var(--hb-space-2);
+  padding-block: var(--hb-space-2);
+  font-size: 12px;
+}
+.seriesLabels > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--hb-space-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.seriesLabels strong {
+  font-weight: 600;
+}
+.seriesLabels span {
+  color: var(--hb-text-secondary);
+}

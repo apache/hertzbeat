@@ -15,8 +15,21 @@
  * limitations under the License.
  */
 
-import { createContext } from 'react';
+import { createContext, useCallback, useContext } from 'react';
+import { type createBrowserRouter, useLocation } from 'react-router-dom';
 
 // Router state can advance before React unmounts the previous page.
 // Keep this read lazy so a late response can check its original history entry.
 export const ActiveLocationKey = createContext<(() => string) | null>(null);
+
+export function activeLocationKey(router: Pick<ReturnType<typeof createBrowserRouter>, 'state'>) {
+  // On Back, the browser already owns the pending URL while its loader is still running.
+  return router.state.navigation.location?.key ?? router.state.location.key;
+}
+
+// Check at the point of writing, even when React still displays the previous route.
+export function useOwnsLocation() {
+  const readKey = useContext(ActiveLocationKey);
+  const { key } = useLocation();
+  return useCallback(() => !readKey || readKey() === key, [readKey, key]);
+}

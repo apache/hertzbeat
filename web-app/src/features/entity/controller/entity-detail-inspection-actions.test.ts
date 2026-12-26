@@ -24,6 +24,47 @@ import type { EntityDetailEvidence } from '../model/entity-view-model';
 import { buildEntityInspectionActions } from './entity-detail-inspection-actions';
 
 describe('entity detail inspection actions', () => {
+  it('keeps an observed deployment and its clock when opening the service map or an empty signal', () => {
+    const navigate = vi.fn<(path: string) => void>();
+    const signals = unknownMetricSignals();
+    signals.plan.anchor.context = { serviceName: 'payment', serviceNamespace: 'shop', environment: 'stage' };
+    const actions = buildEntityInspectionActions(evidence(), signals, null, navigate);
+    actions.topology();
+    const map = new URL(navigate.mock.calls[0]![0], 'https://hertzbeat.local');
+    expect(Object.fromEntries(map.searchParams)).toMatchObject({
+      centerService: 'payment',
+      centerNamespace: 'shop',
+      environment: 'stage',
+      sourceKind: 'otlp-trace-call',
+      start: '1750000000000',
+      end: '1750000060000',
+      timeZone: 'UTC'
+    });
+    actions.explore('metrics');
+    const metrics = new URL(navigate.mock.calls[1]![0], 'https://hertzbeat.local');
+    expect(Object.fromEntries(metrics.searchParams)).toMatchObject({
+      serviceName: 'payment',
+      environment: 'stage',
+      start: '1750000000000',
+      end: '1750000060000'
+    });
+  });
+
+  it('keeps the explicitly selected source on Explore when the entity has no signal samples', () => {
+    const navigate = vi.fn<(path: string) => void>();
+    const signals = unknownMetricSignals();
+    signals.plan.telemetrySource = 'self';
+    buildEntityInspectionActions(evidence(), signals, null, navigate).explore('logs');
+    const { searchParams } = new URL(navigate.mock.calls[0]![0], 'https://hertzbeat.local');
+    expect(Object.fromEntries(searchParams)).toMatchObject({
+      entityId: '7',
+      signal: 'logs',
+      source: 'self',
+      start: '1750000000000',
+      end: '1750000060000'
+    });
+  });
+
   it('opens a bounded AI investigation with the exact entity signal window', () => {
     const navigate = vi.fn();
     buildEntityInspectionActions(evidence(), unknownMetricSignals(), null, navigate).investigate();

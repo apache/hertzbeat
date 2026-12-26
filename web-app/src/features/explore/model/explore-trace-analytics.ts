@@ -15,6 +15,9 @@
  * limitations under the License.
  */
 
+import type { TraceLoad as AnalyticsLoad } from '@/platform/perses';
+export type TraceLoad<T> = AnalyticsLoad<T> & { incompatible?: boolean };
+
 export { traceHistogramSchema, traceFacetSchema, traceGroupsSchema, traceSpanPageSchema } from '@/platform/perses';
 export type {
   TraceFacetField,
@@ -22,6 +25,5 @@ export type {
   TraceFacet,
   TraceGroups,
   TraceSpanPage,
-  TraceSpanRow,
-  TraceLoad
+  TraceSpanRow
 } from '@/platform/perses';

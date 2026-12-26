@@ -15,7 +15,8 @@
  * limitations under the License.
  */
 
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { liveLogRow } from './production-browser-support';
 import { openVisualPage, prepareVisualPage, settleVisualPage } from './visual-page';
 import { rect, resize, responseGate } from './visual-interactions';
 const field = { id: 'attribute:order', source: 'attribute', key: 'order' };
@@ -57,6 +58,32 @@ function batch(window: { start: number; end: number }) {
     items
   };
 }
+async function checkNestedLogDismissal(page: Page) {
+  const drawer = page.getByRole('dialog');
+  const row = drawer.getByRole('button', { name: 'Related INFO event' });
+  await row.click();
+  const selected = page.getByRole('dialog', { name: 'Log details' });
+  const message = selected.getByRole('button', { name: 'View full message' });
+  await message.click();
+  const modal = page.getByRole('dialog', { name: 'Message', exact: true });
+  await expect(modal.locator('pre')).toHaveText('Related INFO event');
+  await page.keyboard.press('Escape');
+  await expect(modal).toBeHidden();
+  await expect(message).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(selected).toBeHidden();
+  await expect(row).toBeFocused();
+  await row.click();
+  await expect(selected).toBeFocused();
+  await expect.poll(async () => (await rect(selected)).x).toBeGreaterThanOrEqual(32);
+  await expect
+    .poll(() => selected.evaluate(element => element.scrollWidth - element.clientWidth))
+    .toBeLessThanOrEqual(1);
+  await page.locator('[data-log-inspector-backdrop]').click({ position: { x: 12, y: 110 } });
+  await expect(selected).toBeHidden();
+  await expect(row).toBeFocused();
+}
+
 for (const width of [1331, 390])
   test('separates log occurrences that share an identity at ' + width + 'px', async ({ page }) => {
     await prepareVisualPage(page, 'explore-logs', 'en-US');
@@ -71,15 +98,24 @@ for (const width of [1331, 390])
         requests.push(searchParams);
         if (pathname.endsWith('/detail')) {
           const instanceId = searchParams.get('transactionInstanceId')!;
+          const qualified = instanceId === ids[0];
+          const row = {
+            ...liveLogRow('Related INFO event'),
+            logRecordUid: 'row-1',
+            timeUnixNano: String(BigInt(window.start) * 1_000_000n + 45n),
+            attributes: { order: identity },
+            droppedAttributesCount: 0,
+            traceFlags: 0
+          };
           seen.push(instanceId);
           const data = {
             window,
             field,
             identity,
             instanceId,
-            qualified: false,
-            total: null,
-            rows: [],
+            qualified,
+            total: qualified ? 1 : null,
+            rows: qualified ? [row] : [],
             offset: 0,
             limit: 20,
             sort: searchParams.get('sort')
@@ -117,9 +153,15 @@ for (const width of [1331, 390])
       const entry = orders.nth(i);
       await entry.focus();
       await entry.press('Enter');
-      await expect(drawer.getByText(/no longer has logs matching/)).toBeVisible();
+      if (i === 0) {
+        await checkNestedLogDismissal(page);
+      } else {
+        await expect(drawer.getByText(/no longer has logs matching/)).toBeVisible();
+      }
       expect(seen[i]).toBe(ids[i]);
-      await page.keyboard.press('Escape');
+      if (width === 1331 && i === 0)
+        await page.locator('[data-log-representations]').getByText('Show as', { exact: true }).click();
+      else await page.keyboard.press('Escape');
       await expect(drawer).not.toBeVisible();
       await expect(entry).toBeFocused();
     }

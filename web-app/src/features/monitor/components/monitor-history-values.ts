@@ -17,14 +17,12 @@
 
 import type { MonitorHistoryChart, MonitorMetricWorkbenchController } from '../model/monitor-detail-model';
 
-export function selectedCurrentValue(state: MonitorMetricWorkbenchController['state'], field: string) {
-  const selectedRows = state.realtime.kind === 'ready' || state.realtime.kind === 'loading' ? state.realtime.rows : [];
-  const groupRows = state.realtimeGroups.flatMap(group =>
-    group.result.kind === 'ready' || group.result.kind === 'loading' ? group.result.rows : []
-  );
-  const row =
-    selectedRows.find(candidate => candidate.field === field) ?? groupRows.find(candidate => candidate.field === field);
-  return { value: row?.value ?? '—', time: row?.collectedAt ?? row?.time ?? null };
+export function selectedCurrentValue(
+  state: MonitorMetricWorkbenchController['state'],
+  metric: MonitorHistoryChart['metric']
+) {
+  if (state.metricKey !== metric.key || state.realtime.kind !== 'ready') return undefined;
+  return state.realtime.rows.find(row => row.field === metric.field);
 }
 
 export function historyStatistics(chart: MonitorHistoryChart) {

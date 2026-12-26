@@ -1,7 +1,20 @@
+diff --git a/lib/TracingGanttChart/GanttTable/GanttTable.d.ts b/lib/TracingGanttChart/GanttTable/GanttTable.d.ts
+index 775db8c8626e3ea79925d7ae1d7af40a93397ae4..d45bac7ba45595a16a22fd78d47d90b15c4c4c74 100644
+--- a/lib/TracingGanttChart/GanttTable/GanttTable.d.ts
++++ b/lib/TracingGanttChart/GanttTable/GanttTable.d.ts
+@@ -3,6 +3,7 @@ import { Viewport } from '../utils';
+ import { CustomLinks, TracingGanttChartOptions } from '../../gantt-chart-model';
+ import { Span, Trace } from '../trace';
+ export interface GanttTableProps {
++    displayOptions?: import('../TracingGanttChart').TracingGanttChartProps['displayOptions'];
+     options: TracingGanttChartOptions;
+     customLinks?: CustomLinks;
+     trace: Trace;
 diff --git a/lib/TracingGanttChart/GanttTable/GanttTable.js b/lib/TracingGanttChart/GanttTable/GanttTable.js
+index 020eb207ba5ab477cc6141d02882d42342fb05fa..f609008b8fe44c7120d086ba36e9176b01ef86ae 100644
 --- a/lib/TracingGanttChart/GanttTable/GanttTable.js
 +++ b/lib/TracingGanttChart/GanttTable/GanttTable.js
-@@ -20,9 +20,13 @@
+@@ -20,9 +20,13 @@ import { GanttTableRow } from './GanttTableRow';
  import { GanttTableHeader } from './GanttTableHeader';
  import { ResizableDivider } from './ResizableDivider';
  export function GanttTable(props) {
@@ -17,7 +30,7 @@ diff --git a/lib/TracingGanttChart/GanttTable/GanttTable.js b/lib/TracingGanttCh
      const tableRef = useRef(null);
      const virtuosoRef = useRef(null);
      const theme = useTheme();
-@@ -35,10 +39,17 @@
+@@ -35,10 +39,17 @@ export function GanttTable(props) {
                  return false;
              }
          });
@@ -37,7 +50,7 @@ diff --git a/lib/TracingGanttChart/GanttTable/GanttTable.js b/lib/TracingGanttCh
      ]);
      const matchingSpanIdSet = useMemo(()=>new Set(matchingSpanIds ?? []), [
          matchingSpanIds
-@@ -115,10 +126,13 @@
+@@ -115,10 +126,14 @@ export function GanttTable(props) {
              borderRadius: `${theme.shape.borderRadius}px`
          },
          children: [
@@ -48,13 +61,40 @@ diff --git a/lib/TracingGanttChart/GanttTable/GanttTable.js b/lib/TracingGanttCh
                  nameColumnWidth: nameColumnWidth,
 +                listLabel: options.visual?.spanList ? displayOptions?.durationLabel : undefined,
 +                nameLabel: displayOptions?.serviceOperationLabel,
++                durationGutter: displayOptions?.durationGutter,
                  divider: divider
              }),
              /*#__PURE__*/ _jsx(Virtuoso, {
+@@ -131,6 +146,8 @@ export function GanttTable(props) {
+                         span: span,
+                         viewport: viewport,
+                         selected: span === selectedSpan,
++                        renderSpanLabel: displayOptions?.renderSpanLabel,
++                        durationGutter: displayOptions?.durationGutter,
+                         matched: matchingSpanIdSet.has(span.spanId),
+                         focused: span.spanId === focusedSpanId,
+                         nameColumnWidth: nameColumnWidth,
+diff --git a/lib/TracingGanttChart/GanttTable/GanttTableHeader.d.ts b/lib/TracingGanttChart/GanttTable/GanttTableHeader.d.ts
+index f00884c8e244b7131ccab6a3c92cba933fd047dd..aa50ccaa41a78dd4bffe23f8a8678f3e4815e8cc 100644
+--- a/lib/TracingGanttChart/GanttTable/GanttTableHeader.d.ts
++++ b/lib/TracingGanttChart/GanttTable/GanttTableHeader.d.ts
+@@ -4,8 +4,11 @@ import { Trace } from '../trace';
+ interface GanttTableHeaderProps {
+     trace: Trace;
+     viewport: Viewport;
++    durationGutter?: number;
+     nameColumnWidth: number;
+     divider: React.ReactNode;
++    nameLabel?: string;
++    listLabel?: string;
+ }
+ export declare function GanttTableHeader(props: GanttTableHeaderProps): ReactElement;
+ export {};
 diff --git a/lib/TracingGanttChart/GanttTable/GanttTableHeader.js b/lib/TracingGanttChart/GanttTable/GanttTableHeader.js
+index 4d596bd78633ba1db6a08208e8def34957826f6a..20eb4e79f891b565900246e6a303f6b885b01d7b 100644
 --- a/lib/TracingGanttChart/GanttTable/GanttTableHeader.js
 +++ b/lib/TracingGanttChart/GanttTable/GanttTableHeader.js
-@@ -15,7 +15,7 @@
+@@ -15,7 +15,7 @@ import { Box, Stack, useTheme } from '@mui/material';
  import { rowHeight } from '../utils';
  import { TicksHeader } from '../Ticks';
  export function GanttTableHeader(props) {
@@ -63,7 +103,7 @@ diff --git a/lib/TracingGanttChart/GanttTable/GanttTableHeader.js b/lib/TracingG
      const theme = useTheme();
      return /*#__PURE__*/ _jsxs(Stack, {
          direction: "row",
-@@ -34,7 +34,7 @@
+@@ -34,7 +34,7 @@ export function GanttTableHeader(props) {
                      style: {
                          padding: '.25rem'
                      },
@@ -72,17 +112,34 @@ diff --git a/lib/TracingGanttChart/GanttTable/GanttTableHeader.js b/lib/TracingG
                  })
              }),
              divider,
-@@ -44,7 +44,7 @@
+@@ -42,9 +42,10 @@ export function GanttTableHeader(props) {
+                 sx: {
+                     position: 'relative',
                      height: '100%',
-                     flexGrow: 1
+-                    flexGrow: 1
++                    flexGrow: 1,
++                    marginRight: listLabel ? 0 : (props.durationGutter ?? 0) + 'px'
                  },
 -                children: /*#__PURE__*/ _jsx(TicksHeader, {
 +                children: listLabel ?? /*#__PURE__*/ _jsx(TicksHeader, {
                      trace: trace,
                      viewport: viewport
                  })
+diff --git a/lib/TracingGanttChart/GanttTable/GanttTableRow.d.ts b/lib/TracingGanttChart/GanttTable/GanttTableRow.d.ts
+index fe4603a298064b768b7f1c5e1a9ffe55ea482dff..7ebb769761bdc1432cccb6f042a5ecbd44a194cf 100644
+--- a/lib/TracingGanttChart/GanttTable/GanttTableRow.d.ts
++++ b/lib/TracingGanttChart/GanttTable/GanttTableRow.d.ts
+@@ -4,6 +4,8 @@ import { Span } from '../trace';
+ interface GanttTableRowProps {
+     options: TracingGanttChartOptions;
+     customLinks?: CustomLinks;
++    renderSpanLabel?: (span: Span) => React.ReactNode;
++    durationGutter?: number;
+     span: Span;
+     viewport: Viewport;
+     /** this span is opened in the attribute pane */
 diff --git a/lib/TracingGanttChart/GanttTable/GanttTableRow.js b/lib/TracingGanttChart/GanttTable/GanttTableRow.js
-index e3e5fb4cd8ef36d2ef3193f0a09afc15a57295fa..b1320e9da13eba05673fb51583c3945d41b9209d 100644
+index e3e5fb4cd8ef36d2ef3193f0a09afc15a57295fa..c8bc7fe03eb64978f632a8ac3961634c42d59206 100644
 --- a/lib/TracingGanttChart/GanttTable/GanttTableRow.js
 +++ b/lib/TracingGanttChart/GanttTable/GanttTableRow.js
 @@ -19,9 +19,9 @@ import { SpanDuration } from './SpanDuration';
@@ -97,15 +154,28 @@ index e3e5fb4cd8ef36d2ef3193f0a09afc15a57295fa..b1320e9da13eba05673fb51583c3945d
          onClick(span);
      };
      let backgroundColor;
-@@ -45,6 +45,7 @@ export const GanttTableRow = /*#__PURE__*/ memo(function GanttTableRow(props) {
+@@ -42,9 +42,12 @@ export const GanttTableRow = /*#__PURE__*/ memo(function GanttTableRow(props) {
+         },
+         direction: "row",
+         onClick: handleOnClick,
++        "data-trace-span-row": true,
          children: [
              /*#__PURE__*/ _jsx(SpanName, {
                  customLinks: customLinks,
++                renderSpanLabel: props.renderSpanLabel,
 +                selected: selected,
                  span: span,
                  nameColumnWidth: nameColumnWidth
              }),
-@@ -61,8 +62,7 @@ const RowContainer = styled(Stack)(({ theme })=>({
+@@ -52,6 +55,7 @@ export const GanttTableRow = /*#__PURE__*/ memo(function GanttTableRow(props) {
+             /*#__PURE__*/ _jsx(SpanDuration, {
+                 options: options,
+                 span: span,
++                durationGutter: props.durationGutter,
+                 viewport: viewport
+             })
+         ]
+@@ -61,8 +65,7 @@ const RowContainer = styled(Stack)(({ theme })=>({
          height: rowHeight,
          '&:hover': {
              backgroundColor: theme.palette.action.hover,
@@ -115,18 +185,86 @@ index e3e5fb4cd8ef36d2ef3193f0a09afc15a57295fa..b1320e9da13eba05673fb51583c3945d
          }
      }));
  
+diff --git a/lib/TracingGanttChart/GanttTable/SpanDuration.d.ts b/lib/TracingGanttChart/GanttTable/SpanDuration.d.ts
+index 2baaed1852a91c16cd72289a960454a34ff97a98..4a227e06ffe380b76730fdcf3daf270dd6942537 100644
+--- a/lib/TracingGanttChart/GanttTable/SpanDuration.d.ts
++++ b/lib/TracingGanttChart/GanttTable/SpanDuration.d.ts
+@@ -4,6 +4,7 @@ import { TracingGanttChartOptions } from '../../gantt-chart-model';
+ import { Span } from '../trace';
+ export interface SpanDurationProps {
+     options: TracingGanttChartOptions;
++    durationGutter?: number;
+     span: Span;
+     viewport: Viewport;
+ }
 diff --git a/lib/TracingGanttChart/GanttTable/SpanDuration.js b/lib/TracingGanttChart/GanttTable/SpanDuration.js
-index fa8f4b22e2614c2bdaed97dc528de4913f3dcf11..63609ad5ba823f8fe2e9992d3fb662937dfa8274 100644
+index fa8f4b22e2614c2bdaed97dc528de4913f3dcf11..975d5af4091567e9f0c41253718b013b4ee6c90d 100644
 --- a/lib/TracingGanttChart/GanttTable/SpanDuration.js
 +++ b/lib/TracingGanttChart/GanttTable/SpanDuration.js
-@@ -22,6 +22,7 @@ import { Ticks } from '../Ticks';
+@@ -22,15 +22,23 @@ import { Ticks } from '../Ticks';
      const muiTheme = useTheme();
      const chartsTheme = useChartsTheme();
      const spanDuration = span.endTimeUnixMs - span.startTimeUnixMs;
+-    const viewportDuration = viewport.endTimeUnixMs - viewport.startTimeUnixMs;
 +    if (options.visual?.spanList) return _jsx(Box, {sx: {padding: '0 8px'}, children: formatDuration(spanDuration)});
-     const viewportDuration = viewport.endTimeUnixMs - viewport.startTimeUnixMs;
++    const viewportDuration = Math.max(0.001, viewport.endTimeUnixMs - viewport.startTimeUnixMs);
      const relativeDuration = spanDuration / viewportDuration;
      const relativeStart = (span.startTimeUnixMs - viewport.startTimeUnixMs) / viewportDuration;
++    const end = relativeStart + relativeDuration;
++    const gutter = props.durationGutter ?? 0;
++    const startVisible = Math.max(0, Math.min(1, relativeStart));
++    const endVisible = Math.max(0, Math.min(1, end));
++    const visible = end >= 0 && relativeStart <= 1;
+     return /*#__PURE__*/ _jsxs(Box, {
+         sx: {
+             position: 'relative',
+             height: '100%',
+             flexGrow: 1,
+-            overflow: 'hidden'
++            minWidth: 0,
++            marginRight: gutter + 'px',
++            overflow: gutter ? 'visible' : 'hidden'
+         },
+         children: [
+             /*#__PURE__*/ _jsx(Ticks, {}),
+@@ -38,6 +46,7 @@ import { Ticks } from '../Ticks';
+                 "data-testid": "span-duration-bar",
+                 sx: {
+                     position: 'absolute',
++                    display: visible ? 'block' : 'none',
+                     top: 0,
+                     bottom: 0,
+                     margin: 'auto',
+@@ -46,22 +55,24 @@ import { Ticks } from '../Ticks';
+                     borderRadius: muiTheme.shape.borderRadius
+                 },
+                 style: {
+-                    left: `${relativeStart * 100}%`,
+-                    width: `${relativeDuration * 100}%`,
++                    left: `${startVisible * 100}%`,
++                    width: `${(endVisible - startVisible) * 100}%`,
+                     backgroundColor: getSpanColor(muiTheme, chartsTheme, options.visual?.palette?.mode, span)
+                 }
+             }),
+             /*#__PURE__*/ _jsx(Box, {
+                 sx: {
+                     position: 'absolute',
++                    display: visible ? 'block' : 'none',
++                    whiteSpace: 'nowrap',
+                     top: '50%',
+                     transform: 'translateY(-50%)',
+                     padding: '0 8px',
+-                    color: muiTheme.palette.grey[700],
++                    color: muiTheme.palette.text.secondary,
+                     fontSize: '.7rem'
+                 },
+-                style: /* print span duration on right side of the span bar, if there is space */ relativeStart + relativeDuration < 0.95 ? {
+-                    left: `${(relativeStart + relativeDuration) * 100}%`
++                style: /* print span duration on right side of the span bar, if there is space */ gutter || end < 0.95 ? {
++                    left: `${endVisible * 100}%`
+                 } : {
+                     left: `${relativeStart * 100}%`,
+                     transform: 'translateY(-50%) translateX(-100%)'
 diff --git a/lib/TracingGanttChart/GanttTable/SpanIndents.js b/lib/TracingGanttChart/GanttTable/SpanIndents.js
 index 5a709acb983202d1f3c88a88f1356abde69ca52d..4a5d6fe41dbae14d2f67a91d3c17694c314b973f 100644
 --- a/lib/TracingGanttChart/GanttTable/SpanIndents.js
@@ -160,18 +298,20 @@ index 5a709acb983202d1f3c88a88f1356abde69ca52d..4a5d6fe41dbae14d2f67a91d3c17694c
  //# sourceMappingURL=SpanIndents.js.map
 \ No newline at end of file
 diff --git a/lib/TracingGanttChart/GanttTable/SpanName.d.ts b/lib/TracingGanttChart/GanttTable/SpanName.d.ts
+index bc27ea285110c341cb84c020138c2a53b49472c1..f1762b2a3fb9eca56f9c0ef85b67254b5f661365 100644
 --- a/lib/TracingGanttChart/GanttTable/SpanName.d.ts
 +++ b/lib/TracingGanttChart/GanttTable/SpanName.d.ts
-@@ -3,6 +3,7 @@ import { Span } from '../trace';
- import { CustomLinks } from '../../gantt-chart-model';
+@@ -4,6 +4,8 @@ import { CustomLinks } from '../../gantt-chart-model';
  export interface SpanNameProps {
      customLinks?: CustomLinks;
-+    selected?: boolean;
      span: Span;
++    renderSpanLabel?: (span: Span) => React.ReactNode;
++    selected?: boolean;
      nameColumnWidth: number;
  }
+ /**
 diff --git a/lib/TracingGanttChart/GanttTable/SpanName.js b/lib/TracingGanttChart/GanttTable/SpanName.js
-index 9e7a77cb3bc86661b1e37c409ea71daa591391d2..e71560a1dc9562ce961a6c18040b32de0a9bee58 100644
+index 9e7a77cb3bc86661b1e37c409ea71daa591391d2..6750b6606090d706c07020a238107a120c07cb33 100644
 --- a/lib/TracingGanttChart/GanttTable/SpanName.js
 +++ b/lib/TracingGanttChart/GanttTable/SpanName.js
 @@ -40,19 +40,26 @@ import { SpanLinksButton } from './SpanLinksButton';
@@ -191,7 +331,7 @@ index 9e7a77cb3bc86661b1e37c409ea71daa591391d2..e71560a1dc9562ce961a6c18040b32de
                      whiteSpace: 'nowrap',
                      overflow: 'hidden'
                  },
-                 children: [
+-                children: [
 -                    /*#__PURE__*/ _jsxs("strong", {
 -                        children: [
 -                            span.resource.serviceName,
@@ -200,6 +340,7 @@ index 9e7a77cb3bc86661b1e37c409ea71daa591391d2..e71560a1dc9562ce961a6c18040b32de
 -                    }),
 -                    " ",
 -                    span.name
++                children: props.renderSpanLabel ? props.renderSpanLabel(span) : [
 +                    /*#__PURE__*/ _jsx(Box, { component: "span", sx: { fontWeight: 500 }, children: span.name }),
 +                    span.resource.serviceName && /*#__PURE__*/ _jsx(Box, {
 +                        component: "span",
@@ -209,10 +350,23 @@ index 9e7a77cb3bc86661b1e37c409ea71daa591391d2..e71560a1dc9562ce961a6c18040b32de
                  ]
              }),
              customLinks && customLinks.links.span && span.links.length > 0 && /*#__PURE__*/ _jsx(Box, {
+diff --git a/lib/TracingGanttChart/Search.d.ts b/lib/TracingGanttChart/Search.d.ts
+index c1cf5d8102c53ca3b073e437b925f715eda8c9fc..864d480c98642cd839f9ab906d39eb0045bfd476 100644
+--- a/lib/TracingGanttChart/Search.d.ts
++++ b/lib/TracingGanttChart/Search.d.ts
+@@ -2,6 +2,7 @@ import { ReactElement } from 'react';
+ import { Trace } from './trace';
+ export interface SearchBarProps {
+     search: SpanSearch;
++    labels?: {search?:string;previous?:string;next?:string;clear?:string;noMatches?:string};
+ }
+ export declare function SearchBar(props: SearchBarProps): ReactElement;
+ export interface SpanSearch {
 diff --git a/lib/TracingGanttChart/Search.js b/lib/TracingGanttChart/Search.js
+index 8716b2bf6e499df0255d3021b569dfbd0ebc1258..3ce0a1f02feb2748abd23e13055a02d3040c8a98 100644
 --- a/lib/TracingGanttChart/Search.js
 +++ b/lib/TracingGanttChart/Search.js
-@@ -19,7 +19,7 @@
+@@ -19,7 +19,7 @@ import { useCallback, useMemo, useState } from 'react';
  import { renderAttributeValue } from './DetailPane/Attributes';
  import { forEachSpan } from './trace';
  export function SearchBar(props) {
@@ -221,7 +375,7 @@ diff --git a/lib/TracingGanttChart/Search.js b/lib/TracingGanttChart/Search.js
      const { searchQuery, setSearchQuery, matchingSpanIds, focusedMatchIndex, setFocusedMatchIndex } = search;
      const hasQuery = searchQuery.length > 0;
      const matchCount = matchingSpanIds.length;
-@@ -47,16 +47,19 @@
+@@ -47,16 +47,19 @@ export function SearchBar(props) {
          sx: {
              alignItems: 'center',
              gap: 0.5,
@@ -243,7 +397,7 @@ diff --git a/lib/TracingGanttChart/Search.js b/lib/TracingGanttChart/Search.js
                      input: {
                          endAdornment: /*#__PURE__*/ _jsx(InputAdornment, {
                              position: "end",
-@@ -69,30 +72,32 @@
+@@ -69,30 +72,32 @@ export function SearchBar(props) {
                      }
                  },
                  sx: {
@@ -377,12 +531,14 @@ index 13e6c17307973fbfcb74ef3ae2d0c836da68f6fd..2e5bd2229c506c246e7f6c3a50a0fd78
  }
  /**
 diff --git a/lib/TracingGanttChart/TracingGanttChart.d.ts b/lib/TracingGanttChart/TracingGanttChart.d.ts
+index 2c76ee5134d34bebf831d9f28259371f4500dfc4..88a2efc3ec2fd63f00e4ce233e3a9a12def412fd 100644
 --- a/lib/TracingGanttChart/TracingGanttChart.d.ts
 +++ b/lib/TracingGanttChart/TracingGanttChart.d.ts
-@@ -1,10 +1,17 @@
+@@ -1,10 +1,21 @@
 -import { ReactElement } from 'react';
 +import { ReactElement, ReactNode } from 'react';
  import * as otlptracev1 from '@perses-dev/spec/dist/dashboard/query-type/otlp/trace/v1/trace';
++import type { Span } from './trace';
  import { CustomLinks, TracingGanttChartOptions } from '../gantt-chart-model';
  export interface TracingGanttChartProps {
      options: TracingGanttChartOptions;
@@ -394,14 +550,18 @@ diff --git a/lib/TracingGanttChart/TracingGanttChart.d.ts b/lib/TracingGanttChar
 +    hideDetails?: boolean;
 +    hideMiniMap?: boolean;
 +    toolbarActions?: ReactNode;
-+    displayOptions?: {focusedSpanId?: string;errorsOnly?: boolean;collapsed?: boolean;collapseRevision?:number;durationLabel?:string;emptyLabel?:string;serviceOperationLabel?:string;searchLabels?:{search?:string;previous?:string;next?:string;clear?:string;noMatches?:string}};
++    displayOptions?: {
++        renderSpanLabel?: (span: Span) => ReactNode;
++        durationGutter?: number;
++        focusedSpanId?: string;errorsOnly?: boolean;collapsed?: boolean;collapseRevision?:number;durationLabel?:string;emptyLabel?:string;serviceOperationLabel?:string;searchLabels?:{search?:string;previous?:string;next?:string;clear?:string;noMatches?:string}};
  }
  /**
   * The core GanttChart panel for Perses.
 diff --git a/lib/TracingGanttChart/TracingGanttChart.js b/lib/TracingGanttChart/TracingGanttChart.js
+index e9bab0d6a60b53b0bcd26ac4c1b3a7a1e083b02d..c591a70f1d64ea09df26a6f74aa68557a11dbc50 100644
 --- a/lib/TracingGanttChart/TracingGanttChart.js
 +++ b/lib/TracingGanttChart/TracingGanttChart.js
-@@ -11,7 +11,7 @@
+@@ -11,7 +11,7 @@ import { jsx as _jsx, jsxs as _jsxs, Fragment as _Fragment } from "react/jsx-run
  // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  // See the License for the specific language governing permissions and
  // limitations under the License.
@@ -410,7 +570,7 @@ diff --git a/lib/TracingGanttChart/TracingGanttChart.js b/lib/TracingGanttChart/
  import { Box, Stack } from '@mui/material';
  import { MiniGanttChart } from './MiniGanttChart/MiniGanttChart';
  import { DetailPane } from './DetailPane/DetailPane';
-@@ -20,15 +20,15 @@
+@@ -20,15 +20,15 @@ import { GanttTableProvider } from './GanttTable/GanttTableProvider';
  import { ResizableDivider } from './GanttTable/ResizableDivider';
  import { getTraceModel } from './trace';
  import { TraceHeaderBar } from './TraceHeaderBar';
@@ -429,7 +589,7 @@ diff --git a/lib/TracingGanttChart/TracingGanttChart.js b/lib/TracingGanttChart/
          try {
              return getTraceModel(otlpTrace);
          } catch (e) {
-@@ -37,17 +37,25 @@
+@@ -37,17 +37,25 @@ import { useSpanSearch } from './Search';
      }, [
          otlpTrace
      ]);
@@ -457,7 +617,7 @@ diff --git a/lib/TracingGanttChart/TracingGanttChart.js b/lib/TracingGanttChart/
      const spacing = ganttChart.current ? parseFloat(getComputedStyle(ganttChart.current).columnGap) || 0 : 0;
      return /*#__PURE__*/ _jsxs(Stack, {
          ref: ganttChart,
-@@ -64,11 +72,22 @@
+@@ -64,11 +72,22 @@ import { useSpanSearch } from './Search';
                      gap
                  },
                  children: [
@@ -482,7 +642,7 @@ diff --git a/lib/TracingGanttChart/TracingGanttChart.js b/lib/TracingGanttChart/
                          options: options,
                          trace: trace,
                          viewport: viewport,
-@@ -81,14 +100,15 @@
+@@ -81,14 +100,15 @@ import { useSpanSearch } from './Search';
                              trace: trace,
                              viewport: viewport,
                              selectedSpan: selectedSpan,
@@ -501,7 +661,7 @@ diff --git a/lib/TracingGanttChart/TracingGanttChart.js b/lib/TracingGanttChart/
                  children: [
                      /*#__PURE__*/ _jsx(ResizableDivider, {
                          parentRef: ganttChart,
-@@ -107,7 +127,7 @@
+@@ -107,7 +127,7 @@ import { useSpanSearch } from './Search';
                              customLinks: customLinks,
                              trace: trace,
                              span: selectedSpan,
@@ -524,7 +684,7 @@ index 455b123b90853c18a7f6191ae3b2865eda9747c8..d4a9ea93cff1b87e09a97e7ebde23af3
   * getTraceModel builds a tree of spans from an OTLP trace,
   * and precomputes common fields, for example the start and end time of a trace.
 diff --git a/lib/TracingGanttChart/utils.js b/lib/TracingGanttChart/utils.js
-index 6a132b6e7ee188eb77139c716b1090f4d2bdb88b..2646ab421e52fea212acde41abcebb077ed9b032 100644
+index 6a132b6e7ee188eb77139c716b1090f4d2bdb88b..48c8394ffac24b5b8e2f7e4e6e086098e077752d 100644
 --- a/lib/TracingGanttChart/utils.js
 +++ b/lib/TracingGanttChart/utils.js
 @@ -16,6 +16,7 @@ import { getConsistentCategoricalColor, getConsistentColor } from './palette';
@@ -535,7 +695,10 @@ index 6a132b6e7ee188eb77139c716b1090f4d2bdb88b..2646ab421e52fea212acde41abcebb07
      switch(paletteMode){
          case 'categorical':
              {
-@@ -29,7 +30,7 @@ export function getServiceColor(muiTheme, chartsTheme, paletteMode, serviceName,
+@@ -26,10 +27,10 @@ export function getServiceColor(muiTheme, chartsTheme, paletteMode, serviceName,
+                     muiTheme.palette.error.main,
+                     muiTheme.palette.error.dark
+                 ];
 -                return getConsistentCategoricalColor(serviceName, error, categoricalPalette, errorPalette);
 +                return getConsistentCategoricalColor(serviceName, false, categoricalPalette, errorPalette);
              }
@@ -546,9 +709,10 @@ index 6a132b6e7ee188eb77139c716b1090f4d2bdb88b..2646ab421e52fea212acde41abcebb07
  }
  export function getSpanColor(muiTheme, chartsTheme, paletteMode, span) {
 diff --git a/lib/cjs/TracingGanttChart/GanttTable/GanttTable.js b/lib/cjs/TracingGanttChart/GanttTable/GanttTable.js
+index 31b53ba5d2c6a85c7006719ee28f751a7735a02f..f3e258ddb5f3d0b281a979ae34b692696dba26d8 100644
 --- a/lib/cjs/TracingGanttChart/GanttTable/GanttTable.js
 +++ b/lib/cjs/TracingGanttChart/GanttTable/GanttTable.js
-@@ -30,9 +30,13 @@
+@@ -30,9 +30,13 @@ const _GanttTableRow = require("./GanttTableRow");
  const _GanttTableHeader = require("./GanttTableHeader");
  const _ResizableDivider = require("./ResizableDivider");
  function GanttTable(props) {
@@ -564,7 +728,7 @@ diff --git a/lib/cjs/TracingGanttChart/GanttTable/GanttTable.js b/lib/cjs/Tracin
      const tableRef = (0, _react.useRef)(null);
      const virtuosoRef = (0, _react.useRef)(null);
      const theme = (0, _material.useTheme)();
-@@ -45,10 +49,17 @@
+@@ -45,10 +49,17 @@ function GanttTable(props) {
                  return false;
              }
          });
@@ -584,7 +748,7 @@ diff --git a/lib/cjs/TracingGanttChart/GanttTable/GanttTable.js b/lib/cjs/Tracin
      ]);
      const matchingSpanIdSet = (0, _react.useMemo)(()=>new Set(matchingSpanIds ?? []), [
          matchingSpanIds
-@@ -125,10 +136,13 @@
+@@ -125,10 +136,14 @@ function GanttTable(props) {
              borderRadius: `${theme.shape.borderRadius}px`
          },
          children: [
@@ -595,13 +759,24 @@ diff --git a/lib/cjs/TracingGanttChart/GanttTable/GanttTable.js b/lib/cjs/Tracin
                  nameColumnWidth: nameColumnWidth,
 +                listLabel: options.visual?.spanList ? displayOptions?.durationLabel : undefined,
 +                nameLabel: displayOptions?.serviceOperationLabel,
++                durationGutter: displayOptions?.durationGutter,
                  divider: divider
              }),
              /*#__PURE__*/ (0, _jsxruntime.jsx)(_reactvirtuoso.Virtuoso, {
+@@ -141,6 +156,8 @@ function GanttTable(props) {
+                         span: span,
+                         viewport: viewport,
+                         selected: span === selectedSpan,
++                        renderSpanLabel: displayOptions?.renderSpanLabel,
++                        durationGutter: displayOptions?.durationGutter,
+                         matched: matchingSpanIdSet.has(span.spanId),
+                         focused: span.spanId === focusedSpanId,
+                         nameColumnWidth: nameColumnWidth,
 diff --git a/lib/cjs/TracingGanttChart/GanttTable/GanttTableHeader.js b/lib/cjs/TracingGanttChart/GanttTable/GanttTableHeader.js
+index 3345fe2e9db6b3f4f89827988ee6166b06bef9bf..18acb6eaebba8fdd0eb0de63be14e34f75b7c8bf 100644
 --- a/lib/cjs/TracingGanttChart/GanttTable/GanttTableHeader.js
 +++ b/lib/cjs/TracingGanttChart/GanttTable/GanttTableHeader.js
-@@ -25,7 +25,7 @@
+@@ -25,7 +25,7 @@ const _material = require("@mui/material");
  const _utils = require("../utils");
  const _Ticks = require("../Ticks");
  function GanttTableHeader(props) {
@@ -610,7 +785,7 @@ diff --git a/lib/cjs/TracingGanttChart/GanttTable/GanttTableHeader.js b/lib/cjs/
      const theme = (0, _material.useTheme)();
      return /*#__PURE__*/ (0, _jsxruntime.jsxs)(_material.Stack, {
          direction: "row",
-@@ -44,7 +44,7 @@
+@@ -44,7 +44,7 @@ function GanttTableHeader(props) {
                      style: {
                          padding: '.25rem'
                      },
@@ -619,9 +794,13 @@ diff --git a/lib/cjs/TracingGanttChart/GanttTable/GanttTableHeader.js b/lib/cjs/
                  })
              }),
              divider,
-@@ -54,7 +54,7 @@
+@@ -52,9 +52,10 @@ function GanttTableHeader(props) {
+                 sx: {
+                     position: 'relative',
                      height: '100%',
-                     flexGrow: 1
+-                    flexGrow: 1
++                    flexGrow: 1,
++                    marginRight: listLabel ? 0 : (props.durationGutter ?? 0) + 'px'
                  },
 -                children: /*#__PURE__*/ (0, _jsxruntime.jsx)(_Ticks.TicksHeader, {
 +                children: listLabel ?? /*#__PURE__*/ (0, _jsxruntime.jsx)(_Ticks.TicksHeader, {
@@ -629,7 +808,7 @@ diff --git a/lib/cjs/TracingGanttChart/GanttTable/GanttTableHeader.js b/lib/cjs/
                      viewport: viewport
                  })
 diff --git a/lib/cjs/TracingGanttChart/GanttTable/GanttTableRow.js b/lib/cjs/TracingGanttChart/GanttTable/GanttTableRow.js
-index f95e72f0b6a8747ae3ba00eee00a320ab8909e12..b236799d133e6f1ee4eca0f7ad125c0397fd26ec 100644
+index f95e72f0b6a8747ae3ba00eee00a320ab8909e12..6dd2664e6beb496db1f504d77854470bb472ebaa 100644
 --- a/lib/cjs/TracingGanttChart/GanttTable/GanttTableRow.js
 +++ b/lib/cjs/TracingGanttChart/GanttTable/GanttTableRow.js
 @@ -29,9 +29,9 @@ const _SpanDuration = require("./SpanDuration");
@@ -644,15 +823,28 @@ index f95e72f0b6a8747ae3ba00eee00a320ab8909e12..b236799d133e6f1ee4eca0f7ad125c03
          onClick(span);
      };
      let backgroundColor;
-@@ -55,6 +55,7 @@ const GanttTableRow = /*#__PURE__*/ (0, _react.memo)(function GanttTableRow(props) {
+@@ -52,9 +52,12 @@ const GanttTableRow = /*#__PURE__*/ (0, _react.memo)(function GanttTableRow(prop
+         },
+         direction: "row",
+         onClick: handleOnClick,
++        "data-trace-span-row": true,
          children: [
              /*#__PURE__*/ (0, _jsxruntime.jsx)(_SpanName.SpanName, {
                  customLinks: customLinks,
++                renderSpanLabel: props.renderSpanLabel,
 +                selected: selected,
                  span: span,
                  nameColumnWidth: nameColumnWidth
              }),
-@@ -71,7 +72,6 @@ const RowContainer = (0, _material.styled)(_material.Stack)(({ theme })=>({
+@@ -62,6 +65,7 @@ const GanttTableRow = /*#__PURE__*/ (0, _react.memo)(function GanttTableRow(prop
+             /*#__PURE__*/ (0, _jsxruntime.jsx)(_SpanDuration.SpanDuration, {
+                 options: options,
+                 span: span,
++                durationGutter: props.durationGutter,
+                 viewport: viewport
+             })
+         ]
+@@ -71,7 +75,6 @@ const RowContainer = (0, _material.styled)(_material.Stack)(({ theme })=>({
          height: _utils.rowHeight,
          '&:hover': {
              backgroundColor: theme.palette.action.hover,
@@ -662,17 +854,73 @@ index f95e72f0b6a8747ae3ba00eee00a320ab8909e12..b236799d133e6f1ee4eca0f7ad125c03
          }
      }));
 diff --git a/lib/cjs/TracingGanttChart/GanttTable/SpanDuration.js b/lib/cjs/TracingGanttChart/GanttTable/SpanDuration.js
-index 24c9a4e05a772ecdb6906fbb5c225d2198bbaea4..b0fec4f8b34c2ca105320c971a4ca7da478830ad 100644
+index 24c9a4e05a772ecdb6906fbb5c225d2198bbaea4..2c9b85998d0527f8b9a91fa3a6535131791b3f48 100644
 --- a/lib/cjs/TracingGanttChart/GanttTable/SpanDuration.js
 +++ b/lib/cjs/TracingGanttChart/GanttTable/SpanDuration.js
-@@ -30,6 +30,7 @@ function SpanDuration(props) {
+@@ -30,15 +30,23 @@ function SpanDuration(props) {
      const muiTheme = (0, _material.useTheme)();
      const chartsTheme = (0, _components.useChartsTheme)();
      const spanDuration = span.endTimeUnixMs - span.startTimeUnixMs;
+-    const viewportDuration = viewport.endTimeUnixMs - viewport.startTimeUnixMs;
 +    if (options.visual?.spanList) return (0, _jsxruntime.jsx)(_material.Box, {sx: {padding: '0 8px'}, children: (0, _utils.formatDuration)(spanDuration)});
-     const viewportDuration = viewport.endTimeUnixMs - viewport.startTimeUnixMs;
++    const viewportDuration = Math.max(0.001, viewport.endTimeUnixMs - viewport.startTimeUnixMs);
      const relativeDuration = spanDuration / viewportDuration;
      const relativeStart = (span.startTimeUnixMs - viewport.startTimeUnixMs) / viewportDuration;
++    const end = relativeStart + relativeDuration;
++    const gutter = props.durationGutter ?? 0;
++    const startVisible = Math.max(0, Math.min(1, relativeStart));
++    const endVisible = Math.max(0, Math.min(1, end));
++    const visible = end >= 0 && relativeStart <= 1;
+     return /*#__PURE__*/ (0, _jsxruntime.jsxs)(_material.Box, {
+         sx: {
+             position: 'relative',
+             height: '100%',
+             flexGrow: 1,
+-            overflow: 'hidden'
++            minWidth: 0,
++            marginRight: gutter + 'px',
++            overflow: gutter ? 'visible' : 'hidden'
+         },
+         children: [
+             /*#__PURE__*/ (0, _jsxruntime.jsx)(_Ticks.Ticks, {}),
+@@ -46,6 +54,7 @@ function SpanDuration(props) {
+                 "data-testid": "span-duration-bar",
+                 sx: {
+                     position: 'absolute',
++                    display: visible ? 'block' : 'none',
+                     top: 0,
+                     bottom: 0,
+                     margin: 'auto',
+@@ -54,22 +63,24 @@ function SpanDuration(props) {
+                     borderRadius: muiTheme.shape.borderRadius
+                 },
+                 style: {
+-                    left: `${relativeStart * 100}%`,
+-                    width: `${relativeDuration * 100}%`,
++                    left: `${startVisible * 100}%`,
++                    width: `${(endVisible - startVisible) * 100}%`,
+                     backgroundColor: (0, _utils.getSpanColor)(muiTheme, chartsTheme, options.visual?.palette?.mode, span)
+                 }
+             }),
+             /*#__PURE__*/ (0, _jsxruntime.jsx)(_material.Box, {
+                 sx: {
+                     position: 'absolute',
++                    display: visible ? 'block' : 'none',
++                    whiteSpace: 'nowrap',
+                     top: '50%',
+                     transform: 'translateY(-50%)',
+                     padding: '0 8px',
+-                    color: muiTheme.palette.grey[700],
++                    color: muiTheme.palette.text.secondary,
+                     fontSize: '.7rem'
+                 },
+-                style: /* print span duration on right side of the span bar, if there is space */ relativeStart + relativeDuration < 0.95 ? {
+-                    left: `${(relativeStart + relativeDuration) * 100}%`
++                style: /* print span duration on right side of the span bar, if there is space */ gutter || end < 0.95 ? {
++                    left: `${endVisible * 100}%`
+                 } : {
+                     left: `${relativeStart * 100}%`,
+                     transform: 'translateY(-50%) translateX(-100%)'
 diff --git a/lib/cjs/TracingGanttChart/GanttTable/SpanIndents.js b/lib/cjs/TracingGanttChart/GanttTable/SpanIndents.js
 index 3b7cc81c4101902f76008649a70dae96c8c316a3..8134ca81abc3f1f03c193ac930a038f1cc76a33c 100644
 --- a/lib/cjs/TracingGanttChart/GanttTable/SpanIndents.js
@@ -703,7 +951,7 @@ index 3b7cc81c4101902f76008649a70dae96c8c316a3..8134ca81abc3f1f03c193ac930a038f1
 +    '@media (prefers-reduced-motion: reduce)': { transition: 'none' }
  });
 diff --git a/lib/cjs/TracingGanttChart/GanttTable/SpanName.js b/lib/cjs/TracingGanttChart/GanttTable/SpanName.js
-index dca6205ff4406cb7d80ec82a770de1b56aa9125d..6496d1cf419ff54b51622a1fb045b4df8f5eb513 100644
+index dca6205ff4406cb7d80ec82a770de1b56aa9125d..a68f5dd431e90a1660d929ce93a16fff6ac70f5e 100644
 --- a/lib/cjs/TracingGanttChart/GanttTable/SpanName.js
 +++ b/lib/cjs/TracingGanttChart/GanttTable/SpanName.js
 @@ -53,19 +53,26 @@ function SpanName(props) {
@@ -723,7 +971,7 @@ index dca6205ff4406cb7d80ec82a770de1b56aa9125d..6496d1cf419ff54b51622a1fb045b4df
                      whiteSpace: 'nowrap',
                      overflow: 'hidden'
                  },
-                 children: [
+-                children: [
 -                    /*#__PURE__*/ (0, _jsxruntime.jsxs)("strong", {
 -                        children: [
 -                            span.resource.serviceName,
@@ -732,6 +980,7 @@ index dca6205ff4406cb7d80ec82a770de1b56aa9125d..6496d1cf419ff54b51622a1fb045b4df
 -                    }),
 -                    " ",
 -                    span.name
++                children: props.renderSpanLabel ? props.renderSpanLabel(span) : [
 +                    /*#__PURE__*/ (0, _jsxruntime.jsx)(_material.Box, { component: "span", sx: { fontWeight: 500 }, children: span.name }),
 +                    span.resource.serviceName && /*#__PURE__*/ (0, _jsxruntime.jsx)(_material.Box, {
 +                        component: "span",
@@ -742,9 +991,10 @@ index dca6205ff4406cb7d80ec82a770de1b56aa9125d..6496d1cf419ff54b51622a1fb045b4df
              }),
              customLinks && customLinks.links.span && span.links.length > 0 && /*#__PURE__*/ (0, _jsxruntime.jsx)(_material.Box, {
 diff --git a/lib/cjs/TracingGanttChart/Search.js b/lib/cjs/TracingGanttChart/Search.js
+index 87744876fd7c007b2a8ae0b85088eedff8e7734c..977bdd942e3779e23fc75739ebffc3560a1c3c25 100644
 --- a/lib/cjs/TracingGanttChart/Search.js
 +++ b/lib/cjs/TracingGanttChart/Search.js
-@@ -42,7 +42,7 @@
+@@ -42,7 +42,7 @@ function _interop_require_default(obj) {
      };
  }
  function SearchBar(props) {
@@ -753,7 +1003,7 @@ diff --git a/lib/cjs/TracingGanttChart/Search.js b/lib/cjs/TracingGanttChart/Sea
      const { searchQuery, setSearchQuery, matchingSpanIds, focusedMatchIndex, setFocusedMatchIndex } = search;
      const hasQuery = searchQuery.length > 0;
      const matchCount = matchingSpanIds.length;
-@@ -70,16 +70,19 @@
+@@ -70,16 +70,19 @@ function SearchBar(props) {
          sx: {
              alignItems: 'center',
              gap: 0.5,
@@ -775,7 +1025,7 @@ diff --git a/lib/cjs/TracingGanttChart/Search.js b/lib/cjs/TracingGanttChart/Sea
                      input: {
                          endAdornment: /*#__PURE__*/ (0, _jsxruntime.jsx)(_material.InputAdornment, {
                              position: "end",
-@@ -92,30 +95,32 @@
+@@ -92,30 +95,32 @@ function SearchBar(props) {
                      }
                  },
                  sx: {
@@ -908,9 +1158,10 @@ index 297504fb3e3310134ec8aa56d88ecbd8b04794cb..88fd60197536f6b08b9c8e4e7391c2a7
  }
  function Ticks() {
 diff --git a/lib/cjs/TracingGanttChart/TracingGanttChart.js b/lib/cjs/TracingGanttChart/TracingGanttChart.js
+index 91a1e97d8b8a3f8c41ab5813abbc630c69afc3b3..760af1daecf3809e3be888b850f256bebe93ede8 100644
 --- a/lib/cjs/TracingGanttChart/TracingGanttChart.js
 +++ b/lib/cjs/TracingGanttChart/TracingGanttChart.js
-@@ -32,8 +32,8 @@
+@@ -32,8 +32,8 @@ const _trace = require("./trace");
  const _TraceHeaderBar = require("./TraceHeaderBar");
  const _Search = require("./Search");
  function TracingGanttChart(props) {
@@ -921,7 +1172,7 @@ diff --git a/lib/cjs/TracingGanttChart/TracingGanttChart.js b/lib/cjs/TracingGan
          try {
              return (0, _trace.getTraceModel)(otlpTrace);
          } catch (e) {
-@@ -42,17 +42,25 @@
+@@ -42,17 +42,25 @@ function TracingGanttChart(props) {
      }, [
          otlpTrace
      ]);
@@ -949,7 +1200,7 @@ diff --git a/lib/cjs/TracingGanttChart/TracingGanttChart.js b/lib/cjs/TracingGan
      const spacing = ganttChart.current ? parseFloat(getComputedStyle(ganttChart.current).columnGap) || 0 : 0;
      return /*#__PURE__*/ (0, _jsxruntime.jsxs)(_material.Stack, {
          ref: ganttChart,
-@@ -69,11 +77,22 @@
+@@ -69,11 +77,22 @@ function TracingGanttChart(props) {
                      gap
                  },
                  children: [
@@ -974,7 +1225,7 @@ diff --git a/lib/cjs/TracingGanttChart/TracingGanttChart.js b/lib/cjs/TracingGan
                          options: options,
                          trace: trace,
                          viewport: viewport,
-@@ -86,14 +105,15 @@
+@@ -86,14 +105,15 @@ function TracingGanttChart(props) {
                              trace: trace,
                              viewport: viewport,
                              selectedSpan: selectedSpan,
@@ -993,7 +1244,7 @@ diff --git a/lib/cjs/TracingGanttChart/TracingGanttChart.js b/lib/cjs/TracingGan
                  children: [
                      /*#__PURE__*/ (0, _jsxruntime.jsx)(_ResizableDivider.ResizableDivider, {
                          parentRef: ganttChart,
-@@ -112,7 +132,7 @@
+@@ -112,7 +132,7 @@ function TracingGanttChart(props) {
                              customLinks: customLinks,
                              trace: trace,
                              span: selectedSpan,
@@ -1025,7 +1276,7 @@ index 3055c53f7c3919744663097ea0934f5b7ea763e1..0981fbf32ef75937797bbcd960139a92
      }
      return {
 diff --git a/lib/cjs/TracingGanttChart/utils.js b/lib/cjs/TracingGanttChart/utils.js
-index 0e7330323f1f0cd465d01fb84f6717da384dce4e..b3b3a97764bc78e5ed6cc819d6effeea2c04f7f7 100644
+index 0e7330323f1f0cd465d01fb84f6717da384dce4e..d85ee87ae496914d122527b3ae58722b75f4dd98 100644
 --- a/lib/cjs/TracingGanttChart/utils.js
 +++ b/lib/cjs/TracingGanttChart/utils.js
 @@ -87,6 +87,7 @@ const minSpanWidthPx = 2;
@@ -1036,7 +1287,10 @@ index 0e7330323f1f0cd465d01fb84f6717da384dce4e..b3b3a97764bc78e5ed6cc819d6effeea
      switch(paletteMode){
          case 'categorical':
              {
-@@ -100,7 +101,7 @@ function getServiceColor(muiTheme, chartsTheme, paletteMode, serviceName, error
+@@ -97,10 +98,10 @@ function getServiceColor(muiTheme, chartsTheme, paletteMode, serviceName, error
+                     muiTheme.palette.error.main,
+                     muiTheme.palette.error.dark
+                 ];
 -                return (0, _palette.getConsistentCategoricalColor)(serviceName, error, categoricalPalette, errorPalette);
 +                return (0, _palette.getConsistentCategoricalColor)(serviceName, false, categoricalPalette, errorPalette);
              }
@@ -1100,26 +1354,3 @@ index 559756ebce0b78764c74709f3c8bfaf890d07bac..419af46a2f9f34ec32cf7cdbc121a71f
 +export { TracingGanttChart as TracingGanttChartCore } from './TracingGanttChart/TracingGanttChart';
  
  //# sourceMappingURL=index.js.map
-diff --git a/lib/TracingGanttChart/GanttTable/GanttTableHeader.d.ts b/lib/TracingGanttChart/GanttTable/GanttTableHeader.d.ts
---- a/lib/TracingGanttChart/GanttTable/GanttTableHeader.d.ts
-+++ b/lib/TracingGanttChart/GanttTable/GanttTableHeader.d.ts
-@@ -6,6 +6,8 @@
-     viewport: Viewport;
-     nameColumnWidth: number;
-     divider: React.ReactNode;
-+    nameLabel?: string;
-+    listLabel?: string;
- }
- export declare function GanttTableHeader(props: GanttTableHeaderProps): ReactElement;
- export {};
-diff --git a/lib/TracingGanttChart/Search.d.ts b/lib/TracingGanttChart/Search.d.ts
---- a/lib/TracingGanttChart/Search.d.ts
-+++ b/lib/TracingGanttChart/Search.d.ts
-@@ -2,6 +2,7 @@
- import { Trace } from './trace';
- export interface SearchBarProps {
-     search: SpanSearch;
-+    labels?: {search?:string;previous?:string;next?:string;clear?:string;noMatches?:string};
- }
- export declare function SearchBar(props: SearchBarProps): ReactElement;
- export interface SpanSearch {

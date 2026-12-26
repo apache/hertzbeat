@@ -61,6 +61,10 @@ export function nativeHistogramJson(sample: NativeHistogram) {
   });
 }
 
+export function hasHistogramSeries(series: { histograms?: HistogramSamples | undefined }[]) {
+  return series.length > 0 && series.every(item => !!item.histograms?.length);
+}
+
 export function histogramSamples(
   rows: unknown[][],
   timeIndex: number,

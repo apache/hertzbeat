@@ -21,6 +21,7 @@ import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { I18nextProvider } from 'react-i18next';
 import { i18n, initializeI18n, loadLocale } from '@/core/i18n/i18n';
 import type { MetricPlan } from '@/platform/perses';
+import zh from '@/assets/i18n/explore/zh-cn.json';
 import { ExploreMetricPlanEditor } from './explore-metric-plan-editor';
 beforeAll(async () => {
   await initializeI18n();
@@ -204,6 +205,7 @@ it('keeps metric, from filters and aggregation/grouping together without opening
       initial={{ version: 1, queries: [{ refId: 'a', metric: 'cpu', metricFilter: 'host="one"' }], formulas: [] }}
     />
   );
+  fireEvent.click(screen.getByRole('button', { name: 'Edit host=one' }));
   const filter = screen.getByRole('textbox', { name: `a ${i18n.t('exploreMetric.filter')}` });
   expect(filter.closest('details')).toBeNull();
   const row = screen.getByRole('group', { name: 'Query a' });
@@ -214,6 +216,76 @@ it('keeps metric, from filters and aggregation/grouping together without opening
   fireEvent.change(filter, { target: { value: 'host="two"' } });
   expect(filter).toHaveValue('host="two"');
 });
+it('clears only the selected grouping and returns focus to its tag input', () => {
+  const initial: MetricPlan = {
+    version: 1,
+    queries: [{ refId: 'a', metric: 'cpu', groupBy: 'region', metricFilter: 'host="one"' }],
+    formulas: []
+  };
+  render(<Harness initial={initial} />);
+  const grouping = screen.getByRole('combobox', { name: `a ${i18n.t('exploreMetric.groupBy')}` });
+  expect(grouping).toHaveValue('region');
+  fireEvent.click(screen.getByRole('button', { name: 'Remove grouping by region' }));
+  expect(grouping).toHaveFocus();
+  expect(grouping).toHaveValue('');
+  expect(screen.getByRole('button', { name: 'Edit host=one' })).toBeVisible();
+  expect(screen.getByLabelText('Metric a')).toHaveValue('cpu');
+});
+it('removes one inline matcher, preserves the remaining value and returns focus within its row', () => {
+  const raw = 'host="one",region!="us-west"';
+  render(
+    <Harness initial={{ version: 1, queries: [{ refId: 'a', metric: 'cpu', metricFilter: raw }], formulas: [] }} />
+  );
+  const row = within(screen.getByRole('group', { name: 'Query a' }));
+  fireEvent.click(row.getByRole('button', { name: 'Remove host' }));
+  const edit = row.getByRole('button', { name: 'Edit region!=us-west' });
+  expect(edit).toHaveFocus();
+  fireEvent.click(edit);
+  const field = row.getByRole('textbox', { name: `a ${i18n.t('exploreMetric.filter')}` });
+  expect(field).toHaveValue('region != "us-west"');
+  expect(field).toHaveFocus();
+  fireEvent.keyDown(field, { key: 'Escape' });
+  expect(row.getByRole('button', { name: 'Edit region!=us-west' })).toHaveFocus();
+  fireEvent.click(row.getByRole('button', { name: 'Remove region' }));
+  expect(row.getByRole('textbox', { name: `a ${i18n.t('exploreMetric.filter')}` })).toHaveFocus();
+});
+
+it('keeps unrecognized metric expressions available verbatim', () => {
+  const raw = 'region=~"us-.*"';
+  render(
+    <Harness initial={{ version: 1, queries: [{ refId: 'a', metric: 'cpu', metricFilter: raw }], formulas: [] }} />
+  );
+  expect(screen.getByRole('textbox', { name: `a ${i18n.t('exploreMetric.filter')}` })).toHaveValue(raw);
+  expect(screen.queryByRole('button', { name: 'Remove region' })).not.toBeInTheDocument();
+});
+
+it('protects scope-owned matchers when removing individual conditions', () => {
+  const onChange = vi.fn();
+  render(
+    <I18nextProvider i18n={i18n}>
+      <ExploreMetricPlanEditor
+        plan={{
+          version: 1,
+          queries: [{ refId: 'a', metric: 'cpu', metricFilter: 'service_name="api",region="west"' }],
+          formulas: []
+        }}
+        onChange={onChange}
+        activeRef="a"
+        onActiveRefChange={() => {}}
+        lockedLabels={['service_name']}
+      />
+    </I18nextProvider>
+  );
+  const locked = screen.getByRole('button', { name: 'Remove service_name' });
+  expect(locked).toBeDisabled();
+  fireEvent.click(locked);
+  expect(onChange).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Remove region' }));
+  expect(onChange).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ queries: [expect.objectContaining({ metricFilter: 'service_name = "api"' })] })
+  );
+});
+
 it('summarizes enabled advanced values while retaining exact editable values and formulas', () => {
   render(
     <Harness
@@ -264,4 +336,140 @@ it('focuses the first label control when discovery opens', async () => {
   trigger.focus();
   fireEvent.click(trigger);
   await waitFor(() => expect(screen.getByRole('combobox', { name: 'Label key' })).toHaveFocus());
+});
+
+it('edits an alias and telemetry mode for just the selected query and retains its native weighting choice', async () => {
+  render(
+    <Harness
+      initial={{
+        version: 1,
+        queries: [
+          { refId: 'a', metric: 'cpu', autoWeight: true },
+          { refId: 'b', metric: 'memory', alias: 'Memory' }
+        ],
+        formulas: []
+      }}
+    />
+  );
+  const a = within(screen.getByRole('group', { name: 'Query a' }));
+  const b = within(screen.getByRole('group', { name: 'Query b' }));
+  fireEvent.click(a.getByRole('button', { name: 'Query a options' }));
+  const alias = a.getByRole('textbox', { name: 'Legend alias for a' });
+  expect(alias).toHaveAttribute('maxlength', '64');
+  const label = zh.explore.metricNumber.avg + ' (CPU)';
+  fireEvent.change(alias, { target: { value: label } });
+  const mode = a.getByRole('combobox', { name: 'a Telemetry source' });
+  const weighting = a.getByRole('checkbox', { name: /Automatically weight/ });
+  expect(weighting).toBeChecked();
+  fireEvent.mouseDown(mode);
+  fireEvent.click(await screen.findByText('Combined telemetry'));
+  expect(weighting).toBeDisabled();
+  expect(weighting).not.toBeChecked();
+  fireEvent.click(a.getByRole('button', { name: 'Query a options' }));
+  expect(a.getByText(text => text.includes(label) && text.includes('Combined telemetry'))).toBeVisible();
+  fireEvent.click(b.getByRole('button', { name: 'Query b options' }));
+  expect(b.getByRole('textbox', { name: 'Legend alias for b' })).toHaveValue('Memory');
+  expect(b.getByText('Native telemetry')).toBeVisible();
+  fireEvent.click(a.getByRole('button', { name: 'Query a options' }));
+  fireEvent.mouseDown(mode);
+  fireEvent.click((await screen.findAllByText('Native telemetry')).find(node => node.closest('.ant-select-item'))!);
+  expect(weighting).toBeEnabled();
+  expect(weighting).toBeChecked();
+});
+
+it('offers every metric function and applies a rolling window without losing the formula alias', async () => {
+  render(
+    <Harness
+      initial={{
+        version: 1,
+        queries: [{ refId: 'a', metric: 'cpu' }],
+        formulas: [{ id: 'f1', expression: 'a + 3', alias: 'Latency' }]
+      }}
+    />
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Add function to formula f1' }));
+  const menu = await screen.findByRole('menu');
+  const options = Array.from(menu.querySelectorAll('code'), item => item.textContent);
+  expect(options).toHaveLength(63);
+  expect(options.sort()).toEqual(Object.keys(zh.explore.metricComposition.functions).sort());
+  expect(screen.getByRole('menuitem', { name: /^anomalies/ })).toHaveAttribute('aria-disabled', 'true');
+  fireEvent.click(screen.getByRole('menuitem', { name: /rollingavg_29/ }));
+  const expression = screen.getByLabelText('Formula f1');
+  expect(expression).toHaveValue('rollingavg_29(a + 3)');
+  expect(expression).toHaveFocus();
+  const alias = screen.getByRole('textbox', { name: 'Legend alias for f1' });
+  expect(alias).toHaveValue('Latency');
+  expect(alias).toHaveAttribute('maxlength', '64');
+  fireEvent.change(alias, { target: { value: 'Latency mean' } });
+  expect(alias).toHaveValue('Latency mean');
+  expect(expression).toHaveValue('rollingavg_29(a + 3)');
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+it("keeps the row modifier after the editable query and targets that row's options", () => {
+  render(
+    <Harness
+      initial={{
+        version: 1,
+        queries: [{ refId: 'a', metric: 'cpu', metricFilter: 'host="one"', groupBy: 'host' }],
+        formulas: []
+      }}
+    />
+  );
+  const row = screen.getByRole('group', { name: i18n.t('explore.metricComposition.queryOwner', { ref: 'a' }) });
+  const advanced = within(row).getByRole('button', { name: i18n.t('explore.metricComposition.options', { ref: 'a' }) });
+  const filter = within(row).getByRole('button', { name: 'Edit host=one' });
+  expect(filter.compareDocumentPosition(advanced) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(document.getElementById(advanced.getAttribute('aria-controls')!)).toContainElement(
+    within(row).getByLabelText(`a ${i18n.t('exploreMetric.step')}`)
+  );
+  expect(within(row).getByLabelText('Metric a')).toHaveValue('cpu');
+  expect(filter).toHaveTextContent('host=one');
+  expect(within(row).getByRole('combobox', { name: `a ${i18n.t('exploreMetric.groupBy')}` })).toHaveValue('host');
+  fireEvent.click(advanced);
+  expect(within(row).getByLabelText(`a ${i18n.t('exploreMetric.step')}`)).toBeVisible();
+});
+
+it('reveals invalid advanced values and keeps the corrected control open under focus', () => {
+  render(<Harness initial={{ version: 1, queries: [{ refId: 'a', metric: 'cpu', step: 'invalid' }], formulas: [] }} />);
+  const advanced = screen.getByRole('button', { name: i18n.t('explore.metricComposition.options', { ref: 'a' }) });
+  const step = screen.getByLabelText(`a ${i18n.t('exploreMetric.step')}`);
+  expect(advanced).toHaveAttribute('aria-expanded', 'true');
+  expect(step).toBeVisible();
+  expect(step).toHaveAttribute('aria-invalid', 'true');
+  step.focus();
+  fireEvent.change(step, { target: { value: '60' } });
+  expect(step).not.toHaveAttribute('aria-invalid', 'true');
+  expect(step).toHaveValue('60');
+  expect(step).toHaveFocus();
+  expect(advanced).toHaveAttribute('aria-expanded', 'true');
+  expect(step).toBeVisible();
+});
+
+it('only reveals the invalid advanced row and describes the join constraint in the active language', () => {
+  render(
+    <Harness
+      initial={{
+        version: 1,
+        queries: [
+          { refId: 'a', metric: 'cpu', step: '60' },
+          {
+            refId: 'b',
+            metric: 'disk',
+            groupBy: 'rack',
+            referenceJoin: { table: 'nodes', field: 'host', column: 'host', columns: ['region'], type: 'left' }
+          }
+        ],
+        formulas: []
+      }}
+    />
+  );
+  const options = (ref: string) =>
+    screen.getByRole('button', { name: i18n.t('explore.metricComposition.options', { ref }) });
+  expect(options('a')).toHaveAttribute('aria-expanded', 'false');
+  expect(options('b')).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByRole('alert')).toHaveTextContent('b: ');
+  expect(screen.getByRole('alert')).not.toHaveTextContent('explore.metricComposition.');
+  fireEvent.click(options('b'));
+  expect(options('b')).toHaveAttribute('aria-expanded', 'false');
 });

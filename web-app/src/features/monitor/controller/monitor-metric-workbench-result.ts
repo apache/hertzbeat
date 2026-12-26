@@ -25,6 +25,7 @@ import type { SignalKind } from '@/shared/query-context';
 type MetricUrlActions = Pick<MonitorMetricWorkbenchController['actions'], 'setMetric' | 'setHistory'>;
 
 type MonitorMetricWorkbenchResultInput = {
+  readOnly: boolean;
   metricLabels?: MonitorMetricWorkbenchController['state']['metricLabels'];
   catalog: MonitorMetricWorkbenchController['state']['catalog'];
   metricKey: string;
@@ -55,8 +56,12 @@ type MonitorMetricWorkbenchResultInput = {
   activateHistoryChart: MonitorMetricWorkbenchController['actions']['activateHistoryChart'];
   setHistoryChartRange: MonitorMetricWorkbenchController['actions']['setHistoryChartRange'];
   setHistoryChartMode: MonitorMetricWorkbenchController['actions']['setHistoryChartMode'];
+  retryRealtime: MonitorMetricWorkbenchController['actions']['retryRealtime'];
+  retryFavorites: MonitorMetricWorkbenchController['actions']['retryFavorites'];
+  retryCatalog: MonitorMetricWorkbenchController['actions']['retryCatalog'];
   refreshHistoryChart: MonitorMetricWorkbenchController['actions']['refreshHistoryChart'];
   loadMoreHistoryCharts: MonitorMetricWorkbenchController['actions']['loadMoreHistoryCharts'];
+  retryInvestigation: MonitorMetricWorkbenchController['actions']['retryInvestigation'];
   openInvestigationSignal: MonitorMetricWorkbenchController['actions']['openInvestigationSignal'];
   refresh: () => void;
 };
@@ -69,6 +74,7 @@ export function buildMonitorMetricWorkbenchResult(
 
 function buildWorkbenchState(input: MonitorMetricWorkbenchResultInput): MonitorMetricWorkbenchController['state'] {
   return {
+    readOnly: input.readOnly,
     metricLabels: input.metricLabels,
     catalog: input.catalog,
     metricKey: input.metricKey,
@@ -104,8 +110,12 @@ function buildWorkbenchActions(input: MonitorMetricWorkbenchResultInput): Monito
     activateHistoryChart: input.activateHistoryChart,
     setHistoryChartRange: input.setHistoryChartRange,
     setHistoryChartMode: input.setHistoryChartMode,
+    retryRealtime: input.retryRealtime,
+    retryCatalog: input.retryCatalog,
+    retryFavorites: input.retryFavorites,
     refreshHistoryChart: input.refreshHistoryChart,
     loadMoreHistoryCharts: input.loadMoreHistoryCharts,
+    retryInvestigation: input.retryInvestigation,
     openInvestigationSignal: input.openInvestigationSignal,
     refresh: input.refresh,
     layout: input.layoutActions

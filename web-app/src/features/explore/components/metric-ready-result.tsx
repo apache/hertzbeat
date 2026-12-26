@@ -17,70 +17,64 @@
 
 import { MetricGraphAlertDialog } from './metric-graph-alert-dialog';
 import { graphAlertOutputs, type GraphAlertOutput } from '../model/metric-graph-alert';
-import { MetricChartActions } from './metric-chart-actions';
-import { metricChartPresentation } from '../model/metric-chart-presentation';
+import { MetricPlotActions } from './metric-plot-actions';
+import { metricChartPresentation } from '@/platform/perses';
 import { MetricResultVisualization } from './metric-result-visualization';
-import { Flex } from 'antd';
-import { useId, useMemo, useState } from 'react';
-import { visibleMetricSeries, metricPoints, metricAxisDataExtent } from '@/platform/perses';
-import { parseMetricView, type MetricView } from '@/platform/perses';
-import { MetricViewSelector, MetricInvalidView } from './metric-composition-result';
-import type { TFunction } from 'i18next';
+import { useId, useMemo, useState, type KeyboardEvent } from 'react';
+import { visibleMetricSeries, metricPoints } from '@/platform/perses';
+import { parseMetricView, useMetricViewChange, type MetricView } from '@/platform/perses';
+import { MetricInvalidView } from './metric-composition-result';
+import { metricUnitLabel, commonMetricSampleLabel } from '../model/metric-sample-model';
 
 import type { ExactTimeWindow } from '@/shared/query-context';
 
 import { createExploreMetricPersesResult } from '../model/explore-perses-result-model';
-import type { MetricExploreQuery } from '../model/explore-query';
-import type { MetricConsole } from '../model/explore-signal-contract';
 import type { MetricSeries } from '../model/explore-signal-model';
-import { buildMetricSampleSnapshot } from '../model/metric-sample-model';
 import { useMetricResultDisplay } from './metric-result-display';
-import { MetricExecutedQuery, MetricResultToolbar } from './metric-result-toolbar';
-import { MetricResultExport } from './metric-result-export';
+import { MetricExecutedQuery, MetricResultActions, type MetricActionContext } from './metric-result-toolbar';
 import { MetricOutputCanvas, BucketBoundaryHelp } from './metric-output-status';
 import { SignalResultFrame } from './signal-result-frame';
 import { MetricPlotPanel } from './metric-plot-panel';
 import styles from './metric-ready-result.module.css';
 
-type Props = {
-  onViewChange?: ((view: MetricView) => void) | undefined;
-  data: MetricConsole;
+type Props = MetricActionContext & {
   series: MetricSeries[];
-  query: MetricExploreQuery;
-  timeWindow: ExactTimeWindow;
-  revision: number;
-  t: TFunction;
   onOpenLogs?: (() => void) | undefined;
   alertReturnPath?: string | undefined;
+  chartPath?: string | undefined;
   onLeaveGraph?: (() => void) | undefined;
-  openIncident?: (() => void) | undefined;
   onTimeWindowChange?: ((window: ExactTimeWindow) => void) | undefined;
 };
 
-export function MetricReadyResult(props: Props) {
+export function MetricReadyResult(input: Props) {
+  const { view, series, received, presentation, result } = useMetricPlot(input);
+  const { change, overLimit } = useMetricViewChange(view, input.onViewChange);
+  const props = input.onViewChange ? { ...input, onViewChange: change } : input;
   const { data, series: allSeries, query, timeWindow, revision, t } = props;
   const { onTimeWindowChange, onOpenLogs, onViewChange } = props;
-  const preference = useMetricResultDisplay();
-  const { view, series, snapshot, presentation, result } = useMetricPlot(props);
-  const display = onViewChange && view ? view.mode : preference[0];
-  const panelId = useId();
-  const tabId = onViewChange ? panelId + '-' + display : undefined;
+  const { preference, display, panelId, plot, tabId } = usePlotLayout(props, view, Boolean(result));
   const resultContext = { data, query, timeWindow, revision };
   const { alertGraph, openAlert, close } = useGraphAlert(props, view, Boolean(presentation));
   if (!view) return <MetricInvalidView onReset={() => onViewChange?.({ mode: 'chart', hidden: [] })} />;
   return (
-    <div className={styles.result} data-metric-display={display}>
+    <div
+      className={styles.result}
+      data-metric-display={display}
+      data-metric-expanded={plot.expanded || undefined}
+      onKeyDown={plot.onKeyDown}
+    >
       <SignalResultFrame
         title={t('explore.signals.metrics')}
         count={series.length}
         unit={t('exploreMetric.series')}
         actions={
           <MetricResultActions
-            {...{ props, view, series, panelId, openAlert, preference }}
-            received={snapshot.received}
+            {...{ props, view, series, panelId, openAlert, preference, received }}
+            plotActions={plot.actions}
           />
         }
       >
+        {overLimit && <span role="alert">{t('explore.metricComposition.splitLabelLimit')}</span>}
         <MetricUnitNotice series={series} t={t} />
         <MetricOutputCanvas {...{ data, series, view, onViewChange, query, t }} />
         <MetricPlotPanel panelId={panelId} tabId={tabId}>
@@ -93,8 +87,7 @@ export function MetricReadyResult(props: Props) {
                 allSeries,
                 view: { ...view, chart: presentation.chart },
                 t,
-                result,
-                snapshot
+                result
               }}
               {...{ onViewChange, onTimeWindowChange, onOpenLogs }}
             />
@@ -103,7 +96,7 @@ export function MetricReadyResult(props: Props) {
           )}
         </MetricPlotPanel>
         <BucketBoundaryHelp active={series.length > 0} query={query} t={t} />
-        <MetricExecutedQuery query={data.query} t={t} />
+        <MetricExecutedQuery query={data.query} t={t} sources={data.composition?.sources} />
       </SignalResultFrame>
       {alertGraph && <MetricGraphAlertDialog {...alertGraph} leaveGraph={props.onLeaveGraph} close={close} />}
     </div>
@@ -117,13 +110,44 @@ function readMetricView(value: string | undefined): MetricView | undefined {
     return undefined;
   }
 }
+function usePlotLayout({ onViewChange, chartPath }: Props, view: MetricView | undefined, hasChart: boolean) {
+  const preference = useMetricResultDisplay();
+  const display = onViewChange && view ? view.mode : preference[0];
+  const panelId = useId();
+  const available = display === 'chart' && Boolean(onViewChange) && hasChart;
+  const [expanded, setExpanded] = useState(false);
+  if (!available && expanded) setExpanded(false);
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!expanded || event.key !== 'Escape' || event.defaultPrevented) return;
+    if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return;
+    event.stopPropagation();
+    setExpanded(false);
+    event.currentTarget.querySelector<HTMLButtonElement>('[data-metric-expand]')?.focus();
+  };
+  const actions = available && (
+    <MetricPlotActions
+      expanded={expanded}
+      panelId={panelId}
+      chartPath={chartPath}
+      toggle={() => setExpanded(value => !value)}
+    />
+  );
+  const plot = { actions, expanded, onKeyDown };
+  const tabId = onViewChange ? panelId + '-' + display : undefined;
+  return { preference, display, panelId, plot, tabId };
+}
+
 function MetricUnitNotice({ series, t }: Pick<Props, 'series' | 't'>) {
-  const units = [...new Set(series.flatMap(item => (item.unit ? [item.unit] : [])))];
+  const units = [...new Set(series.map(item => metricUnitLabel(t, item.unit)).filter(Boolean))];
+  const meaning = commonMetricSampleLabel(t, series);
   const unknown = series.some(item => !item.unit);
-  if (units.length <= 1 && !unknown) return null;
+  if (units.length <= 1 && !unknown) {
+    return meaning ? <span className={styles.count}>{[meaning, units[0]].filter(Boolean).join(' · ')}</span> : null;
+  }
   return (
     <details className={styles.unitNotice}>
       <summary>
+        {meaning && meaning + ' · '}
         {units.length > 1 && t('explore.metricComposition.mixedUnitsShort', { units: units.join(', ') })}
         {units.length > 1 && unknown && ' · '}
         {unknown && t('explore.metricComposition.unknownUnitsShort')}
@@ -134,21 +158,18 @@ function MetricUnitNotice({ series, t }: Pick<Props, 'series' | 't'>) {
   );
 }
 
-function metricSeriesExtent(series: MetricSeries[]) {
-  return metricAxisDataExtent(series.flatMap(item => metricPoints(item).map(point => point.value)));
-}
-
-function useMetricPlot({ data, series: allSeries, query, revision, timeWindow }: Props) {
+function useMetricPlot({ data, series: allSeries, query, revision, timeWindow, t }: Props) {
   const view = useMemo(() => readMetricView(query.metricView), [query.metricView]);
   const series = useMemo(() => (view ? visibleMetricSeries(allSeries, view) : allSeries), [allSeries, view]);
-  const snapshot = useMemo(() => buildMetricSampleSnapshot(series), [series]);
+  const received = useMemo(() => series.reduce((count, item) => count + metricPoints(item).length, 0), [series]);
   const presentation = useMemo(() => metricChartPresentation(series, view), [series, view]);
   const plotted = presentation?.series;
   const result = useMemo(
-    () => (plotted?.length ? createExploreMetricPersesResult(query, data, timeWindow, revision, plotted) : undefined),
-    [query, data, timeWindow, revision, plotted]
+    () =>
+      plotted?.length ? createExploreMetricPersesResult(query, data, timeWindow, revision, plotted, t) : undefined,
+    [query, data, timeWindow, revision, plotted, t]
   );
-  return { view, series, snapshot, presentation, result };
+  return { view, series, received, presentation, result };
 }
 
 function useGraphAlert(
@@ -169,52 +190,4 @@ function useGraphAlert(
   const alertGraph =
     openAlert && draft?.returnTo === alertReturnPath && draft?.revision === revision ? draft : undefined;
   return { alertGraph, openAlert, close: () => setDraft(undefined) };
-}
-
-function MetricResultActions({
-  props,
-  view,
-  series,
-  panelId,
-  openAlert,
-  preference,
-  received
-}: {
-  props: Props;
-  view: MetricView;
-  series: MetricSeries[];
-  panelId: string;
-  openAlert: (() => void) | undefined;
-  preference: ReturnType<typeof useMetricResultDisplay>;
-  received: number;
-}) {
-  const { onViewChange, openIncident, revision, query, timeWindow, t, data } = props;
-  const [legacyDisplay, setDisplay] = preference;
-  const actions = (
-    <Flex wrap align="center" gap="var(--hb-toolbar-gap)">
-      {(openAlert || openIncident) && <MetricChartActions onDeclare={openIncident} onAlert={openAlert} />}
-      <MetricResultExport
-        key={`${revision}:${query.metricView ?? ''}`}
-        {...{ series, timeWindow, t }}
-        received={received}
-        executedQuery={data.query}
-      />
-    </Flex>
-  );
-  return onViewChange ? (
-    <MetricViewSelector
-      panelId={panelId}
-      view={view}
-      onChange={onViewChange}
-      units={series.map(item => item.unit)}
-      dataExtent={metricSeriesExtent(series)}
-    >
-      {actions}
-    </MetricViewSelector>
-  ) : (
-    <>
-      <MetricResultToolbar received={received} display={legacyDisplay} onDisplayChange={setDisplay} t={t} />
-      {actions}
-    </>
-  );
 }

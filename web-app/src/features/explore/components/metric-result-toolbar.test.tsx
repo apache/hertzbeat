@@ -35,6 +35,76 @@ describe('executed metric query copy', () => {
     vi.restoreAllMocks();
   });
 
+  it('shows the returned names for each combined source in the executed query', () => {
+    const sources = [
+      {
+        refId: 'a',
+        state: 'ready' as const,
+        series: [],
+        provenance: {
+          datasource: 'greptime-sql',
+          queryMode: 'semantic',
+          equivalentMetrics: ['system.cpu.load_average.15m', 'system.load.15']
+        }
+      },
+      {
+        refId: 'b',
+        state: 'ready' as const,
+        series: [],
+        provenance: { datasource: 'Greptime-promql', queryMode: 'promql' }
+      }
+    ];
+    render(<MetricExecutedQuery query={expression} t={t} sources={sources} />);
+    openQuery();
+    expect(screen.getByRole('term')).toHaveTextContent('A');
+    expect(screen.getByRole('definition')).toHaveTextContent('system.cpu.load_average.15m · system.load.15');
+    expect(screen.getByLabelText('exploreMetric.responseQuery')).toHaveTextContent(expression);
+  });
+
+  it('shows applied reference revisions per row and copies the actual expression', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    const sources = ['west', 'east'].map((name, index) => ({
+      refId: index ? 'b' : 'a',
+      state: 'ready' as const,
+      series: [],
+      provenance: { datasource: 'greptime', queryMode: 'promql', referenceTable: { name, revision: 'rev-' + name } }
+    }));
+    render(<MetricExecutedQuery query={expression} t={t} sources={sources} />);
+    openQuery();
+    expect(screen.getAllByRole('term').map(node => node.textContent)).toEqual([
+      'A · explore.referenceTables.table',
+      'B · explore.referenceTables.table'
+    ]);
+    expect(screen.getAllByRole('definition').map(node => node.textContent)).toEqual([
+      'west · rev-west',
+      'east · rev-east'
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: 'exploreMetric.copyQuery' }));
+    expect(await screen.findByText('exploreMetric.queryCopied')).toBeVisible();
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(expression);
+  });
+
+  it('replaces both source labels on a new result even if the expression is unchanged', () => {
+    const source = {
+      refId: 'a',
+      state: 'ready' as const,
+      series: [],
+      provenance: {
+        queryMode: 'semantic',
+        datasource: 'greptime-sql',
+        equivalentMetrics: ['first', 'second'],
+        referenceTable: { name: 'west', revision: 'v1' }
+      }
+    };
+    const view = render(<MetricExecutedQuery query={expression} t={t} sources={[source]} />);
+    openQuery();
+    expect(screen.getAllByRole('definition').map(node => node.textContent)).toEqual(['first · second', 'west · v1']);
+    view.rerender(<MetricExecutedQuery query={expression} t={t} sources={[]} />);
+    expect(screen.queryByRole('definition')).toBeNull();
+    expect(screen.getByLabelText('exploreMetric.responseQuery')).toHaveTextContent(expression);
+  });
+
   it('copies only the executed expression and expires the success announcement', async () => {
     vi.useFakeTimers();
     const writeText = vi.fn().mockResolvedValue(undefined);
@@ -82,6 +152,12 @@ describe('executed metric query copy', () => {
     fireEvent.click(screen.getByRole('button', { name: 'exploreMetric.copyQuery' }));
     if (change === 'replace') view.rerender(<MetricExecutedQuery query="other_cpu" t={t} />);
     else view.unmount();
+    // Ant tracks document clicks for the modal animation origin for 100 ms.
+    // Let those timers expire while the clipboard promise is still pending.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    expect(vi.getTimerCount()).toBe(0);
     await act(async () => {
       complete();
       await pending;

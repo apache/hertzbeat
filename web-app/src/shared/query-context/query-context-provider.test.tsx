@@ -19,10 +19,31 @@ import { act, render, waitFor } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
 
+import { ActiveLocationKey } from '@/shared/navigation/active-location-key';
 import { useQueryContext } from './query-context-context';
 import { QueryContextProvider } from './query-context-provider';
 
 describe('QueryContextProvider', () => {
+  it('ignores a late normalisation once the router has left the rendered entry', () => {
+    const entry = '?environment=prod&signal=logs&serviceName=%20payment%20';
+    const routed = renderProvider(['/explore' + entry], 0, () => 'next-entry');
+    expect(routed.router.state.location.search).toBe(entry);
+  });
+
+  it('keeps a valid entry stable when its only difference is key order', () => {
+    const search = '?environment=prod&signal=logs&view=compact&nodeId=node-5';
+    const routed = renderProvider(['/explore' + search]);
+    expect(routed.router.state.location.search).toBe(search);
+  });
+
+  it('still removes duplicate values and trims context keys in a reordered URL', async () => {
+    const routed = renderProvider(['/explore?environment=%20prod%20&signal=logs&environment=other']);
+    await waitFor(() =>
+      expect(new URLSearchParams(routed.router.state.location.search).getAll('environment')).toEqual(['prod'])
+    );
+    expect(routed.router.state.location.search).toContain('signal=logs');
+  });
+
   it('converges on Router POP and removes sensitive inbound URL fields', async () => {
     const routed = renderProvider(
       [
@@ -83,7 +104,8 @@ describe('QueryContextProvider', () => {
 
 function renderProvider(
   entries: Array<string | { pathname: string; search: string; hash?: string; state: unknown }>,
-  initialIndex = 0
+  initialIndex = 0,
+  readKey: (() => string) | null = null
 ) {
   let value: ReturnType<typeof useQueryContext> | undefined;
   function Probe() {
@@ -103,7 +125,11 @@ function renderProvider(
     ],
     { initialEntries: entries, initialIndex }
   );
-  const view = render(<RouterProvider router={router} />);
+  const view = render(
+    <ActiveLocationKey.Provider value={readKey}>
+      <RouterProvider router={router} />
+    </ActiveLocationKey.Provider>
+  );
   return {
     router,
     unmount: view.unmount,

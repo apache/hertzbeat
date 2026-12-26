@@ -19,8 +19,7 @@ import { lazy, Suspense } from 'react';
 import { useNormalizationAccess } from '../controller/use-normalization-access';
 import { useSearchParams } from 'react-router-dom';
 import { parseServicesQuery } from '@/shared/navigation/services-path';
-import type { ServiceRuntimeSlot } from '../components/service-runtime-section';
-import { ObservedServicePage } from './observed-service-page';
+import { ObservedServicePage, type ObservationSlots } from './observed-service-page';
 import { ServicesView } from '../components/services-view';
 import { useServicesController } from '../controller/use-services-controller';
 
@@ -28,11 +27,11 @@ const NormalizationRuleDrawer = lazy(async () => ({
   default: (await import('./normalization-rule-drawer')).NormalizationRuleDrawer
 }));
 
-export function ServicesPage({ RuntimeMetrics }: ServiceRuntimeSlot) {
+export function ServicesPage(slots: ObservationSlots) {
   const [params] = useSearchParams();
   const query = parseServicesQuery(params);
   return query.observed && !query.entityId ? (
-    <ObservedServicePage RuntimeMetrics={RuntimeMetrics} query={query} />
+    <ObservedServicePage {...slots} query={query} />
   ) : (
     <ServiceDirectoryPage />
   );

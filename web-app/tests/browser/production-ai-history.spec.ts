@@ -17,7 +17,11 @@
 
 import { expect, test } from '@playwright/test';
 
-import { captureBrowserFailures, installBackendContract } from './production-browser-support';
+import {
+  captureBrowserFailures,
+  expectBrowserSecretAbsent,
+  installBackendContract
+} from './production-browser-support';
 
 test('AI history fixture opens its latest page and loads earlier messages without a model call', async ({ page }) => {
   const failures = captureBrowserFailures(page);
@@ -179,5 +183,36 @@ test('AI evidence fixture shows bounded context and honest partial coverage with
   await expect(context).toContainText('25 observations');
   await expect(context.getByRole('link', { name: 'View source' }).last()).toHaveAttribute('href', '/entities/42');
   await page.screenshot({ path: '.tmp/ai-evidence-partial-fixture.png', fullPage: true });
+  expect(failures).toEqual([]);
+});
+
+test('ordinary AI drafts survive an in-app round trip but never enter browser storage', async ({ page }) => {
+  const failures = captureBrowserFailures(page);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await installBackendContract(page, { setupComplete: true, authenticated: true });
+  const requests: string[] = [];
+  await page.route('**/api/agent/**', async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    requests.push(request.method() + ' ' + url.pathname);
+    const data = { content: [], totalElements: 0, totalPages: 0, number: 0, size: 50 };
+    await route.fulfill({ json: { code: 0, data } });
+  });
+
+  await page.goto('/ai');
+  const draft = 'Unsent fixture for checkout timing';
+  const input = page.getByRole('textbox', { name: 'Task prompt' });
+  await input.fill(draft);
+  await page.getByRole('button', { name: 'Scheduled tasks' }).click();
+  await expect(page).toHaveURL(/\/ai\/schedules(?:\?|$)/);
+  await expect(input).toHaveCount(0);
+  await expectBrowserSecretAbsent(page, draft);
+  await page.goBack();
+  await expect(input).toHaveValue(draft);
+  await expectBrowserSecretAbsent(page, draft);
+  expect(requests.filter(request => request === 'GET /api/agent/sessions')).toHaveLength(1);
+  expect(requests.every(request => request.startsWith('GET '))).toBe(true);
+  await page.reload();
+  await expect(input).toHaveValue('');
   expect(failures).toEqual([]);
 });

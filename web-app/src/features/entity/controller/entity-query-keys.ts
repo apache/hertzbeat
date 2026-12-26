@@ -16,6 +16,7 @@
  */
 
 import type { CatalogMonitorContext } from '@/shared/navigation/catalog-monitor';
+import type { RegistrationScope } from '../model/entity-registration-model';
 import { entityRegistrationQueryKeys } from '../model/entity-registration-query';
 import type { EntityMonitorQuery } from '../model/entity-contract';
 import { normalizeEntityMonitorQuery } from '../model/entity-monitor-query';
@@ -27,6 +28,8 @@ export const entityQueryKeys = {
   registrationApply: entityRegistrationQueryKeys.apply,
   all: ['entities'] as const,
   lists: () => [...entityQueryKeys.all, 'list'] as const,
+  observations: (operator: string, scope: RegistrationScope | undefined, pageIndex: number) =>
+    [...entityQueryKeys.lists(), 'observations', operator, scope, pageIndex] as const,
   list: (scope: string) => [...entityQueryKeys.all, 'list', scope] as const,
   details: () => [...entityQueryKeys.all, 'detail'] as const,
   detail: (id: number | undefined) => [...entityQueryKeys.all, 'detail', id] as const,

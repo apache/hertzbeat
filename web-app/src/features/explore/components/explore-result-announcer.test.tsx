@@ -72,6 +72,20 @@ describe('ExploreResultAnnouncer', () => {
     expect(status).toBeEmptyDOMElement();
   });
 
+  it('waits for the selected population and announces its count independently of the trace count', () => {
+    const main = logResult(1, 1);
+    const renderCount = (count: number | null) => (
+      <ExploreResultAnnouncer result={main} queryIdentity="span-list" populationCount={count} t={i18n.t} />
+    );
+    const view = render(renderCount(null));
+    const status = screen.getByRole('status', { name: 'Explore query updates' });
+    expect(status).toBeEmptyDOMElement();
+    view.rerender(renderCount(3));
+    expect(status).toHaveTextContent('Query complete. 3 results.');
+    view.rerender(renderCount(0));
+    expect(status).toHaveTextContent('Result count changed to 0.');
+  });
+
   it('announces a new query even when its evidence revision is unchanged', () => {
     const view = render(
       <I18nextProvider i18n={i18n}>

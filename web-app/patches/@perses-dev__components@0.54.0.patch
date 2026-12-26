@@ -498,10 +498,10 @@ index 11e2d87ff8ed446ed739a87cb6e4eaad7aea2e1e..dc58d455338185049ea48f0c232baac2
      gcdDependencies: _mathjs.gcdDependencies
  });
 diff --git a/dist/cjs/utils/time-series-data.js b/dist/cjs/utils/time-series-data.js
-index 2760ea4927f9a7a69688eb67ac02af294def3c21..acf89550fb1daa23442eecb8ac630bc96737ed6c 100644
+index 2760ea4927f9a7a69688eb67ac02af294def3c21..c9161718d424fc7675e1d557c1279c725a50db94 100644
 --- a/dist/cjs/utils/time-series-data.js
 +++ b/dist/cjs/utils/time-series-data.js
-@@ -31,7 +31,7 @@ _export(exports, {
+@@ -31,9 +31,11 @@ _export(exports, {
          return getTimeSeriesValues;
      }
  });
@@ -509,8 +509,12 @@ index 2760ea4927f9a7a69688eb67ac02af294def3c21..acf89550fb1daa23442eecb8ac630bc9
 +const _mathjs = require("mathjs/number");
  const MIN_STEP_INTERVAL_MS = 10;
  function getTimeSeriesValues(series, timeScale) {
++    // The host already supplied every visible log bucket, including empty ones.
++    if (series.hertzbeatLogBucketGrid === true) return series.values;
      let timestamp = timeScale.startMs;
-@@ -46,12 +46,12 @@ function getTimeSeriesValues(series, timeScale) {
+     const values = series.values;
+     const processedValues = [];
+@@ -46,12 +48,12 @@ function getTimeSeriesValues(series, timeScale) {
              ]);
              timestamp += timeScale.stepMs;
          }
@@ -526,7 +530,7 @@ index 2760ea4927f9a7a69688eb67ac02af294def3c21..acf89550fb1daa23442eecb8ac630bc9
      }
      // Add null values at the end of the series if necessary
      while(timestamp <= timeScale.endMs){
-@@ -126,7 +126,7 @@ function getCommonTimeScale(seriesData) {
+@@ -126,7 +128,7 @@ function getCommonTimeScale(seriesData) {
      if (steps.length === 1) {
          stepMs = steps[0];
      } else {
@@ -578,10 +582,10 @@ index d64432153f8c8b1d848b93e808b44565d76f157d..805d1368668837debb17256077602152
      gcdDependencies
  });
 diff --git a/dist/utils/time-series-data.js b/dist/utils/time-series-data.js
-index 436ae3096ad6f5e8289c9fa6150a7182949330d8..a5980378d158ff27563a7bfd1643a34501b16c8c 100644
+index 436ae3096ad6f5e8289c9fa6150a7182949330d8..77c0103b553e1c0f60d5a13c4b82c5c6f3737821 100644
 --- a/dist/utils/time-series-data.js
 +++ b/dist/utils/time-series-data.js
-@@ -10,7 +10,7 @@
+@@ -10,13 +10,15 @@
  // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  // See the License for the specific language governing permissions and
  // limitations under the License.
@@ -590,7 +594,15 @@ index 436ae3096ad6f5e8289c9fa6150a7182949330d8..a5980378d158ff27563a7bfd1643a345
  export const MIN_STEP_INTERVAL_MS = 10;
  /**
   * Given a TimeSeries from a query and a common time scale (see `getCommonTimeScale`),
-@@ -29,12 +29,12 @@ export const MIN_STEP_INTERVAL_MS = 10;
+  * processes the time series values, filling in any timestamps that are missing
+  * from the time series data with `null` values.
+  */ export function getTimeSeriesValues(series, timeScale) {
++    // The host already supplied every visible log bucket, including empty ones.
++    if (series.hertzbeatLogBucketGrid === true) return series.values;
+     let timestamp = timeScale.startMs;
+     const values = series.values;
+     const processedValues = [];
+@@ -29,12 +31,12 @@ export const MIN_STEP_INTERVAL_MS = 10;
              ]);
              timestamp += timeScale.stepMs;
          }
@@ -606,7 +618,7 @@ index 436ae3096ad6f5e8289c9fa6150a7182949330d8..a5980378d158ff27563a7bfd1643a345
      }
      // Add null values at the end of the series if necessary
      while(timestamp <= timeScale.endMs){
-@@ -113,7 +113,7 @@ export const MIN_STEP_INTERVAL_MS = 10;
+@@ -113,7 +115,7 @@ export const MIN_STEP_INTERVAL_MS = 10;
      if (steps.length === 1) {
          stepMs = steps[0];
      } else {
@@ -615,3 +627,171 @@ index 436ae3096ad6f5e8289c9fa6150a7182949330d8..a5980378d158ff27563a7bfd1643a345
          stepMs = calculatedStepMs < MIN_STEP_INTERVAL_MS ? MIN_STEP_INTERVAL_MS : calculatedStepMs;
      }
      const startMs = timeRange.start.valueOf();
+diff --git a/dist/model/time.js b/dist/model/time.js
+--- a/dist/model/time.js
++++ b/dist/model/time.js
+@@ -115,5 +115,5 @@
+     for (timeUnit of LARGEST_TO_SMALLEST_TIME_UNITS){
+         valueInTimeUnit = valueInSeconds / TIME_UNITS_IN_SECONDS[timeUnit];
+-        if (valueInTimeUnit >= 1) {
++        if (Math.abs(valueInTimeUnit) >= 1) {
+             return {
+                 value: valueInTimeUnit,
+@@ -132,6 +132,6 @@
+ }
+ export function formatTime(value, { unit, decimalPlaces }) {
+-    if (value === 0) return '0s';
+-    const results = getValueAndKindForNaturalNumbers(value, unit ?? 'seconds');
++    if (value === 0 && typeof decimalPlaces !== 'number') return '0s';
++    const results = value === 0 ? { value, unit: unit ?? 'seconds' } : getValueAndKindForNaturalNumbers(value, unit ?? 'seconds');
+     const formatterOptions = {
+         style: 'unit',
+diff --git a/dist/model/formatterCache.js b/dist/model/formatterCache.js
+--- a/dist/model/formatterCache.js
++++ b/dist/model/formatterCache.js
+@@ -68,10 +68,6 @@
+ ]);
+ export function getFormatterFromCache(key, inputType, formatterOptions, locals = 'en-US') {
+-    const compoundKey = `${key.filter((k)=>![
+-            undefined,
+-            null,
+-            '',
+-            NaN
+-        ].includes(k)).join('|')}|${locals}`;
++    // Preserve the positions of omitted options, such as significant digits versus decimal places.
++    const compoundKey = JSON.stringify([key, locals]);
+     const inputTypeFormatters = ALL_FORMATTERS.get(inputType);
+     if (!inputTypeFormatters) throw new Error('No formatter found for the input type');
+diff --git a/dist/cjs/model/time.js b/dist/cjs/model/time.js
+--- a/dist/cjs/model/time.js
++++ b/dist/cjs/model/time.js
+@@ -137,5 +137,5 @@
+     for (timeUnit of LARGEST_TO_SMALLEST_TIME_UNITS){
+         valueInTimeUnit = valueInSeconds / TIME_UNITS_IN_SECONDS[timeUnit];
+-        if (valueInTimeUnit >= 1) {
++        if (Math.abs(valueInTimeUnit) >= 1) {
+             return {
+                 value: valueInTimeUnit,
+@@ -154,6 +154,6 @@
+ }
+ function formatTime(value, { unit, decimalPlaces }) {
+-    if (value === 0) return '0s';
+-    const results = getValueAndKindForNaturalNumbers(value, unit ?? 'seconds');
++    if (value === 0 && typeof decimalPlaces !== 'number') return '0s';
++    const results = value === 0 ? { value, unit: unit ?? 'seconds' } : getValueAndKindForNaturalNumbers(value, unit ?? 'seconds');
+     const formatterOptions = {
+         style: 'unit',
+diff --git a/dist/cjs/model/formatterCache.js b/dist/cjs/model/formatterCache.js
+--- a/dist/cjs/model/formatterCache.js
++++ b/dist/cjs/model/formatterCache.js
+@@ -86,10 +86,6 @@
+ ]);
+ function getFormatterFromCache(key, inputType, formatterOptions, locals = 'en-US') {
+-    const compoundKey = `${key.filter((k)=>![
+-            undefined,
+-            null,
+-            '',
+-            NaN
+-        ].includes(k)).join('|')}|${locals}`;
++    // Preserve the positions of omitted options, such as significant digits versus decimal places.
++    const compoundKey = JSON.stringify([key, locals]);
+     const inputTypeFormatters = ALL_FORMATTERS.get(inputType);
+     if (!inputTypeFormatters) throw new Error('No formatter found for the input type');
+diff --git a/dist/TimeSeriesTooltip/nearby-series.js b/dist/TimeSeriesTooltip/nearby-series.js
+index 1501c929fc173975ec52178c3f9c8043bd3a104d..1e2f4600a72d42febac151f99c40264908cbe66d 100644
+--- a/dist/TimeSeriesTooltip/nearby-series.js
++++ b/dist/TimeSeriesTooltip/nearby-series.js
+@@ -10,6 +10,7 @@
+ // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ // See the License for the specific language governing permissions and
+ // limitations under the License.
++import { helper } from 'echarts/core';
+ import { OPTIMIZED_MODE_SERIES_LIMIT, formatValue } from '../model';
+ import { batchDispatchNearbySeriesActions, getPointInGrid, getClosestTimestamp } from '../utils';
+ import { EMPTY_TOOLTIP_DATA } from './tooltip-model';
+@@ -152,6 +153,24 @@ function gatherCandidates(data, seriesMapping, closestTimestamp, cursorX, cursor
+     }
+     return candidates;
+ }
++// A grouped bar can be narrower than its nominal slot, or cross the midpoint
++// toward the next sample. Use the painted rectangle before proximity matching.
++function renderedBarCandidate(chart, data, seriesMapping, x, y) {
++    if (!seriesMapping.length || !seriesMapping.every(series => series.type === 'bar' && series.stack === undefined)) return;
++    const target = chart.getZr?.()?.handler?.findHover(x, y)?.target;
++    if (target?.type !== 'rect') return;
++    const { seriesIndex, dataIndex } = helper.getECData(target);
++    const series = seriesMapping[seriesIndex];
++    if (!series || dataIndex === undefined) return;
++    const datumIdx = chart.getModel().getSeriesByIndex(seriesIndex).getData().getRawIndex(dataIndex);
++    const point = data[seriesIndex]?.values[datumIdx];
++    if (!point || !Number.isFinite(point[1])) return;
++    return {
++        seriesIdx: seriesIndex, datumIdx, seriesId: String(series.id ?? ''),
++        seriesName: String(series.name ?? ''), markerColor: String(series.color ?? '#000'),
++        date: point[0], x: point[0], y: point[1], visualY: point[1], distance: 0
++    };
++}
+ function findClosestCandidate(candidates) {
+     if (candidates.length === 0) return null;
+     let winner = null;
+@@ -381,6 +400,11 @@ cursorPixelY, cursorXPixel) {
+     const cursorXPixel = mousePos.plotCanvas.x;
+     const pointInGrid = getPointInGrid(cursorXPixel, cursorPixelY, chart);
+     if (pointInGrid !== null) {
++        const hit = renderedBarCandidate(chart, data, seriesMapping, cursorXPixel, cursorPixelY);
++        if (hit) {
++            const others = seriesMapping.map((_, index) => index).filter(index => index !== hit.seriesIdx);
++            return processCandidates([hit], hit, format, seriesFormatMap, chart, others);
++        }
+         const chartModel = chart['_model'];
+         const yAxisScale = chartModel.getComponent('yAxis').axis.scale;
+         const isLogScale = yAxisScale.type === 'log';
+diff --git a/dist/cjs/TimeSeriesTooltip/nearby-series.js b/dist/cjs/TimeSeriesTooltip/nearby-series.js
+index f935d325658ac733f1c9743ef5c511a05edb6d11..9d3509cbe09b74a7117b429c2b50a3c9bdd65fa1 100644
+--- a/dist/cjs/TimeSeriesTooltip/nearby-series.js
++++ b/dist/cjs/TimeSeriesTooltip/nearby-series.js
+@@ -46,6 +46,7 @@ _export(exports, {
+         return legacyCheckforNearbySeries;
+     }
+ });
++const { helper } = require("echarts/core");
+ const _model = require("../model");
+ const _utils = require("../utils");
+ const _tooltipmodel = require("./tooltip-model");
+@@ -187,6 +188,24 @@ function gatherCandidates(data, seriesMapping, closestTimestamp, cursorX, cursor
+     }
+     return candidates;
+ }
++// A grouped bar can be narrower than its nominal slot, or cross the midpoint
++// toward the next sample. Use the painted rectangle before proximity matching.
++function renderedBarCandidate(chart, data, seriesMapping, x, y) {
++    if (!seriesMapping.length || !seriesMapping.every(series => series.type === 'bar' && series.stack === undefined)) return;
++    const target = chart.getZr?.()?.handler?.findHover(x, y)?.target;
++    if (target?.type !== 'rect') return;
++    const { seriesIndex, dataIndex } = helper.getECData(target);
++    const series = seriesMapping[seriesIndex];
++    if (!series || dataIndex === undefined) return;
++    const datumIdx = chart.getModel().getSeriesByIndex(seriesIndex).getData().getRawIndex(dataIndex);
++    const point = data[seriesIndex]?.values[datumIdx];
++    if (!point || !Number.isFinite(point[1])) return;
++    return {
++        seriesIdx: seriesIndex, datumIdx, seriesId: String(series.id ?? ''),
++        seriesName: String(series.name ?? ''), markerColor: String(series.color ?? '#000'),
++        date: point[0], x: point[0], y: point[1], visualY: point[1], distance: 0
++    };
++}
+ function findClosestCandidate(candidates) {
+     if (candidates.length === 0) return null;
+     let winner = null;
+@@ -407,6 +426,11 @@ function getNearbySeriesData({ mousePos, pinnedPos, data, seriesMapping, chart,
+     const cursorXPixel = mousePos.plotCanvas.x;
+     const pointInGrid = (0, _utils.getPointInGrid)(cursorXPixel, cursorPixelY, chart);
+     if (pointInGrid !== null) {
++        const hit = renderedBarCandidate(chart, data, seriesMapping, cursorXPixel, cursorPixelY);
++        if (hit) {
++            const others = seriesMapping.map((_, index) => index).filter(index => index !== hit.seriesIdx);
++            return processCandidates([hit], hit, format, seriesFormatMap, chart, others);
++        }
+         const chartModel = chart['_model'];
+         const yAxisScale = chartModel.getComponent('yAxis').axis.scale;
+         const isLogScale = yAxisScale.type === 'log';

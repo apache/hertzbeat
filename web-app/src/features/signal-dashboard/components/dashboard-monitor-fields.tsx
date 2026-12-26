@@ -26,9 +26,10 @@ function monitorFieldTitle(group: string, field: string) {
   return !group || field.toLowerCase().startsWith(group.toLowerCase()) || title.length > 255 ? field : title;
 }
 
-function useMonitorFields({ document, panelId, disabled, update }: PanelEditorProps) {
+type Props = PanelEditorProps & { queryIndex?: number };
+function useMonitorFields({ document, panelId, disabled, update, queryIndex = 0 }: Props) {
   const { t, i18n } = useTranslation();
-  const query = document.spec.panels[panelId]!.spec.queries[0]?.spec.plugin.spec.query;
+  const query = document.spec.panels[panelId]!.spec.queries[queryIndex]?.spec.plugin.spec.query;
   if (query?.signal !== 'metrics' || query.queryKind !== 'time-series' || !query.metric.monitor)
     throw new Error('Native monitor panel required');
   const source = query.metric.monitor;
@@ -42,7 +43,7 @@ function useMonitorFields({ document, panelId, disabled, update }: PanelEditorPr
   const change = (monitor: typeof source, name: string, defaultMonitor?: number) => {
     const next = structuredClone(document);
     const panel = next.spec.panels[panelId]!;
-    panel.spec.queries[0]!.spec.plugin.spec.query = {
+    panel.spec.queries[queryIndex]!.spec.plugin.spec.query = {
       signal: 'metrics',
       queryKind: 'time-series',
       metric: { name, monitor }
@@ -62,7 +63,7 @@ function useMonitorFields({ document, panelId, disabled, update }: PanelEditorPr
 }
 type Model = ReturnType<typeof useMonitorFields>;
 
-export function DashboardMonitorFields(props: PanelEditorProps) {
+export function DashboardMonitorFields(props: Props) {
   const model = useMonitorFields(props);
   const { catalog, groups, source, id, change, field, t } = model;
   return (

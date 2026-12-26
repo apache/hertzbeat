@@ -31,26 +31,29 @@ export function useAgentFindingsEntry() {
   const location = useLocation();
   const findings = readAgentLogFindings(location.state, session?.workspaceId, session?.username);
   const key = JSON.stringify([session?.workspaceId, session?.username, findings && location.key]);
-  return { key, findings };
+  const ordinary = !findings && parseAgentTargetContextFromLocation(location).kind === 'none';
+  return { key, findings, ordinary };
 }
 
 export function useAgentWorkspacePageController(initialFindings?: AgentLogFinding[]) {
   const { i18n } = useTranslation();
   const location = useLocation();
-  const { session } = useSession();
-  const [providersOpen, setProvidersOpen] = useState(false);
-  const isAdmin = session?.roles.includes('ADMIN') ?? false;
   const targetContext = parseAgentTargetContextFromLocation(location);
-  const workspace = useAgentWorkspaceController({
+  return useAgentWorkspaceController({
     initialFindings,
     ...(targetContext.kind === 'valid' ? { target: targetContext.target } : {}),
     contextKey: targetContext.key,
     invalidTarget: targetContext.kind === 'invalid',
     language: i18n.resolvedLanguage
   });
+}
+
+export function useWorkspaceProviderDialog() {
+  const { session } = useSession();
+  const [providersOpen, setProvidersOpen] = useState(false);
+  const isAdmin = session?.roles.includes('ADMIN') ?? false;
   const providers = useAgentProviderController(isAdmin && providersOpen);
   return {
-    workspace,
     providers,
     providersOpen,
     isAdmin,

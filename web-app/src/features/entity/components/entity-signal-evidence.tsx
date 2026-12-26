@@ -49,6 +49,10 @@ export function SignalAvailability({ state }: { state: ReadyState }) {
 
 function compactMessageKey(state: ReadyState, signal: SignalKey) {
   if (signal === 'metrics' && state.capabilities.metrics === 'unknown') {
+    if (state.red?.state === 'unavailable' && state.red.reason === 'permission') {
+      return 'entity.signals.query.permission';
+    }
+    if (state.redLoading) return 'entity.signals.query.loading';
     const redState = state.capabilities.redMetrics;
     if (redState === 'empty' || redState === 'unavailable') {
       return `entity.signals.compact.redMetrics.${redState}`;
@@ -80,15 +84,6 @@ export function EvidenceRail({ state }: { state: ReadyState }) {
       ) : null}
       <div className={styles.scopeNote}>{t('entity.signals.alertsCurrentOnly')}</div>
     </aside>
-  );
-}
-
-export function SummaryValue({ label, value }: { label: string; value: string }) {
-  return (
-    <div className={styles.summaryValue}>
-      <span>{label}</span>
-      <strong>{value}</strong>
-    </div>
   );
 }
 

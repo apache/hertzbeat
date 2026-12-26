@@ -63,6 +63,10 @@ evidence only. A log promotion or a missing preview signal fails the check.
 | relay | Syslog, Fluent Bit, Fluentd and a Logstash JVM through a separate Contrib exporter over HTTP and gRPC | L | arm64 |
 | ruby, rust, cpp, swift | Compile or run the wizard example with its actual SDK over HTTP | M L T | arm64 |
 | swift | Header-free Swift SDK to loopback Contrib with a separate authenticated server exporter | M L T | arm64 |
+| ui-signals | Bind monitor history to a dashboard, investigate orders, check time windows, paginate a service map and register an observed service | console | amd64 and arm64 |
+| ui-alerts | Investigate a probe alert, edit grouping, inhibition and silence policies and verify a disabled delivery rule | console | amd64 and arm64 |
+| ui-settings | Lock and unlock a session, restore locale and load current deep links | console | amd64 and arm64 |
+| ui-collector | Verify runtime identity across restart and change file and Prometheus sources on a running collector | console | amd64 and arm64 |
 | ui-guides | Configure 95 launcher, application and collector variants. Check relevant fields, invalid inputs, output, download integrity, troubleshooting and an empty detection window. | browser only | amd64 and arm64 |
 
 
@@ -269,15 +273,30 @@ A critical PR run leaves other in-scope paths marked `not-run`.
 It remains outside the promotion count. Unsupported deployments and
 preview-only evidence cannot confer support.
 
-## Investigate the same orders across signals
+## Verify the installed console
 
-The `ui-signals` group uses the managed collector to send local checkout
-requests. It verifies IDs, timestamps, raw metric values and HTTP status
-filters across trace, log and metric views.
+The full plan runs 15 console scenarios across four groups. Each case gets
+two independent rounds with distinct test IDs. `services.inventory` checks
+all Playwright tags before selection. `proof.validate_operation` requires
+the corresponding screenshots and recorded identities. These scenarios
+provide no SDK support claims. The critical plan stays unchanged.
 
-The `ui-alerts` group triggers a scheduled failure in a loopback probe,
-then follows the same alert through its signal links and resolution.
-These are console checks. They do not establish support for an SDK.
+- `ui-signals` checks three monitor metrics after saving and reloading a
+  dashboard. A checkout workload verifies raw values and IDs across signals.
+  Clearing HTTP status must keep the checkout service and its matching
+  spans. A separate batch sends 26 callers to cross a service-map page
+  boundary. The first caller starts before the selected time window.
+  Other cases verify daylight-saving transitions and the service scope
+  before and after resource registration.
+- `ui-alerts` follows a loopback failure through investigation, acknowledgement
+  and resolution. Policy and notification operations use disabled test
+  records. The delivery case deletes its rule before its dependencies.
+- `ui-settings` runs only on the disposable instance. It checks session
+  lock, logout, locale restoration and direct loads of the wizard,
+  notification tabs and all three signals.
+- `ui-collector` matches a stopped and restarted collector to its registration,
+  verifies that a disabled gateway stays unavailable and checks live source
+  revisions against process IDs, persisted data and browser readback.
 
 ## Reproduce one complete group
 

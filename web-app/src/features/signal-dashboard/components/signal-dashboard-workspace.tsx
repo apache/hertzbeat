@@ -15,10 +15,11 @@
  * limitations under the License.
  */
 
-import { Button, Tabs, Typography, Space } from 'antd';
+import { DownOutlined } from '@ant-design/icons';
+import { Button, Dropdown, Tabs, Typography, Space } from 'antd';
 import { useTranslation } from 'react-i18next';
 import type { DashboardViewProps } from '../model/signal-dashboard-view-model';
-import { addEmptyDashboardPanel } from '../model/signal-dashboard-panels';
+import { addEmptyDashboardPanel, type DashboardMetricPreset } from '../model/signal-dashboard-panels';
 import { SignalDashboardDefinition } from './signal-dashboard-definition';
 import { SignalDashboardGrid } from './signal-dashboard-grid';
 import { DashboardMonitorPicker } from './dashboard-monitor-picker';
@@ -57,6 +58,11 @@ export function SignalDashboardWorkspace({ state, actions: source }: DashboardVi
           {state.validationError && (
             <Typography.Paragraph role="alert" type="danger">
               {t('signalDashboard.invalidDocument')}
+              {Object.keys(state.editor.invalidPanelJson ?? {}).map(id => (
+                <Button type="link" key={id} onClick={() => tools.select(id)}>
+                  {document.spec.panels[id]?.spec.display.name || id}
+                </Button>
+              ))}
             </Typography.Paragraph>
           )}
         </aside>
@@ -90,9 +96,9 @@ function PanelTools({
   const { t } = useTranslation();
   const doc = state.document!;
   const { panelId, tabs } = tools;
-  const disabled = state.busy || state.editor?.mode === 'upgrade';
+  const disabled = state.busy;
   const full = Object.keys(doc.spec.panels).length >= 24;
-  const add = (source?: string) => {
+  const add = (source?: string, preset?: DashboardMetricPreset) => {
     const id = crypto.randomUUID();
     const next = source
       ? duplicateDashboardPanel(
@@ -101,15 +107,13 @@ function PanelTools({
           id,
           t('signalDashboard.copyName', { name: doc.spec.panels[source]!.spec.display.name })
         )
-      : addEmptyDashboardPanel(doc, id, t('signalDashboard.newPanel'), tabs.group);
+      : addEmptyDashboardPanel(doc, id, t('signalDashboard.newPanel'), tabs.group, preset);
     actions.update(next);
   };
   const groups = dashboardGrids(doc.spec.layouts).length;
   return (
     <Space wrap size="small">
-      <Button disabled={disabled || full} onClick={() => add()}>
-        {t('signalDashboard.addPanel')}
-      </Button>
+      <DashboardAddPanel disabled={disabled || full} add={preset => add(undefined, preset)} />
       <Button disabled={disabled || full || !panelId} onClick={() => add(panelId)}>
         {t('signalDashboard.duplicatePanel')}
       </Button>
@@ -170,5 +174,39 @@ function DashboardLayouts({ state, actions, tools }: DashboardViewProps & { tool
         );
       })}
     </>
+  );
+}
+
+const metricPresets: DashboardMetricPreset[] = [
+  { kind: 'StatChart', source: 'monitor' },
+  { kind: 'GaugeChart', source: 'monitor' },
+  { kind: 'TimeSeriesChart', source: 'monitor' },
+  { kind: 'TimeSeriesChart', source: 'telemetry' }
+];
+
+function DashboardAddPanel({ disabled, add }: { disabled: boolean; add: (preset?: DashboardMetricPreset) => void }) {
+  const { t } = useTranslation();
+  const items = metricPresets.map(preset => ({
+    key: preset.source + preset.kind,
+    label:
+      t(preset.source === 'monitor' ? 'signalDashboard.monitorField' : 'signalDashboard.telemetryMetric') +
+      ' · ' +
+      t('signalDashboard.kinds.' + preset.kind),
+    onClick: () => add(preset)
+  }));
+  return (
+    <Space.Compact>
+      <Button disabled={disabled} onClick={() => add()}>
+        {t('signalDashboard.addPanel')}
+      </Button>
+      <Dropdown disabled={disabled} menu={{ items }} trigger={['click']}>
+        <Button
+          disabled={disabled}
+          icon={<DownOutlined />}
+          aria-haspopup="menu"
+          aria-label={t('signalDashboard.addMetricPanel')}
+        />
+      </Dropdown>
+    </Space.Compact>
   );
 }

@@ -35,6 +35,8 @@ afterEach(cleanup);
 describe('Logs query actions', () => {
   it('keeps one secondary trigger and exposes saved controls, status, and related actions inside it', async () => {
     const model = {
+      query: { signal: 'metrics', timeRange: 'last-30m' },
+      groups: [{ signal: 'metrics', state: 'ready', records: [] }],
       active: undefined,
       activeUnavailable: true,
       activeLoading: false,
@@ -62,7 +64,9 @@ describe('Logs query actions', () => {
     expect(screen.getByRole('dialog', { name: 'Query actions' })).toHaveFocus();
     expect(await screen.findByRole('button', { name: 'Saved queries' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Share' })).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent(i18n.t('exploreSaved.activeUnavailable'));
+    expect(screen.getByText(i18n.t('exploreSaved.activeUnavailable'), { selector: '[role=status]' })).toHaveTextContent(
+      i18n.t('exploreSaved.activeUnavailable')
+    );
     fireEvent.keyDown(screen.getByRole('dialog', { name: 'Query actions' }), { key: 'Escape' });
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
     expect(trigger).toHaveFocus();
@@ -74,6 +78,8 @@ describe('Logs query actions', () => {
 
   it('closes the popover when opening the saved-query editor', async () => {
     const model = {
+      query: { signal: 'metrics', timeRange: 'last-30m' },
+      groups: [{ signal: 'metrics', state: 'ready', records: [] }],
       active: undefined,
       activeUnavailable: false,
       activeLoading: false,
@@ -99,6 +105,8 @@ describe('Logs query actions', () => {
 
   it('does not announce a failed restore while the saved source is still loading', () => {
     const model = {
+      query: { signal: 'metrics', timeRange: 'last-30m' },
+      groups: [{ signal: 'metrics', state: 'ready', records: [] }],
       activeUnavailable: true,
       activeLoading: true,
       dirty: false,

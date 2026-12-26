@@ -53,7 +53,8 @@ async function download(page: Page, format: 'CSV' | 'JSON', scope: 'page' | 'res
     .toBeLessThanOrEqual(tokens.length['space-3']);
   const [file] = await Promise.all([page.waitForEvent('download'), choice.click()]);
   await expect(choice).toBeHidden();
-  expect(file.suggestedFilename()).toBe('hertzbeat-logs-' + scope + '.' + format.toLowerCase());
+  const filenameScope = scope === 'page' ? 'page-1' : scope;
+  expect(file.suggestedFilename()).toBe('hertzbeat-logs-' + filenameScope + '.' + format.toLowerCase());
   return readFile(await file.path(), 'utf8');
 }
 
@@ -156,6 +157,37 @@ test('log add menu accepts the first press without moving the selected reference
   await expect(page.getByRole('button', { name: 'Remove join' })).toBeEnabled();
 });
 
+for (const directory of [false, true]) {
+  test(
+    'changes log analysis without leaving the previous result active in the same click, directory ' + String(directory),
+    async ({ page }) => {
+      await openVisualPage(page, 'explore-logs', 'en-US');
+      if (directory) {
+        await page.locator('[data-signal-view-trigger]:visible').press('Enter');
+        await expect(page.getByRole('complementary', { name: 'Views' })).toBeVisible();
+      }
+      const bar = page.locator('[data-log-representations]');
+      const choice = bar.getByRole('button', { name: 'Table', exact: true });
+      await expect(page.locator('[data-log-index]').first()).toBeVisible();
+      const after = await choice.evaluate(button => {
+        if (!(button instanceof HTMLButtonElement)) throw new Error('Expected a representation button');
+        button.click();
+        return {
+          selected: button.getAttribute('aria-pressed'),
+          previous: document.querySelectorAll('[data-log-index]').length,
+          directory: location.hash
+        };
+      });
+      expect(after).toEqual({ selected: 'true', previous: 0, directory: directory ? '#saved-queries' : '' });
+      await expect(page.locator('tbody td[data-log-stat]').first()).toHaveText('65,415');
+      const logs = bar.getByRole('button', { name: 'Logs', exact: true });
+      await logs.press('Enter');
+      await expect(logs).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.locator('[data-log-index]').first()).toBeVisible();
+      expect(new URL(page.url()).hash).toBe(directory ? '#saved-queries' : '');
+    }
+  );
+}
 test('log exports use the visible response after changing representation and reloading', async ({ page }) => {
   await openVisualPage(page, 'explore-logs', 'en-US');
   expect(await download(page, 'CSV', 'page')).toContain('Controlled log detail spacing evidence');
@@ -385,3 +417,42 @@ test('metric unit and action popovers stay reachable with reduced motion', async
     await expect(actions).toBeFocused();
   }
 });
+
+for (const locale of ['en-US', 'zh-CN']) {
+  test('log search keeps Ask, Add and Query together in ' + locale, async ({ page }) => {
+    const missing = await openVisualPage(page, 'explore-logs', locale);
+    const row = page.locator('[data-log-command-fields]');
+    const ask = row.locator('button[data-log-command-skip-submit][aria-haspopup="dialog"]');
+    const add = row
+      .locator('[data-log-add-actions]')
+      .getByRole('button', { name: locale === 'en-US' ? 'Add' : '添加', exact: true });
+    const query = row.locator('button[type=submit]');
+    const input = row.locator('[data-log-search-input]');
+    for (const width of [1331, 900, 390]) {
+      await resize(page, width);
+      for (const text of ['', 'service:"checkout"']) {
+        await input.press('ControlOrMeta+a');
+        if (text) await input.pressSequentially(text);
+        else await input.press('Backspace');
+        if (text) await expect(input).toContainText(text);
+        else await expect(input).not.toContainText('checkout');
+        await settleVisualPage(page);
+        const controls = await Promise.all([ask, add, query].map(rect));
+        for (const control of controls) {
+          expect(Math.abs(control.height - controls[0].height), 'control height at ' + width).toBeLessThanOrEqual(1);
+          expect(Math.abs(control.center - controls[0].center), 'control center at ' + width).toBeLessThanOrEqual(1);
+        }
+        const search = await rect(input);
+        if (width > 700) expect(Math.abs(search.center - controls[0].center)).toBeLessThanOrEqual(1);
+        else expect(controls[0].y - search.bottom).toBeGreaterThanOrEqual(tokens.length['space-2'] - 1);
+        expect(controls[2].x - controls[1].right).toBeGreaterThanOrEqual(tokens.length['space-2'] - 1);
+        expect(await row.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+      }
+    }
+    await ask.press('Enter');
+    await expect(page.getByRole('dialog').last()).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(ask).toBeFocused();
+    expect([...missing]).toEqual([]);
+  });
+}

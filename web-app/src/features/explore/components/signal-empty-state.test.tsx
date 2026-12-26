@@ -27,10 +27,13 @@ it('returns focus to its own query form without submitting or replacing the draf
   render(
     <>
       <form aria-label="Other query" tabIndex={-1} />
-      <div data-explore-query-layout="split">
-        <form aria-label="Query" tabIndex={-1} onSubmit={submit}>
-          <input aria-label="Draft" defaultValue="service:checkout error" />
-        </form>
+      <div data-explore-workspace="true">
+        <form aria-label="Unrelated filter" tabIndex={-1} />
+        <div data-explore-query-layout="stack">
+          <form data-explore-query-form aria-label="Query" tabIndex={-1} onSubmit={submit}>
+            <input aria-label="Draft" defaultValue="service:checkout error" />
+          </form>
+        </div>
         <SignalEmptyState title="No matches" hint="Review filters and time." reviewQueryLabel="Review query" />
       </div>
     </>
@@ -44,4 +47,21 @@ it('returns focus to its own query form without submitting or replacing the draf
 it('does not invent a recovery action for other empty-state uses', () => {
   render(<SignalEmptyState title="No matches" hint="No data." />);
   expect(screen.queryByRole('button')).not.toBeInTheDocument();
+});
+
+it('opens a collapsed metric editor and returns to its unsubmitted input', () => {
+  render(
+    <div data-explore-workspace="true">
+      <form data-explore-query-form tabIndex={-1} aria-label="Query" />
+      <details>
+        <summary>Metric query</summary>
+        <input data-metric-plan-ref="a" aria-label="Metric" defaultValue="unsubmitted" />
+      </details>
+      <SignalEmptyState title="No matches" hint="Review filters and time." reviewQueryLabel="Review query" />
+    </div>
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Review query' }));
+  const input = screen.getByRole('textbox', { name: 'Metric' });
+  expect(input).toHaveFocus();
+  expect(input).toHaveValue('unsubmitted');
 });

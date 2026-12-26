@@ -20,11 +20,20 @@
   min-width: 0;
 }
 .tools {
-  display: flex;
-  gap: var(--hb-space-2);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  column-gap: var(--hb-space-2);
   position: sticky;
   top: 0;
   background: var(--hb-bg-raised);
+}
+.tools input {
+  min-width: 0;
+}
+.tools [role='status'] {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
 }
 .fields dl {
   margin: var(--hb-space-2) 0;

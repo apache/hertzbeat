@@ -45,9 +45,6 @@ export function buildSignalDashboardWrite(value: unknown, original?: SignalDashb
   if (original.dashboardKey !== request.dashboardKey || current.kind === 'unavailable') {
     throw new Error('Dashboard cannot be replaced with this document');
   }
-  if (current.kind === 'legacy' && (!current.document || !isEqual(current.document, document))) {
-    throw new Error('Legacy dashboard requires a lossless explicit conversion');
-  }
   return { ...request, revision: dashboardRevisionSchema.parse(original.revision) };
 }
 

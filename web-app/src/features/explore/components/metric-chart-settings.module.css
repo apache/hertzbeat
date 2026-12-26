@@ -18,14 +18,31 @@
 .settings {
   display: grid;
   gap: var(--hb-space-2);
-  width: min(280px, calc(100vw - 48px));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: max-content;
+  width: min(360px, calc(100vw - 48px));
+  max-height: calc(50dvh - var(--hb-control-height-regular) - var(--hb-space-4));
+  overflow-y: auto;
+  padding: var(--hb-space-1);
 }
 .settings > label:not(:global(.ant-checkbox-wrapper)) {
   display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
   gap: var(--hb-space-1);
 }
 .settings :global(.ant-select) {
   width: 100%;
+  min-width: 0;
+}
+.settings > :global(.ant-checkbox-wrapper) {
+  align-self: end;
+  align-items: center;
+  min-height: var(--hb-control-height-regular);
+}
+.settings > p,
+.settings > button {
+  grid-column: 1 / -1;
 }
 .settings p {
   margin: 0;

@@ -21,6 +21,7 @@ import { focusTraceInspector } from './explore-trace-inspector-focus';
 afterEach(() => {
   document.body.replaceChildren();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 function fixture(targetTop: number) {
@@ -34,6 +35,7 @@ function fixture(targetTop: number) {
   vi.spyOn(body, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 50, 900, 650));
   vi.spyOn(context, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 50, 900, 100));
   vi.spyOn(header, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, targetTop, 360, 40));
+  vi.spyOn(inspector, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, targetTop - 13, 360, 800));
   const scroll = vi.fn();
   header.scrollIntoView = scroll;
   const focus = vi.spyOn(inspector, 'focus');
@@ -54,6 +56,44 @@ describe('Trace drawer inspector focus', () => {
     focusTraceInspector(inspector);
     expect(inspector).toHaveFocus();
     expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
+  });
+
+  it('does not leave the focus outline under the sticky context when only the title clears it', () => {
+    const { inspector, scroll } = fixture(165);
+    inspector.style.outlineWidth = '2px';
+    inspector.style.outlineOffset = '2px';
+    focusTraceInspector(inspector);
+    expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
+  });
+
+  it('keeps a newly focused error in view through a drawer reflow, then yields to the reader', () => {
+    const { inspector, scroll } = fixture(550);
+    const evidence = document.createElement('p');
+    evidence.setAttribute('data-span-error-evidence', '');
+    inspector.append(evidence);
+    const box = vi.spyOn(evidence, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 650, 300, 50));
+    let resize!: () => void;
+    const disconnect = vi.fn();
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          resize = callback;
+        }
+        observe = vi.fn();
+        disconnect = disconnect;
+      }
+    );
+    const dispose = focusTraceInspector(inspector);
+    expect(scroll).not.toHaveBeenCalled();
+    box.mockReturnValue(new DOMRect(0, 660, 300, 90));
+    resize();
+    expect(scroll).toHaveBeenCalledWith({ block: 'start' });
+    inspector.dispatchEvent(new Event('wheel', { bubbles: true }));
+    expect(disconnect).toHaveBeenCalledOnce();
+    resize();
+    expect(scroll).toHaveBeenCalledOnce();
+    dispose?.();
   });
 
   it('preserves ordinary focus outside the Trace drawer', () => {

@@ -17,14 +17,14 @@
 
 @font-face {
   font-family: Geist;
-  src: url('/fonts/geist/Geist-Variable.woff2') format('woff2');
+  src: url('/assets/fonts/geist/Geist-Variable.woff2') format('woff2');
   font-weight: 100 900;
   font-style: normal;
   font-display: swap;
 }
 @font-face {
   font-family: 'Geist Mono';
-  src: url('/fonts/geist/GeistMono-Variable.woff2') format('woff2');
+  src: url('/assets/fonts/geist/GeistMono-Variable.woff2') format('woff2');
   font-weight: 100 900;
   font-style: normal;
   font-display: swap;
@@ -42,6 +42,7 @@
 
 :root {
   --hb-brand-accent: #9b5bb3;
+  --hb-native-color-scheme: dark;
   --hb-bg-canvas: #0d0f14;
   --hb-bg-chrome: #101218;
   --hb-bg-navigation: #101218;
@@ -170,6 +171,7 @@
 
 :root[data-theme='default'],
 [data-theme-scope='default'] {
+  --hb-native-color-scheme: light;
   --hb-bg-canvas: #f5f6f8;
   --hb-bg-chrome: #ffffff;
   --hb-bg-navigation: #ffffff;
@@ -242,6 +244,16 @@ body {
   font-size: 13px;
 }
 
+.ant-select-dropdown:not(.ant-cascader-dropdown) {
+  max-inline-size: calc(100vw - 2 * var(--hb-space-2));
+}
+
+.ant-select-dropdown .ant-select-item-option .ant-select-item-option-content,
+.ant-cascader-dropdown .ant-cascader-menu-item-content {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .ant-table-wrapper .ant-table-placeholder .ant-table-cell {
   padding-block: var(--hb-space-3);
 }
@@ -268,6 +280,8 @@ body {
      Even a short transition on top or left can return the staging position. */
   .ant-dropdown,
   .ant-popover,
+  .ant-tooltip,
+  .ant-picker-dropdown,
   .ant-select-dropdown {
     transition-property: opacity, transform;
   }

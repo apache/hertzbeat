@@ -16,11 +16,21 @@
  */
 
 import { useState } from 'react';
+import { Grid, theme } from 'antd';
 
 export const minServiceColumnWidth = 64;
 export const maxServiceColumnWidth = 560;
 
+// Ant subscribes after the first render. A cached ranking must mount in its final layout
+// so replacing the desktop table with a compact table cannot discard restored focus.
+export function useNarrowServiceTable() {
+  const { token } = theme.useToken();
+  const { sm } = Grid.useBreakpoint();
+  return sm === undefined ? typeof window !== 'undefined' && window.innerWidth < token.screenSM : !sm;
+}
+
 export function useServiceTableLayout() {
+  const [allColumns, setAllColumns] = useState(false);
   const [order, setOrder] = useState<string[]>([]);
   const [widths, setWidths] = useState<Record<string, number>>({});
   const move = (keys: string[], source: string, target: string, after: boolean) => {
@@ -37,7 +47,7 @@ export function useServiceTableLayout() {
     setOrder([]);
     setWidths({});
   };
-  return { order, widths, move, resize, reset };
+  return { allColumns, setAllColumns, order, widths, move, resize, reset };
 }
 
 export type ServiceTableLayout = ReturnType<typeof useServiceTableLayout>;

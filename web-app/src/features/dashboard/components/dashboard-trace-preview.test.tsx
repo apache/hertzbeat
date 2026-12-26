@@ -95,6 +95,15 @@ describe('honest trace anomaly states', () => {
     expect(target.searchParams.get('start')).toBe('1750000000000');
     expect(target.searchParams.get('end')).toBe('1750000900000');
   });
+  it('distinguishes an empty trace population from verified absence of errors', () => {
+    const state = signals(0, pending);
+    if (!state.traces.isSuccess || !state.traces.data.data) throw new Error('Expected ready trace counts');
+    state.traces.data.data.totalCount = 0;
+    view(state);
+    expect(screen.getByRole('status')).toHaveTextContent(i18n.t('explore.empty.traces'));
+    expect(screen.queryByText(i18n.t('dashboard.v3.noErrorTraces'))).not.toBeInTheDocument();
+  });
+
   it('only claims no anomalies after a successful zero in full-window evidence', () => {
     view(signals(0, pending));
     expect(screen.getByText(i18n.t('dashboard.v3.noErrorTraces'))).toBeVisible();

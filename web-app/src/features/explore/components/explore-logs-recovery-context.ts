@@ -20,5 +20,5 @@ import { createContext } from 'react';
 import type { LogSyntaxDiagnostic } from '../model/explore-log-filter-failure';
 
 export const ExploreLogsRecoveryContext = createContext<{
-  reviewSourceB: (diagnostic: LogSyntaxDiagnostic | undefined) => void;
+  reviewSourceB: (diagnostic: LogSyntaxDiagnostic | undefined, trigger: HTMLElement) => void;
 } | null>(null);

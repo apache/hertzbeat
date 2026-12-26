@@ -30,10 +30,11 @@ import {
 export function useLogInspectorAnalysis(controller: ReturnType<typeof useExplorePageController>, enabled: boolean) {
   const { message } = App.useApp();
   const { t } = useTranslation();
-  const [focusIntent, setFocusIntent] = useState<LogInspectorAnalysisIntent>();
-  const onFocused = useCallback(() => setFocusIntent(undefined), []);
   const { query, submission, result } = controller;
   const draft = submission.draft;
+  const { setHandoff, focusIntent, onFocused } = useFieldHandoff(
+    draft.signal === 'logs' ? draft.logAnalysis : undefined
+  );
   const controls: LogInspectorAnalysisControls = {};
   if (query.signal === 'logs' && !query.live && !query.logRecordUid && draft.signal === 'logs') {
     controls.logAnalysisDisabledReason =
@@ -54,9 +55,16 @@ export function useLogInspectorAnalysis(controller: ReturnType<typeof useExplore
       }
       submission.updateField({ field: 'logAnalysis', value });
       submission.submit();
-      setFocusIntent(undefined);
+      setHandoff({ intent, value });
       return true;
     };
   }
   return { controls, focusIntent, onFocused };
+}
+
+function useFieldHandoff(raw: string | undefined) {
+  const [handoff, setHandoff] = useState<{ intent: LogInspectorAnalysisIntent; value: string }>();
+  const onFocused = useCallback(() => setHandoff(undefined), []);
+  if (handoff && handoff.value !== raw) setHandoff(undefined);
+  return { setHandoff, focusIntent: handoff?.intent, onFocused };
 }

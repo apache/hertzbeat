@@ -23,5 +23,6 @@ export type ExploreTimeControlProps = {
   query: ExploreQuery;
   t: TFunction;
   updateScope: (patch: ExploreQueryPatch) => void;
+  onRangeApplied?: () => void;
   time?: SharedTimeValue | null | undefined;
 };

@@ -68,9 +68,12 @@ export function useSignalDashboardActions(options: Options): DashboardViewAction
   return {
     open: key => {
       if (!editor.busy) {
-        cancel();
         handoff.dismiss();
-        void navigate(buildSignalDashboardPath(key));
+        localError.setValue(undefined);
+        void navigate(buildSignalDashboardPath(key), {
+          state: key ? null : { dashboardDirectory: true },
+          flushSync: true
+        });
       }
     },
     begin: mode => beginEditor(options, mode),
@@ -92,23 +95,25 @@ export function useSignalDashboardActions(options: Options): DashboardViewAction
       cancel();
       void navigate(key ? selectDashboardViewPath(params, key) : buildSignalDashboardPath());
     },
-    query: () => {
-      if (!options.document) return;
-      try {
-        const document = parseHertzBeatDashboardDocument(options.document);
-        time.commit();
-        preview.setValue(document);
-        localError.setValue(undefined);
-      } catch {
-        localError.setValue('invalidDocument');
-      }
-    },
+    query: () => applyDashboardQuery(options),
     importDocument: (text, asCopy) => importDocument(options, text, asCopy),
     receive: key => receivePanel(options, key, navigate)
   };
 }
 
-function beginEditor({ editor, read, t, localError, preview }: Options, mode: 'new' | 'edit' | 'copy' | 'upgrade') {
+function applyDashboardQuery({ editor, preview, time, localError, document: input }: Options) {
+  if (!input || editor.draft?.invalidPanelJson) return;
+  try {
+    const document = parseHertzBeatDashboardDocument(input);
+    time.commit();
+    if (editor.draft) preview.setValue(document);
+    localError.setValue(undefined);
+  } catch {
+    localError.setValue('invalidDocument');
+  }
+}
+
+function beginEditor({ editor, read, t, localError, preview }: Options, mode: 'new' | 'edit' | 'copy') {
   if (!editor.canWrite || editor.busy) return;
   localError.setValue(undefined);
   preview.setValue(undefined);
@@ -160,7 +165,7 @@ function newIncomingTarget(source: HertzBeatDashboardDocument) {
 
 function incomingTarget(options: Options, key: string | undefined, source: HertzBeatDashboardDocument) {
   if (!key) return { original: undefined, target: newIncomingTarget(source) };
-  const original = options.catalog.query.data?.find(record => record.dashboardKey === key);
+  const original = options.catalog.records.find(record => record.dashboardKey === key);
   if (!original) throw new Error('Missing target');
   const read = readSignalDashboard(original);
   if (read.kind !== 'document') throw new Error('Unsupported target');

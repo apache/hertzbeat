@@ -151,6 +151,3 @@
 .logCard > .sparkline {
   color: var(--start-accent);
 }
-.rank {
-  border-top: 1px solid var(--start-border);
-}

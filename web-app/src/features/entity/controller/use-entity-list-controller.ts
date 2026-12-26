@@ -22,7 +22,7 @@ import { useLocation, useNavigate, useNavigationType, useSearchParams } from 're
 import { useQueryDraft } from '@/shared/query-context';
 import { entityRoutePaths } from '@/shared/navigation/app-paths';
 import { classifyEntityReadError, loadEntities } from '../api/entity-api';
-import { readEntityQuery, writeEntityQuery } from '../model/entity-query';
+import { readEntityQuery, writeCatalogQuery, writeEntityQuery } from '../model/entity-query';
 import {
   buildEntityCreatePath,
   buildEntityDiscoveryRoute,
@@ -41,7 +41,8 @@ export function useEntityListController() {
   const [params, setParams] = useSearchParams();
   const capabilities = useEntityCapabilities();
   const query = readEntityQuery(params);
-  const source = writeEntityQuery(query).toString();
+  const listKey = writeEntityQuery(query).toString();
+  const source = writeCatalogQuery(params, query).toString();
   useEffect(() => {
     if (location.pathname === entityRoutePaths.list && params.toString() !== source) {
       setParams(source, { replace: true });
@@ -50,11 +51,12 @@ export function useEntityListController() {
   const draft = useQueryDraft(query.search, query.search);
   const client = useQueryClient();
   const result = useQuery({
-    queryKey: entityQueryKeys.list(source),
+    queryKey: entityQueryKeys.list(listKey),
     queryFn: ({ signal }) => loadEntities(query, signal),
     retry: false
   });
-  const setQuery = (patch: Parameters<typeof writeEntityQuery>[1]) => setParams(writeEntityQuery(query, patch));
+  const setQuery = (patch: Parameters<typeof writeEntityQuery>[1]) =>
+    setParams(writeCatalogQuery(params, query, patch));
   return {
     state: {
       query,
@@ -76,7 +78,7 @@ export function useEntityListController() {
       changePage: (page: number, pageSize: number) =>
         setQuery({ pageIndex: page - 1, pageSize: pageSize as typeof query.pageSize }),
       refresh: () => {
-        void client.invalidateQueries({ queryKey: entityQueryKeys.list(source) });
+        void client.invalidateQueries({ queryKey: entityQueryKeys.list(listKey) });
       },
       discover: () => void navigate(buildEntityDiscoveryRoute(query)),
       importDefinitions: () => {
@@ -86,7 +88,7 @@ export function useEntityListController() {
         if (capabilities.canWrite) void navigate(buildEntityCreatePath(query));
       },
       open: (id: number) => {
-        if (location.pathname === entityRoutePaths.list) void navigate(buildEntityDetailPath(id, query));
+        if (location.pathname === entityRoutePaths.list) void navigate(buildEntityDetailPath(id, query, params));
       }
     }
   };

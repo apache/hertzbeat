@@ -243,4 +243,26 @@ class AgentReadOnlyCoverageToolTest {
         assertEquals(false, ((Map<?, ?>) data.get("self")).get("accessible"));
     }
 
+
+    @Test
+    void savedMetricPreviewWithoutAnExplicitProviderUsesTheDefault() {
+        var rules = mock(AlertDefineService.class);
+        var tool = new AgentAlertRuleReadToolService(rules, mock(DataSourceService.class));
+        var rule = AlertDefine.builder().type("periodic_metric").datasource("promql").expr("promql('orders') > 0").build();
+        when(rules.getAlertDefine(4L)).thenReturn(rule);
+        tool.preview(4L);
+        verify(rules).getDefinePreview("promql", "periodic_metric", rule.getExpr());
+    }
+
+    @Test
+    void savedMetricPreviewRetainsItsExactProvider() {
+        var rules = mock(AlertDefineService.class);
+        var tool = new AgentAlertRuleReadToolService(rules, mock(DataSourceService.class));
+        var rule = AlertDefine.builder().type("periodic_metric").datasource("promql").expr("promql('orders') > 0")
+                .annotations(Map.of("hertzbeat_metric_datasource", "Greptime-promql")).build();
+        when(rules.getAlertDefine(3L)).thenReturn(rule);
+        tool.preview(3L);
+        verify(rules).getDefinePreview("promql", "periodic_metric", rule.getExpr(), "Greptime-promql");
+    }
+
 }

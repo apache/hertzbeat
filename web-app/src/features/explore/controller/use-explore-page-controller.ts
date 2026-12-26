@@ -21,7 +21,7 @@ import { logFilterFailureReason } from '../api/explore-signal-api-model';
 import { useMemo } from 'react';
 import { useExploreSignalSources } from './use-explore-transaction-source';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { isSavedViewReference } from '../model/explore-saved-query-model';
+import { useSavedQueryActiveContext } from './use-saved-query-active-context';
 
 import { useQueryContextOptional } from '@/shared/query-context';
 import { useSharedTimeOptional } from '@/shared/time';
@@ -45,7 +45,7 @@ import { metricResultState } from '../model/explore-signal-model';
 import { isMetricConsole } from '../model/explore-signal-contract';
 import { exploreInvestigationRoute } from '../model/explore-investigation-model';
 import { useExploreLocationQuery } from './use-canonical-explore-location';
-import { useExploreRouteTime } from './use-explore-route-time';
+import { useExploreRouteTime, usePendingLogHistoryClock } from './use-explore-route-time';
 import { useExploreRefresh } from './use-explore-refresh';
 import { traceBackgroundQuery } from '../model/explore-detail-workspace-model';
 import { useTracePageCorrection } from './use-trace-page-correction';
@@ -57,7 +57,7 @@ export function useExplorePageController() {
   const navigate = useNavigate();
   const location = useLocation();
   const openPath = useTraceReturnFocus(location.pathname + location.search, navigate, location.state);
-  const { query: parsedQuery, setSearchParams } = useExploreLocationQuery();
+  const { query: parsedQuery, setSearchParams, canonical } = useExploreLocationQuery();
   const sharedTime = useSharedTimeOptional();
   const query = useMemo(() => traceBackgroundQuery(parsedQuery), [parsedQuery]);
   const fixedWindow = exactWindow(query);
@@ -65,8 +65,10 @@ export function useExplorePageController() {
   const investigationRoute = exploreInvestigationRoute(parsedQuery);
   const context = useExploreContext(query);
   const sharedWindow = sharedTime?.window;
-  const savedViewPending = isSavedViewReference(location.search);
-  const historical = !savedViewPending && canLoadHistory(query, handoff);
+  const pendingClock = usePendingLogHistoryClock(query, sharedTime, canonical);
+  const savedViewContext = useSavedQueryActiveContext(query);
+  const pendingRoute = pendingClock || savedViewContext.holdHistory;
+  const historical = !pendingRoute && canLoadHistory(query, handoff);
   const { queryResult, evidence, transactions } = useExploreSignalSources(
     query,
     fixedWindow ?? relativeHistoryWindow(query, sharedWindow),
@@ -74,7 +76,8 @@ export function useExplorePageController() {
     historical,
     investigationRoute.kind === 'trace'
   );
-  const updateSearch = (path: string) => updateExploreSearch(path, query.signal, location, navigate, setSearchParams);
+  const updateSearch = (path: string, immediate?: boolean) =>
+    updateExploreSearch(path, query.signal, location, navigate, setSearchParams, immediate);
   const { updateQuery, updateManualQuery } = exploreQueryNavigation(query, context, evidence?.window, updateSearch);
   const time = useExploreRouteTime(query, sharedTime, updateQuery);
   const submission = useWindowedSubmission(query, fixedWindow, sharedWindow, updateManualQuery);
@@ -91,10 +94,11 @@ export function useExplorePageController() {
     transactions,
     handoff,
     investigationRoute,
+    savedViewContext,
     focusedQuery: parsedQuery,
     submission,
     result:
-      savedViewPending || correctingPage
+      pendingRoute || correctingPage
         ? { kind: 'loading' as const }
         : resolveResult(query, handoff, queryResult.isPending, queryResult.isFetching, queryResult.error, evidence),
     time,
@@ -128,6 +132,7 @@ function resolveResult(
   const current = evidence ? resolveDataResult(query, evidence) : undefined;
   if (error) {
     const errorKind = pageFailureKind(error);
+    if (errorKind === 'permission') return { kind: 'permission' };
     const invalidFilterReason = logFilterFailureReason(error);
     const syntaxDiagnostic =
       query.signal === 'logs' ? logSyntaxDiagnostic(error, query.query, query.searchSyntax) : undefined;

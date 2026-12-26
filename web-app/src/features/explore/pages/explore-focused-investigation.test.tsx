@@ -21,8 +21,9 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { i18n, initializeI18n, loadLocale } from '@/core/i18n/i18n';
 
+import { traceBackgroundQuery } from '../model/explore-detail-workspace-model';
 import type { LogInvestigationViewState, TraceInvestigationViewState } from '../model/explore-investigation-contract';
-import { buildExplorePath, parseExploreQuery } from '../model/explore-model';
+import { buildExplorePath, exploreHandoffState, parseExploreQuery } from '../model/explore-model';
 import { ExploreFocusedLogPage, ExploreFocusedTracePage } from './explore-focused-investigation';
 
 const controllers = vi.hoisted(() => ({ trace: vi.fn(), log: vi.fn() }));
@@ -45,7 +46,7 @@ vi.mock('../components/explore-trace-investigation-view', () => ({
   ExploreTraceInvestigationView: (props: {
     onBack: () => void;
     onRefresh: () => void;
-    onSelectSpan: (spanId: string) => void;
+    onSelectSpan: (spanId: string | undefined) => void;
     onOpenLogs: () => void;
     onOpenMetrics?: (() => void) | undefined;
     onOpenTopology?: (() => void) | undefined;
@@ -66,14 +67,17 @@ vi.mock('../components/explore-log-investigation-view', () => ({
     onOpenMetrics?: (() => void) | undefined;
     onBack: () => void;
     onRefresh: () => void;
-    onFocusTrace: () => void;
+    onFocusTrace: (target: 'trace' | 'span') => void;
     onOpenTopology?: (() => void) | undefined;
   }) => (
     <div>
       <button onClick={props.onBack}>log-back</button>
       <button onClick={props.onRefresh}>log-refresh</button>
-      <button disabled={!props.evidenceCurrent} onClick={props.onFocusTrace}>
+      <button disabled={!props.evidenceCurrent} onClick={() => props.onFocusTrace('span')}>
         log-trace
+      </button>
+      <button disabled={!props.evidenceCurrent} onClick={() => props.onFocusTrace('trace')}>
+        log-whole-trace
       </button>
       {props.onOpenMetrics ? (
         <button disabled={!props.evidenceCurrent} onClick={props.onOpenMetrics}>
@@ -165,7 +169,7 @@ describe('Explore focused investigation page wiring', () => {
     renderSubject(
       <ExploreFocusedLogPage query={logQuery()} t={i18n.t} updateQuery={vi.fn()} time={undefined} openPath={openPath} />
     );
-    for (const name of ['log-trace', 'log-metrics', 'log-topology']) {
+    for (const name of ['log-trace', 'log-whole-trace', 'log-metrics', 'log-topology']) {
       const action = screen.getByRole('button', { name });
       expect(action).toBeDisabled();
       fireEvent.click(action);
@@ -173,6 +177,28 @@ describe('Explore focused investigation page wiring', () => {
     expect(openPath).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'log-back' }));
     expect(openPath).toHaveBeenCalledOnce();
+  });
+
+  it('removes only the unavailable span when opening the trace by ID from a log', () => {
+    controllers.log.mockReturnValue({ state: logReady(), evidenceCurrent: true, refetch: vi.fn() });
+    const openPath = vi.fn();
+    const query = { ...logQuery(), source: 'self' as const };
+    renderSubject(
+      <ExploreFocusedLogPage query={query} t={i18n.t} updateQuery={vi.fn()} time={undefined} openPath={openPath} />
+    );
+    fireEvent.click(screen.getByText('log-whole-trace'));
+    const params = pathParams(lastPath(openPath));
+    expect(params).toMatchObject({
+      signal: 'traces',
+      traceId: query.traceId,
+      source: 'self',
+      start: String(query.start),
+      end: String(query.end),
+      timeZone: query.timeZone
+    });
+    expect(params).not.toHaveProperty('spanId');
+    expect(params).not.toHaveProperty('logRecordUid');
+    expect(params.returnTo).toContain('signal=logs');
   });
 
   it('hands a selected Log to its exact Trace and clears the Log anchor on return', () => {
@@ -255,6 +281,65 @@ describe('Explore focused investigation page wiring', () => {
       expect(new URL(lastPath(openPath), 'http://localhost').searchParams.has('returnTo')).toBe(false);
     }
   );
+
+  it.each([
+    ['logs', 'self'],
+    ['logs', 'external'],
+    ['traces', 'self'],
+    ['traces', 'external']
+  ])('keeps the %s detail on %s when the return list selects another telemetry source', (signal, source) => {
+    const detail = signal === 'logs' ? logQuery() : traceQuery();
+    const { timeRange, start, end, timeZone } = detail;
+    const scope = { source, timeRange, start, end, timeZone, serviceName: 'checkout' };
+    const returnTo = buildExplorePath({
+      signal: 'logs',
+      timeRange,
+      source: source === 'self' ? 'external' : 'self',
+      pageIndex: 2
+    });
+    const entry = buildExplorePath({ ...detail, ...scope, returnTo });
+    const query = parseExploreQuery(new URL(entry, 'https://example.test').searchParams);
+    expect(exploreHandoffState(query)).toBe('scoped');
+    expect(query.returnTo).toBe(returnTo);
+    const openPath = vi.fn();
+    const common = { t: i18n.t, updateQuery: vi.fn(), time: undefined, openPath };
+    const expected = buildExplorePath({ ...scope, signal: detail.signal });
+    if (query.signal === 'logs') {
+      controllers.log.mockReturnValue({ state: logReady(), evidenceCurrent: true, refetch: vi.fn() });
+      renderSubject(<ExploreFocusedLogPage {...common} query={query} />);
+      fireEvent.click(screen.getByText('log-trace'));
+      const trace = pathParams(lastPath(openPath));
+      fireEvent.click(screen.getByText('log-back'));
+      expect(lastPath(openPath)).toBe(expected);
+      expect(trace.returnTo).toBe(expected);
+      return;
+    }
+    if (query.signal !== 'traces') throw new Error('Expected trace route');
+    controllers.trace.mockReturnValue({ state: traceReady(), evidenceCurrent: true, refetch: vi.fn() });
+    renderSubject(<ExploreFocusedTracePage {...common} query={query} embedded />);
+    fireEvent.click(screen.getByText('trace-back'));
+    expect(lastPath(openPath)).toBe(expected);
+  });
+
+  it('returns to same-source live logs without mounting the stream behind the trace drawer', () => {
+    const returnTo = buildExplorePath({ signal: 'logs', source: 'self', timeRange: 'last-30m', live: true });
+    const query = { ...traceQuery(), source: 'self', returnTo };
+    expect(traceBackgroundQuery(query).signal).toBe('traces');
+    controllers.trace.mockReturnValue({ state: traceReady(), evidenceCurrent: true, refetch: vi.fn() });
+    const openPath = vi.fn();
+    renderSubject(
+      <ExploreFocusedTracePage
+        embedded
+        query={query}
+        t={i18n.t}
+        updateQuery={vi.fn()}
+        time={undefined}
+        openPath={openPath}
+      />
+    );
+    fireEvent.click(screen.getByText('trace-back'));
+    expect(openPath).toHaveBeenCalledWith(returnTo);
+  });
 
   it('returns to the frozen source list rather than the focused trace envelope', () => {
     controllers.trace.mockReturnValue({ state: traceReady(), evidenceCurrent: true, refetch: vi.fn() });

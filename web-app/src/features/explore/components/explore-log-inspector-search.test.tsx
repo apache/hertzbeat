@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { i18n, initializeI18n, loadLocale } from '@/core/i18n/i18n';
@@ -61,7 +61,7 @@ it('searches literal field names and values while preserving full JSON and clear
   );
   const search = screen.getByRole('textbox', { name: 'Search fields in this log' });
   fireEvent.change(search, { target: { value: 'CHECKOUT' } });
-  expect(screen.getByText('checkout')).toBeInTheDocument();
+  expect(within(screen.getByRole('tree')).getByText('checkout')).toBeInTheDocument();
   expect(screen.getByText('node-a')).toBeInTheDocument();
   fireEvent.change(search, { target: { value: '[nomatch]' } });
   expect(screen.getByText('No fields match your search.')).toBeInTheDocument();

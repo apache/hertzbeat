@@ -65,7 +65,7 @@ export function isMetricCountFunction(name: string): name is MetricCountFunction
   return metricCountNames.some(candidate => candidate === name);
 }
 
-const metricSeriesNames = [
+export const metricSeriesNames = [
   'cumsum',
   'integral',
   'rollingavg_5',

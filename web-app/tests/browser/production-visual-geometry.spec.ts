@@ -108,6 +108,30 @@ test('A07 search inputs and actions retain their height after wrapping', async (
   );
 });
 
+for (const notice of ['', '<div role="alert">Retry the last query</div>']) {
+  test(
+    'checks the Span gap while the count is absent ' + (notice ? 'with a notice' : 'without a notice'),
+    async ({ page }) => {
+      await page.setContent(`<div id="explore-panel-traces">
+      <div data-signal-result-toolbar style="display:flex;gap:8px">
+        <button style="height:32px"><span data-facet-toggle-label>Filters</span></button>
+        <button style="height:32px">Columns</button>
+      </div>
+      <div data-trace-results>${notice}<table data-span-table style="border-spacing:0">
+        <thead><tr><th>Start</th></tr></thead>
+      </table></div>
+    </div>`);
+      const broken = await inspectGeometry(page);
+      expect(broken.checks.results).toBe(1);
+      expect(broken.issues).toContainEqual(expect.objectContaining({ rule: 'result-gap', deltaPx: -8 }));
+      await page.addStyleTag({ content: '[data-signal-result-toolbar]{padding-bottom:8px}' });
+      const repaired = await inspectGeometry(page);
+      expect(repaired.checks.results).toBe(1);
+      expect(repaired.issues).toEqual([]);
+    }
+  );
+}
+
 test('detects flush Span tables and adjacent operational results', async ({ page }) => {
   await page.setContent(`<div id="explore-panel-traces">
     <div data-signal-result-toolbar style="display:flex;align-items:center;gap:8px">
@@ -241,6 +265,30 @@ test('A05 B06 collapsed fields are skipped but a visible summary and partial cla
   await page.locator('details').evaluate(el => el.setAttribute('open', ''));
   await page.addStyleTag({ content: '.wrap{height:34px}' });
   expect(await overflow()).toEqual(['Summary', 'Hidden', 'checkout0 payment completed']);
+});
+
+test('A05 a sticky footer can reveal a field by scrolling but cannot excuse another obstruction', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 600 });
+  await page.setContent(`
+    <style>
+      body { margin: 0 }
+      main { padding-top: 550px; padding-bottom: 500px }
+      section { position: relative }
+      footer { position: sticky; bottom: 0; height: 60px; background: white }
+      button { height: 32px }
+    </style>
+    <main><section><button>Edit</button></section></main>
+    <footer><button>Save</button></footer>`);
+  await page.evaluate(() => scrollTo(0, 5));
+  const clean = await inspectGeometry(page);
+  expect(clean.checks.hits).toBe(2);
+  expect(clean.issues).toEqual([]);
+  expect(await page.evaluate(() => scrollY)).toBe(5);
+  await page.addStyleTag({ content: 'section::after{content:"";position:absolute;inset:0}' });
+  expect((await inspectGeometry(page)).issues).toEqual([
+    expect.objectContaining({ rule: 'covered-target', target: 'Edit' })
+  ]);
+  expect(await page.evaluate(() => scrollY)).toBe(5);
 });
 
 test('A05 a modal blocks the background while its own targets must still be reachable', async ({ page }) => {

@@ -58,6 +58,30 @@
   flex-basis: 100%;
   overflow-wrap: anywhere;
 }
+.traceBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hb-space-2);
+}
+.errorAction {
+  align-self: flex-start;
+  max-width: 100%;
+}
+.errorAction > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.spanError {
+  margin: 0;
+  padding-block: var(--hb-space-2);
+  color: var(--ant-color-error-text);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.tracePrimary:has([data-inspector-wide='true']) > .ganttRuntime {
+  display: none;
+}
 .tracePrimary {
   display: flex;
   min-width: 0;
@@ -81,7 +105,7 @@
 }
 .spanInspector:focus-visible {
   outline: 2px solid var(--hb-focus-ring);
-  outline-offset: -2px;
+  outline-offset: 2px;
 }
 .inspectorHeader {
   display: flex;
@@ -170,6 +194,7 @@
 
 .attributeActions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--hb-space-2);
   margin-bottom: var(--hb-space-2);

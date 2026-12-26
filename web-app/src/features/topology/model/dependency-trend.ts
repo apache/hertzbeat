@@ -20,10 +20,14 @@ import type { ServiceResourcePage } from '@/shared/service-catalog/service-resou
 import type { TopologyInspectorRelation } from './topology-inspector-model';
 import type { TopologyQuery } from './topology-model';
 
+// One visible direction page fits one GreptimeDependencyTrends.MAX_CALLS request.
+export const dependencyPageSize = 32;
+
 export type DependencyTableProps = {
   side: 'upstream' | 'downstream';
   node: TopologyNode;
   query: TopologyQuery;
+  partial?: boolean;
   rows: TopologyInspectorRelation[];
   link: (edge: TopologyEdge) => string;
 };

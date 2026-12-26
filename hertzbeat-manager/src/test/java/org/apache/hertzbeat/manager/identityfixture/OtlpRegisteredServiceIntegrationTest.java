@@ -43,12 +43,14 @@ import org.apache.hertzbeat.common.entity.manager.EntityIdentity;
 import org.apache.hertzbeat.common.entity.manager.ObserveEntity;
 import org.apache.hertzbeat.manager.dao.EntityIdentityDao;
 import org.apache.hertzbeat.manager.dao.ObserveEntityDao;
+import org.apache.hertzbeat.manager.dao.ServiceAssignmentDao;
 import org.apache.hertzbeat.manager.gateway.observability.ManagerObservabilityInventoryQueryService;
 import org.apache.hertzbeat.manager.gateway.observability.ManagerObservabilityWorkspaceQueryGateway;
 import org.apache.hertzbeat.manager.service.entity.EntityGovernanceStateService;
 import org.apache.hertzbeat.manager.service.entity.EntityIdentityQueryService;
 import org.apache.hertzbeat.manager.service.entity.EntityMonitorBindQueryService;
 import org.apache.hertzbeat.manager.service.entity.EntityWorkspaceQueryService;
+import org.apache.hertzbeat.manager.service.entity.ObservedServiceRegistry;
 import org.apache.hertzbeat.observability.ingestion.enricher.OtlpEntityIdentityResolver;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -71,10 +73,12 @@ class OtlpRegisteredServiceIntegrationTest {
     private OtlpEntityIdentityResolver resolver;
 
     @BeforeEach
-    void setUp(@Autowired ObserveEntityDao entities, @Autowired EntityIdentityDao identities) {
+    void setUp(@Autowired ObserveEntityDao entities, @Autowired EntityIdentityDao identities,
+               @Autowired ServiceAssignmentDao assignments) {
         var identityQuery = new EntityIdentityQueryService(identities);
         var gateway = new ManagerObservabilityWorkspaceQueryGateway(identityQuery,
-                new EntityWorkspaceQueryService(entities), mock(EntityMonitorBindQueryService.class),
+                new EntityWorkspaceQueryService(entities, new ObservedServiceRegistry(entities, identityQuery, assignments)),
+                mock(EntityMonitorBindQueryService.class),
                 mock(ManagerObservabilityInventoryQueryService.class), governance);
         resolver = new OtlpEntityIdentityResolver(List.of(gateway));
     }

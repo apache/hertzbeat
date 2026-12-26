@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { rangePickerClassName, rangePickerPopup, usePickerEscape } from '@/shared/time/range-picker';
 import { RightCircleOutlined } from '@ant-design/icons';
 import { Checkbox, DatePicker, Radio, TimePicker } from 'antd';
 import dayjs from 'dayjs';
@@ -90,6 +91,7 @@ export function AlertSilenceScheduleFields({
 }
 
 function AlertSilenceOnceWindow({ draft, disabled, invalid, update }: ScheduleWindowProps & { invalid: boolean }) {
+  const escape = usePickerEscape();
   const { t } = useTranslation();
 
   return (
@@ -100,6 +102,9 @@ function AlertSilenceOnceWindow({ draft, disabled, invalid, update }: ScheduleWi
       wideControl
     >
       <DatePicker.RangePicker
+        {...rangePickerPopup}
+        {...escape}
+        className={rangePickerClassName()}
         aria-label={t('alertSilences.timeWindow')}
         aria-invalid={invalid}
         disabled={disabled}
@@ -126,6 +131,9 @@ function AlertSilenceRecurringWindow({
   invalidPeriod,
   update
 }: ScheduleWindowProps & { invalidDays: boolean; invalidPeriod: boolean }) {
+  const clockProps = clockOptions(disabled, invalidPeriod);
+  const startEscape = usePickerEscape();
+  const endEscape = usePickerEscape();
   const { t } = useTranslation();
 
   return (
@@ -154,23 +162,17 @@ function AlertSilenceRecurringWindow({
       >
         <div className={styles.recurringTime} role="group" aria-label={t('alertSilences.timeWindow')}>
           <TimePicker
+            {...startEscape}
             aria-label={t('alertSilences.start')}
-            aria-invalid={invalidPeriod}
-            disabled={disabled}
-            format="HH:mm"
-            minuteStep={5}
-            {...(invalidPeriod ? { status: 'error' as const } : {})}
+            {...clockProps}
             value={timePickerValue(draft.periodStart)}
             onChange={value => value && update({ periodStart: value.format('HH:mm') })}
           />
           <RightCircleOutlined aria-hidden="true" />
           <TimePicker
+            {...endEscape}
             aria-label={t('alertSilences.end')}
-            aria-invalid={invalidPeriod}
-            disabled={disabled}
-            format="HH:mm"
-            minuteStep={5}
-            {...(invalidPeriod ? { status: 'error' as const } : {})}
+            {...clockProps}
             value={timePickerValue(draft.periodEnd)}
             onChange={value => value && update({ periodEnd: value.format('HH:mm') })}
           />
@@ -180,6 +182,15 @@ function AlertSilenceRecurringWindow({
   );
 }
 
+function clockOptions(disabled: boolean, invalidPeriod: boolean) {
+  return {
+    'aria-invalid': invalidPeriod,
+    disabled,
+    format: 'HH:mm',
+    minuteStep: 5 as const,
+    ...(invalidPeriod ? { status: 'error' as const } : {})
+  };
+}
 function timePickerValue(value: string) {
   const [hours = 0, minutes = 0] = value.split(':').map(Number);
   return dayjs().hour(hours).minute(minutes).second(0).millisecond(0);

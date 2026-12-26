@@ -51,6 +51,7 @@ function performanceRequest(query: ServicesQuery, window: { from: number; to: nu
     .number()
     .int()
     .nonnegative()
+    .max(2_147_483_647)
     .safe()
     .parse(query.pageIndex ?? 0);
   const params = new URLSearchParams({

@@ -24,13 +24,187 @@ from urllib.parse import parse_qs, urlparse
 from versions import require
 
 SCREENS = {
+    "monitor-dashboard": "monitor history panels",
     "signal-route": "selected trace-log metrics http-503 http-restored",
+    "service-map": "performance logs-return edges-first edges-last edges-larger edges-reload",
+    "resource-scope": "registered resources rollups unassigned deployment focused",
+    "time-window": "repeated missing",
     "alert-scope": "rule investigation alert-metrics alert-logs alert-traces acknowledged resolved",
+    "policy-group": "policy",
+    "policy-inhibit": "policy",
+    "policy-silence": "policy",
+    "notice-flow": "disabled",
+    "system-locale": "chinese",
+    "session-roundtrip": "unlocked",
+    "route-ownership": "current signals",
+    "managed-config": "core file-source prom-source updated-receipt",
+    "collector-state": "online-1 offline online-3 intake",
 }
+
+ORDERS = {"signal-route", "service-map", "resource-scope", "alert-scope"}
+MANAGED = ORDERS | {"managed-config", "collector-state"}
 
 
 def same(item, **fields):
     require(all(item[k] == v for k, v in fields.items()), "Unrelated browser evidence")
+
+
+def monitor(tag, read):
+    probe = read("probe")
+    panels = read("panels")
+    require(
+        probe["visits"] and panels["key"] and panels["id"] == probe["id"] and tag in panels["title"],
+        "Monitor identity",
+    )
+    expected = {"keyword", "statusCode", "responseTime"}
+    require(
+        {item["name"] for item in panels["metrics"]} == expected
+        and all(item["monitor"]["ids"] == [probe["id"]] for item in panels["metrics"]),
+        "Wrong dashboard bindings",
+    )
+    samples = {f["field"]: f for f in read("samples")}
+    require(set(samples) == expected, "Missing sample")
+    for key, frame in samples.items():
+        same(frame["monitor"], id=probe["id"], name=tag + "-review", app="api")
+        require(
+            frame["points"] and all(frame["start"] <= v["timestamp"] <= frame["end"] for v in frame["points"]),
+            "Sample outside selected interval",
+        )
+        if key == "statusCode":
+            require(all(v["value"] == 200 for v in frame["points"]), "Probe did not succeed")
+
+
+def time_window(tag, read):
+    saved = read("time")
+    url = parse_qs(saved["edited"]["href"].lstrip("?"))
+    same(url, timeZone=["America/Los_Angeles"], signal=["logs"])
+    for args in (url, parse_qs(saved["edited"]["request"])):
+        same(args, serviceName=[tag], start=["1793521447000"], end=["1793525109000"])
+    require(saved["before"] == "?" + saved["after"] and not saved["sent"], "Invalid time submitted")
+    same(parse_qs(saved["after"]), serviceName=[tag], start=["1772963999999"], end=["1772964600000"])
+
+
+def navigation(tag, read):
+    links = {
+        "/observability/integration": None,
+        **{"/settings/notifications/" + tab: None for tab in ("receivers", "templates", "rules")},
+        **{f"/explore?signal={signal}&serviceName={tag}": signal for signal in ("metrics", "logs", "traces")},
+    }
+    visits = read("routes")
+    require(len(visits) == len(links) and {v["url"] for v in visits} == links.keys(), "Missing navigation")
+    for visit in visits:
+        same(visit, status=200)
+        url = visit["url"]
+        dest = urlparse(visit["destination"])
+        require(not dest.scheme and not dest.netloc and not dest.fragment, "External destination")
+        if links[url]:
+            require(dest.path == "/explore" and not dest.params, "Unexpected signal page")
+            same(parse_qs(dest.query, keep_blank_values=True), signal=[links[url]], serviceName=[tag])
+        elif url.startswith("/settings/notifications/"):
+            paging = {"pageIndex": ["0"], "pageSize": ["8"]}
+            if url.endswith("/templates"):
+                paging["preset"] = ["true"]
+            require(dest.path == url and not dest.params, "Unexpected notification tab")
+            require(parse_qs(dest.query, keep_blank_values=True, strict_parsing=True) == paging,
+                    "Unexpected notification filters")
+        else:
+            same(visit, destination=url)
+
+
+def settings(case, tag, read):
+    if case.startswith("policy-"):
+        policy = read("policy")
+        same(policy, type=case.removeprefix("policy-"), was=tag, now=tag + "-v2", enable=False)
+        require(policy["id"] > 0 and policy["expected"], "Unknown policy")
+    elif case == "notice-flow":
+        n = read("notices")
+        steps = ["POST receiver", "PUT receiver", "POST template", "PUT template", "POST rule"]
+        expect = [s.replace(" ", " /api/notice/") for s in steps]
+        require(
+            n["attempts"]
+            == expect + [f"DELETE /api/notice/{k}/{n[k]}" for k in ("rule", "template", "receiver")],
+            "Incomplete delivery rule lifecycle",
+        )
+    elif case == "session-roundtrip":
+        same(
+            read("session"),
+            returnPath="/settings/system?from=" + tag,
+            authenticated=False,
+            denied=401,
+            path="/passport/login",
+        )
+    elif case == "system-locale":
+        system = read("system")
+        same(system, changed="zh_CN", last=system["first"])
+        require(system["first"]["locale"] == "en_US", "Unexpected initial locale")
+    elif case == "monitor-dashboard":
+        monitor(tag, read)
+    elif case == "time-window":
+        time_window(tag, read)
+    elif case == "route-ownership":
+        navigation(tag, read)
+    else:
+        raise ValueError("Operation without evidence requirements")
+
+
+def collector(tag, read, children):
+    record = read("collector")
+    require(len(children) == 2 and children[0][0] != children[1][0], "No JVM restart")
+    ident = record["first"]["id"]
+    for key, (_, pid) in zip(("first", "next"), children, strict=True):
+        same(record[key], id=ident, pid=pid, schema=3, gateway="DISABLED")
+    same(record["stopped"], id=ident, status=1, runtimeStatus=None, dispatchMonitorNum=0)
+    intake = read("intake")
+    require(
+        "collector:edge-" + tag not in intake["available"] and "server-direct" in intake["available"],
+        "Disabled intake advertised",
+    )
+    same(
+        intake["saved"],
+        collectorId="edge-" + tag,
+        state="unavailable",
+        capabilities=[],
+        otlpHttpEndpoint=None,
+        otlpGrpcEndpoint=None,
+    )
+
+
+def managed(tag, read, children):
+    require(
+        len(children) == 4 and len({java for java, _ in children}) == 1,
+        "Configuration must take effect in the same JVM",
+    )
+    for rev in (2, 3, 4):
+        config = read("revision-" + str(rev))
+        report = config["report"]
+        same(report, pid=children[rev - 1][1], active=rev, desired=rev)
+        same(
+            config["updated"],
+            revision=rev,
+            schemaVersion=3,
+            hostMetricsEnabled=False,
+            hostMetricsInterval="PT20S",
+        )
+        expected = ["FILE_LOG", "PROMETHEUS"][: rev - 2]
+        require(sorted(s["type"] for s in report["sources"]) == expected, "A source was lost")
+        for row in report["sources"]:
+            same(row, name=tag, state="ACTIVE")
+    data = read("changed-sources")
+    logs = data["logs"]["rows"]
+    require(
+        len(logs) == 1
+        and logs[0]["body"] == tag + "-revision-4"
+        and logs[0]["resource_attributes"]["hertzbeat.config.revision"] == "4",
+        "Resume or revision failed",
+    )
+    require(
+        data["metric"] == "managed_" + tag.replace("-", "_") + "_orders"
+        and '"' + data["metric"] + '"' in data["metrics"]["sql"]
+        and any(data["time"]["start"] <= at <= data["time"]["end"] for at in data["scrapes"])
+        and 7059 in {r["greptime_value"] for r in data["metrics"]["rows"]},
+        "Missing managed scrape",
+    )
+    return data
 
 
 def check_order_source(batch, original):
@@ -153,8 +327,8 @@ def trace_filter(batch, orders, read):
     applied = read("http-applied")
     restored = read("http-restored")
 
-    def pairs(sample, key="spanId"):
-        return [(x["traceId"], x[key]) for x in sample]
+    def pairs(sample):
+        return [(x["traceId"], x["spanId"]) for x in sample]
 
     for row, filtered in ((applied["initial"], True), (applied["reload"], True), (restored, False)):
         scope = row["query"]
@@ -169,9 +343,87 @@ def trace_filter(batch, orders, read):
         require(
             scope.get("attributeFilter") == ("hertzbeat.http.status_code=503" if filtered else None)
             and len(expected) == (1 if filtered else 5)
-            and sorted(pairs(expected, "spanId" if filtered else "rootSpanId")) == sorted(pairs(row["rows"])),
+            # Clearing only HTTP status leaves the checkout service and its matched spans in scope.
+            and sorted(pairs(expected)) == sorted(pairs(row["rows"])),
             "Unexpected traces for HTTP status",
         )
+
+
+def pager_viewport(evidence):
+    same(evidence["viewport"], width=390, height=844)
+    for name in ("size", "current", "total", "previous", "next"):
+        box = evidence[name]
+        require(
+            box
+            and 0 < box["height"] < 40
+            and box["width"] > 0
+            and -1 <= box["x"]
+            and box["x"] + box["width"] <= 391
+            and -1 <= box["y"]
+            and box["y"] + box["height"] <= 845,
+            "Topology controls clipped or wrapping",
+        )
+
+
+def edge_pages(calls, read):
+    by_id = {row["traceId"]: row for row in calls["records"]}
+    service = calls["checkout"]
+    require(
+        len(by_id) == len(calls["records"]) == 26
+        and {row["caller"] for row in by_id.values()} == {f"cart-{service}-{i:02d}" for i in range(1, 27)},
+        "Missing distinct callers",
+    )
+    scope = {"namespace": calls["namespace"], "environment": calls["primary"]}
+
+    def page(name, index, size):
+        result = read("edges-" + name)
+        for params in (result["request"], result["url"]):
+            same(
+                params,
+                depth="1",
+                sourceKind="all",
+                environment=calls["primary"],
+                start=str(calls["start"]),
+                end=str(calls["end"]),
+                pageIndex=str(index),
+                pageSize=str(size),
+            )
+        graph = result["graph"]
+        same(graph["edgePage"], pageIndex=index, pageSize=size, totalElements=26, hasNext=name == "first")
+        nodes = {node["id"]: node for node in graph["nodes"]}
+        require(
+            graph["partial"] == (size == 25)
+            and len(graph["edges"]) == min(size, 26 - index * size)
+            and len(nodes) == len(graph["nodes"]) == len(graph["edges"]) + 1,
+            "Incomplete topology page",
+        )
+        ids = []
+        for edge in graph["edges"]:
+            trace = edge["sampleTraceId"]
+            require(trace in by_id, "Unrelated caller")
+            record = by_id[trace]
+            same(edge, sampleSpanId=record["spanId"], relationSource="otlp-trace-call")
+            same(edge["redMetrics"], requestCount=1, errorCount=0)
+            same(nodes[edge["sourceNodeId"]], entityName=record["caller"], **scope)
+            same(nodes[edge["targetNodeId"]], entityName=service, **scope)
+            ids.append(trace)
+        return ids
+
+    expected = sorted(by_id)
+    require(sorted(page("first", 0, 25) + page("last", 1, 25)) == expected, "Repeated or missing edge")
+    for phase in ("larger", "reload"):
+        require(sorted(page(phase, 0, 50)) == expected, "Edges changed after resize or reload")
+
+
+def service_return(links):
+    target, result = (urlparse(links[k]) for k in ("observed", "landed"))
+    require(
+        links.get("transitions") == ["/explore", "/observability/services"]
+        and target.path == result.path == "/observability/services"
+        and bool(target.query)
+        and parse_qs(target.query, keep_blank_values=True) == parse_qs(result.query, keep_blank_values=True),
+        "Lost service scope on return",
+    )
 
 
 def check_metric_cells(points, cells):
@@ -190,7 +442,32 @@ def check_metric_cells(points, cells):
         require(label and float(label[1]) == float(rounded), "Wrong duration or unit")
 
 
-def scope(case, batch, primary, read):
+def focused_signals(record, batch, entity_id):
+    same(
+        record["identity"],
+        entityId=entity_id,
+        serviceName=batch["checkout"],
+        serviceNamespace=batch["namespace"],
+        deploymentEnvironment=batch["primary"],
+    )
+    same(record["summary"], requestCount=5, errorCount=1)
+    require(len(record["destinations"]) == 3, "Missing registered service signal")
+    for signal, href in zip(("traces", "logs", "metrics"), record["destinations"], strict=True):
+        url = urlparse(href)
+        require(not url.scheme and not url.netloc and url.path == "/explore", "Wrong Explore destination")
+        same(
+            parse_qs(url.query, keep_blank_values=True),
+            serviceName=[batch["checkout"]],
+            serviceNamespace=[batch["namespace"]],
+            environment=[batch["primary"]],
+            start=[str(batch["start"])],
+            end=[str(batch["end"])],
+            timeZone=["Asia/Seoul"],
+            signal=[signal],
+        )
+
+
+def scope(case, batch, primary, read, screen):
     if case == "signal-route":
         trace_filter(batch, primary, read)
         error = primary[1]
@@ -216,5 +493,48 @@ def scope(case, batch, primary, read):
             end=[str(batch["end"])],
             serviceName=[batch["checkout"]],
         )
+    elif case == "service-map":
+        for phase in ("first", "last", "larger", "reload"):
+            pager_viewport(read("viewport-" + phase))
+        service_return(read("logs-return"))
+        for env, errors, count in ((batch["primary"], 1, 5), (batch["secondary"], 0, 2)):
+            name = "graph-" + env
+            screen(name)
+            graph = read(name)["graph"]
+            require(
+                not graph["partial"]
+                and len(graph["edges"]) == 1
+                and {n["entityName"] for n in graph["nodes"]} == {batch["checkout"], batch["storefront"]},
+                "Wrong map",
+            )
+            edge = graph["edges"][0]
+            same(edge["redMetrics"], requestCount=count, errorCount=errors, errorRate=errors / count)
+            require(
+                edge["sampleTraceId"] in {x["traceId"] for x in batch["records"] if x["environment"] == env},
+                "Wrong topology trace",
+            )
+    elif case == "resource-scope":
+        result = read("rollups")
+        focused_signals(read("focused"), batch, result["identity"]["entityId"])
+        same(result, state="ready", source="greptime_flow", resolutionSeconds=60)
+        same(result["summary"], requestCount=5, errorCount=1, errorRate=0.2)
+        same(
+            result["identity"],
+            serviceName=batch["checkout"],
+            deploymentEnvironment=batch["primary"],
+            serviceNamespace=batch["namespace"],
+        )
+        for row in read("orders-logs")["rows"]:
+            require(
+                row["resource_attributes"]["hertzbeat.entity_id"] == result["identity"]["entityId"],
+                "Wrong entity",
+            )
+        require(
+            read("unregistered")["end"] <= batch["start"]
+            and sum(p["requestCount"] for p in result["series"]) == 5,
+            "Wrong resource interval",
+        )
     elif case == "alert-scope":
         alert(batch, primary, read)
+    else:
+        raise ValueError("Unknown order operation")

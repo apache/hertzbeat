@@ -26,12 +26,19 @@ function longDecimal(text: string) {
   return digits.length > 15 || Math.abs(Number(text)) >= 1e15;
 }
 
+/** Keep the reported decimal when a spreadsheet would round its significant digits. */
+export function metricCsvValue(reported: unknown, numeric: number) {
+  if (typeof reported !== 'string') return numeric;
+  const text = reported.trim();
+  return longDecimal(text) ? text : numeric;
+}
+
 function spreadsheetCell(value: Cell): Cell {
   if (typeof value === 'number')
     return Number.isInteger(value) && Math.abs(value) >= 1e15 ? "'" + String(value) : value;
   if (typeof value !== 'string') return value;
   const text = value.trim();
-  return /^[\t\r]/u.test(value) || /^0\d+$/u.test(text) || /^\d+e[+-]?\d+$/iu.test(text) || longDecimal(text)
+  return /^[\t\r\n]/u.test(value) || /^0\d+$/u.test(text) || /^\d+e[+-]?\d+$/iu.test(text) || longDecimal(text)
     ? "'" + value
     : value;
 }

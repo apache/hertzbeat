@@ -26,28 +26,35 @@ import styles from './explore-trace-population.module.css';
 type Bucket = NonNullable<TraceHistogram['data']>['buckets'][number];
 type Props = {
   load: TraceLoad<TraceHistogram>;
+  sharedCoverage?: boolean | undefined;
   retry: () => void;
   onWindowChange: ((window: { start: number; end: number; endExclusive: boolean }) => void) | undefined;
 };
-export function ExploreTraceHistogram({ load, retry, onWindowChange }: Props) {
+export function ExploreTraceHistogram({ load, retry, onWindowChange, sharedCoverage }: Props) {
   const { t } = useTranslation(),
     result = ['permission', 'idle'].includes(load.state) ? undefined : load.data,
     data = result?.state === 'ready' ? result.data : null;
   return (
     <section className={styles.region} aria-label={t('exploreTrace.analytics.trend')}>
-      <HistogramTrend data={data} result={result} enabled={load.state === 'ready'} onWindowChange={onWindowChange} />
-      <TraceAnalyticsState load={load} retry={retry} />
-      {result && <TraceCoverage coverage={result.coverage} />}
-      {data?.totalCount === 0 && (
-        <p role="status" className={styles.hint}>
-          {t('exploreTrace.analytics.empty')}
-        </p>
-      )}
-      {data && result?.population === 'matched_traces' && (
-        <ExploreTraceHelp labelKey="exploreTrace.layout.trendHelp">
-          <p className={styles.hint}>{t('exploreTrace.analytics.traceBucketHint')}</p>
-        </ExploreTraceHelp>
-      )}
+      <details className={styles.trend}>
+        <summary className={styles.header}>
+          <h3>{t('exploreTrace.analytics.trend')}</h3>
+          <TrendCount data={data} />
+          <TraceAnalyticsState load={load} retry={retry} summary />
+        </summary>
+        <TraceAnalyticsState load={load} retry={retry} />
+        {data && data.totalCount > 0 && result && (
+          <HistogramChart
+            result={result}
+            data={data}
+            window={{ from: result.window.start, to: result.window.end }}
+            enabled={load.state === 'ready'}
+            onWindowChange={onWindowChange}
+          />
+        )}
+        <TrendNotes data={data} result={result} />
+      </details>
+      {!sharedCoverage && result && <TraceCoverage coverage={result.coverage} />}
     </section>
   );
 }
@@ -114,33 +121,30 @@ function HistogramChart({
   );
 }
 
-function HistogramTrend({
-  data,
-  result,
-  enabled,
-  onWindowChange
-}: {
-  data: TraceHistogram['data'] | undefined;
-  result: TraceHistogram | undefined;
-  enabled: boolean;
-  onWindowChange: Props['onWindowChange'];
-}) {
+function TrendCount({ data }: { data: TraceHistogram['data'] | undefined }) {
+  const { t } = useTranslation();
+  return data ? (
+    <span>
+      {t('exploreTrace.analytics.matchCount', { count: data.totalCount })} ·{' '}
+      {t('exploreTrace.analytics.errorCount', { count: data.errorCount })}
+    </span>
+  ) : null;
+}
+
+function TrendNotes({ data, result }: { data: TraceHistogram['data']; result: TraceHistogram | undefined }) {
   const { t } = useTranslation();
   return (
-    <details className={styles.trend}>
-      <summary className={styles.header}>
-        <h3>{t('exploreTrace.analytics.trend')}</h3>
-        {data && <span>{t('exploreTrace.analytics.totals', { count: data.totalCount, errors: data.errorCount })}</span>}
-      </summary>
-      {data && data.totalCount > 0 && result && (
-        <HistogramChart
-          result={result}
-          data={data}
-          window={{ from: result.window.start, to: result.window.end }}
-          enabled={enabled}
-          onWindowChange={onWindowChange}
-        />
+    <>
+      {data?.totalCount === 0 && (
+        <p role="status" className={styles.hint}>
+          {t('exploreTrace.analytics.empty')}
+        </p>
       )}
-    </details>
+      {data && result?.population === 'matched_traces' && (
+        <ExploreTraceHelp labelKey="exploreTrace.layout.trendHelp">
+          <p className={styles.hint}>{t('exploreTrace.analytics.traceBucketHint')}</p>
+        </ExploreTraceHelp>
+      )}
+    </>
   );
 }

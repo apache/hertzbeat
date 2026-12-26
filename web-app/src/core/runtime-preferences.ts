@@ -22,6 +22,7 @@ export type RuntimeTheme = 'default' | 'dark' | 'compact';
 
 const localeKey = 'hertzbeat.locale';
 const themeKey = 'hertzbeat.theme';
+const navigationCollapsedKey = 'hertzbeat.navigation.collapsed';
 const themes = ['default', 'dark', 'compact'] as const;
 
 function browserStorage(): PreferenceStorage | undefined {
@@ -44,6 +45,17 @@ export function readRuntimeTheme(
 ): RuntimeTheme {
   const value = readPreference(storage, themeKey);
   return isRuntimeTheme(value) ? value : 'dark';
+}
+
+export function readNavigationCollapsed(storage: Pick<PreferenceStorage, 'getItem'> | undefined = browserStorage()) {
+  return readPreference(storage, navigationCollapsedKey) === 'true';
+}
+
+export function persistNavigationCollapsed(
+  collapsed: boolean,
+  storage: Pick<PreferenceStorage, 'setItem'> | undefined = browserStorage()
+) {
+  if (storage) writePreference(storage, navigationCollapsedKey, String(collapsed));
 }
 
 export function persistSystemPreferences(

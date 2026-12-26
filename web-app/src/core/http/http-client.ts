@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { requestAbortSignal, trackResponseSignal } from './request-cancellation';
 import { withCookieHeaderAdmission } from './cookie-header-admission';
 
 const CSRF_COOKIE = 'hb_ui_csrf';
@@ -173,8 +174,8 @@ function fetchHeaders(input: RequestInfo | URL, init: RequestInit, observe?: (ph
 
 function fetchWithTimeout(input: RequestInfo | URL, init: RequestInit) {
   const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
-  const signal = init.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
-  return fetchHeaders(input, { ...init, signal });
+  const signal = requestAbortSignal(init.signal, timeout);
+  return fetchHeaders(input, { ...init, signal }).then(response => trackResponseSignal(response, signal));
 }
 
 function readCookie(name: string) {

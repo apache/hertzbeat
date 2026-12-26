@@ -43,7 +43,7 @@ type Props = SpanFilterControls & {
   evidenceIdentity?: string | undefined;
   onBack: () => void;
   onRefresh: () => void;
-  onSelectSpan: (spanId: string) => void;
+  onSelectSpan: (spanId: string | undefined) => void;
   onOpenLogs: () => void;
   onOpenSpanLogs?: (() => void) | undefined;
   onOpenMetrics?: (() => void) | undefined;

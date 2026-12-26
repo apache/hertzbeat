@@ -17,11 +17,12 @@
 
 import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ActiveLocationKey } from '@/shared/navigation/active-location-key';
 import { useTracePageCorrection } from './use-trace-page-correction';
 import type { HistoricalEvidence } from '../model/explore-result-model';
 
 const navigate = vi.hoisted(() => vi.fn());
-vi.mock('react-router-dom', () => ({ useNavigate: () => navigate }));
+vi.mock('react-router-dom', () => ({ useNavigate: () => navigate, useLocation: () => ({ key: 'trace' }) }));
 const query = { signal: 'traces' as const, timeRange: 'last-30m' as const, pageIndex: 2, start: 1000, end: 2000 };
 const data: HistoricalEvidence = {
   signal: 'traces',
@@ -33,6 +34,14 @@ const current = { data, isSuccess: true, isFetching: false, isPlaceholderData: f
 
 describe('current trace page correction', () => {
   beforeEach(() => navigate.mockClear());
+  it('does not apply a late correction to the entry opened with Back', () => {
+    renderHook(() => useTracePageCorrection(query, current, true), {
+      wrapper: ({ children }) => (
+        <ActiveLocationKey.Provider value={() => 'next'}>{children}</ActiveLocationKey.Provider>
+      )
+    });
+    expect(navigate).not.toHaveBeenCalled();
+  });
   it('suppresses the invalid page and replaces its canonical URL without adding history', () => {
     const result = renderHook(() => useTracePageCorrection(query, current, true));
     expect(result.result.current).toBe(true);

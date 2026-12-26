@@ -15,27 +15,61 @@
  * limitations under the License.
  */
 
+import { Pagination } from 'antd';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { applicationRoutePaths } from '@/shared/navigation/app-paths';
+import { authoritativePageIndexCorrection } from '@/shared/pagination';
 import { InspectorSection, type NodeInspectorSelection } from '../components/topology-inspector-elements';
 import { writeTopologyQuery, writeTopologySelection, type TopologyQuery } from '../model/topology-model';
-import type { DependencyTableProps } from '../model/dependency-trend';
+import { dependencyPageSize, type DependencyTableProps } from '../model/dependency-trend';
 import { useDependencyTrends } from '../controller/use-dependency-trends';
 import { ServiceMapDependencyTable } from '../components/service-map-dependency-table';
 
 function ObservedDependencyTable(props: DependencyTableProps) {
-  const trends = useDependencyTrends(props);
-  return <ServiceMapDependencyTable {...props} {...trends} />;
+  const { t } = useTranslation();
+  const [page, setPage] = useState(0);
+  const total = props.rows.length;
+  const current = authoritativePageIndexCorrection(page, Math.ceil(total / dependencyPageSize)) ?? page;
+  if (current !== page) setPage(current);
+  const start = current * dependencyPageSize;
+  const visible = { ...props, rows: props.rows.slice(start, start + dependencyPageSize) };
+  const trends = useDependencyTrends(visible);
+  return (
+    <>
+      <ServiceMapDependencyTable {...visible} {...trends} />
+      {total > dependencyPageSize && (
+        <nav aria-label={t('topology.detail.' + props.side, { count: total })}>
+          <Pagination
+            size="small"
+            showLessItems
+            showSizeChanger={false}
+            current={current + 1}
+            total={total}
+            pageSize={dependencyPageSize}
+            onChange={next => setPage(next - 1)}
+          />
+        </nav>
+      )}
+    </>
+  );
 }
 
 export function ObservedCalls({ selected, query }: { selected: NodeInspectorSelection; query: TopologyQuery }) {
   const { t } = useTranslation();
   const params = writeTopologyQuery(query);
+  const scope = new URLSearchParams(params);
+  scope.delete('pageIndex');
+  scope.delete('pageSize');
   return (['upstream', 'downstream'] as const).map(side => (
-    <InspectorSection key={side} title={t('topology.detail.' + side, { count: selected[side].length })}>
+    <InspectorSection
+      key={JSON.stringify([selected.node.id, side, scope.toString()])}
+      title={t('topology.detail.' + side, { count: selected[side].length })}
+    >
       <ObservedDependencyTable
         node={selected.node}
         side={side}
+        partial={selected.partial}
         rows={selected[side]}
         query={query}
         link={edge =>

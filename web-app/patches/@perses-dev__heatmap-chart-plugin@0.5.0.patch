@@ -1,0 +1,200 @@
+diff --git a/lib/utils/data-transform.js b/lib/utils/data-transform.js
+--- a/lib/utils/data-transform.js
++++ b/lib/utils/data-transform.js
+@@ -15,14 +15,15 @@
+     const seriesData = queries.map((query)=>query.data);
+     return getCommonTimeScale(seriesData);
+ }
+-export function generateCompleteTimestamps(timescale) {
+-    if (!timescale) {
+-        return [];
++export function generateCompleteTimestamps(timescale, sampleTimes = []) {
++    const timestamps = new Set(sampleTimes);
++    if (timescale) {
++        const { startMs, endMs, stepMs } = timescale;
++        // Bound empty time slots independently of the number and precision of actual samples.
++        const step = Math.max(1, stepMs, Math.ceil((endMs - startMs) / 1200));
++        for (let time = startMs; time <= endMs; time += step) {
++            timestamps.add(time);
++        }
+     }
+-    const { startMs, endMs, stepMs } = timescale;
+-    const timestamps = [];
+-    for(let time = startMs; time <= endMs; time += stepMs){
+-        timestamps.push(time);
+-    }
+-    return timestamps;
++    return Array.from(timestamps).sort((a, b) => a - b);
+ }
+diff --git a/lib/components/HeatMapChartPanel.js b/lib/components/HeatMapChartPanel.js
+--- a/lib/components/HeatMapChartPanel.js
++++ b/lib/components/HeatMapChartPanel.js
+@@ -58,7 +58,9 @@
+         }
+         const series = queryResults[0].data.series[0];
+         const timeScale = getCommonTimeScaleForQueries(queryResults);
+-        const xAxisCategories = generateCompleteTimestamps(timeScale);
++        const sampleTimes = series.histograms.map(([time]) => Math.round(time * 1000));
++        const xAxisCategories = generateCompleteTimestamps(timeScale, sampleTimes);
++        const timeIndices = new Map(xAxisCategories.map((time, index) => [time, index]));
+         const logBase = pluginSpec.logBase;
+         // Dummy value that will be replaced at the first iteration
+         let lowestBound = Infinity;
+@@ -96,7 +98,7 @@
+         const data = [];
+         // Each bucket becomes a rectangle spanning [lowerBound, upperBound] at the given x index
+         for (const [time, histogram] of series?.histograms ?? []){
+-            const itemIndexOnXaxis = xAxisCategories.findIndex((v)=>v === time * 1000);
++            const itemIndexOnXaxis = timeIndices.get(Math.round(time * 1000));
+             for (const bucket of histogram?.buckets ?? []){
+                 const [, lowerBound, upperBound, count] = bucket;
+                 let lowerBoundFloat = parseFloat(lowerBound);
+diff --git a/lib/cjs/utils/data-transform.js b/lib/cjs/utils/data-transform.js
+--- a/lib/cjs/utils/data-transform.js
++++ b/lib/cjs/utils/data-transform.js
+@@ -33,14 +33,15 @@
+     const seriesData = queries.map((query)=>query.data);
+     return (0, _components.getCommonTimeScale)(seriesData);
+ }
+-function generateCompleteTimestamps(timescale) {
+-    if (!timescale) {
+-        return [];
++function generateCompleteTimestamps(timescale, sampleTimes = []) {
++    const timestamps = new Set(sampleTimes);
++    if (timescale) {
++        const { startMs, endMs, stepMs } = timescale;
++        // Bound empty time slots independently of the number and precision of actual samples.
++        const step = Math.max(1, stepMs, Math.ceil((endMs - startMs) / 1200));
++        for (let time = startMs; time <= endMs; time += step) {
++            timestamps.add(time);
++        }
+     }
+-    const { startMs, endMs, stepMs } = timescale;
+-    const timestamps = [];
+-    for(let time = startMs; time <= endMs; time += stepMs){
+-        timestamps.push(time);
+-    }
+-    return timestamps;
++    return Array.from(timestamps).sort((a, b) => a - b);
+ }
+diff --git a/lib/cjs/components/HeatMapChartPanel.js b/lib/cjs/components/HeatMapChartPanel.js
+--- a/lib/cjs/components/HeatMapChartPanel.js
++++ b/lib/cjs/components/HeatMapChartPanel.js
+@@ -73,7 +73,9 @@
+         }
+         const series = queryResults[0].data.series[0];
+         const timeScale = (0, _utils.getCommonTimeScaleForQueries)(queryResults);
+-        const xAxisCategories = (0, _utils.generateCompleteTimestamps)(timeScale);
++        const sampleTimes = series.histograms.map(([time]) => Math.round(time * 1000));
++        const xAxisCategories = (0, _utils.generateCompleteTimestamps)(timeScale, sampleTimes);
++        const timeIndices = new Map(xAxisCategories.map((time, index) => [time, index]));
+         const logBase = pluginSpec.logBase;
+         // Dummy value that will be replaced at the first iteration
+         let lowestBound = Infinity;
+@@ -111,7 +113,7 @@
+         const data = [];
+         // Each bucket becomes a rectangle spanning [lowerBound, upperBound] at the given x index
+         for (const [time, histogram] of series?.histograms ?? []){
+-            const itemIndexOnXaxis = xAxisCategories.findIndex((v)=>v === time * 1000);
++            const itemIndexOnXaxis = timeIndices.get(Math.round(time * 1000));
+             for (const bucket of histogram?.buckets ?? []){
+                 const [, lowerBound, upperBound, count] = bucket;
+                 let lowerBoundFloat = parseFloat(lowerBound);
+diff --git a/lib/utils/data-transform.d.ts b/lib/utils/data-transform.d.ts
+--- a/lib/utils/data-transform.d.ts
++++ b/lib/utils/data-transform.d.ts
+@@ -3,3 +3,3 @@
+ export declare function getCommonTimeScaleForQueries(queries: Array<PanelData<TimeSeriesData>>): TimeScale | undefined;
+-export declare function generateCompleteTimestamps(timescale?: TimeScale): number[];
++export declare function generateCompleteTimestamps(timescale?: TimeScale, sampleTimes?: number[]): number[];
+ //# sourceMappingURL=data-transform.d.ts.map
+\ No newline at end of file
+diff --git a/lib/components/HeatMapChart.js b/lib/components/HeatMapChart.js
+--- a/lib/components/HeatMapChart.js
++++ b/lib/components/HeatMapChart.js
+@@ -39,5 +39,5 @@
+     const chartsTheme = useChartsTheme();
+     const theme = useTheme();
+-    const { timeZone } = useTimeZone();
++    const { timeZone, formatWithUserTimeZone } = useTimeZone();
+     const option = useMemo(()=>{
+         return {
+@@ -52,5 +52,6 @@
+                         theme,
+                         yAxisFormat: yAxisFormat,
+-                        countFormat: countFormat
++                        countFormat: countFormat,
++                        formatDate: formatWithUserTimeZone
+                     });
+                 }
+@@ -183,4 +184,5 @@
+         timeScale?.rangeMs,
+         timeZone,
++        formatWithUserTimeZone,
+         yAxisFormat,
+         showVisualMap,
+diff --git a/lib/components/HeatMapTooltip.js b/lib/components/HeatMapTooltip.js
+--- a/lib/components/HeatMapTooltip.js
++++ b/lib/components/HeatMapTooltip.js
+@@ -13,8 +13,8 @@
+ import { css } from '@mui/material';
+ import { formatValue, getDateAndTime } from '@perses-dev/components';
+-export function generateTooltipHTML({ data, label, marker, xAxisCategories, theme, yAxisFormat, countFormat }) {
++export function generateTooltipHTML({ data, label, marker, xAxisCategories, theme, yAxisFormat, countFormat, formatDate }) {
+     const [xIndex, yLower, yUpper] = data;
+     const xAxisLabel = xAxisCategories[xIndex];
+-    const { formattedDate, formattedTime } = getDateAndTime(xAxisLabel);
++    const { formattedDate, formattedTime } = getDateAndTime(xAxisLabel, formatDate);
+     const tooltipHeader = css`
+     border-bottom: 1px solid ${theme.palette.grey[500]};
+diff --git a/lib/cjs/components/HeatMapChart.js b/lib/cjs/components/HeatMapChart.js
+--- a/lib/cjs/components/HeatMapChart.js
++++ b/lib/cjs/components/HeatMapChart.js
+@@ -49,5 +49,5 @@
+     const chartsTheme = (0, _components.useChartsTheme)();
+     const theme = (0, _material.useTheme)();
+-    const { timeZone } = (0, _components.useTimeZone)();
++    const { timeZone, formatWithUserTimeZone } = (0, _components.useTimeZone)();
+     const option = (0, _react.useMemo)(()=>{
+         return {
+@@ -62,5 +62,6 @@
+                         theme,
+                         yAxisFormat: yAxisFormat,
+-                        countFormat: countFormat
++                        countFormat: countFormat,
++                        formatDate: formatWithUserTimeZone
+                     });
+                 }
+@@ -193,4 +194,5 @@
+         timeScale?.rangeMs,
+         timeZone,
++        formatWithUserTimeZone,
+         yAxisFormat,
+         showVisualMap,
+diff --git a/lib/cjs/components/HeatMapTooltip.js b/lib/cjs/components/HeatMapTooltip.js
+--- a/lib/cjs/components/HeatMapTooltip.js
++++ b/lib/cjs/components/HeatMapTooltip.js
+@@ -23,8 +23,8 @@
+ const _material = require("@mui/material");
+ const _components = require("@perses-dev/components");
+-function generateTooltipHTML({ data, label, marker, xAxisCategories, theme, yAxisFormat, countFormat }) {
++function generateTooltipHTML({ data, label, marker, xAxisCategories, theme, yAxisFormat, countFormat, formatDate }) {
+     const [xIndex, yLower, yUpper] = data;
+     const xAxisLabel = xAxisCategories[xIndex];
+-    const { formattedDate, formattedTime } = (0, _components.getDateAndTime)(xAxisLabel);
++    const { formattedDate, formattedTime } = (0, _components.getDateAndTime)(xAxisLabel, formatDate);
+     const tooltipHeader = (0, _material.css)`
+     border-bottom: 1px solid ${theme.palette.grey[500]};
+diff --git a/lib/components/HeatMapTooltip.d.ts b/lib/components/HeatMapTooltip.d.ts
+--- a/lib/components/HeatMapTooltip.d.ts
++++ b/lib/components/HeatMapTooltip.d.ts
+@@ -10,6 +10,7 @@
+     yAxisFormat?: FormatOptions;
+     countFormat?: FormatOptions;
++    formatDate?: (date: Date, pattern: string) => string;
+ }
+-export declare function generateTooltipHTML({ data, label, marker, xAxisCategories, theme, yAxisFormat, countFormat, }: CustomTooltipProps): string;
++export declare function generateTooltipHTML({ data, label, marker, xAxisCategories, theme, yAxisFormat, countFormat, formatDate, }: CustomTooltipProps): string;
+ export {};
+ //# sourceMappingURL=HeatMapTooltip.d.ts.map
+\ No newline at end of file

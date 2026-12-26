@@ -17,6 +17,8 @@
 
 import { scopedQueryKey } from '@/shared/query-context';
 
+import type { DependencyBatch, ResourceRequest } from '../model/dependency-trend';
+import { usesRelationBatch } from '../model/service-relation-pages';
 import { parseTopologyQuery, writeTopologyQuery, type TopologyQuery } from '../model/topology-model';
 
 const topologyRootKey = ['topology'] as const;
@@ -35,10 +37,18 @@ export const topologyQueryKeys = {
   ) => [...contexts, viewer, scope, 'version-comparison', pair] as const,
   components: (viewer: readonly unknown[]) => [...topologyRootKey, 'public-components', viewer] as const,
   trend: (scope: string, viewer: readonly unknown[]) => [...topologyRootKey, 'service-trend', viewer, scope] as const,
-  resources: (request: import('../model/dependency-trend').ResourceRequest, viewer: readonly unknown[]) =>
+  resources: (request: ResourceRequest, viewer: readonly unknown[]) =>
     [...topologyRootKey, 'dependency-resources', viewer, request] as const,
-  dependencyTrends: (batch: import('../model/dependency-trend').DependencyBatch, viewer: readonly unknown[]) =>
+  dependencyTrends: (batch: DependencyBatch | undefined, viewer: readonly unknown[]) =>
     [...topologyRootKey, 'dependency-trends', viewer, batch] as const,
+  pageGraph: (query: TopologyQuery, revision: number, viewer: string) => {
+    const request = { ...query };
+    if (usesRelationBatch(query)) {
+      delete request.pageIndex;
+      delete request.pageSize;
+    }
+    return [...topologyQueryKeys.graph(request, revision), 'page', viewer] as const;
+  },
   panelGraph: (query: TopologyQuery, revision: number) =>
     [...topologyQueryKeys.graph(query, revision), 'panel'] as const,
   graph: (query: TopologyQuery, refreshRevision = 0) => {

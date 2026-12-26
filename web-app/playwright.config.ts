@@ -22,6 +22,13 @@ const smokeSsePort = process.env.HERTZBEAT_SMOKE_SSE_PORT ?? '4290';
 const smokeOrigin = `http://127.0.0.1:${smokePort}`;
 const smokeSseOrigin = `http://127.0.0.1:${smokeSsePort}`;
 
+export const liveSseFixture = {
+  command: `HERTZBEAT_SMOKE_SSE_PORT=${smokeSsePort} node scripts/browser/live-log-sse-fixture.mjs`,
+  url: `${smokeSseOrigin}/health`,
+  reuseExistingServer: false,
+  timeout: 30_000
+};
+
 export default defineConfig({
   testDir: './tests/browser',
   fullyParallel: false,
@@ -35,12 +42,7 @@ export default defineConfig({
     trace: 'retain-on-failure'
   },
   webServer: [
-    {
-      command: `HERTZBEAT_SMOKE_SSE_PORT=${smokeSsePort} node scripts/browser/live-log-sse-fixture.mjs`,
-      url: `${smokeSseOrigin}/health`,
-      reuseExistingServer: false,
-      timeout: 30_000
-    },
+    liveSseFixture,
     {
       command: `pnpm exec vite preview --host 127.0.0.1 --port ${smokePort} --strictPort`,
       url: smokeOrigin,

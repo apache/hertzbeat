@@ -17,19 +17,27 @@
 
 .row {
   display: grid;
-  grid-template-columns: var(--hb-control-height) minmax(0, 1fr) var(--hb-control-height);
-  align-items: start;
-  gap: var(--hb-space-2);
-  min-width: 0;
-}
-.fields {
-  display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1.1fr) 80px minmax(144px, 0.8fr) max-content;
+  grid-template-columns:
+    var(--hb-control-height) minmax(0, 1.1fr) minmax(0, 1.25fr) 80px minmax(184px, 1fr)
+    max-content var(--hb-control-height);
   align-items: center;
   gap: var(--hb-toolbar-gap);
   min-width: 0;
 }
+/* Buttons and fields share a row even when label filters wrap. Expanded options
+   own the next row and do not move the reference or removal controls. */
+.fields {
+  display: contents;
+}
+.row > button:last-child {
+  grid-row: 1;
+  grid-column: -2;
+  width: var(--hb-control-height);
+}
+
 .fields > label,
+.groupBy,
+.groupBy > label,
 .metric {
   display: flex;
   align-items: center;
@@ -42,20 +50,29 @@
 .aggregation {
   width: 100%;
 }
-.groupBy {
-  min-width: 0;
+.groupBy > label {
+  flex: 1;
 }
-.groupBy > span {
+.groupBy > label > span {
   color: var(--hb-text-secondary);
   font-size: var(--ant-font-size);
   white-space: nowrap;
 }
-.fields > label > :global(.ant-select) {
+.fields > label > :global(.ant-select),
+.groupBy > label > :global(.ant-select) {
   flex: 1;
   min-width: 0;
 }
 @container (width < 760px) {
+  .row {
+    grid-template-columns: var(--hb-control-height) minmax(0, 1fr) var(--hb-control-height);
+    align-items: start;
+  }
   .fields {
+    display: grid;
+    min-width: 0;
+    align-items: center;
+    gap: var(--hb-toolbar-gap);
     grid-template-columns: 80px minmax(0, 1fr) max-content;
   }
   .metric,
@@ -65,7 +82,7 @@
 }
 @container (width < 440px) {
   .fields {
-    grid-template-columns: 80px minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
   }
   .row {
     gap: var(--hb-space-1);

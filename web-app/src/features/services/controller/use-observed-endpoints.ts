@@ -18,6 +18,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useCatalogLocation } from '@/shared/navigation/use-catalog-location';
+import { applicationRoutePaths } from '@/shared/navigation/app-paths';
 import { useSession } from '@/core/auth/session-context';
 import { buildServicesPath, servicesExactWindow, type ServicesQuery } from '@/shared/navigation/services-path';
 import { formatShortLocalTimeRange } from '@/shared/time';
@@ -26,6 +28,7 @@ import { serviceRead, type EndpointViewProps } from '../model/services-model';
 import { servicesQueryKeys } from './services-query-keys';
 export function useObservedEndpoints(query: ServicesQuery) {
   const navigate = useNavigate();
+  const catalog = useCatalogLocation().state;
   const { session } = useSession();
   const workspace = session?.workspaceId ?? '';
   const [revision, setRevision] = useState(0);
@@ -45,9 +48,12 @@ export function useObservedEndpoints(query: ServicesQuery) {
     resources: serviceRead(result, enabled)
   };
   const actions: EndpointViewProps['actions'] = {
-    open: path => void navigate(path),
-    page: resourcePage => void navigate(buildServicesPath({ ...query, resourcePage, endpointSelection: undefined })),
-    selectEndpoint: endpointSelection => void navigate(buildServicesPath({ ...query, endpointSelection }))
+    open: path =>
+      void navigate(path, { state: path.startsWith(applicationRoutePaths.services + '?') ? catalog : undefined }),
+    page: resourcePage =>
+      void navigate(buildServicesPath({ ...query, resourcePage, endpointSelection: undefined }), { state: catalog }),
+    selectEndpoint: endpointSelection =>
+      void navigate(buildServicesPath({ ...query, endpointSelection }), { state: catalog })
   };
   return { state, actions, revision, refresh: () => setRevision(value => value + 1) };
 }

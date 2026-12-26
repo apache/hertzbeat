@@ -46,6 +46,50 @@ describe('signal Dashboard navigation', () => {
     );
   });
 
+  it('retains thirty-day dashboard windows while keeping signal returns within one day', () => {
+    const month = 'start=1000&end=2592001000&timeZone=UTC';
+    const url = '/observability/dashboards?dashboard=map&' + month;
+    expect(canonicalSignalDashboardPath(url)).toBe(url);
+    expect(canonicalSignalDashboardPath(url.replace('2592001000', '2592001001'))).toBeUndefined();
+    expect(safeDashboardExploreReturnPath('/explore?signal=logs&' + month)).toBeUndefined();
+  });
+  it('retains time and variable overrides when URLSearchParams has no size getter', () => {
+    const size = Object.getOwnPropertyDescriptor(URLSearchParams.prototype, 'size');
+    try {
+      Reflect.deleteProperty(URLSearchParams.prototype, 'size');
+      const path =
+        '/observability/dashboards?dashboard=ops&start=1000&end=2000&timeZone=UTC&varServiceName=api&varServiceNamespace=&varEnvironment=production';
+      expect(canonicalSignalDashboardPath(path)).toBe(path);
+      expect(canonicalSignalDashboardPath('/observability/dashboards?dashboard=ops&duration=30m')).toBe(
+        '/observability/dashboards?dashboard=ops&duration=30m'
+      );
+      expect(canonicalSignalDashboardPath('/observability/dashboards?')).toBe('/observability/dashboards');
+    } finally {
+      if (size) Object.defineProperty(URLSearchParams.prototype, 'size', size);
+    }
+  });
+
+  it('requires the explicit calendar window marker beyond map history and bounds each signal return', () => {
+    const day = 86_400_000;
+    const exact = (days: number) => 'start=1000&end=' + (1000 + days * day) + '&timeZone=UTC';
+    const prefix = '/observability/dashboards?dashboard=calendar&';
+    const full = prefix + exact(366) + '&calendarWindow=1';
+    expect(canonicalSignalDashboardPath(full)).toBe(full);
+    for (const suffix of [
+      exact(366),
+      exact(367) + '&calendarWindow=1',
+      exact(32) + '&calendarWindow=0',
+      exact(32) + '&calendarWindow=1&duration=1h',
+      'calendarWindow=1',
+      'calendarWindow=1&duration=30m'
+    ]) {
+      expect(canonicalSignalDashboardPath(prefix + suffix), suffix).toBeUndefined();
+    }
+    for (const signal of ['logs', 'traces', 'metrics']) {
+      expect(safeDashboardExploreReturnPath('/explore?signal=' + signal + '&' + exact(30))).toBeUndefined();
+    }
+  });
+
   it('round-trips repeated list selections and a single all-values marker', () => {
     const url =
       '/observability/dashboards?dashboard=ops&varServiceNameList=api&varServiceNameList=db&varEnvironment=%24__all';

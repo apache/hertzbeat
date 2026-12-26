@@ -29,6 +29,8 @@ import static org.mockito.Mockito.when;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import org.apache.hertzbeat.common.entity.manager.EntityIdentity;
 import org.apache.hertzbeat.common.entity.manager.ObserveEntity;
 import org.apache.hertzbeat.common.observability.gateway.AuthTokenRequestContext;
@@ -36,19 +38,24 @@ import org.apache.hertzbeat.manager.controller.ServiceAssignmentController;
 import org.apache.hertzbeat.manager.dao.EntityIdentityDao;
 import org.apache.hertzbeat.manager.dao.ObserveEntityDao;
 import org.apache.hertzbeat.manager.dao.ServiceAssignmentDao;
+import org.apache.hertzbeat.manager.gateway.observability.ManagerObservabilityInventoryQueryService;
+import org.apache.hertzbeat.manager.gateway.observability.ManagerObservabilityWorkspaceQueryGateway;
+import org.apache.hertzbeat.manager.service.entity.EntityGovernanceStateService;
 import org.apache.hertzbeat.manager.service.entity.EntityIdentityQueryService;
+import org.apache.hertzbeat.manager.service.entity.EntityMonitorBindQueryService;
+import org.apache.hertzbeat.manager.service.entity.EntityMutationWorkflowService;
 import org.apache.hertzbeat.manager.service.entity.EntityWorkspaceAccessService;
 import org.apache.hertzbeat.manager.service.entity.EntityWorkspaceQueryService;
-import org.apache.hertzbeat.manager.service.entity.EntityMutationWorkflowService;
 import org.apache.hertzbeat.manager.service.entity.ObservedServiceCatalog;
 import org.apache.hertzbeat.manager.service.entity.ObservedServiceRegistry;
-import org.apache.hertzbeat.manager.service.entity.ServiceAssignmentService;
 import org.apache.hertzbeat.manager.service.entity.ServiceAssignmentService.Change;
 import org.apache.hertzbeat.manager.service.entity.ServiceAssignmentService.State;
+import org.apache.hertzbeat.manager.service.entity.ServiceAssignmentService;
 import org.apache.hertzbeat.manager.setup.installation.InstallationRecordRepository;
-import org.apache.hertzbeat.warehouse.repository.GreptimeServiceObservationRepository;
+import org.apache.hertzbeat.observability.ingestion.enricher.OtlpEntityIdentityResolver;
 import org.apache.hertzbeat.warehouse.repository.GreptimeServiceObservationRepository.Row;
 import org.apache.hertzbeat.warehouse.repository.GreptimeServiceObservationRepository.Scope;
+import org.apache.hertzbeat.warehouse.repository.GreptimeServiceObservationRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -70,6 +77,8 @@ class ServiceAssignmentIntegrationTest {
 
     private ServiceAssignmentController api;
 
+    private OtlpEntityIdentityResolver resolver;
+
     @BeforeEach
     void setup(@Autowired ObserveEntityDao entities, @Autowired EntityIdentityDao identities,
                @Autowired ServiceAssignmentDao assignments, @Autowired InstallationRecordRepository installation) {
@@ -90,7 +99,12 @@ class ServiceAssignmentIntegrationTest {
         var beans = new DefaultListableBeanFactory();
         beans.registerSingleton("observations", observations);
         var registry = new ObservedServiceRegistry(entities, new EntityIdentityQueryService(identities), assignments);
-        var catalog = new ObservedServiceCatalog(new EntityWorkspaceAccessService(new EntityWorkspaceQueryService(entities)),
+        var query = new EntityWorkspaceQueryService(entities, registry);
+        var gateway = new ManagerObservabilityWorkspaceQueryGateway(new EntityIdentityQueryService(identities),
+                query, mock(EntityMonitorBindQueryService.class),
+                mock(ManagerObservabilityInventoryQueryService.class), mock(EntityGovernanceStateService.class));
+        resolver = new OtlpEntityIdentityResolver(List.of(gateway));
+        var catalog = new ObservedServiceCatalog(new EntityWorkspaceAccessService(query),
                 beans.getBeanProvider(GreptimeServiceObservationRepository.class), null, registry, null,
                 mock(EntityMutationWorkflowService.class), installation, null, null);
         api = new ServiceAssignmentController(new ServiceAssignmentService(catalog, assignments, entities), catalog);
@@ -99,6 +113,31 @@ class ServiceAssignmentIntegrationTest {
     @AfterEach
     void clear() {
         AuthTokenRequestContext.clear();
+    }
+
+    @Test
+    void ingestionHonorsOperatorDecisionsAcrossDeploymentsWithoutOverridingOtherScopes() {
+        var prod = Map.of("service.name", "cart", "service.namespace", "store", "deployment.environment.name", "prod");
+        var dev = Map.of("service.name", "cart", "service.namespace", "store", "deployment.environment.name", "dev");
+        var other = Map.of("service.name", "cart", "service.namespace", "ops");
+        assertEquals(Optional.of("1"), resolver.resolveEntityId(prod, "shop"));
+        var assigned = api.change(change("assigned", 3L, null)).getData();
+        em.flush();
+        em.clear();
+        assertEquals(Optional.of("3"), resolver.resolveEntityId(prod, "shop"));
+        assertEquals(Optional.of("3"), resolver.resolveEntityId(dev, "shop"));
+        assertEquals(Optional.of("2"), resolver.resolveEntityId(other, "shop"));
+        assertEquals(Optional.of("4"), resolver.resolveEntityId(prod, "other"));
+
+        var detached = api.change(change("detached", null, assigned.revision())).getData();
+        em.flush();
+        em.clear();
+        assertTrue(resolver.resolveEntityId(prod, "shop").isEmpty());
+        assertTrue(resolver.resolveEntityId(dev, "shop").isEmpty());
+        assertTrue(resolver.resolveEntityId(Map.of("service.name", "cart", "service.namespace", "store",
+                "hertzbeat.entity_id", "1"), "shop").isEmpty());
+        api.change(change("automatic", null, detached.revision()));
+        assertEquals(Optional.of("1"), resolver.resolveEntityId(prod, "shop"));
     }
 
     @Test

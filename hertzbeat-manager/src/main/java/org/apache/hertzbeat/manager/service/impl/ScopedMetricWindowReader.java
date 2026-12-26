@@ -38,6 +38,7 @@ import org.apache.hertzbeat.observability.metrics.interpolation.ObservedMetricDi
 import org.apache.hertzbeat.observability.metrics.rollup.MetricRollupPlan;
 import org.apache.hertzbeat.observability.metrics.rollup.MetricWeightedGauge;
 import org.apache.hertzbeat.observability.metrics.service.CollectorScopedMetricsQueryService;
+import org.apache.hertzbeat.observability.metrics.governance.MetricGovernance;
 import org.apache.hertzbeat.warehouse.constants.WarehouseConstants;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -213,11 +214,27 @@ public class ScopedMetricWindowReader implements MetricWindowReader {
         }
     }
 
+    private static boolean matchesSourceUnit(MetricWindowThreshold plan, DatasourceQueryData.MetricSchema schema, String provider) {
+        String unit = schema.getFields().getLast().getUnit();
+        if (Objects.equals(plan.sourceUnit(), unit)) {
+            return true;
+        }
+        // The console marks units added to unscaled rollup samples. Never infer a unit conversion.
+        if (plan.sourceUnit() != null || plan.scale() != 1D || !WarehouseConstants.GREPTIME_PROMQL.equals(provider)
+                || unit == null || unit.isBlank() || schema.getMeta() == null) {
+            return false;
+        }
+        String aggregation = plan.input().getOrDefault("aggregation", "sum");
+        String marker = MetricGovernance.QUANTILES.containsKey(aggregation)
+                ? OtlpMetricsConsoleDto.PERCENTILE_ROLLUP_UNIT : OtlpMetricsConsoleDto.GAUGE_ROLLUP_UNIT;
+        return unit.equals(schema.getMeta().get(marker));
+    }
+
     private static Double reduce(DatasourceQueryData.SchemaData frame, MetricWindowThreshold plan, String mode, String provider,
                                  boolean measuredSelection) {
         var fields = frame.getSchema().getFields();
         if (fields.size() != 2 || !"time".equals(fields.getFirst().getType()) || !"number".equals(fields.getLast().getType())
-                || !Objects.equals(plan.sourceUnit(), fields.getLast().getUnit())) {
+                || !matchesSourceUnit(plan, frame.getSchema(), provider)) {
             throw unavailable();
         }
         if ("percentile".equals(plan.reducer())) {

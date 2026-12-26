@@ -89,7 +89,9 @@ for (const locale of ['en-US', 'zh-CN']) {
     await rail.getByRole('button', { name: /^(Field actions|字段操作).*(Operation|：操作)$/ }).click();
     await page.getByRole('menuitem', { name: /Group by Operation|按 操作 分组/ }).click();
     await settleVisualPage(page);
-    await expect(page.locator('[data-trace-groups]')).toBeVisible();
+    const groups = page.locator('[data-trace-groups]');
+    await expect(groups.locator('tbody tr').first()).toContainText('checkout');
+    await expect(groups.getByRole('alert')).toHaveCount(0);
     const url = new URL(page.url());
     expect(url.searchParams.get('traceView')).toContain('"groupBy":"operationName"');
     expect(url.searchParams.get('traceView')).toContain('"population":"matched_spans"');

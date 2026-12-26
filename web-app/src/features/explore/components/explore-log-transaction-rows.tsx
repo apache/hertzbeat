@@ -27,7 +27,7 @@ import { ExploreLogInspector } from './explore-log-inspector';
 import styles from './explore-log-transactions.module.css';
 export function LogTransactionRows({
   rows,
-  timeZone,
+  timeZone: requestedZone,
   t,
   derived
 }: {
@@ -36,22 +36,8 @@ export function LogTransactionRows({
   t: TFunction;
   derived?: { name: string; values: (number | string | null)[] };
 }) {
-  const region = useRef<HTMLDivElement>(null);
-  const [portalHost, setPortalHost] = useState<Element | null>(null);
-  const [index, setIndex] = useState<number | undefined>();
-  const buttons = useRef(new Map<number, HTMLElement>());
-  const row = index === undefined ? undefined : rows[index];
-  const close = () => {
-    const selected = index;
-    setIndex(undefined);
-    requestAnimationFrame(() => {
-      if (selected !== undefined) buttons.current.get(selected)?.focus();
-    });
-  };
-  const select = (index: number) => {
-    setPortalHost(region.current?.closest('[role="dialog"]') ?? document.body);
-    setIndex(index);
-  };
+  const timeZone = normalizeInvestigationTimeZone(requestedZone);
+  const { region, row, index, portalHost, select, buttons, close } = useTransactionSelection(rows);
   return (
     <>
       <div ref={region} className={styles.scroll}>
@@ -81,11 +67,13 @@ export function LogTransactionRows({
         createPortal(
           <ExploreLogInspector
             id="transaction-log-inspector"
+            nested
+            timeZone={timeZone}
             row={row}
             selectedIndex={index}
             rowCount={rows.length}
             evidenceCurrent
-            onSelectIndex={setIndex}
+            onSelectIndex={select}
             onClose={close}
           />,
           portalHost
@@ -93,8 +81,28 @@ export function LogTransactionRows({
     </>
   );
 }
-function rowTime(row: LogRow, requestedZone: string | undefined) {
-  const timeZone = normalizeInvestigationTimeZone(requestedZone);
+function useTransactionSelection(rows: LogRow[]) {
+  const region = useRef<HTMLDivElement>(null);
+  const [portalHost, setPortalHost] = useState<Element | null>(null);
+  const [index, setIndex] = useState<number | undefined>();
+  const buttons = useRef(new Map<number, HTMLElement>());
+  const row = index === undefined ? undefined : rows[index];
+  const close = () => {
+    const selected = index;
+    setIndex(undefined);
+    requestAnimationFrame(() => {
+      if (selected !== undefined) buttons.current.get(selected)?.focus();
+    });
+  };
+  const select = (index: number) => {
+    if (!rows[index]) return;
+    setPortalHost(region.current?.closest('[role="dialog"]') ?? document.body);
+    setIndex(index);
+  };
+  return { region, row, index, portalHost, select, buttons, close };
+}
+
+function rowTime(row: LogRow, timeZone: string | undefined) {
   const timestamp = logTimestampMs(row);
   return timestamp == null
     ? '—'

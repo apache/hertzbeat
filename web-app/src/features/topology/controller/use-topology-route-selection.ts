@@ -36,10 +36,15 @@ function resolveTopologySelection(params: URLSearchParams) {
 export function useRouteSelection(params: URLSearchParams, setParams: ReturnType<typeof useSearchParams>[1]) {
   const routeSelection = resolveTopologySelection(params);
   const updateSelection = useCallback(
-    (selection: TopologyInteraction['selected']) => {
+    (selection: TopologyInteraction['selected'], origin: 'gesture' | 'reconcile') => {
       try {
         const queryParams = writeTopologyQuery(parseTopologyQuery(params));
-        setParams(writeTopologySelection(queryParams, selection), { replace: true });
+        const next = writeTopologySelection(queryParams, selection);
+        // Keep the rendered controls and the router on the same history entry. A deferred
+        // replacement can otherwise discard the next click as belonging to an old page.
+        const replace = () => setParams(next, { replace: true, flushSync: true });
+        if (origin === 'gesture') replace();
+        else queueMicrotask(replace); // Finish the effect before requesting a synchronous render.
       } catch {
         // Invalid query evidence stays visible; selection cannot repair its request scope.
       }
@@ -48,7 +53,7 @@ export function useRouteSelection(params: URLSearchParams, setParams: ReturnType
   );
   useEffect(() => {
     if (routeSelection.valid) return;
-    updateSelection({ kind: 'none' });
+    updateSelection({ kind: 'none' }, 'reconcile');
   }, [routeSelection.valid, updateSelection]);
 
   return { routeSelection, updateSelection };

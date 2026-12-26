@@ -19,7 +19,12 @@ import { describe, expect, it } from 'vitest';
 
 import { buildTopologyFocusPath, buildTopologyInvestigationPath } from '@/features/topology/navigation';
 import type { TopologyNode } from './topology-contract';
-import { buildTopologyEntityPath, buildTopologySignalPath, safeTopologyReturnTo } from './topology-navigation-model';
+import {
+  serviceDeploymentLink,
+  buildTopologyEntityPath,
+  buildTopologySignalPath,
+  safeTopologyReturnTo
+} from './topology-navigation-model';
 
 describe('topology inspector navigation', () => {
   it('uses the central entity route builder with the complete safe topology return query', () => {
@@ -87,6 +92,38 @@ describe('topology inspector navigation', () => {
     expect(buildTopologyFocusPath({ entityId: 42, returnTo: '/topology?token=private' })).toBe(
       '/topology?focusEntityId=42&depth=2&sourceKind=entity-relation'
     );
+  });
+
+  it('keeps an exact selected call map when visiting a service and refuses unrelated graph nodes', () => {
+    const query = {
+      sourceKind: 'otlp-trace-call',
+      depth: 1 as const,
+      timeZone: 'Asia/Seoul',
+      window: { from: 1000, to: 61000 },
+      pageIndex: 2,
+      pageSize: 50
+    };
+    const link = serviceDeploymentLink(serviceNode(), query)!;
+    expect(Object.fromEntries(new URL(link.path, 'https://example.test').searchParams)).toMatchObject({
+      serviceName: 'checkout',
+      serviceNamespace: 'store',
+      environment: 'prod',
+      observed: 'true',
+      start: '1000',
+      end: '61000',
+      timeZone: 'Asia/Seoul'
+    });
+    expect(Object.fromEntries(new URLSearchParams(link.state.serviceMapSearch))).toMatchObject({
+      sourceKind: 'otlp-trace-call',
+      nodeId: 'checkout',
+      timeZone: 'Asia/Seoul',
+      pageIndex: '2',
+      start: '1000',
+      end: '61000'
+    });
+    expect(serviceDeploymentLink({ ...serviceNode(), entityType: 'database' }, query)).toBeUndefined();
+    expect(serviceDeploymentLink(serviceNode(), { ...query, sourceKind: 'entity-relation' })).toBeUndefined();
+    expect(serviceDeploymentLink(serviceNode(), { ...query, window: { from: 1000, to: 90000000 } })).toBeUndefined();
   });
 
   it('uses the central exact-window signal handoff for service nodes', () => {

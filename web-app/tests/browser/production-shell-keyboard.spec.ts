@@ -48,6 +48,8 @@ for (const { width, route } of [
   { width: 320, route: '/explore?signal=logs&start=1000&end=2000' },
   { width: 390, route: '/explore?signal=logs&start=1000&end=2000' },
   { width: 700, route: '/explore?signal=logs&start=1000&end=2000' },
+  { width: 390, route: '/observability/services?start=1000&end=61000' },
+  { width: 390, route: '/observability/dashboards?dashboard=audit&start=1000&end=61000' },
   { width: 320, route: '/monitors' }
 ]) {
   test(`narrow ${route} header actions remain reachable by Tab and Shift+Tab at ${width}px`, async ({
@@ -56,8 +58,21 @@ for (const { width, route } of [
     await page.setViewportSize({ width, height: 800 });
     await installBackendContract(page, { setupComplete: true, authenticated: true });
     await page.goto(route);
-    const status = page.getByRole('button', { name: /^Server: Available/u });
+    const status = page.getByRole('button', { name: 'Runtime status: Needs attention', exact: true });
     await expect(status).toBeVisible();
+    if (route.startsWith('/observability/') || route.startsWith('/explore')) {
+      await expect(page.getByTestId('shell-time-policy')).toHaveCount(0);
+      await expect.poll(() => new URL(page.url()).searchParams.get('start')).toBe('1000');
+    }
+    await status.press('Enter');
+    const summary = page.getByRole('dialog', { name: 'Runtime status' });
+    await expect.poll(() => summary.evaluate(el => el.contains(document.activeElement))).toBe(true);
+    await expect(summary.getByRole('group', { name: 'Server status details' })).toContainText('Available');
+    await expect(summary.getByRole('group', { name: 'GreptimeDB status details' })).toContainText('Available');
+    await expect(summary.getByRole('group', { name: 'Collector status details' })).toContainText('Needs attention');
+    await page.keyboard.press('Escape');
+    await expect(summary).toBeHidden();
+    await expect(status).toBeFocused();
     const statusWidth = (await status.boundingBox())!.width;
     const clip = (await page.locator('[class*="headerSpine"]').boundingBox())!;
     const actions = page.locator('[class*="headerActions"]');

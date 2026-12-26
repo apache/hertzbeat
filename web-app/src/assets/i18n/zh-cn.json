@@ -1,5 +1,8 @@
 {
   "common": {
+    "next": "下一步",
+    "reset": "重置",
+    "add": "添加",
     "columns": {
       "moveLeft": "将 {{field}} 左移",
       "moveRight": "将 {{field}} 右移",
@@ -42,8 +45,7 @@
     "delete": "删除",
     "back": "返回",
     "retry": "重试",
-    "unavailable": "服务暂不可用，请检查后端连接后重试。",
-    "close": "关闭"
+    "unavailable": "服务暂不可用，请检查后端连接后重试。"
   },
   "menu": {
     "operatorConsole": "运维控制台",
@@ -61,6 +63,11 @@
     "status": "状态页"
   },
   "serviceMap": {
+    "health": "健康",
+    "monitor": "当前监控",
+    "alert": "当前告警",
+    "incident": "关联的状态页事件",
+    "openDeployment": "查看服务详情",
     "relationBatch": "该时段还有调用关系可加载。",
     "missingProfiles": "部分服务资料暂不可用，地图展示已查到的调用。",
     "collapseGroups": "收起分组",
@@ -354,6 +361,7 @@
     }
   },
   "entityRegistration": {
+    "status": "登记状态",
     "action": "登记观测到的服务",
     "confirm": "登记选中项（{{count}}）",
     "retry": "重试 {{count}} 项",
@@ -402,6 +410,19 @@
     "declaredCount": "手工声明 {{count}} 条"
   },
   "entity": {
+    "catalog": {
+      "registeredResources": "已登记资源",
+      "registeredEmpty": "没有符合条件的已登记资源。",
+      "observed": "已观测服务",
+      "observedEmpty": "此时段没有符合条件的服务上报遥测。",
+      "signals": "遥测信号",
+      "sharedService": "部分已登记服务可跨环境使用。清除环境筛选后可查看这些服务。",
+      "registrationConflictHint": "多个已登记资源匹配此服务。请在资源目录中处理重复的服务身份。",
+      "clearEnvironment": "清除环境筛选",
+      "registered": "已登记",
+      "pendingRegistration": "待登记",
+      "observationTime": "观测时段"
+    },
     "results": {
       "total": "资源总数：{{count}}"
     },
@@ -936,6 +957,16 @@
     "failed": "未能完成调查发现请求。"
   },
   "exploreMetric": {
+    "sampleSemantics": {
+      "cumulative": "累计值",
+      "increase": "5 分钟增量",
+      "rate": "每秒速率（5 分钟回看）",
+      "delta": "5 分钟差值"
+    },
+    "units": {
+      "transactions": "笔",
+      "transactionsPerSecond": "笔/秒"
+    },
     "distribution": "分布",
     "histogram": "直方图",
     "heatmap": "热力图",
@@ -982,7 +1013,6 @@
     "table": "表格",
     "resultDisplay": "结果展示",
     "receivedSamples": "已接收 {{count}} 个样本",
-    "sampleLimit": "显示已接收 {{received}} 个样本中最新的 {{shown}} 个",
     "exportCsv": "下载 CSV",
     "exportCsvHelp": "导出当前可见序列中所有实际返回的有效点，包括表格预览之外的点，并附对齐后的 UTC 显示时间和来源信息。空白单位表示未知。",
     "exportCsvTooLarge": "CSV 文件过大。请缩短时间窗口或隐藏部分序列后重试。",
@@ -1009,6 +1039,7 @@
     },
     "defaultSum": "求和（默认）",
     "defaultRaw": "原始样本（默认）",
+    "windowLimit": "最长 {{duration}}",
     "panelWindowDays": "请选择不超过 {{count}} 天的面板时间范围。",
     "identityGroupingHint": "聚合保留服务和实体身份；分组可追加标签。",
     "temporalWindowHint": "速率、增量和差值使用固定 5 分钟回看窗口；步长控制取点间隔。",
@@ -1993,6 +2024,7 @@
         "project": "给已有项目加埋点"
       },
       "begin": "开始两分钟检查",
+      "collectorKeys": "新安装时，在启动环境中注入与管理端相同的 COMMON_SECRET（16、24 或 32 字节）。若管理端另设了 CLUSTER_AUTH_ACTIVE_SECRET，请同步该独立密钥（至少 32 字节）。已有采集器保留原配置。勿将密钥填入向导或用接入令牌代替。",
       "beforeCollector": "在解压目录检查启动条件",
       "copyCheck": "复制检查命令",
       "checkCollector": "用采集器账号执行，看到 OK 再继续。缺少 netstat 请安装 net-tools。包内没有 Java 时需 JDK 25 或更高版本。新装时请确认默认端口未被占用。合并配置后只需重启原实例。",
@@ -2307,6 +2339,11 @@
     "defaultPassword": "当前账号仍在使用默认密码。登录后请立即修改；再次提交可继续。"
   },
   "dashboard": {
+    "v4": {
+      "recent": "最近访问",
+      "operations": "运维总览",
+      "recentMonitors": "最近更新的监控"
+    },
     "title": "仪表盘",
     "description": "查看监控可用性与当前告警态势。",
     "start": {
@@ -2548,7 +2585,7 @@
       "unavailableMonitors": "{{count}}个不可用监控",
       "monitorDistribution": "监控状态分布",
       "monitorRemainder": "其余{{count}}个监控未计入当前三类，保留为中性区段",
-      "monitorUnit": "个",
+      "monitorCount": "{{count}}个",
       "distribution": "监控状态分布",
       "total": "总数",
       "allAlerts": "查看全部告警",
@@ -2706,6 +2743,11 @@
     "saveImage": "保存图表图片",
     "saveImageError": "无法保存图表图片，请重试。",
     "favorites": "收藏",
+    "catalogError": "指标目录加载失败",
+    "favoritesError": "收藏列表加载失败",
+    "realtimeError": "实时指标查询失败",
+    "historyError": "历史指标查询失败",
+    "historyEmpty": "所选时段没有历史样本。",
     "favoriteEmpty": "尚未收藏指标。",
     "favoriteSelect": "选择一个收藏指标以查看数据。",
     "favoriteUnavailable": "当前监控定义中不可用",
@@ -2761,6 +2803,8 @@
     "maximum": "最大值",
     "average": "平均值",
     "samples": "样本数",
+    "enlargeHistory": "放大图表并查看「{{title}}」的图例",
+    "historyLegendTitle": "{{title}} · {{count}} 条序列",
     "refreshHistory": "刷新历史趋势",
     "investigation": {
       "open": "关联信号"
@@ -2799,6 +2843,8 @@
     }
   },
   "monitorSignals": {
+    "queryError": "告警与关联信号查询失败",
+    "partial": "部分关联信号加载失败。",
     "title": "监控信号证据",
     "availability": "信号可用性",
     "window": "调查窗口：{{start}} – {{end}} · {{timeZone}}",
@@ -3414,7 +3460,7 @@
   },
   "systemConfig": {
     "title": "系统设置",
-    "description": "配置全局语言和时区。",
+    "description": "管理公开访问、语言和时区设置。",
     "loading": "正在加载系统设置…",
     "readOnly": "只有管理员可以修改系统设置。",
     "recovery": "无法确认已保存的设置，请先核对服务器当前设置再继续。",
@@ -3987,7 +4033,10 @@
       "retainHint": "留空以保留已保存凭证",
       "enterHint": "输入凭证",
       "clearPending": "保存后将清除凭证",
-      "reenter": "目标地址或认证方式已更改，请重新输入凭证。"
+      "reenter": "目标地址或认证方式已更改，请重新输入凭证。",
+      "destinationChanged": "接收目标或认证方式已变更，请重新填写凭证。",
+      "confirmDisable": "已停用认证。请勾选清除已保存凭证，再保存。",
+      "disableFirst": "请先保存停用认证并清除凭证，再更换地址。"
     },
     "types": {
       "sms": "短信",
@@ -6012,6 +6061,8 @@
     }
   },
   "services": {
+    "noHealthEvidence": "尚无可用的健康评估。已关联的监控、活动告警或服务事件可提供依据。",
+    "viewRegistration": "查看服务登记",
     "showAllColumns": "全部列",
     "compactColumns": "精简列",
     "title": "服务",
@@ -6085,7 +6136,9 @@
     "narrowScope": "请缩小搜索或环境范围，以比较全部匹配服务。当前不显示部分排名。",
     "performanceUnavailable": "服务观测暂不可用",
     "noRanking": "当前不显示排名。请重试或打开已登记服务。",
-    "performanceScope": "按 60 秒整桶统计已观测的 SERVER 请求。采样完整性未知，P95 为近似值。无观测不代表健康。",
+    "allEnvironments": "所有环境",
+    "allNamespaces": "所有命名空间",
+    "performanceScope": "按登记服务汇总，未指定的环境或命名空间包含全部取值。按 60 秒整桶统计 SERVER 请求，采样完整性未知，P95 为近似值。无数据不代表健康。",
     "resultCount": "{{count}} 个匹配服务",
     "sort": "全部结果排序",
     "order": "排序方向",
@@ -6471,7 +6524,6 @@
       "invalidPayload": "原始内容无效或格式未知。",
       "unsupportedVersion": "不支持此已保存查询版本。",
       "invalidQuery": "无法安全恢复保存的条件或时间模式。",
-      "legacyUnsupported": "部分旧条件无法在保持查询含义的情况下转换，原始记录已保留。",
       "retiredReferenceJoin": "此保存查询使用了不再支持的参考表关联，未打开或运行。"
     },
     "revisionConflict": "此查询已在其他位置修改或删除。草稿已保留，请重新加载最新版本或另存副本。"
@@ -6508,6 +6560,9 @@
     "noTargets": "此工作区尚未配置 HTTP 目标",
     "httpAction": "HTTP 动作",
     "addAction": "添加 HTTP 动作",
+    "allValues": "全部",
+    "linkName": "链接名称",
+    "unknownValue": "未知",
     "actionName": "操作名称",
     "actionTarget": "允许的目标",
     "bodyType": "正文格式",
@@ -6528,15 +6583,33 @@
     "error": "无法加载仪表盘，请刷新重试。",
     "empty": "尚未保存共享仪表盘。",
     "document": "受支持文档",
-    "legacy": "旧版仪表盘：原始内容已保留。",
     "unavailable": "此仪表盘不存在或文档暂不受支持。",
     "state": "文档状态",
     "updated": "元数据更新时间",
-    "upgrade": "升级空仪表盘",
-    "upgradeExact": "请先保存此无损空文档转换，再编辑仪表盘。原始片段仍会保留。",
     "import": "导入仪表盘",
     "export": "导出文档",
+    "sharing": {
+      "workspace": "当前工作区共享",
+      "installation": "整个实例共享"
+    },
     "exportOriginal": "导出原始记录",
+    "importOpenDraft": "打开导入草稿",
+    "importPasteHint": "也可以直接粘贴或修改 JSON。校验通过后才能打开草稿。",
+    "importValidation": {
+      "fileType": "请选择 .json 文件。",
+      "fileSize": "输入超过 256 KiB，请缩小文件或精简 JSON。",
+      "read": "无法读取文件，请重新选择。",
+      "syntax": "不是有效的 JSON。请检查引号、逗号和括号。",
+      "structure": "需要一个受支持的 HertzBeat 仪表盘 JSON 对象。",
+      "field": "字段 {{path}} 无效或不受支持，请检查仪表盘格式。",
+      "layout": "面板布局有重叠、缺失或重复引用。",
+      "references": "面板引用了未定义或不兼容的变量或监控。",
+      "documentSize": "去除排版空白后仍超过 65,535 字节，请减少面板或描述。",
+      "submit": "没能打开草稿，JSON 已保留。请检查权限或重试。"
+    },
+    "importFileHint": "最多 256 KiB，文件只在浏览器里读取。",
+    "importChooseFile": "选择 JSON 文件",
+    "importReading": "正在读取文件…",
     "importFile": "仪表盘 JSON 文件",
     "documentJson": "仪表盘文档 JSON",
     "importHelp": "导入受支持的 Perses 子集。保存前请检查本地草稿；现有记录不会自动覆盖。",
@@ -6550,10 +6623,12 @@
     "deleteConfirm": "删除此共享仪表盘？",
     "unsaved": "尚未保存的本地草稿。查询可预览已应用的定义；取消会丢弃更改，刷新会恢复已保存内容。",
     "query": "查询",
+    "pendingQuery": "更改尚未生效，点击「查询」后应用。",
     "applyFirst": "请运行查询以预览此面板定义。",
     "panels": "仪表盘面板",
     "noPanels": "暂无面板。可添加面板或从 Explore 发送受支持的查询。",
     "addPanel": "添加面板",
+    "addMetricPanel": "添加指标面板",
     "monitorField": "监控项字段",
     "metricSource": "指标来源",
     "telemetryMetric": "遥测指标（OTLP）",
@@ -6582,6 +6657,28 @@
     "fixedWindow": "固定调查时间窗",
     "range": "最近 {{range}}",
     "invalidTime": "指定时间窗无效。请选择预设范围并运行查询。",
+    "addGroup": "添加分组",
+    "addLink": "添加链接",
+    "addTab": "添加标签页",
+    "addTabs": "添加标签页组",
+    "allowAll": "允许选择全部",
+    "defaultTab": "默认标签页",
+    "direction": "排列方向",
+    "duplicatePanel": "复制面板",
+    "groupName": "分组 {{count}}",
+    "links": "链接",
+    "maxPer": "每行或列上限",
+    "multiple": "允许多选",
+    "newWindow": "在新标签页打开",
+    "panelGroup": "面板分组",
+    "removeGroup": "删除空分组",
+    "repeatBy": "按变量重复",
+    "tabName": "标签页 {{count}}",
+    "tabs": "标签页",
+    "tooltip": "提示文字",
+    "undoRemovePanel": "撤销移除",
+    "horizontal": "水平",
+    "vertical": "垂直",
     "layout": "布局位置与大小",
     "x": "列位置",
     "y": "行位置",
@@ -6594,6 +6691,9 @@
     "newFromPanel": "用所选内容新建仪表盘",
     "returnSource": "返回来源查询",
     "openExplore": "打开 Explore",
+    "lastSample": "最近采样",
+    "sampleGap": "暂无新样本",
+    "returnedSamples": "返回样本（{{count}} 条） · {{range}}",
     "loadingPanel": "正在加载面板…",
     "emptyPanel": "没有数据匹配此面板查询。",
     "cancelled": "面板查询已取消，重试可再次查询。",
@@ -6643,7 +6743,14 @@
       "LogsTable": "日志表",
       "TraceTable": "链路表",
       "TracingGanttChart": "链路瀑布图",
-      "HertzBeatServiceMap": "服务地图"
+      "HertzBeatServiceMap": "服务地图",
+      "BarChart": "柱状图",
+      "PieChart": "饼图",
+      "HistogramChart": "直方图",
+      "HeatMapChart": "热力图",
+      "ScatterChart": "链路散点图",
+      "TimeSeriesTable": "时序表",
+      "Markdown": "Markdown"
     },
     "gaugeMaximum": "仪表最大值",
     "queryFailures": {
@@ -6662,6 +6769,7 @@
       "compare": "对比监控（可选）",
       "noPeers": "当前工作区没有其他同类型监控",
       "chooseMonitorFirst": "先选择监控",
+      "selectField": "请选择监控、指标组和字段，再预览面板。",
       "chooseGroupFirst": "先选择指标组",
       "group": "指标组",
       "field": "指标字段",
@@ -6684,48 +6792,51 @@
       "invalid": "所选监控类型、字段或维度已不可用。",
       "windowLimit": "请选择 24 小时以内的时间范围再加入仪表盘。"
     },
-    "allValues": "全部",
-    "linkName": "链接名称",
-    "unknownValue": "未知",
-    "importOpenDraft": "打开导入草稿",
-    "importPasteHint": "也可以直接粘贴或修改 JSON。校验通过后才能打开草稿。",
-    "importValidation": {
-      "fileType": "请选择 .json 文件。",
-      "fileSize": "输入超过 256 KiB，请缩小文件或精简 JSON。",
-      "read": "无法读取文件，请重新选择。",
-      "syntax": "不是有效的 JSON。请检查引号、逗号和括号。",
-      "structure": "需要一个受支持的 HertzBeat 仪表盘 JSON 对象。",
-      "field": "字段 {{path}} 无效或不受支持，请检查仪表盘格式。",
-      "layout": "面板布局有重叠、缺失或重复引用。",
-      "references": "面板引用了未定义或不兼容的变量或监控。",
-      "documentSize": "去除排版空白后仍超过 65,535 字节，请减少面板或描述。",
-      "submit": "没能打开草稿，JSON 已保留。请检查权限或重试。"
+    "addQuery": "添加查询",
+    "removeQuery": "删除查询",
+    "dataQuery": "数据查询",
+    "pieRadius": "饼图半径（%）",
+    "panelSettings": "设置",
+    "panelJson": "面板 JSON",
+    "jsonError": "第 {{line}} 行，第 {{column}} 列 · {{message}}",
+    "calculation": "计算方式",
+    "displayUnit": "显示单位",
+    "precision": "小数位数",
+    "thresholds": "阈值",
+    "baseColor": "基础颜色",
+    "ruleColor": "阈值 {{n}} 的颜色",
+    "thresholdAt": "阈值 {{n}} 起始值",
+    "removeThreshold": "移除阈值 {{n}}",
+    "addThreshold": "添加阈值",
+    "calculations": {
+      "first": "首值",
+      "last": "末值",
+      "first-number": "首个数值",
+      "last-number": "末个数值",
+      "mean": "平均值",
+      "sum": "总和",
+      "min": "最小值",
+      "max": "最大值"
     },
-    "importFileHint": "最多 256 KiB，文件只在浏览器里读取。",
-    "importChooseFile": "选择 JSON 文件",
-    "importReading": "正在读取文件…",
-    "addGroup": "添加分组",
-    "addLink": "添加链接",
-    "addTab": "添加标签页",
-    "addTabs": "添加标签页组",
-    "allowAll": "允许选择全部",
-    "defaultTab": "默认标签页",
-    "direction": "排列方向",
-    "duplicatePanel": "复制面板",
-    "groupName": "分组 {{count}}",
-    "links": "链接",
-    "maxPer": "每行或列上限",
-    "multiple": "允许多选",
-    "newWindow": "在新标签页打开",
-    "panelGroup": "面板分组",
-    "removeGroup": "删除空分组",
-    "repeatBy": "按变量重复",
-    "tabName": "标签页 {{count}}",
-    "tabs": "标签页",
-    "tooltip": "提示文字",
-    "undoRemovePanel": "撤销移除",
-    "horizontal": "水平",
-    "vertical": "垂直"
+    "units": {
+      "decimal": "原始单位 / 数值",
+      "percent": "百分比（0–100）",
+      "percent-decimal": "百分比（0–1）",
+      "milliseconds": "毫秒",
+      "seconds": "秒",
+      "minutes": "分钟",
+      "hours": "小时",
+      "microseconds": "微秒",
+      "nanoseconds": "纳秒",
+      "bytes": "字节",
+      "decbytes": "十进制字节",
+      "bits": "比特"
+    },
+    "mixedUnits": "此面板的字段需要使用相同的原始单位",
+    "shapeMismatch": "此图需要{{shape}}。",
+    "histogramData": "原生直方图桶",
+    "singleHistogramData": "单条带原生直方图桶的序列",
+    "traceTimingRequired": "散点图需要链路根 Span 的开始时间和耗时。"
   },
   "dashboard.v3.rotationCountdown": "距离自动切换",
   "dashboard.v3.traceSamplesLoading": "异常样本加载中",

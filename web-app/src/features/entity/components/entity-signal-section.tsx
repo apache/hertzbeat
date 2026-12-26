@@ -22,11 +22,13 @@ import styles from './entity-signal-view.module.css';
 
 export function EntitySignalSection({
   title,
+  summary,
   action,
   compact,
   children
 }: {
   title: string;
+  summary?: React.ReactNode;
   action?: (() => void) | undefined;
   compact?: boolean | undefined;
   children: React.ReactNode;
@@ -36,6 +38,7 @@ export function EntitySignalSection({
     <section aria-label={title} className={`${styles.signalSection} ${compact ? styles.compactSection : ''}`}>
       <header className={styles.sectionHeader}>
         <h2>{title}</h2>
+        {summary}
         {action ? <Button onClick={action}>{t('entity.signals.openExplore')}</Button> : null}
       </header>
       {children}

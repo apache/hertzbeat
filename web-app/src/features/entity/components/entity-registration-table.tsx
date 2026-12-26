@@ -61,7 +61,7 @@ export function RegistrationTable({ view }: { view: RegistrationDialogView }) {
           render: (_, row) => row.monitors.map(monitor => monitor.name).join(', ') || '—'
         },
         {
-          title: t('entity.catalog.registration'),
+          title: t('entityRegistration.status'),
           render: (_, row) => <RegistrationStatusCell row={row} outcome={outcomeFor(view.outcomes, row)} />
         }
       ]}

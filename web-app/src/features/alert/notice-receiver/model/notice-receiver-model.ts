@@ -188,7 +188,7 @@ function requireValidNoticeReceiverDraft(draft: NoticeReceiverDraft) {
   if (invalid.length > 0) throw new NoticeReceiverInputError(invalid);
 }
 
-export class NoticeReceiverInputError extends Error {
+class NoticeReceiverInputError extends Error {
   readonly code = 'NOTICE_RECEIVER_INPUT_INVALID';
   readonly fields: readonly string[];
 
@@ -221,7 +221,9 @@ export function noticeReceiverDraftFromDetail(receiver: NoticeReceiver): NoticeR
     name: receiver.name,
     type: receiver.type,
     ...receiver.options,
-    configuredSecrets: [...receiver.configuredSecrets]
+    originalOptions: { ...receiver.options },
+    configuredSecrets: [...receiver.configuredSecrets],
+    clearSecrets: []
   } as NoticeReceiverDraft;
   return { ...draft, savedDestination: savedSecretDestination(draft) };
 }
@@ -236,7 +238,9 @@ export function updateNoticeReceiverDraft(draft: NoticeReceiverDraft, patch: Par
     const value = patch[key];
     return typeof value === 'string' && Boolean(value.trim());
   });
-  return { ...draft, ...patch, clearSecrets: draft.clearSecrets.filter(key => !replacements.includes(key)) };
+  const next = { ...draft, ...patch, clearSecrets: draft.clearSecrets.filter(key => !replacements.includes(key)) };
+  if (draft.type === 2 && patch.hookAuthType === 'None') next.hookAuthToken = '';
+  return next;
 }
 
 export function setNoticeReceiverSecretCleared(

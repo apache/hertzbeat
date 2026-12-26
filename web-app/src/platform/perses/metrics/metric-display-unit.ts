@@ -16,7 +16,7 @@
  */
 
 export const metricDisplayUnits = ['auto', 'source', 'ms', 's', 'B', 'KiB', 'MiB'] as const;
-type MetricDisplayUnit = (typeof metricDisplayUnits)[number];
+export type MetricDisplayUnit = (typeof metricDisplayUnits)[number];
 
 const timeScale: Record<string, number> = {
   nanoseconds: 1e-9,
@@ -46,13 +46,13 @@ const aliases: Record<string, string> = {
 };
 const scaleFamilies = [timeScale, percentScale, sizeScale];
 
-function sourceFormat(unit?: string) {
+export function sourceFormat(unit?: string) {
   if (!unit) return undefined;
   if (Object.hasOwn(aliases, unit)) return aliases[unit];
   return scaleFamilies.some(family => Object.hasOwn(family, unit)) ? unit : undefined;
 }
 
-function displayScale(source: string, target: string) {
+export function displayScale(source: string, target: string) {
   if (source === target) return 1;
   for (const family of scaleFamilies) {
     if (Object.hasOwn(family, source) && Object.hasOwn(family, target)) return family[source]! / family[target]!;

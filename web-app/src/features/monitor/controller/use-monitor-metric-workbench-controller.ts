@@ -53,7 +53,7 @@ export function useMonitorMetricWorkbenchController(
   options: MonitorMetricWorkbenchOptions
 ): MonitorMetricWorkbenchController {
   const { canWrite } = useMonitorCapabilities();
-  const context = useMonitorMetricContext(monitor, embedded, options);
+  const context = useMonitorMetricContext(monitor, embedded, options, canWrite);
   const workbench = composeMonitorMetricWorkbench(context, options.refreshControl);
   const dashboardMonitor = canWrite && monitor ? { id: monitor.id, app: monitor.app } : undefined;
   return { ...workbench, state: { ...workbench.state, dashboardMonitor }, historyOverview: context.historyOverview };
@@ -62,7 +62,8 @@ export function useMonitorMetricWorkbenchController(
 function useMonitorMetricContext(
   monitor: Monitor | undefined,
   embedded: MonitorDetailMetric[],
-  options: MonitorMetricWorkbenchOptions
+  options: MonitorMetricWorkbenchOptions,
+  canWrite: boolean
 ) {
   const { t } = useTranslation();
   const { message: appMessage } = App.useApp();
@@ -71,17 +72,17 @@ function useMonitorMetricContext(
   const { catalog, history, metric, realtimeSelection, historySelection, queries } = sources;
   const evidence = monitorMetricWorkbenchEvidence(queries, metric, catalog);
   const favoriteMutation = useMonitorFavoriteMutation({
-    monitorId: monitor?.id,
+    monitorId: canWrite ? monitor?.id : undefined,
     canonicalFavorites: queries.favorites.data,
     message: options.notifications ?? appMessage,
     queryClient,
     t
   });
   const realtimeGroups = buildRealtimeGroupEvidence(queries, queries.favorites, favoriteMutation.busyMetricKey);
-  const layout = useMonitorMetricLayoutController(monitorLayoutApplication(monitor), realtimeSelection.names);
+  const layout = useMonitorMetricLayoutController(monitorLayoutApplication(monitor), realtimeSelection.names, canWrite);
   const historyCharts = buildHistoryChartEvidence(historySelection, queries);
   const selectedHistoryChart = buildSelectedHistoryChart(metric, historySelection, queries);
-  const investigation = useMonitorInvestigation(monitor, history);
+  const investigation = useMonitorInvestigation(monitor, selectedHistoryChart?.history ?? history);
   const metricLabels = useMonitorMetricLabels(monitorLayoutApplication(monitor));
   const actions = buildWorkbenchActions({
     monitor,
@@ -97,6 +98,7 @@ function useMonitorMetricContext(
   });
   return {
     ...sources,
+    readOnly: !canWrite,
     ...evidence,
     monitor,
     favoriteMutation,
@@ -115,6 +117,7 @@ function composeMonitorMetricWorkbench(
   refreshControl: MonitorDetailRefreshControl
 ) {
   return buildMonitorMetricWorkbenchResult({
+    readOnly: context.readOnly,
     metricLabels: context.metricLabels,
     catalog: context.catalog,
     metricKey: context.metricKey,
@@ -138,6 +141,7 @@ function composeMonitorMetricWorkbench(
     layoutActions: context.layout.actions,
     refreshControl,
     urlActions: context.urlActions,
+    retryCatalog: context.retryCatalog,
     openInvestigationSignal: context.investigation.open,
     ...context.actions
   });

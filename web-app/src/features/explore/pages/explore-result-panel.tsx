@@ -24,7 +24,11 @@ import type { ExactTimeWindow } from '@/shared/query-context';
 import { ExploreInvalidLogFilter } from '../components/explore-invalid-log-filter';
 import { LiveLogPanel } from './explore-live-log-panel';
 import type { ExploreQuery } from '../model/explore-model';
-import type { ExploreCurrentResultState, ExplorePageResultState } from '../model/explore-result-model';
+import {
+  isRejectedEvidence,
+  type ExploreCurrentResultState,
+  type ExplorePageResultState
+} from '../model/explore-result-model';
 import { ExploreLoadingResult, ExploreMessageResult } from '../components/explore-state-panel';
 import { ExploreMetricResult } from './explore-metric-result';
 import { exploreFailureMessageKey, refreshFailureMessageKey, isExploreQueryFailure } from './explore-result-messages';
@@ -49,7 +53,7 @@ export function ExploreResultPanel(props: ResultPanelProps) {
   const { t } = useTranslation();
   if (result.kind === 'invalid') return null;
   if (result.kind === 'loading') return <ExploreLoadingResult />;
-  if (result.kind === 'permission')
+  if (result.kind === 'permission' || isRejectedEvidence(result))
     return <ExploreMessageResult kind="permission" message={t('common.permission.roleRequiredDescription')} />;
   if (result.kind === 'invalid_filter') return <ExploreInvalidLogFilter {...result} />;
   if (isExploreQueryFailure(result))
@@ -62,23 +66,16 @@ export function ExploreResultPanel(props: ResultPanelProps) {
       />
     );
   if (result.kind === 'live') return query.signal === 'logs' ? <LiveLogPanel {...common} query={query} /> : null;
-  if (result.kind === 'refreshing')
-    return (
-      <RetainedResult
-        {...common}
-        result={result.evidence}
-        evidenceCurrent={false}
-        message={<ExploreMessageResult kind="loading" message={t('explore.states.refreshing')} />}
-      />
-    );
-  if (result.kind === 'stale_error')
+  if ('evidence' in result)
     return (
       <RetainedResult
         {...common}
         result={result.evidence}
         evidenceCurrent={false}
         message={
-          result.errorKind === 'invalid_filter' ? (
+          result.kind === 'refreshing' ? (
+            <ExploreMessageResult kind="loading" message={t('explore.states.refreshing')} />
+          ) : result.errorKind === 'invalid_filter' ? (
             <ExploreInvalidLogFilter retained {...result} />
           ) : (
             <ExploreMessageResult

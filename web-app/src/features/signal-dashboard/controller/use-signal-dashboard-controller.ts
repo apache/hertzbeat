@@ -25,6 +25,7 @@ import { readDashboardViewQuery, selectDashboardViewPath } from '../model/signal
 import type { DashboardViewProps } from '../model/signal-dashboard-view-model';
 import { useSignalDashboardCatalog } from './use-signal-dashboard-catalog';
 import { useSignalDashboardEditor } from './use-signal-dashboard-editor';
+import { useDashboardHomeSelection } from './use-dashboard-home-selection';
 import { useSignalDashboardTime } from './use-signal-dashboard-time';
 import { useSignalDashboardHandoff } from './use-signal-dashboard-handoff';
 import { useSignalDashboardActions } from './use-signal-dashboard-actions';
@@ -37,7 +38,7 @@ export function useSignalDashboardController(): DashboardViewProps {
   const [params] = useSearchParams();
   const query = readDashboardViewQuery(params);
   const { scope, canWrite, authenticated } = dashboardAccess(session);
-  const source = scope + ':' + (query.key ?? '');
+  const source = JSON.stringify([scope, query.key]);
   const catalog = useSignalDashboardCatalog(scope, authenticated, query.key);
   const persisted = catalog.read?.kind === 'document' ? catalog.read.document : undefined;
   const preview = useSourceScopedValue<HertzBeatDashboardDocument | undefined>(source, undefined);
@@ -49,19 +50,23 @@ export function useSignalDashboardController(): DashboardViewProps {
       navigation.saved();
       catalog.saved(record);
       preview.setValue(undefined);
-      if (query.key !== record.dashboardKey) void navigate(selectDashboardViewPath(params, record.dashboardKey));
+      // Commit the new route before clearing the draft can re-enable actions on the previous board.
+      if (query.key !== record.dashboardKey)
+        void navigate(selectDashboardViewPath(params, record.dashboardKey), { flushSync: true });
     },
     removed: key => {
       catalog.removed(key);
-      if (query.key === key) void navigate(buildSignalDashboardPath());
+      if (query.key === key)
+        void navigate(buildSignalDashboardPath(), { state: { dashboardDirectory: true }, flushSync: true });
     }
   });
   const navigation = useDashboardUnsavedNavigation(editor.draft);
   const document = editor.draft?.document ?? persisted;
   const valid = validDocument(document);
   const applied = appliedDocument(editor.draft, preview.value, persisted);
-  const time = useSignalDashboardTime(params, applied ?? (valid ? document : undefined));
+  const time = useSignalDashboardTime(params, applied ?? (valid ? document : undefined), !!editor.draft);
   const handoff = useSignalDashboardHandoff(scope);
+  const opening = useDashboardHomeSelection(session, catalog, !!editor.draft || handoff.pending);
   const context = {
     source,
     query,
@@ -78,16 +83,22 @@ export function useSignalDashboardController(): DashboardViewProps {
   const actions = useSignalDashboardActions(context);
   return {
     actions,
-    state: dashboardViewState(context, { scope, canWrite, valid, applied })
+    state: dashboardViewState(context, { scope, canWrite, valid, applied, opening })
   };
 }
 function dashboardViewState(
   context: Parameters<typeof useSignalDashboardActions>[0],
-  view: { scope: string; canWrite: boolean; valid: boolean; applied: HertzBeatDashboardDocument | undefined }
+  view: {
+    scope: string;
+    canWrite: boolean;
+    valid: boolean;
+    opening: boolean;
+    applied: HertzBeatDashboardDocument | undefined;
+  }
 ): DashboardViewProps['state'] {
   return {
     runtimeIdentity: view.scope,
-    ...dashboardCatalogView(context.catalog, context.query.key),
+    ...dashboardCatalogView(context.catalog, context.query.key, view.opening),
     document: context.document,
     preview: view.applied,
     editor: context.editor.draft,
@@ -95,7 +106,7 @@ function dashboardViewState(
     busy: context.editor.busy,
     canWrite: view.canWrite,
     error: context.editor.error ?? context.localError.value ?? context.handoff.error,
-    validationError: !view.valid,
+    validationError: !view.valid || !!context.editor.draft?.invalidPanelJson,
     ...dashboardTimeView(context.time)
   };
 }
@@ -113,7 +124,7 @@ function validDocument(document: HertzBeatDashboardDocument | undefined) {
 function dashboardAccess(session: ReturnType<typeof useSession>['session']) {
   if (!session) return { scope: 'anonymous', canWrite: false, authenticated: false };
   return {
-    scope: JSON.stringify([session.username, session.workspaceId, session.expiresAt]),
+    scope: JSON.stringify([session.username, session.workspaceId, session.expiresAt, session.roles]),
     authenticated: session.authenticated,
     canWrite: session.authenticated && session.roles.some(role => role === 'ADMIN' || role === 'USER')
   };
@@ -123,7 +134,8 @@ function appliedDocument(
   preview: HertzBeatDashboardDocument | undefined,
   persisted: HertzBeatDashboardDocument | undefined
 ) {
-  return preview ?? (!draft || draft.mode === 'edit' ? persisted : undefined);
+  if (!draft) return persisted;
+  return preview ?? (draft.mode === 'edit' ? persisted : undefined);
 }
 function catalogState(
   query: ReturnType<typeof useSignalDashboardCatalog>['query']
@@ -131,8 +143,17 @@ function catalogState(
   return query.isError ? 'error' : query.isPending ? 'loading' : 'ready';
 }
 
-function dashboardCatalogView(catalog: ReturnType<typeof useSignalDashboardCatalog>, key: string | undefined) {
-  return { records: catalog.records, active: catalog.active, listState: catalogState(catalog.query), selectedKey: key };
+function dashboardCatalogView(
+  catalog: ReturnType<typeof useSignalDashboardCatalog>,
+  key: string | undefined,
+  opening: boolean
+) {
+  return {
+    records: catalog.records,
+    active: catalog.active,
+    listState: opening ? ('loading' as const) : catalogState(catalog.query),
+    selectedKey: key
+  };
 }
 function dashboardTimeView(time: ReturnType<typeof useSignalDashboardTime>) {
   return {
@@ -142,6 +163,7 @@ function dashboardTimeView(time: ReturnType<typeof useSignalDashboardTime>) {
     timeZone: time.timeZone,
     fixedTime: time.query.hasExact,
     validView: time.validView,
+    syncingTime: time.query.valid && !time.validView,
     refreshRevision: time.refreshRevision,
     returnPath: time.returnPath
   };

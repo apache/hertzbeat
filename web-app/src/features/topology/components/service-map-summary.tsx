@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { topologyNodeLabel } from '../model/topology-map-display';
 import { Button } from 'antd';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -108,9 +109,12 @@ function WidgetTiming({ metrics }: { metrics: import('../model/topology-contract
 function selectedSummary(item: ReturnType<typeof resolveTopologyInspectorSelection>) {
   const name =
     item?.kind === 'node'
-      ? item.node.entityName
+      ? topologyNodeLabel(item.node)
       : item?.kind === 'edge'
-        ? [item.source?.entityName, item.target?.entityName ?? item.externalTarget].join(' → ')
+        ? [
+            item.source ? topologyNodeLabel(item.source) : undefined,
+            item.target ? topologyNodeLabel(item.target) : item.externalTarget
+          ].join(' → ')
         : undefined;
   const metrics = item?.kind === 'edge' ? item.edge.redMetrics : item?.node.redMetrics;
   return { name, metrics };

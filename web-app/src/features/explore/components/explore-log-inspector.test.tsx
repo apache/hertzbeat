@@ -16,6 +16,7 @@
  */
 
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
+import { ConfigProvider } from 'antd';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -131,6 +132,148 @@ describe('ExploreLogInspector', () => {
     });
     expect(fields.find(field => field.key === 'resource.list')?.filter).toBeUndefined();
     expect(fields.find(field => field.key === 'resource.unsafe')?.filter).toBeDefined();
+  });
+
+  it.each([422, undefined])('surfaces reported detail without changing INFO severity (HTTP %s)', status => {
+    const sample = {
+      ...row,
+      body: 'Payment declined',
+      attributes: {
+        details: 'Sample card expired',
+        ...(status === undefined ? {} : { 'http.response.status_code': status })
+      }
+    };
+    render(
+      <I18nextProvider i18n={i18n}>
+        <ExploreLogInspector
+          id="log"
+          row={sample}
+          selectedIndex={0}
+          rowCount={1}
+          evidenceCurrent
+          onSelectIndex={vi.fn()}
+          onClose={vi.fn()}
+        />
+      </I18nextProvider>
+    );
+    const inspector = screen.getByRole('dialog', { name: 'Log details' });
+    const message = within(inspector).getByRole('region', { name: i18n.t('explore.message') });
+    const summary = message.parentElement!;
+    expect(within(summary).getByText('INFO', { exact: true })).toBeVisible();
+    if (status === undefined) {
+      expect(within(summary).queryByText('HTTP 422', { exact: true })).not.toBeInTheDocument();
+    } else {
+      expect(within(summary).getByText('HTTP 422', { exact: true })).toBeVisible();
+    }
+    expect(within(summary).getByText('Sample card expired', { exact: false })).toBeVisible();
+    expect(within(summary).getByText(row.spanId!, { exact: true })).toBeVisible();
+    expect(within(summary).queryByText('ERROR', { exact: true })).not.toBeInTheDocument();
+  });
+
+  it('copies the current record with either platform shortcut and preserves native selection and editing', async () => {
+    const inspectorFor = (sample: LogRow, evidenceCurrent = true) => (
+      <I18nextProvider i18n={i18n}>
+        <ExploreLogInspector
+          id="shortcut-log"
+          row={sample}
+          selectedIndex={0}
+          rowCount={1}
+          evidenceCurrent={evidenceCurrent}
+          onSelectIndex={vi.fn()}
+          onClose={vi.fn()}
+        />
+      </I18nextProvider>
+    );
+    const view = render(inspectorFor(row));
+    const inspector = screen.getByRole('dialog', { name: 'Log details' });
+    const controlCopy = { key: 'c', ctrlKey: true };
+    expect(fireEvent.keyDown(inspector, controlCopy)).toBe(false);
+    expect(writeText).toHaveBeenLastCalledWith(JSON.stringify(row, null, 2));
+
+    const next = { ...row, logRecordUid: 'next', attributes: { selected: [false, null, 0, '007'] } };
+    view.rerender(inspectorFor(next));
+    const fields = within(inspector).getByRole('tab', { name: 'Fields' });
+    expect(fireEvent.keyDown(fields, { key: 'c', metaKey: true })).toBe(false);
+    expect(writeText).toHaveBeenLastCalledWith(JSON.stringify(next, null, 2));
+    await waitFor(() =>
+      expect(within(inspector).getByRole('status', { name: 'Copy status' })).toHaveTextContent('copied')
+    );
+
+    expect(
+      fireEvent.keyDown(
+        within(inspector).getByRole('textbox', { name: i18n.t('explore.perses.searchFields') }),
+        controlCopy
+      )
+    ).toBe(true);
+    const selection = window.getSelection()!;
+    const range = document.createRange();
+    range.selectNodeContents(within(inspector).getByRole('region', { name: 'Message' }));
+    selection.removeAllRanges();
+    selection.addRange(range);
+    try {
+      expect(selection.toString()).toBe(next.body);
+      expect(fireEvent.keyDown(inspector, controlCopy)).toBe(true);
+    } finally {
+      selection.removeAllRanges();
+    }
+    expect(fireEvent.keyDown(inspector, { ...controlCopy, shiftKey: true })).toBe(true);
+    view.rerender(inspectorFor(next, false));
+    expect(fireEvent.keyDown(inspector, controlCopy)).toBe(true);
+    expect(writeText).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(['  checkout\nline two  ', 'request failed\n' + 'stack-frame/'.repeat(450) + '\nend-of-record'])(
+    'opens and copies the exact message from the record summary',
+    async body => {
+      const close = vi.fn();
+      render(
+        <I18nextProvider i18n={i18n}>
+          <ExploreLogInspector
+            id="log-inspector"
+            row={{ ...row, body }}
+            selectedIndex={0}
+            rowCount={1}
+            evidenceCurrent
+            onSelectIndex={vi.fn()}
+            onClose={close}
+          />
+        </I18nextProvider>
+      );
+      const inspector = screen.getByRole('dialog', { name: 'Log details' });
+      fireEvent.click(within(inspector).getByRole('button', { name: i18n.t('explore.logFieldMenu.viewMessage') }));
+      const modal = await screen.findByRole('dialog', { name: i18n.t('explore.message') });
+      expect(modal.querySelector('pre')?.textContent).toBe(body);
+      fireEvent.click(within(modal).getByRole('button', { name: i18n.t('explore.logFieldMenu.copy') }));
+      expect(writeText).toHaveBeenCalledWith(body);
+      fireEvent.click(within(modal).getByRole('button', { name: 'Close' }));
+      expect(close).not.toHaveBeenCalled();
+      expect(inspector).toBeInTheDocument();
+    }
+  );
+
+  it('closes the message alone when Escape arrives before the dialog takes focus', async () => {
+    const onClose = vi.fn();
+    render(
+      <I18nextProvider i18n={i18n}>
+        <ConfigProvider theme={{ token: { motion: false } }}>
+          <ExploreLogInspector
+            id="quick-escape"
+            row={row}
+            selectedIndex={0}
+            rowCount={1}
+            evidenceCurrent
+            onSelectIndex={vi.fn()}
+            onClose={onClose}
+          />
+        </ConfigProvider>
+      </I18nextProvider>
+    );
+    const view = screen.getByRole('button', { name: 'View full message' });
+    fireEvent.click(view);
+    fireEvent.keyDown(view, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Message' })).toBeNull());
+    expect(onClose).not.toHaveBeenCalled();
+    expect(view).toHaveFocus();
   });
 
   it('keeps collection depth and canonical service scope honest', () => {

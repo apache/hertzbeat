@@ -1,0 +1,117 @@
+diff --git a/lib/models/table-model.js b/lib/models/table-model.js
+--- a/lib/models/table-model.js
++++ b/lib/models/table-model.js
+@@ -47,8 +47,9 @@
+             return condition.spec?.value === String(value);
+         case 'Range':
+             {
+-                if (Number.isNaN(Number(value))) return false;
++                if (typeof value !== 'number' && (typeof value !== 'string' || !value.trim())) return false;
+                 const numericValue = Number(value);
++                if (!Number.isFinite(numericValue)) return false;
+                 // Both min and max defined
+                 if (condition.spec?.min !== undefined && condition.spec?.max !== undefined) {
+                     return numericValue >= +condition.spec.min && numericValue <= +condition.spec.max;
+diff --git a/lib/cjs/models/table-model.js b/lib/cjs/models/table-model.js
+--- a/lib/cjs/models/table-model.js
++++ b/lib/cjs/models/table-model.js
+@@ -73,8 +73,9 @@
+             return condition.spec?.value === String(value);
+         case 'Range':
+             {
+-                if (Number.isNaN(Number(value))) return false;
++                if (typeof value !== 'number' && (typeof value !== 'string' || !value.trim())) return false;
+                 const numericValue = Number(value);
++                if (!Number.isFinite(numericValue)) return false;
+                 // Both min and max defined
+                 if (condition.spec?.min !== undefined && condition.spec?.max !== undefined) {
+                     return numericValue >= +condition.spec.min && numericValue <= +condition.spec.max;
+diff --git a/lib/components/TablePanel.js b/lib/components/TablePanel.js
+--- a/lib/components/TablePanel.js
++++ b/lib/components/TablePanel.js
+@@ -23,7 +23,7 @@
+     if (typeof value === 'number' && Number.isFinite(value)) {
+         return value;
+     }
+-    if (typeof value === 'string') {
++    if (typeof value === 'string' && value.trim() !== '') {
+         const parsed = Number(value);
+         if (Number.isFinite(parsed)) {
+             return parsed;
+@@ -159,7 +159,7 @@
+         return {
+             cell: (ctx)=>{
+                 const cellValue = ctx.getValue();
+-                if (plugin.kind === 'GaugeChart') {
++                if (plugin.kind === 'GaugeChart' && Object.keys(plugin.spec ?? {}).every(key => key === 'format')) {
+                     const gaugeValue = getGaugeNumericValue(cellValue);
+                     const gaugeFillColor = resolveGaugeFillColor(gaugeValue, globalCellSettings, column.cellSettings);
+                     return /*#__PURE__*/ _jsx(InlineGaugeCellWithRange, {
+diff --git a/lib/components/EmbeddedPanel.js b/lib/components/EmbeddedPanel.js
+--- a/lib/components/EmbeddedPanel.js
++++ b/lib/components/EmbeddedPanel.js
+@@ -11,10 +11,12 @@
+ // See the License for the specific language governing permissions and
+ // limitations under the License.
+ import { jsx as _jsx } from "react/jsx-runtime";
++import { usePlugin } from '@perses-dev/plugin-system';
+ import { PanelPluginLoader } from '@perses-dev/dashboards';
+ import useResizeObserver from 'use-resize-observer';
+ import { ErrorAlert, ErrorBoundary } from '@perses-dev/components';
+ export function EmbeddedPanel({ kind, spec, queryResults }) {
++    const { data: plugin } = usePlugin('Panel', kind);
+     const { ref, width = 1, height = 1 } = useResizeObserver();
+     return /*#__PURE__*/ _jsx("div", {
+         ref: ref,
+@@ -29,7 +31,7 @@
+                     width,
+                     height
+                 },
+-                spec: spec,
++                spec: { ...plugin?.createInitialOptions?.(), ...spec },
+                 queryResults: queryResults
+             })
+         })
+diff --git a/lib/cjs/components/TablePanel.js b/lib/cjs/components/TablePanel.js
+--- a/lib/cjs/components/TablePanel.js
++++ b/lib/cjs/components/TablePanel.js
+@@ -41,7 +41,7 @@
+     if (typeof value === 'number' && Number.isFinite(value)) {
+         return value;
+     }
+-    if (typeof value === 'string') {
++    if (typeof value === 'string' && value.trim() !== '') {
+         const parsed = Number(value);
+         if (Number.isFinite(parsed)) {
+             return parsed;
+@@ -177,7 +177,7 @@
+         return {
+             cell: (ctx)=>{
+                 const cellValue = ctx.getValue();
+-                if (plugin.kind === 'GaugeChart') {
++                if (plugin.kind === 'GaugeChart' && Object.keys(plugin.spec ?? {}).every(key => key === 'format')) {
+                     const gaugeValue = getGaugeNumericValue(cellValue);
+                     const gaugeFillColor = resolveGaugeFillColor(gaugeValue, globalCellSettings, column.cellSettings);
+                     return /*#__PURE__*/ (0, _jsxruntime.jsx)(InlineGaugeCellWithRange, {
+diff --git a/lib/cjs/components/EmbeddedPanel.js b/lib/cjs/components/EmbeddedPanel.js
+--- a/lib/cjs/components/EmbeddedPanel.js
++++ b/lib/cjs/components/EmbeddedPanel.js
+@@ -29,7 +29,9 @@
+         default: obj
+     };
+ }
++const { usePlugin } = require('@perses-dev/plugin-system');
+ function EmbeddedPanel({ kind, spec, queryResults }) {
++    const { data: plugin } = usePlugin('Panel', kind);
+     const { ref, width = 1, height = 1 } = (0, _useresizeobserver.default)();
+     return /*#__PURE__*/ (0, _jsxruntime.jsx)("div", {
+         ref: ref,
+@@ -44,7 +46,7 @@
+                     width,
+                     height
+                 },
+-                spec: spec,
++                spec: { ...plugin?.createInitialOptions?.(), ...spec },
+                 queryResults: queryResults
+             })
+         })

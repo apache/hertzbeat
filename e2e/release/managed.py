@@ -199,6 +199,8 @@ def check(pid, old=None, preflight_result=None, merged=None):
     assert parent == pid and exe(pid).readlink() == home / "java/bin/java"
     assert exe(child).readlink() == home / runtime
     env = Path(f"/proc/{pid}/environ").read_bytes().decode().split("\0")
+    installation = cluster_environment(archive.parent)
+    assert all(key + "=" + value in env for key, value in installation.items())
     loaded = variables()
     if request.get("merge"):
         loaded.update(assignment(line) for line in request["merge"]["configure_environment"].splitlines()
@@ -275,6 +277,15 @@ def preflight(env):
     ]
     if not request.get("merge"):
         checks.extend([
+            require(
+                "LC_ALL=C bash -c '[[ -v COMMON_SECRET && ${#COMMON_SECRET} =~ ^(16|24|32)$ ]]'",
+                "COMMON_SECRET (16, 24 or 32 bytes)",
+            ),
+            require(
+                "LC_ALL=C bash -c '[[ ! -v CLUSTER_AUTH_ACTIVE_SECRET || "
+                "${#CLUSTER_AUTH_ACTIVE_SECRET} == 0 || ${#CLUSTER_AUTH_ACTIVE_SECRET} -ge 32 ]]'",
+                "CLUSTER_AUTH_ACTIVE_SECRET (at least 32 bytes when set)",
+            ),
             require("listeners=$(netstat -tln)", "netstat -tln"),
             "  for port in 1159 4317 4318 8888 13133; do",
             '    if grep -Eq ":$port[[:space:]]" <<<"$listeners"; then echo "FAIL: TCP $port in use"; exit 1; fi',
@@ -301,12 +312,33 @@ def preflight(env):
         checks.append(require(f"test -f '{path}' && test -r '{path}'", f"read {path}"))
     script = request["blocks"]["preflight"]
     assert script == "\n".join([*checks, final, ")"])
+    if not request.get("merge"):
+        for key in ("COMMON_SECRET", "CLUSTER_AUTH_ACTIVE_SECRET"):
+            invalid = dict(env)
+            if key == "COMMON_SECRET":
+                del invalid[key]
+            else:
+                invalid[key] = "short"
+            rejected = subprocess.run(
+                ["bash", "-s"], cwd=home, env=invalid, input=script, text=True, capture_output=True, timeout=10
+            )
+            assert rejected.returncode == 1 and rejected.stdout.splitlines()[-1].startswith("FAIL: " + key + " ")
+            assert all(value not in rejected.stdout + rejected.stderr for value in cluster_environment(archive.parent).values())
     result = subprocess.run(
         ["bash", "-s"], cwd=home, env=env, input=script, text=True, capture_output=True, check=True, timeout=10
     )
+    assert all(value not in result.stdout + result.stderr for value in cluster_environment(archive.parent).values())
     measured = result.stdout.splitlines()[-1]
     assert measured == status
     return measured
+
+
+def cluster_environment(root):
+    path = root / "cluster.json"
+    assert path.is_file() and not path.is_symlink()
+    assert path.stat().st_uid == os.getuid() and path.stat().st_mode & 0o777 == 0o600
+    cluster = json.loads(path.read_text())
+    return {key: cluster[key] for key in ("COMMON_SECRET", "CLUSTER_AUTH_ACTIVE_SECRET")}
 
 
 def start():
@@ -331,6 +363,7 @@ def start():
         merged = file_merge.configure(home, env, tag, request["blocks"], request["merge"], token,
                                       request["mergeRecipe"], request["mergeService"])
         exports += "\n" + request["merge"]["configure_load"]
+    env.update(cluster_environment(archive.parent))
     status = preflight(env)
     start = request["blocks"]["start_collector"]
     assert start == 'SPRING_CONFIG_ADDITIONAL_LOCATION="file:$PWD/wizard.yml" bash bin/startup.sh'
@@ -371,7 +404,9 @@ def stop():
             assert started(record["go"]) != record["goStart"]
     assert not list(supervisors()) and not any(opened(p) for p in (4317, 4318, 1159))
     for path in (home / "logs").rglob("*.log"):
-        assert token.encode() not in path.read_bytes()
+        private = (token, *cluster_environment(archive.parent).values())
+        data = path.read_bytes()
+        assert all(value.encode() not in data for value in private)
     emit(stopped=True)
 
 

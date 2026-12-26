@@ -17,7 +17,10 @@
 
 import { expect, test, type Locator } from '@playwright/test';
 import { openVisualPage, settleVisualPage } from './visual-page';
-import { expectReachable, rect, resize } from './visual-interactions';
+import { expectReachable, rect, resize, responseGate } from './visual-interactions';
+import { measureResults } from './visual-measurements';
+import { installGroupResults, installSpanResults } from './production-workbench-layout-fixtures';
+import { inspectGeometry } from './visual-geometry';
 
 async function toolbar(toolbar: Locator, table: Locator) {
   expect((await rect(table.locator('thead tr').first())).height).toBeGreaterThanOrEqual(28);
@@ -47,15 +50,49 @@ for (const locale of ['en-US', 'zh-CN']) {
     const bar = panel.locator('[data-signal-result-toolbar]');
     const commands = bar.locator('button');
     await expect(commands).toHaveCount(3);
-    for (const width of [1331, 900, 701, 700, 390]) {
+    for (const width of [1331, 1200, 900, 701, 700, 390, 1600, 1331]) {
       await resize(page, width);
       const summary = await rect(bar.locator('[data-signal-result-summary]'));
+      const note = await rect(bar.locator('small'));
       const actions = await Promise.all((await commands.all()).map(rect));
       for (const action of actions)
         expect(Math.abs(summary.center - action.center), String(width)).toBeLessThanOrEqual(1);
       expect(Math.abs(actions[2].x - actions[1].right - 8)).toBeLessThanOrEqual(1);
+      // The coverage note can wrap below the controls, or between the count and export.
+      if (note.y >= actions[0].bottom) {
+        expect(note.y - actions[0].bottom, String(width)).toBeGreaterThanOrEqual(7);
+      } else {
+        expect(note.x - summary.right, String(width)).toBeGreaterThanOrEqual(7);
+        expect(actions[1].x - note.right, String(width)).toBeGreaterThanOrEqual(7);
+        expect(Math.abs(note.center - summary.center), String(width)).toBeLessThanOrEqual(1);
+      }
       expect(await bar.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
       expect(await panel.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    }
+  });
+  test('dragging the center of a span move handle changes order without resizing in ' + locale, async ({ page }) => {
+    await openVisualPage(page, 'explore-spans', locale);
+    const headers = page.locator('table[data-span-table] th[data-column-id]');
+    const service = page.locator('table[data-span-table] th[data-column-id=service]');
+    const move = service.locator('[data-column-drag]');
+    for (const width of [1331, 900, 390]) {
+      await resize(page, width);
+      await service.hover();
+      const initial = await rect(service);
+      const start = await rect(move);
+      const handle = await rect(service.locator('[data-column-resize]'));
+      expect(start.right).toBeLessThanOrEqual(handle.x);
+      expect(Math.abs(handle.right - initial.right)).toBeLessThanOrEqual(1);
+      await expectReachable(move);
+      const target = await rect(headers.nth(2));
+      await page.mouse.move(start.x + start.width / 2, start.center);
+      await page.mouse.down();
+      await page.mouse.move(target.x + target.width * 0.75, target.center, { steps: 8 });
+      await page.mouse.up();
+      await expect(headers.nth(2)).toHaveAttribute('data-column-id', 'service');
+      expect(Math.abs((await rect(service)).width - initial.width)).toBeLessThanOrEqual(1);
+      await move.press('ArrowLeft');
+      await expect(headers.nth(1)).toHaveAttribute('data-column-id', 'service');
     }
   });
   test('current span tools keep their order and the filter rail is recoverable in ' + locale, async ({ page }) => {
@@ -80,6 +117,56 @@ for (const locale of ['en-US', 'zh-CN']) {
     }
   });
 }
+
+test('announces the displayed Span count instead of the parent trace count', async ({ page }) => {
+  await openVisualPage(page, 'explore-spans', 'en-US', 'default', () => installSpanResults(page, 3));
+  await expect(page.locator('table[data-span-table] tbody tr:has(td)')).toHaveCount(3);
+  await expect(page.getByRole('status', { name: 'Explore query updates' })).toHaveText('Query complete. 3 results.');
+});
+
+test('announces the group population separately from the number of group rows', async ({ page }) => {
+  await openVisualPage(page, 'explore-groups', 'en-US', 'default', () => installGroupResults(page, 4));
+  await expect(page.locator('[data-trace-groups] tbody tr')).toHaveCount(1);
+  await expect(page.locator('[data-signal-result-summary]')).toHaveText(/^4\D+/u);
+  await expect(page.getByRole('status', { name: 'Explore query updates' })).toHaveText('Query complete. 4 results.');
+});
+
+test('keeps measuring the Span toolbar during refresh, failure and retry', async ({ page }) => {
+  await openVisualPage(page, 'explore-spans', 'en-US');
+  const summary = page.locator('[data-signal-result-summary]');
+  const results = page.locator('[data-trace-results]');
+  const gate = responseGate();
+  const check = async () => {
+    await expect(results.locator('table thead')).toBeVisible();
+    const samples = await measureResults(page, 2);
+    expect(samples).toHaveLength(2);
+    for (const { gap } of samples) expect(Math.abs((gap ?? 0) - 8)).toBeLessThanOrEqual(1);
+    const { issues } = await inspectGeometry(page);
+    expect(issues.filter(item => ['column-gap', 'result-gap'].includes(item.rule))).toEqual([]);
+  };
+  await check();
+  await page.route(
+    '**/api/traces/spans**',
+    async route => {
+      await gate.pending;
+      await route.fulfill({ status: 503, json: { message: 'fixture unavailable' } });
+    },
+    { times: 1 }
+  );
+  try {
+    await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+    await expect(summary).toHaveCount(0);
+    await check();
+  } finally {
+    gate.release();
+  }
+  const retry = results.getByRole('alert').getByRole('button', { name: /retry|try again/i });
+  await expect(retry).toBeVisible();
+  await check();
+  await retry.click();
+  await expect(summary).toBeVisible();
+  await check();
+});
 
 test('resize and reorder span columns, retain widths on reload and reset paging when resizing the page', async ({
   page
@@ -118,4 +205,113 @@ test('resize and reorder span columns, retain widths on reload and reset paging 
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export current page CSV' }).click();
   expect((await download).suggestedFilename()).toBe('hertzbeat-spans-page-1.csv');
+});
+
+test('a collapsed trace trend keeps its retry out of the results and recovers from the keyboard', async ({ page }) => {
+  await openVisualPage(page, 'explore-traces', 'en-US');
+  const panel = page.locator('#explore-panel-traces');
+  const trend = panel.getByRole('region', { name: 'Query trend' });
+  const toggle = trend.locator(':scope > details > summary');
+  await expect(toggle).toContainText(/1 match · [01] errors?/u);
+  const error = trend.locator('[role="alert"]');
+  const previous = await toggle.innerText();
+  await page.route(
+    '**/api/traces/stats/histogram**',
+    route => route.fulfill({ status: 503, json: { message: 'fixture unavailable' } }),
+    { times: 1 }
+  );
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+  await expect(error).toHaveCount(1);
+  await expect(error).toBeHidden();
+  await expect(toggle).toContainText(/unavailable|failed/i);
+  for (const width of [1331, 390]) {
+    await resize(page, width);
+    await toggle.focus();
+    await expect(toggle).toBeFocused();
+    await toggle.press('Enter');
+    await expect(error).toBeVisible();
+    if (width === 1331) {
+      await toggle.press('Space');
+      await expect(error).toBeHidden();
+    }
+  }
+  const retry = error.getByRole('button', { name: /retry|try again/i });
+  await retry.focus();
+  await expectReachable(retry);
+  await retry.press('Enter');
+  await expect(error).toHaveCount(0);
+  await expect(toggle).toHaveText(previous, { useInnerText: true });
+  await expect(trend.locator('canvas').first()).toBeVisible();
+});
+
+test('bounded groups report the same scan once and retain independently truncated evidence', async ({ page }) => {
+  await openVisualPage(page, 'explore-groups', 'en-US');
+  const panel = page.locator('#explore-panel-traces');
+  const groups = panel.locator('[data-trace-groups]');
+  const trend = panel.getByRole('region', { name: 'Query trend' });
+  const note = 'Counts cover at most 1500 observed spans.';
+  let limited = false;
+  await page.route(/\/api\/traces\/(?:stats\/(?:groups|histogram)|facets\/values)\?/u, async route => {
+    const url = new URL(route.request().url());
+    const query = url.searchParams;
+    const window = {
+      start: Number(query.get('start')),
+      end: Number(query.get('end')),
+      endExclusive: query.get('endExclusive') === 'true'
+    };
+    const truncated = limited && url.pathname.endsWith('/histogram');
+    const coverage = { mode: 'bounded', rowLimit: truncated ? 5 : 1500, scannedRows: truncated ? 5 : 3, truncated };
+    const sample = { value: 'checkout', count: 1, errorCount: 0 };
+    const data = url.pathname.endsWith('/groups')
+      ? {
+          groupBy: 'serviceName',
+          totalCount: 1,
+          membership: 'multiple',
+          orderBy: 'count-desc',
+          groups: [sample, { ...sample, value: 'catalog' }],
+          truncated: false
+        }
+      : url.pathname.endsWith('/values')
+        ? {
+            field: query.get('field'),
+            totalCount: 1,
+            missingCount: 0,
+            membership: 'multiple',
+            values: [sample],
+            truncated: false
+          }
+        : {
+            totalCount: 1,
+            errorCount: 0,
+            intervalMs: window.end - window.start,
+            buckets: [{ ...window, count: 1, errorCount: 0 }]
+          };
+    await route.fulfill({
+      json: { code: 0, data: { state: 'ready', population: 'matched_traces', window, coverage, data } }
+    });
+  });
+  await page.reload();
+  await expect(groups.locator('tbody tr')).toHaveCount(2);
+  await expect(panel.locator('[data-signal-result-summary]')).toHaveText(/^1\D+/u);
+  await expect(trend).toContainText('1 match · 0 errors');
+  await expect(groups.getByText(note)).toBeVisible();
+  await settleVisualPage(page);
+  await expect(panel.getByText(note)).toHaveCount(1);
+  limited = true;
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+  await expect(trend.getByText(/at most 5 observed spans/u)).toContainText('More evidence exists');
+  await expect(groups.getByText(note)).toBeVisible();
+  await expect(panel.getByText(note)).toHaveCount(1);
+  const search = panel.locator('[data-trace-filter-rail]').getByRole('searchbox');
+  const toggle = panel.locator('button[aria-controls=explore-trace-filters]');
+  for (const width of [1331, 390]) {
+    await resize(page, width);
+    await search.fill('service');
+    await toggle.press('Enter');
+    await expect(search).toBeHidden();
+    await expect(toggle).toBeFocused();
+    await toggle.press('Space');
+    await expect(search).toHaveValue('service');
+    await expect(groups.locator('tbody tr')).toHaveCount(2);
+  }
 });

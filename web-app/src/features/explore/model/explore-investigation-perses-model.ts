@@ -168,12 +168,12 @@ export function createInvestigationLogResult(
     outcome: {
       state: 'ready',
       truncated,
-      data: { rows: records.map(persesLogRow), total: records.length + (truncated ? 1 : 0) }
+      data: { rows: records.map(investigationLogRow), total: records.length + (truncated ? 1 : 0) }
     }
   };
 }
 
-function persesLogRow(record: InvestigationLogRecord) {
+export function investigationLogRow(record: InvestigationLogRecord) {
   return {
     logRecordUid: record.logRecordUid,
     timeUnixNano: record.timeUnixNano,

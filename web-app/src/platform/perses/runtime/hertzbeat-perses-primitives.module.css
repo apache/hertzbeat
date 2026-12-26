@@ -146,23 +146,10 @@
   flex: 1 1 auto;
 }
 
-.primitive[data-metric-panel='StatChart'] .runtime :global(.MuiCardContent-root .MuiTypography-body1) {
-  max-width: 100%;
-  overflow: hidden;
-  font-size: 12px !important;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 @media (width <= 700px) {
-  .primitive[data-variant='fill']:not([data-metric-panel]) {
+  .primitive[data-variant='fill'] {
     height: 480px;
     flex: none;
-  }
-
-  .primitive[data-variant='fill'][data-metric-panel] {
-    height: 100%;
-    min-height: 0;
   }
 }
 

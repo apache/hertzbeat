@@ -29,10 +29,10 @@ const targets = ['First website', 'Second website', 'Pinned website'].map((name,
   instance: null
 }));
 
-function nativePanel(follow: boolean) {
+function nativePanel(follow: boolean, grouped = false) {
   const panel = structuredClone(dashboard.spec.panels.jvm);
   panel.spec.display.name = follow ? 'Following response time' : 'Fixed response time';
-  const common = { app: 'website', group: 'summary' };
+  const common = { app: 'website', group: 'summary', ...(grouped && { dimension: 'site' }) };
   const monitor = follow ? { mode: 'follow', ...common } : { mode: 'fixed', ids: [9], ...common };
   Object.assign(panel.spec.queries[0].spec.plugin.spec, {
     query: { signal: 'metrics', queryKind: 'time-series', metric: { name: 'responseTime', monitor } }
@@ -40,8 +40,12 @@ function nativePanel(follow: boolean) {
   return panel;
 }
 
-async function nativeBoard(page: Page) {
-  await prepareVisualPage(page, 'dashboards', 'en-US');
+async function nativeBoard(
+  page: Page,
+  view: 'trend' | 'readings' | 'isolated' = 'trend',
+  theme: 'default' | 'dark' = 'default'
+) {
+  await prepareVisualPage(page, 'dashboards', 'en-US', theme, { nativeDate: true });
   const document = structuredClone(dashboard);
   const items = document.spec.layouts[0].spec.items.slice(0, 2);
   items[1].content.$ref = '#/spec/panels/pinned';
@@ -49,9 +53,15 @@ async function nativeBoard(page: Page) {
     ...document.spec,
     variables: [],
     monitorSelector: { app: 'website', defaultId: 7 },
-    panels: { jvm: nativePanel(true), pinned: nativePanel(false) },
+    panels: { jvm: nativePanel(true, view === 'isolated'), pinned: nativePanel(false) },
     layouts: [{ kind: 'Grid', spec: { items } }]
   };
+  if (view === 'readings') {
+    Object.assign(spec.panels.jvm.spec, { plugin: { kind: 'Table', spec: { density: 'compact' } } });
+    Object.assign(spec.panels.pinned.spec, {
+      plugin: { kind: 'GaugeChart', spec: { calculation: 'last-number', format: { unit: 'decimal' }, max: 150 } }
+    });
+  }
   const dashboardKey = document.metadata.name;
   const row = {
     version: 'hertzbeat-perses-v1',
@@ -74,13 +84,23 @@ async function nativeBoard(page: Page) {
       calls.push(id);
       expect(searchParams.get('field')).toBe('responseTime');
       expect(searchParams.get('group')).toBe('summary');
-      const points = [0, 30100, 59830, 90200].map(delta => ({
-        timestamp: start + delta,
-        value: id + delta / 1000,
-        dimension: null
-      }));
+      const isolated = view === 'isolated';
+      const points = isolated
+        ? Array.from({ length: 32 }, (_, i) => ({
+            timestamp: start + i * 3400,
+            value: 10 + i,
+            dimension: id === 7 ? (i % 2 ? 'site-a' : 'site-b') : null
+          }))
+        : [0, 30100, 59830, 90200].map(delta => ({
+            timestamp: start + delta,
+            value: id + delta / 1000,
+            dimension: null
+          }));
       return route.fulfill({
-        json: { code: 0, data: { monitor, unit: 'ms', intervalSeconds: 30, result: { points, truncated: false } } }
+        json: {
+          code: 0,
+          data: { monitor, unit: 'ms', intervalSeconds: isolated ? 1 : 30, result: { points, truncated: false } }
+        }
       });
     }
     if (pathname.endsWith('/catalog')) {
@@ -96,11 +116,11 @@ async function nativeBoard(page: Page) {
         dashboard: dashboardKey,
         start: String(start),
         end: String(end),
-        timeZone: 'UTC'
+        timeZone: view === 'readings' ? 'Asia/Seoul' : 'UTC'
       }).toString()
   );
   const main = page.getByRole('main');
-  await expect(main.getByRole('img', { name: /response time/u })).toHaveCount(2);
+  if (view !== 'readings') await expect(main.getByRole('img', { name: /response time/u })).toHaveCount(2);
   await settleVisualPage(page);
   return { main, calls, writes };
 }
@@ -145,5 +165,99 @@ test('native editor hides telemetry context, restores the local source draft and
   await expect(main.getByRole('combobox', { name: 'Monitor binding' })).toBeEnabled();
   await settleVisualPage(page);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(391);
+  expect(writes).toEqual([]);
+});
+
+for (const theme of ['default', 'dark'] as const) {
+  test(
+    'monitor table uses the dashboard zone and an unconfigured gauge uses the ' + theme + ' accent',
+    async ({ page }) => {
+      await page.addInitScript(() => {
+        const draw = Reflect.get(CanvasRenderingContext2D.prototype, 'fillText');
+        CanvasRenderingContext2D.prototype.fillText = function (text, ...args) {
+          if (text.includes('ms') && this.canvas instanceof HTMLCanvasElement) {
+            this.canvas.dataset.readingFont = this.font;
+            this.canvas.dataset.readingWidth = String(this.measureText(text).width);
+          }
+          draw.call(this, text, ...args);
+        };
+      });
+      const { main, calls, writes } = await nativeBoard(page, 'readings', theme);
+      const table = main.locator('[data-dashboard-plugin="Table"]');
+      await expect(table).toContainText('Asia/Seoul');
+      await expect(table).toContainText('Monitor ID');
+      await expect(table).not.toContainText('hertzbeat_monitor_id');
+      await expect(table).toContainText('19:29:30');
+      await expect(table).toContainText(/97\.2(?:0)?\s*ms/u);
+      await expect(table).not.toContainText(String(start + 90200));
+      const gauge = main.locator('[data-dashboard-plugin="GaugeChart"] canvas').first();
+      await expect(gauge).toBeVisible();
+      const accent = await gauge.evaluate(element =>
+        getComputedStyle(element).getPropertyValue('--hb-brand-accent').trim()
+      );
+      await expect
+        .poll(() =>
+          gauge.evaluate((element: HTMLCanvasElement, hex: string) => {
+            const pixels = element.getContext('2d')!.getImageData(0, 0, element.width, element.height).data;
+            const rgb = Number.parseInt(hex.slice(1), 16);
+            let colored = 0;
+            for (let i = 0; i < pixels.length; i += 4) {
+              if (pixels[i + 3] > 200 && ((pixels[i] << 16) | (pixels[i + 1] << 8) | pixels[i + 2]) === rgb) colored++;
+            }
+            return (colored * 4) / pixels.length;
+          }, accent)
+        )
+        .toBeGreaterThan(0.01);
+      await expect(gauge).toHaveAttribute('data-reading-font', /Geist/u);
+      await expect
+        .poll(async () =>
+          Number.parseFloat((await gauge.getAttribute('data-reading-font'))?.match(/([\d.]+)px/u)?.[1] ?? '0')
+        )
+        .toBeGreaterThan(16);
+      for (const width of [1331, 390]) {
+        if (width === 390) await resize(page, width);
+        await gauge.scrollIntoViewIfNeeded();
+        await expect
+          .poll(() =>
+            gauge.evaluate(c => {
+              const pixels = Number(c.dataset.readingWidth);
+              return pixels > 0 && pixels <= c.getBoundingClientRect().width;
+            })
+          )
+          .toBe(true);
+      }
+      expect([...calls].sort()).toEqual([7, 9]);
+      expect(writes).toEqual([]);
+    }
+  );
+}
+
+test('isolated native collections remain visible and only grouped trends need a legend', async ({ page }) => {
+  const { main, calls, writes } = await nativeBoard(page, 'isolated');
+  const grouped = main.getByRole('img', { name: 'Following response time' });
+  const single = main.getByRole('img', { name: 'Fixed response time' });
+  const plot = single.locator('canvas').first();
+  await expect(plot).toBeVisible();
+  // Count painted samples, excluding the neutral axes and their labels.
+  await expect
+    .poll(() =>
+      plot.evaluate((canvas: HTMLCanvasElement) => {
+        const pixels = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
+        let colored = 0;
+        for (let i = 0; i < pixels.length; i += 4) {
+          if (pixels[i + 3] < 95) continue;
+          const r = pixels[i],
+            g = pixels[i + 1],
+            b = pixels[i + 2];
+          if (Math.max(r, g, b) - Math.min(r, g, b) > 40) colored++;
+        }
+        return colored;
+      })
+    )
+    .toBeGreaterThan(32);
+  await expect(single).not.toContainText('Pinned website');
+  await expect(grouped).toContainText('site-a');
+  await expect(grouped).toContainText('site-b');
+  expect([...calls].sort()).toEqual([7, 9]);
   expect(writes).toEqual([]);
 });

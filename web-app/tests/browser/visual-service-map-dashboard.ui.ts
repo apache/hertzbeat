@@ -73,7 +73,7 @@ for (const width of [1331, 390]) {
       });
     });
     const end = Date.parse('2026-12-07T10:30:00Z');
-    for (const start of [end - 120_000, end - 60_000]) {
+    for (const start of [end - 30 * 86_400_000, end - 120_000, end - 60_000]) {
       const params = new URLSearchParams({
         dashboard: row.dashboardKey,
         start: String(start),
@@ -108,7 +108,7 @@ for (const width of [1331, 390]) {
       });
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width + 1);
     }
-    expect(reads).toHaveLength(2);
+    expect(reads).toHaveLength(3);
     const panel = page.locator('[data-service-map-panel]');
     const group = panel.getByRole('combobox');
     await group.focus();
@@ -120,7 +120,7 @@ for (const width of [1331, 390]) {
     expect(href.searchParams.get('nodeId')).toMatch(/^(checkout|cart)$/);
     await link.click();
     await expect(page).toHaveURL(href.toString());
-    await expect.poll(() => reads.length).toBeGreaterThan(2);
+    await expect.poll(() => reads.length).toBeGreaterThan(3);
     const detail = reads.at(-1)!.searchParams;
     expect(detail.get('start')).toBe(String(end - 60_000));
     for (const key of ['nodeId', 'groupBy', 'nodeOrigin', 'search']) expect(detail.has(key)).toBe(false);

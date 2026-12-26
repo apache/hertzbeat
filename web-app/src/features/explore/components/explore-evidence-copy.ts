@@ -79,3 +79,24 @@ function copyDuringUserGesture(text: string) {
     document.removeEventListener('copy', onCopy);
   }
 }
+
+function isRecordCopy(event: React.KeyboardEvent<HTMLElement>) {
+  if (event.key.toLowerCase() !== 'c' || event.ctrlKey === event.metaKey) return false;
+  if (event.shiftKey || event.altKey || window.getSelection()?.isCollapsed === false) return false;
+  const target = event.target;
+  return (
+    target instanceof Element &&
+    event.currentTarget.contains(target) &&
+    !target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')
+  );
+}
+
+export function useLogRecordCopy(json: string, current: boolean) {
+  const { copy, sequence, status } = useEvidenceCopy(json);
+  const onCopyKey = (event: React.KeyboardEvent<HTMLElement>) => {
+    if (!current || event.defaultPrevented || event.nativeEvent.isComposing || !isRecordCopy(event)) return;
+    event.preventDefault();
+    void copy();
+  };
+  return { copy, onCopyKey, status, sequence };
+}

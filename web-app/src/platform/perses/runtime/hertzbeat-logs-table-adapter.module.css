@@ -170,7 +170,7 @@
   cursor: pointer;
 }
 
-.adapter :global([data-hertzbeat-log-trigger='true']:focus-visible) {
+.adapter :global([data-log-index][role='row']:focus-visible) {
   outline: 2px solid var(--ant-color-primary);
   outline-offset: -2px;
 }

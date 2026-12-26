@@ -53,7 +53,7 @@ export function ExploreWorkspaceResults({
   metricEditor?: ReturnType<typeof useMetricPlanEditor>;
   inspectorAnalysis: ReturnType<typeof useLogInspectorAnalysis>;
 }) {
-  const inventory = useMetricInventory(controller.query);
+  const inventory = useMetricInventory(controller.query, { draft: controller.submission.draft });
   const metrics = controller.query.signal === 'metrics';
   const dirty = JSON.stringify(controller.submission.draft) !== JSON.stringify(draftFromQuery(controller.query));
   const result = (

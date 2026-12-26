@@ -59,7 +59,11 @@ export function formatShortLocalTimeRange(
   return toZone ? `${range} ${toZone}` : range;
 }
 
-export function formatZonedTimeRange(from: number, to: number, options: { timeZone: string; locale?: string }) {
+export function formatZonedTimeRange(
+  from: number,
+  to: number,
+  options: { timeZone: string; locale?: string; date?: boolean }
+) {
   const label = formatShortLocalTimeRange(from, to, options);
   return label.endsWith(' ' + options.timeZone) ? label : label + ' · ' + options.timeZone;
 }

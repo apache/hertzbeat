@@ -83,7 +83,7 @@ describe('HertzBeat Perses plugin loader', () => {
     expect(vi.mocked(TimeSeriesChartPanel).mock.lastCall?.[0]).toEqual(props);
   });
 
-  it('registers no obsolete trace panels or query bridge for directly rendered native trace components', async () => {
+  it('registers the pinned dashboard plugins and only host-owned query bridges', async () => {
     const resources = await hertzBeatPersesMultiSignalPluginLoader.getInstalledPlugins();
     expect(resources.map(resource => resource.metadata.name)).toEqual([
       'hertzbeat-perses-runtime',
@@ -91,7 +91,15 @@ describe('HertzBeat Perses plugin loader', () => {
       '@perses-dev/logs-table-plugin',
       '@perses-dev/stat-chart-plugin',
       '@perses-dev/gauge-chart-plugin',
-      '@perses-dev/table-plugin'
+      '@perses-dev/table-plugin',
+      '@perses-dev/bar-chart-plugin',
+      '@perses-dev/pie-chart-plugin',
+      '@perses-dev/histogram-chart-plugin',
+      '@perses-dev/heatmap-chart-plugin',
+      '@perses-dev/scatter-chart-plugin',
+      '@perses-dev/timeseries-table-plugin',
+      '@perses-dev/markdown-plugin',
+      '@perses-dev/tracing-gantt-chart-plugin'
     ]);
     expect(resources[0]!.spec.plugins.map(plugin => plugin.kind)).toEqual([
       'Annotation',
@@ -112,9 +120,24 @@ describe('HertzBeat Perses plugin loader', () => {
       '@perses-dev/logs-table-plugin',
       '@perses-dev/stat-chart-plugin',
       '@perses-dev/gauge-chart-plugin',
-      '@perses-dev/table-plugin'
+      '@perses-dev/table-plugin',
+      '@perses-dev/bar-chart-plugin',
+      '@perses-dev/pie-chart-plugin',
+      '@perses-dev/histogram-chart-plugin',
+      '@perses-dev/heatmap-chart-plugin',
+      '@perses-dev/scatter-chart-plugin',
+      '@perses-dev/timeseries-table-plugin',
+      '@perses-dev/markdown-plugin',
+      '@perses-dev/tracing-gantt-chart-plugin'
     ]);
 
+    for (const resource of resources.slice(6)) {
+      const plugins = await hertzBeatPersesMultiSignalPluginLoader.importPluginModule(resource);
+      for (const panel of resource.spec.plugins) {
+        expect(panel.kind).toBe('Panel');
+        expect(plugins).toHaveProperty(panel.spec.name);
+      }
+    }
     const snapshotResource = resources[0]!;
     const loaded = (await hertzBeatPersesMultiSignalPluginLoader.importPluginModule(snapshotResource)) as Record<
       string,

@@ -16,7 +16,8 @@
  */
 
 import { DEFAULT_LOG_ANALYSIS, encodeLogAnalysis } from '@/platform/perses';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { EditorView } from '@codemirror/view';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { TFunction } from 'i18next';
 
@@ -91,6 +92,23 @@ describe('Logs advanced authoring drawers', () => {
     expect(close).toHaveBeenCalledOnce();
     fireEvent.click(within(dialog).getByRole('button', { name: 'explore.logAnalysis.reset' }));
     expect(within(dialog).getByRole('button', { name: 'common.confirm' })).toBeEnabled();
+  });
+
+  it('focuses the source B editor and selects the server diagnostic in the comparison drawer', async () => {
+    const diagnostic = { issue: 'unexpected_token', start: 0, end: 7, expression: 'service:' } as const;
+    render(
+      <ExploreLogsComparisonDrawer
+        draft={{ ...draft, query: diagnostic.expression, searchSyntax: 'structured-v1' }}
+        diagnostic={diagnostic}
+        updateField={vi.fn()}
+        close={vi.fn()}
+        t={t}
+      />
+    );
+    const input = await screen.findByRole('combobox', { name: 'explore.queryLabels.logs' });
+    await waitFor(() => expect(input).toHaveFocus());
+    const view = EditorView.findFromDOM(input);
+    expect(view?.state.selection.main).toMatchObject({ from: 0, to: 7 });
   });
 
   it('rejects an invalid comparison formula before it reaches the query draft', () => {

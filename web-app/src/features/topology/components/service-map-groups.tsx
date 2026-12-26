@@ -22,13 +22,12 @@ import type { TopologyQuery } from '../model/topology-model';
 import { Select, Space, Tag } from 'antd';
 import { useTranslation } from 'react-i18next';
 import type { ServiceMapDisplay } from '@/shared/navigation/service-map-panel';
-import type { TopologyNode } from '../model/topology-contract';
-import type { TopologyInteraction } from '../model/topology-view-model';
+import type { TopologyInteraction, TopologyPresentation } from '../model/topology-view-model';
 import styles from './topology-page.module.css';
 
 type Props = {
   groupBy: ServiceMapDisplay['groupBy'];
-  nodes: TopologyNode[];
+  nodes: TopologyPresentation['graph']['nodes'];
   selected: TopologyInteraction['selected'];
   select: (id: string) => void;
 };
@@ -40,7 +39,7 @@ export function ServiceMapGroups({ groupBy, nodes, selected, select }: Props) {
   for (const node of nodes) {
     const name = node.observation?.profile[groupBy] || t('serviceMap.otherServices');
     const items = groups.get(name) ?? [];
-    items.push({ label: node.observation?.name ?? node.entityName, value: node.id });
+    items.push({ label: node.displayLabel ?? node.observation?.name ?? node.entityName, value: node.id });
     groups.set(name, items);
   }
   const label = t('serviceMap.groupBy') + ' · ' + t('serviceMap.' + groupBy);

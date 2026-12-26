@@ -16,6 +16,7 @@
  */
 
 import { Alert, Button, Modal } from 'antd';
+import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { countNewServices, type RegistrationDialogView } from '../model/entity-registration-model';
@@ -45,6 +46,11 @@ export function RegistrationDialog({ view }: { view: RegistrationDialogView }) {
 
 function RegistrationFooter({ view }: { view: RegistrationDialogView }) {
   const { t } = useTranslation();
+  const close = useRef<HTMLButtonElement>(null);
+  const complete = view.review.selectionLocked && !view.review.actionable.length && !view.applyPending;
+  useEffect(() => {
+    if (complete) close.current?.focus();
+  }, [complete]);
   const label = view.review.selectionLocked
     ? view.review.actionable.length
       ? t('entityRegistration.retry', { count: view.review.actionable.length })
@@ -52,7 +58,7 @@ function RegistrationFooter({ view }: { view: RegistrationDialogView }) {
     : t('entityRegistration.confirm', { count: view.review.reviewed.length });
   return (
     <div className={styles.footer}>
-      <Button onClick={view.close} disabled={view.applyPending}>
+      <Button ref={close} onClick={view.close} disabled={view.applyPending}>
         {t('common.close')}
       </Button>
       <Button

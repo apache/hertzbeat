@@ -37,8 +37,9 @@ async function checkPage(
     errors.push('unexpected page state ' + report.state);
   const retry = page.getByRole('button', { name: /^(Retry|Try again|重\s*试)$/iu });
   if (await retry.count()) errors.push('visible retry action after loading');
-  if (!report.checks.controls && !(await page.getByRole('heading').count()))
-    errors.push('missing headings and controls');
+  // Only the static 404 page can be checked from its heading alone.
+  const measured = id === 'not-found' ? await page.getByRole('heading').count() : report.checks.controls;
+  if (!measured) errors.push('missing expected page content for measurement');
   if (id.startsWith('explore-') || id === 'instrumentation-config') {
     const expected = id === 'explore-metrics' ? 'empty' : 'rendered';
     if (report.state !== expected) errors.push('expected ' + expected + ', got ' + report.state);

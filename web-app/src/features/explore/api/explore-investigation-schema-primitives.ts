@@ -93,28 +93,21 @@ export const investigationIdentitySchema = z
   })
   .strict();
 
+const truncatedKeys = z
+  .array(requiredText(192))
+  .max(128)
+  .refine(keys => new Set(keys).size === keys.length)
+  .optional();
 const truncatedFieldsSchema = z
-  .object({
-    attributes: z
-      .array(requiredText(192))
-      .max(128)
-      .refine(keys => new Set(keys).size === keys.length)
-      .optional(),
-    resourceAttributes: z
-      .array(requiredText(192))
-      .max(128)
-      .refine(keys => new Set(keys).size === keys.length)
-      .optional()
-  })
+  .object({ attributes: truncatedKeys, resourceAttributes: truncatedKeys })
   .strict()
-  .optional()
-  .transform(value => ({ attributes: value?.attributes ?? [], resourceAttributes: value?.resourceAttributes ?? [] }));
+  .optional();
 
 function validateTruncatedFields(
   record: {
     attributes: Record<string, string>;
     resourceAttributes: Record<string, string>;
-    truncatedFields?: { attributes?: string[]; resourceAttributes?: string[] } | undefined;
+    truncatedFields?: z.infer<typeof truncatedFieldsSchema>;
   },
   context: z.RefinementCtx
 ) {
@@ -132,7 +125,7 @@ function validateTruncatedFields(
   }
 }
 
-export const investigationLogRecordSchema = z
+export const selectedLogRecordSchema = z
   .object({
     logRecordUid: z.string().regex(LOG_RECORD_UID_PATTERN),
     timeUnixNano: positiveDecimal,
@@ -149,6 +142,15 @@ export const investigationLogRecordSchema = z
   })
   .strict()
   .superRefine(validateTruncatedFields);
+
+// Preview tables normalize empty lists. The selected log retains the fields returned by the API for JSON and copy.
+export const investigationLogRecordSchema = selectedLogRecordSchema.transform(record => ({
+  ...record,
+  truncatedFields: {
+    attributes: record.truncatedFields?.attributes ?? [],
+    resourceAttributes: record.truncatedFields?.resourceAttributes ?? []
+  }
+}));
 
 const traceSpanSchema = z
   .object({

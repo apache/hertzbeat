@@ -17,7 +17,7 @@
 
 import { Select } from 'antd';
 import type { TFunction } from 'i18next';
-import { HertzBeatMetricTimeSeriesResult } from '@/platform/perses';
+import { HertzBeatMetricTimeSeriesResult, MetricSplitLabelField, metricSplitTitle } from '@/platform/perses';
 import type { ExactTimeWindow } from '@/shared/query-context';
 import type { MetricConsole } from '../model/explore-signal-contract';
 import { metricPoints, type MetricSeries } from '../model/explore-signal-model';
@@ -51,10 +51,10 @@ export function MetricSplitResult(props: Props) {
         {split.groups.map((group, index) => (
           <MetricSplitChart
             domain={domain}
-            key={JSON.stringify([group.value])}
+            key={group.key}
             {...props}
             series={group.series}
-            title={`${view.splitBy}: ${group.value ?? t('explore.metricComposition.missingLabel')}`}
+            title={metricSplitTitle(split.dimensions, group.values, t('explore.metricComposition.missingLabel'))}
             revision={props.revision + index}
           />
         ))}
@@ -73,12 +73,14 @@ function MetricSplitChart({
   view,
   domain
 }: Props & { title: string; domain: { min: number; max: number } | undefined }) {
-  const result = createExploreMetricPersesResult(query, data, timeWindow, revision, series);
+  const result = createExploreMetricPersesResult(query, data, timeWindow, revision, series, t);
   return (
     <section className={styles.group}>
       <h4>{title}</h4>
       <HertzBeatMetricTimeSeriesResult
         timeSeriesDisplay={view.chart?.display}
+        timeSeriesAppearance="workbench"
+        timeSeriesStyle={view.chart}
         timeSeriesLegend={view.chart?.legend}
         timeSeriesYDomain={domain}
         className={styles.chart ?? ''}
@@ -118,13 +120,7 @@ function MetricSplitControls({
         }))}
         onChange={splitRankBy => onViewChange({ ...view, splitRankBy })}
       />
-      <Select
-        aria-label={t('explore.metricComposition.splitBy')}
-        placeholder={t('explore.metricComposition.splitBy')}
-        value={view.splitBy}
-        options={labels.map(value => ({ value, label: value }))}
-        onChange={splitBy => onViewChange({ ...view, splitBy })}
-      />
+      <MetricSplitLabelField view={view} available={labels} onChange={splitBy => onViewChange({ ...view, splitBy })} />
       <Select
         aria-label={t('explore.metricComposition.splitOrder')}
         value={view.splitOrder ?? 'top'}

@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { serviceMapPath, serviceCallSource } from '@/features/topology/navigation';
 import { buildAgentWorkspacePath, entityInvestigationTarget } from '@/features/ai-workspace';
 
 import {
@@ -38,7 +39,12 @@ export function buildEntityInspectionActions(
       if (target) navigate(buildAgentWorkspacePath(target));
     },
     explore: (signal: EntityExploreSignal) => {
-      if (signals?.kind === 'ready' && signals.capabilities[signal] === 'available') {
+      if (
+        signals?.kind === 'ready' &&
+        (signals.plan.anchor.context.serviceName ||
+          signals.plan.telemetrySource !== undefined ||
+          signals.capabilities[signal] === 'available')
+      ) {
         navigate(buildEntitySignalHandoffPath(signals.plan, signal));
         return;
       }
@@ -47,6 +53,22 @@ export function buildEntityInspectionActions(
     },
     topology: () => {
       if (evidence.kind !== 'ready') return;
+      const anchor = signals?.kind === 'ready' ? signals.plan.anchor : undefined;
+      if (anchor?.context.serviceName) {
+        const { serviceName, serviceNamespace, environment } = anchor.context;
+        navigate(
+          serviceMapPath({
+            sourceKind: serviceCallSource,
+            depth: 2,
+            centerService: serviceName,
+            ...(serviceNamespace && { centerNamespace: serviceNamespace }),
+            ...(environment && { environment }),
+            window: anchor.window,
+            timeZone: anchor.window.timeZone
+          })
+        );
+        return;
+      }
       const path = buildEntityTopologyPath(evidence.detail, returnTo);
       navigate(signals?.kind === 'ready' ? withExactWindow(path, signals.plan.anchor.window) : path);
     }

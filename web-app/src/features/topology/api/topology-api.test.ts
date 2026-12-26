@@ -308,6 +308,29 @@ describe('topology API', () => {
     );
   });
 
+  it.each([null, ''])('reads absent deployment coordinates emitted for inferred peers as %s', async value => {
+    const peer = {
+      ...graph.nodes[1],
+      entityType: 'postgresql',
+      entityName: 'postgresql',
+      environment: value,
+      namespace: value,
+      evidenceBadges: ['otlp-trace-call', 'inferred-peer', 'db.system']
+    };
+    http.apiMessageGet.mockResolvedValueOnce({ ...graph, nodes: [graph.nodes[0], peer] });
+    const result = await loadTopologyGraph({ depth: 1 });
+    expect(result.nodes[1]).toMatchObject({ entityName: 'postgresql', environment: '', namespace: '' });
+    expect(result.edges).toHaveLength(1);
+  });
+
+  it.each([{ namespace: '   ' }, { environment: '  ' }, { entityName: '' }])(
+    'rejects malformed node dimensions %o',
+    async patch => {
+      http.apiMessageGet.mockResolvedValueOnce({ ...graph, nodes: [graph.nodes[0], { ...graph.nodes[1], ...patch }] });
+      await expect(loadTopologyGraph({ depth: 1 })).rejects.toBeInstanceOf(TopologyContractError);
+    }
+  );
+
   it('strictly rejects malformed graph and nested metric contracts without substituting an empty graph', async () => {
     const missingCompleteness = { ...graph };
     Reflect.deleteProperty(missingCompleteness, 'partial');

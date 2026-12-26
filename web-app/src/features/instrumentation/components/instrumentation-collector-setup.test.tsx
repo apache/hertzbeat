@@ -114,10 +114,13 @@ describe('collector samples', () => {
     expect(checks).toContain('runtime/linux-arm64/hertzbeat-otel-runtime');
     expect(checks).toContain('runtime/linux-amd64/hertzbeat-otel-runtime');
     expect(checks).toContain('1159 4317 4318 8888 13133');
+    expect(checks).toContain('COMMON_SECRET');
+    expect(checks).toContain('CLUSTER_AUTH_ACTIVE_SECRET');
     expect(checks).toContain("test -r '/var/log/nginx/access.log'");
     expect(checks).toContain('command -v curl');
     const merge = collectorChecks('nginx', { launch: 'merge' });
     expect(merge).not.toContain('netstat -tln');
+    expect(merge).not.toContain('COMMON_SECRET');
     expect(merge).not.toContain('command -v curl');
     expect(merge).toContain("test -r '/var/log/nginx/access.log'");
     expect(checks).not.toMatch(/sudo|chmod|chown|mkdir|touch/);

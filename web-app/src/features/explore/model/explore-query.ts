@@ -23,8 +23,8 @@ import { validLogSort } from './explore-log-order';
 import { isLogRecordUid, validExploreTimeZone, traceLookupError } from './explore-field-contract';
 import { parseTraceStructure } from './explore-trace-structure';
 
-import { validTraceQueryMode } from './explore-trace-operation';
-import type { ExploreQuery, LogExploreQuery, TraceExploreQuery } from './explore-query-types';
+import { validTraceOperationScope } from './explore-trace-operation';
+import type { ExploreQuery, LogExploreQuery, MetricExploreQuery, TraceExploreQuery } from './explore-query-types';
 export type * from './explore-query-types';
 export { timeRangeMilliseconds } from './explore-time-range';
 
@@ -81,7 +81,9 @@ export function traceListId(query: TraceExploreQuery) {
 
 function validTraceScope(query: TraceExploreQuery) {
   if (query.traceSearchId !== undefined && traceLookupError(query.traceSearchId, undefined)) return false;
-  return !traceLookupError(query.traceId, query.spanId) && validTraceQueryMode(query, validTraceStructureQuery(query));
+  return (
+    !traceLookupError(query.traceId, query.spanId) && validTraceStructureQuery(query) && validTraceOperationScope(query)
+  );
 }
 
 function entityOrMonitorHandoffState(query: ExploreQuery): 'scoped' | 'invalid' | undefined {
@@ -171,8 +173,21 @@ export function isMetricReceiptWindow(query: ExploreQuery) {
     query.signal === 'metrics' &&
     Boolean(query.intakeProfileId && query.serviceName) &&
     !query.windowMode &&
+    usesRawMetricDefaults(query) &&
     validExactWindow(query.start, query.end) &&
     (query.metricFilter ?? '') === onboardingScopeFilter('metrics', query)
+  );
+}
+
+function usesRawMetricDefaults(query: MetricExploreQuery) {
+  return (
+    !query.seriesRank &&
+    !query.seriesOutliers &&
+    !query.step &&
+    !query.referenceJoin &&
+    query.semantic_mode !== 'combined' &&
+    (!query.aggregation || query.aggregation === 'sum') &&
+    (!query.temporalAggregation || query.temporalAggregation === 'raw')
   );
 }
 

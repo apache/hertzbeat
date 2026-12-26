@@ -40,12 +40,15 @@ export function useMonitorMetricLayoutCommandOwner(application: string | undefin
     if (activeOwnerRef.current && !sameOwner(activeOwnerRef.current, currentOwner)) {
       activeOwnerRef.current = null;
     }
+    return () => {
+      currentOwnerRef.current = null;
+    };
   });
 
   const isCurrent = (owner: MonitorMetricLayoutCommandOwner) =>
     sameOwner(owner, currentOwnerRef.current) && sameOwner(owner, activeOwnerRef.current);
   const beginEdit = () => {
-    if (!currentOwner) return false;
+    if (!currentOwner || !sameOwner(currentOwner, currentOwnerRef.current)) return false;
     activeOwnerRef.current = currentOwner;
     setActiveOwner(currentOwner);
     return true;

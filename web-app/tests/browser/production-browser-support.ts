@@ -25,6 +25,7 @@ export type BrowserBackend = {
   setupAdministratorWrites?: number;
   setupCompletionWrites?: number;
   liveLogSse?: boolean;
+  idleNotifications?: boolean;
   monitorRows?: boolean;
   onMissingFixture?: (path: string) => void;
   topologyRequests?: number;
@@ -36,12 +37,29 @@ export async function installBackendContract(page: Page, backend: BrowserBackend
   await page.route('**/api/**', route => respond(route, backend));
 }
 
+export function topologyNodeRow(page: Page, name: string) {
+  return page
+    .locator('#topology-evidence-table')
+    .getByRole('row')
+    .filter({ has: page.getByRole('cell', { name, exact: true }) });
+}
+
+function liveStreamPath({ pathname, search }: URL, backend: BrowserBackend) {
+  if (
+    backend.idleNotifications &&
+    (pathname === '/api/alert/sse/subscribe' || pathname === '/api/manager/sse/subscribe')
+  )
+    return pathname;
+  if (backend.liveLogSse && pathname === '/api/logs/sse/subscribe') return pathname + search;
+}
+
 async function respond(route: Route, backend: BrowserBackend) {
   const request = route.request();
   const requestUrl = new URL(request.url());
   const path = requestUrl.pathname;
-  if (backend.liveLogSse && path === '/api/logs/sse/subscribe') {
-    await route.continue({ url: `${liveLogSseOrigin}${path}${requestUrl.search}` });
+  const stream = liveStreamPath(requestUrl, backend);
+  if (stream) {
+    await route.continue({ url: liveLogSseOrigin + stream });
     return;
   }
   if (path === '/api/topology') backend.topologyRequests = (backend.topologyRequests ?? 0) + 1;

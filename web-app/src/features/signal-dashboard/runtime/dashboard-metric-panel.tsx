@@ -22,7 +22,7 @@ import {
   type HertzBeatMetricQueryOutcome
 } from '@/platform/perses';
 import type { HertzBeatMetricCompositionQuery, HertzBeatQueryOutcome } from '@/platform/perses';
-import type { MetricComposition } from '@/platform/perses';
+import type { MetricComposition, MetricView } from '@/platform/perses';
 import { metricSourceOutcome } from '@/platform/perses';
 import type { DashboardPanelRuntimeProps } from '../model/dashboard-panel-runtime-model';
 import { DashboardMetricComposition } from './dashboard-metric-composition';
@@ -46,7 +46,6 @@ type Props = {
   timeZone?: string | undefined;
 };
 export function DashboardMetricPanel({ data, plugin, common, timeZone }: Props) {
-  const metricPanel = metricPanelFromPlugin(plugin);
   if (data.kind === 'metric-composition')
     return (
       <DashboardMetricComposition
@@ -54,12 +53,7 @@ export function DashboardMetricPanel({ data, plugin, common, timeZone }: Props) 
         query={data.query}
         outcome={data.outcome}
         timeZone={timeZone}
-        metricPanel={metricPanel}
-        view={
-          plugin.kind === 'TimeSeriesChart'
-            ? (plugin.spec.metricView ?? { mode: 'chart', hidden: [] })
-            : { mode: 'chart', hidden: [] }
-        }
+        view={panelView(plugin)}
       />
     );
   if (data.kind === 'metrics' && plugin.kind === 'TimeSeriesChart' && plugin.spec.metricView) {
@@ -69,11 +63,12 @@ export function DashboardMetricPanel({ data, plugin, common, timeZone }: Props) 
         {...common}
         query={data.query}
         outcome={outcome}
-        view={plugin.spec.metricView}
+        view={panelView(plugin)}
         timeZone={timeZone}
       />
     );
   }
+  const multiple = data.outcome.state === 'ready' && data.outcome.data.series.length > 1;
   return (
     <NativeHistogramChart
       series={plugin.kind === 'TimeSeriesChart' && data.outcome.state === 'ready' ? data.outcome.data.series : []}
@@ -82,8 +77,8 @@ export function DashboardMetricPanel({ data, plugin, common, timeZone }: Props) 
         {...common}
         query={data.query}
         outcome={data.outcome}
-        timeSeriesCompact
-        metricPanel={metricPanel}
+        timeSeriesCompact={!data.query.metric.monitor && !multiple}
+        timeSeriesLegend={multiple}
         timeSeriesDisplay={plugin.kind === 'TimeSeriesChart' ? plugin.spec.visual?.display : undefined}
         timeWindowChangeEnabled={false}
       />
@@ -91,10 +86,12 @@ export function DashboardMetricPanel({ data, plugin, common, timeZone }: Props) 
   );
 }
 
-function metricPanelFromPlugin(plugin: Props['plugin']) {
-  if (plugin.kind === 'GaugeChart') return { kind: plugin.kind, max: plugin.spec.max };
-  if (plugin.kind === 'StatChart' || plugin.kind === 'Table') return { kind: plugin.kind };
-  return undefined;
+function panelView(plugin: Props['plugin']): MetricView {
+  const spec = plugin.kind === 'TimeSeriesChart' ? plugin.spec : undefined;
+  const view: MetricView = spec?.metricView ?? { mode: 'chart', hidden: [] };
+  const display = spec?.visual?.display;
+  if (!display || view.chart?.display) return view;
+  return { ...view, chart: { ...view.chart, display } };
 }
 
 function scalarComposition(data: {

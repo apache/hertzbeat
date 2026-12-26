@@ -18,7 +18,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 
-import { installBackendContract } from './production-browser-support';
+import { installBackendContract, topologyNodeRow } from './production-browser-support';
 
 test('Passport and Setup have no serious or critical automated accessibility violations', async ({ page }) => {
   await installBackendContract(page, { setupComplete: true, authenticated: false });
@@ -56,7 +56,7 @@ test('Topology canvas and selected inspector have no serious or critical automat
   await installBackendContract(page, { setupComplete: true, authenticated: true });
   await page.goto('/topology');
   await expect(page.locator('main canvas').first()).toBeVisible();
-  await page.getByRole('row', { name: /checkout-api/u }).click();
+  await topologyNodeRow(page, 'checkout-api').click();
   await expect(page.getByRole('heading', { level: 4, name: 'checkout-api' })).toBeVisible();
 
   await expectNoHighImpactAccessibilityViolations(page);

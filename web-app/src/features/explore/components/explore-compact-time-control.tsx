@@ -30,21 +30,18 @@ export function ExploreCompactTimeControl(props: ExploreTimeControlProps & { chi
   useEffect(() => {
     if (open && document.activeElement === trigger.current) dialog.current?.focus({ preventScroll: true });
   }, [open]);
+  const finish = () => {
+    setOpen(false);
+    trigger.current?.focus();
+  };
   const closeOnEscape = (event: KeyboardEvent<HTMLElement>) => {
     if (!open || event.key !== 'Escape') return;
     event.preventDefault();
     event.stopPropagation();
-    setOpen(false);
-    trigger.current?.focus();
+    finish();
   };
   const { query, t } = props;
-  const zone = query.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const { start, end } = query;
-  const exact = start != null && end != null;
-  const label = exact
-    ? formatShortLocalTimeRange(start, end, { timeZone: zone })
-    : t(`explore.timeRanges.${query.timeRange}`);
-  const title = exact ? formatShortLocalTimeRange(start, end, { date: true, timeZone: zone }) : label;
+  const { label, title } = rangeLabel(query, t);
   return (
     <Popover
       trigger="click"
@@ -61,7 +58,7 @@ export function ExploreCompactTimeControl(props: ExploreTimeControlProps & { chi
           aria-label={t('explore.timeRange')}
           onKeyDown={closeOnEscape}
         >
-          <ExploreTimeControl {...props} />
+          <ExploreTimeControl {...props} onRangeApplied={finish} />
           {props.children}
         </div>
       }
@@ -80,4 +77,15 @@ export function ExploreCompactTimeControl(props: ExploreTimeControlProps & { chi
       </Button>
     </Popover>
   );
+}
+
+function rangeLabel(query: ExploreTimeControlProps['query'], t: ExploreTimeControlProps['t']) {
+  const zone = query.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const { start, end } = query;
+  const exact = start != null && end != null;
+  const label = exact
+    ? formatShortLocalTimeRange(start, end, { timeZone: zone })
+    : t(`explore.timeRanges.${query.timeRange}`);
+  const title = exact ? formatShortLocalTimeRange(start, end, { date: true, timeZone: zone }) : label;
+  return { label, title };
 }

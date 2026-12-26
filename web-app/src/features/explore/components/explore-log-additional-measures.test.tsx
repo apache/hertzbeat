@@ -19,7 +19,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
 import type { TFunction } from 'i18next';
 import { ComparisonTable } from './explore-log-comparison-table';
-import { AdditionalMeasureCells, AdditionalComparisonCells } from './explore-log-additional-measure-cells';
+import { AdditionalMeasureCells, AdditionalComparisonCells } from '@/platform/perses';
 const t = ((key: string) => key) as TFunction;
 const measure = { function: 'avg' as const, field: 'attribute:duration' };
 afterEach(cleanup);

@@ -66,6 +66,7 @@ function RealtimeGroupGrid({
             state={state}
             onSelectMetric={onSelectMetric}
             onToggleGroup={actions.toggleRealtimeFavorite}
+            retry={() => actions.retryRealtime(group.group)}
             collapsed={item.collapsed}
           />
         )}

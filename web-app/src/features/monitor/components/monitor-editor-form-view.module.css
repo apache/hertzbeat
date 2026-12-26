@@ -168,11 +168,11 @@
 }
 
 .formActions {
+  display: flex;
   min-width: 0;
-}
-
-.formActions > :global([data-hb-operational-form-actions]) {
   width: var(--hb-form-row-width);
+  max-width: 100%;
+  gap: var(--hb-space-2);
   justify-content: center;
   padding-left: var(--hb-form-control-offset);
 }
@@ -211,7 +211,7 @@
     padding-left: 0;
   }
 
-  .formActions > :global([data-hb-operational-form-actions]) {
+  .formActions {
     width: 100%;
     justify-content: flex-start;
     padding-left: 0;

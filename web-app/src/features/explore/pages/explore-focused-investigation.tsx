@@ -44,12 +44,8 @@ import {
   buildTraceInvestigationSpanLogsPath,
   buildTraceInvestigationTopologyPath
 } from '../model/explore-investigation-handoff-model';
-import {
-  buildExplorePath,
-  mergeExploreQuery,
-  normalizeExploreReturnTo,
-  signalSelectionPatch
-} from '../model/explore-model';
+import { backToResultsPath } from '../model/explore-detail-workspace-model';
+import { buildExplorePath, mergeExploreQuery, signalSelectionPatch } from '../model/explore-model';
 import type { ExploreQueryPatch, LogExploreQuery, TraceExploreQuery } from '../model/explore-model';
 import type { SavedQueriesViewModel } from '../model/explore-saved-query-view-model';
 import { ExploreLogsViewTrigger, ExploreLogsViewsRail } from '../components/explore-logs-saved-views';
@@ -72,7 +68,9 @@ export function ExploreFocusedTracePage({
   const state = investigation.state;
   const metricsPath = state.kind === 'ready' ? buildTraceInvestigationMetricsPath(query, state.snapshot) : undefined;
   const topologyPath =
-    state.kind === 'ready' && query.source !== 'self' ? buildTraceInvestigationTopologyPath(state.snapshot) : undefined;
+    state.kind === 'ready' && query.source !== 'self'
+      ? buildTraceInvestigationTopologyPath(state.snapshot, query.timeZone)
+      : undefined;
   return (
     <>
       {!common.embedded && <ExploreWorkbench {...common} query={query} />}
@@ -113,7 +111,9 @@ export function ExploreFocusedLogPage({
   const state = investigation.state;
   const metricsPath = state.kind === 'ready' ? buildLogInvestigationMetricsPath(query, state.snapshot) : undefined;
   const topologyPath =
-    state.kind === 'ready' && query.source !== 'self' ? buildLogInvestigationTopologyPath(state.snapshot) : undefined;
+    state.kind === 'ready' && query.source !== 'self'
+      ? buildLogInvestigationTopologyPath(state.snapshot, query.timeZone)
+      : undefined;
   return (
     <>
       <div className={logWorkspaceStyles.workspace} data-explore-workspace="true">
@@ -133,7 +133,7 @@ export function ExploreFocusedLogPage({
                   evidenceCurrent={investigation.evidenceCurrent}
                   onBack={() => common.openPath(backToResultsPath(query))}
                   onRefresh={() => void investigation.refetch()}
-                  onFocusTrace={() => common.openPath(logTracePath(query, state.snapshot.selectedLog.log))}
+                  onFocusTrace={target => common.openPath(logTracePath(query, state.snapshot.selectedLog.log, target))}
                   {...(metricsPath ? { onOpenMetrics: () => common.openPath(metricsPath) } : {})}
                   {...(topologyPath ? { onOpenTopology: () => common.openPath(topologyPath) } : {})}
                 />
@@ -148,25 +148,12 @@ export function ExploreFocusedLogPage({
   );
 }
 
-function backToResultsPath(query: TraceExploreQuery | LogExploreQuery) {
-  const returnTo = normalizeExploreReturnTo(query.returnTo);
-  if (returnTo) return returnTo;
-  return buildExplorePath(
-    mergeExploreQuery(query, {
-      traceId: undefined,
-      spanId: undefined,
-      logRecordUid: undefined,
-      returnTo: undefined
-    })
-  );
-}
-
-function logTracePath(query: LogExploreQuery, log: InvestigationLogRecord | null) {
+function logTracePath(query: LogExploreQuery, log: InvestigationLogRecord | null, target: 'span' | 'trace') {
   return buildExplorePath(
     mergeExploreQuery(query, {
       ...signalSelectionPatch('traces'),
       traceId: log?.traceId ?? undefined,
-      spanId: log?.spanId ?? undefined,
+      spanId: target === 'span' ? (log?.spanId ?? undefined) : undefined,
       returnTo: backToResultsPath(query)
     })
   );

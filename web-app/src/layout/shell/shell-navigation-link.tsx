@@ -33,7 +33,7 @@ type ShellNavigationLinkProps = {
   collapsed: boolean;
   item: ShellNavigationItem;
   label: string;
-  onNavigate?: () => void;
+  onNavigate?: (() => void) | undefined;
 };
 
 /** Keeps permission, disabled, tooltip, and Refine navigation behavior identical in the sidebar and flyout. */
@@ -68,8 +68,8 @@ export function ShellNavigationLink(props: ShellNavigationLinkProps) {
     }
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    if (route === `${location.pathname}${location.search}`) return;
     props.onNavigate?.();
+    if (route === `${location.pathname}${location.search}`) return;
     go({ to: route, type: 'push' });
   };
 

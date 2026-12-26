@@ -75,6 +75,15 @@ describe('MonitorDetailView', () => {
     expect(screen.queryByRole('button', { name: i18n.t('common.retry') })).not.toBeInTheDocument();
   });
 
+  it('shows status in the compact header and never repeats a matching endpoint', () => {
+    renderView({ ...ready, detail: { ...ready.detail, monitor: { ...ready.detail.monitor, instance: 'checkout' } } });
+    const header = document.querySelector('[data-hb-operational-page-header]') as HTMLElement;
+    expect(header.closest('[data-hb-operational-page]')).toHaveAttribute('data-inset', 'compact');
+    expect(within(header).getAllByText('checkout')).toHaveLength(1);
+    expect(header).toHaveTextContent(i18n.t('monitor.status.available'));
+    expect(header).toHaveTextContent('website');
+  });
+
   it('renders strict ready evidence and passes embedded metrics through', () => {
     renderView(ready);
     expect(document.querySelector('[data-hb-operational-page][data-mode="workspace"]')).toBeInTheDocument();
@@ -84,19 +93,16 @@ describe('MonitorDetailView', () => {
     expect(screen.getByTestId('metrics')).toHaveTextContent('1');
   });
 
-  it('keeps native Metrics and separated signal evidence before Grafana', () => {
+  it('keeps the native signal workspace before Grafana', () => {
     renderView(
       { ...ready, detail: { ...ready.detail, grafanaDashboard: grafana(true, 'https://grafana.example/d/ops') } },
       {
-        metricWorkbench: <output data-testid="native-metrics">metrics</output>,
         signalView: <output data-testid="signal-view">signals</output>
       }
     );
 
-    const metrics = screen.getByTestId('native-metrics');
     const signals = screen.getByTestId('signal-view');
     const dashboardFrame = screen.getByTitle(i18n.t('monitor.grafana.title'));
-    expect(metrics.compareDocumentPosition(signals) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(signals.compareDocumentPosition(dashboardFrame) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
@@ -305,7 +311,6 @@ function renderView(
     deleteGrafanaDashboard?: () => Promise<void>;
     grafanaDeleteError?: boolean;
     refresh?: () => void;
-    metricWorkbench?: ReactNode;
     signalView?: ReactNode;
   } = {}
 ) {
@@ -320,7 +325,6 @@ function monitorDetailViewNode(
     deleteGrafanaDashboard?: () => Promise<void>;
     grafanaDeleteError?: boolean;
     refresh?: () => void;
-    metricWorkbench?: ReactNode;
     signalView?: ReactNode;
   } = {}
 ) {
@@ -341,13 +345,12 @@ function monitorDetailViewNode(
           refresh: overrides.refresh ?? vi.fn(),
           deleteGrafanaDashboard: overrides.deleteGrafanaDashboard ?? vi.fn()
         }}
-        metricWorkbench={
-          overrides.metricWorkbench ??
+        signalView={
+          overrides.signalView ??
           (detail.kind === 'ready' ? (
             <output data-testid="metrics">{detail.detail.metrics?.length ?? 0}</output>
           ) : undefined)
         }
-        signalView={overrides.signalView}
       />
     </I18nextProvider>
   );

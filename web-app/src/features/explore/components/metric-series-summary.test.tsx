@@ -15,11 +15,22 @@
  * limitations under the License.
  */
 
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render as renderView, screen } from '@testing-library/react';
 import type { TFunction } from 'i18next';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, beforeAll, expect, it } from 'vitest';
+import { I18nextProvider } from 'react-i18next';
+import type { ReactElement } from 'react';
+import { i18n, initializeI18n, loadLocale } from '@/core/i18n/i18n';
+import { formatMetricSampleValue } from '../model/metric-sample-model';
 import { MetricSeriesSummary } from './metric-series-summary';
+beforeAll(async () => {
+  await initializeI18n();
+  await loadLocale('en-US');
+});
 afterEach(cleanup);
+function render(node: ReactElement) {
+  return renderView(<I18nextProvider i18n={i18n}>{node}</I18nextProvider>);
+}
 it('visibly identifies same-name series by number and labels', () => {
   render(
     <MetricSeriesSummary
@@ -104,4 +115,100 @@ it.each(['constructor', 'toString', 'hasOwnProperty'])('keeps a %s label owned b
     />
   );
   expect(screen.getByText(`${key}=worker-a`, { exact: true })).toBeVisible();
+});
+
+const label = ((key: string, opts?: { count?: number }) =>
+  opts?.count === undefined ? key : opts.count + ' valid returned points') as TFunction;
+
+it('keeps alias, query reference and raw identity visible without extra rows that break column order', () => {
+  const item = { name: 'cpu', unit: 'ms', labels: { __name__: 'cpu', host: 'one' }, points: [[1, 1]] };
+  render(
+    <MetricSeriesSummary
+      t={label}
+      series={[
+        { ...item, key: 'exec1', alias: 'Latency', refId: 'a' },
+        { ...item, key: 'exec2', alias: 'Latency', refId: 'b' },
+        { ...item, key: 'exec3', alias: 'Compute', refId: 'c' }
+      ]}
+    />
+  );
+  const table = screen.getByRole('table');
+  const rows = table.querySelectorAll('tbody tr');
+  expect(rows).toHaveLength(3);
+  expect(table.querySelectorAll('tbody')).toHaveLength(2);
+  expect(rows[0]).toHaveTextContent('Latency');
+  expect(rows[2]).toHaveTextContent('Compute');
+  for (const [i, ref] of ['A', 'B', 'C'].entries()) {
+    const header = rows[i]!.querySelector('th')!;
+    expect(header).toHaveTextContent(ref);
+    expect(header).toHaveAccessibleName(expect.stringContaining('cpu'));
+    expect(header).toHaveAccessibleName(expect.stringContaining('host=one'));
+    expect(header).toHaveAccessibleDescription('1 valid returned points');
+    expect(header).not.toHaveTextContent('__name__');
+  }
+});
+
+it('reports all finite samples including zero and computes an unweighted mean before rounding', () => {
+  const sample = { name: 'latency', labels: { host: 'node' } };
+  render(
+    <MetricSeriesSummary
+      t={label}
+      series={[
+        { ...sample, key: 'long', points: Array.from({ length: 151 }, (_, i) => [i, i + 1]) },
+        {
+          ...sample,
+          key: 'gap',
+          points: [
+            [1, null],
+            [2, 'invalid'],
+            [3, Infinity]
+          ]
+        },
+        {
+          ...sample,
+          key: 'mixed',
+          points: [
+            [0, 0],
+            [1, 2],
+            [2, null]
+          ]
+        },
+        {
+          ...sample,
+          key: 'cancel',
+          points: [
+            [1, Number.MAX_VALUE],
+            [2, 3],
+            [3, -Number.MAX_VALUE]
+          ]
+        },
+        {
+          ...sample,
+          key: 'range',
+          points: [
+            [1, Number.MAX_VALUE],
+            [2, Number.MAX_VALUE]
+          ]
+        }
+      ]}
+    />
+  );
+  const table = screen.getByRole('table');
+  const headers = Array.from(table.querySelectorAll('thead th')).map(cell => cell.getAttribute('data-column-id'));
+  const column = (name: string) =>
+    Array.from(table.querySelectorAll('tbody tr')).map(row => row.children[headers.indexOf(name)]?.textContent);
+  expect(column('mean')).toEqual(['76', '—', '1', '1', formatMetricSampleValue(Number.MAX_VALUE)]);
+  expect(column('count')).toEqual(['151', '0', '2', '3', '2']);
+  expect(column('latest')).toEqual([
+    '151',
+    '—',
+    '2',
+    formatMetricSampleValue(-Number.MAX_VALUE),
+    formatMetricSampleValue(Number.MAX_VALUE)
+  ]);
+  expect(column('min')[2]).toBe('0');
+  expect(table.querySelector('th[data-column-id=mean]')).toHaveAttribute(
+    'title',
+    'explore.metricNumber.sampleSemantics'
+  );
 });

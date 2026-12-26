@@ -15,15 +15,15 @@
  * limitations under the License.
  */
 
-import { Button, Grid, Select } from 'antd';
-import { useState, type PropsWithChildren } from 'react';
+import { Button, Select } from 'antd';
+import type { PropsWithChildren } from 'react';
 import { ServiceDirectoryTable } from './service-directory-table';
-import type { ServiceTableLayout } from './use-service-table-layout';
+import { useNarrowServiceTable, type ServiceTableLayout } from './use-service-table-layout';
 import { useTranslation } from 'react-i18next';
 import { OperationalStatePanel } from '@/shared/operational-page';
 import { serviceSortKeys, type ServicePerformancePage } from '../model/service-performance-model';
 import type { ServicesViewProps } from '../model/services-model';
-import { performanceColumns } from './service-performance-columns';
+import { performanceColumns, performanceSortKey } from './service-performance-columns';
 import styles from './services-view.module.css';
 type DirectoryProps = ServicesViewProps & { layout: ServiceTableLayout };
 function performanceState(state: ServicesViewProps['state']) {
@@ -35,8 +35,8 @@ function performanceState(state: ServicesViewProps['state']) {
 
 export function ServicePerformanceDirectory({ state, actions, layout }: DirectoryProps) {
   const { t } = useTranslation();
-  const narrow = Grid.useBreakpoint().sm === false;
-  const [allColumns, setAllColumns] = useState(false);
+  const narrow = useNarrowServiceTable();
+  const { allColumns, setAllColumns } = layout;
   const { page, kind } = performanceState(state);
   return (
     <>
@@ -87,8 +87,13 @@ function PerformanceResults({
         layout={layout}
         compact={compact}
         rowKey={row => row.entity.id}
-        columns={performanceColumns(t, actions, compact, state.query.sort)}
+        columns={performanceColumns(t, actions, compact, state.query)}
         dataSource={page.content}
+        onChange={(_, __, sorter, { action }) => {
+          if (action !== 'sort' || Array.isArray(sorter)) return;
+          const sort = performanceSortKey(sorter.columnKey);
+          if (sort && sorter.order) actions.directoryQuery({ sort, order: sorter.order === 'ascend' ? 'asc' : 'desc' });
+        }}
         pagination={{
           current: page.pageIndex + 1,
           pageSize: 10,

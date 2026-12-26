@@ -105,11 +105,6 @@
       "rule": "feature-module-size",
       "path": "features/explore/pages/explore-trace-structure-results.tsx",
       "allowedMax": 202
-    },
-    {
-      "rule": "feature-module-size",
-      "path": "features/signal-dashboard/components/signal-dashboard-composition-editor.tsx",
-      "allowedMax": 261
     }
   ]
 }

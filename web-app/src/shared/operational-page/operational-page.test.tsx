@@ -135,6 +135,13 @@ describe('OperationalPage', () => {
     expect(screen.getByRole('alert', { name: 'Monitor query failed' })).toHaveAttribute('data-state', 'error');
   });
 
+  it('lets a containing chart or table own the surface without changing standalone states', () => {
+    const state = render(<OperationalStatePanel kind="error" title="Retry reading" presentation="embedded" />);
+    expect(screen.getByText('Retry reading').closest('[data-state]')).toHaveAttribute('data-presentation', 'embedded');
+    state.rerender(<OperationalStatePanel kind="error" title="Retry reading" />);
+    expect(screen.getByText('Retry reading').closest('[data-state]')).toHaveAttribute('data-presentation', 'accent');
+  });
+
   it('uses the same rail-free state geometry for every presentation', () => {
     render(<OperationalStatePanel kind="empty" presentation="quiet" title="No incidents" />);
 

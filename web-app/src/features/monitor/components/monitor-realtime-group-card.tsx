@@ -29,18 +29,26 @@ export function RealtimeGroupCard({
   state,
   onSelectMetric,
   onToggleGroup,
+  retry,
   collapsed = false
 }: {
   group: MonitorMetricWorkbenchController['state']['realtimeGroups'][number];
   state: MonitorMetricWorkbenchController['state'];
   onSelectMetric?: ((metricKey: string) => void) | undefined;
+  retry: () => void;
   onToggleGroup: MonitorMetricWorkbenchController['actions']['toggleRealtimeFavorite'];
   collapsed?: boolean | undefined;
 }) {
   return (
     <article className={styles.realtimeGroup} data-monitor-group={group.group}>
-      <RealtimeGroupHeader group={group} labels={state.metricLabels} onToggle={onToggleGroup} />
-      {collapsed ? null : <RealtimeGroupBody group={group} state={state} onSelectMetric={onSelectMetric} />}
+      <RealtimeGroupHeader
+        group={group}
+        labels={state.metricLabels}
+        onToggle={state.readOnly ? undefined : onToggleGroup}
+      />
+      {collapsed ? null : (
+        <RealtimeGroupBody retry={retry} group={group} state={state} onSelectMetric={onSelectMetric} />
+      )}
     </article>
   );
 }
@@ -52,7 +60,7 @@ function RealtimeGroupHeader({
 }: {
   group: MonitorMetricWorkbenchController['state']['realtimeGroups'][number];
   labels: MonitorMetricLabels | undefined;
-  onToggle: MonitorMetricWorkbenchController['actions']['toggleRealtimeFavorite'];
+  onToggle: MonitorMetricWorkbenchController['actions']['toggleRealtimeFavorite'] | undefined;
 }) {
   const { t } = useTranslation();
   return (
@@ -63,7 +71,7 @@ function RealtimeGroupHeader({
       </div>
       <div className={styles.realtimeGroupActions}>
         <span>{t('monitorMetrics.itemCount', { count: group.result.rows.length })}</span>
-        <RealtimeFavoriteButton group={group} onToggle={onToggle} />
+        {onToggle && <RealtimeFavoriteButton group={group} onToggle={onToggle} />}
       </div>
     </header>
   );
@@ -71,9 +79,11 @@ function RealtimeGroupHeader({
 
 function RealtimeGroupBody({
   group,
+  retry,
   state,
   onSelectMetric
 }: {
+  retry: () => void;
   group: MonitorMetricWorkbenchController['state']['realtimeGroups'][number];
   state: MonitorMetricWorkbenchController['state'];
   onSelectMetric?: ((metricKey: string) => void) | undefined;
@@ -82,6 +92,7 @@ function RealtimeGroupBody({
     <div className={styles.realtimeGroupBody}>
       <RealtimeEvidence
         evidence={group.result}
+        retry={retry}
         group={group.group}
         labels={state.metricLabels}
         metricOptions={state.catalog.options}

@@ -26,9 +26,11 @@ export function focusLogSyntaxDiagnostic(
   source: 'a' | 'b' = 'a'
 ) {
   if (!diagnostic) return false;
-  const input = region
-    ?.closest('[data-explore-query-layout]')
-    ?.querySelector<HTMLElement>(`[data-log-comparison-source="${source}"] ${STRUCTURED_LOG_INPUT_SELECTOR}`);
+  // The comparison drawer is portaled outside the workspace.
+  const scope = region?.closest('[data-explore-query-layout]') ?? region;
+  const input = scope?.querySelector<HTMLElement>(
+    `[data-log-comparison-source="${source}"] ${STRUCTURED_LOG_INPUT_SELECTOR}`
+  );
   const editor = input && EditorView.findFromDOM(input);
   if (!editor || editor.state.doc.toString() !== diagnostic.expression) return false;
   editor.focus();

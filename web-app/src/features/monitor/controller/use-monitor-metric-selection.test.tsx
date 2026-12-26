@@ -16,11 +16,11 @@
  */
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import { act, cleanup, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, useLocation, createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 
-import { ActiveLocationKey } from '@/shared/navigation/active-location-key';
+import { ActiveLocationKey, activeLocationKey } from '@/shared/navigation/active-location-key';
 import { useMonitorMetricSelection } from './use-monitor-metric-selection';
 
 const loadCatalog = vi.hoisted(() => vi.fn());
@@ -64,4 +64,58 @@ it('does not replace the resource binding URL when the prior monitor catalog res
   await waitFor(() => expect(result.current.selection.catalog.kind).toBe('ready'));
   expect(result.current.location.key).toBe('monitor');
   expect(result.current.location.search).toBe('');
+});
+
+function MonitorView() {
+  const { catalog } = useMonitorMetricSelection(
+    { id: 7, name: 'website', app: 'website', instance: 'example.test', status: 1 },
+    []
+  );
+  return <output>{catalog.kind}</output>;
+}
+
+it('preserves the previous route when the metric catalog arrives during Back navigation', async () => {
+  let finishCatalog!: () => void;
+  let finishReturn!: () => void;
+  const catalog = new Promise<void>(resolve => {
+    finishCatalog = resolve;
+  });
+  const destination = new Promise<null>(resolve => {
+    finishReturn = () => resolve(null);
+  });
+  loadCatalog.mockImplementationOnce(async () => {
+    await catalog;
+    return { metrics: [] };
+  });
+  const original = '/topology?nodeId=7&environment=payments';
+  const router = createMemoryRouter(
+    [
+      { path: '/monitors/7', element: <MonitorView /> },
+      { path: '/topology', loader: () => destination, element: <output>topology</output> }
+    ],
+    { initialEntries: [original, '/monitors/7'] }
+  );
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  try {
+    render(
+      <QueryClientProvider client={client}>
+        <ActiveLocationKey.Provider value={() => activeLocationKey(router)}>
+          <RouterProvider router={router} />
+        </ActiveLocationKey.Provider>
+      </QueryClientProvider>
+    );
+    await screen.findByText('loading');
+    act(() => {
+      void router.navigate(-1);
+    });
+    await waitFor(() => expect(router.state.navigation.location?.pathname).toBe('/topology'));
+    act(() => finishCatalog());
+    await screen.findByText('empty');
+    finishReturn();
+    await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe(original));
+  } finally {
+    finishReturn();
+    router.dispose();
+    client.clear();
+  }
 });

@@ -16,10 +16,12 @@
  */
 
 import { Button, Segmented, Space } from 'antd';
+import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { OperationalPage, OperationalPageHeader } from '@/shared/operational-page';
+import { useServiceDirectoryFocus } from './use-service-directory-focus';
 import { useServiceTableLayout } from './use-service-table-layout';
-import type { ServicesViewProps } from '../model/services-model';
+import { registeredEnvironment, type ServicesViewProps } from '../model/services-model';
 import { ServiceOverview } from './service-overview';
 import { ServicePerformanceDirectory } from './service-performance-directory';
 import { ServiceDirectory } from './service-directory';
@@ -28,6 +30,7 @@ import { ServiceContextRail } from './service-context-rail';
 import styles from './services-view.module.css';
 
 export function ServicesView({ state, actions }: ServicesViewProps) {
+  const focus = useServiceDirectoryFocus(state, actions.directory);
   const registeredLayout = useServiceTableLayout();
   const performanceLayout = useServiceTableLayout();
   const { t } = useTranslation();
@@ -37,11 +40,11 @@ export function ServicesView({ state, actions }: ServicesViewProps) {
     ? serviceHeading(state, identity, t)
     : { title: t('services.title'), description: t('services.description') };
   return (
-    <div className={styles.pageInset}>
+    <div className={styles.pageInset} {...focus}>
       <OperationalPage mode="workspace" inset="compact">
         {selected && (
           <div className={styles.backDirectory}>
-            <Button type="link" onClick={actions.directory}>
+            <Button type="link" data-service-back onClick={actions.directory}>
               {t('services.backDirectory')}
             </Button>
           </div>
@@ -85,6 +88,9 @@ function ServiceSignalActions({ state, actions }: ServicesViewProps) {
   return (
     <div className={styles.signalActions}>
       <Space wrap>
+        {state.paths.deployments && (
+          <Button onClick={() => actions.open(state.paths.deployments!)}>{t('entity.catalog.observed')}</Button>
+        )}
         {state.paths.endpoints && (
           <Button onClick={() => actions.open(state.paths.endpoints!)}>{t('services.endpoints')}</Button>
         )}
@@ -111,7 +117,7 @@ function serviceHeading(
   const entity = state.detail.kind === 'ready' ? state.detail.data.entity : undefined;
   return {
     title: identity?.serviceName ?? state.query.serviceName ?? entity?.name ?? t('services.title'),
-    description: `${t('services.environment')}: ${identity?.deploymentEnvironment ?? entity?.environment ?? state.query.environment ?? t('services.unknown')}`
+    description: `${t('services.environment')}: ${registeredEnvironment(t, identity, entity?.environment ?? state.query.environment)}`
   };
 }
 
@@ -128,6 +134,7 @@ function ServiceViewSwitch({ state, actions }: ServicesViewProps) {
         }))}
         onChange={view => actions.directoryQuery({ view, sort: undefined, order: undefined })}
       />
+      {state.paths.map && <Link {...state.paths.map}>{t('signalDashboard.kinds.HertzBeatServiceMap')}</Link>}
     </div>
   );
 }

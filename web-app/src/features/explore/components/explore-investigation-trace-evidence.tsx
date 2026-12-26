@@ -38,6 +38,7 @@ import type { InvestigationLogRecord } from '../model/explore-investigation-cont
 import { InvestigationLogPreviewNotice } from './investigation-log-preview-notice';
 import { InvestigationTracePrimary, TraceSummary, TraceSpanAttributes } from './explore-investigation-trace-primary';
 import styles from './explore-investigation-trace.module.css';
+import { InvestigationTraceState } from './explore-investigation-trace-state';
 import { InvestigationBlockState, InvestigationSection } from './explore-investigation-view-primitives';
 import { TraceOperationStatistics } from './trace-operation-statistics';
 
@@ -60,7 +61,7 @@ type Props = SpanFilterControls & {
   evidenceCurrent: boolean;
   evidenceIdentity?: string | undefined;
   messages: HertzBeatPersesPrimitiveMessages;
-  onSelectSpan: (spanId: string) => void;
+  onSelectSpan: (spanId: string | undefined) => void;
   onOpenLogs: () => void;
   onOpenSpanLogs?: (() => void) | undefined;
 };
@@ -87,11 +88,7 @@ export function InvestigationTraceEvidence(props: Props) {
           onOpenLogs={props.onOpenSpanLogs}
         />
       ) : (
-        <InvestigationBlockState
-          state={nonReady(props.ganttState)}
-          reason={props.ganttReason}
-          message={ganttMessage(props, t)}
-        />
+        <GanttState {...props} />
       )}
     </InvestigationSection>
   );
@@ -110,13 +107,13 @@ export function InvestigationTraceEvidence(props: Props) {
             key: 'attributes',
             label: t('exploreInvestigation.trace.tabs.attributes'),
             children: gantt ? (
-              <TraceSpanAttributes detail={gantt.outcome.data} selectedSpanId={props.selectedSpanId} />
-            ) : (
-              <InvestigationBlockState
-                state={nonReady(props.ganttState)}
-                reason={props.ganttReason}
-                message={ganttMessage(props, t)}
+              <TraceSpanAttributes
+                detail={gantt.outcome.data}
+                selectedSpanId={props.selectedSpanId}
+                evidenceCurrent={props.evidenceCurrent}
               />
+            ) : (
+              <GanttState {...props} />
             )
           },
           { key: 'logs', label: t('explore.relatedLogs'), children: <TraceRelatedLogs {...props} logs={logs} /> }
@@ -126,12 +123,16 @@ export function InvestigationTraceEvidence(props: Props) {
   );
 }
 
-function ganttMessage(props: Props, t: TFunction) {
-  if (props.ganttState !== 'empty') return undefined;
-  if (props.ganttReason === 'outside_retention') return t('exploreInvestigation.trace.outsideRetention');
-  if (props.ganttReason === 'not_found' && props.selectedSpanId)
-    return t('exploreInvestigation.trace.missingSpan', { spanId: props.selectedSpanId });
-  return props.ganttReason === 'no_data' ? t('exploreInvestigation.trace.missingTrace') : undefined;
+function GanttState(props: Props) {
+  return (
+    <InvestigationTraceState
+      state={props.ganttState}
+      reason={props.ganttReason}
+      spanId={props.selectedSpanId}
+      evidenceCurrent={props.evidenceCurrent}
+      onOpenWholeTrace={() => props.onSelectSpan(undefined)}
+    />
+  );
 }
 
 function TraceRelatedLogs(props: Props & { logs: ReadyLogs | undefined }) {
@@ -186,11 +187,7 @@ function operationStatisticsItem(props: Props, gantt: ReadyGantt | undefined, t:
         evidenceCurrent={props.evidenceCurrent}
       />
     ) : (
-      <InvestigationBlockState
-        state={nonReady(props.ganttState)}
-        reason={props.ganttReason}
-        message={ganttMessage(props, t)}
-      />
+      <GanttState {...props} />
     )
   };
 }

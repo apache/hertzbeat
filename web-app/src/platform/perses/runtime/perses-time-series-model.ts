@@ -15,12 +15,16 @@
  * limitations under the License.
  */
 
-import type { TimeSeriesData } from '@perses-dev/spec';
+import type { HistogramSamples } from '../metrics/native-histogram';
+import type { TimeSeriesData, TimeSeriesHistogramTuple, BucketTuple } from '@perses-dev/spec';
 
+import type { AnomalyBand } from '@/shared/query-context/metric-anomaly-function';
 import type { ExactTimeWindow } from '@/shared/query-context';
 
 export type HertzBeatTimeSeries = {
+  anomalyBand?: AnomalyBand;
   collectionIntervalMs?: number;
+  histograms?: HistogramSamples | undefined;
   displayName?: string;
   key: string;
   name: string;
@@ -43,6 +47,22 @@ export function toPersesTimeSeriesData(
       name: item.key,
       formattedName: item.displayName ?? formatSeriesName(item),
       labels: item.labels,
+      ...(item.anomalyBand && { anomalyBand: item.anomalyBand }),
+      ...(item.histograms && {
+        histograms: item.histograms.map(({ timestamp, histogram }): TimeSeriesHistogramTuple => [
+          timestamp / 1000,
+          {
+            count: histogram.count,
+            sum: histogram.sum,
+            buckets: histogram.buckets.map(({ rule, lower, upper, count }): BucketTuple => [
+              rule,
+              lower,
+              upper,
+              String(count)
+            ])
+          }
+        ])
+      }),
       values: collectionTimes ? collectedValues(item) : item.points.map(point => [point.timestamp, point.value])
     }))
   };

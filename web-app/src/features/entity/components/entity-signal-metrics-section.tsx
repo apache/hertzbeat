@@ -15,21 +15,26 @@
  * limitations under the License.
  */
 
-import { redBucketWindow } from '../model/entity-red-metric-model';
 import { useTranslation } from 'react-i18next';
-
 import {
   HertzBeatMetricTimeSeriesResult,
+  HertzBeatTimeZoneProvider,
   type HertzBeatMetricQueryOutcome,
   type HertzBeatPersesPrimitiveMessages
 } from '@/platform/perses';
-
+import { redBucketWindow, redTrendDisplay } from '@/shared/service-catalog/red-trend';
+import type { EntityRedReadySignal } from '../model/entity-signal-contract';
 import type { EntitySignalViewState } from '../model/entity-signal-view-model';
 import { EntitySignalSection } from './entity-signal-section';
-import { SummaryValue } from './entity-signal-evidence';
 import styles from './entity-signal-view.module.css';
 
 type ReadyState = Extract<EntitySignalViewState, { kind: 'ready' }>;
+
+const panels = [
+  { key: 'requestRate', metric: 'request_rate_per_second' },
+  { key: 'errorRate', metric: 'error_rate' },
+  { key: 'latencyP95', metric: 'latency_p95_ms' }
+] as const;
 
 export function EntitySignalMetricsSection({
   state,
@@ -40,68 +45,80 @@ export function EntitySignalMetricsSection({
   messages: HertzBeatPersesPrimitiveMessages;
   open: () => void;
 }) {
-  const { t } = useTranslation();
-  if (state.capabilities.metrics !== 'available' || state.red?.state !== 'ready' || !state.redMetrics) return null;
-  const red = state.red;
+  const { t, i18n } = useTranslation();
+  const { red, redMetrics } = state;
+  if (state.capabilities.metrics !== 'available' || red?.state !== 'ready' || !redMetrics) return null;
+  const { from, to } = redBucketWindow(red);
+  const locale = i18n.resolvedLanguage || i18n.language;
+  const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
+  const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 2 });
+  const summary = red.summary;
+  const values = {
+    requestRate: to > from ? number.format((summary.requestCount * 1000) / (to - from)) + '/s' : '—',
+    errorRate: percent.format(summary.errorRate),
+    latencyP95: summary.latencyP95Ms == null ? '—' : number.format(summary.latencyP95Ms) + ' ms'
+  };
   return (
-    <EntitySignalSection title={t('entity.signals.sections.metrics')} action={open}>
-      <RedSummary red={red} />
-      <RedMetricGrid state={state} messages={messages} />
+    <EntitySignalSection
+      title={t('entity.signals.sections.metrics')}
+      action={open}
+      summary={
+        <span className={styles.requests}>
+          {t('entity.signals.red.requests')} <strong>{number.format(summary.requestCount)}</strong>
+        </span>
+      }
+    >
+      <HertzBeatTimeZoneProvider timeZone={state.plan.anchor.window.timeZone}>
+        <div className={styles.metricGrid}>
+          {panels.map(({ key, metric }) => {
+            const title = t(`entity.signals.red.${key}`);
+            return (
+              <figure key={key} aria-label={title}>
+                <figcaption>
+                  <span>{title}</span>
+                  <strong>{values[key]}</strong>
+                </figcaption>
+                <RedMetricPanel
+                  red={red}
+                  title={title}
+                  ariaLabel={t(`entity.signals.aria.${key}`)}
+                  outcome={redMetrics[key]}
+                  metric={metric}
+                  messages={messages}
+                />
+              </figure>
+            );
+          })}
+        </div>
+      </HertzBeatTimeZoneProvider>
     </EntitySignalSection>
   );
 }
 
-function RedSummary({ red }: { red: Extract<NonNullable<ReadyState['red']>, { state: 'ready' }> }) {
-  const { t } = useTranslation();
-  return (
-    <div className={styles.redSummary}>
-      <SummaryValue label={t('entity.signals.red.requestRate')} value={rateForBuckets(red)} />
-      <SummaryValue label={t('entity.signals.red.errorRate')} value={formatPercent(red.summary.errorRate)} />
-      <SummaryValue label={t('entity.signals.red.latencyP95')} value={formatLatency(red.summary.latencyP95Ms)} />
-      <SummaryValue label={t('entity.signals.red.requests')} value={formatNumber(red.summary.requestCount)} />
-    </div>
-  );
-}
-
-function RedMetricGrid({ state, messages }: { state: ReadyState; messages: HertzBeatPersesPrimitiveMessages }) {
-  if (!state.redMetrics) return null;
-  const panels = [
-    { key: 'requestRate' as const, metric: 'request_rate_per_second', label: 'requestRate' },
-    { key: 'errorRate' as const, metric: 'error_rate', label: 'errorRate' },
-    { key: 'latencyP95' as const, metric: 'latency_p95_ms', label: 'latencyP95' }
-  ];
-  return (
-    <div className={styles.metricGrid}>
-      {panels.map(panel => (
-        <RedMetricPanel
-          key={panel.key}
-          label={panel.label}
-          messages={messages}
-          metric={panel.metric}
-          outcome={state.redMetrics![panel.key]}
-        />
-      ))}
-    </div>
-  );
-}
-
 function RedMetricPanel({
-  label,
+  red,
+  title,
+  ariaLabel,
   messages,
   metric,
   outcome
 }: {
-  label: string;
+  red: EntityRedReadySignal;
+  title: string;
+  ariaLabel: string;
   messages: HertzBeatPersesPrimitiveMessages;
   metric: string;
   outcome: HertzBeatMetricQueryOutcome;
 }) {
-  const { t } = useTranslation();
   if (outcome.state !== 'ready') return null;
   return (
     <HertzBeatMetricTimeSeriesResult
-      title={t(`entity.signals.red.${label}`)}
-      ariaLabel={t(`entity.signals.aria.${label}`)}
+      title={title}
+      ariaLabel={ariaLabel}
+      variant="compact"
+      timeSeriesLegend={false}
+      timeSeriesAppearance="workbench"
+      timeSeriesDisplay={redTrendDisplay(red, outcome.data.series[0]?.points ?? [])}
       messages={messages}
       query={{
         signal: 'metrics',
@@ -112,22 +129,4 @@ function RedMetricPanel({
       outcome={outcome}
     />
   );
-}
-
-function rateForBuckets(red: Extract<NonNullable<ReadyState['red']>, { state: 'ready' }>) {
-  const { from, to } = redBucketWindow(red);
-  return to > from ? formatRate((red.summary.requestCount * 1000) / (to - from)) : '—';
-}
-
-function formatRate(value: number) {
-  return `${new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(value)}/s`;
-}
-function formatPercent(value: number) {
-  return new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 2 }).format(value);
-}
-function formatLatency(value: number | null) {
-  return value == null ? '—' : `${new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(value)} ms`;
-}
-function formatNumber(value: number) {
-  return new Intl.NumberFormat().format(value);
 }

@@ -16,6 +16,7 @@
  */
 
 import { entityPageSizes, entitySortFields, entitySortOrders, type EntityQuery } from './entity-contract';
+import { normalizeInvestigationTimeZone, parseQueryContext, writeQueryContext } from '@/shared/query-context';
 import { entityRoutePaths, parseInternalRouteUrl } from '@/shared/navigation/app-paths';
 
 const filterKeys = [
@@ -63,7 +64,42 @@ export function safeEntityListPath(value?: string | null) {
   const url = parseInternalRouteUrl(value);
   if (!url || url.pathname !== entityRoutePaths.list) return entityRoutePaths.list;
   if (!url.search) return entityRoutePaths.list;
-  return `${entityRoutePaths.list}?${writeEntityQuery(readEntityQuery(url.searchParams)).toString()}`;
+  const query = writeCatalogQuery(url.searchParams, readEntityQuery(url.searchParams));
+  return `${entityRoutePaths.list}?${query}`;
+}
+
+export function readObservedPage(params: URLSearchParams) {
+  const page = pageIndex(params.get('observedPage'));
+  return page <= 2_147_483_647 ? page : 0;
+}
+
+export function catalogTime(params: URLSearchParams) {
+  const time = new URLSearchParams();
+  for (const key of ['start', 'end']) {
+    const value = params.get(key);
+    if (value !== null) {
+      const valid =
+        params.getAll(key).length === 1 &&
+        /^\d{1,16}$/u.test(value) &&
+        Number.isFinite(new Date(Number(value)).getTime());
+      time.set(key, valid ? value : '');
+    }
+  }
+  if (params.has('timeZone')) {
+    const zone =
+      params.getAll('timeZone').length === 1 ? normalizeInvestigationTimeZone(params.get('timeZone')) : undefined;
+    time.set('timeZone', zone ?? '');
+  }
+  return time;
+}
+
+export function writeCatalogQuery(params: URLSearchParams, query: EntityQuery, patch: Partial<EntityQuery> = {}) {
+  const next = writeEntityQuery(query, patch);
+  for (const [key, value] of catalogTime(params)) next.set(key, value);
+  const page = readObservedPage(params);
+  const changed = filterKeys.some(key => patch[key] !== undefined && patch[key] !== query[key]);
+  if (!changed && page) next.set('observedPage', String(page));
+  return writeQueryContext(next, parseQueryContext(next));
 }
 
 function pageIndex(value: string | null) {

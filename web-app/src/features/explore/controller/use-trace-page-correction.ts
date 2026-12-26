@@ -18,6 +18,7 @@ import { readTraceView } from '../model/explore-trace-view';
 
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useOwnsLocation } from '@/shared/navigation/active-location-key';
 import { authoritativePageIndexCorrection } from '@/shared/pagination';
 import { buildExplorePath, type ExploreQuery } from '../model/explore-model';
 import type { HistoricalEvidence } from '../model/explore-result-model';
@@ -31,10 +32,11 @@ type CurrentQuery = {
 
 export function useTracePageCorrection(query: ExploreQuery, result: CurrentQuery, active: boolean) {
   const navigate = useNavigate();
+  const ownsLocation = useOwnsLocation();
   const path = correctedTracePath(query, result, active);
   useEffect(() => {
-    if (path) void navigate(path, { replace: true });
-  }, [navigate, path]);
+    if (path && ownsLocation()) void navigate(path, { replace: true });
+  }, [navigate, ownsLocation, path]);
   return path != null;
 }
 

@@ -26,6 +26,7 @@ import {
 } from './explore-query';
 
 import { normalizeInvestigationTimeZone, type ExactTimeWindow, type QueryContext } from '@/shared/query-context';
+import { metricDayMs } from '@/shared/time/metric-calendar-range';
 import { applicationRoutePaths } from '@/shared/navigation/app-paths';
 import { buildExplorePath, normalizeExploreQuery, parseExploreQuery } from './explore-url-model';
 import { mergeExploreContextChanges } from './explore-context-model';
@@ -179,13 +180,17 @@ export function presetTimeRangePatch(query: ExploreQuery, timeRange: ExploreTime
   };
 }
 
-export function exactTimeRangePatch(window: ExactTimeWindow, timeZone: string): ExploreQueryPatch | undefined {
+export function exactTimeRangePatch(
+  window: ExactTimeWindow,
+  timeZone: string,
+  maximum = metricDayMs
+): ExploreQueryPatch | undefined {
   const zone = normalizeInvestigationTimeZone(timeZone);
   if (
     !zone ||
     ![window.from, window.to].every(isPositiveSafeInteger) ||
     window.from >= window.to ||
-    window.to - window.from > 24 * 60 * 60_000
+    window.to - window.from > maximum
   )
     return undefined;
   return {

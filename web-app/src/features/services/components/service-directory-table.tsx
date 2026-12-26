@@ -16,10 +16,10 @@
  */
 
 import { FieldHeader } from './service-field-header';
-import { Grid, Table, type TableProps } from 'antd';
+import { Table, type TableProps } from 'antd';
 import type { ColumnType } from 'antd/es/table';
 import { useLayoutEffect, useRef, useState, type ThHTMLAttributes, type DragEvent } from 'react';
-import type { ServiceTableLayout } from './use-service-table-layout';
+import { useNarrowServiceTable, type ServiceTableLayout } from './use-service-table-layout';
 import styles from './service-directory-table.module.css';
 
 export type ServiceColumn<Row> = ColumnType<Row> & { key: string; title: string };
@@ -37,7 +37,7 @@ function dropAfter(event: DragEvent<HTMLTableCellElement>) {
 }
 
 export function ServiceDirectoryTable<Row extends object>({ columns, layout, compact, ...table }: TableSetup<Row>) {
-  const narrow = Grid.useBreakpoint().sm === false;
+  const narrow = useNarrowServiceTable();
   const container = useRef<HTMLDivElement>(null);
   const focusAfterMoveRef = useRef<string>();
   const [identity, ...fields] = columns;
@@ -69,7 +69,10 @@ export function ServiceDirectoryTable<Row extends object>({ columns, layout, com
             index={index}
             count={keys.length}
             move={move}
-            reset={layout.reset}
+            reset={() => {
+              focusAfterMoveRef.current = key;
+              layout.reset();
+            }}
             resize={value => layout.resize(key, value)}
             startDrag={() => drag.start(key)}
             endDrag={drag.end}
@@ -78,9 +81,9 @@ export function ServiceDirectoryTable<Row extends object>({ columns, layout, com
       }
     ];
   });
-  const tableWidth = resizedTableWidth(configured, fields);
+  const { viewport, tableWidth } = resizedTableWidth(configured, fields);
   return (
-    <div ref={container} className={styles.table}>
+    <div ref={container} className={styles.table} style={{ width: viewport }}>
       <Table<Row>
         {...table}
         components={headerComponents}
@@ -98,8 +101,12 @@ function resizedTableWidth(configured: { width: number }[], fields: { width?: nu
   const minimumIdentityWidth = 172;
   const fieldWidth = configured.reduce((total, field) => total + field.width, 0);
   const defaultFieldWidth = fields.reduce((total, field) => total + Number(field.width), 0);
-  const growth = Math.max(0, fieldWidth - defaultFieldWidth);
-  return `max(${minimumIdentityWidth + fieldWidth}px, calc(100% + ${growth}px))`;
+  const minimum = minimumIdentityWidth + fieldWidth;
+  const growth = fieldWidth - defaultFieldWidth;
+  // Ant scroll tables fill their viewport. Shrink the viewport too, or released space widens the pinned column.
+  return growth < 0
+    ? { viewport: `min(100%, max(${minimum}px, calc(100% - ${-growth}px)))`, tableWidth: minimum }
+    : { viewport: undefined, tableWidth: `max(${minimum}px, calc(100% + ${growth}px))` };
 }
 
 function useHeaderDrag(move: (source: string, target: string, after: boolean) => void) {

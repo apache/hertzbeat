@@ -81,7 +81,7 @@ function groupView({ state, group }: DashboardGridProps, viewOpen: boolean | und
   return {
     grid,
     multiple: grids.length > 1,
-    editable: !!state.editor && state.editor.mode !== 'upgrade' && !state.busy,
+    editable: !!state.editor && !state.busy,
     open: state.editor && grid.tabIndex === undefined ? saved : (viewOpen ?? saved)
   };
 }

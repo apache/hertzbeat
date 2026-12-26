@@ -124,6 +124,11 @@
 .incoming {
   border-bottom: 1px solid var(--ant-color-border-secondary);
 }
+.incoming h3 {
+  margin: 0;
+  font-size: inherit;
+  font-weight: 600;
+}
 @media (max-width: 900px) {
   .editorWorkspace {
     grid-template-columns: minmax(0, 1fr);

@@ -25,11 +25,25 @@ from versions import ROOT
 
 
 class WebFontsTest(unittest.TestCase):
+    def test_geist_fonts_are_public_before_login_and_listed_in_both_distributions(self):
+        assets = "assets/fonts/geist"
+        public = ROOT / "web-app/public"
+        styles = (ROOT / "web-app/src/app/styles.css").read_text()
+        rules = (ROOT / "hertzbeat-startup/src/main/resources/sureness.yml").read_text()
+        self.assertIn("/assets/**===get", rules)
+        for name in ("Geist-Variable.woff2", "GeistMono-Variable.woff2"):
+            path = f"{assets}/{name}"
+            self.assertIn(f"/{path}", styles)
+            self.assertTrue((public / path).is_file(), path)
+            self.assertIn(f"web-app/public/{path}", (ROOT / "LICENSE").read_text())
+            for index in ("material/licenses/LICENSE", "material/licenses/frontend/LICENSE"):
+                self.assertIn(f"dist/{path}", (ROOT / index).read_text())
+
     def test_release_licenses_follow_the_distributed_web_fonts(self):
         with tempfile.TemporaryDirectory() as folder:
             manager = Path(folder)
             dist = manager / "dist"
-            for font in ("fonts/geist/Geist-Variable.woff2", "assets/inter-latin-400-normal-abc.woff"):
+            for font in ("assets/fonts/geist/Geist-Variable.woff2", "assets/inter-latin-400-normal-abc.woff"):
                 path = dist / font
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.touch()

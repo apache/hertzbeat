@@ -140,6 +140,9 @@ class Cart(Base):
         d = self.doc
         tid = secrets.token_bytes(8)
         sent = time.time_ns()
+        if d.get("crossWindow"):
+            # Let the real caller and checkout fall on opposite sides of a millisecond boundary.
+            time.sleep(0.005)
         code, body = submit(
             backend_port, "/checkout", {k: d[k] for k in ["id", "quantity", "env"]}, d["trace"], tid
         )
@@ -220,7 +223,7 @@ class Checkout(Base):
         )
 
 
-def run(service):
+def run(service, *, topology=False):
     global checkout, storefront, instance, namespace, primary, backend_port, metric, metric_name
     assert os.getenv("HB_RELEASE_DISPOSABLE") == "1" and os.getuid() != 0
     assert [n for _, n in socket.if_nameindex()] == ["lo"]
@@ -230,7 +233,7 @@ def run(service):
     storefront = "cart-" + checkout
     instance = service["serviceInstanceId"]
     namespace = service["namespace"]
-    primary = service["environment"]
+    primary = "pages-" + checkout if topology else service["environment"]
     secondary = "qa-" + primary
     metric_name = "checkout_" + checkout.replace("-", "_") + "_duration"
     metric = metric_name + "_milliseconds"
@@ -242,22 +245,32 @@ def run(service):
             t.start()
         try:
             sequence = secrets.token_hex(3)
-            requests = [
-                (primary, 1),
-                (secondary, 2),
-                (primary, 12),
-                (secondary, 1),
-                (primary, 2),
-                (primary, 1),
-                (primary, 2),
-            ]
+            # The page test needs distinct callers, not 26 observations of one edge.
+            requests = (
+                [(primary, 1)] * 26
+                if topology
+                else [
+                    (primary, 1),
+                    (secondary, 2),
+                    (primary, 12),
+                    (secondary, 1),
+                    (primary, 2),
+                    (primary, 1),
+                    (primary, 2),
+                ]
+            )
             for i, (env, qty) in enumerate(requests):
+                if topology:
+                    storefront = f"cart-{checkout}-{i + 1:02d}"
                 order = {"id": f"{checkout}-{sequence}-{i + 1}", "env": env, "quantity": qty}
+                if topology and i == 0:
+                    order["crossWindow"] = True
                 code, reply = submit(
                     front.server_port, "/purchase", order, secrets.token_bytes(16), secrets.token_bytes(8)
                 )
                 assert reply["orderId"] == order["id"] and code == (503 if qty > 3 else 200)
-                time.sleep(1.07)
+                if not topology:
+                    time.sleep(1.07)
         finally:
             server.shutdown()
             front.shutdown()
@@ -276,9 +289,11 @@ def run(service):
     for record in records:
         record["rootSpanId"] = roots[record["traceId"]]
         assert record["rootSpanId"] != record["spanId"]
+    if topology:
+        start = records[0]["spanStartNs"] // 1_000_000
     end = int(time.time() * 1000)
     digests = {}
-    signals = [("traces", tr), ("logs", lg), ("metrics", mt)]
+    signals = [("traces", tr)] if topology else [("traces", tr), ("logs", lg), ("metrics", mt)]
     for signal, msg in signals:
         assert managed_child(checkout) == pid
         raw = msg.SerializeToString()
@@ -309,4 +324,5 @@ def run(service):
 
 if __name__ == "__main__":
     service = json.load(sys.stdin)
-    print(json.dumps(run(service)))
+    topology = service.pop("topology", False)
+    print(json.dumps(run(service, topology=topology)))

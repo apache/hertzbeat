@@ -36,3 +36,44 @@
     height: 36px;
   }
 }
+
+.gantt [data-span-trigger] {
+  flex: 1;
+  min-width: 0;
+  min-height: 24px;
+  margin-inline-end: var(--hb-space-1);
+}
+.gantt [data-trace-ruler] span,
+.gantt [data-testid='span-duration-bar'] + div {
+  font-size: var(--hb-font-size-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.spanLabel {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--hb-space-1);
+  font-size: var(--hb-font-size-secondary);
+}
+.spanLabel > span[aria-hidden]:first-child {
+  margin: 0;
+}
+.spanLabel strong,
+.operation {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.spanLabel strong {
+  max-width: 35%;
+  color: var(--hb-text-secondary);
+  font-weight: normal;
+}
+.operation {
+  font-weight: var(--hb-font-weight-strong);
+}
+.spanLabel > [data-family] {
+  flex: none;
+}

@@ -82,6 +82,16 @@ it('uses canonical query field names in filter and analysis action labels', asyn
   expect(screen.getByRole('menuitem', { name: 'Group by @event.name' })).toBeInTheDocument();
 });
 
+it.each(['Graph', 'Group by'])('consumes Enter before %s transfers focus to the analysis settings', async action => {
+  const analyze = vi.fn(() => true);
+  renderFields({ attributes: { 'event.name': 'checkout' } } as unknown as LogRow, undefined, analyze);
+  fireEvent.click(screen.getByRole('button', { name: 'Field actions: attributes.event.name' }));
+  const item = await screen.findByRole('menuitem', { name: action + ' @event.name' });
+  const allowDefault = fireEvent.keyDown(item, { key: 'Enter', code: 'Enter', keyCode: 13 });
+  expect(analyze).toHaveBeenCalledOnce();
+  expect(allowDefault).toBe(false);
+});
+
 it('distinguishes a missing message from the literal message null when starting a calculation', () => {
   const field = { key: 'message', column: { kind: 'message' as const }, value: 'null' };
   expect(inspectorCalculatedSource(field, { body: null } as LogRow)).toBeUndefined();

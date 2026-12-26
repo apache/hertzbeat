@@ -173,9 +173,10 @@ class ProjectProofTest(unittest.TestCase):
                 **common, **record, "sql": f"SELECT * FROM {table} WHERE service_name='{service['name']}'",
                 "empty": False, "latest": start + 50,
             }
+            request = {**query, "temporalAggregation": "rollup_samples:raw"} if signal == "metrics" else query
             facts[prefix + "-explore"] = {
                 **common, "status": 200, "sha256": "e" * 64,
-                "href": "/explore?" + urlencode(query), "query": api + "?" + urlencode(query),
+                "href": "/explore?" + urlencode(query), "query": api + "?" + urlencode(request),
             }
             screens.append(prefix)
         for key, data in facts.items():

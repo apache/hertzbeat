@@ -16,6 +16,35 @@
  */
 
 import type { TopologyGraph } from './topology-contract';
+import { serviceCallSource, topologyPageSizes, type TopologyQuery } from './topology-model';
+import type { TopologyPresentation } from './topology-view-model';
+
+export function usesRelationBatch(query: TopologyQuery) {
+  return query.sourceKind === serviceCallSource && query.focusEntityId === undefined && query.window !== undefined;
+}
+
+// Only services with no visible calls in the whole batch belong on page one as isolated nodes.
+export function topologyEvidencePage(view: TopologyPresentation, query?: TopologyQuery) {
+  if (!query || !usesRelationBatch(query) || view.summary.edgePage.pageSize) {
+    return { rows: view.metricRows, edgePage: view.summary.edgePage };
+  }
+  const { pageIndex = 0, pageSize = topologyPageSizes[0] } = query;
+  const { edges } = view.graph;
+  const start = pageIndex * pageSize;
+  const hasNext = start + pageSize < edges.length;
+  const edgePage = { pageIndex, pageSize, totalElements: edges.length, hasNext };
+  if (!pageIndex && !hasNext) return { rows: view.metricRows, edgePage };
+
+  const page = edges.slice(start, start + pageSize);
+  const calls = new Set(page.map(edge => edge.id));
+  const endpoints = new Set(page.flatMap(edge => [edge.sourceNodeId, edge.targetNodeId]));
+  const linked = pageIndex === 0 ? new Set(edges.flatMap(edge => [edge.sourceNodeId, edge.targetNodeId])) : undefined;
+  const rows = view.metricRows.filter(row => {
+    if (row.kind === 'edge') return calls.has(row.edgeId);
+    return endpoints.has(row.nodeId) || (linked && !linked.has(row.nodeId));
+  });
+  return { rows, edgePage };
+}
 
 export type RelationPage = { index: number; after?: string };
 export function nextMapPage(graph: TopologyGraph, loaded: RelationPage[]): RelationPage | undefined {

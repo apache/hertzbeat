@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+export { ServiceLogPatternSummary } from './pages/explore-log-pattern-workspace';
 export { ServiceRuntimeMetrics } from './pages/service-runtime-metrics';
 export { ExplorePage } from './pages/explore-page';
 export { buildExplorePath } from './model/explore-url-model';

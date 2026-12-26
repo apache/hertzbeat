@@ -206,7 +206,6 @@ export const receiverTypeDefinitions = [
 }[];
 
 export type NoticeReceiverType = (typeof receiverTypeDefinitions)[number]['type'];
-export type ReceiverTypeDefinition = (typeof receiverTypeDefinitions)[number];
 export const noticeReceiverTypes = receiverTypeDefinitions.map(definition => definition.type);
 
 export const noticeReceiverTypeKeys: Record<NoticeReceiverType, string> = {

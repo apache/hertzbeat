@@ -48,6 +48,16 @@ type Props = {
   results: ReactNode;
 };
 
+function tracePopulationCount(query: Props['controller']['query'], traceAnalytics: Props['traceAnalytics']) {
+  if (query.signal !== 'traces' || query.traceStructure) return undefined;
+  const { view, groups, spans } = traceAnalytics;
+  if (view.view.mode === 'list' && view.view.population === 'matched_traces') return undefined;
+  const load = view.view.mode === 'groups' ? groups : spans;
+  const data = load.state === 'ready' && load.data?.state === 'ready' ? load.data.data : null;
+  if (!data) return null;
+  return 'totalElements' in data ? data.totalElements : data.totalCount;
+}
+
 export function ExploreOtherSignalsWorkspace({
   controller,
   t,
@@ -90,7 +100,12 @@ export function ExploreOtherSignalsWorkspace({
       >
         <OtherSignalsHeader controller={controller} t={t} savedQueries={savedQueries} />
         {!controller.transactions.active && (
-          <ExploreResultAnnouncer result={controller.result} queryIdentity={buildExplorePath(controller.query)} t={t} />
+          <ExploreResultAnnouncer
+            result={controller.result}
+            queryIdentity={buildExplorePath(controller.query)}
+            populationCount={tracePopulationCount(controller.query, traceAnalytics)}
+            t={t}
+          />
         )}
         {controller.query.signal === 'metrics' ? (
           <MetricSessionWorkspace query={controller.query} controller={controller} views={savedQueries}>

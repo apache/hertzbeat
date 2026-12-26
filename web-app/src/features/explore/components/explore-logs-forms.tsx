@@ -36,6 +36,7 @@ import type { LogFacetField } from '../model/explore-log-facets';
 import { defaultLogSubquery, validLogSubqueryQuery } from '../model/explore-log-subquery';
 
 type LogsQueryFormProps = {
+  scope?: { trigger: ReactNode; fields: ReactNode } | undefined;
   askAction?: ReactNode;
   query: ExploreQuery;
   submission: ExploreSubmissionViewModel;
@@ -52,6 +53,7 @@ type LogsQueryFormProps = {
 };
 
 export function ExploreLogsQueryForm({
+  scope,
   askAction,
   query,
   submission,
@@ -69,8 +71,9 @@ export function ExploreLogsQueryForm({
   if (query.signal !== 'logs' || submission.draft.signal !== 'logs') return null;
   return (
     <>
-      <form tabIndex={-1} aria-label={t('explore.queryToolbar')} onSubmit={submit}>
+      <form data-explore-query-form tabIndex={-1} aria-label={t('explore.queryToolbar')} onSubmit={submit}>
         <ExploreLogsSearchControls
+          scopeTrigger={scope?.trigger}
           draft={submission.draft}
           queryError={submission.errors.query}
           updateField={submission.updateField}
@@ -87,6 +90,7 @@ export function ExploreLogsQueryForm({
           }
           draftPending={JSON.stringify(submission.draft) !== JSON.stringify(draftFromQuery(query))}
         />
+        {scope?.fields}
       </form>
       {validateCalculated && (
         <ExploreLogCalculatedV2Chips
@@ -142,28 +146,26 @@ function LogAddAction({
   )
     return null;
   return (
-    <>
-      {askAction}
-      <ExploreLogAddMenu
-        raw={submission.draft.logAnalysis}
-        query={submission.draft.query}
-        searchSyntax={submission.draft.searchSyntax}
-        onChange={value => submission.updateField({ field: 'logAnalysis', value })}
-        onQueryChange={value => submission.updateField({ field: 'query', value })}
-        calculatedRaw={submission.draft.logCalculatedV2}
-        subqueryRaw={submission.draft.logSubquery}
-        onSubqueryChange={value => submission.updateField({ field: 'logSubquery', value })}
-        subqueryAvailable={validLogSubqueryQuery({
-          ...submission.draft,
-          logSubquery: JSON.stringify(defaultLogSubquery())
-        })}
-        onCalculatedChange={value => submission.updateField({ field: 'logCalculatedV2', value })}
-        onSyntaxChange={value => submission.updateField({ field: 'searchSyntax', value })}
-        validateCalculated={validateCalculated}
-        sources={sources}
-        t={t}
-      />
-    </>
+    <ExploreLogAddMenu
+      askAction={askAction}
+      raw={submission.draft.logAnalysis}
+      query={submission.draft.query}
+      searchSyntax={submission.draft.searchSyntax}
+      onChange={value => submission.updateField({ field: 'logAnalysis', value })}
+      onQueryChange={value => submission.updateField({ field: 'query', value })}
+      calculatedRaw={submission.draft.logCalculatedV2}
+      subqueryRaw={submission.draft.logSubquery}
+      onSubqueryChange={value => submission.updateField({ field: 'logSubquery', value })}
+      subqueryAvailable={validLogSubqueryQuery({
+        ...submission.draft,
+        logSubquery: JSON.stringify(defaultLogSubquery())
+      })}
+      onCalculatedChange={value => submission.updateField({ field: 'logCalculatedV2', value })}
+      onSyntaxChange={value => submission.updateField({ field: 'searchSyntax', value })}
+      validateCalculated={validateCalculated}
+      sources={sources}
+      t={t}
+    />
   );
 }
 

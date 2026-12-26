@@ -35,13 +35,15 @@ export function HistoryAvailabilityBoundary({
 }) {
   const { t } = useTranslation();
   if (availability.kind === 'loading')
-    return <OperationalStatePanel kind="loading" title={t('monitorMetrics.loading')} />;
+    return <OperationalStatePanel presentation="embedded" kind="loading" title={t('monitorMetrics.loading')} />;
   if (availability.kind === 'unavailable')
-    return <OperationalStatePanel kind="unavailable" title={t('common.unavailable')} />;
+    return <OperationalStatePanel presentation="embedded" kind="unavailable" title={t('common.unavailable')} />;
   if (availability.kind === 'unknown')
-    return <OperationalStatePanel kind="unavailable" title={t('monitorMetrics.storageUnknown')} />;
+    return (
+      <OperationalStatePanel presentation="embedded" kind="unavailable" title={t('monitorMetrics.storageUnknown')} />
+    );
   if (availability.kind === 'error')
-    return <OperationalStatePanel kind="error" title={t('common.routeError.description')} />;
+    return <OperationalStatePanel presentation="embedded" kind="error" title={t('common.routeError.description')} />;
   return (
     <div className={styles.historyResult}>
       {availability.kind === 'degraded' ? (
@@ -62,8 +64,8 @@ type HistoryChartProps = {
 export function HistoryChartEvidence({ chart, title = chart.metric.key, onImageReady }: HistoryChartProps) {
   const { t } = useTranslation();
   if (chart.result.kind === 'unavailable') return <ChartState kind="unavailable" title={t('common.unavailable')} />;
-  if (chart.result.kind === 'error') return <ChartState kind="error" title={t('common.routeError.description')} />;
-  if (chart.result.kind === 'empty') return <ChartState kind="empty" title={t('monitorMetrics.empty')} />;
+  if (chart.result.kind === 'error') return <ChartState kind="error" title={t('monitorMetrics.historyError')} />;
+  if (chart.result.kind === 'empty') return <ChartState kind="empty" title={t('monitorMetrics.historyEmpty')} />;
   if (chart.result.kind === 'unsupported')
     return <ChartState kind="empty" title={t('monitorMetrics.historyUnsupported')} />;
   if (chart.result.kind === 'loading') return <ChartState kind="loading" title={t('monitorMetrics.loading')} />;
@@ -77,9 +79,10 @@ function HistoryChartCanvas({ chart, title, onImageReady }: HistoryChartProps & 
     () => ({
       title,
       unit: chart.metric.unit,
+      timeWindow: chart.source?.timeWindow,
       series: chart.result.rows
     }),
-    [title, chart.metric.unit, chart.result.rows]
+    [title, chart.metric.unit, chart.result.rows, chart.source?.timeWindow]
   );
   const latest = useRef({ input, chart, onImageReady });
   useLayoutEffect(() => {
@@ -113,7 +116,7 @@ function HistoryChartCanvas({ chart, title, onImageReady }: HistoryChartProps & 
 function ChartState({ kind, title }: { kind: 'loading' | 'empty' | 'unavailable' | 'error'; title: string }) {
   return (
     <div className={styles.historyChartState}>
-      <OperationalStatePanel kind={kind} title={title} />
+      <OperationalStatePanel presentation="embedded" kind={kind} title={title} />
     </div>
   );
 }

@@ -34,7 +34,7 @@ type Props = {
   interaction: TopologyInteraction;
   presentation: TopologyPresentation;
   query: TopologyQuery | undefined;
-  actions: Pick<TopologyPageActions, 'openEntity' | 'querySignals'>;
+  actions: Pick<TopologyPageActions, 'openEntity' | 'querySignals' | 'selectEdge'>;
   onClose: () => void;
 };
 
@@ -47,6 +47,8 @@ export function TopologyInspector({ compact, interaction, presentation, query, a
       evidence={query && renderCalls?.(selected, query)}
       selected={selected}
       window={query?.window}
+      timeZone={query?.timeZone}
+      selectEdge={actions.selectEdge}
       actions={actions}
     />
   ) : null;

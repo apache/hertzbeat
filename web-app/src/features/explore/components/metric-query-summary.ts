@@ -19,7 +19,8 @@ import type { TFunction } from 'i18next';
 import type { MetricQueryRow } from '@/platform/perses';
 
 export function metricAdvancedSummary(row: MetricQueryRow, t: TFunction) {
-  const values: string[] = [];
+  const values: string[] = row.alias?.trim() ? [row.alias.trim()] : [];
+  if (row.semantic_mode === 'combined') values.push(t('explore.metricComposition.telemetryModes.combined'));
   if (row.temporalAggregation && row.temporalAggregation !== 'raw')
     values.push(t(`exploreMetric.temporalAggregationValues.${row.temporalAggregation}`));
   if (row.step) values.push(t('explore.metricComposition.stepSummary', { value: row.step }));

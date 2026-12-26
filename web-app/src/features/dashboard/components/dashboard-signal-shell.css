@@ -33,15 +33,15 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--hb-space-3);
-  margin-bottom: var(--hb-space-2);
-  margin: 0 4px 8px;
+  margin: 0 var(--hb-space-1) var(--hb-space-2);
   min-height: 28px;
 }
 
 .region h3 {
   margin: 0;
   line-height: 24px;
-  font-size: 18px;
+  font-size: var(--hb-section-title-size);
+  font-weight: var(--hb-font-weight-strong);
   display: flex;
   align-items: center;
   gap: 8px;

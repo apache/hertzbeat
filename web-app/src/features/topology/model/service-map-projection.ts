@@ -41,6 +41,22 @@ export function visibleServiceCalls(graph: TopologyGraph, query?: TopologyQuery)
   return { ...graph, nodes, edges, impactTimeline };
 }
 
+export function focusedServicePreview(graph: TopologyGraph, query: TopologyQuery) {
+  if (
+    !query.centerNodeId ||
+    !query.centerService ||
+    graph.partial ||
+    graph.nextCursor ||
+    graph.edgePage.hasNext ||
+    graph.edgePage.pageIndex ||
+    graph.edgePage.totalElements !== graph.edges.length
+  )
+    return;
+  const preview = visibleServiceCalls(graph, query);
+  if (!preview.nodes.some(node => node.id === query.centerNodeId)) return;
+  return { ...preview, depth: query.depth, edgePage: { ...preview.edgePage, totalElements: preview.edges.length } };
+}
+
 export function projectServiceMap(graph: Graph, display: MapProjection, expanded: boolean) {
   const name = (node: TopologyNode) => node.observation?.name ?? node.entityName;
   const { nodes, edges } = projectServiceFacets(graph, display);

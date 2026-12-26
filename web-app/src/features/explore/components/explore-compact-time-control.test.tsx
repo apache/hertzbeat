@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { initializeI18n, loadLocale, i18n } from '@/core/i18n/i18n';
 import { ExploreSignalTimeToolbar } from './explore-signal-time-toolbar';
@@ -51,4 +51,46 @@ it('opens the existing exact time editor without changing or replacing its fixed
   fireEvent.keyDown(fields[0]!, { key: 'Escape' });
   expect(screen.getByRole('button', { name: i18n.t('explore.timeRange') })).toHaveFocus();
   expect(updateScope).not.toHaveBeenCalled();
+});
+
+it('keeps previous, reset-to-preset and next actions inside the Logs compact time editor', () => {
+  const start = 1_750_000_000_000;
+  const end = start + 1_800_000;
+  const updateScope = vi.fn();
+  render(
+    <ExploreSignalTimeToolbar
+      query={{ signal: 'logs', timeRange: 'last-30m', start, end, timeZone: 'UTC' }}
+      updateScope={updateScope}
+      t={i18n.t}
+      time={null}
+      refresh={vi.fn().mockResolvedValue(undefined)}
+    />
+  );
+  fireEvent.click(screen.getByRole('button', { name: i18n.t('explore.timeRange') }));
+  const dialog = screen.getByRole('dialog', { name: i18n.t('explore.timeRange') });
+  fireEvent.click(within(dialog).getByRole('button', { name: i18n.t('explore.timeControl.previousWindow') }));
+  expect(updateScope).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      start: start - 1_800_000,
+      end: start,
+      timeZone: 'UTC'
+    })
+  );
+  fireEvent.click(within(dialog).getByRole('button', { name: i18n.t('explore.timeControl.play') }));
+  expect(updateScope).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      start: undefined,
+      end: undefined,
+      timeRange: 'last-30m',
+      autoRefreshMs: 30_000
+    })
+  );
+  fireEvent.click(within(dialog).getByRole('button', { name: i18n.t('explore.timeControl.nextWindow') }));
+  expect(updateScope).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      start: end,
+      end: end + 1_800_000,
+      timeZone: 'UTC'
+    })
+  );
 });

@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import { renderHook } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import type { useExplorePageController } from './use-explore-page-controller';
 import { draftFromQuery } from '../model/explore-submission-model';
@@ -45,4 +45,38 @@ it('reports an invalid pending draft without changing analysis or closing the in
   ).toBe(false);
   expect(submit).toHaveBeenCalledOnce();
   expect(updateField).not.toHaveBeenCalled();
+});
+
+it('runs the shortcut once and discards its field focus after a draft change', () => {
+  const query = { signal: 'logs' as const, timeRange: 'last-30m' as const };
+  const draft = draftFromQuery(query);
+  if (draft.signal !== 'logs') throw new Error('Expected log draft');
+  const submit = vi.fn();
+  const updateField = vi.fn(({ value }: { value: string }) => {
+    draft.logAnalysis = value;
+  });
+  const controller = {
+    query,
+    result: { kind: 'ready' },
+    submission: { draft, submit, updateField }
+  } as unknown as ReturnType<typeof useExplorePageController>;
+  const { result, rerender } = renderHook(() => useLogInspectorAnalysis(controller, true));
+  act(() => {
+    expect(
+      result.current.controls.onAnalyzeLogField?.(
+        { field: { source: 'attribute', key: 'duration', id: 'attribute:duration' }, numeric: true },
+        'graph'
+      )
+    ).toBe(true);
+  });
+  expect(submit).toHaveBeenCalledOnce();
+  expect(result.current.focusIntent).toBe('graph');
+  const original = draft.logAnalysis;
+  draft.logAnalysis = undefined;
+  rerender();
+  expect(result.current.focusIntent).toBeUndefined();
+  draft.logAnalysis = original;
+  rerender();
+  expect(result.current.focusIntent).toBeUndefined();
+  expect(submit).toHaveBeenCalledOnce();
 });

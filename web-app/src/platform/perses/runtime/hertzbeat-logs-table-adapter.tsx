@@ -35,6 +35,7 @@ import {
   logIndex,
   resolveRovingIndex,
   decorateRow,
+  decorateLogRowGroup,
   formatVisibleTimestamp,
   setRovingFocus,
   moveLogRowFocus
@@ -62,6 +63,7 @@ export type HertzBeatLogRowSelection = {
   showContent?: boolean | undefined;
   standardizeHeaders?: boolean | undefined;
   controlsId: string;
+  inspectionDisabled?: boolean | undefined;
   selectedIndex?: number | undefined;
   getAriaLabel: (index: number) => string;
   getServiceLabel?: ((index: number) => string | undefined) | undefined;
@@ -79,6 +81,7 @@ type LogAdapterProps =
       ariaLabel: string;
       onSelect?: never;
       controlsId?: never;
+      inspectionDisabled?: never;
       columnLabels?: never;
       showTime?: boolean | undefined;
       rowHeight?: 'small' | 'medium' | 'large' | undefined;
@@ -96,6 +99,7 @@ type LogRowMetadata = {
   columns: LogAdapterProps['columns'];
   timeZone: LogAdapterProps['timeZone'];
   controlsId: LogAdapterProps['controlsId'];
+  inspectionDisabled: LogAdapterProps['inspectionDisabled'];
   selectedIndex: LogAdapterProps['selectedIndex'];
   getAriaLabel: LogAdapterProps['getAriaLabel'];
   getSeverityLabel: LogAdapterProps['getSeverityLabel'];
@@ -132,7 +136,11 @@ export function HertzBeatLogsTableAdapter(props: LogAdapterProps & HeaderReorder
       (props.showContent !== false || column.kind !== 'message') && (props.showTime !== false || column.kind !== 'time')
   );
   const { rootRef, rovingIndexRef } = useLogRowMetadata({ ...props, columns });
-  const { onClick, onKeyDown } = useLogRowEvents(rootRef, rovingIndexRef, onSelect);
+  const { onClick, onKeyDown } = useLogRowEvents(
+    rootRef,
+    rovingIndexRef,
+    props.inspectionDisabled ? undefined : onSelect
+  );
 
   return (
     <div
@@ -334,6 +342,7 @@ function useLogRowMetadata({
   columns,
   timeZone,
   controlsId,
+  inspectionDisabled,
   selectedIndex,
   getAriaLabel,
   getSeverityLabel,
@@ -355,6 +364,7 @@ function useLogRowMetadata({
         columns,
         timeZone,
         controlsId,
+        inspectionDisabled,
         selectedIndex,
         getAriaLabel,
         getSeverityLabel,
@@ -369,6 +379,7 @@ function useLogRowMetadata({
     columns,
     timeZone,
     controlsId,
+    inspectionDisabled,
     getAriaLabel,
     getSeverityLabel,
     getServiceLabel,
@@ -431,7 +442,7 @@ function useLogRowEvents(
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const target = event.target;
     if (!(target instanceof HTMLElement) || !target.matches('[data-log-index]')) return;
-    if (event.key === 'Enter' || event.key === ' ') {
+    if (onSelect && (event.key === 'Enter' || event.key === ' ')) {
       event.preventDefault();
       selectFromTarget(target);
       return;
@@ -449,21 +460,18 @@ function synchronizeLogRows(
   root: HTMLElement,
   rovingIndexRef: MutableRefObject<number | undefined>,
   clearHighlights: MutableRefObject<() => void>,
-  {
+  metadata: LogRowMetadata
+) {
+  const {
     columns,
     timeZone,
-    controlsId,
     selectedIndex,
-    getAriaLabel,
-    getSeverityLabel,
-    getServiceLabel,
     getArrival,
     messageSearch,
     showTime = true,
     rowHeight = 'small',
     showContent = true
-  }: LogRowMetadata
-) {
+  } = metadata;
   const rows = Array.from(root.querySelectorAll<HTMLElement>('[data-log-index]'));
   const rovingIndex = resolveRovingIndex(rows, selectedIndex, rovingIndexRef.current);
   rovingIndexRef.current = rovingIndex;
@@ -472,17 +480,11 @@ function synchronizeLogRows(
     if (index == null) continue;
     formatVisibleTimestamp(row.querySelector('time'), timeZone);
     if (!columns) resetLogColumns(row);
-    decorateSelectableLogRow(row, index, rovingIndex, {
-      controlsId,
-      getAriaLabel,
-      getSeverityLabel,
-      getServiceLabel,
-      selectedIndex,
-      showTime
-    });
+    decorateSelectableLogRow(row, index, rovingIndex, metadata);
     if (columns) decorateLogColumns(row, index, columns, rowHeight, showContent, showTime);
     animateLogArrival(row, getArrival?.(index));
   }
+  if (metadata.getAriaLabel) decorateLogRowGroup(root);
   clearHighlights.current();
   clearHighlights.current = highlightLogMessages(root, messageSearch);
 }
@@ -493,19 +495,18 @@ function decorateSelectableLogRow(
   rovingIndex: number | undefined,
   {
     controlsId,
+    inspectionDisabled,
     getAriaLabel,
     getSeverityLabel,
     getServiceLabel,
     selectedIndex,
     showTime = true
-  }: Pick<
-    LogRowMetadata,
-    'controlsId' | 'getAriaLabel' | 'getSeverityLabel' | 'getServiceLabel' | 'selectedIndex' | 'showTime'
-  >
+  }: LogRowMetadata
 ) {
   if (controlsId && getAriaLabel)
     decorateRow(row, index, index === rovingIndex, selectedIndex === index, {
       controlsId,
+      inspectionDisabled,
       ariaLabel: getAriaLabel(index),
       severityLabel: getSeverityLabel?.(index),
       serviceLabel: getServiceLabel?.(index),

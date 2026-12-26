@@ -17,7 +17,7 @@
 
 import { useState } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, beforeAll, expect, it } from 'vitest';
+import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { I18nextProvider } from 'react-i18next';
 import { initializeI18n, loadLocale, i18n } from '@/core/i18n/i18n';
 import { dashboardGrids, parseHertzBeatDashboardDocument, type HertzBeatDashboardDocument } from '@/platform/perses';
@@ -26,6 +26,7 @@ import { updateDashboardLayout } from '../model/signal-dashboard-authoring';
 import { resolveDashboardPanelQuery } from '../model/dashboard-panel-query';
 import type { DashboardPanelKind } from '../model/signal-dashboard-panels';
 import { SignalDashboardPanelEditor } from './signal-dashboard-panel-editor';
+import { PanelMetricSourceChoice } from './dashboard-metric-source';
 
 const context = {
   serviceName: '${serviceName}',
@@ -45,8 +46,33 @@ beforeAll(async () => {
 });
 afterEach(cleanup);
 
-function editor(panelId: string) {
+type PanelPlugin = HertzBeatDashboardDocument['spec']['panels'][string]['spec']['plugin'];
+
+it('restores a source draft only when it matches the requested source', async () => {
   const original = parseHertzBeatDashboardDocument(fixture);
+  const update = vi.fn<(doc: HertzBeatDashboardDocument) => void>();
+  const choice = (document: HertzBeatDashboardDocument) => (
+    <I18nextProvider i18n={i18n}>
+      <PanelMetricSourceChoice document={document} panelId="jvm" update={update} disabled={false} />
+    </I18nextProvider>
+  );
+  const view = render(choice(original));
+  const select = async (key: string) => {
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: i18n.t('signalDashboard.metricSource') }));
+    fireEvent.click(await screen.findByText(i18n.t(key), { selector: '.ant-select-item-option-content' }));
+    return update.mock.lastCall![0];
+  };
+  const fixed = await select('signalDashboard.monitorField');
+  view.rerender(choice(fixed));
+  expect(await select('signalDashboard.telemetryMetric')).toEqual(original);
+  view.rerender(choice(fixed));
+  const restored = await select('signalDashboard.telemetryMetric');
+  expect(restored.spec.panels.jvm!.spec.queries[0]).toEqual(original.spec.panels.jvm!.spec.queries[0]);
+});
+
+function editor(panelId: string, plugin?: PanelPlugin) {
+  const original = parseHertzBeatDashboardDocument(fixture);
+  if (plugin) original.spec.panels[panelId]!.spec.plugin = plugin;
   if (panelId !== 'trace') original.spec.panels[panelId]!.spec.queries[0]!.spec.plugin.spec.query.context = context;
   let current = original;
   function Harness() {
@@ -165,6 +191,75 @@ it.each(['StatChart', 'GaugeChart', 'Table'] as const)(
   }
 );
 
+it('keeps the reduction, unit, precision and threshold steps through a gauge/stat round trip', async () => {
+  const gauge: PanelPlugin = {
+    kind: 'GaugeChart',
+    spec: {
+      calculation: 'max',
+      format: { unit: 'percent', decimalPlaces: 0 },
+      thresholds: {
+        defaultColor: '#20834f',
+        steps: [
+          { value: 85, color: '#fa8c16' },
+          { value: 95, color: '#cf1322' }
+        ]
+      },
+      max: 100
+    }
+  };
+  const view = editor('jvm', gauge);
+  const { max, ...shared } = gauge.spec;
+  for (const kind of ['StatChart', 'GaugeChart'] as const) {
+    await selectKind(kind);
+    const reopened = parseHertzBeatDashboardDocument(JSON.parse(JSON.stringify(view.current())));
+    const panel = reopened.spec.panels.jvm!.spec;
+    expect(panel.plugin).toEqual({ kind, spec: kind === 'StatChart' ? shared : { ...shared, max } });
+    expect(panel.queries).toEqual(view.original.spec.panels.jvm!.spec.queries);
+  }
+});
+
+it('carries the gauge scale used by percentage threshold steps through a stat', async () => {
+  const thresholds = { mode: 'percent' as const, steps: [{ value: 85, color: 'orange' }] };
+  const view = editor('jvm', { kind: 'GaugeChart', spec: { calculation: 'mean', thresholds, max: 2000 } });
+  await selectKind('StatChart');
+  expect(view.current().spec.panels.jvm!.spec.plugin.spec).toMatchObject({ thresholds: { ...thresholds, max: 2000 } });
+  await selectKind('GaugeChart');
+  expect(view.current().spec.panels.jvm!.spec.plugin.spec).toMatchObject({ max: 2000, thresholds });
+});
+
+it.each([{}, { max: 2 }])(
+  'retains an implicit gauge maximum across a percentage threshold round trip: %j',
+  async reference => {
+    const plugin: PanelPlugin = {
+      kind: 'GaugeChart',
+      spec: {
+        calculation: 'mean',
+        format: { unit: 'percent-decimal' },
+        thresholds: { mode: 'percent', steps: [{ value: 85 }] }
+      }
+    };
+    const fromGauge = structuredClone(plugin);
+    Object.assign(fromGauge.spec.thresholds!, reference);
+    const view = editor('jvm', fromGauge);
+    await selectKind('StatChart');
+    await selectKind('GaugeChart');
+    expect(view.current().spec.panels.jvm!.spec.plugin).toEqual(plugin);
+  }
+);
+
+it('edits the percentage radius of a pie without changing its query', async () => {
+  const view = editor('jvm');
+  await selectKind('PieChart');
+  const panel = view.current().spec.panels.jvm!;
+  fireEvent.change(screen.getByRole('spinbutton', { name: i18n.t('signalDashboard.pieRadius') }), {
+    target: { value: '25' }
+  });
+  expect(view.current().spec.panels.jvm!.spec).toEqual({
+    ...panel.spec,
+    plugin: { ...panel.spec.plugin, spec: { ...panel.spec.plugin.spec, radius: 25 } }
+  });
+});
+
 it('lets a composition gauge set its explicit maximum before saving', async () => {
   const document = parseHertzBeatDashboardDocument(fixture);
   document.spec.panels.jvm!.spec.queries[0]!.spec.plugin.spec.query = {
@@ -262,4 +357,44 @@ it('labels a log analytical time series by its representation rather than as met
   expect(screen.getAllByRole('combobox')[0]).toBeDisabled();
   expect(screen.queryByText(i18n.t('signalDashboard.kinds.TimeSeriesChart'))).not.toBeInTheDocument();
   expect(screen.getByTitle(i18n.t('explore.logAnalysis.timeseries'))).toBeVisible();
+});
+
+it('keeps invalid JSON in the editor and applies valid JSON to the same panel as Settings', () => {
+  const view = editor('jvm');
+  fireEvent.click(screen.getByRole('tab', { name: 'JSON' }));
+  const field = screen.getByRole('textbox', { name: 'Panel JSON' });
+  const original = view.current().spec.panels.jvm!;
+  fireEvent.change(field, { target: { value: '{"spec":' } });
+  expect(screen.getByRole('alert')).toBeInTheDocument();
+  expect(field).toHaveValue('{"spec":');
+  const invalid = '{\n  "spec": }\n}';
+  fireEvent.change(field, { target: { value: invalid } });
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    i18n.t('signalDashboard.jsonError', { line: 2, column: 11, message: '' }).trim()
+  );
+  expect(field).toHaveValue(invalid);
+  expect(view.current().spec.panels.jvm).toEqual(original);
+  const changed = structuredClone(original);
+  Object.assign(changed.spec.plugin.spec, { thresholds: { steps: [{ value: 85, color: 'orange' }] } });
+  changed.spec.display.name = 'CPU threshold';
+  fireEvent.change(field, { target: { value: JSON.stringify(changed) } });
+  expect(view.current().spec.panels.jvm).toEqual(changed);
+  fireEvent.click(screen.getByRole('tab', { name: i18n.t('signalDashboard.panelSettings') }));
+  expect(screen.getByDisplayValue('CPU threshold')).toBeInTheDocument();
+});
+
+it('edits a second metric independently and deletes just the active query', async () => {
+  const view = editor('jvm');
+  const original = view.current().spec.panels.jvm!.spec.queries[0]!;
+  fireEvent.click(screen.getByRole('button', { name: i18n.t('signalDashboard.addQuery') }));
+  fireEvent.change(screen.getByRole('textbox', { name: i18n.t('signalDashboard.fields.name') }), {
+    target: { value: 'jvm_cpu_seconds' }
+  });
+  const queries = view.current().spec.panels.jvm!.spec.queries;
+  expect(queries[0]).toEqual(original);
+  expect(queries[1]!.spec.plugin.spec.query).toMatchObject({ metric: { name: 'jvm_cpu_seconds' } });
+  await selectKind('BarChart');
+  expect(view.current().spec.panels.jvm!.spec.queries).toEqual(queries);
+  fireEvent.click(screen.getByRole('button', { name: i18n.t('signalDashboard.removeQuery') }));
+  expect(view.current().spec.panels.jvm!.spec.queries).toEqual([original]);
 });

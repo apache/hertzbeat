@@ -20,33 +20,117 @@ import { installBackendContract } from './production-browser-support';
 
 export type Histogram = { count: string; sum: string; buckets: [number, string, string, string][] };
 export async function installMetricConsole(page: Page, paged = false, unit = 'm', samples?: [Histogram, Histogram]) {
+  await installBackendContract(page, { setupComplete: true, authenticated: true });
+  return routeMetricFrames(page, paged, unit, samples);
+}
+
+export function metricFixtureContext(
+  params: URLSearchParams,
+  start = Number(params.get('start')),
+  end = Number(params.get('end'))
+) {
+  return {
+    start,
+    end,
+    entityId: null,
+    entityType: null,
+    entityName: null,
+    collectorId: null,
+    instance: null,
+    endpoint: null,
+    operationName: null,
+    serviceName: params.get('serviceName'),
+    serviceNamespace: params.get('serviceNamespace'),
+    environment: params.get('environment')
+  };
+}
+
+export async function routeMetricInventory(page: Page, names: string[], declaredType?: string) {
+  const metadata = declaredType
+    ? {
+        state: 'available',
+        source: 'opentelemetry',
+        quality: 'declared',
+        originalName: null,
+        declaredType,
+        declaredUnit: 's',
+        temporality: null,
+        description: null,
+        sampleRole: 'unknown',
+        sampleUnit: null
+      }
+    : undefined;
+  await page.route('**/api/metrics/layout/catalog/columns', route => route.fulfill({ json: { code: 0, data: null } }));
+  await page.route('**/api/ingestion/otlp/metrics/inventory?*', route => {
+    const params = new URL(route.request().url()).searchParams;
+    return route.fulfill({
+      json: {
+        code: 0,
+        data: {
+          context: metricFixtureContext(params),
+          source: 'greptime-inventory',
+          limit: 100,
+          truncated: false,
+          activityState: params.has('activity') ? 'ready' : null,
+          items: names.map(metricName => ({ metricName, family: null, metadata }))
+        }
+      }
+    });
+  });
+}
+
+export function routeMetricLabels(page: Page, items = ['station']) {
+  return page.route('**/api/ingestion/otlp/metrics/labels?*', route => {
+    const params = new URL(route.request().url()).searchParams;
+    return route.fulfill({
+      json: {
+        code: 0,
+        data: {
+          context: metricFixtureContext(params),
+          source: 'greptime-labels',
+          state: 'ready',
+          limit: 100,
+          truncated: false,
+          items
+        }
+      }
+    });
+  });
+}
+
+export async function routeMetricFrames(
+  page: Page,
+  paged: boolean,
+  unit: string,
+  samples?: [Histogram, Histogram],
+  station?: string,
+  sampleSemantics?: 'rate' | 'cumulative' | 'increase' | 'delta'
+) {
   const start = 1_750_000_000_000;
   const end = start + 60_000;
   const metric = 'test_water_level';
-  await installBackendContract(page, { setupComplete: true, authenticated: true });
-  await page.route('**/api/ingestion/otlp/metrics/console?*', route =>
-    route.fulfill({
+  const meta = sampleSemantics ? { sampleSemantics } : null;
+  await page.route('**/api/ingestion/otlp/metrics/console?*', route => {
+    const params = new URL(route.request().url()).searchParams;
+    const seriesName = station ? (params.get('query') ?? metric) : metric;
+    const combined = params.get('semantic_mode') === 'combined';
+    const observations = params.get('temporalAggregation') === 'rollup_samples:raw';
+    return route.fulfill({
       json: {
         code: 0,
         msg: null,
         data: {
           context: {
-            start,
-            end,
-            entityId: null,
-            entityType: null,
-            entityName: null,
-            serviceName: null,
-            serviceNamespace: null,
-            environment: null,
-            collectorId: null,
-            instance: null,
-            endpoint: null,
-            operationName: null
+            ...metricFixtureContext(params, start, end),
+            ...(combined && {
+              semanticMode: 'combined',
+              semanticMetric: metric,
+              equivalentMetrics: [metric, 'test.water.level']
+            })
           },
-          query: metric,
-          datasource: 'Greptime-promql',
-          queryMode: 'promql',
+          query: seriesName,
+          datasource: observations ? 'greptime-sql' : 'Greptime-promql',
+          queryMode: observations ? 'observations' : combined ? 'semantic' : 'promql',
           results: {
             refId: 'otlp-metrics-console',
             status: 200,
@@ -65,8 +149,8 @@ export async function installMetricConsole(page: Page, paged = false, unit = 'm'
                         service_namespace: 'orders',
                         deployment_environment_name: 'production'
                       }
-                    : { __name__: metric, station: 'harbor' },
-                  meta: null
+                    : { __name__: seriesName, station: station ?? 'harbor' },
+                  meta
                 },
                 data: samples
                   ? [
@@ -87,8 +171,8 @@ export async function installMetricConsole(page: Page, paged = false, unit = 'm'
           errorMessage: null
         }
       }
-    })
-  );
+    });
+  });
   return { start, end, metric };
 }
 
@@ -105,4 +189,16 @@ export async function openMetric(page: Page, paged = false, unit = 'm', samples?
   const exploreChart = page.getByRole('img', { name: 'Metric trend' }).locator('canvas').first();
   await expect(exploreChart).toBeVisible({ timeout: 45000 });
   return exploreChart;
+}
+
+export async function observeMetricStrokes(page: Page) {
+  await page.addInitScript(() => {
+    const native = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'stroke')!
+      .value as CanvasRenderingContext2D['stroke'];
+    CanvasRenderingContext2D.prototype.stroke = function (this: CanvasRenderingContext2D, ...args: [] | [Path2D]) {
+      if (this.lineWidth === 3 && this.getLineDash().length > 0 && typeof this.strokeStyle === 'string')
+        this.canvas.dataset.dashedStroke = this.strokeStyle;
+      Reflect.apply(native, this, args);
+    };
+  });
 }

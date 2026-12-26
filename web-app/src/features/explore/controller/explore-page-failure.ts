@@ -16,9 +16,11 @@
  */
 
 import { classifyExploreSignalError } from '../api/explore-api';
+import { TraceOperationIncompatibleError } from '../model/explore-trace-operation-error';
 import type { ExploreFailureKind } from '../model/explore-result-model';
 
 export function pageFailureKind(error: Error): ExploreFailureKind {
+  if (error instanceof TraceOperationIncompatibleError) return 'trace_operation_incompatible';
   const kind = classifyExploreSignalError(error);
   return kind === 'missing' ? 'error' : kind;
 }

@@ -18,6 +18,7 @@
 import { z } from 'zod';
 
 import { apiFetch } from './http-client';
+import { bodyCancellation } from './request-cancellation';
 
 export type PageResult<T> = {
   content: T[];
@@ -112,6 +113,12 @@ export function apiMessageDelete(path: string, options?: Pick<RequestInit, 'sign
   return apiMessageRequest(path, { ...options, method: 'DELETE' });
 }
 
+function jsonResponseRequest(init?: RequestInit): RequestInit {
+  const headers = new Headers(init?.headers);
+  if (!headers.has('Accept')) headers.set('Accept', 'application/json');
+  return { ...init, headers };
+}
+
 async function apiMessageRequest(
   path: string,
   init?: RequestInit,
@@ -120,7 +127,7 @@ async function apiMessageRequest(
 ): Promise<unknown> {
   let response: Response;
   try {
-    response = await apiFetch(path, init);
+    response = await apiFetch(path, jsonResponseRequest(init));
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : 'Request failed';
     throw new ApiMessageError(message, { cause });
@@ -149,8 +156,11 @@ async function parseApiEnvelope(response: Response, readSource = false) {
     const source = readSource ? await response.text() : undefined;
     const result = apiEnvelopeSchema.safeParse(source === undefined ? await response.json() : JSON.parse(source));
     if (result.success) return { message: result.data, source };
-  } catch {
-    // Invalid JSON and invalid envelopes share one redacted public failure.
+  } catch (error) {
+    throw new ApiMessageError('Invalid API response', {
+      status: response.status,
+      cause: bodyCancellation(response, error)
+    });
   }
   throw new ApiMessageError('Invalid API response', { status: response.status });
 }

@@ -46,7 +46,7 @@ export function SignalDashboardDefinition({
     change(next);
     actions.update(next);
   };
-  const disabled = state.busy || state.editor?.mode === 'upgrade';
+  const disabled = state.busy;
   const editor = { remove, document, disabled, update: actions.update, scope: state.runtimeIdentity };
   return (
     <fieldset className={styles.fields} disabled={disabled}>
@@ -65,7 +65,18 @@ export function SignalDashboardDefinition({
         />
       </label>
       <DashboardSettings update={update} editor={editor} timeZone={state.timeZone} />
-      {panelId && <SelectedPanelDefinition {...editor} panelId={panelId} />}
+      {panelId && (
+        <SelectedPanelDefinition
+          key={panelId}
+          {...editor}
+          panelId={panelId}
+          invalidText={
+            state.editor?.invalidPanelJson && Object.hasOwn(state.editor.invalidPanelJson, panelId)
+              ? state.editor.invalidPanelJson[panelId]
+              : undefined
+          }
+        />
+      )}
     </fieldset>
   );
 }
@@ -128,16 +139,18 @@ function DashboardDefaults({
   );
 }
 
-function SelectedPanelDefinition(props: PanelEditorProps & Removal & { scope: string }) {
+function SelectedPanelDefinition(
+  props: PanelEditorProps & Removal & { scope: string; invalidText: string | undefined }
+) {
   const { document, panelId, update, disabled } = props;
   const { t } = useTranslation();
   return (
     <>
       <SignalDashboardPanelEditor {...props} />
-      <DashboardActionSettings {...props} />
+      <DashboardActionSettings {...props} disabled={disabled || props.invalidText !== undefined} />
       <DashboardLinksEditor
         links={document.spec.panels[panelId]!.spec.links}
-        disabled={disabled}
+        disabled={disabled || props.invalidText !== undefined}
         change={links => {
           const next = structuredClone(document);
           next.spec.panels[panelId]!.spec.links = links;

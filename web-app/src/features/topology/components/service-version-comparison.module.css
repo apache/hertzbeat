@@ -39,11 +39,6 @@
   max-width: calc(100vw - 32px);
 }
 
-.versionMenu :global(.ant-select-item-option-content) {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
 .section {
   margin-block: var(--hb-space-4);
 }

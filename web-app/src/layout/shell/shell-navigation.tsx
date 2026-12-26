@@ -25,6 +25,7 @@ import { useSession } from '@/core/auth/session-context';
 
 import { activeNavigationTrail, buildShellNavigation, type ShellNavigationItem } from './shell-navigation-model';
 import styles from './hertzbeat-shell.module.css';
+import { MobileNavigation } from './mobile-navigation';
 import { ShellNavigationFlyout } from './shell-navigation-flyout';
 import { ShellNavigationLink } from './shell-navigation-link';
 import { QuickGraphContext } from './quick-graph-context';
@@ -48,6 +49,41 @@ export function ShellNavigation({ collapsed, collapseLocked = false, onCollapsed
     [location.pathname, location.search, tree]
   );
   const navigationContextKey = `${location.pathname}${location.search}:${trail.join('/')}`;
+  const { visibleOpen, toggle } = useNavigationAccordion(navigationContextKey, trail);
+  const branches = { activeTrail: trail, open: visibleOpen, tree, onToggle: toggle };
+  return (
+    <aside
+      className={styles.navigation}
+      aria-label={t('menu.primary')}
+      data-collapsed={String(collapsed)}
+      data-testid="shell-navigation"
+    >
+      <nav className={styles.navigationScroll}>
+        <NavigationBranches
+          key={collapsed ? `collapsed:${location.pathname}` : 'expanded'}
+          {...branches}
+          collapsed={collapsed}
+        />
+      </nav>
+      {collapseLocked ? (
+        <MobileNavigation key={location.pathname}>
+          {close => <NavigationBranches {...branches} collapsed={false} onNavigate={close} />}
+        </MobileNavigation>
+      ) : (
+        <button
+          className={styles.collapseButton}
+          type="button"
+          aria-label={t(collapsed ? 'shell.navigation.expand' : 'shell.navigation.collapse')}
+          onClick={() => onCollapsedChange(!collapsed)}
+        >
+          {collapsed ? <RightOutlined /> : <LeftOutlined />}
+        </button>
+      )}
+    </aside>
+  );
+}
+
+function useNavigationAccordion(navigationContextKey: string, trail: string[]) {
   const activeOpenAtDepth = useMemo(() => openTrailAtDepth(trail), [trail]);
   const [accordion, setAccordion] = useState(() => ({
     contextKey: navigationContextKey,
@@ -68,46 +104,20 @@ export function ShellNavigation({ collapsed, collapseLocked = false, onCollapsed
     });
   };
 
-  return (
-    <aside
-      className={styles.navigation}
-      aria-label={t('menu.primary')}
-      data-collapsed={String(collapsed)}
-      data-testid="shell-navigation"
-    >
-      <nav className={styles.navigationScroll}>
-        <NavigationBranches
-          key={collapsed ? `collapsed:${location.pathname}` : 'expanded'}
-          activeTrail={trail}
-          collapsed={collapsed}
-          open={visibleOpen}
-          tree={tree}
-          onToggle={toggle}
-        />
-      </nav>
-      {collapseLocked ? null : (
-        <button
-          className={styles.collapseButton}
-          type="button"
-          aria-label={t(collapsed ? 'shell.navigation.expand' : 'shell.navigation.collapse')}
-          onClick={() => onCollapsedChange(!collapsed)}
-        >
-          {collapsed ? <RightOutlined /> : <LeftOutlined />}
-        </button>
-      )}
-    </aside>
-  );
+  return { visibleOpen, toggle };
 }
 
 function NavigationBranches({
   activeTrail,
   collapsed,
+  onNavigate,
   onToggle,
   open,
   tree
 }: {
   activeTrail: string[];
   collapsed: boolean;
+  onNavigate?: (() => void) | undefined;
   onToggle: (name: string, depth: number) => void;
   open: Set<string>;
   tree: ShellNavigationItem[];
@@ -120,6 +130,7 @@ function NavigationBranches({
       activeTrail={activeTrail}
       collapsed={collapsed}
       open={open}
+      onNavigate={onNavigate}
       onToggle={onToggle}
       flyout={flyout}
       onFlyoutChange={setFlyout}
@@ -135,6 +146,7 @@ type NavigationBranchProps = {
   item: ShellNavigationItem;
   flyout: string | undefined;
   onFlyoutChange: (name: string | undefined) => void;
+  onNavigate?: (() => void) | undefined;
   onToggle: (name: string, depth: number) => void;
   open: Set<string>;
 };
@@ -170,7 +182,14 @@ function NavigationBranch(props: NavigationBranchProps) {
           <div className={styles.navigationChildrenClip}>
             <div className={styles.navigationChildren}>
               {openQuickGraph && (
-                <button type="button" className={styles.navigationLink} onClick={openQuickGraph}>
+                <button
+                  type="button"
+                  className={styles.navigationLink}
+                  onClick={() => {
+                    props.onNavigate?.();
+                    openQuickGraph();
+                  }}
+                >
                   <span className={styles.navigationText}>{t('quickGraph.name')}</span>
                 </button>
               )}
@@ -198,7 +217,13 @@ function NavigationBranchControl(
   if (!item.route) return <NavigationGroupControl {...props} />;
   return (
     <div className={styles.navigationRow}>
-      <ShellNavigationLink item={item} active={activeTrail.at(-1) === item.name} collapsed={collapsed} label={label} />
+      <ShellNavigationLink
+        onNavigate={props.onNavigate}
+        item={item}
+        active={activeTrail.at(-1) === item.name}
+        collapsed={collapsed}
+        label={label}
+      />
       {hasChildren && !collapsed && (
         <button
           className={styles.navigationToggle}

@@ -16,17 +16,26 @@
  */
 
 import type { Page } from '@playwright/test';
+import type { RuntimeTheme } from '../../src/core/runtime-preferences';
 import { configureJavaService } from './production-operational-fixtures';
 import { installVisualFixtures } from './visual-fixtures';
 import { visualRoutes } from './visual-routes';
 
-export async function prepareVisualPage(page: Page, id: string, locale: string, theme: 'default' | 'dark' = 'default') {
-  await page.clock.setFixedTime(new Date('2026-12-07T10:30:00Z'));
+export async function prepareVisualPage(
+  page: Page,
+  id: string,
+  locale: string,
+  theme: RuntimeTheme = 'default',
+  { preserveStorage = false, nativeDate = false } = {}
+) {
+  // Playwright's replacement Date cannot preserve date-fns TZDate during axis formatting.
+  // Tests exercising named zones supply an absolute fixture window and keep the native constructor.
+  if (!nativeDate) await page.clock.setFixedTime(new Date('2026-12-07T10:30:00Z'));
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.addInitScript(
-    ({ lang, locked, mode }) => {
+    ({ lang, locked, mode, preserve }) => {
       if (window.top !== window || location.protocol !== 'http:') return;
-      localStorage.clear();
+      if (!preserve) localStorage.clear();
       localStorage.setItem('hertzbeat.locale', lang);
       localStorage.setItem('hertzbeat.theme', mode);
       if (locked)
@@ -40,7 +49,7 @@ export async function prepareVisualPage(page: Page, id: string, locale: string, 
           })
         );
     },
-    { lang: locale, locked: id === 'lock', mode: theme }
+    { lang: locale, locked: id === 'lock', mode: theme, preserve: preserveStorage }
   );
   await page.route('**/*', route => {
     const url = new URL(route.request().url());
@@ -51,7 +60,10 @@ export async function prepareVisualPage(page: Page, id: string, locale: string, 
   return missing;
 }
 
+const ruleField = '[role=dialog][aria-modal=true] input[aria-label][required]';
 const renderedContent: Record<string, string> = {
+  'alert-rule-new': ruleField,
+  'alert-rule-edit': ruleField,
   'explore-logs': '[data-explore-region=results] [data-log-index]',
   'explore-metrics': '[data-metric-query-row] input[data-metric-plan-ref]',
   'explore-spans': '[data-trace-results] table tbody tr',
@@ -134,7 +146,13 @@ export async function settleVisualPage(page: Page, result?: string) {
       const current = [root.innerText, root.scrollWidth, root.scrollHeight, root.childElementCount, ...bounds].join(
         '|'
       );
-      stable = !moving && previous === current ? stable + 1 : 0;
+      // WebKit can report a finished Ant transition while the modal is still
+      // transparent to checkVisibility, which the control measurements use.
+      const modal = Array.from(document.querySelectorAll('[aria-modal=true]')).findLast(
+        el => el.getBoundingClientRect().height > 1 && getComputedStyle(el).visibility === 'visible'
+      );
+      const opaque = !modal || modal.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+      stable = !moving && opaque && previous === current ? stable + 1 : 0;
       previous = current;
     }
     if (stable < 4) throw new Error('Page did not settle after rendering');
@@ -145,7 +163,7 @@ export async function openVisualPage(
   page: Page,
   id: string,
   locale: string,
-  theme: 'default' | 'dark' = 'default',
+  theme: RuntimeTheme = 'default',
   beforeNavigation?: () => Promise<unknown>
 ) {
   const route = (await visualRoutes()).find(candidate => candidate.id === id);

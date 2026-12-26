@@ -22,7 +22,7 @@ import { logPageCsv } from './explore-log-columns';
 import { formulaCsv } from './explore-log-analysis-export';
 import { completeLogGroups, resolveAllGroupExport } from './explore-log-group-export';
 import { analysisCsv } from './explore-log-group-export';
-import { resultDownload } from './explore-log-export';
+import { logExportCsv, resultDownload } from './explore-log-export';
 import type { LogRow } from './explore-signal-contract';
 
 function pageCsv(rows: LogRow[]) {
@@ -150,4 +150,10 @@ it('offers a complete hierarchy only when the deepest returned prefixes cover ev
   expect(completeLogGroups(data)).toBe(true);
   expect(completeLogGroups({ ...data, truncated: true })).toBe(false);
   expect(completeLogGroups({ ...data, groups: [prefix, { ...prefix, keys, count: 1 }] })).toBe(false);
+});
+
+it('disambiguates final spreadsheet labels while preserving newlines inside quoted cells', () => {
+  expect(logExportCsv(['@field', "'@field", 'line\nbreak', 'linebreak'], [])).toBe(
+    `"'@field","'@field(1)","line\nbreak","linebreak"`
+  );
 });

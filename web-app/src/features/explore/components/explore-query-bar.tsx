@@ -24,6 +24,7 @@ import type { LogSearchSuggestions } from '../model/explore-log-search-authoring
 import type { ExploreQuery, ExploreQueryPatch } from '../model/explore-model';
 import type { RecentLogSearchesViewModel } from '../model/explore-recent-log-searches';
 import type { ExploreSubmissionViewModel, LogExploreSubmissionDraft } from '../model/explore-submission-model';
+import { TracePendingFilters } from './trace-pending-filters';
 import { ExploreActiveFilters } from './explore-active-filters';
 import { ExploreLogOrderRecovery } from './explore-log-order-recovery';
 import { type LogQueryEditorMode } from './explore-log-query-builder';
@@ -59,37 +60,35 @@ type Props = {
 export function ExploreQueryBar(props: Props) {
   const { query, t, submission, editor, results, history } = props;
   const [logFiltersOpen, setLogFiltersOpen] = useState(false);
-  const { mode, lossless, changeMode, submit, restore, queryRef } = useExploreQueryCommand({
+  const { mode, lossless, changeMode, submit, restore, queryRef, traceRail } = useExploreQueryCommand({
     submission,
     editor,
     history
   });
   const activeFilters = activeFiltersForQuery(props);
+  const recent = submission.draft.signal === 'logs' && <ExploreRecentLogSearches {...{ history, t, restore }} />;
   return (
     <div
       ref={queryRef}
       className={[styles.form, results && layout.queryWorkspace].filter(Boolean).join(' ')}
       data-explore-query-layout={results ? 'split' : 'stack'}
     >
-      <form tabIndex={-1} className={layout.commandForm} aria-label={t('explore.queryToolbar')} onSubmit={submit}>
-        <ExploreQueryCommand
-          {...props}
-          restore={restore}
-          recent={
-            submission.draft.signal === 'logs' ? (
-              <ExploreRecentLogSearches history={history} t={t} restore={restore} />
-            ) : undefined
-          }
-          mode={mode}
-          lossless={lossless}
-          changeMode={changeMode}
-        />
+      <form
+        data-explore-query-form
+        tabIndex={-1}
+        className={layout.commandForm}
+        aria-label={t('explore.queryToolbar')}
+        onSubmit={submit}
+      >
+        <ExploreQueryCommand {...props} {...{ recent, restore, mode, lossless, changeMode }} />
       </form>
       <ExploreLogOrderRecovery query={query} submission={submission} t={t} />
       {query.signal !== 'logs' && activeFilters}
+      {!traceRail.visible && <TracePendingFilters {...{ query, submission, queryRef, t }} />}
       {props.logAuthoring}
       {props.logTrend}
       <ExploreQueryBody
+        traceRail={traceRail}
         query={query}
         draft={submission.draft}
         facets={props.facets}

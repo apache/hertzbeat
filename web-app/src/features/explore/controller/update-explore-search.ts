@@ -34,7 +34,7 @@ export function exploreQueryNavigation(
   query: ExploreQuery,
   context: QueryContext,
   window: ExactTimeWindow | undefined,
-  update: (path: string) => void
+  update: (path: string, immediate?: boolean) => void
 ) {
   return {
     updateQuery: (changes: ExploreQueryPatch) => {
@@ -53,7 +53,10 @@ export function exploreQueryNavigation(
               : { windowMode: undefined, timeZone: query.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone })
           })
         : manual;
-      update(buildExplorePath(next));
+      // Retire the previous result and its export in the same click that selects the new view.
+      const analysisChanged =
+        query.signal === 'logs' && next.signal === 'logs' && query.logAnalysis !== next.logAnalysis;
+      update(buildExplorePath(next), analysisChanged);
     }
   };
 }
@@ -63,17 +66,19 @@ export function updateExploreSearch(
   signal: ExploreQuery['signal'],
   location: Location,
   navigate: NavigateFunction,
-  setSearchParams: SetURLSearchParams
+  setSearchParams: SetURLSearchParams,
+  immediate = false
 ) {
   const marker = path.indexOf('?');
   const nextSearch = new URLSearchParams(marker < 0 ? '' : path.slice(marker + 1));
+  const options = immediate ? { flushSync: true } : undefined;
   if (signal === 'logs' && location.hash === '#saved-queries') {
-    void navigate({ pathname: location.pathname, search: `?${nextSearch.toString()}`, hash: location.hash });
+    void navigate({ pathname: location.pathname, search: `?${nextSearch.toString()}`, hash: location.hash }, options);
   } else {
     const metricSession =
       signal === 'metrics' && nextSearch.get('signal') === 'metrics' && !nextSearch.has('savedView')
         ? metricSessionFromLocation(location.state)
         : undefined;
-    setSearchParams(nextSearch, metricSession ? { state: { metricSession } } : undefined);
+    setSearchParams(nextSearch, metricSession ? { state: { metricSession } } : options);
   }
 }

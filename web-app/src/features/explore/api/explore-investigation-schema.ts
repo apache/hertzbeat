@@ -26,6 +26,7 @@ import {
   dependencyEdgeSchema,
   investigationIdentitySchema,
   investigationLogRecordSchema,
+  selectedLogRecordSchema,
   investigationSpanIdSchema,
   investigationTraceIdSchema,
   investigationTraceDetailSchema,
@@ -117,7 +118,7 @@ const traceInvestigationSchema = z
     validateTimedBlocks(value.window, value, context);
   });
 
-const selectedLogBlock = block('greptime_logs', { log: investigationLogRecordSchema.nullable() }).superRefine(
+const selectedLogBlock = block('greptime_logs', { log: selectedLogRecordSchema.nullable() }).superRefine(
   (value, context) => requireReadyValue(value.state, value.log, context)
 );
 const traceBlock = ganttBlock;

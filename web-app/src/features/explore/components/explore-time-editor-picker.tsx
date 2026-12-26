@@ -15,9 +15,12 @@
  * limitations under the License.
  */
 
+import { rangePickerClassName, rangePickerPopup } from '@/shared/time/range-picker';
+import type { Dayjs } from 'dayjs';
 import { DatePicker } from 'antd';
 import type { ExploreTimeControlProps } from './explore-time-control-contract';
 import { wallRange, type useTimeEditor } from './use-explore-time-editor';
+import { metricDayMs } from '@/shared/time/metric-calendar-range';
 import { TimePresets } from './explore-time-presets';
 import styles from './explore-time-control.module.css';
 
@@ -36,16 +39,13 @@ export function TimeEditorPicker({
   return (
     <DatePicker.RangePicker
       key={`${editor.visible.from}/${editor.visible.to}/${editor.reset}`}
-      popupAlign={{ offset: [0, 0], overflow: { adjustX: true, adjustY: true, shiftX: true, shiftY: true } }}
+      {...rangePickerPopup}
       aria-label={t('explore.timeRange')}
       aria-invalid={editor.error}
-      className={styles.picker ?? ''}
-      classNames={{ popup: { root: styles.popup ?? '' } }}
+      className={rangePickerClassName(styles.picker)}
       format={fractional ? [milliseconds, seconds] : [seconds, milliseconds]}
       showTime={{ format: 'HH:mm:ss' }}
-      disabledDate={(current, info) => {
-        return Boolean(info.from && Math.abs(current.startOf('day').diff(info.from.startOf('day'), 'day')) > 1);
-      }}
+      disabledDate={(current, info) => outsideWindow(current, info.from, editor.maximum)}
       needConfirm={false}
       allowClear={false}
       preserveInvalidOnBlur
@@ -61,6 +61,7 @@ export function TimeEditorPicker({
         if (info.range) editor.range.setActive(info.range);
       }}
       onKeyDown={event => {
+        if (event.key === 'Escape' && editor.open) event.stopPropagation();
         if (event.key === 'Enter') {
           event.preventDefault();
           event.stopPropagation();
@@ -75,8 +76,15 @@ export function TimeEditorPicker({
           cancel={editor.close}
           apply={editor.apply}
           error={editor.error}
+          maximum={editor.maximum}
         />
       )}
     />
   );
+}
+
+function outsideWindow(current: Dayjs, from: Dayjs | undefined, maximum: number) {
+  if (!from) return false;
+  const days = Math.abs(current.startOf('day').diff(from.startOf('day'), 'day'));
+  return days > Math.ceil(maximum / metricDayMs);
 }

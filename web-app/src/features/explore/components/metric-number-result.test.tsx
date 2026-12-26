@@ -22,7 +22,8 @@ import { i18n, initializeI18n, loadLocale } from '@/core/i18n/i18n';
 import en from '@/assets/i18n/explore/en-us.json';
 import type { MetricConsole } from '../model/explore-signal-contract';
 import type { MetricSeries } from '@/platform/perses';
-import { MetricNumberResult } from './metric-number-result';
+import { MetricNumberResult } from '@/platform/perses';
+import { formatShortLocalTime } from '@/shared/time';
 import { MetricReadyResult } from './metric-ready-result';
 const copy = en.explore.metricNumber;
 const data: MetricConsole = {
@@ -143,3 +144,49 @@ it.each(['latest', 'count', 'sum', 'avg'] as const)(
     } else expect(within(cards[2]!).getByLabelText(calculation === 'count' ? '2' : '1e+308')).toBeVisible();
   }
 );
+
+it('names the calculation and shares repeated metric and sample metadata for labeled series', () => {
+  const items = [
+    { ...series[0]!, points: [[1, 3]], labels: { region: 'east' } },
+    { ...series[0]!, key: 'west', points: [[1, 7]], labels: { region: 'west' } }
+  ];
+  render(<MetricNumberResult series={items} calculation="max" t={i18n.t} />);
+  const results = within(screen.getByRole('region', { name: copy.title }));
+  expect(results.getByText(copy.max)).toBeVisible();
+  expect(results.getAllByText('a · cpu')).toHaveLength(1);
+  expect(results.getByRole('heading', { name: 'region=east' })).toBeVisible();
+  expect(results.getByText(i18n.t('explore.metricNumber.pointsPerSeries', { count: 1 }))).toBeVisible();
+});
+it('dates the latest finite value in the investigation timezone, including zero before a trailing gap', () => {
+  const early = Date.UTC(2026, 10, 1, 5, 30);
+  const late = early + 3_600_000;
+  const items: MetricSeries[] = [
+    { key: 'zero', name: 'zero', labels: {}, points: [[late, 0]] },
+    {
+      key: 'gap',
+      name: 'gap',
+      labels: {},
+      points: [
+        [early, 5],
+        [late, null]
+      ],
+      allowsGaps: true
+    }
+  ];
+  const view = (calculation: 'latest' | 'avg') => (
+    <MetricNumberResult series={items} calculation={calculation} timeZone="America/New_York" t={i18n.t.bind(i18n)} />
+  );
+  const { rerender } = render(view('latest'));
+  const zero = screen.getByRole('article', { name: 'zero' });
+  const gap = screen.getByRole('article', { name: 'gap' });
+  expect(within(zero).getByText('0', { selector: 'strong' })).toBeVisible();
+  expect(zero.querySelector('time')).toHaveAttribute('datetime', new Date(late).toISOString());
+  expect(gap.querySelector('time')).toHaveAttribute('datetime', new Date(early).toISOString());
+  const format = (ms: number) => formatShortLocalTime(ms, { date: true, year: true, timeZone: 'America/New_York' });
+  expect(gap.querySelector('time')).toHaveTextContent(format(early));
+  expect(zero.querySelector('time')).toHaveTextContent(format(late));
+  expect(format(early)).not.toBe(format(late));
+  rerender(view('avg'));
+  expect(zero.querySelector('time')).toBeNull();
+  expect(gap.querySelector('time')).toBeNull();
+});

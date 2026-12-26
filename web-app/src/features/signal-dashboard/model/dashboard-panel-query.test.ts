@@ -26,6 +26,20 @@ import { buildExploreDashboardHandoff } from '@/features/explore/model/explore-d
 
 const document = parseHertzBeatDashboardDocument(fixture);
 const timeWindow = { from: 1_780_000_000_000, to: 1_780_000_060_000 };
+it('keeps a stored metric panel usable when its full plan cannot fit in an Explore link', () => {
+  const metricFilter = `cluster = "${'x%'.repeat(500)}"`;
+  const queries = ['a', 'b', 'c', 'd'].map(refId => ({ refId, metric: 'queue', metricFilter, alias: refId }));
+  const query = {
+    signal: 'metrics' as const,
+    queryKind: 'composition' as const,
+    plan: { version: 1 as const, queries, formulas: [] },
+    timeWindow
+  };
+  expect(buildDashboardPanelExploreLink(query, 'UTC')).toEqual({ state: 'unsupported', reason: 'query' });
+  const shorter = { ...query, plan: { ...query.plan, queries: queries.slice(0, 1) } };
+  expect(buildDashboardPanelExploreLink(shorter, 'UTC').state).toBe('ready');
+});
+
 const resolve = (id: string, variableValues = {}) =>
   resolveDashboardPanelQuery({
     panel: document.spec.panels[id]!,
@@ -312,7 +326,7 @@ describe('Trace analytics reverse handoff', () => {
       attributeFilter: 'http.route = "/failure"',
       ...(queryKind === 'groups'
         ? { population: 'matched_spans' as const, groupBy: 'operationName' as const, orderBy: 'count-desc' as const }
-        : { sort: 'duration_desc' as const })
+        : { sort: 'duration_desc' as const, limit: 73 })
     };
     const result = buildDashboardPanelExploreLink(
       query as Parameters<typeof buildDashboardPanelExploreLink>[0],
@@ -326,6 +340,7 @@ describe('Trace analytics reverse handoff', () => {
     expect(JSON.parse(params.get('traceView')!)).toMatchObject({
       population: 'matched_spans',
       mode: queryKind === 'groups' ? 'groups' : 'list',
+      ...(queryKind === 'spans' ? { spanPageSize: 73 } : {}),
       columns: ['traceName', 'duration'],
       density: 'comfortable'
     });

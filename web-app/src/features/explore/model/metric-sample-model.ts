@@ -15,9 +15,27 @@
  * limitations under the License.
  */
 
+import type { TFunction } from 'i18next';
+import type { MetricSeries } from '@/platform/perses';
+
 export {
   formatMetricSampleValue,
   buildMetricSampleSnapshot,
   summarizeMetricSeries,
   formatMetricSeriesLabels
 } from '@/platform/perses';
+
+export function metricUnitLabel(t: TFunction, unit: string | null | undefined) {
+  if (unit === '{transaction}') return t('exploreMetric.units.transactions');
+  if (unit === '{transaction}/s') return t('exploreMetric.units.transactionsPerSecond');
+  return unit ?? undefined;
+}
+
+export function metricSampleLabel(t: TFunction, semantics: MetricSeries['sampleSemantics']) {
+  return semantics ? t(`exploreMetric.sampleSemantics.${semantics}`) : undefined;
+}
+
+export function commonMetricSampleLabel(t: TFunction, series: MetricSeries[]) {
+  const first = series[0]?.sampleSemantics;
+  return first && series.every(item => item.sampleSemantics === first) ? metricSampleLabel(t, first) : undefined;
+}

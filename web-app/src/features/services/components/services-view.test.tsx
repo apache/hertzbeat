@@ -16,6 +16,7 @@
  */
 
 import { render, screen, cleanup, fireEvent, within } from '@testing-library/react';
+import { Grid } from 'antd';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { parseEntityRedSignal } from '../../entity/api/entity-signal-schema';
 import { ServicesView } from './services-view';
@@ -23,6 +24,9 @@ import { ServiceRedTrends } from './service-red-trends';
 import type { ServicesActions, ServicesViewModel } from '../model/services-model';
 const metric = vi.hoisted(() => vi.fn());
 vi.mock('@/platform/perses', () => ({
+  HertzBeatTimeZoneProvider: ({ children, timeZone }: { children: React.ReactNode; timeZone: string }) => (
+    <div data-zone={timeZone}>{children}</div>
+  ),
   HertzBeatMetricTimeSeriesResult: (props: { ariaLabel: string }) => {
     metric(props);
     return <div role="img" aria-label={props.ariaLabel} />;
@@ -58,6 +62,101 @@ const actions: ServicesActions = {
   refresh: vi.fn()
 };
 describe('services evidence states', () => {
+  it('keeps the registered identity pinned only while there is room for the scrolling fields', () => {
+    const breakpoint = vi.spyOn(Grid, 'useBreakpoint').mockReturnValue({ sm: true });
+    const row = {
+      id: 7,
+      type: 'service',
+      name: 'checkout',
+      identityCount: 1,
+      monitorCount: 0,
+      relationCount: 0,
+      activeAlertCount: 0
+    };
+    const list: ServicesViewModel['list'] = {
+      kind: 'ready',
+      data: { content: [row], totalElements: 1, totalPages: 1, number: 0, size: 10 }
+    };
+    const directory = () => <ServicesView state={{ ...state, list }} actions={actions} />;
+    const view = render(directory());
+    const header = () => screen.getByRole('columnheader', { name: 'services.service' });
+    const cell = () => screen.getByRole('button', { name: 'checkout' }).closest('td');
+    expect(header()).toHaveClass('ant-table-cell-fix-left');
+    expect(cell()).toHaveClass('ant-table-cell-fix-left');
+    breakpoint.mockReturnValue({ sm: false });
+    view.rerender(directory());
+    expect(header()).not.toHaveClass('ant-table-cell-fix-left');
+    expect(cell()).not.toHaveClass('ant-table-cell-fix-left');
+    expect(screen.getAllByRole('separator')).toHaveLength(3);
+    breakpoint.mockReturnValue({ sm: true });
+    view.rerender(directory());
+    expect(header()).toHaveClass('ant-table-cell-fix-left');
+    expect(cell()).toHaveClass('ant-table-cell-fix-left');
+  });
+
+  it('moves keyboard focus into detail and returns to the same registered row after a delayed read', () => {
+    const directory = vi.fn();
+    const commands = { ...actions, directory };
+    const record = { type: 'service', identityCount: 1, monitorCount: 0, relationCount: 0, activeAlertCount: 0 };
+    const list: ServicesViewModel['list'] = {
+      kind: 'ready',
+      data: {
+        content: [
+          { ...record, id: 7, name: 'checkout' },
+          { ...record, id: 8, name: 'inventory' }
+        ],
+        totalElements: 2,
+        totalPages: 1,
+        number: 0,
+        size: 10
+      }
+    };
+    const renderView = (id?: string, loading = false) => (
+      <ServicesView
+        state={{ ...state, list: loading ? { kind: 'loading' } : list, query: { view: 'registered', entityId: id } }}
+        actions={commands}
+      />
+    );
+    const view = render(renderView());
+    screen.getByRole('button', { name: 'inventory' }).focus();
+    view.rerender(renderView('8'));
+    const back = screen.getByRole('button', { name: 'services.backDirectory' });
+    expect(back).toHaveFocus();
+    fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Escape' });
+    expect(directory).not.toHaveBeenCalled();
+    fireEvent.keyDown(back, { key: 'Escape' });
+    expect(directory).toHaveBeenCalledOnce();
+    view.rerender(renderView(undefined, true));
+    view.rerender(renderView());
+    expect(screen.getByRole('button', { name: 'inventory' })).toHaveFocus();
+  });
+
+  it('returns a missing selection to the search box without stealing focus from another action', () => {
+    const detail = (
+      <ServicesView state={{ ...state, query: { view: 'registered', entityId: '9' } }} actions={actions} />
+    );
+    const list = <ServicesView state={state} actions={actions} />;
+    const view = render(detail);
+    view.rerender(list);
+    expect(screen.getByRole('textbox', { name: 'services.search' })).toHaveFocus();
+    view.rerender(detail);
+    view.rerender(<ServicesView state={{ ...state, list: { kind: 'loading' } }} actions={actions} />);
+    screen.getByRole('button', { name: 'services.query' }).focus();
+    view.rerender(list);
+    expect(screen.getByRole('button', { name: 'services.query' })).toHaveFocus();
+  });
+  it('names the service search form and exposes the full selected time without adding another time control', () => {
+    const query = { view: 'registered', start: 1750000000000, end: 1750000060000, timeZone: 'Asia/Seoul' };
+    const submit = vi.fn();
+    render(<ServicesView state={{ ...state, query }} actions={{ ...actions, query: submit }} />);
+    const form = screen.getByRole('search', { name: 'services.search' });
+    expect(within(form).getByRole('textbox', { name: 'services.environmentFilter' })).toBeInTheDocument();
+    const clock = screen.getByText(state.timeLabel);
+    expect(clock.title).toMatch(/2025.*00:06:40.*00:07:40.*Asia\/Seoul/u);
+    fireEvent.submit(form);
+    expect(submit).toHaveBeenCalledOnce();
+  });
+
   it('opens normalization without submitting the filter form and hides it without the action', () => {
     const manageNormalization = vi.fn();
     const query = vi.fn();
@@ -240,7 +339,7 @@ describe('services evidence states', () => {
       <ServicesView
         state={{
           ...state,
-          query: { entityId: '7' },
+          query: { entityId: '7', timeZone: 'Asia/Seoul' },
           detail: {
             kind: 'ready',
             data: {
@@ -283,6 +382,8 @@ describe('services evidence states', () => {
     expect(screen.getByText('184.03 ms')).toBeInTheDocument();
     expect(screen.getByText('services.redLimit')).toBeInTheDocument();
     expect(screen.getAllByRole('img')).toHaveLength(3);
+    for (const image of screen.getAllByRole('img'))
+      expect(image.closest('[data-zone]')).toHaveAttribute('data-zone', 'Asia/Seoul');
     expect(metric.mock.calls.every(([props]) => !props.timeSeriesCompact)).toBe(true);
     expect(metric.mock.calls.map(([props]) => props.outcome.data.series[0].points as unknown)).toEqual([
       [{ timestamp: window.from, value: 36 }],

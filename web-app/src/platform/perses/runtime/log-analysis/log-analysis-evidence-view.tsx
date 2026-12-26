@@ -15,7 +15,6 @@
  * limitations under the License.
  */
 
-import { hasLogGroupResults } from '../../logs/log-analysis';
 import type { TFunction } from 'i18next';
 import type { LogAnalysisEvidence } from '../../logs/log-analysis-query';
 import type { LogComparisonResult } from '../../logs/log-comparison-result';
@@ -31,7 +30,7 @@ import { ExploreLogComparisonWindows } from './log-comparison-windows';
 import { formulaOnlyValues } from '../../logs/log-formula-only';
 import { formulaOnlySeries } from './log-formula-only-series';
 import { groupIdentity } from '../../logs/log-grouping';
-import { HertzBeatMetricTimeSeriesResult } from '../hertzbeat-perses-primitives';
+import { LogBucketChart } from './log-bucket-chart';
 import { explorePersesMessages } from './log-chart-messages';
 import tableStyles from './log-analysis.module.css';
 import { LogQuerySetEvidence } from './log-query-set-evidence';
@@ -75,7 +74,7 @@ export function LogAnalysisEvidenceView({ evidence, representation, t, timeZone,
 function EvidenceBody({ evidence, representation, t, timeZone, display, comparison }: Props) {
   if (evidence.kind === 'querySet') return null;
   const data = evidence.data;
-  return !hasLogGroupResults(data, representation) ? (
+  return !data.groups.length ? (
     <p role="status">
       {t(evidence.kind === 'comparison' ? 'explore.logComparison.noDomain' : 'explore.logAnalysis.noData')}
     </p>
@@ -133,7 +132,8 @@ function FormulaOnlyEvidence({
     <>
       <p>{t('explore.logAdd.singleFormulaHint')}</p>
       {data.intervalMs && new Set(data.groups.flatMap(group => group.buckets.map(bucket => bucket.start))).size > 1 ? (
-        <HertzBeatMetricTimeSeriesResult
+        <LogBucketChart
+          intervalMs={data.intervalMs}
           title={t('explore.logAdd.formula', { ref: 'f1' })}
           ariaLabel={t('explore.logAdd.formula', { ref: 'f1' })}
           query={chart.query}
@@ -188,11 +188,7 @@ function AnalysisHints({
     <details>
       <summary>{t('signalDashboard.analysisDetails')}</summary>
       {analysis.transform && <p>{t('explore.logAnalysis.rawSummary')}</p>}
-      {analysis.grouping && (
-        <p>
-          {t(analysis.view === 'hierarchy' ? 'explore.logAnalysis.prefixCounts' : 'explore.logAnalysis.scalarGrouping')}
-        </p>
-      )}
+      {analysis.grouping && <p>{t('explore.logAnalysis.scalarGrouping')}</p>}
       {analysis.measure && <p>{t(logMeasureHintKey(analysis.measure))}</p>}
     </details>
   );

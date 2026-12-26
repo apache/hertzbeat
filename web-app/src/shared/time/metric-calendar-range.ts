@@ -18,3 +18,21 @@
 export const metricDayMs = 86_400_000;
 /** Calendar windows may span a leap year. */
 export const calendarRangeMs = 366 * metricDayMs;
+
+/** Preserve the actual point budget for fixed rollups, even when it ends part way through a day. */
+export function formatMetricWindowLimit(maximum: number, locale: string) {
+  let remaining = maximum;
+  const parts: string[] = [];
+  for (const [unit, width] of [
+    ['day', metricDayMs],
+    ['hour', 3_600_000],
+    ['minute', 60_000],
+    ['second', 1_000]
+  ] as const) {
+    const value = Math.floor(remaining / width);
+    if (value > 0)
+      parts.push(new Intl.NumberFormat(locale, { style: 'unit', unit, unitDisplay: 'short' }).format(value));
+    remaining %= width;
+  }
+  return parts.join(' ');
+}

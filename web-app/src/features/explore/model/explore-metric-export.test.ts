@@ -17,8 +17,8 @@
 
 import { describe, expect, it } from 'vitest';
 import { histogramSamples } from '@/platform/perses';
-import { metricSeries } from './explore-signal-model';
 import { metricResultCsv } from './explore-metric-export';
+import { metricSeries } from './explore-signal-model';
 
 describe('metric result CSV', () => {
   it('exports the reported histogram unit, sum, exact counts and bucket boundaries alongside scalar rows', () => {
@@ -124,4 +124,53 @@ describe('metric result CSV', () => {
       metricResultCsv([{ key: 'k', name: value, labels: {}, points: [[0, 1]] }], { from: 0, to: 1 }, null)
     ).toThrow(new RangeError('METRIC_CSV_TOO_LARGE'));
   });
+});
+
+it('protects exact scalar source digits, control-prefixed text and literal CSV field boundaries', () => {
+  const csv = metricResultCsv(
+    [
+      {
+        key: 'a',
+        name: '@a,"b"\nnext',
+        alias: '\tplain',
+        labels: {},
+        points: [
+          [1, '9007199254740993'],
+          [2, -7],
+          [3, null],
+          [4, '1.0000000000000001']
+        ]
+      }
+    ],
+    { from: 0, to: 4 },
+    null
+  );
+  expect(csv).toContain(`"'9007199254740993"`);
+  expect(csv).toContain(`"'1.0000000000000001"`);
+  expect(csv).toContain(`"'@a,""b""\nnext"`);
+  expect(csv).toContain(`"'\tplain"`);
+  expect(csv).toContain('"-7"');
+  expect(csv.split('\r\n')).toHaveLength(4);
+});
+
+it.each(['=', '+', '-', '@', '\t', '\r'])('guards leading %j in an exported text field', prefix => {
+  const name = prefix + 'text';
+  expect(metricResultCsv([{ key: 'a', name, labels: {}, points: [[0, 1]] }], { from: 0, to: 1 }, null)).toContain(
+    `"'${name}"`
+  );
+});
+
+it('reports sample origin and series alias when present without hiding scalar rows with empty histograms', () => {
+  const csv = metricResultCsv(
+    [
+      { key: 'a', name: 'latency', alias: '01', sampleOrigins: { 1: 'linear' }, points: [[1, '12']], labels: {} },
+      { key: 'b', name: 'total', labels: {}, histograms: [], points: [[2, 11]] }
+    ],
+    { from: 0, to: 2 },
+    null
+  );
+  const rows = csv.split('\r\n');
+  expect(rows[0]).toMatch(/"sample_origin","series_alias"$/u);
+  expect(rows[1]).toContain('"linear","\'01"');
+  expect(rows[2]).toMatch(/"11".*,"",""$/u);
 });

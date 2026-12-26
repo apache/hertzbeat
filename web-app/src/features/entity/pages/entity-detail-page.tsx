@@ -16,6 +16,7 @@
  */
 
 import { useSearchParams } from 'react-router-dom';
+import { buildCatalogIntakePath } from '@/shared/navigation/catalog-intake';
 import { readCatalogDeployment } from '@/shared/navigation/catalog-deployment';
 import { catalogServiceIdentity } from '../model/catalog-service-identity';
 import { ServiceDependencyAction } from './service-dependency-action';
@@ -39,5 +40,6 @@ export function EntityDetailPage() {
         chooseEnvironment={!deployment}
       />
     ) : undefined;
-  return <EntityDetailView state={state} actions={{ ...actions, dependencies }} />;
+  const intakePath = id && service ? buildCatalogIntakePath(service, id, deployment) : undefined;
+  return <EntityDetailView state={state} actions={{ ...actions, dependencies, intakePath }} />;
 }

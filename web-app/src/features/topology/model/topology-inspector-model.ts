@@ -28,6 +28,7 @@ export type TopologyInspectorSelection =
   | {
       kind: 'node';
       node: TopologyNode;
+      partial: boolean;
       upstream: TopologyInspectorRelation[];
       downstream: TopologyInspectorRelation[];
     }
@@ -50,6 +51,8 @@ export function resolveTopologyInspectorSelection(
     return {
       kind: 'node',
       node,
+      partial:
+        presentation.summary.partial || presentation.summary.edgePage.totalElements > presentation.graph.edges.length,
       upstream: presentation.graph.edges
         .filter(edge => edge.targetNodeId === node.id)
         .map(edge => relation(edge, nodes.get(edge.sourceNodeId))),

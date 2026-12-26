@@ -34,6 +34,10 @@
 .patternResults > p {
   margin: 0;
 }
+.patternResults .scroll [data-log-stat] {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
 .rail header,
 .rail footer {
   display: flex;

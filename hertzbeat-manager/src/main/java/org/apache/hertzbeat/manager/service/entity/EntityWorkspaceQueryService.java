@@ -47,8 +47,11 @@ public class EntityWorkspaceQueryService {
 
     private final ObserveEntityDao observeEntityDao;
 
-    public EntityWorkspaceQueryService(ObserveEntityDao observeEntityDao) {
+    private final ObservedServiceRegistry observedServices;
+
+    public EntityWorkspaceQueryService(ObserveEntityDao observeEntityDao, ObservedServiceRegistry observedServices) {
         this.observeEntityDao = observeEntityDao;
+        this.observedServices = observedServices;
     }
 
     /** Resolve primary aliases using the same precedence as the entity RED read model. */
@@ -71,6 +74,14 @@ public class EntityWorkspaceQueryService {
                         .add(new RegisteredService(entity, identity.deploymentEnvironment()));
             }
         }
+        // Operator assignments apply to the logical service across deployments. Keep explicit
+        // empty results so ingestion cannot fall back to a client hint after a detach.
+        observedServices.operatorDecisions(workspaceId, names).forEach((service, targets) -> {
+            var key = new ServiceKey(service.namespace(), service.name());
+            if (services.contains(key)) {
+                matches.put(key, targets.stream().map(entity -> new RegisteredService(entity, null)).toList());
+            }
+        });
         return matches;
     }
 

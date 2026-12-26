@@ -62,3 +62,14 @@ export function scrollPositions(item: Locator) {
     return positions;
   });
 }
+
+// Use absolute fixture windows and native Date when checking a named time zone.
+export async function observeCanvasClock(page: Page) {
+  await page.addInitScript(() => {
+    const draw = Reflect.get(CanvasRenderingContext2D.prototype, 'fillText');
+    CanvasRenderingContext2D.prototype.fillText = function (text, ...args) {
+      if (/^\d{2}:\d{2}:\d{2}$/.test(text)) this.canvas.dataset.axisClock = text;
+      draw.call(this, text, ...args);
+    };
+  });
+}

@@ -32,12 +32,14 @@ on:
     paths:
       - 'web-app/**'
       - 'script/ci/pr_scope.py'
+      - 'hertzbeat-manager/src/main/resources/perses/panel-v1.json'
       - '.github/workflows/frontend-build-test.yml'
   pull_request:
     branches: [ master, dev, 'codex/**', 'feature/**', 'release/**', '2.*' ]
     paths:
       - 'web-app/**'
       - 'script/ci/pr_scope.py'
+      - 'hertzbeat-manager/src/main/resources/perses/panel-v1.json'
       - '.github/workflows/frontend-build-test.yml'
 
 jobs:
@@ -89,9 +91,12 @@ jobs:
     - name: Install isolated browser runtime
       working-directory: web-app
       run: pnpm exec playwright install --with-deps chromium
-    - name: Verify production AI history, session recovery and five locales
+    - name: Verify production browser workflows
       working-directory: web-app
-      run: pnpm test:browser:ai
+      run: pnpm test:browser
+    - name: Verify isolated session ordering
+      working-directory: web-app
+      run: pnpm test:browser:ordering
 
   unit-tests:
     if: github.event_name != 'schedule'

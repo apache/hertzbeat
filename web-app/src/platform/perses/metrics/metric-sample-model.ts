@@ -15,9 +15,10 @@
  * limitations under the License.
  */
 
+import type { SampleOrigins } from '@/shared/metric-sample-origin';
 import { metricPoints, type MetricSeries } from './metric-series';
 
-const METRIC_SAMPLE_LIMIT = 100;
+export const METRIC_SAMPLE_PAGE_SIZE = 100;
 const decimalValue = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 6, useGrouping: false });
 const scientificValue = new Intl.NumberFormat(undefined, {
   maximumSignificantDigits: 6,
@@ -33,24 +34,27 @@ export type MetricSampleRow = {
   key: string;
   seriesKey: string;
   seriesNumber: number;
+  origin?: SampleOrigins[number] | undefined;
   timestamp: number;
   value: number;
   unit?: string | undefined;
 };
 
-export function buildMetricSampleSnapshot(series: MetricSeries[], limit = METRIC_SAMPLE_LIMIT) {
+export function buildMetricSampleSnapshot(series: MetricSeries[], limit = METRIC_SAMPLE_PAGE_SIZE) {
   const rows = series.flatMap((item, seriesIndex) =>
     metricPoints(item).map((point, pointIndex): MetricSampleRow => ({
       key: `${item.key}-${pointIndex}`,
       seriesKey: item.key,
       seriesNumber: seriesIndex + 1,
+      origin: item.sampleOrigins?.[point.timestamp],
       timestamp: point.timestamp,
       value: point.value,
       unit: item.unit
     }))
   );
   rows.sort((left, right) => right.timestamp - left.timestamp || left.seriesNumber - right.seriesNumber);
-  return { received: rows.length, truncated: rows.length > limit, rows: rows.slice(0, limit) };
+  const truncated = rows.length > limit;
+  return { received: rows.length, truncated, rows: truncated ? rows.slice(0, limit) : rows };
 }
 
 export function summarizeMetricSeries(series: MetricSeries) {

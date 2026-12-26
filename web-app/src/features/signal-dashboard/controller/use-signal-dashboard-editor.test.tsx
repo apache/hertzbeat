@@ -162,3 +162,32 @@ it('keeps added panels local until Save and cancels only the unsaved draft', asy
   expect(persisted.document.spec.panels['audit-panel']).toBeDefined();
   expect(persisted.document.spec.panels['unsaved-panel']).toBeUndefined();
 });
+
+it('blocks writes of the last valid version while any panel has unparsed text, including an empty draft', async () => {
+  const { result } = mount();
+  const first = addEmptyDashboardPanel(document, 'a', 'First');
+  const both = addEmptyDashboardPanel(first, 'b', 'Second');
+  act(() => result.current.begin({ mode: 'edit', document: both, original: record }));
+  act(() => result.current.update(both, { id: 'a', invalidText: '' }));
+  act(() => result.current.update(both, { id: 'b', invalidText: '{' }));
+  act(() => result.current.update(both, { id: 'b', invalidText: undefined }));
+  await act(() => result.current.save());
+  expect(api.saveSignalDashboard).not.toHaveBeenCalled();
+  expect(result.current.draft?.invalidPanelJson).toEqual({ a: '' });
+  act(() => result.current.update(both, { id: 'a', invalidText: undefined }));
+  api.saveSignalDashboard.mockResolvedValue({ ...record, document: both, revision: 1 });
+  await act(() => result.current.save());
+  expect(api.saveSignalDashboard).toHaveBeenCalledWith(both, record);
+});
+
+it('clears invalid text when the affected panel is removed or the session changes', () => {
+  const { result, rerender } = mount();
+  const added = addEmptyDashboardPanel(document, 'a', 'First');
+  act(() => result.current.begin({ mode: 'new', document: added }));
+  act(() => result.current.update(added, { id: 'a', invalidText: '{' }));
+  act(() => result.current.update(document));
+  expect(result.current.draft?.invalidPanelJson).toBeUndefined();
+  act(() => result.current.update(added, { id: 'a', invalidText: '{' }));
+  rerender({ source: 'account-b', allowed: true });
+  expect(result.current.draft).toBeUndefined();
+});

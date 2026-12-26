@@ -23,6 +23,7 @@ export type TopologyG6Palette = {
   dimmed: string;
   hover: string;
   neutral: string;
+  paused: string;
   nodeFill: string;
   selected: string;
   success: string;

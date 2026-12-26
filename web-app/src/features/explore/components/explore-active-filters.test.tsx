@@ -23,6 +23,7 @@ import en from '@/assets/i18n/en-us.json';
 import exploreEn from '@/assets/i18n/explore/en-us.json';
 import { QUERY_CONTEXT_FIELDS } from '@/shared/query-context';
 
+import { encodeTraceOperation } from '../model/explore-trace-operation';
 import { ExploreActiveFilters } from './explore-active-filters';
 import type { ExploreQuery } from '../model/explore-model';
 
@@ -33,6 +34,46 @@ describe('Explore active filters', () => {
   });
 
   afterEach(cleanup);
+
+  it('keeps a visible, removable operation predicate, clearing it without losing raw attributes', () => {
+    const typed = {
+      signal: 'traces' as const,
+      timeRange: 'last-30m' as const,
+      attributeFilter: 'span.name=B',
+      traceOperation: encodeTraceOperation({
+        contract: 'trace-operation-set/v1',
+        operationSet: { match: 'exclude', values: ['checkout', 'cart'] }
+      })
+    };
+    const remove = vi.fn(() => true);
+    const clear = vi.fn();
+    render(
+      <ExploreActiveFilters
+        query={typed}
+        t={i18n.t}
+        removeFilters={clear}
+        removeFilter={remove}
+        updateQuery={vi.fn()}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: /checkout/u }));
+    expect(remove).toHaveBeenCalledWith('traceOperation');
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('explore.clearFilters') }));
+    expect(clear).toHaveBeenCalledWith(expect.arrayContaining(['traceOperation', 'attributeFilter']));
+  });
+
+  it('shows an applied log scope once and retains it when the editor contains a different draft', () => {
+    const query: ExploreQuery = { signal: 'logs', timeRange: 'last-30m', serviceName: 'checkout', environment: 'prod' };
+    const props = { query, t: i18n.t, updateQuery: vi.fn(), removeFilter: vi.fn() };
+    const label = i18n.t('explore.serviceContext', { value: query.serviceName });
+    const view = render(<ExploreActiveFilters {...props} />);
+    expect(screen.getByText(label)).toBeVisible();
+    view.rerender(<ExploreActiveFilters {...props} editingScope={query} />);
+    expect(screen.queryByText(label)).not.toBeInTheDocument();
+    view.rerender(<ExploreActiveFilters {...props} editingScope={{ ...query, serviceName: 'billing' }} />);
+    expect(screen.getByText(label)).toBeVisible();
+    expect(screen.queryByText(i18n.t('explore.environmentContext', { value: 'prod' }))).not.toBeInTheDocument();
+  });
 
   it('lets an operator clear a standalone Span ID filter', () => {
     const spanId = '0123456789abcdef';

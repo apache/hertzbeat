@@ -1,10 +1,10 @@
 /*
  * Licensed to the Apache Software Foundation (ASF) under one or more
- * contributor license agreements. See the NOTICE file distributed with
+ * contributor license agreements.  See the NOTICE file distributed with
  * this work for additional information regarding copyright ownership.
  * The ASF licenses this file to You under the Apache License, Version 2.0
  * (the "License"); you may not use this file except in compliance with
- * the License. You may obtain a copy of the License at
+ * the License.  You may obtain a copy of the License at
  *
  *     http://www.apache.org/licenses/LICENSE-2.0
  *
@@ -15,47 +15,90 @@
  * limitations under the License.
  */
 
-import { dashboardLogDisplay, dashboardTraceDisplay } from '../model/dashboard-table-display';
+import { dashboardLogDisplay, dashboardTraceDisplay, selectableDashboardTable } from '../model/dashboard-table-display';
 import { DashboardRowTools } from './dashboard-row-tools';
 import type { TFunction } from 'i18next';
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   compositionSeries,
+  dashboardMetricPresentation,
+  presentDashboardQueryChart,
+  type DashboardChartQuery,
+  hasHistogramSeries,
   loadDashboardSnapshot,
   metricDisplayData,
+  sourceFormat,
   toPersesTimeSeriesData,
   toPersesTraceSearchData,
+  toPersesTraceDetailData,
   toPersesLogData
 } from '@/platform/perses';
 import type { DashboardPanelRuntimeProps } from '../model/dashboard-panel-runtime-model';
 import type { useDashboardPanelQuery } from './use-dashboard-panel-query';
 
-const Snapshot = lazy(loadDashboardSnapshot);
-type Row = NonNullable<ReturnType<typeof useDashboardPanelQuery>['result']['data']>;
+import { combinedCoverage, combinedTableResults } from './dashboard-table-results';
 
-export function DashboardConfiguredResults({ props, row }: { props: DashboardPanelRuntimeProps; row: Row }) {
+const Snapshot = lazy(loadDashboardSnapshot);
+type First = NonNullable<ReturnType<typeof useDashboardPanelQuery>['result']['data']>;
+type Row = First['additional'][number];
+
+type Plugin = DashboardPanelRuntimeProps['panel']['spec']['plugin'];
+type Display = {
+  count: number;
+  unit?: string | undefined;
+  options?: Record<string, unknown> | undefined;
+} & (DashboardChartQuery | { data: unknown; units?: undefined });
+type Failure = { error: ReactNode };
+
+export function DashboardConfiguredResults({ props, results }: { props: DashboardPanelRuntimeProps; results: Row[] }) {
   const { t } = useTranslation();
-  const { panel, messages, timeWindow, rowAccess } = props;
-  const sample = tableSample(row, props);
-  if (!sample) return <p role="alert">{messages.failures['perses.query.invalid']}</p>;
-  if (!sample.count) return <p role="status">{messages.empty}</p>;
-  const coverage = row.outcome.state === 'ready' ? row.outcome.truncated : false;
+  const { panel, messages, timeWindow } = props;
+  const coverage = combinedCoverage(results);
+  const rows = combinedTableResults(results, panel.spec.plugin.kind);
+  const output = collectResults(rows, props, t);
+  if ('error' in output) return <p role="alert">{output.error}</p>;
+  if (results.length && !output.count) return <p role="status">{messages.empty}</p>;
+  const selectable = selectableDashboardTable(panel.spec.plugin);
+  const monitor =
+    rows.length && rows.every(row => row.kind === 'metrics' && row.query.metric.monitor)
+      ? { timeZone: props.timeZone ?? 'UTC', units: rows.map(monitorUnit) }
+      : undefined;
+  const definition = {
+    ...panel,
+    spec: {
+      ...panel.spec,
+      queries: panel.spec.queries.slice(0, rows.length),
+      plugin: { kind: panel.spec.plugin.kind, spec: output.options }
+    }
+  };
   return (
     <div className={props.className}>
       <Suspense fallback={<p role="status">{messages.loading}</p>}>
         <Snapshot
-          key={JSON.stringify([rowAccess, panel.spec.plugin, props.refreshRevision])}
-          definition={panel}
-          samples={[sample.data]}
-          table={projectTable(props, row, t)}
+          key={JSON.stringify([props.rowAccess, panel.spec.plugin, props.refreshRevision])}
+          definition={definition}
+          monitor={monitor}
+          samples={output.samples}
+          consistentSeries={output.consistentSeries}
+          table={projectTable(props, rows[0], t)}
           timeWindow={timeWindow}
-          rowTools={rows => <DashboardRowTools key={JSON.stringify(rows)} selection={rows} props={props} />}
+          rowTools={
+            selectable
+              ? rows => (
+                  <DashboardRowTools key={JSON.stringify([panel.spec.plugin, rows])} selection={rows} props={props} />
+                )
+              : undefined
+          }
         />
         {coverage && <span role="status">{coverage === true ? messages.truncated : messages.truncationUnknown}</span>}
       </Suspense>
     </div>
   );
+}
+
+function monitorUnit(row: Row) {
+  return row.kind === 'metrics' && row.outcome.state === 'ready' ? row.outcome.data.series[0]?.unit : undefined;
 }
 
 function projectTable(props: DashboardPanelRuntimeProps, row: Row | undefined, t: TFunction) {
@@ -78,38 +121,155 @@ function projectTable(props: DashboardPanelRuntimeProps, row: Row | undefined, t
   }
 }
 
-function tableSample(row: Row, props: DashboardPanelRuntimeProps) {
-  if (row.outcome.state !== 'ready') return;
-  const window = props.timeWindow;
+function collectResults(results: Row[], props: DashboardPanelRuntimeProps, t: TFunction) {
+  const outputs: Display[] = [];
+  const plugin = props.panel.spec.plugin;
+  let count = 0;
+  let primary: Display | undefined;
+  let options: Record<string, unknown> = props.panel.spec.plugin.spec;
+  try {
+    for (const [index, row] of results.entries()) {
+      const value = adaptResult(row, props, t, index);
+      if ('error' in value) return value;
+      if (value.count && !hasQueryAxis(props.panel.spec.plugin, index)) {
+        if (primary && value.unit !== primary.unit) return { error: t('signalDashboard.mixedUnits') };
+        primary ??= value;
+      }
+      outputs.push(value);
+      count += value.count;
+      options = primary?.options ?? value.options ?? options;
+    }
+    return presentOutputs(outputs, plugin, options, count, t);
+  } catch {
+    return { error: props.messages.failures['perses.query.contract'] };
+  }
+}
+
+function presentOutputs(
+  outputs: Display[],
+  plugin: Plugin,
+  options: Record<string, unknown>,
+  count: number,
+  t: TFunction
+) {
+  const chart = plugin.kind === 'TimeSeriesChart' ? plugin.spec.metricView?.chart : undefined;
+  if (chart) {
+    const groups = outputs.map(row => (row.units ? row : { data: { series: [] }, units: [] }));
+    const presented = presentDashboardQueryChart(groups, options, chart);
+    return presented
+      ? { ...presented, count }
+      : { error: t('explore.metricChart.incompatibleUnit', { unit: chart.displayUnit }) };
+  }
+  return {
+    samples: outputs.map(row => row.data),
+    consistentSeries: undefined,
+    count,
+    options: snapshotOptions(plugin, options)
+  };
+}
+
+function hasQueryAxis(plugin: Plugin, index: number) {
+  return (
+    plugin.kind === 'TimeSeriesChart' && plugin.spec.querySettings?.some(q => q.queryIndex === index && q.format?.unit)
+  );
+}
+
+function snapshotOptions(plugin: Plugin, options: Record<string, unknown>) {
+  return plugin.kind === 'StatChart' && options.thresholds && !options.colorMode
+    ? { ...options, colorMode: 'value' }
+    : options;
+}
+
+function adaptResult(row: Row, props: DashboardPanelRuntimeProps, t: TFunction, index: number): Display | Failure {
+  const { plugin } = props.panel.spec;
+  if (row.outcome.state === 'error') return { error: props.messages.failures[row.outcome.error.messageKey] };
+  if (row.outcome.state === 'empty') return { data: { series: [] }, count: 0 };
   switch (row.kind) {
+    case 'trace-gantt':
+      return { data: toPersesTraceDetailData(row.outcome.data), count: 1 };
     case 'logs':
     case 'calculated-logs':
       return {
         data: {
           logs: toPersesLogData(
             row.outcome.data,
-            window,
+            props.timeWindow,
             row.kind === 'calculated-logs' || row.query.logSort ? 'preserve' : row.query.sort
           )
         },
         count: row.outcome.data.rows.length
       };
     case 'trace-table':
-      return {
-        data: toPersesTraceSearchData(row.outcome.data, row.outcome.truncated === true),
-        count: row.outcome.data.rows.length
-      };
+      return traceResult(row.outcome.data, row.outcome.truncated === true, plugin.kind, t);
     case 'metrics':
-    case 'metric-composition': {
-      const series =
-        row.kind === 'metrics'
-          ? row.outcome.data.series
-          : metricDisplayData(compositionSeries(row.outcome.data), window).series;
-      const data = toPersesTimeSeriesData(series, window);
-      for (const entry of data.series) entry.labels = { series: entry.formattedName ?? entry.name, ...entry.labels };
-      return { data, count: series.length };
-    }
+      return adaptMetric(row.outcome.data.series, props, row.query.metric.monitor !== undefined, t, index);
+    case 'metric-composition':
+      return adaptMetric(
+        metricDisplayData(
+          compositionSeries(row.outcome.data),
+          props.timeWindow,
+          undefined,
+          row.outcome.data.plan.queries
+        ).series,
+        props,
+        false,
+        t,
+        index
+      );
     default:
-      return;
+      return { error: props.messages.failures['perses.query.invalid'] };
   }
+}
+
+type Series = Extract<Extract<Row, { kind: 'metrics' }>['outcome'], { state: 'ready' }>['data']['series'];
+function adaptMetric(
+  series: Series,
+  props: DashboardPanelRuntimeProps,
+  native: boolean,
+  t: TFunction,
+  index: number
+): Display | Failure {
+  const plugin = props.panel.spec.plugin;
+  const shape = histogramMismatch(series, plugin);
+  if (shape) return { error: t('signalDashboard.shapeMismatch', { shape: t(shape) }) };
+  const data = toPersesTimeSeriesData(series, props.timeWindow, native && plugin.kind === 'TimeSeriesChart');
+  if (plugin.kind === 'Table')
+    for (const entry of data.series) entry.labels = { series: entry.formattedName ?? entry.name, ...entry.labels };
+  return presentMetricQuery(data, series, plugin, index, t);
+}
+
+function presentMetricQuery(
+  data: ReturnType<typeof toPersesTimeSeriesData>,
+  series: Series,
+  plugin: Plugin,
+  index: number,
+  t: TFunction
+): Display | Failure {
+  const unit = series[0]?.unit;
+  const units = series.map(entry => entry.unit);
+  const target = plugin.kind === 'TimeSeriesChart' ? plugin.spec.metricView?.chart?.displayUnit : undefined;
+  if (target && target !== 'auto') return { data, units, count: series.length };
+  if (units.some(value => value !== unit)) return { error: t('signalDashboard.mixedUnits') };
+  const display = dashboardMetricPresentation(data, plugin, sourceFormat(unit), index);
+  return { units, unit: display.unit ?? unit, data: display.data, options: display.panel?.spec, count: series.length };
+}
+function histogramMismatch(series: Series, plugin: Plugin) {
+  if (plugin.kind !== 'HistogramChart' && plugin.kind !== 'HeatMapChart') return;
+  const heatmap = plugin.kind === 'HeatMapChart';
+  if (!hasHistogramSeries(series) || (heatmap && series.length !== 1))
+    return heatmap ? 'signalDashboard.singleHistogramData' : 'signalDashboard.histogramData';
+}
+
+function traceResult(
+  data: Parameters<typeof toPersesTraceSearchData>[0],
+  truncated: boolean,
+  kind: Plugin['kind'],
+  t: TFunction
+): Display | Failure {
+  const trace = toPersesTraceSearchData(data, truncated);
+  const hits = trace.searchResult ?? [];
+  const rows =
+    kind === 'ScatterChart' ? hits.filter(hit => hit.durationMs != null && hit.startTimeUnixMs != null) : hits;
+  if (!rows.length && hits.length) return { error: t('signalDashboard.traceTimingRequired') };
+  return { data: { ...trace, searchResult: rows }, count: rows.length };
 }

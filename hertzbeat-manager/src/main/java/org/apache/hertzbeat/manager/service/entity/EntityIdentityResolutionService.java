@@ -18,6 +18,7 @@
 package org.apache.hertzbeat.manager.service.entity;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -28,6 +29,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.apache.hertzbeat.common.entity.manager.EntityIdentity;
 import org.apache.hertzbeat.common.entity.manager.EntityMonitorBind;
@@ -97,12 +99,12 @@ public class EntityIdentityResolutionService {
     }
 
     public List<EntityMonitorBindingCandidate> resolveMonitorBindingCandidates(Monitor monitor) {
-        return resolveMonitorBindingCandidates(monitor, null, true);
+        return resolveSingleMonitor(monitor, ids -> entityWorkspaceAccessService.findAccessibleEntitiesByIdsForRequestWorkspace(ids));
     }
 
     public List<EntityMonitorBindingCandidate> resolveMonitorBindingCandidates(Monitor monitor,
                                                                                String requestWorkspaceId) {
-        return resolveMonitorBindingCandidates(monitor, requestWorkspaceId, false);
+        return resolveSingleMonitor(monitor, ids -> entityWorkspaceAccessService.findAccessibleEntitiesByIds(ids, requestWorkspaceId));
     }
 
     public Map<Long, List<EntityMonitorBindingCandidate>> resolveMonitorBindingCandidates(List<Monitor> monitors) {
@@ -118,11 +120,23 @@ public class EntityIdentityResolutionService {
         if (acceptedMonitors.isEmpty()) {
             return Collections.emptyMap();
         }
+        return resolveBatch(acceptedMonitors, entityWorkspaceAccessService::findAccessibleEntitiesByIdsForRequestWorkspace);
+    }
 
+    private Map<Long, List<EntityMonitorBindingCandidate>> resolveBatch(
+            Map<Long, Monitor> acceptedMonitors, Function<Collection<Long>, List<ObserveEntity>> accessibleEntitiesById) {
+        Map<Long, ObservedService> observedServices = new LinkedHashMap<>();
         Map<Long, Map<String, String>> identitiesByMonitorId = new LinkedHashMap<>();
         Set<String> identityKeys = new LinkedHashSet<>();
         Set<String> identityValues = new LinkedHashSet<>();
         acceptedMonitors.forEach((monitorId, monitor) -> {
+            if (ObservedMonitorRegistration.hasExplicitServiceName(monitor)) {
+                var service = ObservedMonitorRegistration.identity(monitor);
+                if (service != null && StringUtils.hasText(service.workspace())) {
+                    observedServices.put(monitorId, service);
+                }
+                return;
+            }
             Map<String, String> identities = extractMonitorIdentityCandidates(monitor);
             identitiesByMonitorId.put(monitorId, identities);
             identityKeys.addAll(identities.keySet());
@@ -142,14 +156,14 @@ public class EntityIdentityResolutionService {
         }
 
         List<Long> monitorIds = List.copyOf(acceptedMonitors.keySet());
-        Map<Long, List<EntityMonitorBind>> bindsByMonitorId =
-                entityMonitorBindService.findMonitorBindsByMonitorIds(monitorIds);
+        Map<Long, List<EntityMonitorBind>> bindsByMonitorId = Objects.requireNonNullElse(
+                entityMonitorBindService.findMonitorBindsByMonitorIds(monitorIds), Map.of());
+        var observedOwners = entityIdentityReadModelService.resolveObservedServices(observedServices.values());
         Map<Long, Set<Long>> boundEntityIdsByMonitorId = new LinkedHashMap<>();
         Set<Long> accessibleEntityIds = new LinkedHashSet<>();
+        observedOwners.values().forEach(owner -> accessibleEntityIds.add(owner.getId()));
         monitorIds.forEach(monitorId -> {
-            Set<Long> boundEntityIds = (bindsByMonitorId == null
-                    ? Collections.<EntityMonitorBind>emptyList()
-                    : bindsByMonitorId.getOrDefault(monitorId, Collections.emptyList())).stream()
+            Set<Long> boundEntityIds = bindsByMonitorId.getOrDefault(monitorId, List.of()).stream()
                     .filter(Objects::nonNull)
                     .map(EntityMonitorBind::getEntityId)
                     .filter(Objects::nonNull)
@@ -177,14 +191,19 @@ public class EntityIdentityResolutionService {
 
         List<ObserveEntity> accessibleEntities = accessibleEntityIds.isEmpty()
                 ? Collections.emptyList()
-                : entityWorkspaceAccessService.findAccessibleEntitiesByIdsForRequestWorkspace(accessibleEntityIds);
+                : accessibleEntitiesById.apply(accessibleEntityIds);
         Map<Long, ObserveEntity> entityMap = accessibleEntities.stream()
                 .collect(Collectors.toMap(ObserveEntity::getId, item -> item, (left, right) -> left));
         Map<Long, List<EntityMonitorBindingCandidate>> result = new LinkedHashMap<>();
-        monitorIds.forEach(monitorId -> result.put(monitorId, buildBatchCandidates(
-                candidatesByMonitorId.getOrDefault(monitorId, Collections.emptyMap()),
-                boundEntityIdsByMonitorId.getOrDefault(monitorId, Collections.emptySet()),
-                entityMap)));
+        for (Long monitorId : monitorIds) {
+            var bound = boundEntityIdsByMonitorId.get(monitorId);
+            var service = observedServices.get(monitorId);
+            var owner = service == null ? null : observedOwners.get(service);
+            var observed = owner == null ? null : observedCandidate(service, entityMap.get(owner.getId()),
+                    bindsByMonitorId.getOrDefault(monitorId, List.of()), bound.contains(owner.getId()));
+            result.put(monitorId, buildBatchCandidates(candidatesByMonitorId.getOrDefault(monitorId, Map.of()),
+                    bound, entityMap, observed));
+        }
         return result;
     }
 
@@ -198,18 +217,17 @@ public class EntityIdentityResolutionService {
         List<EntityMonitorBindingCandidate> directCandidates = resolveMonitorBindingCandidates(monitor, monitor.getWorkspaceId()).stream()
                 .filter(candidate -> RECOMMEND_DIRECT.equals(candidate.getRecommendation()))
                 .toList();
-        if (directCandidates.size() != 1) {
-            entityMonitorBindService.replaceAutoMonitorBinds(monitor.getId(), Collections.emptyList());
-            return;
-        }
-        entityMonitorBindService.replaceAutoMonitorBinds(monitor.getId(), directCandidates);
+        entityMonitorBindService.replaceAutoMonitorBinds(monitor.getId(),
+                directCandidates.size() == 1 ? directCandidates : List.of(), ObservedMonitorRegistration.hasExplicitServiceName(monitor));
     }
 
-    private List<EntityMonitorBindingCandidate> resolveMonitorBindingCandidates(Monitor monitor,
-                                                                                String requestWorkspaceId,
-                                                                                boolean useRequestWorkspace) {
+    private List<EntityMonitorBindingCandidate> resolveSingleMonitor(
+            Monitor monitor, Function<Collection<Long>, List<ObserveEntity>> accessibleEntitiesById) {
         if (monitor == null || monitor.getId() == null) {
             return Collections.emptyList();
+        }
+        if (ObservedMonitorRegistration.hasExplicitServiceName(monitor)) {
+            return resolveBatch(Map.of(monitor.getId(), monitor), accessibleEntitiesById).get(monitor.getId());
         }
         Map<String, String> monitorIdentities = extractMonitorIdentityCandidates(monitor);
         if (monitorIdentities.isEmpty()) {
@@ -236,9 +254,7 @@ public class EntityIdentityResolutionService {
         if (candidates.isEmpty()) {
             return Collections.emptyList();
         }
-        List<ObserveEntity> accessibleEntities = useRequestWorkspace
-                ? entityWorkspaceAccessService.findAccessibleEntitiesByIdsForRequestWorkspace(candidates.keySet())
-                : entityWorkspaceAccessService.findAccessibleEntitiesByIds(candidates.keySet(), requestWorkspaceId);
+        List<ObserveEntity> accessibleEntities = accessibleEntitiesById.apply(candidates.keySet());
         Map<Long, ObserveEntity> entityMap = accessibleEntities
                 .stream()
                 .collect(Collectors.toMap(ObserveEntity::getId, item -> item));
@@ -292,15 +308,35 @@ public class EntityIdentityResolutionService {
         );
     }
 
+    private EntityMonitorBindingCandidate observedCandidate(ObservedService service, ObserveEntity owner,
+                                                            List<EntityMonitorBind> binds, boolean alreadyBound) {
+        if (owner == null || !service.workspace().equals(owner.getWorkspaceId()) || binds.stream()
+                .filter(EntityMonitorBindService::isManualBind).anyMatch(bind -> !owner.getId().equals(bind.getEntityId()))) {
+            return null;
+        }
+        Map<String, List<String>> matched = new LinkedHashMap<>();
+        matched.put("service.name", List.of(service.name()));
+        if (service.namespace() != null) {
+            matched.put("service.namespace", List.of(service.namespace()));
+        }
+        return new EntityMonitorBindingCandidate(owner.getId(),
+                owner.getDisplayName() == null ? owner.getName() : owner.getDisplayName(), owner.getType(),
+                100, RECOMMEND_DIRECT, alreadyBound, matched);
+    }
+
     private List<EntityMonitorBindingCandidate> buildBatchCandidates(
             Map<Long, BindingCandidateAccumulator> candidateAccumulators,
             Set<Long> boundEntityIds,
-            Map<Long, ObserveEntity> entityMap) {
+            Map<Long, ObserveEntity> entityMap,
+            EntityMonitorBindingCandidate observed) {
         List<EntityMonitorBindingCandidate> candidates = candidateAccumulators.entrySet().stream()
                 .map(entry -> toBindingCandidate(entry.getKey(), entry.getValue(), entityMap, boundEntityIds))
                 .filter(Objects::nonNull)
                 .sorted(Comparator.comparing(EntityMonitorBindingCandidate::getScore).reversed())
                 .collect(Collectors.toCollection(ArrayList::new));
+        if (observed != null) {
+            candidates.add(observed);
+        }
         Set<Long> candidateEntityIds = candidates.stream()
                 .map(EntityMonitorBindingCandidate::getEntityId)
                 .collect(Collectors.toSet());

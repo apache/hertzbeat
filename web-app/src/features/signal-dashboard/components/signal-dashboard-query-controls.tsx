@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import isEqual from 'lodash/isEqual';
 import { DashboardLinks } from './dashboard-links';
 import { dashboardLinkValues, dashboardListSelection } from '../model/dashboard-variable-values';
 import { Button, Input, Select, Space, Typography } from 'antd';
@@ -62,13 +63,33 @@ export function SignalDashboardQueryControls({ state, actions }: DashboardViewPr
           </Button>
         </Space>
       </div>
+      <DashboardQueryStatus state={state} />
+    </section>
+  );
+}
+
+function DashboardQueryStatus({ state }: Pick<DashboardViewProps, 'state'>) {
+  const { t } = useTranslation();
+  const pending = state.controls.presetSelected || hasPendingVariables(state);
+  return (
+    <Space wrap>
       <Typography.Text type="secondary">
         {state.timeWindow
           ? formatZonedTimeRange(state.timeWindow.from, state.timeWindow.to, { timeZone: state.timeZone })
-          : t('signalDashboard.invalidTime')}
+          : t(state.syncingTime ? 'signalDashboard.loading' : 'signalDashboard.invalidTime')}
       </Typography.Text>
-    </section>
+      {pending && state.timeWindow && (
+        <Typography.Text role="status">{t('signalDashboard.pendingQuery')}</Typography.Text>
+      )}
+    </Space>
   );
+}
+
+function hasPendingVariables(state: DashboardViewProps['state']) {
+  const document = state.document;
+  if (!document) return false;
+  const values = (variables: DashboardViewProps['state']['variables']) => dashboardLinkValues(document, variables);
+  return !isEqual(values(state.controls.variables), values(state.variables));
 }
 
 function DashboardVariableInputs({ state, actions }: DashboardViewProps) {

@@ -16,9 +16,14 @@
  */
 
 import { useId, useState } from 'react';
-import { Button, Input, Select } from 'antd';
+import { Button, Checkbox, Input, Select } from 'antd';
 import { useTranslation } from 'react-i18next';
-import { METRIC_ROLLUP_INTERVALS, METRIC_TIME_SHIFT_OPTIONS, type MetricQueryRow } from '@/platform/perses';
+import {
+  MetricAliasField,
+  MetricRollupFields,
+  METRIC_TIME_SHIFT_OPTIONS,
+  type MetricQueryRow
+} from '@/platform/perses';
 import { METRIC_TEMPORAL_AGGREGATIONS } from '../model/explore-parity-filter-model';
 import { MetricRowHints } from './metric-row-query-help';
 import { metricAdvancedSummary } from './metric-query-summary';
@@ -26,16 +31,25 @@ import styles from './explore-metric-plan-editor.module.css';
 import { MetricReferenceControl } from './metric-reference-control';
 import type { MetricPlanEditorProps } from './explore-metric-plan-editor-props';
 
+export type MetricAdvancedIssue = 'step' | 'rollup' | 'join' | undefined;
+
+function useAdvancedDisclosure(issue: MetricAdvancedIssue) {
+  const [state, setState] = useState({ open: Boolean(issue), issue });
+  if (state.issue !== issue) {
+    // A new error needs attention, but correcting it must not hide the focused input.
+    setState({ open: state.open || Boolean(issue), issue });
+  }
+  return { open: state.open, toggle: () => setState(prev => ({ ...prev, open: !prev.open })) };
+}
+
 export function MetricRowAdvanced({
+  issue,
   row,
   update,
   referenceDialog
-}: Pick<MetricPlanEditorProps, 'referenceDialog'> & {
-  row: MetricQueryRow;
-  update: (patch: Partial<MetricQueryRow>) => void;
-}) {
+}: Pick<MetricPlanEditorProps, 'referenceDialog'> & RowFields & { issue: MetricAdvancedIssue }) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
+  const { open, toggle } = useAdvancedDisclosure(issue);
   const id = useId();
   const summary = metricAdvancedSummary(row, t);
   return (
@@ -46,7 +60,7 @@ export function MetricRowAdvanced({
         aria-label={t('explore.metricComposition.options', { ref: row.refId })}
         aria-expanded={open}
         aria-controls={id}
-        onClick={() => setOpen(value => !value)}
+        onClick={toggle}
       >
         {t('explore.metricComposition.modify')}
       </Button>
@@ -56,7 +70,7 @@ export function MetricRowAdvanced({
         </p>
       )}
       <div className={styles.advanced} hidden={!open} id={id}>
-        <MetricAdvancedFields row={row} update={update} />
+        <MetricAdvancedFields row={row} update={update} invalidStep={issue === 'step'} />
         {referenceDialog && <MetricReferenceControl row={row} update={update} dialog={referenceDialog} />}
         <MetricRowHints row={row} />
       </div>
@@ -64,16 +78,14 @@ export function MetricRowAdvanced({
   );
 }
 
-function MetricAdvancedFields({
-  row,
-  update
-}: {
-  row: MetricQueryRow;
-  update: (patch: Partial<MetricQueryRow>) => void;
-}) {
+type RowFields = { row: MetricQueryRow; update: (patch: Partial<MetricQueryRow>) => void };
+
+function MetricAdvancedFields({ row, update, invalidStep }: RowFields & { invalidStep: boolean }) {
   const { t } = useTranslation();
   return (
     <div className={styles.options}>
+      <MetricAliasField reference={row.refId} value={row.alias} onChange={alias => update({ alias })} />
+      <MetricTelemetryFields row={row} update={update} />
       <label>
         <span>{t('exploreMetric.temporalAggregation')}</span>
         <Select
@@ -90,6 +102,7 @@ function MetricAdvancedFields({
         <span>{t('exploreMetric.step')}</span>
         <Input
           aria-label={`${row.refId} ${t('exploreMetric.step')}`}
+          aria-invalid={invalidStep}
           value={row.step ?? ''}
           onChange={event => update({ step: event.target.value })}
         />
@@ -108,107 +121,31 @@ function MetricAdvancedFields({
   );
 }
 
-function MetricRollupFields({
-  row,
-  update
-}: {
-  row: MetricQueryRow;
-  update: (patch: Partial<MetricQueryRow>) => void;
-}) {
-  const { t } = useTranslation();
-  const outerIntervals = METRIC_ROLLUP_INTERVALS.filter(value => value > (row.rollup?.intervalSeconds ?? 0));
-  return (
-    <>
-      <label>
-        <span>{t('exploreMetric.rollup')}</span>
-        <Select<NonNullable<MetricQueryRow['rollup']>['aggregation'] | 'none'>
-          aria-label={`${row.refId} ${t('exploreMetric.rollup')}`}
-          value={row.rollup?.aggregation ?? 'none'}
-          options={[
-            { value: 'none', label: t('exploreMetric.rollupOff') },
-            ...(['avg', 'sum', 'min', 'max', 'count'] as const).map(value => ({ value, label: value }))
-          ]}
-          onChange={value => {
-            const rollup =
-              value === 'none'
-                ? undefined
-                : { aggregation: value, intervalSeconds: row.rollup?.intervalSeconds ?? 300 };
-            update({
-              rollup,
-              nestedRollup: rollup ? row.nestedRollup : undefined,
-              ...(rollup ? { step: String(row.nestedRollup?.intervalSeconds ?? rollup.intervalSeconds) } : {})
-            });
-          }}
-        />
-      </label>
-      {row.rollup && (
-        <label>
-          <span>{t('exploreMetric.rollupWindow')}</span>
-          <Select
-            aria-label={`${row.refId} ${t('exploreMetric.rollupWindow')}`}
-            value={row.rollup.intervalSeconds}
-            options={METRIC_ROLLUP_INTERVALS.map(value => ({ value, label: `${value} s` }))}
-            onChange={intervalSeconds => {
-              const nestedRollup =
-                row.nestedRollup && row.nestedRollup.intervalSeconds > intervalSeconds ? row.nestedRollup : undefined;
-              update({
-                rollup: { ...row.rollup!, intervalSeconds },
-                nestedRollup,
-                step: String(nestedRollup?.intervalSeconds ?? intervalSeconds)
-              });
-            }}
-          />
-        </label>
-      )}
-      {row.rollup && <MetricNestedRollupFields row={row} update={update} outerIntervals={outerIntervals} />}
-    </>
-  );
-}
-
-function MetricNestedRollupFields({
-  row,
-  update,
-  outerIntervals
-}: {
-  row: MetricQueryRow;
-  update: (patch: Partial<MetricQueryRow>) => void;
-  outerIntervals: number[];
-}) {
+function MetricTelemetryFields({ row, update }: RowFields) {
   const { t } = useTranslation();
   return (
     <>
       <label>
-        <span>{t('exploreMetric.nestedRollup')}</span>
-        <Select<NonNullable<MetricQueryRow['nestedRollup']>['aggregation'] | 'none'>
-          aria-label={`${row.refId} ${t('exploreMetric.nestedRollup')}`}
-          disabled={!outerIntervals.length}
-          value={row.nestedRollup?.aggregation ?? 'none'}
-          options={[
-            { value: 'none', label: t('exploreMetric.rollupOff') },
-            ...(['avg', 'sum', 'min', 'max', 'count'] as const).map(value => ({ value, label: value }))
-          ]}
-          onChange={value => {
-            const nestedRollup =
-              value === 'none' || !outerIntervals[0]
-                ? undefined
-                : { aggregation: value, intervalSeconds: row.nestedRollup?.intervalSeconds ?? outerIntervals[0] };
-            update({ nestedRollup, step: String(nestedRollup?.intervalSeconds ?? row.rollup!.intervalSeconds) });
-          }}
+        <span>{t('explore.metricComposition.telemetrySource')}</span>
+        <Select
+          aria-label={row.refId + ' ' + t('explore.metricComposition.telemetrySource')}
+          value={row.semantic_mode ?? 'native'}
+          options={(['native', 'combined'] as const).map(value => ({
+            value,
+            label: t('explore.metricComposition.telemetryModes.' + value)
+          }))}
+          onChange={semantic_mode => update({ semantic_mode })}
         />
       </label>
-      {row.nestedRollup && (
-        <label>
-          <span>{t('exploreMetric.nestedRollupWindow')}</span>
-          <Select
-            aria-label={`${row.refId} ${t('exploreMetric.nestedRollupWindow')}`}
-            value={row.nestedRollup.intervalSeconds}
-            options={outerIntervals.map(value => ({ value, label: `${value} s` }))}
-            onChange={intervalSeconds =>
-              update({ nestedRollup: { ...row.nestedRollup!, intervalSeconds }, step: String(intervalSeconds) })
-            }
-          />
-        </label>
-      )}
+      <div>
+        <Checkbox
+          disabled={row.semantic_mode === 'combined'}
+          checked={row.semantic_mode !== 'combined' && row.autoWeight === true}
+          onChange={event => update({ autoWeight: event.target.checked })}
+        >
+          {t('explore.metricComposition.autoWeight')}
+        </Checkbox>
+      </div>
     </>
   );
 }

@@ -33,6 +33,50 @@ describe('MonitorSignalView', () => {
   });
   afterEach(cleanup);
 
+  it('places active alerts before native metrics and preserves the detailed evidence after them', () => {
+    renderView(readyState());
+    const alerts = screen.getByRole('region', { name: i18n.t('monitorSignals.sections.currentAlerts') });
+    const metrics = screen.getByTestId('metrics');
+    const binding = screen.getByRole('region', { name: i18n.t('monitorSignals.sections.boundEntity') });
+    expect(alerts.compareDocumentPosition(metrics) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(metrics.compareDocumentPosition(binding) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByText('Target unreachable')).toBeVisible();
+  });
+
+  it('offers a single retry for a failed investigation and still renders native metrics', () => {
+    const retry = vi.fn();
+    const state = readyState();
+    if (state.kind !== 'ready') throw new Error('fixture');
+    renderView({ kind: 'error', window: state.window }, { retry });
+    expect(screen.getByTestId('metrics')).toBeInTheDocument();
+    expect(screen.getByText(i18n.t('monitorSignals.queryError'))).toBeVisible();
+    expect(screen.queryByText(i18n.t('monitorSignals.entity.empty'))).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('common.retry') }));
+    expect(retry).toHaveBeenCalledOnce();
+  });
+
+  it('keeps native metrics mounted and the other evidence accessible across partial retries', () => {
+    const ready = readyState();
+    if (ready.kind !== 'ready') throw new Error('fixture');
+    const { rerender } = renderView({ kind: 'loading', window: ready.window });
+    const original = screen.getByTestId('metrics');
+    const retry = vi.fn();
+    rerender(
+      viewNode(
+        { ...ready, snapshot: { ...ready.snapshot, binding: { state: 'unavailable', identity: null } } },
+        { retry }
+      )
+    );
+    expect(screen.getByTestId('metrics')).toBe(original);
+    expect(screen.getByText('Target unreachable')).toBeVisible();
+    expect(screen.queryByText(i18n.t('monitorSignals.entity.empty'))).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('common.retry') }));
+    expect(retry).toHaveBeenCalledOnce();
+    rerender(viewNode(ready));
+    expect(screen.getByTestId('metrics')).toBe(original);
+    expect(screen.queryByRole('button', { name: i18n.t('common.retry') })).toBeNull();
+  });
+
   it('keeps alerts, collection, entity, and observed OTLP evidence in separate deterministic sections', () => {
     const openSignal = vi.fn();
     const openEntity = vi.fn();
@@ -145,6 +189,7 @@ describe('MonitorSignalView', () => {
 function renderView(
   state: MonitorInvestigationViewState,
   actions: {
+    retry?: () => void;
     openSignal?: (signal: 'metrics' | 'logs' | 'traces') => void;
     openEntity?: (id: number, window: Extract<MonitorInvestigationViewState, { kind: 'ready' }>['window']) => void;
   } = {}
@@ -155,6 +200,7 @@ function renderView(
 function viewNode(
   state: MonitorInvestigationViewState,
   actions: {
+    retry?: () => void;
     openSignal?: (signal: 'metrics' | 'logs' | 'traces') => void;
     openEntity?: (id: number, window: Extract<MonitorInvestigationViewState, { kind: 'ready' }>['window']) => void;
   } = {}
@@ -164,9 +210,12 @@ function viewNode(
       <MonitorSignalView
         state={state}
         nativeMetrics={nativeMetrics}
+        retry={actions.retry ?? vi.fn()}
         openSignal={actions.openSignal ?? vi.fn()}
         openEntity={actions.openEntity ?? vi.fn()}
-      />
+      >
+        <output data-testid="metrics">native</output>
+      </MonitorSignalView>
     </I18nextProvider>
   );
 }

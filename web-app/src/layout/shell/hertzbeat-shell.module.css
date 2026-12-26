@@ -16,6 +16,7 @@
  */
 
 @import './hertzbeat-shell-notifications.css';
+@import './hertzbeat-shell-actions.css';
 
 .shell {
   --hb-shell-header-height: 52px;
@@ -81,74 +82,6 @@
 .quickGraphModal {
   top: var(--hb-space-4);
   padding-bottom: var(--hb-space-4);
-}
-
-.headerActions {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  min-width: 0;
-  margin-left: auto;
-  flex: none;
-}
-
-.headerAction {
-  width: 28px;
-  min-width: 28px;
-  height: 28px;
-  padding: 0;
-  color: var(--hb-text-secondary);
-}
-
-.headerAction:hover,
-.accountButton:hover {
-  color: var(--hb-text-primary) !important;
-  background: var(--hb-bg-hover) !important;
-}
-
-.themeSwitch {
-  flex: 0 0 auto;
-  margin: 0 3px;
-}
-
-.themeSwitch :global(.anticon) {
-  font-size: 10px;
-}
-
-.accountButton {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  height: 28px;
-  max-width: 128px;
-  padding: 0 6px;
-  color: var(--hb-text-secondary);
-  font-size: 12px;
-}
-
-.accountButton > span:last-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.aboutDialog :global(.ant-modal-body) {
-  display: grid;
-  gap: 16px;
-}
-
-.aboutDialog :global(.ant-typography) {
-  margin: 0;
-}
-
-.aboutIdentity {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.aboutIdentity > div {
-  display: grid;
-  gap: 2px;
 }
 
 .shellBody {
@@ -357,6 +290,14 @@
   margin-top: 5px;
 }
 
+.mobileNavigation .navigationLink,
+.mobileNavigation .navigationToggle {
+  min-height: var(--hb-control-height-touch);
+}
+.mobileNavigation .navigationToggle {
+  min-width: var(--hb-control-height-touch);
+}
+
 .collapseButton {
   display: flex;
   align-items: center;
@@ -459,6 +400,7 @@
 }
 
 /* Keep these sticky controls anchored to the document scrollport. */
+.content:has([data-hb-operational-page][data-mode='form'] [data-hb-operational-form-actions]),
 .content:has([data-monitor-sticky-toolbar]),
 .content:has([data-entity-detail-navigation]) {
   overflow-x: clip;
@@ -474,14 +416,69 @@
   padding: 0 16px 16px;
 }
 
+/* Keep the full time and zone readable when actions need the rest of the header. */
+.headerSpine div.headerTime {
+  min-width: 0;
+  max-width: 100%;
+  flex-shrink: 1;
+  line-height: 16px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding-block: 2px;
+  align-items: center;
+  height: auto;
+  min-height: 28px;
+}
+
+@media (min-width: 701px) and (max-width: 960px) {
+  .shell:has(div.headerTime) {
+    --hb-shell-header-height: 84px;
+  }
+
+  .headerSpine:has(div.headerTime) {
+    display: grid;
+    align-content: center;
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 0;
+  }
+
+  .headerSpine div.headerTime {
+    grid-area: 2 / 1;
+    justify-self: start;
+    margin-inline: 0;
+  }
+
+  .headerSpine:has(div.headerTime) .headerActions {
+    grid-area: 1 / 2 / 3;
+  }
+}
+
 @media (max-width: 700px) {
   .content:has([data-hb-operational-page][data-inset='compact']),
   .content:has([data-explore-investigation='true']) {
     padding-inline: 12px;
   }
 
+  .shell {
+    --hb-shell-header-height: 88px;
+  }
+
+  .header {
+    display: grid;
+    grid-template-columns: 168px minmax(0, 1fr) auto;
+    grid-template-rows: 42px minmax(0, 1fr) 44px;
+  }
+
+  .brandSlot {
+    grid-area: 1 / 1;
+  }
+
   .headerSpine {
-    gap: 6px;
+    display: grid;
+    grid-area: 1 / 1 / -1 / -1;
+    grid-template-columns: subgrid;
+    grid-template-rows: subgrid;
+    row-gap: 0;
     padding-inline: 8px;
     overflow-x: auto;
     overflow-y: hidden;
@@ -494,47 +491,62 @@
     flex: 0 0 auto;
   }
 
-  .shell:has([data-explore-workspace='true'], [data-explore-investigation='true']) .headerSpine {
-    gap: 6px;
-    padding-inline: 8px;
+  .headerSpine > :first-child {
+    grid-area: 1 / 2;
+    justify-self: end;
   }
 
-  .shell:has([data-explore-workspace='true'], [data-explore-investigation='true']) .headerSpine > :first-child {
-    flex: 0 0 auto;
+  .headerSpine .headerTime {
+    grid-area: 1 / 3;
+    margin-inline: 0;
   }
 
-  .shell:has([data-explore-workspace='true'], [data-explore-investigation='true']) [data-testid='shell-status-server'] {
-    height: 36px;
-    margin-right: 0;
-    padding-inline: 0;
+  .shell:has(div.headerTime) {
+    --hb-shell-header-height: 124px;
   }
 
-  .shell:has([data-explore-workspace='true'], [data-explore-investigation='true']) .headerActions {
-    flex: none;
-    min-width: 0;
+  .headerSpine div.headerTime {
+    grid-area: 2 / 1 / 3 / -1;
+    justify-self: center;
+  }
+
+  .headerActions {
+    grid-area: 3 / 1 / 4 / -1;
+    justify-self: center;
+    justify-content: space-around;
+    width: min(100%, 352px);
+    margin-inline: 0;
     height: 44px;
     gap: 4px;
-    margin-left: 0;
-    padding: 1px 2px;
-    scroll-padding-inline: 8px;
-    touch-action: pan-x;
-    overscroll-behavior-x: contain;
   }
 
-  .shell:has([data-explore-workspace='true'], [data-explore-investigation='true']) .headerActions > * {
+  .headerActions .alertNotificationActions {
+    display: contents;
+  }
+
+  .headerActions > * {
     flex: 0 0 auto;
   }
 
-  .shell:has([data-explore-workspace='true'], [data-explore-investigation='true'])
-    .headerActions
-    :is(button, a[href], [tabindex]) {
+  .headerActions :is(button, a[href], [tabindex]) {
     scroll-margin-inline: 8px;
   }
 
-  .shell:has([data-explore-workspace='true'], [data-explore-investigation='true']) .headerActions .headerAction,
-  .shell:has([data-explore-workspace='true'], [data-explore-investigation='true']) .headerActions .accountButton {
+  .headerActions .headerAction,
+  .headerActions .accountButton {
     height: 36px;
     min-width: 36px;
+  }
+}
+
+@media (max-width: 439px) {
+  .shell:has(button.headerTime) {
+    --hb-shell-header-height: 120px;
+  }
+
+  .headerSpine button.headerTime {
+    grid-area: 2 / 1 / 3 / -1;
+    justify-self: center;
   }
 }
 
@@ -543,11 +555,5 @@
   .navigationChevron :global(.anticon),
   .navigationToggle :global(.anticon) {
     transition-duration: 0.01ms;
-  }
-}
-
-@media (max-width: 1180px) {
-  .accountButton span:last-child {
-    display: none;
   }
 }

@@ -29,16 +29,23 @@ afterEach(cleanup);
 const records = Array.from({ length: 9 }, (_, i) => ({
   dashboardKey: `dashboard-${i}`,
   title: `Audit-${i}`,
+  sharingScope: i === 7 ? 'workspace' : i === 8 ? 'installation' : undefined,
+  description: i === 7 ? 'Capacity by zone' : undefined,
   updateTime: '2026-10-03T09:22:10.123456',
-  layout: '[]',
-  widgets: '[]',
-  version: 'v1'
+  version: 'hertzbeat-perses-v1'
 }));
-function setup() {
+function setup(entries = records) {
   const open = vi.fn();
   render(
     <SignalDashboardDirectory
-      state={{ listState: 'ready', records, timeZone: 'Asia/Shanghai', canWrite: false } as DashboardViewProps['state']}
+      state={
+        {
+          listState: 'ready',
+          records: entries,
+          timeZone: 'Asia/Shanghai',
+          canWrite: false
+        } as DashboardViewProps['state']
+      }
       actions={{ open } as unknown as DashboardViewProps['actions']}
     />
   );
@@ -59,12 +66,53 @@ describe('dashboard directory discovery', () => {
     fireEvent.click(screen.getByRole('button', { name: 'signalDashboard.clearSearch' }));
     expect(search).toHaveValue('');
     expect(screen.getByRole('status')).toHaveTextContent('9/9');
+    fireEvent.change(search, { target: { value: 'audit' } });
+    fireEvent.keyDown(search, { key: 'Escape' });
+    expect(search).toHaveValue('');
   });
   it('opens the intended matching dashboard using the existing action', () => {
     const { open } = setup();
     fireEvent.change(screen.getByRole('textbox', { name: 'signalDashboard.search' }), { target: { value: 'Audit-7' } });
     fireEvent.click(screen.getByRole('button', { name: 'signalDashboard.open' }));
     expect(open).toHaveBeenCalledWith('dashboard-7');
+  });
+  it('opens a linked name through the dashboard action and preserves browser shortcuts', () => {
+    const { open } = setup();
+    const link = screen.getByRole('link', { name: 'Audit-7' });
+    expect(link).toHaveAttribute('href', '/observability/dashboards?dashboard=dashboard-7');
+    expect(link).not.toHaveAttribute('aria-current');
+    const nativeClick = vi.fn((event: MouseEvent) => {
+      expect(event.defaultPrevented).toBe(false);
+      event.preventDefault();
+    });
+    for (const modifiers of [
+      { ctrlKey: true },
+      { metaKey: true },
+      { shiftKey: true },
+      { altKey: true },
+      { button: 1 }
+    ]) {
+      document.addEventListener('click', nativeClick, { once: true });
+      fireEvent.click(link, modifiers);
+    }
+    expect(nativeClick).toHaveBeenCalledTimes(5);
+    expect(open).not.toHaveBeenCalled();
+    fireEvent.click(link);
+    expect(open).toHaveBeenCalledExactlyOnceWith('dashboard-7');
+  });
+  it('exposes the original export and reported sharing scope to read-only viewers', () => {
+    setup();
+    expect(screen.getByText('Capacity by zone')).toBeVisible();
+    expect(screen.getByText('signalDashboard.sharing.workspace')).toBeVisible();
+    expect(screen.getByText('signalDashboard.sharing.installation')).toBeVisible();
+    expect(screen.getAllByRole('button', { name: 'signalDashboard.exportOriginal' })).toHaveLength(9);
+    expect(screen.queryByRole('button', { name: 'signalDashboard.appendPanel' })).not.toBeInTheDocument();
+  });
+  it('omits directory filters when no dashboards exist', () => {
+    setup([]);
+    expect(screen.getByText('signalDashboard.empty')).toBeVisible();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
   it('labels timezone-less backend dates and keeps exact source values accessible', () => {
     setup();

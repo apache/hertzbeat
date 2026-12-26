@@ -71,7 +71,14 @@ describe('telemetry source lifecycle', () => {
       exploreQueryKeys.logTransactions('/api/logs/transactions?source=self', 0),
       exploreQueryKeys.logScopeSuggestions('/api/logs/groups?source=self'),
       exploreQueryKeys.logQuerySet({ parameters: { source: 'self' }, queries: [] }),
-      exploreQueryKeys.logInvestigation({}, window, 'event-7', 0, 'self'),
+      exploreQueryKeys.logInvestigation(
+        { username: 'operator', workspaceId: 'default' },
+        {},
+        window,
+        'event-7',
+        0,
+        'self'
+      ),
       ['session-identity', ...exploreQueryKeys.traceInvestigation({}, window, 'same-id', undefined, 0, 'self')]
     ];
     for (const key of pathKeys) expect(isSourceQuery(key, 'self')).toBe(true);

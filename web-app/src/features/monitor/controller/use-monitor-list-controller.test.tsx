@@ -311,6 +311,53 @@ describe('useMonitorListController URL evidence', () => {
     await waitFor(() => expect(view.result.current.state.monitors.kind).toBe('empty'));
   });
 
+  it('rechecks a retained row command and edit link when the target leaves the current page', async () => {
+    const view = renderHook(() => ({ controller: useMonitorListController(), location: useLocation() }), {
+      wrapper: wrapper(['/monitors'], 0)
+    });
+    await waitFor(() => expect(view.result.current.controller.state.monitors.kind).toBe('ready'));
+    const { actions } = view.result.current.controller;
+    api.loadMonitors.mockResolvedValue({
+      ...initialMonitorPage,
+      content: [{ ...initialMonitorPage.content[0], id: 8 }]
+    });
+    await act(async () => {
+      await actions.refresh();
+    });
+    await waitFor(() =>
+      expect(view.result.current.controller.state.monitors).toMatchObject({ kind: 'ready', records: [{ id: 8 }] })
+    );
+    await act(() => actions.run('copy', [7]));
+    await act(() => actions.run('delete', [7]));
+    await act(() => actions.run('pause', [7, 8]));
+    expect(api.mutateMonitors).not.toHaveBeenCalled();
+    act(() => actions.open(7, 'edit'));
+    expect(view.result.current.location.pathname).toBe('/monitors');
+    act(() => view.result.current.controller.actions.open(8, 'edit'));
+    expect(view.result.current.location.pathname).toContain('/monitors/8');
+  });
+
+  it('retires retained row commands on a scope change or unmount, even if the same id returns', async () => {
+    const view = renderHook(() => ({ controller: useMonitorListController(), navigate: useNavigate() }), {
+      wrapper: wrapper(['/monitors?search=one'], 0)
+    });
+    await waitFor(() => expect(view.result.current.controller.state.monitors.kind).toBe('ready'));
+    const { run, runBulk } = view.result.current.controller.actions;
+    await act(() => view.result.current.navigate('/monitors?search=two'));
+    await waitFor(() => expect(view.result.current.controller.state.monitors.kind).toBe('ready'));
+    await act(() => view.result.current.navigate('/monitors?search=one'));
+    await waitFor(() => expect(view.result.current.controller.state.monitors.kind).toBe('ready'));
+    await act(() => run('delete', [7]));
+    act(() => view.result.current.controller.actions.selectIds([7]));
+    await act(() => runBulk('delete'));
+    const current = view.result.current.controller.actions;
+    expect(view.result.current.controller.state.selectedIds).toEqual([7]);
+    view.unmount();
+    await current.run('delete', [7]);
+    await current.runBulk('delete');
+    expect(api.mutateMonitors).not.toHaveBeenCalled();
+  });
+
   it('keeps the two-minute interval explicit so automatic reads can be reconciled', () => {
     const sorted = {
       search: '',
@@ -520,6 +567,10 @@ describe('useMonitorListController URL evidence', () => {
   });
 
   it('publishes available detail proof when another bulk target is unavailable', async () => {
+    api.loadMonitors.mockResolvedValueOnce({
+      content: [...initialMonitorPage.content, { ...initialMonitorPage.content[0], id: 8 }],
+      totalElements: 2
+    });
     const pausedDetail = detailWithStatus(0);
     api.loadMonitorDetail.mockImplementation((id: number) =>
       id === 7 ? Promise.resolve(pausedDetail) : Promise.reject(new ApiMessageError('offline', { status: 503 }))
@@ -534,7 +585,9 @@ describe('useMonitorListController URL evidence', () => {
     const view = renderHook(() => useMonitorListController(), { wrapper: wrapper(['/monitors'], 0, client) });
     await waitFor(() => expect(view.result.current.state.monitors.kind).toBe('ready'));
 
-    await act(() => view.result.current.actions.run('pause', [7, 8]));
+    act(() => view.result.current.actions.selectIds([7, 8]));
+    await act(() => view.result.current.actions.runBulk('pause'));
+    expect(api.mutateMonitors).toHaveBeenCalledWith('pause', [7, 8], expect.any(AbortSignal));
 
     expect(client.getQueryData(monitorQueryKeys.detail(7))).toEqual(pausedDetail);
     expect(client.getQueryData(monitorQueryKeys.detail(8))).toMatchObject({ monitor: { id: 8, status: 1 } });

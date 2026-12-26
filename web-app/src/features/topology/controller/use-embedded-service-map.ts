@@ -34,8 +34,7 @@ export function useEmbeddedServiceMap(scope: ServiceMapPanelScope, window: Exact
     queryFn: ({ signal, pageParam }) =>
       loadTopologyGraph(
         { ...query, pageIndex: pageParam.index, ...(pageParam.after && { after: pageParam.after }) },
-        signal,
-        'map'
+        signal
       ),
     getNextPageParam: (last, _pages, _cursor, cursors) => nextMapPage(last, cursors),
     retry: false

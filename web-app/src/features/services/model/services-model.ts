@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import type { TFunction } from 'i18next';
 import type { ComponentType } from 'react';
 import type { ServiceEndpointSelection } from '@/shared/navigation/services-path';
 import type { ServiceResourcePage } from '@/shared/service-catalog/service-resource-api';
@@ -40,6 +41,7 @@ export type ServiceOperation = {
 export type ServiceRead<Data> = OptionalRemoteValueState<Data, RemoteFailureKind>;
 export type ServicesViewModel = {
   query: ServicesQuery;
+  returnRowId?: string | undefined;
   draft: { search: string; environment: string; range?: GlobalTimeRange | undefined };
   list: ServiceRead<EntityPage>;
   performance?: ServiceRead<ServicePerformancePage> | undefined;
@@ -50,8 +52,25 @@ export type ServicesViewModel = {
   freshness: ServiceRead<number | null>;
   validWindow: boolean;
   timeLabel: string;
-  paths: { traces: string; logs: string; metrics: string; endpoints?: string | undefined; entity?: string | undefined };
+  paths: {
+    traces: string;
+    logs: string;
+    metrics: string;
+    map?: { to: string; state: { serviceListSearch: string } } | undefined;
+    endpoints?: string | undefined;
+    deployments?: string | undefined;
+    entity?: string | undefined;
+  };
 };
+export function registeredEnvironment(
+  t: TFunction,
+  identity: { deploymentEnvironment?: string | null | undefined } | null | undefined,
+  fallback?: string | null
+) {
+  if (identity) return identity.deploymentEnvironment ?? t('services.allEnvironments');
+  return fallback ?? t('services.unknown');
+}
+
 export type ServicesViewProps = { state: ServicesViewModel; actions: ServicesActions };
 export type ServicesActions = {
   manageNormalization?: () => void;
@@ -81,14 +100,16 @@ export function committedServiceQuery(
   draft: ServicesViewModel['draft'],
   now: number
 ): ServicesQuery {
-  const changed = (source.search ?? '') !== draft.search || (source.environmentFilter ?? '') !== draft.environment;
+  const search = draft.search.trim();
+  const environmentFilter = draft.environment.trim();
+  const changed = (source.search ?? '') !== search || (source.environmentFilter ?? '') !== environmentFilter;
   const query = changed
     ? {
         view: source.view,
         sort: source.sort,
         order: source.order,
-        search: draft.search,
-        environmentFilter: draft.environment,
+        search: search || undefined,
+        environmentFilter: environmentFilter || undefined,
         start: source.start,
         end: source.end,
         timeZone: source.timeZone,

@@ -16,7 +16,7 @@
  */
 
 import { expect, test } from '@playwright/test';
-import { installBackendContract } from './production-browser-support';
+import { installBackendContract, liveLogRow } from './production-browser-support';
 import { receiptScenario } from './visual-receipt-fixtures';
 
 const scope = { serviceName: 'checkout-one', environment: 'staging', start: '1800000000000', end: '1800000001500' };
@@ -80,4 +80,91 @@ for (const width of [1331, 390]) {
     expect(reads.slice(-2)).toEqual(['inventory', other]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width + 1);
   });
+}
+
+for (const width of [1331, 390]) {
+  test(
+    'opens a scoped log pattern sample only on demand, retries and returns to the observation at ' + width + 'px',
+    async ({ page }) => {
+      await page.setViewportSize({ width, height: 901 });
+      const path = '**/api/logs/list?*';
+      const requests: URL[] = [];
+      const content = [
+        'checkout completed',
+        'checkout completed',
+        'billing retry needed',
+        'cache hit',
+        'inventory unavailable',
+        'shipping ready',
+        ' ',
+        ' '
+      ].map((body, i) => ({
+        ...liveLogRow(body),
+        logRecordUid: 'pattern-' + i,
+        timeUnixNano: String(1800000001000000000n - BigInt(i)),
+        resource: { 'service.name': scope.serviceName, 'deployment.environment.name': scope.environment }
+      }));
+      await page.route(path, route => {
+        const request = new URL(route.request().url());
+        const pageSize = Number(request.searchParams.get('pageSize'));
+        requests.push(request);
+        if (requests.length === 1) return route.fulfill({ status: 503, json: { code: 503, msg: 'Unavailable' } });
+        return route.fulfill({
+          json: { code: 0, data: { content, pageSize, pageIndex: 0, totalElements: content.length } }
+        });
+      });
+      await page.goto(url);
+      const trigger = page.locator('summary').filter({ hasText: 'Log patterns' });
+      const section = trigger.locator('..');
+      await expect(trigger).toBeVisible();
+      expect(requests).toEqual([]);
+      await trigger.press('Enter');
+      await expect(section).toContainText('Pattern sample is unavailable');
+      await section.getByRole('button', { name: 'Retry', exact: true }).click();
+      await expect(section).toContainText('Top 4 of 5 patterns · 8 of 8 matching logs sampled');
+      await expect(section.locator('tbody tr')).toHaveCount(4);
+      await expect(section).toContainText('2 sampled logs have no text');
+      const pattern = section.getByRole('row', { name: /checkout completed/ });
+      await expect(pattern.getByRole('cell', { name: '2', exact: true })).toBeVisible();
+      expect(requests).toHaveLength(2);
+      const search = '(-resource.service.namespace:* OR resource.service.namespace:"")';
+      for (const request of requests) {
+        expect(Object.fromEntries(request.searchParams)).toMatchObject({
+          ...scope,
+          search,
+          searchSyntax: 'structured-v1',
+          pageIndex: '0',
+          pageSize: '1000'
+        });
+      }
+      const link = section.getByRole('link', { name: 'Open in Explore', exact: true });
+      const forward = new URL((await link.getAttribute('href'))!, page.url());
+      expect(Object.fromEntries(forward.searchParams)).toMatchObject({
+        ...scope,
+        query: search,
+        timeZone: 'UTC',
+        logAggregation: 'patterns',
+        signal: 'logs'
+      });
+      const back = new URL(forward.searchParams.get('servicesReturnTo')!, page.url());
+      expect(Object.fromEntries(back.searchParams)).toMatchObject({ ...scope, observed: 'true', timeZone: 'UTC' });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width + 1);
+      await link.click();
+      await expect(page).toHaveURL(forward.href);
+      await expect(page.getByRole('heading', { name: 'Log patterns', exact: true })).toBeVisible();
+      await expect(page.getByRole('row', { name: /checkout completed/ }).first()).toBeVisible();
+      expect(requests.length).toBeGreaterThan(2);
+      for (const request of requests.slice(2)) {
+        expect(Object.fromEntries(request.searchParams)).toMatchObject({
+          ...scope,
+          search,
+          searchSyntax: 'structured-v1'
+        });
+      }
+      await page.getByRole('button', { name: 'Back to services', exact: true }).click();
+      await expect(page).toHaveURL(back.href);
+      await expect(trigger).toBeVisible();
+      await expect(section.getByRole('table')).toHaveCount(0);
+    }
+  );
 }

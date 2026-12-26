@@ -37,10 +37,14 @@ export type TopologyInspectorProps = {
 export type NodeInspectorSelection = Extract<TopologyInspectorSelection, { kind: 'node' }>;
 export type EdgeInspectorSelection = Extract<TopologyInspectorSelection, { kind: 'edge' }>;
 
-export function InspectorTitle({ title, tags }: { title: string; tags: string[] }) {
+type TitleProps = { title: string; tags: string[]; titleRef?: React.Ref<HTMLElement> | undefined };
+
+export function InspectorTitle({ title, tags, titleRef }: TitleProps) {
   return (
     <div className={styles.inspectorTitle}>
-      <Typography.Title level={4}>{title}</Typography.Title>
+      <Typography.Title level={4} ref={titleRef} tabIndex={titleRef ? -1 : undefined}>
+        {title}
+      </Typography.Title>
       <Space size={4} wrap>
         {tags.filter(Boolean).map(tag => (
           <Tag key={tag}>{tag}</Tag>

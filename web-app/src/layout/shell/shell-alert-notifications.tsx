@@ -58,7 +58,7 @@ function SoundControl({ state, t }: { state: ShellAlertNotificationState; t: TFu
   const muted = state.sound.kind !== 'ready' || state.sound.muted;
   const disabled = state.sound.kind !== 'ready' || !state.sound.canToggle || state.sound.saving;
   return (
-    <Tooltip title={label}>
+    <Tooltip title={label} trigger={['hover', 'focus']}>
       <Button
         className={styles.headerAction ?? ''}
         type="text"

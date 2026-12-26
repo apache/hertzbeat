@@ -27,7 +27,7 @@ import {
 } from './topology-service-scope';
 
 import { readMapDisplay, mapDisplayFields, writeMapDisplay } from './service-map-query';
-import type { ServiceMapDisplay } from '@/shared/navigation/service-map-panel';
+import { serviceMapFacetKeys, type ServiceMapDisplay } from '@/shared/navigation/service-map-panel';
 export type TopologyQuery = Omit<ServiceMapDisplay, 'direction'> & {
   direction?: string;
   after?: string;
@@ -46,7 +46,7 @@ export type TopologyQuery = Omit<ServiceMapDisplay, 'direction'> & {
 export type TopologyFailure = { kind: 'permission' | 'unavailable' | 'contract' | 'error' };
 export type TopologyRouteSelection =
   { kind: 'none' } | { kind: 'node'; nodeId: string } | { kind: 'edge'; edgeId: string };
-type ScopeField = Exclude<keyof TopologyQuery, 'depth' | 'pageIndex' | 'pageSize' | 'centerNodeId' | 'timeZone'>;
+type ScopeField = Exclude<keyof TopologyQuery, 'depth' | 'pageIndex' | 'pageSize' | 'timeZone'>;
 export type TopologyScopePatch = { [K in ScopeField]?: TopologyQuery[K] | undefined } & {
   depth?: TopologyQuery['depth'];
 };
@@ -161,16 +161,11 @@ export function writeTopologySelection(params: URLSearchParams, selection: Topol
 
 export function changeTopologyScope(query: TopologyQuery, patch: TopologyScopePatch): TopologyQuery {
   const next = { ...query, ...patch };
-  const serviceScope: TopologyServiceScope = changedTopologyServiceScope(next);
+  const serviceScope = changedTopologyServiceScope(next, patch);
   return {
     depth: next.depth,
     ...serviceScope,
     ...(next.sourceKind === serviceCallSource && mapDisplayFields(next)),
-    ...(serviceScope.centerService &&
-      query.centerNodeId &&
-      !('centerService' in patch || 'centerNamespace' in patch || 'environment' in patch) && {
-        centerNodeId: query.centerNodeId
-      }),
     ...(patch.after && { after: patch.after }),
     ...omitUndefinedFields<Omit<TopologyQuery, 'depth' | 'pageIndex' | keyof TopologyServiceScope>>({
       environment: next.environment,
@@ -186,23 +181,36 @@ export function changeTopologyScope(query: TopologyQuery, patch: TopologyScopePa
   };
 }
 
+function catalogSource(source?: string) {
+  return source === serviceCallSource || source === entityRelationTopologySource ? source : undefined;
+}
+
 export function hasTopologyScopeRestrictions(query: TopologyQuery) {
   return (
     query.focusEntityId !== undefined ||
     query.environment !== undefined ||
-    query.sourceKind !== undefined ||
+    query.sourceKind !== catalogSource(query.sourceKind) ||
     query.relationType !== undefined ||
-    query.hideInternal === true
+    Boolean(query.centerService || query.search || query.after) ||
+    serviceMapFacetKeys.some(key => query[key] !== undefined) ||
+    (query.hideInternal === true && !topologyDefaultHideInternal(query.sourceKind))
   );
 }
 
-export function clearTopologyScopePatch(): TopologyScopePatch {
+export function clearTopologyScopePatch(source?: string): TopologyScopePatch {
   return {
     focusEntityId: undefined,
     environment: undefined,
-    sourceKind: undefined,
+    sourceKind: catalogSource(source),
     relationType: undefined,
-    hideInternal: undefined
+    hideInternal: undefined,
+    centerService: undefined,
+    centerNodeId: undefined,
+    centerNamespace: undefined,
+    direction: undefined,
+    after: undefined,
+    search: undefined,
+    ...Object.fromEntries(serviceMapFacetKeys.map(field => [field, undefined]))
   };
 }
 

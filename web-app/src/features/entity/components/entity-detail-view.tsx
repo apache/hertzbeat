@@ -42,6 +42,7 @@ import { EntitySignalView } from './entity-signal-view';
 
 type EntityDetailViewActions = {
   dependencies?: import('react').ReactNode;
+  intakePath?: string | undefined;
   investigate?: () => void;
   refresh: () => void;
   back: () => void;
@@ -181,6 +182,7 @@ function EntityDetailHeader({ detail, state, actions }: EntityDetailHeaderProps)
                 {actions.dependencies}
               </>
             ) : null}
+            {actions.intakePath && <Button href={actions.intakePath}>{t('catalogIntake.connect')}</Button>}
             <EntityInvestigationButton signals={state.signals} investigate={actions.investigate} />
             <Button onClick={actions.topology}>{t('entity.topology.view')}</Button>
             {exploreSignals.map(signal => (

@@ -42,10 +42,7 @@ export function DashboardMonitorStatus({ overview }: { overview: DashboardOvervi
         aria-label={`${t('dashboard.daily.monitors.title')} ${value}`}
       >
         {t('dashboard.daily.monitors.title')}{' '}
-        <span>
-          {value}
-          {distribution && t('dashboard.v3.monitorUnit')}
-        </span>
+        <span>{distribution ? t('dashboard.v3.monitorCount', { count: distribution.total }) : value}</span>
       </Link>
       <div
         className={styles.monitorBar}

@@ -28,6 +28,25 @@ describe('monitor app picker model', () => {
     { category: null, value: 'missing-category', label: 'Missing category' }
   ]);
 
+  it('uses the trimmed template identifier even when names are shared or missing', () => {
+    const choices = buildMonitorAppPickerGroups([
+      { category: 'service', value: ' website ', label: 'Endpoint' },
+      { category: 'service', value: 'website', label: 'Another label' },
+      { category: 'service', value: 'http', label: 'Endpoint' },
+      { category: 'service', value: ' rest ', label: null }
+    ]);
+    expect(choices).toEqual([
+      {
+        category: 'service',
+        apps: [
+          { value: 'website', label: 'Endpoint' },
+          { value: 'http', label: 'Endpoint' },
+          { value: 'rest', label: 'rest' }
+        ]
+      }
+    ]);
+    expect(filterMonitorAppPickerGroups(choices, ' HTTP ')[0]?.apps).toEqual([{ value: 'http', label: 'Endpoint' }]);
+  });
   it('keeps backend order and groups every creatable app except system entries', () => {
     expect(groups).toEqual([
       {

@@ -37,6 +37,7 @@ type MetricResultProps = {
   revision: number;
   onOpenLogs?: (() => void) | undefined;
   alertReturnPath?: string | undefined;
+  chartPath?: string | undefined;
   openIncident?: (() => void) | undefined;
   graphTitle?: string | undefined;
   onLeaveGraph?: (() => void) | undefined;
@@ -55,6 +56,7 @@ export function MetricResult({
   onOpenLogs,
   openIncident,
   alertReturnPath,
+  chartPath,
   onLeaveGraph,
   onViewChange
 }: MetricResultProps) {
@@ -93,6 +95,7 @@ export function MetricResult({
         onTimeWindowChange={onTimeWindowChange}
         onOpenLogs={onOpenLogs}
         alertReturnPath={alertReturnPath}
+        chartPath={chartPath}
         onLeaveGraph={onLeaveGraph}
         openIncident={openIncident}
       />

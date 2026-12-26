@@ -17,9 +17,19 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { readEntityQuery, safeEntityListPath, writeEntityQuery } from './entity-query';
+import { parseQueryContext, writeQueryContext } from '@/shared/query-context';
+import { readEntityQuery, safeEntityListPath, writeEntityQuery, writeCatalogQuery } from './entity-query';
 
 describe('entity query', () => {
+  it('converges with the shell on filtered, paged catalog windows without extra history replaces', () => {
+    const params = new URLSearchParams(
+      'environment=prod&search=check&start=1000&end=61000&timeZone=Asia/Seoul&observedPage=2'
+    );
+    const next = writeCatalogQuery(params, readEntityQuery(params));
+    expect(writeQueryContext(next, parseQueryContext(next)).toString()).toBe(next.toString());
+    expect(writeCatalogQuery(next, readEntityQuery(next)).toString()).toBe(next.toString());
+  });
+
   it('keeps only supported public filters and canonical paging', () => {
     const query = readEntityQuery(
       new URLSearchParams(

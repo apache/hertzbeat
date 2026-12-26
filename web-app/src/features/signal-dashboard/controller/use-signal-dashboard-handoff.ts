@@ -26,10 +26,10 @@ export function useSignalDashboardHandoff(scope: string) {
   const [state, setState] = useState<{ scope: string; incoming: IncomingDashboardPanel | undefined; invalid: boolean }>(
     { scope, incoming: undefined, invalid: false }
   );
+  const value: unknown = location.state;
+  const pending = !!value && typeof value === 'object' && 'dashboardPanelHandoff' in value;
   useEffect(() => {
-    const value: unknown = location.state;
-    if (!value || typeof value !== 'object' || !('dashboardPanelHandoff' in value) || consumed.current === location.key)
-      return;
+    if (!pending || consumed.current === location.key) return;
     consumed.current = location.key;
     const incoming = readDashboardPanelHandoff(value.dashboardPanelHandoff);
     setState({ scope, incoming, invalid: !incoming });
@@ -37,8 +37,9 @@ export function useSignalDashboardHandoff(scope: string) {
       { pathname: location.pathname, search: location.search, hash: location.hash },
       { replace: true, state: null }
     );
-  }, [location, navigate, scope]);
+  }, [location, navigate, pending, scope, value]);
   return {
+    pending: pending || (state.scope === scope && (!!state.incoming || state.invalid)),
     incoming: state.scope === scope ? state.incoming : undefined,
     error: state.scope === scope && state.invalid ? 'invalidHandoff' : undefined,
     dismiss: () => setState({ scope, incoming: undefined, invalid: false })

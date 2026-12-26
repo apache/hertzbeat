@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { topologyNodeLabel } from '../model/topology-map-display';
 import { Button, Drawer, Input, Segmented } from 'antd';
 import { ExpandOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
@@ -52,7 +53,7 @@ export function DependencyResourcesPanel({ scope, target, charts }: PanelProps) 
         onClose={close}
         destroyOnHidden
         width="min(1024px, 94vw)"
-        title={scope.source.entityName + ' → ' + target.entityName}
+        title={topologyNodeLabel(scope.source) + ' → ' + topologyNodeLabel(target)}
       >
         <div className={styles.investigation}>
           <div className={styles.investigationScope}>

@@ -18,7 +18,8 @@
 import { expect, test, type Route } from '@playwright/test';
 import { installMonitorHistory } from './production-operational-fixtures';
 import { expectReachable, rect, resize, responseGate } from './visual-interactions';
-import { openVisualPage, settleVisualPage } from './visual-page';
+import { openVisualPage, prepareVisualPage, settleVisualPage } from './visual-page';
+import { inspectGeometry } from './visual-geometry';
 import { focusIssues } from './visual-focus';
 import { checkActionSurface, checkFieldHints, checkLegibility } from './visual-styles';
 import tokens from '../../src/shared/theme/visual-tokens.json' with { type: 'json' };
@@ -170,4 +171,132 @@ for (const theme of ['default', 'dark'] as const) {
       await expectReachable(bar.getByRole('button', { name: 'Refresh' }));
     }
   });
+}
+
+test('clearing a field keeps the other monitor filter draft separate from the active query', async ({ page }) => {
+  await prepareVisualPage(page, 'monitors', 'zh-CN');
+  const reads: URLSearchParams[] = [];
+  await page.route(endpoint, route => {
+    reads.push(new URL(route.request().url()).searchParams);
+    return sendPage(route, [monitor(7)]);
+  });
+  await page.goto('/monitors?search=checkout&app=website&status=1&labels=env%3Ademo&sort=name&order=asc&pageSize=20');
+  const bar = page.getByRole('search');
+  const fields = bar.getByRole('textbox');
+  await expect(page.locator('tr[data-row-key="7"]')).toBeVisible();
+  await expect(fields.first()).toHaveValue('checkout');
+  await fields.last().fill('env:pending');
+  const clear = (i: number) =>
+    bar
+      .locator('.ant-input-affix-wrapper')
+      .filter({ has: page.getByRole('textbox') })
+      .nth(i)
+      .locator('.ant-input-clear-icon')
+      .click();
+  await clear(0);
+  await expect(fields.first()).toHaveValue('');
+  await expect(fields.last()).toHaveValue('env:pending');
+  await expect(page).toHaveURL(url => !url.searchParams.has('search') && url.searchParams.get('labels') === 'env:demo');
+  await expect.poll(() => reads.length).toBe(2);
+  await clear(1);
+  await expect(page).toHaveURL(url => !url.searchParams.has('labels') && url.searchParams.get('sort') === 'name');
+  await expect.poll(() => reads.length).toBe(3);
+  expect(reads.some(q => q.toString().includes('pending'))).toBe(false);
+  for (const url of reads) expect(url.get('app')).toBe('website');
+});
+
+test('the interval under the monitor footer can be reached by pointer and keyboard in Chinese', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openVisualPage(page, 'monitor-edit', 'zh-CN');
+  const interval = page.getByRole('spinbutton', { name: '采集间隔（秒）' });
+  const actions = page.locator('[data-hb-operational-form-actions]');
+  await expect(interval).toHaveCount(1);
+  const initial = await page.evaluate(() => window.scrollY);
+  const report = await inspectGeometry(page);
+  expect(report.issues).toEqual([]);
+  expect(await page.evaluate(() => window.scrollY)).toBe(initial);
+  await interval.focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+  await page.keyboard.press('Tab');
+  await expect(interval).toBeFocused();
+  await expectReachable(interval);
+  expect((await rect(interval)).bottom).toBeLessThanOrEqual((await rect(actions)).y);
+  await interval.click();
+  await expect(interval).toBeFocused();
+});
+
+for (const [width, height] of [
+  [1331, 570],
+  [900, 540],
+  [390, 600]
+] as const) {
+  test('monitor edit actions stay on screen while the document scrolls at ' + width, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await openVisualPage(page, 'monitor-edit', 'en-US');
+    const actions = page.locator('[data-hb-operational-form-actions]');
+    const save = actions.getByRole('button', { name: 'Save', exact: true });
+    await expect(save).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeGreaterThan(55);
+    const host = page.getByPlaceholder('example.test');
+    await host.focus();
+    await page.keyboard.press('Tab');
+    const next = page.locator('input:focus');
+    await expect(next).toHaveCount(1);
+    await expectReachable(next);
+    const focused = await rect(next);
+    expect(focused.bottom).toBeLessThanOrEqual((await rect(actions)).y);
+    for (const fraction of [0, 0.5, 1]) {
+      await page.evaluate(
+        n => window.scrollTo({ top: (document.documentElement.scrollHeight - innerHeight) * n, behavior: 'instant' }),
+        fraction
+      );
+      await settleVisualPage(page);
+      await expectReachable(save);
+      const box = await rect(actions);
+      expect(box.bottom).toBeLessThanOrEqual(height + 1);
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.right).toBeLessThanOrEqual(width + 1);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+    }
+    await save.focus();
+    await page.keyboard.press('Shift+Tab');
+    await expect(actions.locator('button:focus')).toHaveCount(1);
+    await expectReachable(actions.locator('button:focus'));
+  });
+}
+
+for (const [width, height] of [
+  [1331, 570],
+  [390, 600]
+] as const) {
+  test(
+    'monitor command band follows document scrolling without horizontal page scroll at ' + width,
+    async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      const data = Array.from({ length: 30 }, (_, i) => monitor(i + 1, 'checkout-service-' + String(i + 1).repeat(16)));
+      await openVisualPage(page, 'monitors', 'en-US', 'default', () =>
+        page.route(endpoint, route => sendPage(route, data))
+      );
+      const toolbar = page.locator('[data-monitor-sticky-toolbar]');
+      const input = page.getByRole('search').getByRole('textbox').first();
+      await expect(page.locator(rows).first()).toBeVisible();
+      const initial = await rect(toolbar);
+      await page.evaluate(() =>
+        window.scrollTo({
+          top: Math.min(300, document.documentElement.scrollHeight - innerHeight),
+          behavior: 'instant'
+        })
+      );
+      await settleVisualPage(page);
+      expect(await page.evaluate(() => scrollY)).toBeGreaterThan(40);
+      const stuck = await rect(toolbar);
+      expect(stuck.y).toBeGreaterThanOrEqual(0);
+      expect(Math.abs(stuck.y - initial.y)).toBeLessThanOrEqual(1);
+      expect(stuck.bottom).toBeLessThan(height - 40);
+      await input.focus();
+      await expectReachable(input);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+    }
+  );
 }

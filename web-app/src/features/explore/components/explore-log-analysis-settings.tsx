@@ -18,7 +18,7 @@
 import { SettingOutlined } from '@ant-design/icons';
 import { Button, Drawer, Tooltip } from 'antd';
 import type { TFunction } from 'i18next';
-import { useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 
 import { DEFAULT_LOG_ANALYSIS, validLogAnalysis, type LogAnalysisState } from '@/platform/perses';
 import type { LogInspectorAnalysisIntent } from '../model/explore-log-inspector-analysis';
@@ -57,18 +57,15 @@ export function ExploreLogAnalysisSettings({
   const [local, setLocal] = useState(value);
   const malformedDraft = rawDraft !== undefined && !validLogAnalysis(rawDraft);
   const [recovered, setRecovered] = useState(!malformedDraft);
-  const handledIntent = useRef<LogInspectorAnalysisIntent | undefined>(undefined);
-  const controls = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (focusIntent && handledIntent.current !== focusIntent) {
-      setLocal(value);
-      setRecovered(!malformedDraft);
-      setOpen(true);
-    }
-    handledIntent.current = focusIntent;
-  }, [focusIntent, malformedDraft, value]);
-  useAnalysisFieldFocus(open, focusIntent, controls, onFocused);
-  const close = () => setOpen(false);
+    // An inspector shortcut already ran the query. Let Enter open its field without covering the result.
+    if (focusIntent && !pending) trigger.current?.focus({ preventScroll: true });
+  }, [focusIntent, pending]);
+  const close = () => {
+    setOpen(false);
+    trigger.current?.focus({ preventScroll: true });
+  };
   return (
     <>
       <span className={styles.analysisStatus} role={pending || invalid ? 'status' : undefined}>
@@ -77,6 +74,7 @@ export function ExploreLogAnalysisSettings({
       {showTrigger && (
         <Tooltip title={t('explore.logAnalysis.label')}>
           <Button
+            ref={trigger}
             aria-label={t('explore.logAnalysis.label')}
             icon={<SettingOutlined aria-hidden />}
             onClick={() => {
@@ -90,7 +88,7 @@ export function ExploreLogAnalysisSettings({
       {open && (
         <SettingsDrawer
           {...{ close, recovered, local, onChange, t, malformedDraft }}
-          {...{ setLocal, setRecovered, fields, extraFields, controls }}
+          {...{ setLocal, setRecovered, fields, extraFields, focusIntent, onFocused }}
         />
       )}
     </>
@@ -108,7 +106,8 @@ type SettingsDrawerProps = {
   setRecovered: Dispatch<SetStateAction<boolean>>;
   fields: LogFacetField[];
   extraFields: string[];
-  controls: RefObject<HTMLDivElement>;
+  focusIntent: Props['focusIntent'];
+  onFocused: Props['onFocused'];
 };
 function SettingsDrawer({
   close,
@@ -121,12 +120,15 @@ function SettingsDrawer({
   setRecovered,
   fields,
   extraFields,
-  controls
+  focusIntent,
+  onFocused
 }: SettingsDrawerProps) {
+  const [ready, setReady] = useState(false);
   return (
     <Drawer
       open
-      width={640}
+      width="min(640px, 100%)"
+      afterOpenChange={setReady}
       title={t('explore.logAnalysis.label')}
       onClose={close}
       footer={<AnalysisSettingsFooter {...{ close, recovered, local, onChange, t }} />}
@@ -144,17 +146,17 @@ function SettingsDrawer({
           </Button>
         </p>
       )}
-      <div ref={controls}>
-        <ExploreLogAnalysisControls
-          value={local}
-          fields={fields}
-          extraFields={extraFields}
-          onChange={setLocal}
-          pending={false}
-          invalid={false}
-          t={t}
-        />
-      </div>
+      <ExploreLogAnalysisControls
+        focusIntent={ready ? focusIntent : undefined}
+        onFocused={onFocused}
+        value={local}
+        fields={fields}
+        extraFields={extraFields}
+        onChange={setLocal}
+        pending={false}
+        invalid={false}
+        t={t}
+      />
     </Drawer>
   );
 }
@@ -186,22 +188,4 @@ function AnalysisSettingsFooter({
       </Button>
     </div>
   );
-}
-
-function useAnalysisFieldFocus(
-  open: boolean,
-  focusIntent: LogInspectorAnalysisIntent | undefined,
-  controls: RefObject<HTMLDivElement>,
-  onFocused: (() => void) | undefined
-) {
-  useEffect(() => {
-    if (!open || !focusIntent) return;
-    const timer = window.setTimeout(() => {
-      const field = controls.current?.querySelector<HTMLSelectElement>(`[data-log-analysis-focus="${focusIntent}"]`);
-      if (!field) return;
-      field.focus();
-      onFocused?.();
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, [open, focusIntent, controls, onFocused]);
 }

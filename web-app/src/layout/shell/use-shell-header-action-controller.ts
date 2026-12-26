@@ -19,7 +19,7 @@ import { useGo } from '@refinedev/core';
 import { App } from 'antd';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { matchPath } from 'react-router-dom';
+import { hasLocalTimeControls } from './shell-time-ownership';
 
 import { anonymousSession, logoutSession } from '@/core/auth/session-api';
 import { useSessionIdentityBoundary } from '@/core/auth/session-identity-context';
@@ -71,7 +71,7 @@ export function useShellHeaderActionController(location?: { pathname: string; se
 
   return {
     sharedTime,
-    showTimeControl: !matchPath(applicationRoutePaths.explore, location?.pathname ?? ''),
+    showTimeControl: !hasLocalTimeControls(location?.pathname ?? '', location?.search),
     theme,
     fullscreen: fullscreen.state,
     loggingOut,

@@ -65,6 +65,24 @@ button.statusSlot:focus-visible {
   font-size: 11px;
 }
 
+.statusSummary {
+  height: var(--hb-control-height-touch);
+  margin-inline-end: 0;
+}
+.statusSummaryText {
+  display: grid;
+  line-height: var(--hb-line-height-secondary);
+}
+.statusOverview {
+  display: grid;
+  gap: var(--hb-space-4);
+  overflow-wrap: anywhere;
+}
+.statusOverview .statusPopover {
+  width: 100%;
+  gap: var(--hb-space-1);
+}
+
 .statusPopover {
   display: grid;
   gap: 10px;

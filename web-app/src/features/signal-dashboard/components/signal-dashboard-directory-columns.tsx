@@ -15,9 +15,10 @@
  * limitations under the License.
  */
 
-import { Button, Space } from 'antd';
+import { Button, Space, Typography } from 'antd';
 import type { TFunction } from 'i18next';
 import type { TableColumnsType } from 'antd';
+import { buildSignalDashboardPath } from '@/shared/navigation/signal-dashboard-paths';
 import { exportDashboardRecord } from '../model/signal-dashboard-download';
 import { readSignalDashboard, type SignalDashboardRecord } from '../model/signal-dashboard-record';
 import type { DashboardViewProps } from '../model/signal-dashboard-view-model';
@@ -32,8 +33,20 @@ export function signalDashboardDirectoryColumns(
       title: t('signalDashboard.name'),
       render: (_, record) => (
         <div>
-          <strong>{record.title}</strong>
-          <div>{record.description}</div>
+          <a
+            href={buildSignalDashboardPath(record.dashboardKey)}
+            onClick={event => {
+              if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+              event.preventDefault();
+              actions.open(record.dashboardKey);
+            }}
+          >
+            <strong>{record.title}</strong>
+          </a>
+          {record.description && <div>{record.description}</div>}
+          {record.sharingScope && (
+            <Typography.Text type="secondary">{t(`signalDashboard.sharing.${record.sharingScope}`)}</Typography.Text>
+          )}
         </div>
       )
     },

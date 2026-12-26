@@ -15,9 +15,11 @@
  * limitations under the License.
  */
 
+import type { MetricChartStyle } from '../metrics/metric-view';
 import { metricAxisBoundsValid, metricAxisDataExtent } from '../metrics/metric-axis-domain';
 import { metricAxisScaleValid } from '../metrics/metric-axis-scale';
 import { PersesSignalDataError } from './perses-signal-data';
+import { LogVolumePlot, type LogVolumeOptions } from './log-volume-plot';
 import { resolveLogRowHeight } from '../logs/log-view';
 import type { HertzBeatTraceDisplay } from './perses-trace-display';
 /*
@@ -54,14 +56,17 @@ export type PersesSignalRuntimeProps =
       title: string;
       timeWindow: ExactTimeWindow;
       data: TimeSeriesData;
+      collectionTimes?: boolean;
       legend?: boolean | undefined;
       display?: 'line' | 'bar' | undefined;
+      chartStyle?: MetricChartStyle | undefined;
+      appearance?: 'workbench' | undefined;
       stackBars?: boolean | undefined;
       compact?: boolean | undefined;
+      logVolume?: LogVolumeOptions | undefined;
       countAxisMax?: number | undefined;
       renderTimestamp?: ((timestamp: number) => ReactNode) | undefined;
       yDomain?: { min?: number | undefined; max?: number | undefined } | undefined;
-      panel?: { kind: 'StatChart' | 'GaugeChart' | 'Table'; max?: number } | undefined;
       onTimeWindowChange?: ((window: ExactTimeWindow) => void) | undefined;
       timeWindowChangeEnabled?: boolean | undefined;
     }
@@ -96,22 +101,22 @@ export type PersesSignalRuntimeProps =
     };
 
 export function PersesSignalRuntime(props: PersesSignalRuntimeProps) {
+  const metric = props.kind === 'metric-time-series' ? props : undefined;
   return (
-    <div className={styles.frame} data-perses-runtime-state="ready" data-perses-primitive={props.kind}>
+    <div
+      className={styles.frame}
+      data-perses-runtime-state="ready"
+      data-perses-primitive={props.kind}
+      data-chart-appearance={metric?.appearance}
+    >
       <PersesRuntimeProviders
         key={props.kind === 'logs-table' ? 'logs' : `${props.timeWindow.from}:${props.timeWindow.to}`}
         timeWindow={props.timeWindow}
         pluginLoader={hertzBeatPersesMultiSignalPluginLoader}
         contentSurface
-        compactChart={props.kind === 'metric-time-series' && props.compact}
-        compactChartCountAxisMax={props.kind === 'metric-time-series' ? props.countAxisMax : undefined}
-        enableChartPinning={props.kind === 'metric-time-series' && props.renderTimestamp !== undefined}
-        onTimeWindowChange={props.kind === 'metric-time-series' ? props.onTimeWindowChange : undefined}
-        timeWindowChangeEnabled={props.kind !== 'metric-time-series' || props.timeWindowChangeEnabled !== false}
+        {...metricProviderOptions(metric)}
       >
-        <PersesTooltipTimestampContext.Provider
-          value={props.kind === 'metric-time-series' ? props.renderTimestamp : undefined}
-        >
+        <PersesTooltipTimestampContext.Provider value={metric?.renderTimestamp}>
           <RuntimeContents {...props} />
         </PersesTooltipTimestampContext.Provider>
       </PersesRuntimeProviders>
@@ -119,9 +124,24 @@ export function PersesSignalRuntime(props: PersesSignalRuntimeProps) {
   );
 }
 
+type RuntimeMetric = Extract<PersesSignalRuntimeProps, { kind: 'metric-time-series' }>;
+function metricProviderOptions(metric: RuntimeMetric | undefined) {
+  if (!metric) return {};
+  return {
+    compactChart: metric.compact,
+    chartAppearance: metric.appearance,
+    consistentSeries: metric.chartStyle?.palette === 'consistent' ? metric.data.series : undefined,
+    compactChartCountAxisMax: metric.countAxisMax,
+    enableChartPinning: metric.renderTimestamp !== undefined,
+    onTimeWindowChange: metric.onTimeWindowChange,
+    timeWindowChangeEnabled: metric.timeWindowChangeEnabled !== false
+  };
+}
+
 function RuntimeContents(props: PersesSignalRuntimeProps) {
   if (props.kind === 'trace-table') return <HertzBeatTraceTableAdapter {...props} />;
   if (props.kind === 'tracing-gantt-chart') return <HertzBeatTracingGanttAdapter {...props} />;
+  if (props.kind === 'metric-time-series' && props.logVolume) return <LogVolumePlot {...props} {...props.logVolume} />;
   return <SnapshotPanel {...props} />;
 }
 
@@ -268,27 +288,6 @@ function metricPanelDefinition(
   dark: boolean
 ): PanelDefinition {
   const display = { name: props.title };
-  if (props.panel?.kind === 'StatChart')
-    return {
-      kind: 'Panel',
-      spec: {
-        display,
-        plugin: { kind: 'StatChart', spec: { calculation: 'last-number', format: { unit: 'decimal' } } }
-      }
-    };
-  if (props.panel?.kind === 'GaugeChart')
-    return {
-      kind: 'Panel',
-      spec: {
-        display,
-        plugin: {
-          kind: 'GaugeChart',
-          spec: { calculation: 'last-number', format: { unit: 'decimal' }, max: props.panel.max ?? 100 }
-        }
-      }
-    };
-  if (props.panel?.kind === 'Table')
-    return { kind: 'Panel', spec: { display, plugin: { kind: 'Table', spec: { density: 'compact' } } } };
   const axis = checkedMetricYAxis(props);
   return {
     kind: 'Panel',
@@ -299,14 +298,18 @@ function metricPanelDefinition(
         spec: {
           ...(props.compact || props.legend === false ? {} : { legend: { position: 'bottom', size: 'small' } }),
           ...axis,
-          visual:
-            props.display === 'bar'
-              ? barVisual(Boolean(props.compact), dark, props.stackBars)
-              : lineVisual(props.data, dark)
+          visual: metricVisual(props, dark)
         }
       }
     }
   };
+}
+
+function metricVisual(props: RuntimeMetric, dark: boolean) {
+  const categorical = dark || Boolean(props.appearance || props.chartStyle?.palette);
+  return props.display === 'bar'
+    ? barVisual(Boolean(props.compact), categorical, props.stackBars)
+    : lineVisual(props, categorical);
 }
 
 function checkedMetricYAxis(props: Extract<SnapshotRuntimeProps, { kind: 'metric-time-series' }>) {
@@ -321,22 +324,23 @@ function checkedMetricYAxis(props: Extract<SnapshotRuntimeProps, { kind: 'metric
   return axis;
 }
 
-function barVisual(compact: boolean, dark: boolean, stackBars = false) {
+function barVisual(compact: boolean, categorical: boolean, stackBars = false) {
   return {
     display: 'bar',
     lineWidth: 0,
     ...(stackBars ? { stack: 'all' } : {}),
     showPoints: 'auto',
-    ...(compact || dark ? { palette: { mode: 'categorical' } } : {})
+    ...(compact || categorical ? { palette: { mode: 'categorical' } } : {})
   } as const;
 }
 
-function lineVisual(data: TimeSeriesData, dark: boolean) {
-  const pointRadius = sparseLinePoints(data) ? 4 : 0;
+function lineVisual({ data, chartStyle: style, appearance, collectionTimes }: RuntimeMetric, categorical: boolean) {
+  const pointRadius = sparseLinePoints(data) ? 4 : collectionTimes && hasIsolatedCollection(data) ? 2 : 0;
   return {
-    ...(dark ? { palette: { mode: 'categorical' } } : {}),
+    ...(categorical ? { palette: { mode: 'categorical' } } : {}),
     display: 'line',
-    lineWidth: 1.75,
+    lineWidth: style?.lineWidth ?? (appearance ? 2 : 1.75),
+    ...(style?.lineStyle && { lineStyle: style.lineStyle }),
     showPoints: pointRadius ? 'always' : 'auto',
     pointRadius,
     connectNulls: false
@@ -360,6 +364,16 @@ function metricYAxis(props: Extract<SnapshotRuntimeProps, { kind: 'metric-time-s
 function validYDomain(domain: Extract<SnapshotRuntimeProps, { kind: 'metric-time-series' }>['yDomain']) {
   if (!domain || (domain.min === undefined && domain.max === undefined)) return false;
   return metricAxisBoundsValid(domain);
+}
+
+// A line has no segment to draw for a lone observation between two collection gaps.
+function hasIsolatedCollection(data: TimeSeriesData) {
+  return data.series.some(({ values }) =>
+    values.some(
+      ([, value], i) =>
+        value !== null && Number.isFinite(value) && values[i - 1]?.[1] == null && values[i + 1]?.[1] == null
+    )
+  );
 }
 
 function sparseLinePoints(data: TimeSeriesData) {

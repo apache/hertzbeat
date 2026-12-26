@@ -171,6 +171,32 @@ describe('useEntitySignalController', () => {
     expect(result.current.state).not.toHaveProperty('boundMonitors.total');
   });
 
+  it('marks RED evidence as loading only while the independent RED read is pending', async () => {
+    api.loadEntityRedSignal.mockImplementationOnce(() => new Promise(() => undefined));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    const { result } = renderHook(() => useEntitySignalController(detail), { wrapper: wrapper(client) });
+    await waitFor(() =>
+      expect(result.current.state).toMatchObject({
+        redLoading: true,
+        traces: { state: 'empty' },
+        logs: { state: 'empty' }
+      })
+    );
+  });
+
+  it('does not keep RED loading when another signal is still pending', async () => {
+    perses.queryHertzBeatData.mockImplementationOnce(() => new Promise(() => undefined));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    const { result } = renderHook(() => useEntitySignalController(detail), { wrapper: wrapper(client) });
+    await waitFor(() =>
+      expect(result.current.state).toMatchObject({
+        refreshing: true,
+        redLoading: false,
+        red: { state: 'empty' }
+      })
+    );
+  });
+
   it('retires an old entity RED request before publishing the new entity scope', async () => {
     let oldSignal: AbortSignal | undefined;
     api.loadEntityRedSignal.mockImplementation((id: number, _window: unknown, signal: AbortSignal) => {
@@ -316,6 +342,10 @@ describe('useEntitySignalController', () => {
     await waitFor(() => expect(result.current.state).toMatchObject({ red: { state: 'ready' } }));
     await act(() => client.refetchQueries({ type: 'active' }));
     await waitFor(() => expect(result.current.state).toMatchObject({ red: { state: 'unavailable' } }));
+    expect(result.current.state).toMatchObject({
+      red: { state: 'unavailable', reason: 'permission' },
+      redLoading: false
+    });
     expect(result.current.state).not.toHaveProperty('redMetrics');
   });
 
