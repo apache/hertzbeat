@@ -20,19 +20,29 @@ import { buildAgentWorkspacePath, entityInvestigationTarget } from '@/features/a
 
 import {
   buildEntityExplorePath,
+  buildEntityNextActionPath,
+  entityNextActionRequiresWrite,
   buildEntityTopologyPath,
   type EntityExploreSignal
 } from '../model/entity-operational-navigation';
 import { buildEntitySignalHandoffPath, type EntitySignalViewState } from '../model/entity-signal-view-model';
+import type { EntityNextActionType } from '../model/entity-contract';
 import type { EntityDetailEvidence } from '../model/entity-view-model';
 
 export function buildEntityInspectionActions(
   evidence: EntityDetailEvidence,
   signals: EntitySignalViewState | undefined,
   returnTo: string | null,
-  navigate: (path: string) => void
+  navigate: (path: string) => void,
+  canWrite = false
 ) {
+  const window = signals?.kind === 'ready' ? signals.plan.anchor.window : undefined;
   return {
+    nextAction: (actionType: EntityNextActionType) => {
+      if (evidence.kind !== 'ready' || (entityNextActionRequiresWrite(actionType) && !canWrite)) return;
+      const target = buildEntityNextActionPath(evidence.detail, actionType, returnTo, window);
+      if (target) navigate(target);
+    },
     investigate: () => {
       if (evidence.kind !== 'ready' || signals?.kind !== 'ready') return;
       const target = entityInvestigationTarget(evidence.detail.entity.id, signals.plan.anchor.window);
@@ -49,7 +59,7 @@ export function buildEntityInspectionActions(
         return;
       }
       if (evidence.kind !== 'ready') return;
-      navigate(buildEntityExplorePath(evidence.detail, signal));
+      navigate(buildEntityExplorePath(evidence.detail, signal, window));
     },
     topology: () => {
       if (evidence.kind !== 'ready') return;
@@ -70,7 +80,7 @@ export function buildEntityInspectionActions(
         return;
       }
       const path = buildEntityTopologyPath(evidence.detail, returnTo);
-      navigate(signals?.kind === 'ready' ? withExactWindow(path, signals.plan.anchor.window) : path);
+      navigate(window ? withExactWindow(path, window) : path);
     }
   };
 }

@@ -28,8 +28,7 @@ import {
   loadEntityDetail,
   loadEntityIdentity
 } from '../api/entity-api';
-import type { EntityNextActionType, EntityRecord } from '../model/entity-contract';
-import { buildEntityNextActionPath, entityNextActionRequiresWrite } from '../model/entity-operational-navigation';
+import type { EntityRecord } from '../model/entity-contract';
 import {
   buildEntityEditRoute,
   buildEntityDefinitionRoute,
@@ -60,9 +59,15 @@ export function useEntityDetailController() {
   const entity = entityFromEvidence(evidence);
   const signals = useEntitySignalController(signalSourceFromEvidence(evidence));
   const deletion = useEntityDeletion(entity, params.get('returnTo'), capabilities.canDelete);
-  const inspectionActions = buildEntityInspectionActions(evidence, signals.state, params.get('returnTo'), path => {
-    void navigate(path);
-  });
+  const inspectionActions = buildEntityInspectionActions(
+    evidence,
+    signals.state,
+    params.get('returnTo'),
+    path => {
+      void navigate(path);
+    },
+    capabilities.canWrite
+  );
   return {
     state: {
       evidence,
@@ -92,12 +97,6 @@ export function useEntityDetailController() {
       ...inspectionActions,
       manageNoiseControls: (ruleType: EntityNoiseControlType) => {
         if (evidence.kind === 'ready') void navigate(buildEntityNoiseControlPath(evidence.detail, ruleType));
-      },
-      nextAction: (actionType: EntityNextActionType) => {
-        if (evidence.kind !== 'ready') return;
-        if (entityNextActionRequiresWrite(actionType) && !capabilities.canWrite) return;
-        const target = buildEntityNextActionPath(evidence.detail, actionType, params.get('returnTo'));
-        if (target) void navigate(target);
       },
       ...monitors.actions,
       remove: deletion.remove

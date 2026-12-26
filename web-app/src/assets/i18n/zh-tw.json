@@ -410,6 +410,7 @@
     "declaredCount": "手動聲明 {{count}} 條"
   },
   "entity": {
+    "noLiveEvidence": "暫無即時監控或告警證據",
     "catalog": {
       "registeredResources": "已登記資源",
       "registeredEmpty": "沒有符合條件的已登記資源。",
@@ -2340,7 +2341,7 @@
   },
   "dashboard": {
     "v4": {
-      "recent": "最近造訪",
+      "recent": "最近開啟的已儲存查詢",
       "operations": "維運總覽",
       "recentMonitors": "最近更新的監控"
     },
@@ -2533,7 +2534,7 @@
       "continue": "繼續工作",
       "favorite": "收藏",
       "recent": "最近開啟",
-      "noContinue": "還沒有最近開啟的查詢",
+      "noContinue": "尚未開啟過已儲存的查詢",
       "signals": "訊號",
       "last15m": "最近 15 分鐘",
       "service": "服務",
@@ -2589,7 +2590,7 @@
       "distribution": "監控狀態分布",
       "total": "總數",
       "allAlerts": "查看全部告警",
-      "allQueries": "查看全部查詢",
+      "allQueries": "查看全部已儲存查詢",
       "status": "狀態",
       "object": "對象",
       "description": "問題描述",
@@ -4608,6 +4609,16 @@
     "previewLoading": "正在計算運算式…",
     "previewSuccess": "預覽傳回 {{count}} 行；每頁最多顯示 {{pageSize}} 行。",
     "previewEmpty": "預覽未傳回任何行。",
+    "windowPreview": {
+      "start": "開始時間",
+      "end": "結束時間",
+      "state": "狀態",
+      "value": "數值",
+      "matched": "是否命中",
+      "ready": "已就緒",
+      "yes": "已命中",
+      "no": "未命中"
+    },
     "previewTruncated": "部分預覽內容已截斷以便顯示。",
     "previewInvalid": "預覽結果超出安全顯示限制，或回應結構無效。",
     "previewInputInvalid": "預覽運算式無效或超出輸入限制。",

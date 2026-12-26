@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import type { InvestigationTimeWindow } from '@/shared/query-context';
 import { buildExplorePath } from '@/features/explore';
 import { buildTopologyFocusPath } from '@/features/topology/navigation';
 import { alertRoutePaths, applicationRoutePaths, monitorRoutePaths } from '@/shared/navigation/app-paths';
@@ -49,9 +50,13 @@ export function entityExploreSignals(detail: EntityDetail): EntityExploreSignal[
   ];
 }
 
-export function buildEntityExplorePath(detail: EntityDetail, signal: EntityExploreSignal) {
+export function buildEntityExplorePath(
+  detail: EntityDetail,
+  signal: EntityExploreSignal,
+  window?: InvestigationTimeWindow
+) {
   if (signal === 'logs') {
-    const path = buildLogHandoffPath(detail.responseHandoffs?.logs);
+    const path = buildLogHandoffPath(detail.responseHandoffs?.logs, window);
     if (path) return path;
   }
   if (signal === 'traces') {
@@ -83,10 +88,11 @@ export function buildEntityTopologyPath(detail: EntityDetail, returnTo: string |
 export function buildEntityNextActionPath(
   detail: EntityDetail,
   actionType: string,
-  listReturnTo: string | null = null
+  listReturnTo: string | null = null,
+  window?: InvestigationTimeWindow
 ) {
   if (actionType === 'review_alerts') return buildAlertHandoffPath(detail.responseHandoffs?.alerts);
-  if (actionType === 'inspect_logs') return buildLogHandoffPath(detail.responseHandoffs?.logs);
+  if (actionType === 'inspect_logs') return buildLogHandoffPath(detail.responseHandoffs?.logs, window);
   if (actionType === 'open_discovery') return buildDiscoveryHandoffPath(detail, listReturnTo);
   if (actionType === 'bind_monitor') {
     return detail.monitorPreview.total > 0
@@ -108,7 +114,7 @@ function buildAlertHandoffPath(handoff?: EntityResponseHandoff) {
   return `${alertRoutePaths.center}?${params.toString()}`;
 }
 
-function buildLogHandoffPath(handoff?: EntityResponseHandoff) {
+function buildLogHandoffPath(handoff?: EntityResponseHandoff, window?: InvestigationTimeWindow) {
   if (!handoff) return undefined;
   return buildExplorePath({
     signal: 'logs',
@@ -120,8 +126,9 @@ function buildLogHandoffPath(handoff?: EntityResponseHandoff) {
     environment: handoff.environment,
     severityText: handoff.severityText,
     query: handoff.search,
-    start: validHandoffWindow(handoff) ? handoff.start : undefined,
-    end: validHandoffWindow(handoff) ? handoff.end : undefined
+    start: window?.from ?? (validHandoffWindow(handoff) ? handoff.start : undefined),
+    end: window?.to ?? (validHandoffWindow(handoff) ? handoff.end : undefined),
+    timeZone: window?.timeZone
   });
 }
 

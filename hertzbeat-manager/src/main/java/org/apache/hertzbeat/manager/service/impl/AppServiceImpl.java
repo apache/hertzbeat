@@ -29,6 +29,7 @@ import org.apache.hertzbeat.common.entity.job.RuntimeParamDefine;
 import org.apache.hertzbeat.common.entity.manager.Monitor;
 import org.apache.hertzbeat.common.entity.manager.Param;
 import org.apache.hertzbeat.common.entity.message.CollectRep;
+import org.apache.hertzbeat.common.observability.gateway.AuthTokenRequestContext;
 import org.apache.hertzbeat.common.util.CommonUtil;
 import org.apache.hertzbeat.common.util.HertzBeatKeywordsUtil;
 import org.apache.hertzbeat.common.util.JexlCheckerUtil;
@@ -305,7 +306,7 @@ public class AppServiceImpl implements AppService, MonitorDefinitionSourceReader
     public List<Hierarchy> getAllAppHierarchy(String lang) {
         LinkedList<Hierarchy> hierarchies = new LinkedList<>();
         for (var job : appDefines.values()) {
-            queryAppHierarchy(lang, hierarchies, job);
+            queryAppHierarchy(lang, hierarchies, job, true);
         }
         return hierarchies;
     }
@@ -317,11 +318,11 @@ public class AppServiceImpl implements AppService, MonitorDefinitionSourceReader
         if (DispatchConstants.PROTOCOL_PUSH.equalsIgnoreCase(job.getApp())) {
             return hierarchies;
         }
-        queryAppHierarchy(lang, hierarchies, job);
+        queryAppHierarchy(lang, hierarchies, job, false);
         return hierarchies;
     }
 
-    private void queryAppHierarchy(String lang, LinkedList<Hierarchy> hierarchies, Job job) {
+    private void queryAppHierarchy(String lang, LinkedList<Hierarchy> hierarchies, Job job, boolean catalog) {
         var hierarchyApp = new Hierarchy();
         hierarchyApp.setCategory(job.getCategory());
         hierarchyApp.setValue(job.getApp());
@@ -335,6 +336,12 @@ public class AppServiceImpl implements AppService, MonitorDefinitionSourceReader
         }
         List<Hierarchy> hierarchyMetricList = new LinkedList<>();
         if (DispatchConstants.PROTOCOL_PROMETHEUS.equalsIgnoreCase(job.getApp())) {
+            // The public catalog has no workspace. Only scoped callers may enumerate live metrics.
+            if (catalog && AuthTokenRequestContext.monitorCreationWorkspace() == null) {
+                hierarchyApp.setChildren(List.of());
+                hierarchies.addFirst(hierarchyApp);
+                return;
+            }
             List<Monitor> monitors = monitorDao.findByWorkspaceIdAndApp(MonitorWorkspace.current(), job.getApp());
             for (Monitor monitor : monitors) {
                 List<CollectRep.MetricsData> metricsDataList = warehouseService.queryMonitorMetricsData(monitor.getId());

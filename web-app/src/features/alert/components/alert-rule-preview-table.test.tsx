@@ -59,3 +59,14 @@ it('bounds derived columns and cell text while retaining the original preview ro
   expect(screen.getByText(`${'x'.repeat(alertRulePreviewMaxCellCharacters - 1)}…`)).toBeInTheDocument();
   expect(screen.queryByText(`column-${alertRulePreviewMaxVisibleColumns}`)).not.toBeInTheDocument();
 });
+
+it('formats only log window evidence and preserves arbitrary query columns', () => {
+  const evidence = { rowCount: 1, rows: [{ start: 1750000000000, state: 'ready', matched: false }] };
+  const { rerender } = render(<AlertRulePreviewTable evidence={evidence} />);
+  expect(screen.getByText('1750000000000')).toBeInTheDocument();
+  expect(screen.getByText('false')).toBeInTheDocument();
+  rerender(<AlertRulePreviewTable evidence={evidence} logWindow />);
+  expect(screen.getByTitle('1750000000000')).toHaveAttribute('datetime', '2025-06-15T15:06:40.000Z');
+  expect(screen.getByText('alertRules.windowPreview.no')).toBeInTheDocument();
+  expect(screen.getByText('alertRules.windowPreview.ready')).toBeInTheDocument();
+});

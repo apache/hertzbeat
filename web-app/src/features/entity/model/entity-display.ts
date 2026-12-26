@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import type { EntityStatus } from './entity-contract';
 import { entityStatuses, entityTypes } from './entity-editor-contract';
 
 const entityDisplayCodes = {
@@ -32,4 +33,9 @@ export function localizeEntityCode(t: (key: string) => string, kind: EntityDispl
   if (!normalized) return '—';
   const knownCodes: readonly string[] = entityDisplayCodes[kind];
   return knownCodes.includes(normalized) ? t(`entity.values.${kind}.${normalized}`) : normalized;
+}
+
+export function entityStatusReason(status: EntityStatus | undefined, noEvidence: string) {
+  if (status?.status === 'unknown' && status.monitorTotal === 0 && status.activeAlertCount === 0) return noEvidence;
+  return status?.reason || '—';
 }

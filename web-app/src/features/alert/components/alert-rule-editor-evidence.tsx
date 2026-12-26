@@ -46,7 +46,13 @@ export function AlertRuleDetailEvidence(props: { state: AlertRuleEditorDetailSta
   );
 }
 
-export function AlertRulePreviewEvidence({ state }: { state: AlertRulePreviewState }) {
+export function AlertRulePreviewEvidence({
+  state,
+  logWindow = false
+}: {
+  state: AlertRulePreviewState;
+  logWindow?: boolean;
+}) {
   const { t } = useTranslation();
   if (state.kind === 'idle') return null;
   if (state.kind === 'loading') {
@@ -75,7 +81,7 @@ export function AlertRulePreviewEvidence({ state }: { state: AlertRulePreviewSta
         showIcon
         message={t('alertRules.previewSuccess', { count: state.rowCount, pageSize: alertRulePreviewPageSize })}
       />
-      <AlertRulePreviewTable evidence={state} />
+      <AlertRulePreviewTable evidence={state} logWindow={logWindow} />
     </>
   );
 }

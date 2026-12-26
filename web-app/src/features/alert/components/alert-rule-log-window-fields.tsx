@@ -17,6 +17,7 @@
 
 import { InputNumber, Select, Space, Typography } from 'antd';
 import { useTranslation } from 'react-i18next';
+import { formatShortLocalTime } from '@/shared/time';
 import { logMonitorComparators, readLogMonitorCondition } from '@/shared/navigation/log-monitor-draft';
 import type { AlertRuleDraft } from '../model/alert-rule-draft-contract';
 
@@ -62,8 +63,8 @@ export function AlertRuleLogWindowFields({ draft, busy, update }: FieldProps) {
         <Typography.Text>
           {t('explore.logMonitor.observed', {
             value: observation.observed ?? t('explore.logMonitor.noValue'),
-            start: new Date(observation.end - windowMs).toISOString(),
-            end: new Date(observation.end).toISOString()
+            start: formatShortLocalTime(observation.end - windowMs, { date: true, year: true, milliseconds: true }),
+            end: formatShortLocalTime(observation.end, { date: true, year: true, milliseconds: true })
           })}
         </Typography.Text>
       )}

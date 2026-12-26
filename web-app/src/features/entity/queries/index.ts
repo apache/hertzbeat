@@ -32,3 +32,4 @@ export type { EntityRegistrationView } from '../model/entity-registration-model'
 
 export { useCatalogServiceOptions } from '../controller/use-catalog-service-options';
 export { entityQueryKeys } from '../controller/entity-query-keys';
+export { localizeEntityCode } from '../model/entity-display';

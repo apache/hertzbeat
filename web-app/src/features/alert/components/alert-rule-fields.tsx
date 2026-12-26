@@ -157,7 +157,7 @@ function ConditionFields(props: AlertRuleFieldsProps) {
     return (
       <FieldRow label={t('explore.logMonitor.condition')} required invalid={hasInvalid(props, 'expr')}>
         <AlertRuleLogWindowFields draft={props.draft} busy={props.busy} update={props.update} />
-        <AlertRulePreviewAction busy={props.busy} state={props.previewState} preview={props.preview} />
+        <AlertRulePreviewAction logWindow busy={props.busy} state={props.previewState} preview={props.preview} />
       </FieldRow>
     );
   if (props.draft.kind === 'realtime' && props.draft.dataType === 'metric') {

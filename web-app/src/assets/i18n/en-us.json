@@ -410,6 +410,7 @@
     "declaredCount": "{{count}} declared"
   },
   "entity": {
+    "noLiveEvidence": "No live monitor or alert evidence yet",
     "catalog": {
       "registeredResources": "Registered resources",
       "registeredEmpty": "No registered resources match the current filters.",
@@ -2340,7 +2341,7 @@
   },
   "dashboard": {
     "v4": {
-      "recent": "Recent",
+      "recent": "Recently opened saved queries",
       "operations": "Operations overview",
       "recentMonitors": "Recently updated monitors"
     },
@@ -2533,7 +2534,7 @@
       "continue": "Continue working",
       "favorite": "Favorite",
       "recent": "Recently opened",
-      "noContinue": "No recently opened queries yet",
+      "noContinue": "No saved queries opened yet",
       "signals": "Signals",
       "last15m": "Last 15 minutes",
       "service": "Service",
@@ -2589,7 +2590,7 @@
       "distribution": "Monitor distribution",
       "total": "Total",
       "allAlerts": "View all alerts",
-      "allQueries": "View all queries",
+      "allQueries": "View all saved queries",
       "status": "Status",
       "object": "Object",
       "description": "Issue",
@@ -4608,6 +4609,16 @@
     "previewLoading": "Evaluating the expression…",
     "previewSuccess": "Preview returned {{count}} rows; up to {{pageSize}} rows are shown per page.",
     "previewEmpty": "The preview returned no rows.",
+    "windowPreview": {
+      "start": "Start time",
+      "end": "End time",
+      "state": "State",
+      "value": "Value",
+      "matched": "Match",
+      "ready": "Ready",
+      "yes": "Matched",
+      "no": "Not matched"
+    },
     "previewTruncated": "Some preview content was truncated for display.",
     "previewInvalid": "The preview result exceeded safe display limits or had an invalid response shape.",
     "previewInputInvalid": "The preview expression is invalid or exceeds the input limit.",
