@@ -223,3 +223,6 @@ export { LogAnalysisEvidenceView } from './runtime/log-analysis/log-analysis-evi
 
 export { metricAxisBoundsValid, metricAxisDataExtent, type MetricAxisDomain } from './metrics/metric-axis-domain';
 export { metricAxisScaleValid } from './metrics/metric-axis-scale';
+export { metricLegendGroup, metricLegendNames } from './metrics/metric-display-data';
+export { observationControl } from './metrics/metric-rate-control';
+export { histogramSamples, shiftHistogramSamples } from './metrics/native-histogram';

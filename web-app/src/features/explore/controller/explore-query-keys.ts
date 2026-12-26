@@ -23,6 +23,10 @@ const historyRootKey = ['explore-history'] as const;
 const metricInventoryRootKey = ['explore-metric-inventory'] as const;
 
 export const exploreQueryKeys = {
+  incidentDirectories: (workspace: string) => ['incident-directory', workspace] as const,
+  incidentDirectory: (workspace: string, page: number) =>
+    [...exploreQueryKeys.incidentDirectories(workspace), page] as const,
+  incidentDocument: (workspace: string, key: string) => ['incident-document', workspace, key] as const,
   telemetrySources: (identity: string) => ['explore-telemetry-sources', identity] as const,
   logSourceTrend: (query: ExploreQuery, window: ExactTimeWindow | undefined, refreshRevision: number) =>
     ['explore-log-source-trend', exploreQueryKeys.history(query, window, refreshRevision), refreshRevision] as const,

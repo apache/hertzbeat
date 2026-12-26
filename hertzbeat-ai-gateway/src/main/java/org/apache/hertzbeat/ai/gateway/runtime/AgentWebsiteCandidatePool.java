@@ -37,7 +37,7 @@ final class AgentWebsiteCandidatePool {
     AgentWebsiteCandidatePool(AgentTaskAssessment.Goal original) {
         if (!original.valid()
                 || original.operation() != AgentTaskAssessment.Operation.CREATE
-                || original.createTargets().size() < 2
+                || original.createTargets().isEmpty()
                 || original.createTargets().size() > 50)
             throw new IllegalArgumentException("WEBSITE_PROPOSAL_GOAL_INVALID");
         expectedCount = original.createTargets().size();

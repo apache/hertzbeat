@@ -178,6 +178,12 @@ resourceRole:
   - /api/chat/**===get===[admin]
   - /api/chat/**===post===[admin]
   - /api/logs/ingest/**===post===[admin,user]
+  - /api/signal/saved-view/**===get===[admin]
+  - /api/signal/saved-view===put===[admin]
+  - /api/signal/saved-view/**===delete===[admin]
+  - /api/signal/dashboard-panel-draft/**===get===[admin]
+  - /api/signal/dashboard-panel-draft===put===[admin]
+  - /api/signal/dashboard-panel-draft/**===delete===[admin]
 
 # config the resource restful api that need bypass auth protection
 # rule: api===method
@@ -186,6 +192,7 @@ resourceRole:
   - /api/ingestion/otlp/normalization===put===[admin]
   - /api/ingestion/otlp/normalization/preview===post===[admin]
   - /api/otlp/v1/**===post===[admin,user]
+  - /api/traces/query-v2===post===[admin]
   - /api/observability/logs===delete===[admin]
   - /api/observability/**===get===[admin]
   - /api/logs===delete===[admin]

@@ -83,7 +83,7 @@ export function MetricResultVisualization({
         ) : display === 'chart' ? (
           result && <MetricChart {...{ result, series, t, view, onTimeWindowChange, onOpenLogs }} />
         ) : (
-          <MetricSampleTable series={series} snapshot={snapshot} t={t} />
+          <MetricSampleTable timeZone={query.timeZone} series={series} snapshot={snapshot} t={t} />
         ))
       )}
     </>
