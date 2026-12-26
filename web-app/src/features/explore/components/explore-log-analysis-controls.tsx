@@ -22,7 +22,14 @@ import { ExploreLogMeasureControls } from './explore-log-measure-controls';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { AnalysisRanking } from './explore-log-analysis-ranking';
 import { Button, type RefSelectProps } from 'antd';
-import { LineChartOutlined, UnorderedListOutlined, TableOutlined, OrderedListOutlined } from '@ant-design/icons';
+import {
+  PieChartOutlined,
+  AppstoreOutlined,
+  LineChartOutlined,
+  UnorderedListOutlined,
+  TableOutlined,
+  OrderedListOutlined
+} from '@ant-design/icons';
 import type { LogInspectorAnalysisIntent } from '../model/explore-log-inspector-analysis';
 import type { TFunction } from 'i18next';
 import { DEFAULT_LOG_ANALYSIS, type LogAnalysisState } from '@/platform/perses';
@@ -95,6 +102,15 @@ export function ExploreLogAnalysisControls({
     </section>
   );
 }
+const representationIcons = {
+  logs: <UnorderedListOutlined aria-hidden />,
+  timeseries: <LineChartOutlined aria-hidden />,
+  table: <TableOutlined aria-hidden />,
+  toplist: <OrderedListOutlined aria-hidden />,
+  pie: <PieChartOutlined aria-hidden />,
+  treemap: <AppstoreOutlined aria-hidden />
+};
+
 export function ExploreLogAnalysisRepresentations({
   value,
   onChange,
@@ -116,14 +132,8 @@ export function ExploreLogAnalysisRepresentations({
   settingsAction?: ReactNode;
   t: TFunction;
 }) {
-  const icons = {
-    logs: <UnorderedListOutlined aria-hidden />,
-    timeseries: <LineChartOutlined aria-hidden />,
-    table: <TableOutlined aria-hidden />,
-    toplist: <OrderedListOutlined aria-hidden />
-  };
   const views: LogAnalysisState['representation'][] = ['logs', 'timeseries'];
-  if (groupedViews && !comparison && !transform) views.push('table', 'toplist');
+  if (groupedViews && !comparison && !transform) views.push('table', 'toplist', 'pie', 'treemap');
   return (
     <div
       className={representationStyles.representations}
@@ -140,7 +150,7 @@ export function ExploreLogAnalysisRepresentations({
           return (
             <Button
               key={kind}
-              icon={icons[kind]}
+              icon={representationIcons[kind]}
               disabled={disabled || Boolean(reason)}
               title={reason ? t(reason) : undefined}
               aria-pressed={value === kind}

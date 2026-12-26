@@ -33,7 +33,7 @@ export function logAnalysisPath(params: URLSearchParams, analysis: LogAnalysisSt
   if (analysis.measure) params.set('measure', JSON.stringify(analysis.measure));
   if (analysis.grouping) params.set('grouping', JSON.stringify(analysis.grouping));
   if (!analysis.grouping && analysis.field) params.set('field', analysis.field);
-  params.set('view', analysis.representation === 'timeseries' ? 'timeseries' : 'groups');
+  params.set('view', analysisView(analysis));
   if (!analysis.grouping) params.set('limit', String(analysis.limit));
   params.set('order', analysis.order);
   params.set('minCount', String(analysis.minCount));
@@ -52,7 +52,7 @@ export async function loadLogAnalysis(
     result.window.start !== window.from ||
     result.window.end !== window.to ||
     !sameAnalysisFields(result, analysis) ||
-    result.view !== (analysis.representation === 'timeseries' ? 'timeseries' : 'groups') ||
+    result.view !== analysisView(analysis) ||
     result.limit !== analysis.limit ||
     result.order !== analysis.order ||
     result.minCount !== analysis.minCount ||
@@ -60,6 +60,13 @@ export async function loadLogAnalysis(
   )
     throw new ExploreSignalContractError();
   return result;
+}
+
+function analysisView(analysis: LogAnalysisState) {
+  if (analysis.representation === 'timeseries') return 'timeseries';
+  return analysis.grouping && !analysis.comparison && ['table', 'pie', 'treemap'].includes(analysis.representation)
+    ? 'hierarchy'
+    : 'groups';
 }
 
 function sameAnalysisFields(result: LogAnalysisResult, analysis: LogAnalysisState) {

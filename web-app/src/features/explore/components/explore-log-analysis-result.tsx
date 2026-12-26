@@ -20,7 +20,12 @@ import { LogGroupToolbar } from './log-group-toolbar';
 import { LogGroupExport } from './explore-log-group-export';
 import { analysisCsv, resolveAllGroupExport, type LoadAllLogGroups } from '../model/explore-log-group-export';
 import { ExploreLogIntervalFailure, ExploreLogIntervalSummary } from './explore-log-interval-controls';
-import { logMeasureHintKey, type LogAnalysisResult, type LogAnalysisState } from '@/platform/perses';
+import {
+  hasLogGroupResults,
+  logMeasureHintKey,
+  type LogAnalysisResult,
+  type LogAnalysisState
+} from '@/platform/perses';
 import { logAnalysisGroupLabel, logGroupingFieldLabel } from '../model/explore-log-grouping';
 import { AnalysisGroups, type GroupActions } from './explore-log-analysis-groups';
 import type { TFunction } from 'i18next';
@@ -71,10 +76,8 @@ export function ExploreLogAnalysisResult({
       >
         <AnalysisSummary data={data} t={t} />
       </LogGroupToolbar>
-      {data.transform && <p className={styles.measureHint}>{t('explore.logAnalysis.rawSummary')}</p>}
-      {data.grouping && <p className={styles.measureHint}>{t('explore.logAnalysis.scalarGrouping')}</p>}
-      {data.measure && <p className={styles.measureHint}>{t(logMeasureHintKey(data.measure))}</p>}
-      {data.groups.length === 0 ? (
+      <GroupHints data={data} t={t} />
+      {!hasLogGroupResults(data, representation) ? (
         <p className={styles.state}>{t('explore.logAnalysis.noData')}</p>
       ) : representation === 'timeseries' ? (
         <ExploreLogAnalysisTimeseries
@@ -90,6 +93,21 @@ export function ExploreLogAnalysisResult({
         <AnalysisGroups data={data} representation={representation} t={t} {...actions} />
       )}
     </section>
+  );
+}
+
+function GroupHints({ data, t }: { data: LogAnalysisResult; t: TFunction }) {
+  return (
+    <>
+      {' '}
+      {data.transform && <p className={styles.measureHint}>{t('explore.logAnalysis.rawSummary')}</p>}
+      {data.grouping && (
+        <p className={styles.measureHint}>
+          {t(data.view === 'hierarchy' ? 'explore.logAnalysis.prefixCounts' : 'explore.logAnalysis.scalarGrouping')}
+        </p>
+      )}
+      {data.measure && <p className={styles.measureHint}>{t(logMeasureHintKey(data.measure))}</p>}
+    </>
   );
 }
 
