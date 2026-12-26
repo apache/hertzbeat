@@ -20,6 +20,8 @@ import type { LogTransactionsResult, LogTransactionDetailResult } from '../model
 import { logFacetFieldSchema } from '@/shared/log-field';
 import { logRowSchema } from './explore-log-schema';
 import { validTransactionField } from '../model/explore-log-transactions';
+// A wider read for a single export leaves the on-screen transaction limit unchanged.
+export const MAX_RANKED_TRANSACTIONS = 500;
 const count = z.number().int().nonnegative().safe();
 const windowSchema = z
   .object({ start: count.positive(), end: count.positive() })
@@ -56,7 +58,12 @@ const transactionsShape = z
   .object({
     window: windowSchema,
     request: z
-      .object({ version: z.literal(1), field, limit: count.min(1).max(100), order: z.literal('related-count-desc') })
+      .object({
+        version: z.literal(1),
+        field,
+        limit: count.min(1).max(MAX_RANKED_TRANSACTIONS),
+        order: z.literal('related-count-desc')
+      })
       .strict(),
     seedLogCount: count,
     usableSeedLogCount: count,
@@ -65,7 +72,7 @@ const transactionsShape = z
     transactionCount: count,
     relatedLogCount: count,
     truncated: z.boolean(),
-    items: z.array(item).max(100)
+    items: z.array(item).max(MAX_RANKED_TRANSACTIONS)
   })
   .strict();
 export const logTransactionsResultSchema: z.ZodType<LogTransactionsResult> =
