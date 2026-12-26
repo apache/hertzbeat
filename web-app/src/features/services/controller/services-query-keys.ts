@@ -19,6 +19,7 @@ import { servicesExactWindow, type ServicesQuery } from '@/shared/navigation/ser
 import { scopedQueryKey } from '@/shared/query-context';
 const root = ['services'] as const;
 export const servicesQueryKeys = {
+  observation: (workspaceId: string, scope: ServicesQuery) => [...root, 'observation', workspaceId, scope] as const,
   list: (query: ServicesQuery) =>
     [...root, 'list', query.search, query.environmentFilter, query.pageIndex ?? 0] as const,
   detail: (id: number) => [...root, 'detail', id] as const,

@@ -52,6 +52,13 @@ export const hertzBeatSnapshotPluginModule: PluginModuleResource = {
   spec: {
     plugins: [
       {
+        kind: 'Annotation',
+        spec: {
+          name: 'HertzBeatAlertEvents',
+          display: { name: 'HertzBeat alert events', description: 'Alert start times in the authenticated workspace.' }
+        }
+      },
+      {
         kind: 'TimeSeriesQuery',
         spec: {
           name: HERTZBEAT_SNAPSHOT_QUERY_KIND,
