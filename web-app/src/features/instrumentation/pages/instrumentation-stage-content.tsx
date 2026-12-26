@@ -107,6 +107,7 @@ function GuideStage({ page, onConfigurePhase }: StageProps) {
       detecting={page.detecting}
       detectionError={page.detectionError}
       {...(page.detection ? { detection: page.detection } : {})}
+      {...(page.receiptActions ? { receiptActions: page.receiptActions } : {})}
       onEdit={() => {
         if (page.leaveGuide()) onConfigurePhase('service');
       }}
