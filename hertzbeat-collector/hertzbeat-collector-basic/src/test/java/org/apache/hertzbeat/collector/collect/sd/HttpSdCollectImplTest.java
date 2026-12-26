@@ -30,6 +30,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 import lombok.SneakyThrows;
 import org.apache.hertzbeat.collector.collect.common.http.CommonHttpClient;
@@ -40,6 +41,7 @@ import org.apache.hertzbeat.common.entity.message.CollectRep;
 import org.apache.hertzbeat.common.entity.sd.ServiceDiscoveryResponseEntity;
 import org.apache.hertzbeat.common.util.CommonUtil;
 import org.apache.hertzbeat.common.util.JsonUtil;
+import org.apache.http.Header;
 import org.apache.http.HttpEntity;
 import org.apache.http.ProtocolVersion;
 import org.apache.http.StatusLine;
@@ -256,6 +258,22 @@ class HttpSdCollectImplTest {
             assertEquals(expectedUrl, httpSdCollectImpl.createHttpRequest(httpProtocol).getURI().toString());
         }
         assertEquals(url, httpProtocol.getUrl());
+    }
+
+    @Test
+    void testCustomHeadersReplaceDefaultHeaders() {
+        httpProtocol.setHeaders(Map.of("user-agent", "Order Monitor/1.0", "Accept", "application/xml", "X-Api-Key", "key"));
+
+        HttpUriRequest request = httpSdCollectImpl.createHttpRequest(httpProtocol);
+
+        assertEquals(List.of("Order Monitor/1.0"), headerValues(request, "User-Agent"));
+        assertEquals(List.of("application/xml"), headerValues(request, "Accept"));
+        assertEquals(List.of("key"), headerValues(request, "X-Api-Key"));
+        assertEquals(List.of("Keep-Alive"), headerValues(request, "Connection"));
+    }
+
+    private static List<String> headerValues(HttpUriRequest request, String name) {
+        return Arrays.stream(request.getHeaders(name)).map(Header::getValue).toList();
     }
 
     @Test

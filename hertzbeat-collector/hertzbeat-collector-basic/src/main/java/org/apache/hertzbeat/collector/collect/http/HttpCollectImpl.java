@@ -884,15 +884,6 @@ public class HttpCollectImpl extends AbstractCollect {
         // keep-alive
         requestBuilder.addHeader(HttpHeaders.CONNECTION, NetworkConstants.KEEP_ALIVE);
         requestBuilder.addHeader(HttpHeaders.USER_AGENT, NetworkConstants.USER_AGENT);
-        // headers  The custom request header is overwritten here
-        Map<String, String> headers = httpProtocol.getHeaders();
-        if (headers != null && !headers.isEmpty()) {
-            for (Map.Entry<String, String> header : headers.entrySet()) {
-                if (StringUtils.hasText(header.getValue())) {
-                    requestBuilder.addHeader(header.getKey(), TimeExpressionUtil.calculate(header.getValue()));
-                }
-            }
-        }
         // add accept
         if (DispatchConstants.PARSE_DEFAULT.equals(httpProtocol.getParseType())
                 || DispatchConstants.PARSE_JSON_PATH.equals(httpProtocol.getParseType())) {
@@ -901,6 +892,15 @@ public class HttpCollectImpl extends AbstractCollect {
             requestBuilder.addHeader(HttpHeaders.ACCEPT, MediaType.TEXT_HTML_VALUE + "," + MediaType.APPLICATION_XML_VALUE);
         } else {
             requestBuilder.addHeader(HttpHeaders.ACCEPT, MediaType.ALL_VALUE);
+        }
+        // custom headers replace the defaults above
+        Map<String, String> headers = httpProtocol.getHeaders();
+        if (headers != null && !headers.isEmpty()) {
+            for (Map.Entry<String, String> header : headers.entrySet()) {
+                if (StringUtils.hasText(header.getValue())) {
+                    requestBuilder.setHeader(header.getKey(), TimeExpressionUtil.calculate(header.getValue()));
+                }
+            }
         }
 
         if (httpProtocol.getAuthorization() != null) {
