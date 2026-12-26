@@ -22,6 +22,7 @@ import { parseTopologyQuery, writeTopologyQuery, type TopologyQuery } from '../m
 const topologyRootKey = ['topology'] as const;
 
 export const topologyQueryKeys = {
+  all: topologyRootKey,
   graph: (query: TopologyQuery, refreshRevision = 0) => {
     const canonical = parseTopologyQuery(writeTopologyQuery(query));
     return [
