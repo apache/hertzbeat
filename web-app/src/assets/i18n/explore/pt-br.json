@@ -247,6 +247,10 @@
     "metrics": {
       "red": "Resumo RED",
       "service": "Métricas do serviço",
+      "loadingService": "Carregando métricas do serviço…",
+      "loadingRed": "Carregando solicitações, erros e latência…",
+      "observedSpans": "Dos spans de servidor neste intervalo",
+      "selectedService": "Serviço correspondente · {{service}}",
       "requestRate": "Taxa de solicitações",
       "errorRate": "Taxa de erros",
       "latencyP95": "Latência P95",
@@ -273,6 +277,7 @@
       "no_data": "Nenhuma evidência correspondente nesta janela. Volte aos resultados para ajustar a consulta.",
       "not_found": "O registro selecionado não foi encontrado nesta janela. Volte aos resultados e consulte novamente.",
       "not_correlated": "Não há identidade de correlação disponível para este sinal.",
+      "permission_denied": "Você não tem acesso a este sinal.",
       "storage_unavailable": "O armazenamento de sinais está indisponível. Atualize após a recuperação.",
       "malformed_data": "O armazenamento retornou evidências malformadas. Atualize ou verifique a resposta do armazenamento.",
       "limit_exceeded": "A consulta excede o limite suportado. Volte aos resultados e reduza a janela ou os filtros.",
