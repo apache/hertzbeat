@@ -33,10 +33,13 @@
     "dead-code": "knip",
     "verify": "pnpm toolchain:check && pnpm architecture && pnpm i18n:check && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm budget && pnpm dead-code && pnpm diff:check",
     "prepare": "if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then pnpm hooks:install; fi",
+    "test:browser:ordering": "playwright test --config playwright.ordering.config.ts",
     "test:browser:ai": "playwright test --config playwright.ai.config.ts"
   },
   "knip": {
     "entry": [
+      "scripts/browser/session-ordering-fixture.mjs",
+      "scripts/browser/session-ordering-entry.mjs",
       "scripts/browser/live-log-sse-fixture.mjs",
       "scripts/browser/serve-ui-build.mjs"
     ],
@@ -92,6 +95,7 @@
     "echarts": "5.5.0",
     "i18next": "26.3.6",
     "immer": "10.2.0",
+    "js-sha256": "0.11.1",
     "lodash": "4.17.21",
     "react": "18.3.1",
     "react-dom": "18.3.1",

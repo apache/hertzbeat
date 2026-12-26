@@ -17,6 +17,8 @@
 
 import { useEffect, useRef } from 'react';
 
+import { useSession } from '@/core/auth/session-context';
+import { shareShellNotifications, shellNotificationScope } from '@/core/http/event-stream-notifications';
 import { openAlertGroupStream } from '../api/alert-api';
 import type { AlertEventSignal } from '../api/alert-event-schema';
 
@@ -31,6 +33,7 @@ export function useAlertCenterRealtimeRefresh(
   onAlert?: (event: AlertEventSignal | null) => void,
   options: { keepAliveWhenHidden?: boolean } = {}
 ) {
+  const scope = shellNotificationScope(useSession().session);
   const keepAliveWhenHidden = options.keepAliveWhenHidden ?? false;
   const backgroundDelivery = useRef(keepAliveWhenHidden);
   const visibilityUpdate = useRef<(() => void) | undefined>(undefined);
@@ -39,14 +42,13 @@ export function useAlertCenterRealtimeRefresh(
     visibilityUpdate.current?.();
   }, [keepAliveWhenHidden]);
   useEffect(() => {
-    let session: AlertRealtimeSession | undefined;
+    let session: { close: () => void } | undefined;
     const update = () => {
       if (document.visibilityState === 'hidden' && !backgroundDelivery.current) {
         session?.close();
         session = undefined;
       } else if (!session) {
-        session = new AlertRealtimeSession(refresh, onAlert);
-        session.connect();
+        session = openShellAlertRefresh(scope, refresh, onAlert);
       }
     };
     visibilityUpdate.current = update;
@@ -57,7 +59,34 @@ export function useAlertCenterRealtimeRefresh(
       document.removeEventListener('visibilitychange', update);
       session?.close();
     };
-  }, [onAlert, refresh]);
+  }, [onAlert, refresh, scope]);
+}
+
+function openShellAlertRefresh(
+  scope: string | undefined,
+  refresh: () => Promise<unknown>,
+  onAlert?: (event: AlertEventSignal | null) => void
+) {
+  const peerRefresh = new CoalescedAlertRefresh(refresh);
+  const shared = shareShellNotifications(
+    scope,
+    'alerts',
+    notifyPeers => {
+      const owner = new AlertRealtimeSession(() => {
+        notifyPeers();
+        return refresh();
+      }, onAlert);
+      owner.connect();
+      return owner;
+    },
+    peerRefresh.schedule
+  );
+  return {
+    close() {
+      shared.close();
+      peerRefresh.close();
+    }
+  };
 }
 
 class CoalescedAlertRefresh {

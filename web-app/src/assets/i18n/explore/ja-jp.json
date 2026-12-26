@@ -612,7 +612,8 @@
       "globalScope": "グローバルスコープ",
       "stepSummary": "ステップ {{value}} s",
       "shiftSummary": "シフト {{value}} s",
-      "groupPlaceholder": "ラベルキー"
+      "groupPlaceholder": "ラベルキー",
+      "chartActions": "グラフ操作"
     },
     "logColumns": {
       "title": "列",

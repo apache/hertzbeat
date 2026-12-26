@@ -14,6 +14,7 @@
     "types": ["node"]
   },
   "include": [
+    "playwright.ordering.config.ts",
     "vite.config.ts",
     "playwright.config.ts",
     "playwright.visual.config.ts",
