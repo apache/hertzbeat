@@ -17,7 +17,15 @@
 
 set -eu
 
-repo_root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
+# The Linux telemetry gate produces one package on its matching native runner.
+# The default release path still requires all platforms.
+case "${1:-all}" in
+  all) platforms="macos-arm64 macos-amd64 linux-arm64 linux-amd64 windows-amd64" ;;
+  linux-amd64|linux-arm64) platforms=$1 ;;
+  *) echo "unsupported release assets selection" >&2; exit 2 ;;
+esac
+
+repo_root=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
 runtime_dir="$repo_root/hertzbeat-otel-runtime"
 runtime_source="$runtime_dir/_build/otelcol-hertzbeat"
 tools_dir="$runtime_dir/_build/tools"
@@ -87,7 +95,6 @@ sha512_digest() {
   sha512_file "$1" | awk '{print $1}'
 }
 
-platforms="macos-arm64 macos-amd64 linux-arm64 linux-amd64 windows-amd64"
 for platform in $platforms; do
   target_dir="$runtime_dir/dist/$platform"
   binary=hertzbeat-otel-runtime

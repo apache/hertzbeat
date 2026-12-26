@@ -113,7 +113,12 @@ function BulletinTabs(
       type="card"
       activeKey={String(props.activeId)}
       onChange={key => props.actions.select(Number(key))}
-      tabBarExtraContent={<BulletinActionsMenu {...props} />}
+      renderTabBar={(tabProps, TabBar) => (
+        <div className={styles.navigation}>
+          <TabBar {...tabProps} />
+          <BulletinActionsMenu {...props} />
+        </div>
+      )}
       items={props.records.map(record => ({
         key: String(record.id),
         label: record.name,
