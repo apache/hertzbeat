@@ -120,6 +120,7 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
         // The production server has a completed installation before catalog writes can take its lock.
         installation.complete(new InstallationFingerprint("a".repeat(64)));
         String adminToken = login();
+        assertFederatedSources(adminToken);
         long entityId = createEntity(adminToken, SERVICE_NAME, SERVICE_NAMESPACE, ENVIRONMENT, INSTANCE_ID);
         verifyEntityManagementPatch(adminToken, entityId);
         long mismatchedEntityId = createEntity(
@@ -171,6 +172,14 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
         assertCatalogPolicies(signalTimeNanos / 1_000_000L, adminToken);
         assertLogConfiguration(adminToken);
         assertQueryProposals(adminToken);
+    }
+
+    private void assertFederatedSources(String token) throws Exception {
+        String root = "/api/logs/federated";
+        assertThat(send(get(root + "/sources", null)).statusCode()).isEqualTo(401);
+        assertThat(authenticatedGet(root + "/sources", Map.of(), token).isArray()).isTrue();
+        assertThat(send(get(root + "/search?id=unconfigured&start=1&end=2", token)).statusCode()).isEqualTo(404);
+        assertThat(send(get(root + "/search?id=unconfigured&start=2&end=1", token)).statusCode()).isEqualTo(400);
     }
 
     private void assertUnauthenticatedRequestsAreRejected(byte[] detectionBody) throws Exception {

@@ -17,6 +17,8 @@
 
 import { Checkbox, Input, InputNumber, Select } from 'antd';
 import { useTranslation } from 'react-i18next';
+import type { PanelEditorProps } from '../model/signal-dashboard-view-model';
+
 export function MetricFields({
   metric,
   change,
@@ -166,5 +168,28 @@ function TraceFilters({
         </>
       )}
     </>
+  );
+}
+
+export function GaugeMaximum({ document, panelId, update, disabled }: PanelEditorProps) {
+  const { t } = useTranslation();
+  const panel = document.spec.panels[panelId]!;
+  if (panel.spec.plugin.kind !== 'GaugeChart') return null;
+  return (
+    <label>
+      {t('signalDashboard.gaugeMaximum')}
+      <InputNumber
+        aria-label={t('signalDashboard.gaugeMaximum')}
+        disabled={disabled}
+        min={Number.MIN_VALUE}
+        value={panel.spec.plugin.spec.max}
+        onChange={value => {
+          const next = structuredClone(document);
+          const plugin = next.spec.panels[panelId]!.spec.plugin;
+          if (plugin.kind === 'GaugeChart') plugin.spec.max = value ?? 0;
+          update(next);
+        }}
+      />
+    </label>
   );
 }

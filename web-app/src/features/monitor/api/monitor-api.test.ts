@@ -888,7 +888,14 @@ describe('monitor metric API contracts', () => {
         }
       ]
     });
-    await expect(loadHistoryMetric(monitor, metric, '30m', false, signal)).resolves.toEqual({
+    const result = await loadHistoryMetric(monitor, metric, '30m', false, signal);
+    const { from, to } = result.timeWindow;
+    expect(to - from).toBe(30 * 60_000);
+    expect(http.apiMessageGet).toHaveBeenNthCalledWith(2, expect.stringContaining('&start=' + from + '&end=' + to), {
+      signal
+    });
+    expect(result).toEqual({
+      timeWindow: { from, to },
       values: {
         'host=a': [{ origin: null, mean: '11', median: null, min: null, max: null, time: 0 }]
       }

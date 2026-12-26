@@ -18,36 +18,78 @@
 import type { ExactTimeWindow } from '@/shared/query-context';
 import { useLogInvestigationController } from '../controller/use-log-investigation-controller';
 import { ExploreLogContextPane } from '../components/explore-log-context-pane';
+import { LogRelatedEvidence } from '../components/explore-log-related-evidence';
+import { traceAction } from '../components/log-trace-action';
+import {
+  buildLogInvestigationMetricsPath,
+  buildLogInvestigationTopologyPath
+} from '../model/explore-investigation-handoff-model';
+import { ExploreLogResourceContext } from './explore-log-resource-context';
 import type { LogExploreQuery } from '../model/explore-query';
 import type { LogRow } from '../model/explore-signal-contract';
-export function ExploreLogContext({
-  query,
-  row,
-  timeWindow,
-  evidenceCurrent
-}: {
+type ContextProps = {
   query: LogExploreQuery;
   row: LogRow;
   timeWindow: ExactTimeWindow;
   evidenceCurrent: boolean;
-}) {
-  const controller = useLogInvestigationController({
+  openPath: (path: string) => void;
+};
+
+function exactLogQuery({ query, row, timeWindow, evidenceCurrent }: ContextProps): LogExploreQuery {
+  return {
     ...query,
     logRecordUid: evidenceCurrent ? (row.logRecordUid ?? undefined) : undefined,
     start: timeWindow.from,
     end: timeWindow.to,
     timeZone: query.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
     live: false,
+    windowMode: undefined,
+    autoRefreshMs: undefined,
     traceId: undefined,
     spanId: undefined
-  });
+  };
+}
+
+export function ExploreLogContext(props: ContextProps) {
+  const { query, row, timeWindow, evidenceCurrent, openPath } = props;
+  const focusedQuery = exactLogQuery(props);
+  const controller = useLogInvestigationController(focusedQuery);
+  const { state } = controller;
+  const ready =
+    evidenceCurrent &&
+    controller.evidenceCurrent &&
+    state.kind === 'ready' &&
+    state.snapshot.selectedLog.state === 'ready' &&
+    state.snapshot.logRecordUid === row.logRecordUid;
+  const metrics = ready ? buildLogInvestigationMetricsPath(focusedQuery, state.snapshot) : undefined;
+  const topology = ready && query.source !== 'self' ? buildLogInvestigationTopologyPath(state.snapshot) : undefined;
   return (
-    <ExploreLogContextPane
-      state={controller.state}
-      current={controller.evidenceCurrent}
-      evidenceCurrent={evidenceCurrent}
-      timeZone={query.timeZone}
-      onRetry={() => void controller.refetch()}
-    />
+    <>
+      {ready && row.logRecordUid && (
+        <>
+          <LogRelatedEvidence
+            state={state}
+            evidenceCurrent={evidenceCurrent}
+            onOpenWholeTrace={() => traceAction({ ...row, spanId: null }, query, timeWindow, openPath)?.()}
+            onOpenMetrics={metrics ? () => openPath(metrics) : undefined}
+            onOpenTopology={topology ? () => openPath(topology) : undefined}
+          />
+          <ExploreLogResourceContext
+            key={row.logRecordUid}
+            uid={row.logRecordUid}
+            query={query}
+            row={row}
+            window={timeWindow}
+          />
+        </>
+      )}
+      <ExploreLogContextPane
+        state={controller.state}
+        current={controller.evidenceCurrent}
+        evidenceCurrent={evidenceCurrent}
+        timeZone={query.timeZone}
+        onRetry={() => void controller.refetch()}
+      />
+    </>
   );
 }

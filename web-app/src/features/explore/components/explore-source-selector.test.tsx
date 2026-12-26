@@ -39,6 +39,21 @@ describe('source selector', () => {
     expect(options).toHaveLength(2);
     expect(screen.queryByText('all')).not.toBeInTheDocument();
   });
+  it('describes an unavailable alternative without inserting another toolbar row', async () => {
+    const props = { source: 'external', selfAccessible: false, t, onChange: vi.fn(), retry: vi.fn() };
+    const view = render(<ExploreSourceSelector {...props} state="loading" />);
+    const select = screen.getByRole('combobox');
+    expect(select).not.toHaveAccessibleDescription();
+    view.rerender(<ExploreSourceSelector {...props} state="unconfigured" />);
+    expect(select).toHaveAccessibleDescription('exploreSource.unconfigured');
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    fireEvent.mouseDown(select);
+    expect(await screen.findByRole('status')).toHaveTextContent('exploreSource.unconfigured');
+    view.rerender(<ExploreSourceSelector {...props} selfAccessible state="ready" />);
+    expect(select).not.toHaveAccessibleDescription();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
   it.each(['unconfigured', 'forbidden', 'unready', 'unavailable', 'metricsUnavailable'])(
     'displays %s explicitly',
     state => {

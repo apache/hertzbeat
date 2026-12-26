@@ -15,83 +15,123 @@
  * limitations under the License.
  */
 
-import ReactGridLayout, { noCompactor, useContainerWidth, type Layout } from 'react-grid-layout';
-import type { RefObject } from 'react';
-import { useState } from 'react';
-import { Typography } from 'antd';
+import { dashboardGrids } from '@/platform/perses';
+import { useRef, useState } from 'react';
+import { Button, Input } from 'antd';
+import { RightOutlined, DeleteOutlined } from '@ant-design/icons';
+import { DisclosureContent } from '@/shared/disclosure/disclosure-content';
 import { useTranslation } from 'react-i18next';
-import type { DashboardViewProps } from '../model/signal-dashboard-view-model';
-import { projectDashboardItems, updateDashboardLayout } from '../model/signal-dashboard-authoring';
-import { SignalDashboardPanel } from './signal-dashboard-panel';
-import styles from './signal-dashboard.module.css';
+import { DashboardGridCanvas, type DashboardGridProps } from './dashboard-grid-canvas';
+import styles from './dashboard-groups.module.css';
 
-type Props = DashboardViewProps & { select: (id: string) => void; selected: string | undefined };
-export function SignalDashboardGrid(props: Props) {
-  const { state, actions } = props;
+export function SignalDashboardGrid(props: DashboardGridProps) {
+  const { state, actions, group } = props;
   const { t } = useTranslation();
-  const { width, containerRef } = useContainerWidth({ initialWidth: 960 });
-  const [invalidLayout, setInvalidLayout] = useState(false);
-  const items = state.document!.spec.layouts[0].spec.items;
-  const editable = !!state.editor && state.editor.mode !== 'upgrade' && !state.busy;
-  const narrow = width < 640;
-  const layout = nativeLayout(items, narrow, editable);
-  const apply = (next: Layout) => {
-    try {
-      actions.update(
-        updateDashboardLayout(
-          state.document!,
-          next.map(item => ({
-            x: item.x,
-            y: item.y,
-            width: item.w,
-            height: item.h,
-            content: { $ref: '#/spec/panels/' + item.i }
-          }))
-        )
-      );
-      setInvalidLayout(false);
-    } catch {
-      setInvalidLayout(true);
-    }
+  const [viewOpen, setViewOpen] = useState<boolean>();
+  const [dragHeight, setDragHeight] = useState<number>();
+  const host = useRef<HTMLDivElement>(null);
+  const doc = state.document!;
+  const { grid, multiple, editable, open } = groupView(props, viewOpen);
+  const title = grid.display?.title ?? t('signalDashboard.groupName', { count: group + 1 });
+  const display = (name: string, expanded: boolean) => {
+    const next = structuredClone(doc);
+    const layout = next.spec.layouts[grid.layoutIndex]!;
+    if (layout.kind === 'Tabs' && grid.tabIndex !== undefined) layout.spec.tabs[grid.tabIndex]!.name = name;
+    else layout.spec.display = { title: name, collapse: { open: expanded } };
+    actions.update(next);
+  };
+  const remove = () => {
+    const next = structuredClone(doc);
+    const layout = next.spec.layouts[grid.layoutIndex]!;
+    if (layout.kind === 'Tabs' && grid.tabIndex !== undefined && layout.spec.tabs.length > 1) {
+      layout.spec.tabs.splice(grid.tabIndex, 1);
+      layout.spec.defaultTab = Math.min(layout.spec.defaultTab ?? 0, layout.spec.tabs.length - 1);
+    } else next.spec.layouts.splice(grid.layoutIndex, 1);
+    actions.update(next);
   };
   return (
-    <div ref={containerRef as RefObject<HTMLDivElement>} className={styles.grid}>
-      {invalidLayout && (
-        <Typography.Paragraph role="alert" type="danger">
-          {t('signalDashboard.invalidLayout')}
-        </Typography.Paragraph>
+    <div
+      ref={host}
+      className={styles.group}
+      data-dashboard-group={group}
+      data-editable={editable}
+      style={{ height: dragHeight }}
+    >
+      {(grid.display || multiple) && (
+        <GroupHeading
+          title={title}
+          open={open}
+          editable={editable}
+          toggle={() => (editable && grid.tabIndex === undefined ? display(title, !open) : setViewOpen(!open))}
+          rename={name => display(name, open)}
+          remove={editable && !grid.items.length && multiple ? remove : undefined}
+        />
       )}
-      <ReactGridLayout
-        width={width}
-        layout={layout}
-        gridConfig={{ cols: 24, rowHeight: 30, margin: [12, 12], containerPadding: [0, 0] }}
-        compactor={noCompactor}
-        dragConfig={{ enabled: editable && !narrow, handle: '[data-dashboard-drag-handle]', cancel: 'button,a' }}
-        resizeConfig={{ enabled: editable && !narrow, handles: ['se'] }}
-        onDragStop={apply}
-        onResizeStop={apply}
-      >
-        {layout.map(item => (
-          <div key={item.i} className={styles.panel}>
-            <SignalDashboardPanel {...props} panelId={item.i} />
-          </div>
-        ))}
-      </ReactGridLayout>
+      <DisclosureContent open={open}>
+        <DashboardGridCanvas {...props} editable={editable} host={host} setDragHeight={setDragHeight} />
+      </DisclosureContent>
     </div>
   );
 }
 
-function nativeLayout(items: Parameters<typeof projectDashboardItems>[0], narrow: boolean, editable: boolean): Layout {
-  return projectDashboardItems(items, narrow).map(item => ({
-    i: item.content.$ref.slice('#/spec/panels/'.length),
-    x: item.x,
-    y: item.y,
-    w: item.width,
-    h: item.height,
-    minW: 1,
-    maxW: 24,
-    minH: 1,
-    maxH: 100,
-    static: !editable || narrow
-  }));
+function groupView({ state, group }: DashboardGridProps, viewOpen: boolean | undefined) {
+  const grids = dashboardGrids(state.document!.spec.layouts);
+  const grid = grids[group]!;
+  const saved = grid.display?.collapse?.open ?? true;
+  return {
+    grid,
+    multiple: grids.length > 1,
+    editable: !!state.editor && state.editor.mode !== 'upgrade' && !state.busy,
+    open: state.editor && grid.tabIndex === undefined ? saved : (viewOpen ?? saved)
+  };
+}
+function GroupHeading({
+  title,
+  open,
+  editable,
+  toggle,
+  rename,
+  remove
+}: {
+  title: string;
+  open: boolean;
+  editable: boolean;
+  toggle: () => void;
+  rename: (name: string) => void;
+  remove: (() => void) | undefined;
+}) {
+  const { t } = useTranslation();
+  return (
+    <header className={styles.groupHeader}>
+      <Button
+        type="text"
+        size="small"
+        aria-expanded={open}
+        aria-label={title}
+        icon={<RightOutlined data-hb-disclosure-chevron aria-hidden />}
+        onClick={toggle}
+      >
+        {editable ? undefined : title}
+      </Button>
+      {editable && (
+        <Input
+          size="small"
+          variant="borderless"
+          aria-label={t('signalDashboard.panelGroup')}
+          value={title}
+          maxLength={128}
+          onChange={event => rename(event.target.value)}
+        />
+      )}
+      {remove && (
+        <Button
+          type="text"
+          size="small"
+          aria-label={t('signalDashboard.removeGroup')}
+          icon={<DeleteOutlined />}
+          onClick={remove}
+        />
+      )}
+    </header>
+  );
 }

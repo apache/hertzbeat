@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { DashboardAnnotations } from './dashboard-annotations';
 import { ThemeProvider } from '@mui/material/styles';
 import useMediaQuery from '@mui/material/useMediaQuery';
 import { ChartsProvider, SnackbarProvider } from '@perses-dev/components';
@@ -108,7 +109,7 @@ export function PersesRuntimeProviders({
                 >
                   <VariableProvider>
                     <DatasourceStoreProvider dashboardResource={dashboard} datasourceApi={datasourceApi}>
-                      {children}
+                      <DashboardAnnotations>{children}</DashboardAnnotations>
                     </DatasourceStoreProvider>
                   </VariableProvider>
                 </TimeRangeProvider>

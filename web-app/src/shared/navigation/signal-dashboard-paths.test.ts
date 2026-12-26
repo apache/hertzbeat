@@ -46,6 +46,25 @@ describe('signal Dashboard navigation', () => {
     );
   });
 
+  it('round-trips repeated list selections and a single all-values marker', () => {
+    const url =
+      '/observability/dashboards?dashboard=ops&varServiceNameList=api&varServiceNameList=db&varEnvironment=%24__all';
+    expect(canonicalSignalDashboardPath(url)).toBe(url);
+  });
+
+  it.each([
+    'varServiceNameList=api&varServiceName=one',
+    'varEnvironmentList=prod&varEnvironmentList=prod',
+    'varEnvironmentList=%24__all',
+    'varEnvironmentList=valid&varEnvironmentList=%20unsafe',
+    'varOtherList=a',
+    'varServiceNameList=',
+    'varServiceName=a&varServiceName=b',
+    Array.from({ length: 101 }, (_, i) => 'varServiceNameList=api' + String(i)).join('&')
+  ])('rejects ambiguous, unsafe or excessive variable selections %#', query => {
+    expect(canonicalSignalDashboardPath('/observability/dashboards?dashboard=ops&' + query)).toBeUndefined();
+  });
+
   it.each([
     'https://other.test/observability/dashboards?dashboard=ops',
     '//other.test/observability/dashboards',

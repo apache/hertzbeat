@@ -16,6 +16,9 @@
  */
 
 import { apiMessageGet, apiMessagePut } from '@/core/http/api-message';
+import type { ExactTimeWindow } from '@/shared/query-context';
+import type { LogExploreQuery } from '../model/explore-query';
+import { buildLogPatternSamplePath } from './explore-log-patterns-api';
 
 import {
   issueListSchema,
@@ -24,6 +27,12 @@ import {
   type IssueAction,
   type IssueFilters
 } from '../model/log-error-issues';
+
+export function issueScopePath(query: LogExploreQuery, window: ExactTimeWindow) {
+  const url = new URL(buildLogPatternSamplePath(query, window), 'http://local');
+  for (const key of ['pageIndex', 'pageSize', 'sort']) url.searchParams.delete(key);
+  return '/api/logs/error-issues?' + url.searchParams.toString();
+}
 
 export function issueReadPath(scope: string, filters: IssueFilters, page: number, issue?: string) {
   const url = new URL(scope, 'http://local');

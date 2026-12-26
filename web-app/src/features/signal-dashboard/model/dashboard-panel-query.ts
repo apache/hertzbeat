@@ -29,11 +29,12 @@ import {
   type ExactTimeWindow
 } from '@/shared/query-context';
 
-type DashboardVariableValues = Partial<Record<'serviceName' | 'serviceNamespace' | 'environment', string>>;
+import type { DashboardVariables as DashboardVariableValues } from './signal-dashboard-view-query';
 export type DashboardPanelQueryInput = {
   panel: HertzBeatDashboardDocument['spec']['panels'][string];
   variables: HertzBeatDashboardDocument['spec']['variables'];
   variableValues: DashboardVariableValues;
+  monitorId?: number | undefined;
   timeWindow: ExactTimeWindow;
 };
 export type DashboardPanelQueryResolution = { state: 'ready'; query: HertzBeatQuery } | { state: 'invalid' };
@@ -47,12 +48,40 @@ export function resolveDashboardPanelQuery(input: DashboardPanelQueryInput): Das
   if (template.queryKind === 'gantt' && template.context !== undefined) return { state: 'invalid' };
   const context = resolvePanelContext(template.context, values);
   if (!context) return { state: 'invalid' };
-  const query = { ...template, ...(template.context ? { context } : {}), timeWindow };
+  return validateResolvedQuery(template, input.monitorId, context, timeWindow);
+}
+
+function validateResolvedQuery(
+  template: DashboardPanelQueryInput['panel']['spec']['queries'][number]['spec']['plugin']['spec']['query'],
+  monitorId: number | undefined,
+  context: NonNullable<HertzBeatQuery['context']>,
+  timeWindow: ExactTimeWindow
+): DashboardPanelQueryResolution {
+  const resolved = resolveMonitorSource(template, monitorId);
+  if (!resolved) return { state: 'invalid' };
+  const query = { ...resolved, ...(template.context ? { context } : {}), timeWindow };
   // Analytical payloads are literal data; only context supports variable substitution.
   const serialized = JSON.stringify(query.signal === 'logs' && query.queryKind === 'analysis' ? context : query);
   if (/\$\{|\$__/u.test(serialized)) return { state: 'invalid' };
   const parsed = hertzBeatQuerySchema.safeParse(query);
   return parsed.success && isEqual(parsed.data, query) ? { state: 'ready', query: parsed.data } : { state: 'invalid' };
+}
+
+function resolveMonitorSource(
+  template: DashboardPanelQueryInput['panel']['spec']['queries'][0]['spec']['plugin']['spec']['query'],
+  monitorId?: number
+) {
+  if (
+    template.signal !== 'metrics' ||
+    template.queryKind !== 'time-series' ||
+    template.metric.monitor?.mode !== 'follow'
+  )
+    return template;
+  if (!monitorId) return undefined;
+  return {
+    ...template,
+    metric: { ...template.metric, monitor: { ...template.metric.monitor, mode: 'fixed' as const, ids: [monitorId] } }
+  };
 }
 
 function resolvePanelContext(contextTemplate: HertzBeatQuery['context'], values: Map<string, string>) {
@@ -75,14 +104,29 @@ function resolveVariableValues(
   if (names.size !== variables.length || Object.keys(variableValues).some(name => !names.has(name))) return undefined;
   const values = new Map<string, string>();
   for (const variable of variables) {
-    const value =
-      variableValues[variable.spec.name] ??
-      (variable.kind === 'TextVariable' ? variable.spec.value : variable.spec.defaultValue);
-    if (!validVariableValue(value)) return undefined;
+    const value = scalarVariable(variable, variableValues);
+    if (typeof value !== 'string' || !validVariableValue(value)) return undefined;
     if (variable.kind === 'ListVariable' && !variable.spec.plugin.spec.values.includes(value)) return undefined;
     values.set(variable.spec.name, value);
   }
   return values;
+}
+
+function scalarVariable(
+  variable: DashboardPanelQueryInput['variables'][number],
+  variableValues: DashboardVariableValues
+) {
+  const selected =
+    variableValues[variable.spec.name] ??
+    (variable.kind === 'TextVariable' ? variable.spec.value : variable.spec.defaultValue);
+  return variable.kind === 'ListVariable' && variable.spec.allowAllValue && selected === '$__all'
+    ? variable.spec.plugin.spec.values[0]
+    : Array.isArray(selected) &&
+        variable.kind === 'ListVariable' &&
+        variable.spec.allowMultiple &&
+        selected.every(item => variable.spec.plugin.spec.values.includes(item))
+      ? selected[0]
+      : selected;
 }
 
 function validVariableValue(value: string) {
@@ -204,6 +248,7 @@ function unsupportedExploreReason(
 ): Extract<DashboardPanelExploreLink, { state: 'unsupported' }>['reason'] | undefined {
   const parsed = hertzBeatQuerySchema.safeParse(query);
   if (!parsed.success || !isEqual(parsed.data, query)) return 'query';
+  if (query.signal === 'metrics' && query.queryKind === 'time-series' && query.metric.monitor) return 'query';
   if (query.queryKind === 'groups' && query.orderBy === 'error-count-desc') return 'query';
   if (normalizeInvestigationTimeZone(timeZone) !== timeZone) return 'time-zone';
   if (!exploreSupportsContext(query)) return 'context';

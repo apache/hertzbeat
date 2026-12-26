@@ -17,8 +17,14 @@
 
 import { z } from 'zod';
 import { parseHertzBeatDashboardDocument, type HertzBeatDashboardDocument } from '@/platform/perses';
-import { safeDashboardExploreReturnPath } from '@/shared/navigation/signal-dashboard-paths';
+import {
+  safeDashboardExploreReturnPath,
+  safeMonitorDashboardReturnPath
+} from '@/shared/navigation/signal-dashboard-paths';
 import type { ExactTimeWindow } from '@/shared/query-context';
+
+import { appendDashboardPanel, isNativeMonitorPanel } from './signal-dashboard-authoring';
+import { monitorDashboardPanelLimit } from './monitor-dashboard-handoff';
 
 export type IncomingDashboardPanel = {
   document: HertzBeatDashboardDocument;
@@ -40,7 +46,8 @@ const handoffSchema = z
 export function readDashboardPanelHandoff(value: unknown): IncomingDashboardPanel | undefined {
   const parsed = handoffSchema.safeParse(value);
   if (!parsed.success) return undefined;
-  const returnTo = safeDashboardExploreReturnPath(parsed.data.returnTo);
+  const monitorReturn = safeMonitorDashboardReturnPath(parsed.data.returnTo);
+  const returnTo = monitorReturn ?? safeDashboardExploreReturnPath(parsed.data.returnTo);
   if (!returnTo) return undefined;
   const params = new URLSearchParams(returnTo.split('?')[1]);
   if (
@@ -50,10 +57,35 @@ export function readDashboardPanelHandoff(value: unknown): IncomingDashboardPane
     return undefined;
   try {
     const document = parseHertzBeatDashboardDocument(parsed.data.document);
-    return Object.keys(document.spec.panels).length === 1
-      ? { document, timeWindow: parsed.data.timeWindow, returnTo }
-      : undefined;
+    const panels = Object.values(document.spec.panels);
+    if (monitorReturn) {
+      if (!isMonitorBatch(panels, monitorReturn) || document.spec.timezone !== params.get('timeZone')) return;
+    } else if (panels.length !== 1 || panels.some(isNativeMonitorPanel)) return;
+    return { document, timeWindow: parsed.data.timeWindow, returnTo };
   } catch {
     return undefined;
   }
+}
+
+function isMonitorBatch(panels: Array<HertzBeatDashboardDocument['spec']['panels'][string]>, returnTo: string) {
+  if (!panels.length || panels.length > monitorDashboardPanelLimit) return false;
+  const id = Number(returnTo.split('?')[0]!.split('/').at(-1));
+  return panels.every(panel => {
+    const query = panel.spec.queries[0]?.spec.plugin.spec.query;
+    if (
+      panel.spec.plugin.kind !== 'TimeSeriesChart' ||
+      panel.spec.queries.length !== 1 ||
+      query?.signal !== 'metrics' ||
+      query.queryKind !== 'time-series'
+    )
+      return false;
+    const source = query.metric.monitor;
+    return source?.mode === 'fixed' && source.ids.length === 1 && source.ids[0] === id;
+  });
+}
+
+export function appendDashboardHandoff(target: HertzBeatDashboardDocument, source: HertzBeatDashboardDocument) {
+  const ids = Object.keys(source.spec.panels);
+  if (ids.length + Object.keys(target.spec.panels).length > monitorDashboardPanelLimit) return undefined;
+  return ids.reduce((draft, id) => appendDashboardPanel(draft, source, crypto.randomUUID(), id), target);
 }

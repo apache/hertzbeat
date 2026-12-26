@@ -145,10 +145,6 @@
 .workspace :global([data-log-density='compact'] [data-log-index] > div:first-child) {
   min-height: 32px !important;
 }
-.resultFallbackTools {
-  display: flex;
-  align-items: center;
-}
 @container signal-results (width < 480px) {
   .resultPane
     :global([data-signal-result-toolbar] .ant-btn:has([data-facet-toggle-label], [data-result-export-label])) {

@@ -18,22 +18,15 @@
 import type { ReactNode } from 'react';
 import { Button, Input, Modal, Select } from 'antd';
 import type { TFunction } from 'i18next';
+import { sampleSelection } from '../model/extraction-suggestion';
 import type { LogFacetField } from '../model/explore-log-facets';
-import type { ValidateCalculatedFields } from '../model/explore-calculated-validation-contract';
+import type { ExtractionEditorParams } from './calculated-extraction-editor-contract';
 import { useExtractionEditor } from './use-calculated-extraction-editor';
 import styles from './explore-log-transaction-editor.module.css';
 
 type Preview = { definitionId: string; values: Record<string, string | number | boolean | null> };
-type Props = {
-  raw: string | undefined;
-  editingId?: string | undefined;
-  search?: string | undefined;
-  sort?: string | undefined;
-  analysis?: string | undefined;
-  validate: ValidateCalculatedFields;
+type Props = ExtractionEditorParams & {
   t: TFunction;
-  onClose: () => void;
-  onApply: (raw: string) => void;
   sources: LogFacetField[];
   modeControl: ReactNode;
 };
@@ -64,15 +57,9 @@ export function ExploreLogCalculatedExtractionEditor(props: Props) {
   );
 }
 
-function ExtractionInputs({
-  editor,
-  t,
-  sources
-}: {
-  editor: ReturnType<typeof useExtractionEditor>;
-  t: TFunction;
-  sources: LogFacetField[];
-}) {
+type EditorProps = { editor: ReturnType<typeof useExtractionEditor>; t: TFunction };
+
+function ExtractionInputs({ editor, t, sources }: EditorProps & Pick<Props, 'sources'>) {
   const sourceOptions = extractionSourceOptions(sources, t);
   return (
     <>
@@ -87,20 +74,45 @@ function ExtractionInputs({
           options={sourceOptions}
         />
       </label>
-      <label>
-        {t('explore.logCalculatedV2.sample')}
-        <Input.TextArea value={editor.sample} onChange={event => editor.setSample(event.target.value)} rows={2} />
-      </label>
-      <small>{t('explore.logCalculatedV2.sampleOnly')}</small>
+      <ExtractionSample editor={editor} t={t} />
       <ExtractionPattern editor={editor} t={t} />
       <small>
         {t(editor.engine === 'regex' ? 'explore.logCalculatedV2.regexHint' : 'explore.logCalculatedV2.grokMacros')}
       </small>
       {editor.capturePatternMissing && <small role="status">{t('explore.logCalculatedV2.namedCaptureRequired')}</small>}
-      <Button disabled={!editor.canGenerate} onClick={editor.generate}>
-        {t('explore.logCalculatedV2.generate')}
+      <Button
+        disabled={!editor.canGenerate}
+        onMouseDown={event => {
+          if (editor.activeSelection) event.preventDefault();
+        }}
+        onClick={editor.generate}
+      >
+        {t(editor.activeSelection ? 'explore.logCalculatedV2.extractSelection' : 'explore.logCalculatedV2.generate')}
       </Button>
       {editor.multilineGrok && <small role="status">{t('explore.logCalculatedV2.grokMultilineUnsupported')}</small>}
+    </>
+  );
+}
+
+function ExtractionSample({ editor, t }: EditorProps) {
+  return (
+    <>
+      <label>
+        {t('explore.logCalculatedV2.sample')}
+        <Input.TextArea
+          aria-label={t('explore.logCalculatedV2.sample')}
+          value={editor.sample}
+          onChange={event => editor.setSample(event.target.value)}
+          onSelect={event => {
+            const { selectionStart: start, selectionEnd: end } = event.currentTarget;
+            editor.select(end > start ? sampleSelection(editor.sample, start, end) : undefined);
+          }}
+          rows={2}
+        />
+      </label>
+      <small>{t('explore.logCalculatedV2.selectionHint')}</small>
+      <small>{t('explore.logCalculatedV2.sampleOnly')}</small>
+      {editor.selectionFailed && <small role="alert">{t('explore.logCalculatedV2.selectionUnavailable')}</small>}
     </>
   );
 }
@@ -127,15 +139,23 @@ function extractionSourceOptions(sources: LogFacetField[], t: TFunction) {
   ];
 }
 
-function ExtractionActions({ editor, t }: { editor: ReturnType<typeof useExtractionEditor>; t: TFunction }) {
+function ExtractionActions({ editor, t }: EditorProps) {
   return (
     <div className={styles.calculatedActions}>
       <Button onClick={editor.cancel}>{t('common.cancel')}</Button>
-      <Button loading={editor.pending} disabled={!editor.candidate} onClick={() => void editor.run(true)}>
+      <Button
+        aria-label={t('explore.logCalculatedV2.preview')}
+        aria-busy={editor.pending}
+        loading={editor.pending}
+        disabled={!editor.candidate}
+        onClick={() => void editor.run(true)}
+      >
         {t('explore.logCalculatedV2.preview')}
       </Button>
       <Button
         type="primary"
+        aria-label={t('common.confirm')}
+        aria-busy={editor.pending}
         loading={editor.pending}
         disabled={!editor.candidate}
         onClick={() => void editor.run(false)}
@@ -171,12 +191,13 @@ function previewValue(value: string | number | boolean | null, t: TFunction) {
   return typeof value === 'string' ? JSON.stringify(value) : String(value);
 }
 
-function ExtractionPattern({ editor, t }: { editor: ReturnType<typeof useExtractionEditor>; t: TFunction }) {
+function ExtractionPattern({ editor, t }: EditorProps) {
   return (
     <div className={styles.extractionPatternRow}>
       <label>
         {t('explore.logCalculatedV2.pattern')}
         <Input.TextArea
+          aria-label={t('explore.logCalculatedV2.pattern')}
           value={editor.pattern}
           onChange={event => editor.setPattern(event.target.value)}
           placeholder={editor.engine === 'regex' ? '^(?<token>[A-Za-z]+)$' : '^%{notSpace:token}$'}
