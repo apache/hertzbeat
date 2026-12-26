@@ -485,6 +485,18 @@ describe('TopologyPageView evidence', () => {
     fireEvent.click(screen.getByRole('button', { name: i18n.t('topology.detail.querySignals') }));
 
     expect(openEntity).toHaveBeenCalledWith(1);
+    for (const signal of ['logs', 'traces'] as const) {
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: i18n.t(signal === 'logs' ? 'entity.explore.logs' : 'entity.explore.traces')
+        })
+      );
+      expect(querySignals).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'node-1', entityName: 'checkout' }),
+        { from: 1_000, to: 2_000 },
+        signal
+      );
+    }
     expect(querySignals).toHaveBeenCalledWith(expect.objectContaining({ id: 'node-1', entityName: 'checkout' }), {
       from: 1_000,
       to: 2_000

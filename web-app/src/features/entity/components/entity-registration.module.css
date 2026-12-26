@@ -15,26 +15,40 @@
  * limitations under the License.
  */
 
-package org.apache.hertzbeat.common.entity.dto;
+.dialog {
+  max-width: calc(100vw - 32px);
+}
 
-import io.swagger.v3.oas.annotations.media.Schema;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--hb-space-2);
+}
 
-/**
- * collector info
- */
-@Data
-@Builder
-@AllArgsConstructor
-@NoArgsConstructor
-@Schema(description = "manager server info")
-public class ServerInfo {
+.summary {
+  margin-block: var(--hb-space-3);
+}
 
-    /**
-     * the aes secret key value for aes encode decode
-     */
-    private String aesSecret;
+.ignoredHint {
+  margin-block: var(--hb-space-2);
+  color: var(--ant-color-text-secondary);
+}
+
+.status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--hb-space-1);
+}
+
+.conflict {
+  color: var(--ant-color-warning-text);
+  font-size: var(--ant-font-size-sm);
+}
+
+.statusDetail {
+  flex-basis: 100%;
+  color: var(--ant-color-text-secondary);
+  font-size: var(--ant-font-size-sm);
 }

@@ -210,15 +210,23 @@ public class AlertNoticeDispatch {
     }
 
     private GroupAlert scopeAlertToRule(GroupAlert alert, NoticeRule rule) {
-        if (rule.isFilterAll() || rule.getLabels() == null || rule.getLabels().isEmpty()
-                || alert.getAlerts() == null) {
+        List<SingleAlert> matchingAlerts = alert.getAlerts();
+        if (matchingAlerts == null) {
             return alert;
         }
-        List<SingleAlert> matchingAlerts = alert.getAlerts().stream()
-                .filter(singleAlert -> singleAlert.getLabels() != null
-                        && rule.getLabels().entrySet().stream().allMatch(label ->
-                                Objects.equals(label.getValue(), singleAlert.getLabels().get(label.getKey()))))
-                .toList();
+        if (rule.isFilterAll() || rule.getLabels() == null || rule.getLabels().isEmpty()) {
+            // The durable group can remain firing while every member in this delivery has recovered.
+            if (!CommonConstants.ALERT_STATUS_FIRING.equals(alert.getStatus()) || matchingAlerts.isEmpty()
+                    || matchingAlerts.stream().anyMatch(member -> !CommonConstants.ALERT_STATUS_RESOLVED.equals(member.getStatus()))) {
+                return alert;
+            }
+        } else {
+            matchingAlerts = matchingAlerts.stream()
+                    .filter(singleAlert -> singleAlert.getLabels() != null
+                            && rule.getLabels().entrySet().stream().allMatch(label ->
+                                    Objects.equals(label.getValue(), singleAlert.getLabels().get(label.getKey()))))
+                    .toList();
+        }
         Map<String, String> commonLabels = extractCommonAttributes(matchingAlerts, SingleAlert::getLabels);
         Map<String, String> commonAnnotations =
                 extractCommonAttributes(matchingAlerts, SingleAlert::getAnnotations);
@@ -226,6 +234,7 @@ public class AlertNoticeDispatch {
         String groupKey = Objects.equals(groupLabels, alert.getGroupLabels())
                 ? alert.getGroupKey() : generateGroupKey(groupLabels);
         return GroupAlert.builder()
+                .workspaceId(alert.getWorkspaceId())
                 .id(alert.getId())
                 .groupKey(groupKey)
                 .status(determineGroupStatus(matchingAlerts))
