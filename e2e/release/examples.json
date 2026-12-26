@@ -1,0 +1,32 @@
+{
+  "ruby": {
+    "setup": "811cfa1a5106feab6e36c8da6f1c694d2798f2464217812824f46e4e91a82e24",
+    "example": "7dcc9e4c861b6cad0b720c22de867fde1a26d4578be1d3cae99883f1ce0f82a4",
+    "run": "ruby checkout.rb"
+  },
+  "rust": {
+    "setup": "c3dbe5f4b2e6e995b83117d695834354d4ebc3e0a1eb57534da0a80a831a3471",
+    "example": "5b3470b4b9062c65ef0da903d777828614860cc1cdf70ce4bdf84f3ad3d24aef",
+    "build": "cargo build --quiet",
+    "run": "cargo run --quiet"
+  },
+  "elixir": {
+    "setup": "3e0aabc0721adc2e4fd2792968d693f9c282edc6f51af89754e2bd87ceb92c97",
+    "example": "f7143f7505b85b276f1c2465fb6a1b8c123e26c7755cfb9231771d94cab4d403",
+    "build": "mix deps.get && mix compile",
+    "run": "mix run checkout.exs"
+  },
+  "cpp": {
+    "setup": "dd8ca05f5b128326cc080947ef17cbee5503cdd118be5ac1dc9ee76a6c801a36",
+    "example": "aee81def0ba7d716eba888f886d6846f985dcc21a44e2b5fda13d4dd0e43f095",
+    "build": "cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH=\"$HOME/.local/opentelemetry-cpp-1.30.0\" && cmake --build build",
+    "run": "./build/checkout"
+  },
+  "swift": {
+    "setup": "024eb3790b5e8e132d734abb8d1c16d42f54cc3eaf305a67efc370fcfcd5bc38",
+    "example": "ca98996bf30b0468240128313146228805743ce48dc1256371d9efd8f18ab88a",
+    "anonymous": "8424b3c09e4ebe6ec060f9ae966354e2630c101755185833c417b157ea87457d",
+    "build": "swift build --product checkout",
+    "run": "swift run --skip-build checkout"
+  }
+}
