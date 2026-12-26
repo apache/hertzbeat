@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { dashboardGrids } from '@/platform/perses';
 import type { HertzBeatDashboardDocument } from '@/platform/perses';
 
 type Panel = HertzBeatDashboardDocument['spec']['panels'][string];
@@ -94,7 +95,8 @@ function newPanelPlugin(kind: DashboardPanelKind): Panel['spec']['plugin'] {
 export function addEmptyDashboardPanel(
   document: HertzBeatDashboardDocument,
   id: string,
-  title: string
+  title: string,
+  group = 0
 ): HertzBeatDashboardDocument {
   const next = structuredClone(document);
   const panel = newDashboardPanel('LogsTable', title);
@@ -103,7 +105,7 @@ export function addEmptyDashboardPanel(
   );
   if (Object.keys(context).length) Object.assign(panel.spec.queries[0].spec.plugin.spec.query, { context });
   next.spec.panels[id] = panel;
-  const items = next.spec.layouts[0].spec.items;
+  const items = dashboardGrids(next.spec.layouts)[group]!.items;
   items.push({
     x: 0,
     y: Math.max(0, ...items.map(item => item.y + item.height)),

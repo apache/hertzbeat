@@ -47,6 +47,15 @@ class AlertExpressionEvalVisitorTest {
     }
 
     @Test
+    void signedThresholdsCompareAgainstTheMeasuredValue() {
+        when(mockExecutor.execute("temperature")).thenReturn(List.of(new HashMap<>(Map.of("__value__", -2.0))));
+        assertEquals(-2.0, evaluate("temperature>-3").getFirst().get("__value__"));
+        assertEquals(-2.0, evaluate("temperature > -2.5").getFirst().get("__value__"));
+        assertEquals(-2.0, evaluate("temperature < +1.5e-3").getFirst().get("__value__"));
+        assertNull(evaluate("temperature < -3.0e+1").getFirst().get("__value__"));
+    }
+
+    @Test
     void testGreaterThan() {
         when(mockExecutor.execute("cpu")).thenReturn(List.of(new HashMap<>(Map.of("__value__", 80.0))));
         when(mockExecutor.execute("select cpu from cpu_table where id = 1")).thenReturn(
@@ -913,6 +922,6 @@ class AlertExpressionEvalVisitorTest {
         AlertExpressionLexer lexer = new AlertExpressionLexer(CharStreams.fromString(expression));
         CommonTokenStream tokens = new CommonTokenStream(lexer);
         AlertExpressionParser parser = new AlertExpressionParser(tokens);
-        return new AlertExpressionEvalVisitor(mockExecutor, tokens).visit(parser.expression());
+        return new AlertExpressionEvalVisitor(mockExecutor::execute).visit(parser.expression());
     }
 }

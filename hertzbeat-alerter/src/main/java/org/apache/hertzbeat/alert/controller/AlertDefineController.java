@@ -21,6 +21,8 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import org.apache.hertzbeat.alert.service.AlertDefineService;
 import org.apache.hertzbeat.alert.service.DataSourceService;
 import org.apache.hertzbeat.common.entity.alerter.AlertDefine;
@@ -44,6 +46,7 @@ import java.util.Map;
 import java.util.Objects;
 
 import static org.apache.hertzbeat.common.constants.CommonConstants.FAIL_CODE;
+import static org.apache.hertzbeat.common.constants.CommonConstants.LOG_ALERT_THRESHOLD_TYPE_PERIODIC;
 import static org.apache.hertzbeat.common.constants.CommonConstants.MONITOR_NOT_EXIST_CODE;
 import static org.springframework.http.MediaType.APPLICATION_JSON_VALUE;
 
@@ -79,6 +82,13 @@ public class AlertDefineController {
         return ResponseEntity.ok(Message.success("Modify success"));
     }
 
+    @PutMapping(params = "disable")
+    @Operation(summary = "Disable a saved alarm definition")
+    public ResponseEntity<Message<Void>> disableAlertDefine(@RequestParam long disable) {
+        alertDefineService.disableAlertDefine(disable);
+        return ResponseEntity.ok(Message.success());
+    }
+
     @GetMapping(path = "/{id}")
     @Operation(summary = "Querying Alarm Definitions",
             description = "You can obtain alarm definition information based on the alarm definition ID")
@@ -109,11 +119,36 @@ public class AlertDefineController {
             @Parameter(description = "Data Source Type", example = "promql") @PathVariable("datasource") String datasource,
             @Parameter(description = "alert threshold type, e.g. periodic_metric, periodic_log, periodic_trace") @RequestParam String type,
             @Parameter(description = "alert threshold expression") @RequestParam String expr) {
+        return preview(datasource, new PreviewRequest(type, expr, null));
+    }
+
+    /** A read-only preview can carry a full expression in the request body. */
+    public record PreviewRequest(@NotBlank String type,
+                                 @NotBlank @Size(max = DataSourceService.MAX_QUERY_LENGTH) String expr,
+                                 @Size(max = 100) String provider) {
+    }
+
+    @PostMapping(path = "/preview/{datasource}")
+    @Operation(summary = "Preview an alert definition expression")
+    public ResponseEntity<Message<List<Map<String, Object>>>> preview(@PathVariable("datasource") String datasource,
+                                                                    @Valid @RequestBody PreviewRequest request) {
         try {
-            return ResponseEntity.ok(Message.successWithData(alertDefineService.getDefinePreview(datasource, type, expr)));
+            var rows = request.provider() == null ? alertDefineService.getDefinePreview(datasource, request.type(), request.expr())
+                    : alertDefineService.getDefinePreview(datasource, request.type(), request.expr(), request.provider());
+            return ResponseEntity.ok(Message.successWithData(rows));
         } catch (AlertExpressionException ae) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Message.fail(FAIL_CODE, ae.getMessage()));
         }
+    }
+
+    @PostMapping(path = "/preview/log_window")
+    @Operation(summary = "Preview a scalar log monitor over its applied or current window")
+    public ResponseEntity<Message<List<Map<String, Object>>>> previewLogWindow(@Valid @RequestBody PreviewRequest request,
+                                                                               @RequestParam(required = false) Long end) {
+        if (!LOG_ALERT_THRESHOLD_TYPE_PERIODIC.equals(request.type()) || request.provider() != null) {
+            throw new IllegalArgumentException("A log window preview requires a periodic log rule.");
+        }
+        return ResponseEntity.ok(Message.successWithData(alertDefineService.previewLogWindow(request.expr(), end)));
     }
 
     @GetMapping(path = "/datasource/status")

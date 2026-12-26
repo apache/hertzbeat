@@ -18,25 +18,34 @@
 import { Button, Checkbox, Grid, Input, Popover, Select } from 'antd';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { metricAxisBoundsValid, metricAxisScaleValid, type MetricAxisDomain, type MetricView } from '@/platform/perses';
+import {
+  metricDisplayScale,
+  metricDisplayUnits,
+  metricAxisBoundsValid,
+  metricAxisScaleValid,
+  type MetricAxisDomain,
+  type MetricView
+} from '@/platform/perses';
 import styles from './metric-chart-settings.module.css';
 export function MetricChartSettings({
   view,
   onChange,
+  units,
   dataExtent
 }: {
+  units?: readonly (string | undefined)[] | undefined;
   dataExtent?: MetricAxisDomain | undefined;
   view: MetricView;
   onChange?: ((view: MetricView) => void) | undefined;
 }) {
   const { t } = useTranslation();
   const narrow = Grid.useBreakpoint().xs;
-  if (!onChange || view.mode !== 'chart') return null;
+  if (!onChange || (view.mode !== 'chart' && view.mode !== 'split')) return null;
   return (
     <Popover
       trigger="click"
       placement={narrow ? 'bottom' : 'bottomRight'}
-      content={<ChartSettingsContent view={view} onChange={onChange} dataExtent={dataExtent} />}
+      content={<ChartSettingsContent units={units} view={view} onChange={onChange} dataExtent={dataExtent} />}
     >
       <Button>{t('explore.metricChart.settings')}</Button>
     </Popover>
@@ -45,8 +54,10 @@ export function MetricChartSettings({
 function ChartSettingsContent({
   view,
   onChange,
+  units,
   dataExtent
 }: {
+  units?: readonly (string | undefined)[] | undefined;
   view: MetricView;
   onChange: (view: MetricView) => void;
   dataExtent: MetricAxisDomain | undefined;
@@ -64,13 +75,27 @@ function ChartSettingsContent({
           onChange={display => change({ ...view.chart, display })}
         />
       </label>
+      <label>
+        <span>{t('explore.metricChart.displayUnit')}</span>
+        <Select
+          virtual={false}
+          aria-label={t('explore.metricChart.displayUnit')}
+          value={view.chart?.displayUnit ?? 'auto'}
+          onChange={displayUnit => change({ ...view.chart, displayUnit })}
+          options={metricDisplayUnits.map(value => ({
+            value,
+            disabled: units !== undefined && metricDisplayScale(units, value) === undefined,
+            label: value === 'source' || value === 'auto' ? t('explore.metricChart.unitModes.' + value) : value
+          }))}
+        />
+      </label>
       <Checkbox
         checked={view.chart?.legend ?? true}
         onChange={event => change({ ...view.chart, legend: event.target.checked })}
       >
         {t('explore.metricChart.legend')}
       </Checkbox>
-      <AxisSettings view={view} onChange={onChange} dataExtent={dataExtent} />
+      {view.mode === 'chart' && <AxisSettings view={view} onChange={onChange} dataExtent={dataExtent} />}
     </div>
   );
 }
@@ -88,6 +113,7 @@ function AxisSettings({
   const initial = () => ({ owner, min: String(view.chart?.min ?? ''), max: String(view.chart?.max ?? ''), error: '' });
   const [draft, setDraft] = useState(initial);
   if (draft.owner !== owner) setDraft(initial());
+  const fixed = view.chart?.displayUnit && !['auto', 'source'].includes(view.chart.displayUnit);
   const apply = () => {
     const range = parseAxis(draft.min, draft.max);
     if (typeof range === 'string') {
@@ -106,7 +132,7 @@ function AxisSettings({
   };
   return (
     <>
-      <p>{t('explore.metricChart.autoHint')}</p>
+      <p>{t(fixed ? 'explore.metricChart.sourceBounds' : 'explore.metricChart.autoHint')}</p>
       {(['min', 'max'] as const).map(field => (
         <label key={field}>
           <span>{t(`explore.metricChart.${field}`)}</span>

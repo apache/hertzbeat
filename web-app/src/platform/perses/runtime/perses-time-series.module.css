@@ -19,3 +19,21 @@
   width: 100%;
   height: 100%;
 }
+
+.selectable {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+.tableBody {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+.selectable pre {
+  max-height: 8em;
+  max-width: 100%;
+  overflow: auto;
+}

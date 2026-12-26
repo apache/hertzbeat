@@ -36,6 +36,7 @@ import type { LogFacetField } from '../model/explore-log-facets';
 import { defaultLogSubquery, validLogSubqueryQuery } from '../model/explore-log-subquery';
 
 type LogsQueryFormProps = {
+  askAction?: ReactNode;
   query: ExploreQuery;
   submission: ExploreSubmissionViewModel;
   editor: LogQueryBuilderViewModel;
@@ -51,6 +52,7 @@ type LogsQueryFormProps = {
 };
 
 export function ExploreLogsQueryForm({
+  askAction,
   query,
   submission,
   editor,
@@ -66,7 +68,6 @@ export function ExploreLogsQueryForm({
 }: LogsQueryFormProps) {
   if (query.signal !== 'logs' || submission.draft.signal !== 'logs') return null;
   const unsupportedLegacy = [query.logAnalysis, submission.draft.logAnalysis].some(hasUnsupportedLegacyLogAnalysis);
-  const onBlurSubmit = hasPendingLogSearch(query, submission.draft);
   return (
     <>
       <form
@@ -84,7 +85,7 @@ export function ExploreLogsQueryForm({
           recent={<ExploreRecentLogSearches history={history} t={t} restore={restore} />}
           recentQueries={history.entries}
           restoreRecentQuery={restore}
-          onBlurSubmit={onBlurSubmit}
+          onBlurSubmit={hasPendingLogSearch(query, submission.draft)}
           actions={
             <ExploreQueryActions
               {...{ query, submission, editor, refresh, t }}
@@ -92,7 +93,9 @@ export function ExploreLogsQueryForm({
               runDisabled={unsupportedLegacy}
             />
           }
-          addAction={<LogAddAction {...{ query, submission, t, validateCalculated }} sources={calculatedSources} />}
+          addAction={
+            <LogAddAction {...{ query, submission, t, validateCalculated, askAction }} sources={calculatedSources} />
+          }
           draftPending={JSON.stringify(submission.draft) !== JSON.stringify(draftFromQuery(query))}
         />
       </form>
@@ -132,6 +135,7 @@ function searchValue(
 }
 
 function LogAddAction({
+  askAction,
   query,
   submission,
   t,
@@ -142,6 +146,7 @@ function LogAddAction({
   submission: ExploreSubmissionViewModel;
   t: TFunction;
   validateCalculated?: ValidateCalculatedFields | undefined;
+  askAction?: ReactNode;
   sources: LogFacetField[];
 }) {
   if (
@@ -153,25 +158,28 @@ function LogAddAction({
   )
     return null;
   return (
-    <ExploreLogAddMenu
-      raw={submission.draft.logAnalysis}
-      query={submission.draft.query}
-      searchSyntax={submission.draft.searchSyntax}
-      onChange={value => submission.updateField({ field: 'logAnalysis', value })}
-      onQueryChange={value => submission.updateField({ field: 'query', value })}
-      calculatedRaw={submission.draft.logCalculatedV2}
-      subqueryRaw={submission.draft.logSubquery}
-      onSubqueryChange={value => submission.updateField({ field: 'logSubquery', value })}
-      subqueryAvailable={validLogSubqueryQuery({
-        ...submission.draft,
-        logSubquery: JSON.stringify(defaultLogSubquery())
-      })}
-      onCalculatedChange={value => submission.updateField({ field: 'logCalculatedV2', value })}
-      onSyntaxChange={value => submission.updateField({ field: 'searchSyntax', value })}
-      validateCalculated={validateCalculated}
-      sources={sources}
-      t={t}
-    />
+    <>
+      {askAction}
+      <ExploreLogAddMenu
+        raw={submission.draft.logAnalysis}
+        query={submission.draft.query}
+        searchSyntax={submission.draft.searchSyntax}
+        onChange={value => submission.updateField({ field: 'logAnalysis', value })}
+        onQueryChange={value => submission.updateField({ field: 'query', value })}
+        calculatedRaw={submission.draft.logCalculatedV2}
+        subqueryRaw={submission.draft.logSubquery}
+        onSubqueryChange={value => submission.updateField({ field: 'logSubquery', value })}
+        subqueryAvailable={validLogSubqueryQuery({
+          ...submission.draft,
+          logSubquery: JSON.stringify(defaultLogSubquery())
+        })}
+        onCalculatedChange={value => submission.updateField({ field: 'logCalculatedV2', value })}
+        onSyntaxChange={value => submission.updateField({ field: 'searchSyntax', value })}
+        validateCalculated={validateCalculated}
+        sources={sources}
+        t={t}
+      />
+    </>
   );
 }
 
