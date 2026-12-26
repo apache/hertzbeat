@@ -386,7 +386,8 @@ class ObserveEntityServiceTest {
                 entityActivityWriteModelService,
                 entityDefinitionDraftService,
                 entityValidationService,
-                entityWorkspaceAccessService);
+                entityWorkspaceAccessService,
+                entityIdentityReadModelService);
         ReflectionTestUtils.setField(observeEntityService, "entityMutationWorkflowService", entityMutationWorkflowService);
         entityDetailObservabilityReadModelService = new EntityDetailObservabilityReadModelService(
                 entityDetailReadModelService,
@@ -3986,6 +3987,8 @@ class ObserveEntityServiceTest {
                 .thenReturn(Optional.empty());
         when(observeEntityDao.findFirstByTypeAndName("service", "payments-api"))
                 .thenReturn(Optional.empty());
+        when(observeEntityDao.findFirstByTypeAndName("service", "checkout-api"))
+                .thenReturn(Optional.of(storedEntity));
 
         EntityRelation relation = EntityRelation.builder()
                 .sourceEntityId(1L)
