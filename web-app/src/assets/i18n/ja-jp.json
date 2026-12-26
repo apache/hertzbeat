@@ -85,6 +85,16 @@
       "errors": "エラー"
     },
     "sampleError": "エラー",
+    "callerOperation": "呼び出し元の操作",
+    "expandInvestigation": "依存関係の調査を開く",
+    "invokedResources": "呼び出したリソース",
+    "noCalls": "呼び出しは観測されていません",
+    "noSamples": "選択した期間に一致するサンプルはありません",
+    "receiverP95": "受信側 P95",
+    "requestsErrors": "リクエストとエラー",
+    "resourceCount": "{{count}} グループ",
+    "searchResources": "リソースまたは操作を検索",
+    "senderP95": "送信側 P95",
     "sampleSpan": "サンプルスパン",
     "timingSamples": "計測 {{count}} 件",
     "upstream": "上流"
