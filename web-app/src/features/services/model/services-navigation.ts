@@ -15,10 +15,16 @@
  * limitations under the License.
  */
 
+import { isLogRecordUid } from '@/shared/query-context/log-record-uid';
 import { sampleWindow } from '@/features/topology/navigation';
 import type { ServiceResourcePage } from '@/shared/service-catalog/service-resource-api';
 import { buildServicesPath, servicesExactWindow, type ServicesQuery } from '@/shared/navigation/services-path';
-import { buildInvestigationSignalHandoffPath, parseQueryContext, type SignalKind } from '@/shared/query-context';
+import {
+  buildInvestigationSignalHandoffPath,
+  parseQueryContext,
+  type ExactTimeWindow,
+  type SignalKind
+} from '@/shared/query-context';
 
 export function buildServiceSignalPath(source: ServicesQuery, signal: SignalKind) {
   const window = servicesExactWindow(source);
@@ -63,5 +69,19 @@ export function buildResourceSamplePath(
   target.searchParams.set('traceId', row.traceId);
   target.searchParams.set('spanId', row.spanId);
   target.searchParams.set('servicesReturnTo', buildServicesPath({ ...source, timeZone: traceWindow.timeZone }));
+  return target.pathname + target.search;
+}
+
+export function buildServiceDeploymentPath(source: ServicesQuery, event: { time: number; logUid: string | null }) {
+  const window = servicesExactWindow(source);
+  if (!window || !isLogRecordUid(event.logUid)) return;
+  return buildServiceLogRecordPath(source, event.logUid, sampleWindow(window, event.time));
+}
+
+export function buildServiceLogRecordPath(source: ServicesQuery, uid: string, selected: ExactTimeWindow) {
+  const target = new URL(buildServiceSignalPath(source, 'logs'), 'https://hertzbeat.local');
+  target.searchParams.set('start', String(selected.from));
+  target.searchParams.set('end', String(selected.to));
+  target.searchParams.set('logRecordUid', uid);
   return target.pathname + target.search;
 }

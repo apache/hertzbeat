@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import type { ReactNode } from 'react';
 import styles from './explore-trace-population.module.css';
 import { Button } from 'antd';
 import { DownloadOutlined } from '@ant-design/icons';
@@ -25,16 +26,19 @@ import { tracePageCsv } from '../model/explore-trace-export';
 
 export function ExploreTraceResultActions({
   data,
-  evidenceCurrent
+  evidenceCurrent,
+  children
 }: {
+  children?: ReactNode;
   data: TracePageResult;
   evidenceCurrent: boolean;
 }) {
   const { t } = useTranslation();
   return (
-    <div className={styles.actions}>
-      <small>{t(traceCoverageMessage(data.query), { count: data.query?.rowLimit ?? undefined })}</small>
+    <div className={styles.traceActions}>
       <Button
+        aria-label={t('exploreTrace.exportCurrentPage')}
+        title={t('exploreTrace.exportCurrentPage')}
         icon={<DownloadOutlined aria-hidden />}
         disabled={!evidenceCurrent || data.content.length === 0}
         onClick={() =>
@@ -44,9 +48,17 @@ export function ExploreTraceResultActions({
           })
         }
       >
-        <span data-result-export-label>{t('exploreTrace.exportCurrentPage')}</span>
+        <span data-result-export-label>{t('exploreTrace.resultTools.export')}</span>
       </Button>
+      {children}
     </div>
+  );
+}
+
+export function TraceCoverage({ query }: Pick<TracePageResult, 'query'>) {
+  const { t } = useTranslation();
+  return (
+    <small className={styles.coverage}>{t(traceCoverageMessage(query), { count: query?.rowLimit ?? undefined })}</small>
   );
 }
 

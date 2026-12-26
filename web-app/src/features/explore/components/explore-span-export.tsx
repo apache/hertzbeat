@@ -33,6 +33,8 @@ export function ExploreSpanExport({
   const { t } = useTranslation();
   return (
     <Button
+      aria-label={t('exploreTrace.exportCurrentPage')}
+      title={t('exploreTrace.exportCurrentPage')}
       icon={<DownloadOutlined aria-hidden />}
       disabled={!current || rows.length === 0}
       onClick={() =>
@@ -42,7 +44,7 @@ export function ExploreSpanExport({
         })
       }
     >
-      <span data-result-export-label>{t('exploreTrace.exportCurrentPage')}</span>
+      <span data-result-export-label>{t('exploreTrace.resultTools.export')}</span>
     </Button>
   );
 }

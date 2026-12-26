@@ -36,8 +36,8 @@ const row: TraceSpanRow = {
 describe('current-page span CSV', () => {
   it('preserves exact nanosecond strings and exports only supplied rows', () => {
     expect(spanPageCsv([row])).toBe(
-      '"trace_id","span_id","service","operation","status","start_time_unix_nano","duration_nano"\r\n' +
-        '"0123456789abcdef0123456789abcdef","0123456789abcdef","checkout","GET /checkout","ERROR","1788761079495000001","1100000001"'
+      '"trace_id","span_id","service","operation","status","start_time_unix_nano","duration_nano","http_status_code","execution_state","service_execution_ns","http_method"\r\n' +
+        '"0123456789abcdef0123456789abcdef","0123456789abcdef","checkout","GET /checkout","ERROR","\'1788761079495000001","1100000001","","","",""'
     );
     expect(spanPageCsv([]).split('\r\n')).toHaveLength(1);
   });
@@ -49,4 +49,23 @@ describe('current-page span CSV', () => {
     expect(csv).toMatch(/,""$/u);
     expect(csv).not.toContain('null');
   });
+});
+
+it('retains numeric span identities, long durations and leading controls as spreadsheet text', () => {
+  const csv = spanPageCsv([
+    {
+      ...row,
+      spanId: '0000000000000001',
+      serviceName: '\tplain',
+      operationName: ' +op',
+      durationNanos: '9223372036854775807'
+    }
+  ]);
+  expect(csv).toContain(`"'0000000000000001","'\tplain","' +op"`);
+  expect(csv).toContain(`"'1788761079495000001","'9223372036854775807"`);
+});
+
+it.each(['=', '+', '-', '@', '\t', '\r'])('guards leading %j in an exported text field', prefix => {
+  const name = prefix + 'text';
+  expect(spanPageCsv([{ ...row, operationName: name }])).toContain(`"'${name}"`);
 });
