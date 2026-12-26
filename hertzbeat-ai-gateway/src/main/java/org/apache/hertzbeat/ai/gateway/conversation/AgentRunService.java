@@ -19,6 +19,8 @@ package org.apache.hertzbeat.ai.gateway.conversation;
 
 import jakarta.persistence.EntityManager;
 
+import lombok.extern.slf4j.Slf4j;
+
 import org.apache.hertzbeat.ai.gateway.contract.AgentTargetRef;
 import org.apache.hertzbeat.ai.gateway.contract.UserInput;
 import org.apache.hertzbeat.ai.gateway.conversation.persistence.AgentRunDao;
@@ -44,8 +46,16 @@ import java.util.Optional;
 /**
  * Default run ledger service for Agent Gateway.
  */
+@Slf4j
 @Service
 public class AgentRunService {
+
+    private static final List<String> ACTIVE_STATUSES =
+            List.of(AgentRunStatus.CREATED.name(), AgentRunStatus.RUNNING.name());
+    private static final List<String> NON_SCHEDULED_ENTRY_TYPES =
+            List.of(
+                    AgentRuntimeEntryType.USER_INPUT.name(),
+                    AgentRuntimeEntryType.ALERT_TRIGGER.name());
 
     private final AgentRunDao runDao;
     private final AgentSessionDao sessionDao;
@@ -149,6 +159,35 @@ public class AgentRunService {
         AgentRun saved = runDao.save(run);
         touchSession(run, transitionAt);
         return saved;
+    }
+
+    public List<AgentRun> findInterruptedNonScheduledRuns() {
+        return runDao.findByEntryTypeInAndStatusInOrderByIdAsc(
+                NON_SCHEDULED_ENTRY_TYPES, ACTIVE_STATUSES);
+    }
+
+    @Transactional
+    public boolean reconcileInterruptedRun(
+            AgentRun run, AgentRunStatus targetStatus, String reason) {
+        if (targetStatus != AgentRunStatus.FAILED
+                && targetStatus != AgentRunStatus.RECOVERY_REQUIRED) {
+            throw new IllegalArgumentException(
+                    "Interrupted run recovery target must be FAILED or RECOVERY_REQUIRED");
+        }
+        LocalDateTime transitionAt = LocalDateTime.now();
+        String safeReason = GatewayText.safeSummary(reason, 1024);
+        int updated = runDao.transitionIfActive(
+                run.getId(), ACTIVE_STATUSES, targetStatus.name(), safeReason, transitionAt);
+        if (updated == 1) {
+            if (sessionDao.advanceGmtUpdate(run.getSessionId(), transitionAt) != 1) {
+                log.warn(
+                        "Interrupted Agent run {} session {} was missing during recovery",
+                        run.getRunUid(),
+                        run.getSessionId());
+            }
+            return true;
+        }
+        return false;
     }
 
     public Optional<AgentRun> findRun(String runUid) {
