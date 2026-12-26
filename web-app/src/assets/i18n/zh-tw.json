@@ -36,7 +36,8 @@
     "delete": "刪除",
     "back": "返回",
     "retry": "重試",
-    "unavailable": "服務暫時無法使用，請檢查後端連線後重試。"
+    "unavailable": "服務暫時無法使用，請檢查後端連線後重試。",
+    "close": "關閉"
   },
   "menu": {
     "operatorConsole": "維運控制台",
@@ -5866,6 +5867,96 @@
       "name": "服務"
     }
   },
+  "otlpNormalization": {
+    "integrations": {
+      "title": "整合服務名稱覆寫",
+      "all": "遷移所有目前和未來的整合覆寫",
+      "intake": "儲存後，政策會套用至此工作區新收到的 Span。手動設定的服務名稱會保留。",
+      "selected": "已個別選取（{{count}}）",
+      "undoName": "取消為 {{base}} 遷移 {{alias}}",
+      "empty": "此時間範圍內未回報整合覆寫。",
+      "alias": "回報的覆寫名稱",
+      "base": "基礎服務",
+      "counts": "已遷移 / 已觀測 Span",
+      "migrate": "遷移",
+      "toggleName": "將 {{alias}} 遷移至 {{base}}",
+      "review": "檢視參照",
+      "previous": "上一頁",
+      "next": "下一頁",
+      "related": "{{alias}} → {{base}} 的參照",
+      "noAssets": "未找到相關儀表板或已綁定的監控。",
+      "spanFilter": "儀表板 · Span 服務名稱篩選",
+      "scopedPanel": "儀表板 · 服務範圍",
+      "boundMonitor": "監控 · 實體綁定"
+    },
+    "title": "遙測正規化規則",
+    "intakeHelp": "規則用於新接收的 OTLP 資料。各欄位採用第一條相符的改寫規則。標籤規則補齊缺少的值。",
+    "renames": "命名規則",
+    "tags": "標籤補充",
+    "add": "新增規則",
+    "remove": "移除",
+    "rule": "規則",
+    "field": "改寫欄位",
+    "pattern": "RE2 比對運算式",
+    "replacement": "替換值",
+    "tag": "標籤名稱",
+    "valueSource": "取值來源",
+    "signals": "遙測訊號",
+    "scope": {
+      "service": "比對服務",
+      "namespace": "比對命名空間",
+      "environment": "比對環境"
+    },
+    "any": "不限",
+    "conditions": "比對資源標籤",
+    "conditionExample": "team.name=payments",
+    "conditionInvalid": "每個條件請使用「標籤名稱=值」格式。",
+    "enabled": "對新遙測啟用",
+    "disabled": "已停用",
+    "applyEdit": "套用規則編輯",
+    "moveUp": "上移規則",
+    "moveDown": "下移規則",
+    "preview": "影響預覽",
+    "previewService": "篩選樣本服務",
+    "previewEnvironment": "篩選樣本環境",
+    "missingWindow": "請在服務清單選擇時段，以預覽實際遙測。",
+    "runPreview": "預覽影響",
+    "sampleCounts": "樣本服務身分 {{services}} → {{nextServices}}。樣本資源 {{resources}} → {{nextResources}}。",
+    "sampleSignalScope": "標籤變更取自追蹤和日誌樣本。指標目錄用於核對服務身分。",
+    "sampleLimit": "預覽包含所選時段內的部分樣本。",
+    "changedOnly": "只顯示受影響項目",
+    "before": "回報值",
+    "after": "套用草稿後",
+    "evidence": "訊號與規則",
+    "unreported": "未回報",
+    "saved": "已儲存規則。",
+    "conflict": "已儲存的政策有新版本。請重新載入後再儲存。",
+    "reload": "重新載入已儲存的規則",
+    "invalid": "請檢查規則欄位和套用範圍。",
+    "invalidPattern": "請輸入有效的 RE2 運算式。",
+    "permission": "需要系統管理員權限。",
+    "unavailable": "暫時無法讀取或更新遙測正規化規則。",
+    "kind": {
+      "SERVICE": "服務名稱",
+      "ENVIRONMENT": "環境名稱",
+      "RESOURCE": "端點資源名稱"
+    },
+    "source": {
+      "CATALOG": "目錄中繼資料",
+      "ATTRIBUTE": "遙測屬性",
+      "FIXED": "固定值"
+    },
+    "sourceValue": {
+      "CATALOG": "目錄欄位或標籤",
+      "ATTRIBUTE": "來源屬性名稱",
+      "FIXED": "標籤值"
+    },
+    "signal": {
+      "TRACES": "追蹤",
+      "LOGS": "日誌",
+      "METRICS": "指標"
+    }
+  },
   "exploreSaved": {
     "views": "檢視",
     "myView": "我的檢視",
@@ -5955,6 +6046,9 @@
     "edit": "編輯儀表板",
     "copy": "複製儀表板",
     "copyName": "{{name}} 副本",
+    "alertEvents": "告警時間標記",
+    "annotationError": "告警時間標記載入失敗",
+    "annotationLimit": "顯示前 200 則告警",
     "name": "儀表板名稱",
     "description": "說明",
     "key": "儀表板 ID",

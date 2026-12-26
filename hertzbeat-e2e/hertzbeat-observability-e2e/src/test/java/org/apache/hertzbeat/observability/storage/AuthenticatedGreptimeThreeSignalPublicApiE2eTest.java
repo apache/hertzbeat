@@ -140,6 +140,7 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
         assertLogIssuesAndFindings(queryContext, adminToken);
         assertCatalogPolicies(signalTimeNanos / 1_000_000L, adminToken);
         assertLogConfiguration(adminToken);
+        assertQueryProposals(adminToken);
     }
 
     private void assertFederatedSources(String token) throws Exception {
@@ -746,6 +747,7 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
     }
 
     private void assertCatalogDefinitions(String token) throws Exception {
+        assertMetricCatalog(token);
         String path = "/api/metrics/derived";
         String name = "derived.requests";
         Map<String, Object> draft = new LinkedHashMap<>();
@@ -794,6 +796,30 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
         return result;
     }
 
+    private void assertMetricCatalog(String token) throws Exception {
+        String usage = "/api/metrics/catalog/usage";
+        for (var kind : List.of("dashboards", "alerts")) {
+            var assets = authenticatedGet(usage, Map.of("metric", METRIC_QUERY, "kind", kind), token);
+            assertThat(assets.path("items").isArray()).isTrue();
+            assertThat(assets.path("incomplete").isBoolean()).isTrue();
+        }
+        String path = "/api/metrics/layout/catalog/columns";
+        var before = authenticatedGet(path, Map.of(), token);
+        var layout = Map.of("visible", List.of("metricName", "source"), "widths", Map.of("source", 192));
+        Map<String, Object> draft = new LinkedHashMap<>();
+        draft.put("revision", before.path("revision").asText(null));
+        draft.put("layout", layout);
+        var put = authorize(request(path).header("Content-Type", "application/json")
+                .PUT(HttpRequest.BodyPublishers.ofByteArray(OBJECT_MAPPER.writeValueAsBytes(draft))), token).build();
+        var response = send(put);
+        assertThat(response.statusCode()).isEqualTo(200);
+        var saved = OBJECT_MAPPER.readTree(response.body()).path("data");
+        assertThat(saved.path("revision").asText()).isNotBlank();
+        assertThat(saved.at("/layout/widths/source").asInt()).isEqualTo(192);
+        assertThat(authenticatedGet(path, Map.of(), token)).isEqualTo(saved);
+        assertThat(send(put).statusCode()).isEqualTo(409);
+    }
+
     private JsonNode catalogData(String path, Map<String, Object> draft, String token) throws Exception {
         var response = catalogPost(path, draft, token);
         assertThat(response.statusCode()).as(path).isEqualTo(200);
@@ -804,6 +830,24 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
 
     private HttpResponse<byte[]> catalogPost(String path, Map<String, Object> draft, String token) throws Exception {
         return send(postJson(path, OBJECT_MAPPER.writeValueAsBytes(draft), token));
+    }
+
+    private void assertQueryProposals(String token) throws Exception {
+        for (String signal : List.of("metrics", "logs")) {
+            String path = "/api/" + signal + "/query-proposal";
+            assertThat(catalogPost(path + "?source=external", Map.of(), null).statusCode()).isEqualTo(401);
+            assertThat(catalogPost(path + "?source=external", Map.of(), token).statusCode()).isEqualTo(400);
+        }
+        // This workspace is not authorized to read the dedicated self telemetry store.
+        assertThat(catalogPost("/api/logs/query-proposal?source=self", Map.of(), token).statusCode()).isEqualTo(403);
+        var literal = catalogData("/api/logs/query-proposal?source=external",
+                Map.of("question", "count", "scope", Map.of("start", "10", "end", "100", "search", "status:error")), token);
+        assertThat(literal.path("state").asText()).isEqualTo("literal");
+        var unsupported = catalogData("/api/metrics/query-proposal?source=self", Map.of(), token);
+        assertThat(unsupported.path("state").asText()).isEqualTo("unsupported");
+        var tooWide = catalogData("/api/metrics/query-proposal?source=external",
+                Map.of("question", "count", "scope", Map.of("start", 1, "end", 86_400_002L)), token);
+        assertThat(tooWide.path("state").asText()).isEqualTo("narrow_scope");
     }
 
     private void assertLogConfiguration(String token) throws Exception {
