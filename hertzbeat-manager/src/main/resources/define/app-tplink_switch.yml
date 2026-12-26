@@ -349,7 +349,7 @@ metrics:
           ja-JP: MTU
       - field: speed
         type: 0
-        unit: 'MB/s'
+        unit: 'Mbps'
         i18n:
           zh-CN: 接口速率
           en-US: Interface Speed
