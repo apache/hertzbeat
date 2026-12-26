@@ -86,14 +86,32 @@ public class OtlpGrpcServerConfig {
         private final ServerInterceptor authInterceptor;
         private Server server;
 
-        public void start() throws IOException {
-            server = NettyServerBuilder.forAddress(new InetSocketAddress(host, port))
-                    .addService(ServerInterceptors.intercept(metricsService, authInterceptor))
-                    .addService(ServerInterceptors.intercept(logsService, authInterceptor))
-                    .addService(ServerInterceptors.intercept(traceService, authInterceptor))
-                    .build()
-                    .start();
-            log.info("OTLP gRPC server started on {}:{}", host, port);
+        /**
+         * Binds the OTLP/gRPC listener, or gives it up for this run.
+         *
+         * <p>This is the bean's init method, so letting a bind failure escape would abort the whole
+         * application context: an optional side channel would then keep the monitoring system itself
+         * from starting, while HTTP ingestion on the main port stays perfectly able to serve the same
+         * signals. Degrade to "unavailable" and say how to fix it.
+         */
+        public void start() {
+            try {
+                server = NettyServerBuilder.forAddress(new InetSocketAddress(host, port))
+                        .addService(ServerInterceptors.intercept(metricsService, authInterceptor))
+                        .addService(ServerInterceptors.intercept(logsService, authInterceptor))
+                        .addService(ServerInterceptors.intercept(traceService, authInterceptor))
+                        .build()
+                        .start();
+                log.info("OTLP gRPC server started on {}:{}", host, port);
+            } catch (IOException exception) {
+                log.error("OTLP gRPC server could not bind {}:{}, so gRPC ingestion is unavailable for this run. "
+                        + "OTLP/HTTP ingestion on /api/otlp/v1 is unaffected. Set hertzbeat.otlp.grpc.port to a free "
+                        + "port, or hertzbeat.otlp.grpc.enabled=false to stop starting it.", host, port, exception);
+            }
+        }
+
+        boolean isRunning() {
+            return server != null;
         }
 
         public void stop() {
