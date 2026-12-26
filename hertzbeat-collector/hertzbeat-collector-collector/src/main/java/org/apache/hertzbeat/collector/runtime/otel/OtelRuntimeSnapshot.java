@@ -27,12 +27,14 @@ import java.time.Instant;
  * @param restartCount number of recovery attempts since Java Collector startup
  * @param changedAt last state transition
  * @param lastError safe diagnostic message without credentials
+ * @param logStart first diagnostic byte of this validation or launch attempt
  */
 public record OtelRuntimeSnapshot(
         OtelRuntimeState state,
         long pid,
         int restartCount,
         Instant changedAt,
-        String lastError
+        String lastError,
+        OtelRuntimeDiagnosticsReader.Cursor logStart
 ) {
 }

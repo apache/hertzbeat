@@ -17,6 +17,8 @@
 
 package org.apache.hertzbeat.ai.gateway.tool.dashboard;
 
+import org.apache.hertzbeat.manager.service.metric.NativeDashboardMetricService;
+import org.apache.hertzbeat.manager.service.entity.EntityWorkspaceAccessService;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -47,6 +49,7 @@ import org.apache.hertzbeat.manager.dao.SignalSavedViewDao;
 import org.apache.hertzbeat.manager.service.SignalDashboardPanelDraftService;
 import org.apache.hertzbeat.manager.service.SignalDashboardService;
 import org.apache.hertzbeat.manager.service.SignalSavedViewService;
+import org.apache.hertzbeat.manager.service.dashboard.DashboardHttpActions;
 import org.apache.hertzbeat.manager.service.impl.PersesDashboardDocumentValidator;
 import org.apache.hertzbeat.manager.service.impl.SignalDashboardConflictException;
 import org.apache.hertzbeat.manager.service.impl.SignalDashboardPanelDraftServiceImpl;
@@ -308,7 +311,7 @@ class SignalAssetToolsTest {
     }
 
     @Test
-    void legacyRawDashboardWritesAreExplicitlyUnsupported() {
+    void dashboardWritesRequireDocuments() {
         as(
                 "user",
                 "alice",
@@ -320,16 +323,10 @@ class SignalAssetToolsTest {
                                     () ->
                                             dashboardTool.upsertSignalDashboard(
                                                     SignalDashboard.builder()
-                                                            .dashboardKey("legacy")
+                                                            .dashboardKey("incomplete")
                                                             .revision(1L)
-                                                            .layout("[]")
-                                                            .widgets(
-                                                                    "[{\"url\":\"https://evil.example\"}]")
                                                             .build()));
-                    assertEquals(
-                            "Legacy dashboard edits are unsupported by AI tools; use the dashboard"
-                                + " page",
-                            failure.getMessage());
+                    assertEquals("A Perses dashboard document is required", failure.getMessage());
                     return null;
                 });
         verifyNoInteractions(dashboards);
@@ -341,7 +338,8 @@ class SignalAssetToolsTest {
         SignalSavedViewDao viewDao = mock(SignalSavedViewDao.class);
         SignalDashboardPanelDraftDao draftDao = mock(SignalDashboardPanelDraftDao.class);
         AgentDashboardToolService checkedDashboard = new AgentDashboardToolService(
-                new SignalDashboardServiceImpl(dashboardDao, new PersesDashboardDocumentValidator()));
+                new SignalDashboardServiceImpl(dashboardDao, new PersesDashboardDocumentValidator(), mock(NativeDashboardMetricService.class),
+                        mock(DashboardHttpActions.class), mock(EntityWorkspaceAccessService.class)));
         AgentSavedViewToolService checkedView = new AgentSavedViewToolService(new SignalSavedViewServiceImpl(viewDao));
         AgentDashboardPanelDraftToolService checkedDraft = new AgentDashboardPanelDraftToolService(
                 new SignalDashboardPanelDraftServiceImpl(draftDao));
@@ -352,10 +350,11 @@ class SignalAssetToolsTest {
                 () -> {
                     for (String route :
                             List.of(
-                                    "https://evil.example/log/manage",
-                                    "//evil.example/log/manage",
-                                    "/log/manage/../admin",
-                                    "/trace/manage")) {
+                                    "https://evil.example/explore?signal=logs",
+                                    "//evil.example/explore?signal=logs",
+                                    "/explore/../admin?signal=logs",
+                                    "/log/manage",
+                                    "/explore?signal=traces")) {
                         assertThrows(
                                 IllegalArgumentException.class,
                                 () ->

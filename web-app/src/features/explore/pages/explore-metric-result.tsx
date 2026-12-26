@@ -20,7 +20,7 @@ import type { MetricView } from '@/platform/perses';
 
 import { useTranslation } from 'react-i18next';
 import type { ExactTimeWindow } from '@/shared/query-context';
-import { MetricResult } from '../components/metric-result';
+import { DeclaringMetricResult } from './declare-metric-incident';
 import { buildCrossSignalPath, mergeExploreQuery, querySubmissionTimePatch } from '../model/explore-model';
 import type { MetricExploreQuery } from '../model/explore-query';
 import type { ExploreCurrentResultState } from '../model/explore-result-model';
@@ -31,6 +31,7 @@ type Props = {
   retry: () => Promise<void>;
   openPath: (path: string) => void;
   evidenceCurrent: boolean;
+  canDeclareIncident?: boolean | undefined;
   onViewChange?: ((view: MetricView) => void) | undefined;
   onTimeWindowChange?: ((window: ExactTimeWindow) => void) | undefined;
 };
@@ -41,6 +42,7 @@ export function ExploreMetricResult({
   retry,
   openPath,
   evidenceCurrent,
+  canDeclareIncident,
   onTimeWindowChange,
   onViewChange
 }: Props) {
@@ -51,7 +53,8 @@ export function ExploreMetricResult({
       buildCrossSignalPath(mergeExploreQuery(query, querySubmissionTimePatch(query, result.window)), 'logs', {})
     );
   return (
-    <MetricResult
+    <DeclaringMetricResult
+      canDeclare={Boolean(canDeclareIncident && evidenceCurrent && result.state.kind === 'ready')}
       data={result.data}
       state={result.state}
       retry={retry}

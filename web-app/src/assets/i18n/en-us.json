@@ -809,7 +809,8 @@
     "temporalWindowHint": "Rate, increase and delta use a fixed 5-minute lookback; Step changes evaluation spacing.",
     "countSeriesHint": "Count counts contributing series, not requests or observations.",
     "bucketHint": "Bucket boundaries (le) are retained. Bucket series are not latency values or percentiles.",
-    "bucketHelp": "Histogram bucket boundaries"
+    "bucketHelp": "Histogram bucket boundaries",
+    "data": "Data"
   },
   "exploreLog": {
     "mode": "Log mode",
@@ -2336,6 +2337,7 @@
       "environmentEmpty": "No environments"
     },
     "v3": {
+      "serverTime": "Server time {{time}}",
       "otherStatus": "Other statuses",
       "firingGroups": "{{count}} firing alert groups",
       "unavailableMonitors": "{{count}} unavailable monitors",
@@ -3205,6 +3207,7 @@
   },
   "systemConfig": {
     "title": "System settings",
+    "description": "Configure the shared language and time zone.",
     "loading": "Loading system settings…",
     "readOnly": "Only administrators can change system settings.",
     "recovery": "The saved settings could not be confirmed. Verify the current server settings before continuing.",
@@ -3776,7 +3779,8 @@
       "clearSaved": "Clear saved credential",
       "retainHint": "Leave blank to keep the saved credential",
       "enterHint": "Enter a credential",
-      "clearPending": "The saved credential will be cleared"
+      "clearPending": "The saved credential will be cleared",
+      "reenter": "The destination or authentication type changed. Enter the credential again."
     },
     "types": {
       "sms": "SMS",
@@ -6263,5 +6267,19 @@
   "dashboard.v3.traceSamplesUnsupported": "Anomalous trace queries are unsupported by this backend",
   "dashboard.v3.traceSamplesMissing": "No anomalous samples were retrieved for this window",
   "dashboard.v3.errorSpans": "Error spans {{count}}",
-  "aiWorkspace.composer.tooLarge": "Message exceeds the limit (32,768 characters or 48 KiB). Your draft is retained; shorten it before sending."
+  "aiWorkspace.composer.tooLarge": "Message exceeds the limit (32,768 characters or 48 KiB). Your draft is retained; shorten it before sending.",
+  "incident": {
+    "directory": "Workspace incidents",
+    "declare": "Declare incident",
+    "name": "Incident title",
+    "severity": "Severity",
+    "unknown": "Unknown severity",
+    "firstSignal": "First signal · retained graph",
+    "openGraph": "Return to live graph",
+    "empty": "No incidents in this workspace.",
+    "missing": "Incident not found.",
+    "changed": "The graph or declaration changed. Reopen the graph and review its measurements.",
+    "limit": "This graph is too large to retain. Narrow its range or groups.",
+    "failed": "Could not complete the incident request."
+  }
 }
