@@ -15,9 +15,29 @@
  * limitations under the License.
  */
 
+import { useSearchParams } from 'react-router-dom';
+import { readCatalogDeployment } from '@/shared/navigation/catalog-deployment';
+import { catalogServiceIdentity } from '../model/catalog-service-identity';
+import { ServiceDependencyAction } from './service-dependency-action';
 import { EntityDetailView } from '../components';
 import { useEntityDetailController } from '../controller';
 
 export function EntityDetailPage() {
-  return <EntityDetailView {...useEntityDetailController()} />;
+  const { state, actions } = useEntityDetailController();
+  const [params] = useSearchParams();
+  const deployment = readCatalogDeployment(params);
+  const service =
+    state.evidence.kind === 'ready'
+      ? catalogServiceIdentity(state.evidence.detail.entity, state.evidence.detail.identities, deployment)
+      : undefined;
+  const id = state.evidence.kind === 'ready' ? state.evidence.detail.entity.id : undefined;
+  const dependencies =
+    id && service && state.canWrite ? (
+      <ServiceDependencyAction
+        sourceEntityId={id}
+        scope={{ serviceName: service.name, serviceNamespace: service.namespace, environment: service.environment }}
+        chooseEnvironment={!deployment}
+      />
+    ) : undefined;
+  return <EntityDetailView state={state} actions={{ ...actions, dependencies }} />;
 }

@@ -117,6 +117,26 @@
       "rawLabel": "Advanced"
     }
   },
+  "logFederation": {
+    "title": "External tables",
+    "counts": "{{records}} record variants · {{deliveries}} source rows · {{conflicts}} conflicting IDs",
+    "records": "External log records",
+    "record": "Source identity and raw record",
+    "time": "Event time (ns)",
+    "service": "Service",
+    "status": "Status",
+    "sources": "Sources",
+    "conflict": "Conflicting records",
+    "window": "UTC window [{{from}}, {{to}})",
+    "loadError": "Could not load sources.",
+    "noSources": "No external tables configured for this workspace.",
+    "search": "Search",
+    "source_unavailable": "Source {{source}} is unavailable.",
+    "source_denied": "Source {{source}} denied read access.",
+    "source_malformed": "Source {{source}} returned invalid records.",
+    "source_limit": "Source {{source}} exceeded the search limit. Narrow the time window or filters.",
+    "queryError": "Could not complete the search. Check the time window and sources."
+  },
   "exploreInvestigation": {
     "title": "Focused investigation",
     "exactWindow": "Exact investigation window",
@@ -247,6 +267,10 @@
     "metrics": {
       "red": "RED summary",
       "service": "Service metrics",
+      "loadingService": "Loading service metrics…",
+      "loadingRed": "Loading request, error and latency figures…",
+      "observedSpans": "From server spans in this window",
+      "selectedService": "Matched service · {{service}}",
       "requestRate": "Request rate",
       "errorRate": "Error rate",
       "latencyP95": "P95 latency",
@@ -273,6 +297,7 @@
       "no_data": "No matching evidence in this window. Return to results to adjust the query.",
       "not_found": "The selected record was not found in this window. Return to results and query again.",
       "not_correlated": "No correlation identity is available for this signal.",
+      "permission_denied": "You do not have access to this signal.",
       "storage_unavailable": "Signal storage is unavailable. Refresh after storage recovers.",
       "malformed_data": "Storage returned malformed evidence. Refresh or inspect the storage response.",
       "limit_exceeded": "The query exceeds the supported limit. Return to results and narrow the window or filters.",
@@ -881,7 +906,8 @@
       "later": "Move {{field}} later",
       "moveLeft": "Move {{field}} left",
       "moveRight": "Move {{field}} right",
-      "reorderHint": "Drag a column header to reorder columns.",
+      "width": "{{field}} width (px)",
+      "reorderHint": "Drag the handle to move this column, or focus it and press Left or Right.",
       "actions": "All column actions",
       "insertLeft": "Insert column to the left",
       "insertRight": "Insert column to the right",
@@ -1205,6 +1231,7 @@
     "logExport": {
       "action": "Export",
       "page": "Current page",
+      "returnedSample": "Current sample",
       "results": "Returned results",
       "source": "Source JSON",
       "all": "All matches",
@@ -1587,6 +1614,10 @@
     },
     "logCalculatedV2": {
       "formula": "Formula",
+      "extractSelection": "Extract selection",
+      "selectionHint": "Select part of the sample to capture it. Select another part to add a capture.",
+      "tapToParse": "Tap to Parse",
+      "selectionUnavailable": "A bounded rule could not isolate this selection. Change the selection or edit the pattern.",
       "extraction": "Extraction",
       "engine": "Method",
       "source": "Source field",
@@ -1631,6 +1662,7 @@
       },
       "functionDescriptions": {
         "abs": "Absolute value",
+        "ceil": "Round up to an integer",
         "ceiling": "Round up to an integer",
         "floor": "Round down to an integer",
         "min": "Smallest numeric argument",

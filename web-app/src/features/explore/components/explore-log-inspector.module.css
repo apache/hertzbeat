@@ -51,6 +51,7 @@
 .navigation,
 .findingActions,
 .actions {
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   gap: var(--hb-space-1);
@@ -142,7 +143,6 @@
   .inspector {
     width: 100%;
     top: 0;
-    z-index: 1001;
   }
 
   .actions {

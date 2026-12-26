@@ -18,8 +18,7 @@
 import { Button, Select } from 'antd';
 import { useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useLogIssueLifecycle } from '../controller/use-log-error-issues';
-import type { IssueRequest } from '../controller/log-issue-request';
+import { useLogIssueLifecycle, type IssueRequest } from '../controller/use-log-error-issues';
 import { formatIssueTime, type IssueAction, type IssueTimeline } from '../model/log-error-issues';
 import { PatternPager } from '../components/log-pattern-controls';
 import styles from '../components/log-issues.module.css';

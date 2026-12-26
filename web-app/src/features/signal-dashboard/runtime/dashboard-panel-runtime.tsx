@@ -15,6 +15,8 @@
  * limitations under the License.
  */
 
+import { DashboardConfiguredResults } from './dashboard-configured-results';
+import { selectableDashboardTable } from '../model/dashboard-table-display';
 import { DashboardLogAnalysis } from './dashboard-log-analysis';
 import { DashboardPanelActions } from './dashboard-panel-actions';
 import { useTranslation } from 'react-i18next';
@@ -99,6 +101,7 @@ function ResolvedDashboardPanel({
   };
   const data = result;
   const plugin = props.panel.spec.plugin;
+  if (usesRowTools(props, data)) return <DashboardConfiguredResults props={props} row={data} />;
   if (data.kind === 'metrics' || data.kind === 'metric-composition')
     return <DashboardMetricPanel data={data} plugin={plugin} common={common} timeZone={props.timeZone} />;
   if (data.kind === 'log-analysis')
@@ -133,4 +136,15 @@ function ResolvedDashboardPanel({
   if (data.kind === 'trace-spans' || data.kind === 'trace-groups')
     return <DashboardTraceAnalytics {...data} display={dashboardTraceDisplay(plugin)} timeZone={props.timeZone} />;
   return <HertzBeatTracingGanttChartResult {...common} query={data.query} outcome={data.outcome} />;
+}
+
+function usesRowTools(
+  props: DashboardPanelRuntimeProps,
+  row: NonNullable<ReturnType<typeof useDashboardPanelQuery>['result']['data']>
+) {
+  return (
+    selectableDashboardTable(props.panel.spec.plugin) &&
+    row.outcome.state === 'ready' &&
+    ['metrics', 'metric-composition', 'logs', 'calculated-logs', 'trace-table'].includes(row.kind)
+  );
 }

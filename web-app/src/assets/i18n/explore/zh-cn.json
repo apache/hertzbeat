@@ -117,6 +117,26 @@
       "rawLabel": "高级"
     }
   },
+  "logFederation": {
+    "title": "外部日志表",
+    "counts": "{{records}} 个记录版本 · {{deliveries}} 条源行 · {{conflicts}} 个身份冲突",
+    "records": "外部日志记录",
+    "record": "来源身份及原文",
+    "time": "事件时间（纳秒）",
+    "service": "服务",
+    "status": "状态",
+    "sources": "来源",
+    "conflict": "记录冲突",
+    "window": "UTC 时间范围 [{{from}}, {{to}})",
+    "loadError": "无法读取来源。",
+    "noSources": "此工作区尚未配置外部日志表。",
+    "search": "搜索",
+    "source_unavailable": "来源 {{source}} 不可用。",
+    "source_denied": "来源 {{source}} 拒绝读取。",
+    "source_malformed": "来源 {{source}} 返回了无效记录。",
+    "source_limit": "来源 {{source}} 超出搜索上限。请缩小时间范围或收紧筛选条件。",
+    "queryError": "无法完成搜索。请检查时间范围和来源。"
+  },
   "exploreInvestigation": {
     "title": "聚焦调查",
     "exactWindow": "精确调查时间范围",
@@ -247,6 +267,10 @@
     "metrics": {
       "red": "RED 摘要",
       "service": "服务指标",
+      "loadingService": "正在加载服务指标…",
+      "loadingRed": "正在加载请求、错误和延迟数据…",
+      "observedSpans": "基于此时窗内的服务端 Span",
+      "selectedService": "匹配服务 · {{service}}",
       "requestRate": "请求速率",
       "errorRate": "错误率",
       "latencyP95": "P95 延迟",
@@ -273,6 +297,7 @@
       "no_data": "此时间窗内没有匹配证据。返回结果后可调整查询。",
       "not_found": "此时间窗内未找到所选记录。请返回结果重新查询。",
       "not_correlated": "此信号没有可用的关联标识。",
+      "permission_denied": "当前账号没有此信号的读取权限。",
       "storage_unavailable": "信号存储不可用。存储恢复后可刷新重试。",
       "malformed_data": "存储返回的证据格式无效。请刷新或检查存储响应。",
       "limit_exceeded": "查询超过支持上限。请返回结果缩小时间窗或过滤范围。",
@@ -881,7 +906,8 @@
       "later": "将 {{field}} 后移",
       "moveLeft": "将 {{field}} 左移",
       "moveRight": "将 {{field}} 右移",
-      "reorderHint": "拖动列标题可调整列顺序。",
+      "width": "{{field}}列宽（px）",
+      "reorderHint": "拖动手柄可移动此列，也可以聚焦手柄后按左右方向键。",
       "actions": "所有列操作",
       "insertLeft": "在左侧插入列",
       "insertRight": "在右侧插入列",
@@ -1205,6 +1231,7 @@
     "logExport": {
       "action": "导出",
       "page": "当前页",
+      "returnedSample": "当前样本",
       "results": "已返回的结果",
       "source": "源 JSON",
       "all": "全部匹配",
@@ -1587,6 +1614,10 @@
     },
     "logCalculatedV2": {
       "formula": "公式",
+      "extractSelection": "提取选中文本",
+      "selectionHint": "选中部分样本文本以提取，再选一处可添加另一个字段。",
+      "tapToParse": "点选提取",
+      "selectionUnavailable": "无法在规则限制内单独提取所选内容。请调整选区或编辑模式。",
       "extraction": "提取",
       "engine": "方式",
       "source": "源字段",
@@ -1631,6 +1662,7 @@
       },
       "functionDescriptions": {
         "abs": "绝对值",
+        "ceil": "向上取整",
         "ceiling": "向上取整",
         "floor": "向下取整",
         "min": "取最小数值",

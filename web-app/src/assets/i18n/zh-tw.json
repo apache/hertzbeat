@@ -1,5 +1,11 @@
 {
   "common": {
+    "columns": {
+      "moveLeft": "將 {{field}} 左移",
+      "moveRight": "將 {{field}} 右移",
+      "reset": "重設欄位",
+      "reorderHint": "拖曳欄標題即可調整欄位順序。"
+    },
     "requiredField": "請填寫此必填欄位。",
     "resizeColumn": "調整 {{field}} 欄寬。拖曳邊緣或使用左右鍵，Shift 加大步長。",
     "notFound": {
@@ -56,7 +62,42 @@
   },
   "serviceMap": {
     "relationBatch": "此時段還有呼叫關係可載入。",
-    "missingProfiles": "部分服務資料暫時無法取得，地圖顯示已查到的呼叫。"
+    "missingProfiles": "部分服務資料暫時無法取得，地圖顯示已查到的呼叫。",
+    "collapseGroups": "收起群組",
+    "downstream": "下游",
+    "errorsOnEdge": "{{count}} 次錯誤",
+    "expandGroups": "展開群組",
+    "groupBy": "分組",
+    "healthValues": {
+      "unknown": "未知",
+      "healthy": "健康",
+      "degraded": "降級",
+      "critical": "嚴重",
+      "paused": "已暫停"
+    },
+    "inferred": "推斷依賴",
+    "nextResources": "下一頁",
+    "otherServices": "其他服務",
+    "previousResources": "上一頁",
+    "resource": "資源",
+    "resourceMeasures": {
+      "requests": "次數",
+      "errors": "錯誤"
+    },
+    "sampleError": "錯誤",
+    "callerOperation": "呼叫端操作",
+    "expandInvestigation": "展開依賴調查",
+    "invokedResources": "呼叫的資源",
+    "noCalls": "時段內未觀測到呼叫",
+    "noSamples": "所選時段內無相符樣本",
+    "receiverP95": "接收端 P95",
+    "requestsErrors": "請求與錯誤",
+    "resourceCount": "共 {{count}} 組",
+    "searchResources": "搜尋資源或操作",
+    "senderP95": "傳送端 P95",
+    "sampleSpan": "範例 Span",
+    "timingSamples": "{{count}} 個耗時樣本",
+    "upstream": "上游"
   },
   "topology": {
     "title": "拓撲",
@@ -210,6 +251,28 @@
       "missing": "已不再觀測到",
       "unavailable": "暫不可用"
     }
+  },
+  "catalogDependency": {
+    "correct": "修正推斷依賴",
+    "manage": "管理依賴",
+    "action": "處理方式",
+    "ignore": "忽略此推斷",
+    "retarget": "改綁至目錄服務",
+    "add": "新增依賴",
+    "decisions": "已有人工決定",
+    "restore": "恢復推斷",
+    "remove": "撤銷聲明",
+    "unspecified": "未指定",
+    "failed": "讀取或儲存失敗，請重新整理並核對目前狀態。",
+    "empty": "此部署尚無人工決定。",
+    "state": {
+      "ignore": "已忽略",
+      "retarget": "已改綁",
+      "declare": "已聲明"
+    },
+    "declared": "手動聲明的依賴",
+    "reassigned": "已改綁的推斷依賴",
+    "declaredCount": "手動聲明 {{count}} 條"
   },
   "entity": {
     "results": {
@@ -5790,6 +5853,8 @@
     }
   },
   "services": {
+    "showAllColumns": "全部欄位",
+    "compactColumns": "精簡欄位",
     "title": "服務",
     "description": "檢查已登記服務、請求 RED 和已觀測鏈路操作。",
     "search": "尋找服務",
@@ -5876,7 +5941,56 @@
       "requestCount": "已觀測請求",
       "latencyP95Ms": "P95 延遲",
       "name": "服務"
-    }
+    },
+    "databaseCalls": "資料庫呼叫",
+    "databaseOperation": "上報的操作",
+    "databaseSampling": "根據觀測到的資料庫用戶端 Span 計算，P95 為估算值。",
+    "databaseTarget": "資料庫",
+    "endpointFlow": {
+      "title": "相依圖",
+      "coverage": "顯示 {{shown}} 條可用請求路徑中的 {{matched}} 條。時段內共 {{total}} 個請求，已抽樣 {{sampled}} 個。",
+      "setStart": "設為起點",
+      "setEnd": "設為終點",
+      "clearStart": "清除起點 · {{name}}",
+      "clearEnd": "清除終點 · {{name}}",
+      "edgeRequests": "樣本請求數 · {{count}}"
+    },
+    "endpointLatency": {
+      "title": "延遲分布",
+      "empty": "此端點在所選時段沒有已量測的耗時。",
+      "below": "小於 {{max}} ms",
+      "between": "{{min}}–<{{max}} ms",
+      "atLeast": "{{min}} ms 及以上"
+    },
+    "endpointRequests": {
+      "back": "返回端點清單",
+      "view": "端點證據",
+      "evidence": "來源",
+      "parentSpans": "Span 父子關係",
+      "noCallers": "未觀測到此端點的上游呼叫。",
+      "noDownstream": "未觀測到此端點的下游相依項。",
+      "empty": "沒有符合所選條件的請求。",
+      "duration": "耗時"
+    },
+    "endpoints": "端點",
+    "noDatabaseCalls": "所選時段沒有資料庫 Span",
+    "noObservedResources": "此時間範圍內沒有伺服器端 Span 證據",
+    "observedResources": "服務操作與端點",
+    "requestTime": {
+      "title": "請求耗時分解",
+      "average": "平均每請求耗時",
+      "total": "累計耗時",
+      "share": "耗時占比",
+      "measure": "耗時指標",
+      "empty": "此時間範圍內未觀測到伺服器端請求。",
+      "coverage": "共觀測到 {{requests}} 個請求，其中 {{measured}} 個可計算耗時。",
+      "sampled": "已在各時段抽取 {{sampled}} 個請求。",
+      "incomplete": "{{skipped}} 個請求的時間資訊缺失或不一致。",
+      "limited": "{{skipped}} 個請求超出追蹤大小上限。",
+      "overlap": "每段時間歸入當時仍在執行的最深層呼叫。多個呼叫並行時，重疊時間由它們均分。",
+      "other": "其他項目"
+    },
+    "resourceSampling": "依已觀測的伺服器端 Span 統計。分位數為近似值。"
   },
   "otlpNormalization": {
     "integrations": {
@@ -5967,6 +6081,17 @@
       "LOGS": "日誌",
       "METRICS": "指標"
     }
+  },
+  "serviceAssignment": {
+    "action": "變更檔案關聯",
+    "scope": "此設定適用於 {{service}} 在所有環境中的部署。",
+    "mode": "關聯方式",
+    "automatic": "自動比對",
+    "assigned": "指定服務檔案",
+    "detached": "解除關聯",
+    "missing": "原先關聯的資源已刪除。請選擇此服務的比對方式。",
+    "target": "服務檔案",
+    "failed": "無法更新關聯。請重新開啟並確認目前的選擇。"
   },
   "exploreSaved": {
     "views": "檢視",
@@ -6060,6 +6185,29 @@
     "alertEvents": "告警時間標記",
     "annotationError": "告警時間標記載入失敗",
     "annotationLimit": "顯示前 200 則告警",
+    "selectOneRow": "選取一列以檢視原始值或執行動作",
+    "previewFailed": "無法產生請求預覽",
+    "sendTest": "傳送測試請求",
+    "sendFailed": "傳送失敗或回應不可用，請先確認接收端。",
+    "executeAction": "執行動作",
+    "previewRequest": "預覽請求",
+    "rowActions": "列動作",
+    "selectRows": "選取列並查看原始值",
+    "targetsFailed": "無法載入允許的目標",
+    "noTargets": "此工作區尚未設定 HTTP 目標",
+    "httpAction": "HTTP 動作",
+    "addAction": "新增 HTTP 動作",
+    "actionName": "操作名稱",
+    "actionTarget": "允許的目標",
+    "bodyType": "內文格式",
+    "requestBody": "請求內文",
+    "credentialRef": "憑證參照",
+    "httpMethod": "請求方法",
+    "openLog": "檢視日誌",
+    "openMonitor": "檢視監控",
+    "openTrace": "檢視追蹤",
+    "originalValues": "檢視原始值",
+    "parameters": "查詢參數",
     "name": "儀表板名稱",
     "description": "說明",
     "key": "儀表板 ID",

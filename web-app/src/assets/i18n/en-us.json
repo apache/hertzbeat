@@ -1,5 +1,11 @@
 {
   "common": {
+    "columns": {
+      "moveLeft": "Move {{field}} left",
+      "moveRight": "Move {{field}} right",
+      "reset": "Reset columns",
+      "reorderHint": "Drag a column header to reorder columns."
+    },
     "requiredField": "Please fill in this required field.",
     "resizeColumn": "Resize {{field}}. Drag the edge or use Left/Right; hold Shift for larger steps.",
     "notFound": {
@@ -56,7 +62,42 @@
   },
   "serviceMap": {
     "relationBatch": "More relationships are available in this window.",
-    "missingProfiles": "Some service details could not be loaded. The map shows observed calls."
+    "missingProfiles": "Some service details could not be loaded. The map shows observed calls.",
+    "collapseGroups": "Collapse groups",
+    "downstream": "Downstream",
+    "errorsOnEdge": "Errors {{count}}",
+    "expandGroups": "Expand groups",
+    "groupBy": "Group by",
+    "healthValues": {
+      "unknown": "Unknown",
+      "healthy": "Healthy",
+      "degraded": "Degraded",
+      "critical": "Critical",
+      "paused": "Paused"
+    },
+    "inferred": "Inferred dependency",
+    "nextResources": "Next",
+    "otherServices": "Other services",
+    "previousResources": "Previous",
+    "resource": "Resource",
+    "resourceMeasures": {
+      "requests": "Calls",
+      "errors": "Errors"
+    },
+    "sampleError": "Error",
+    "callerOperation": "Caller operation",
+    "expandInvestigation": "Expand dependency investigation",
+    "invokedResources": "Invoked resources",
+    "noCalls": "No observed calls",
+    "noSamples": "No matching samples in this window",
+    "receiverP95": "Receiver P95",
+    "requestsErrors": "Requests and errors",
+    "resourceCount": "Groups: {{count}}",
+    "searchResources": "Search resources or operations",
+    "senderP95": "Sender P95",
+    "sampleSpan": "Sample span",
+    "timingSamples": "{{count}} measured",
+    "upstream": "Upstream"
   },
   "topology": {
     "title": "Topology",
@@ -210,6 +251,28 @@
       "missing": "No longer observed",
       "unavailable": "Unavailable"
     }
+  },
+  "catalogDependency": {
+    "correct": "Correct inferred dependency",
+    "manage": "Manage dependencies",
+    "action": "Correction",
+    "ignore": "Ignore inferred dependency",
+    "retarget": "Associate with a catalog service",
+    "add": "Add dependency",
+    "decisions": "Saved decisions",
+    "restore": "Restore inference",
+    "remove": "Remove declaration",
+    "unspecified": "Unspecified",
+    "failed": "Could not read or save this decision. Refresh to review the current state.",
+    "empty": "No decisions for this deployment.",
+    "state": {
+      "ignore": "Ignored",
+      "retarget": "Reassigned",
+      "declare": "Declared"
+    },
+    "declared": "Manually declared dependency",
+    "reassigned": "Inferred target reassigned",
+    "declaredCount": "{{count}} declared"
   },
   "entity": {
     "results": {
@@ -5790,6 +5853,8 @@
     }
   },
   "services": {
+    "showAllColumns": "All columns",
+    "compactColumns": "Compact columns",
     "title": "Services",
     "description": "Inspect registered services, request RED and observed trace operations.",
     "search": "Find services",
@@ -5876,7 +5941,56 @@
       "requestCount": "Observed requests",
       "latencyP95Ms": "P95 latency",
       "name": "Service"
-    }
+    },
+    "databaseCalls": "Database calls",
+    "databaseOperation": "Reported operation",
+    "databaseSampling": "Observed database client spans. P95 is approximate.",
+    "databaseTarget": "Database",
+    "endpointFlow": {
+      "title": "Dependency map",
+      "coverage": "Showing {{matched}} of {{shown}} available request paths. Sampled {{sampled}} of {{total}} requests.",
+      "setStart": "Set as start",
+      "setEnd": "Set as end",
+      "clearStart": "Clear start · {{name}}",
+      "clearEnd": "Clear end · {{name}}",
+      "edgeRequests": "Requests in sample · {{count}}"
+    },
+    "endpointLatency": {
+      "title": "Latency distribution",
+      "empty": "No measured durations for this endpoint and window.",
+      "below": "Under {{max}} ms",
+      "between": "{{min}}–<{{max}} ms",
+      "atLeast": "{{min}} ms or more"
+    },
+    "endpointRequests": {
+      "back": "Back to endpoints",
+      "view": "Endpoint evidence",
+      "evidence": "Evidence",
+      "parentSpans": "Parent span links",
+      "noCallers": "No observed callers for this endpoint.",
+      "noDownstream": "No observed downstream dependencies for this endpoint.",
+      "empty": "No requests match this selection.",
+      "duration": "Duration"
+    },
+    "endpoints": "Endpoints",
+    "noDatabaseCalls": "No database spans in this window",
+    "noObservedResources": "No server span evidence in this window",
+    "observedResources": "Service operations and endpoints",
+    "requestTime": {
+      "title": "Request time breakdown",
+      "average": "Average per request",
+      "total": "Total time spent",
+      "share": "Share of time",
+      "measure": "Time measure",
+      "empty": "No observed server requests in this window.",
+      "coverage": "Measured {{measured}} of {{requests}} observed requests.",
+      "sampled": "Sampled {{sampled}} across the time window.",
+      "incomplete": "Incomplete or inconsistent timing in {{skipped}}.",
+      "limited": "{{skipped}} exceeded the trace size limit.",
+      "overlap": "Each interval belongs to the deepest active spans. Parallel spans split their overlap equally.",
+      "other": "Other contributors"
+    },
+    "resourceSampling": "Observed server spans. Percentiles are approximate."
   },
   "otlpNormalization": {
     "integrations": {
@@ -5967,6 +6081,17 @@
       "LOGS": "Logs",
       "METRICS": "Metrics"
     }
+  },
+  "serviceAssignment": {
+    "action": "Change catalog assignment",
+    "scope": "This decision applies to {{service}} in every environment.",
+    "mode": "Catalog assignment",
+    "automatic": "Match automatically",
+    "assigned": "Choose a catalog service",
+    "detached": "Keep detached",
+    "missing": "The assigned resource was deleted. Choose how to match this service.",
+    "target": "Catalog service",
+    "failed": "Could not update the assignment. Reopen it to review the current selection."
   },
   "exploreSaved": {
     "queryActions": "Query actions",
@@ -6060,6 +6185,29 @@
     "alertEvents": "Alert events",
     "annotationError": "Could not load alert events",
     "annotationLimit": "Showing the first 200 alert events",
+    "selectOneRow": "Select one row to inspect or act",
+    "previewFailed": "Could not preview this request",
+    "sendTest": "Send test request",
+    "sendFailed": "Request failed or response unavailable. Check the receiver before retrying.",
+    "executeAction": "Execute action",
+    "previewRequest": "Preview request",
+    "rowActions": "Row actions",
+    "selectRows": "Select rows and inspect values",
+    "targetsFailed": "Could not load allowed destinations",
+    "noTargets": "No HTTP destinations configured for this workspace",
+    "httpAction": "HTTP action",
+    "addAction": "Add HTTP action",
+    "actionName": "Action name",
+    "actionTarget": "Allowed destination",
+    "bodyType": "Body format",
+    "requestBody": "Request body",
+    "credentialRef": "Credential reference",
+    "httpMethod": "Request method",
+    "openLog": "Open log",
+    "openMonitor": "Open monitor",
+    "openTrace": "Open trace",
+    "originalValues": "Original values",
+    "parameters": "Query parameters",
     "name": "Dashboard name",
     "description": "Description",
     "key": "Dashboard ID",

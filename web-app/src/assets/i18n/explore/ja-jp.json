@@ -117,6 +117,26 @@
       "rawLabel": "詳細"
     }
   },
+  "logFederation": {
+    "title": "外部ログテーブル",
+    "counts": "記録の種類 {{records}} 件 · ソース行 {{deliveries}} 件 · ID の競合 {{conflicts}} 件",
+    "records": "外部ログ記録",
+    "record": "ソース識別子と原文",
+    "time": "イベント時刻（ナノ秒）",
+    "service": "サービス",
+    "status": "ステータス",
+    "sources": "ソース",
+    "conflict": "記録の競合",
+    "window": "UTC 時間範囲 [{{from}}, {{to}})",
+    "loadError": "ソースを取得できません。",
+    "noSources": "このワークスペースには外部ログテーブルが設定されていません。",
+    "search": "検索",
+    "source_unavailable": "ソース {{source}} を利用できません。",
+    "source_denied": "ソース {{source}} が読み取りを拒否しました。",
+    "source_malformed": "ソース {{source}} が無効な記録を返しました。",
+    "source_limit": "ソース {{source}} が検索上限を超えました。時間範囲か条件を絞ってください。",
+    "queryError": "検索できませんでした。時間範囲とソースを確認してください。"
+  },
   "exploreInvestigation": {
     "title": "フォーカス調査",
     "exactWindow": "正確な調査時間範囲",
@@ -247,6 +267,10 @@
     "metrics": {
       "red": "RED 概要",
       "service": "サービスメトリクス",
+      "loadingService": "サービスメトリクスを読み込み中…",
+      "loadingRed": "リクエスト、エラー、レイテンシーを読み込み中…",
+      "observedSpans": "この時間範囲のサーバースパンから集計",
+      "selectedService": "一致したサービス · {{service}}",
       "requestRate": "リクエスト率",
       "errorRate": "エラー率",
       "latencyP95": "P95 レイテンシー",
@@ -273,6 +297,7 @@
       "no_data": "この時間枠に一致する証拠はありません。結果に戻ってクエリを調整できます。",
       "not_found": "この時間枠に選択したレコードが見つかりません。結果に戻って再クエリしてください。",
       "not_correlated": "このシグナルには相関に利用できる識別情報がありません。",
+      "permission_denied": "このシグナルにアクセスする権限がありません。",
       "storage_unavailable": "シグナルストレージを利用できません。復旧後に更新してください。",
       "malformed_data": "ストレージが無効な証拠を返しました。更新するかストレージ応答を確認してください。",
       "limit_exceeded": "クエリが上限を超えています。結果に戻って時間枠やフィルターを絞ってください。",
@@ -881,7 +906,8 @@
       "later": "{{field}} を後へ",
       "moveLeft": "{{field}} を左へ移動",
       "moveRight": "{{field}} を右へ移動",
-      "reorderHint": "列見出しをドラッグして列を並べ替えます。",
+      "width": "{{field}} の列幅（px）",
+      "reorderHint": "ハンドルをドラッグするか、ハンドルにフォーカスして左右の矢印キーを押すと列を移動できます。",
       "actions": "すべての列操作",
       "insertLeft": "左側に列を挿入",
       "insertRight": "右側に列を挿入",
@@ -1205,6 +1231,7 @@
     "logExport": {
       "action": "エクスポート",
       "page": "現在のページ",
+      "returnedSample": "現在のサンプル",
       "results": "取得済みの結果",
       "source": "元の JSON",
       "all": "一致するすべての結果",
@@ -1587,6 +1614,10 @@
     },
     "logCalculatedV2": {
       "formula": "数式",
+      "extractSelection": "選択範囲を抽出",
+      "selectionHint": "サンプルの一部を選択して抽出します。別の範囲を選ぶと抽出項目を追加できます。",
+      "tapToParse": "選択して抽出",
+      "selectionUnavailable": "ルールの制限内でこの範囲を特定できません。選択範囲またはパターンを変更してください。",
       "extraction": "抽出",
       "engine": "方式",
       "source": "元フィールド",
@@ -1631,6 +1662,7 @@
       },
       "functionDescriptions": {
         "abs": "絶対値",
+        "ceil": "整数に切り上げ",
         "ceiling": "整数に切り上げ",
         "floor": "整数に切り捨て",
         "min": "最小の数値",
