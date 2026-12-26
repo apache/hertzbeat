@@ -26,6 +26,17 @@ export const servicesQueryKeys = {
       servicesExactWindow(query),
       revision
     ),
+  costConfiguration: (workspaceId: string) => [...root, 'cost-configuration', workspaceId] as const,
+  insightSource: (source: string, scope: string | undefined, workspaceId: string) =>
+    [...root, 'insights', source, scope, workspaceId] as const,
+  costs: (scope: string | undefined, workspaceId: string) => [...root, 'costs', scope, workspaceId] as const,
+  frontendActivity: (scope: string, workspaceId: string) => [...root, 'frontend-activity', scope, workspaceId] as const,
+  profileInventory: (scope: string | undefined, workspaceId: string) =>
+    [...root, 'profiling', 'inventory', scope, workspaceId] as const,
+  profileStacks: (scope: string | undefined, workspaceId: string, type: string | undefined) =>
+    [...root, 'profiling', 'stacks', scope, workspaceId, type] as const,
+  retainedProfileSeries: (scope: string | undefined, workspaceId: string, type: string | undefined) =>
+    [...root, 'profiling', 'retained-series', scope, workspaceId, type] as const,
   requestTime: (scope: string | undefined, revision: number) => [...root, 'request-time', scope, revision] as const,
   endpointLatency: (scope: string | undefined, revision: number) =>
     [...root, 'endpoint-latency', scope, revision] as const,
@@ -41,7 +52,16 @@ export const servicesQueryKeys = {
     [...root, 'integration-names', instance, scope, page] as const,
   integrationAssets: (instance: string, base: string, alias: string) =>
     [...root, 'integration-assets', instance, base, alias] as const,
-  observation: (workspaceId: string, scope: ServicesQuery) => [...root, 'observation', workspaceId, scope] as const,
+  observation: (workspaceId: string, scope: ServicesQuery) =>
+    [
+      ...root,
+      'observation',
+      workspaceId,
+      scope.serviceName,
+      scope.serviceNamespace,
+      scope.environment,
+      servicesExactWindow(scope)
+    ] as const,
   list: (query: ServicesQuery) =>
     [...root, 'list', query.search, query.environmentFilter, query.pageIndex ?? 0] as const,
   detail: (id: number) => [...root, 'detail', id] as const,

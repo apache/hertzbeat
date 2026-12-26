@@ -22,6 +22,10 @@ import { buildObservedRecordPath } from '@/shared/navigation/catalog-deployment'
 import { buildServicesPath, servicesExactWindow, type ServicesQuery } from '@/shared/navigation/services-path';
 import { OperationalPage, OperationalPageHeader, OperationalStatePanel } from '@/shared/operational-page';
 import { formatShortLocalTimeRange } from '@/shared/time';
+import { ServiceInsightsSection } from './service-insights-section';
+import { ServiceProfilingSection } from './service-profiling-section';
+import { ServiceFrontendActivitySection } from './service-frontend-activity';
+import { ServiceCostSection } from './service-cost-section';
 import { ObservedEndpoints } from './observed-endpoints';
 import { ServiceAssignmentAction } from './service-assignment';
 import { useObservedService } from '../controller/use-observed-service';
@@ -55,7 +59,7 @@ export function ObservedServicePage({ query }: { query: ServicesQuery }) {
         ) : read.isPending ? (
           <OperationalStatePanel kind="loading" title={t('common.loading')} />
         ) : read.data ? (
-          <Observation row={read.data} query={query} />
+          <Observation row={read.data} query={query} workspaceId={workspaceId} />
         ) : (
           <OperationalStatePanel kind="empty" title={t('services.pageEmpty')} />
         )}
@@ -64,11 +68,20 @@ export function ObservedServicePage({ query }: { query: ServicesQuery }) {
   );
 }
 
-function Observation({ row, query }: { row: ServiceObservationRow; query: ServicesQuery }) {
+function Observation({
+  row,
+  query,
+  workspaceId
+}: {
+  row: ServiceObservationRow;
+  query: ServicesQuery;
+  workspaceId: string;
+}) {
   const { t } = useTranslation();
   const { identity, entity, registrationConflict, registrationDetached } = row;
   const window = servicesExactWindow(query);
   if (!identity || !window) return null;
+  const evidence = { state: { query }, workspaceId };
   return (
     <div className={observed.observedBody}>
       <Descriptions size="small" column={{ xs: 1, sm: 2, lg: 3 }}>
@@ -105,6 +118,10 @@ function Observation({ row, query }: { row: ServiceObservationRow; query: Servic
           </Link>
         )}
       </ObservedEndpoints>
+      <ServiceInsightsSection {...evidence} />
+      <ServiceProfilingSection {...evidence} />
+      <ServiceFrontendActivitySection {...evidence} />
+      <ServiceCostSection {...evidence} />
     </div>
   );
 }
