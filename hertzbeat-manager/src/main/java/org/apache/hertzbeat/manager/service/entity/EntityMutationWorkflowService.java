@@ -183,31 +183,39 @@ public class EntityMutationWorkflowService {
             target.references++;
             return target;
         });
-        referenceLock.lock.lock();
+        try {
+            referenceLock.lock.lock();
+        } catch (RuntimeException | Error ex) {
+            releaseMutationReference(lockKey, referenceLock);
+            throw ex;
+        }
         return new MutationLockHandle(lockKey, referenceLock);
     }
 
     private void releaseMutationLocks(List<MutationLockHandle> lockHandles) {
         for (int index = lockHandles.size() - 1; index >= 0; index--) {
             MutationLockHandle handle = lockHandles.get(index);
-            MutationReferenceLock referenceLock = handle.referenceLock;
             try {
-                referenceLock.lock.unlock();
+                handle.referenceLock.lock.unlock();
             } finally {
-                mutationReferenceLocks.compute(handle.lockKey, (key, existing) -> {
-                    if (existing != referenceLock) {
-                        return existing;
-                    }
-                    referenceLock.references--;
-                    return referenceLock.references == 0 ? null : referenceLock;
-                });
+                releaseMutationReference(handle.lockKey, handle.referenceLock);
             }
         }
     }
 
+    private void releaseMutationReference(String lockKey, MutationReferenceLock referenceLock) {
+        mutationReferenceLocks.compute(lockKey, (key, existing) -> {
+            if (existing != referenceLock) {
+                return existing;
+            }
+            referenceLock.references--;
+            return referenceLock.references == 0 ? null : referenceLock;
+        });
+    }
+
     private static final class MutationReferenceLock {
         private final ReentrantLock lock = new ReentrantLock();
-        private int references;
+        private volatile int references;
     }
 
     private static final class MutationLockHandle {

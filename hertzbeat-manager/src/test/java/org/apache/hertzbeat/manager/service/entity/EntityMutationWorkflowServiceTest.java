@@ -35,6 +35,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.ReentrantLock;
 import org.apache.hertzbeat.common.entity.manager.EntityIdentity;
 import org.apache.hertzbeat.common.entity.manager.EntityMonitorBind;
 import org.apache.hertzbeat.common.entity.manager.EntityRelation;
@@ -342,38 +344,68 @@ class EntityMutationWorkflowServiceTest {
         Object firstHandle = ReflectionTestUtils.invokeMethod(
                 entityMutationWorkflowService, "acquireMutationReferenceLock", "entity-name:checkout");
         Object lockEntry = locks.get("entity-name:checkout");
-        ExecutorService executor = Executors.newSingleThreadExecutor();
-        CountDownLatch waitingAcquired = new CountDownLatch(1);
-        CountDownLatch releaseWaiting = new CountDownLatch(1);
+        ReentrantLock entryLock = (ReentrantLock) ReflectionTestUtils.getField(lockEntry, "lock");
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        CountDownLatch secondAcquired = new CountDownLatch(1);
+        CountDownLatch releaseSecond = new CountDownLatch(1);
+        CountDownLatch thirdAcquired = new CountDownLatch(1);
+        AtomicReference<Thread> secondThread = new AtomicReference<>();
+        AtomicReference<Thread> thirdThread = new AtomicReference<>();
         try {
-            Future<?> waitingMutation = executor.submit(() -> {
+            Future<?> secondMutation = executor.submit(() -> {
+                secondThread.set(Thread.currentThread());
                 Object handle = ReflectionTestUtils.invokeMethod(
                         entityMutationWorkflowService, "acquireMutationReferenceLock", "entity-name:checkout");
-                waitingAcquired.countDown();
-                releaseWaiting.await();
+                secondAcquired.countDown();
+                releaseSecond.await();
                 ReflectionTestUtils.invokeMethod(
                         entityMutationWorkflowService, "releaseMutationLocks", List.of(handle));
                 return null;
             });
-            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(1);
-            while (System.nanoTime() < deadline
-                    && !Integer.valueOf(2).equals(ReflectionTestUtils.getField(lockEntry, "references"))) {
-                TimeUnit.MILLISECONDS.sleep(10);
-            }
+            awaitQueued(entryLock, secondThread);
             assertEquals(2, ReflectionTestUtils.getField(lockEntry, "references"));
+
+            Future<?> thirdMutation = executor.submit(() -> {
+                thirdThread.set(Thread.currentThread());
+                Object handle = ReflectionTestUtils.invokeMethod(
+                        entityMutationWorkflowService, "acquireMutationReferenceLock", "entity-name:checkout");
+                thirdAcquired.countDown();
+                ReflectionTestUtils.invokeMethod(
+                        entityMutationWorkflowService, "releaseMutationLocks", List.of(handle));
+                return null;
+            });
+            awaitQueued(entryLock, thirdThread);
+            assertEquals(1, thirdAcquired.getCount());
 
             ReflectionTestUtils.invokeMethod(
                     entityMutationWorkflowService, "releaseMutationLocks", List.of(firstHandle));
-            assertTrue(waitingAcquired.await(2, TimeUnit.SECONDS));
+            assertTrue(secondAcquired.await(2, TimeUnit.SECONDS));
             assertSame(lockEntry, locks.get("entity-name:checkout"));
+            assertTrue(entryLock.hasQueuedThread(thirdThread.get()));
+            assertEquals(1, thirdAcquired.getCount());
 
-            releaseWaiting.countDown();
-            waitingMutation.get(2, TimeUnit.SECONDS);
+            releaseSecond.countDown();
+            secondMutation.get(2, TimeUnit.SECONDS);
+            assertTrue(thirdAcquired.await(2, TimeUnit.SECONDS));
+            thirdMutation.get(2, TimeUnit.SECONDS);
             assertTrue(locks.isEmpty());
         } finally {
-            releaseWaiting.countDown();
+            releaseSecond.countDown();
             executor.shutdownNow();
         }
+    }
+
+    private static void awaitQueued(ReentrantLock lock, AtomicReference<Thread> threadRef) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+        boolean queued = false;
+        while (!queued && System.nanoTime() < deadline) {
+            Thread thread = threadRef.get();
+            queued = thread != null && lock.hasQueuedThread(thread);
+            if (!queued) {
+                TimeUnit.MILLISECONDS.sleep(5);
+            }
+        }
+        assertTrue(queued, "Expected thread to queue on the mutation reference lock");
     }
 
     @Test
