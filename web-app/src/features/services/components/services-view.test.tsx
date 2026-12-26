@@ -58,6 +58,16 @@ const actions: ServicesActions = {
   refresh: vi.fn()
 };
 describe('services evidence states', () => {
+  it('opens normalization without submitting the filter form and hides it without the action', () => {
+    const manageNormalization = vi.fn();
+    const query = vi.fn();
+    const view = render(<ServicesView state={state} actions={{ ...actions, query, manageNormalization }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'otlpNormalization.title' }));
+    expect(manageNormalization).toHaveBeenCalledOnce();
+    expect(query).not.toHaveBeenCalled();
+    view.rerender(<ServicesView state={state} actions={actions} />);
+    expect(screen.queryByRole('button', { name: 'otlpNormalization.title' })).not.toBeInTheDocument();
+  });
   it('shows the directory alone until a service is selected', () => {
     render(<ServicesView state={state} actions={actions} />);
     expect(screen.getByRole('region', { name: 'services.directory' })).toBeInTheDocument();
