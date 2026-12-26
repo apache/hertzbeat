@@ -19,6 +19,7 @@
 
 package org.apache.hertzbeat.warehouse.store.history.tsdb.greptime;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -32,7 +33,8 @@ import org.apache.hertzbeat.common.observability.query.LogCalculatedFormula;
 /** A same-statement, full-scoped-population gate before costly string projection. */
 final class GreptimeLogCalculatedAdmission {
     private static final int ROW_LIMIT = 1000;
-    private static final int SOURCE_LIMIT = 16384;
+    static final int SOURCE_LIMIT = 16384;
+    static final int REGEX_INPUT_LIMIT = 1024 * 1024;
     private static final int EXPANDED_LIMIT = 16 * 1024 * 1024;
     private static final Set<String> STRING_CALLS = Set.of("concat", "textjoin", "lower", "upper", "proper",
             "left", "right", "substring", "split_before", "split_after", "substring_count",
@@ -41,17 +43,35 @@ final class GreptimeLogCalculatedAdmission {
     private GreptimeLogCalculatedAdmission() { }
 
     static boolean required(LogCalculated.Query query) {
+        return stringBudget(query) || !arrayCosts(query).isEmpty();
+    }
+
+    private static boolean stringBudget(LogCalculated.Query query) {
         return query.definitions().fields().stream().anyMatch(definition -> "extraction".equals(definition.kind())
                 || stringCall(LogCalculatedFormula.parse(definition.expression()))
                 || "string".equals(definition.outputs().getFirst().type())
                         && reservedInput(LogCalculatedFormula.parse(definition.expression())));
     }
 
+    private static List<String> arrayCosts(LogCalculated.Query query) {
+        var limits = new ArrayList<String>();
+        query.definitions().fields().stream().filter(field -> "formula".equals(field.kind()))
+                .forEach(field -> GreptimeLogCalculatedArray.costs(LogCalculatedFormula.parse(field.expression()), limits));
+        return limits;
+    }
+
     static String ctes(LogCalculated.Query query, String where, String table) {
-        String search = rawSearch(query.search()) ? GreptimeStructuredLogPredicate.compile(query.search()) : null;
+        String search = filtersScopedRows(query) ? GreptimeStructuredLogPredicate.compile(query.search(), table + where) : null;
         String scoped = "scoped AS (SELECT * FROM " + table + where
                 + (search == null || "true".equals(search) ? "" : " AND " + search) + ")";
-        if (!required(query)) { return scoped; }
+        var arrays = arrayCosts(query);
+        String withinArrays = arrays.isEmpty() ? "TRUE"
+                : "COALESCE(SUM(" + String.join(" + ", arrays) + "), 0) <= 1048576";
+        if (!stringBudget(query)) {
+            if (arrays.isEmpty()) { return scoped; }
+            return scoped + ", admission AS (SELECT " + withinArrays + " AS admitted FROM scoped),"
+                    + " admitted_rows AS (SELECT scoped.* FROM scoped CROSS JOIN admission WHERE admission.admitted)";
+        }
         var sources = new LinkedHashSet<String>();
         var expansions = new HashMap<String, LogCalculatedFormula.Expansion>();
         var heavy = new GreptimeLogCalculatedHeavyCost();
@@ -78,17 +98,18 @@ final class GreptimeLogCalculatedAdmission {
         String sum = bytes.isEmpty() ? "0" : String.join(" + ", bytes);
         String max = bytes.isEmpty() ? "0" : "greatest(" + String.join(", ", bytes) + ")";
         String costed = heavy.required() ? ", costed AS (SELECT *, " + heavy.regex()
-                + " AS heavy_regex_bytes, " + heavy.distance() + " AS heavy_distance_work, "
+                + " AS heavy_regex_bytes, " + heavy.replacementWork() + " AS replacement_work, " + heavy.distance() + " AS heavy_distance_work, "
                 + heavy.entropy() + " AS heavy_entropy_positions FROM sized)" : "";
         String population = heavy.required() ? "costed" : "sized";
-        String heavyBound = heavy.required() ? " AND COALESCE(SUM(heavy_regex_bytes), 0) <= 1048576"
+        String heavyBound = heavy.required() ? " AND COALESCE(SUM(heavy_regex_bytes), 0) <= " + REGEX_INPUT_LIMIT
+                + " AND COALESCE(SUM(replacement_work), 0) <= " + EXPANDED_LIMIT
                 + " AND COALESCE(SUM(heavy_distance_work), 0) <= 1000000"
                 + " AND COALESCE(SUM(heavy_entropy_positions), 0) <= 65536" : "";
         return scoped + ", sized AS (SELECT *, (" + sum + ") AS input_bytes, " + max
                 + " AS max_source_bytes FROM scoped)" + costed + ", admission AS (SELECT COUNT(*) AS candidate_rows,"
                 + " (COUNT(*) <= " + ROW_LIMIT + " AND COALESCE(MAX(max_source_bytes), 0) <= " + SOURCE_LIMIT
                 + " AND COUNT(*) * " + literal + " + COALESCE(SUM(input_bytes), 0) * " + copies
-                + " <= " + EXPANDED_LIMIT + heavyBound + ") AS admitted FROM " + population + "),"
+                + " <= " + EXPANDED_LIMIT + heavyBound + " AND " + withinArrays + ") AS admitted FROM " + population + "),"
                 + " admitted_rows AS (SELECT " + population + ".* FROM " + population
                 + " CROSS JOIN admission WHERE admission.admitted)";
     }
@@ -129,6 +150,7 @@ final class GreptimeLogCalculatedAdmission {
 
     private static void collect(LogCalculatedFormula.Node node, Set<String> sources) {
         switch (node) {
+            case LogCalculatedFormula.Resource resource -> sources.add(GreptimeLogCalculatedFormula.resource(resource.name()));
             case LogCalculatedFormula.Raw raw -> sources.add(GreptimeLogCalculatedFormula.raw(raw.name()));
             case LogCalculatedFormula.Reserved reserved -> sources.add(GreptimeLogCalculatedFormula.reserved(reserved.name()));
             case LogCalculatedFormula.Call call -> call.arguments().forEach(arg -> collect(arg, sources));
@@ -154,6 +176,7 @@ final class GreptimeLogCalculatedAdmission {
     private static boolean reservedInput(LogCalculatedFormula.Node node) {
         return switch (node) {
             case LogCalculatedFormula.Reserved ignored -> true;
+            case LogCalculatedFormula.Resource ignored -> true;
             case LogCalculatedFormula.Call call -> call.arguments().stream()
                     .anyMatch(GreptimeLogCalculatedAdmission::reservedInput);
             case LogCalculatedFormula.Unary unary -> reservedInput(unary.operand());
@@ -162,14 +185,19 @@ final class GreptimeLogCalculatedAdmission {
         };
     }
 
+    static boolean filtersScopedRows(LogCalculated.Query query) {
+        // A ranked child search must see its own population before the main search applies.
+        return query.subquery() == null && rawSearch(query.search());
+    }
+
     private static boolean rawSearch(LogSearchExpression expression) {
         return switch (expression) {
             case LogSearchExpression.And and -> and.children().stream().allMatch(GreptimeLogCalculatedAdmission::rawSearch);
             case LogSearchExpression.Or or -> or.children().stream().allMatch(GreptimeLogCalculatedAdmission::rawSearch);
             case LogSearchExpression.Not not -> rawSearch(not.child());
             case LogSearchExpression.Term term -> term.field().domain() != LogSearchExpression.Domain.CALCULATED;
-            case LogSearchExpression.Nested ignored -> true;
             case LogSearchExpression.Cidr ignored -> true;
+            case LogSearchExpression.Nested ignored -> true;
             case LogSearchExpression.NumericCollection collection ->
                     collection.field().domain() != LogSearchExpression.Domain.CALCULATED;
             case LogSearchExpression.TextCollection collection ->
