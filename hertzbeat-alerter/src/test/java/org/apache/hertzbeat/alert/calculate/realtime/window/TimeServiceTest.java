@@ -22,6 +22,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -208,5 +211,124 @@ class TimeServiceTest {
         // Then - No watermark should be broadcast for negative timestamp
         assertEquals(0, callCount.get());
         assertEquals(0, timeService.getCurrentWatermark());
+    }
+
+    @Test
+    void testIdleWatermarkAdvancesAfterIdleTimeout() {
+        long baseTime = 1_000_000L;
+        MutableClock clock = new MutableClock(baseTime);
+        List<Long> receivedWatermarks = new ArrayList<>();
+        TimeService service = new TimeService(List.of(
+                watermark -> receivedWatermarks.add(watermark.getTimestamp())));
+        service.setClock(clock);
+        try {
+            service.updateMaxTimestamp(baseTime);
+            service.broadcastWatermark();
+            assertEquals(List.of(baseTime - TimeService.DEFAULT_WATERMARK_DELAY_MS), receivedWatermarks);
+
+            clock.advance(TimeService.IDLE_WATERMARK_TIMEOUT_MS - 1);
+            service.broadcastWatermark();
+            assertEquals(1, receivedWatermarks.size());
+
+            clock.advance(1 + 5_000);
+            service.broadcastWatermark();
+            long idleWatermark = baseTime + 5_000;
+            assertEquals(idleWatermark, receivedWatermarks.get(receivedWatermarks.size() - 1));
+            assertTrue(service.isLateData(idleWatermark - 1));
+            assertFalse(service.isLateData(idleWatermark));
+
+            clock.advance(5_000);
+            service.broadcastWatermark();
+            assertEquals(baseTime + 10_000, receivedWatermarks.get(receivedWatermarks.size() - 1));
+        } finally {
+            service.stop();
+        }
+    }
+
+    @Test
+    void testHistoricalEventsDoNotAdvanceWatermarkWhileStreamIsActive() {
+        long baseTime = 1_000_000L;
+        MutableClock clock = new MutableClock(baseTime);
+        List<Long> receivedWatermarks = new ArrayList<>();
+        TimeService service = new TimeService(List.of(
+                watermark -> receivedWatermarks.add(watermark.getTimestamp())));
+        service.setClock(clock);
+        try {
+            service.updateMaxTimestamp(baseTime);
+            service.broadcastWatermark();
+            clock.advance(25_000);
+            service.broadcastWatermark();
+            assertEquals(1, receivedWatermarks.size());
+
+            service.updateMaxTimestamp(baseTime);
+            clock.advance(10_000);
+            service.broadcastWatermark();
+            assertEquals(1, receivedWatermarks.size());
+
+            clock.advance(20_000);
+            service.broadcastWatermark();
+            assertEquals(baseTime, receivedWatermarks.get(receivedWatermarks.size() - 1));
+        } finally {
+            service.stop();
+        }
+    }
+
+    @Test
+    void testIdleWatermarkForHistoricalEventsAdvancesFromMaxTimestamp() {
+        long maxEventTime = 1_000_000L;
+        long initialWallClock = maxEventTime + 10_000_000L;
+        MutableClock clock = new MutableClock(initialWallClock);
+        List<Long> receivedWatermarks = new ArrayList<>();
+        TimeService service = new TimeService(List.of(
+                watermark -> receivedWatermarks.add(watermark.getTimestamp())));
+        service.setClock(clock);
+        try {
+            service.updateMaxTimestamp(maxEventTime);
+            service.broadcastWatermark();
+            assertEquals(maxEventTime - TimeService.DEFAULT_WATERMARK_DELAY_MS,
+                    receivedWatermarks.get(receivedWatermarks.size() - 1));
+
+            clock.advance(TimeService.IDLE_WATERMARK_TIMEOUT_MS);
+            service.broadcastWatermark();
+            assertEquals(maxEventTime, receivedWatermarks.get(receivedWatermarks.size() - 1));
+
+            clock.advance(5_000);
+            service.broadcastWatermark();
+            assertEquals(maxEventTime + 5_000, receivedWatermarks.get(receivedWatermarks.size() - 1));
+        } finally {
+            service.stop();
+        }
+    }
+
+    private static final class MutableClock extends Clock {
+        private long millis;
+
+        private MutableClock(long millis) {
+            this.millis = millis;
+        }
+
+        private void advance(long deltaMillis) {
+            millis += deltaMillis;
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneId.of("UTC");
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return Instant.ofEpochMilli(millis);
+        }
+
+        @Override
+        public long millis() {
+            return millis;
+        }
     }
 }
