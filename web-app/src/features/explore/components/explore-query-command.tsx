@@ -30,8 +30,7 @@ export function ExploreQueryActions({
   submission,
   editor,
   t,
-  compactReset = false,
-  runDisabled = false
+  compactReset = false
 }: {
   query: ExploreQuery;
   submission: ExploreSubmissionViewModel;
@@ -39,7 +38,6 @@ export function ExploreQueryActions({
   refresh: () => Promise<void>;
   t: TFunction;
   compactReset?: boolean;
-  runDisabled?: boolean;
   refreshFirst?: boolean;
 }) {
   const resetAvailable = hasUnappliedExploreDraft(query, submission.draft) || !editor.valid;
@@ -59,13 +57,7 @@ export function ExploreQueryActions({
           />
         </Tooltip>
       )}
-      <Button
-        className={styles.run ?? ''}
-        type="primary"
-        htmlType="submit"
-        autoInsertSpace={false}
-        disabled={runDisabled}
-      >
+      <Button className={styles.run ?? ''} type="primary" htmlType="submit" autoInsertSpace={false}>
         {t('common.query')}
       </Button>
       {!compactReset && resetAvailable && (

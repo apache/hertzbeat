@@ -37,3 +37,20 @@ describe('service directory route enums', () => {
     expect(canonicalServicesReturnPath(path)).toBe(path);
   });
 });
+
+it('keeps exact observed service filters, but drops invalid or unrelated evidence state', () => {
+  const evidence = {
+    frontendActivity: { journey: 'paiement-validé', operation: 'place order', view: '/checkout' },
+    insightSource: 'profiling'
+  } as const;
+  const query = { ...scope, observed: true, serviceName: 'shop', ...evidence };
+  const path = buildServicesPath(query);
+  const params = new URL(path, 'https://hertzbeat.local').searchParams;
+  expect(parseServicesQuery(params)).toMatchObject(query);
+  expect(canonicalServicesReturnPath(path)).toBe(path);
+  params.set('frontendView', '//other.example/path');
+  params.set('insightSource', 'invalid');
+  expect(parseServicesQuery(params).frontendActivity).toBeUndefined();
+  expect(parseServicesQuery(params).insightSource).toBeUndefined();
+  expect(buildServicesPath({ ...scope, ...evidence })).toBe(buildServicesPath(scope));
+});

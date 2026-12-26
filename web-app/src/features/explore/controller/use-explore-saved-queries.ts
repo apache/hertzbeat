@@ -29,7 +29,6 @@ import {
 } from '../model/explore-saved-query-model';
 import { hasUnappliedExploreDraft, type SavedQueriesViewModel } from '../model/explore-saved-query-view-model';
 import type { ExploreSubmissionDraft } from '../model/explore-submission-model';
-import { hasUnsupportedLegacyLogAnalysis } from '../model/explore-log-analysis';
 import type { useSavedQueryCatalog } from './use-saved-query-catalog';
 import { useSavedQueryEditor } from './use-saved-query-editor';
 import type { useSavedViewDirectoryPreferences } from './use-saved-view-directory-preferences';
@@ -49,7 +48,7 @@ export function useExploreSavedQueries(
   const activeLoading = Boolean(query.savedView) && group.state === 'loading';
   const dirty = hasUnappliedExploreDraft(query, draft);
   const activeChanged = savedViewChanged(active, query);
-  const saveBlocked = cannotSave(query, draft, sourceReady, dirty, activeUnavailable);
+  const saveBlocked = cannotSave(query, sourceReady, dirty, activeUnavailable);
   const selected = (savedView: string | undefined) => selectSavedView(savedView, query, open, navigate);
   const editor = useSavedQueryEditor({
     source: `${location.pathname}${location.search}`,
@@ -124,17 +123,8 @@ function savedViewChanged(active: SavedQueryRecord | undefined, query: ExploreQu
   );
 }
 
-function cannotSave(
-  query: ExploreQuery,
-  draft: ExploreSubmissionDraft,
-  sourceReady: boolean,
-  dirty: boolean,
-  activeUnavailable: boolean
-) {
-  const unsupportedLegacy =
-    query.signal === 'logs' &&
-    [query.logAnalysis, draft.signal === 'logs' ? draft.logAnalysis : undefined].some(hasUnsupportedLegacyLogAnalysis);
-  return !sourceReady || dirty || activeUnavailable || unsupportedLegacy || !savable(query);
+function cannotSave(query: ExploreQuery, sourceReady: boolean, dirty: boolean, activeUnavailable: boolean) {
+  return !sourceReady || dirty || activeUnavailable || !savable(query);
 }
 
 function savable(query: ExploreQuery) {

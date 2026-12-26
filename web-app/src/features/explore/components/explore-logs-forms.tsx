@@ -28,7 +28,7 @@ import { ExploreQueryActions } from './explore-query-command';
 import { ExploreLogsSearchControls } from './explore-logs-search-controls';
 import { ExploreRecentLogSearches } from './explore-recent-log-searches';
 import { draftFromQuery } from '../model/explore-submission-model';
-import { hasUnsupportedLegacyLogAnalysis, readLogAnalysisDraft } from '../model/explore-log-analysis';
+import { readLogAnalysisDraft } from '../model/explore-log-analysis';
 import { ExploreLogAddMenu } from './explore-log-add-authoring';
 import { ExploreLogCalculatedV2Chips } from './explore-log-calculated-v2-chips';
 import type { ValidateCalculatedFields } from '../model/explore-calculated-validation-contract';
@@ -67,14 +67,9 @@ export function ExploreLogsQueryForm({
   calculatedSources = []
 }: LogsQueryFormProps) {
   if (query.signal !== 'logs' || submission.draft.signal !== 'logs') return null;
-  const unsupportedLegacy = [query.logAnalysis, submission.draft.logAnalysis].some(hasUnsupportedLegacyLogAnalysis);
   return (
     <>
-      <form
-        tabIndex={-1}
-        aria-label={t('explore.queryToolbar')}
-        onSubmit={event => submitSupportedLogQuery(event, unsupportedLegacy, submit)}
-      >
+      <form tabIndex={-1} aria-label={t('explore.queryToolbar')} onSubmit={submit}>
         <ExploreLogsSearchControls
           draft={submission.draft}
           queryError={submission.errors.query}
@@ -86,13 +81,7 @@ export function ExploreLogsQueryForm({
           recentQueries={history.entries}
           restoreRecentQuery={restore}
           onBlurSubmit={hasPendingLogSearch(query, submission.draft)}
-          actions={
-            <ExploreQueryActions
-              {...{ query, submission, editor, refresh, t }}
-              compactReset
-              runDisabled={unsupportedLegacy}
-            />
-          }
+          actions={<ExploreQueryActions {...{ query, submission, editor, refresh, t }} compactReset />}
           addAction={
             <LogAddAction {...{ query, submission, t, validateCalculated, askAction }} sources={calculatedSources} />
           }
@@ -110,11 +99,6 @@ export function ExploreLogsQueryForm({
       <ExploreLogOrderRecovery query={query} submission={submission} t={t} />
     </>
   );
-}
-
-function submitSupportedLogQuery(event: FormEvent, unsupportedLegacy: boolean, submit: (event: FormEvent) => void) {
-  if (unsupportedLegacy) event.preventDefault();
-  else submit(event);
 }
 
 function hasPendingLogSearch(query: Extract<ExploreQuery, { signal: 'logs' }>, draft: LogExploreSubmissionDraft) {

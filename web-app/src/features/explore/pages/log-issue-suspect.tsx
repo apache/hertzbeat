@@ -23,7 +23,7 @@ import { LogIssueSuspectDisclosure } from '../components/log-issue-suspect';
 import { useLogIssueSuspect, type MatchedCommit } from '../controller/use-log-issue-suspect';
 import { buildExplorePath } from '../model/explore-url-model';
 import type { LogExploreQuery } from '../model/explore-query';
-import type { IssueRequest } from '../controller/use-log-error-issues';
+import type { IssueRequest } from '../controller/log-issue-request';
 
 export function LogIssueSuspect({ id, request, query }: { id: string; request: IssueRequest; query: LogExploreQuery }) {
   const { t } = useTranslation();
