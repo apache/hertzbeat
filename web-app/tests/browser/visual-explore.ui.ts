@@ -18,6 +18,7 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import tokens from '../../src/shared/theme/visual-tokens.json' with { type: 'json' };
+import { openMetric } from './production-metric-chart-fixture';
 import { longMetric, longName } from './production-workbench-layout-fixtures';
 import { focusIssues } from './visual-focus';
 import { inspectGeometry } from './visual-geometry';
@@ -349,3 +350,38 @@ for (const locale of ['zh-CN', 'en-US']) {
     }
   });
 }
+
+test('metric unit and action popovers stay reachable with reduced motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 1331, height: 901 });
+  await openMetric(page, false, 'ms');
+  const settings = page.getByRole('button', { name: 'Display settings', exact: true });
+  const unit = page.getByRole('combobox', { name: 'Graph unit' });
+  const popover = page.locator('.ant-popover').filter({ has: unit });
+  for (const width of [1331, 390]) {
+    await resize(page, width);
+    await settings.click();
+    await settleVisualPage(page);
+    await expectReachable(popover);
+    await unit.focus();
+    await unit.press('ArrowDown');
+    const seconds = page.getByRole('option', { name: 's', exact: true });
+    await settleVisualPage(page);
+    await expectReachable(seconds);
+    await seconds.click();
+    await expect.poll(() => new URL(page.url()).searchParams.get('metricView')).toContain('"displayUnit":"s"');
+    await settings.click();
+    const actions = page.getByRole('button', { name: 'Chart actions', exact: true });
+    const trigger = await rect(actions);
+    expect(Math.abs(trigger.width - trigger.height)).toBeLessThanOrEqual(1);
+    expect(trigger.width).toBeGreaterThanOrEqual(32);
+    await expectReachable(actions);
+    await actions.press('Enter');
+    const create = page.getByRole('button', { name: 'Create alert rule', exact: true });
+    await settleVisualPage(page);
+    await expectReachable(create);
+    await expect(create).toBeFocused();
+    await create.press('Escape');
+    await expect(actions).toBeFocused();
+  }
+});

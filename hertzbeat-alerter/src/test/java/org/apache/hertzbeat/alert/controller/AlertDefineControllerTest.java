@@ -198,4 +198,28 @@ class AlertDefineControllerTest {
                 .andExpect(jsonPath("$.code").value((int) CommonConstants.SUCCESS_CODE))
                 .andReturn();
     }
+
+    @Test
+    void boundsThePostedBodyBeforeRunningAnyPreviewType() throws Exception {
+        mockMvc.perform(MockMvcRequestBuilders.post("/api/alert/define/preview/promql")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(JsonUtil.toJson(Map.of("type", "realtime_log", "expr", "a".repeat(8193)))))
+                .andExpect(status().isBadRequest());
+        Mockito.verifyNoInteractions(alertDefineService);
+    }
+
+    @Test
+    void previewsThePostedExpressionWithTheExistingReadService() throws Exception {
+        String expr = "promql('orders') >= -0.25";
+        Mockito.when(alertDefineService.getDefinePreview("promql", "periodic_metric", expr, "Greptime-promql"))
+                .thenReturn(List.of(Map.of("__value__", 0, "team", "orders")));
+        mockMvc.perform(MockMvcRequestBuilders.post("/api/alert/define/preview/promql")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(JsonUtil.toJson(Map.of("type", "periodic_metric", "expr", expr, "provider", "Greptime-promql"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].team").value("orders"));
+        Mockito.verify(alertDefineService).getDefinePreview("promql", "periodic_metric", expr, "Greptime-promql");
+        Mockito.verifyNoMoreInteractions(alertDefineService);
+    }
+
 }
