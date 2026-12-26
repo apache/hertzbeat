@@ -41,6 +41,7 @@ export type NoticeReceiverDraft = Record<
   originalOptions?: NoticeReceiverOptions;
   configuredSecrets: readonly NoticeReceiverSecretKey[];
   clearSecrets: readonly NoticeReceiverSecretKey[];
+  savedDestination: { type: NoticeReceiverType; values: readonly string[] } | null;
 };
 
 export type NoticeReceiver = {

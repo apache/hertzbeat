@@ -48,7 +48,7 @@ class OldMonitorStatusWriteModelSourceOwnershipTest {
         String writeModelSource = Files.readString(OLD_MONITOR_STATUS_WRITE_MODEL_SERVICE);
         assertTrue(writeModelSource.contains("private final MonitorDao monitorDao"));
         assertTrue(writeModelSource.contains("public void updateMonitorStatus(Long monitorId, byte status)"));
-        assertTrue(writeModelSource.contains("monitorDao.updateMonitorStatus(monitorId, status)"));
+        assertTrue(writeModelSource.contains("monitorDao.updateMonitorStatus(MonitorWorkspace.current(), monitorId, status)"));
     }
 
     @Test
@@ -81,7 +81,7 @@ class OldMonitorStatusWriteModelSourceOwnershipTest {
         assertTrue(writeModelSource.contains("public List<Monitor> findAndMarkManagedMonitorsPaused(Set<Long>"));
         assertTrue(writeModelSource.contains("public List<Monitor> findAndMarkPausedMonitorsPending(Set<Long>"));
         assertTrue(writeModelSource.contains("public void saveMonitorStatusChanges(List<Monitor> monitors)"));
-        assertTrue(writeModelSource.contains("monitorDao.findMonitorsByIdIn(monitorIds)"));
+        assertTrue(writeModelSource.contains("MonitorWorkspace.requireAll(monitorDao, monitorIds)"));
         assertTrue(writeModelSource.contains("monitorDao.saveAll(monitors)"));
     }
 

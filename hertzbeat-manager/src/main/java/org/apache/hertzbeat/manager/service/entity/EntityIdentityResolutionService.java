@@ -211,7 +211,10 @@ public class EntityIdentityResolutionService {
         if (monitor == null || monitor.getId() == null) {
             return;
         }
-        List<EntityMonitorBindingCandidate> directCandidates = resolveMonitorBindingCandidates(monitor).stream()
+        if (!StringUtils.hasText(monitor.getWorkspaceId())) {
+            throw new IllegalArgumentException("Monitor workspace required");
+        }
+        List<EntityMonitorBindingCandidate> directCandidates = resolveMonitorBindingCandidates(monitor, monitor.getWorkspaceId()).stream()
                 .filter(candidate -> RECOMMEND_DIRECT.equals(candidate.getRecommendation()))
                 .toList();
         entityMonitorBindService.replaceAutoMonitorBinds(monitor.getId(),

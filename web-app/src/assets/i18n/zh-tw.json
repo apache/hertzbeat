@@ -42,7 +42,6 @@
     "unsavedChangesConfirm": "放棄尚未儲存的變更嗎？",
     "discardChanges": "放棄變更",
     "save": "儲存",
-    "close": "關閉",
     "delete": "刪除",
     "back": "返回",
     "retry": "重試",
@@ -3460,8 +3459,8 @@
     }
   },
   "systemConfig": {
-    "description": "管理公開存取、語言和時區設定。",
     "title": "系統設定",
+    "description": "管理公開存取、語言和時區設定。",
     "loading": "正在載入系統設定…",
     "readOnly": "只有管理員可以修改系統設定。",
     "recovery": "無法確認已儲存的設定，請先核對伺服器目前設定再繼續。",
@@ -4031,12 +4030,13 @@
     "secret": {
       "configured": "已設定儲存的憑證。",
       "clearSaved": "清除已儲存憑證",
-      "destinationChanged": "接收目標或驗證方式已變更，請重新輸入憑證。",
-      "confirmDisable": "已停用驗證。請勾選清除已儲存的憑證，再儲存。",
-      "disableFirst": "請先停用驗證、清除憑證並儲存，再更換網址。",
       "retainHint": "留空以保留已儲存憑證",
       "enterHint": "輸入憑證",
-      "clearPending": "儲存後將清除憑證"
+      "clearPending": "儲存後將清除憑證",
+      "reenter": "目標位址或驗證方式已變更，請重新輸入憑證。",
+      "destinationChanged": "接收目標或驗證方式已變更，請重新輸入憑證。",
+      "confirmDisable": "已停用驗證。請勾選清除已儲存的憑證，再儲存。",
+      "disableFirst": "請先停用驗證、清除憑證並儲存，再更換網址。"
     },
     "types": {
       "sms": "簡訊",

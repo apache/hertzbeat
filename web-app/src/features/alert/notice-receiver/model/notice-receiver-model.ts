@@ -32,9 +32,11 @@ import { compactTablePageSizes } from '@/shared/pagination';
 import { readZeroBasedPage, writeZeroBasedPage } from '@/shared/query-context';
 
 import { channelValidationErrors } from './notice-receiver-channel-validation';
+import { savedSecretDestination, secretToReenter } from './notice-receiver-secret-binding';
 
 export * from './notice-receiver-catalog';
 export type * from './notice-receiver-types';
+export { secretToReenter } from './notice-receiver-secret-binding';
 
 export const noticeReceiverPageSizes = compactTablePageSizes;
 export type NoticeReceiverQuery = { name: string; pageIndex: number; pageSize: number };
@@ -93,7 +95,8 @@ export function createNoticeReceiverDraft(): NoticeReceiverDraft {
     wpushTopicCode: '',
     teamsWebHookUrl: '',
     configuredSecrets: [],
-    clearSecrets: []
+    clearSecrets: [],
+    savedDestination: null
   };
 }
 
@@ -128,6 +131,8 @@ export function validateNoticeReceiverDraft(draft: NoticeReceiverDraft) {
   invalid.push(...requiredFieldErrors(draft));
   invalid.push(...activeValueErrors(draft));
   invalid.push(...channelValidationErrors(draft, hasSecret));
+  const reenter = secretToReenter(draft);
+  if (reenter) invalid.push(reenter);
   if (!hasUniqueSecrets(draft.configuredSecrets)) invalid.push('configuredSecrets');
   if (!hasUniqueSecrets(draft.clearSecrets)) invalid.push('clearSecrets');
   const recipientKey = draft.type === 14 ? feiShuRecipientKeys[draft.larkReceiveType] : undefined;
@@ -210,9 +215,8 @@ export function expectedNoticeReceiverEvidence(draft: NoticeReceiverDraft) {
 }
 
 export function noticeReceiverDraftFromDetail(receiver: NoticeReceiver): NoticeReceiverDraft {
-  const draft = createNoticeReceiverDraft();
-  return {
-    ...draft,
+  const draft = {
+    ...createNoticeReceiverDraft(),
     id: receiver.id,
     name: receiver.name,
     type: receiver.type,
@@ -221,11 +225,12 @@ export function noticeReceiverDraftFromDetail(receiver: NoticeReceiver): NoticeR
     configuredSecrets: [...receiver.configuredSecrets],
     clearSecrets: []
   } as NoticeReceiverDraft;
+  return { ...draft, savedDestination: savedSecretDestination(draft) };
 }
 
 export function selectNoticeReceiverType(draft: NoticeReceiverDraft, type: NoticeReceiverType): NoticeReceiverDraft {
   const selected = { ...createNoticeReceiverDraft(), name: draft.name, type };
-  return draft.id === undefined ? selected : { ...selected, id: draft.id };
+  return draft.id === undefined ? selected : { ...selected, id: draft.id, savedDestination: draft.savedDestination };
 }
 
 export function updateNoticeReceiverDraft(draft: NoticeReceiverDraft, patch: Partial<NoticeReceiverDraft>) {

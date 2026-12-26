@@ -158,8 +158,9 @@ public final class InternalUrlValidator {
                 continue;
             }
             if (entry.startsWith("*.")) {
-                // *.example.com matches sub.example.com but not example.com itself
-                if (normalized.endsWith(entry.substring(1))) {
+                // *.example.com matches sub.example.com but not example.com itself;
+                // ignore degenerate "*." entries that would match every trailing-dot host
+                if (entry.length() > 2 && normalized.endsWith(entry.substring(1))) {
                     return true;
                 }
             } else if (normalized.equals(entry)) {
@@ -188,6 +189,10 @@ public final class InternalUrlValidator {
         // IPv4 additional checks
         if (addr.length == 4) {
             int first = addr[0] & 0xFF;
+            // 0.0.0.0/8 "this network" (RFC 1122) — isAnyLocalAddress only matches 0.0.0.0
+            if (first == 0) {
+                return true;
+            }
             // 240.0.0.0/4 reserved (includes 255.255.255.255 broadcast)
             if (first >= 240) {
                 return true;
@@ -196,6 +201,13 @@ public final class InternalUrlValidator {
             if (first == 100) {
                 int second = addr[1] & 0xFF;
                 if (second >= 64 && second <= 127) {
+                    return true;
+                }
+            }
+            // 198.18.0.0/15 benchmarking (RFC 2544)
+            if (first == 198) {
+                int second = addr[1] & 0xFF;
+                if (second == 18 || second == 19) {
                     return true;
                 }
             }
@@ -229,8 +241,46 @@ public final class InternalUrlValidator {
                     && (addr[2] & 0xFF) == 0x0D && (addr[3] & 0xFF) == 0xB8) {
                 return true;
             }
+            // ::/96 deprecated IPv4-compatible IPv6 (not unwrapped by InetAddress)
+            if (isAllZero(addr, 0, 12)) {
+                return true;
+            }
+            // 64:ff9b::/96 NAT64 well-known prefix (RFC 6052) and 64:ff9b:1::/48 local-use (RFC 8215)
+            if (first == 0x00 && (addr[1] & 0xFF) == 0x64
+                    && (addr[2] & 0xFF) == 0xFF && (addr[3] & 0xFF) == 0x9B) {
+                if ((addr[4] & 0xFF) == 0x00 && (addr[5] & 0xFF) == 0x01) {
+                    return true;
+                }
+                if (isAllZero(addr, 4, 12) && isEmbeddedIpv4Internal(addr, 12)) {
+                    return true;
+                }
+            }
+            // 2002::/16 6to4 (RFC 3056) embeds an IPv4 address in bytes 2..5
+            if (first == 0x20 && (addr[1] & 0xFF) == 0x02 && isEmbeddedIpv4Internal(addr, 2)) {
+                return true;
+            }
         }
 
         return false;
+    }
+
+    private static boolean isAllZero(byte[] addr, int fromInclusive, int toExclusive) {
+        for (int i = fromInclusive; i < toExclusive; i++) {
+            if (addr[i] != 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean isEmbeddedIpv4Internal(byte[] ipv6Addr, int offset) {
+        byte[] ipv4 = new byte[] {
+            ipv6Addr[offset], ipv6Addr[offset + 1], ipv6Addr[offset + 2], ipv6Addr[offset + 3]
+        };
+        try {
+            return isInternalOrReserved(InetAddress.getByAddress(ipv4));
+        } catch (UnknownHostException e) {
+            return true;
+        }
     }
 }

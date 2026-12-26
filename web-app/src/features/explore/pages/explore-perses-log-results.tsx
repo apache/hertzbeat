@@ -18,7 +18,6 @@
 import { useTranslation } from 'react-i18next';
 import type { ExactTimeWindow } from '@/shared/query-context';
 import { LogExportMenu } from '../components/explore-log-export-menu';
-import { recordDownload } from '../controller/log-record-download';
 import { ExploreLogInsights } from './explore-log-insights';
 import { ExploreErrorIssues } from './explore-error-issues';
 import { ExploreLogContext } from './explore-log-context';
@@ -55,8 +54,9 @@ export function LogResults(props: LogResultsProps) {
             owner={data}
             enabled={evidenceCurrent}
             current="page"
-            download={(scope, format, signal) =>
-              recordDownload(
+            download={async (scope, format, signal) => {
+              const { recordDownload } = await import('../controller/log-record-download');
+              return recordDownload(
                 {
                   page: data,
                   query,
@@ -68,8 +68,8 @@ export function LogResults(props: LogResultsProps) {
                 scope,
                 format,
                 signal
-              )
-            }
+              );
+            }}
           />
         )
       }

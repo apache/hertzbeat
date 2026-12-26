@@ -42,7 +42,6 @@
     "unsavedChangesConfirm": "Discard your unsaved changes?",
     "discardChanges": "Discard changes",
     "save": "Save",
-    "close": "Close",
     "delete": "Delete",
     "back": "Back",
     "retry": "Retry",
@@ -3460,8 +3459,8 @@
     }
   },
   "systemConfig": {
-    "description": "Manage public access, language and time zone settings.",
     "title": "System settings",
+    "description": "Manage public access, language and time zone settings.",
     "loading": "Loading system settings…",
     "readOnly": "Only administrators can change system settings.",
     "recovery": "The saved settings could not be confirmed. Verify the current server settings before continuing.",
@@ -4031,12 +4030,13 @@
     "secret": {
       "configured": "A saved credential is configured.",
       "clearSaved": "Clear saved credential",
-      "destinationChanged": "The destination or authentication method changed. Enter the credential again.",
-      "confirmDisable": "Authentication is off. Select the option to clear the saved credential before saving.",
-      "disableFirst": "First save with authentication off and the credential cleared. Then change the URL.",
       "retainHint": "Leave blank to keep the saved credential",
       "enterHint": "Enter a credential",
-      "clearPending": "The saved credential will be cleared"
+      "clearPending": "The saved credential will be cleared",
+      "reenter": "The destination or authentication type changed. Enter the credential again.",
+      "destinationChanged": "The destination or authentication method changed. Enter the credential again.",
+      "confirmDisable": "Authentication is off. Select the option to clear the saved credential before saving.",
+      "disableFirst": "First save with authentication off and the credential cleared. Then change the URL."
     },
     "types": {
       "sms": "SMS",

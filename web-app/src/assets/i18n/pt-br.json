@@ -42,7 +42,6 @@
     "unsavedChangesConfirm": "Descartar as alterações não salvas?",
     "discardChanges": "Descartar alterações",
     "save": "Salvar",
-    "close": "Fechar",
     "delete": "Excluir",
     "back": "Voltar",
     "retry": "Tentar novamente",
@@ -3460,8 +3459,8 @@
     }
   },
   "systemConfig": {
-    "description": "Gerencie o acesso público, o idioma e o fuso horário.",
     "title": "Configurações do sistema",
+    "description": "Gerencie o acesso público, o idioma e o fuso horário.",
     "loading": "Carregando configurações do sistema…",
     "readOnly": "Somente administradores podem alterar as configurações do sistema.",
     "recovery": "Não foi possível confirmar as configurações salvas. Verifique as configurações atuais do servidor antes de continuar.",
@@ -4031,12 +4030,13 @@
     "secret": {
       "configured": "Uma credencial salva está configurada.",
       "clearSaved": "Limpar credencial salva",
-      "destinationChanged": "O destino ou o método de autenticação mudou. Insira a credencial novamente.",
-      "confirmDisable": "A autenticação está desativada. Marque a opção para limpar a credencial armazenada antes de salvar.",
-      "disableFirst": "Primeiro salve com a autenticação desativada e a credencial removida. Em seguida, altere a URL.",
       "retainHint": "Deixe em branco para manter a credencial salva",
       "enterHint": "Insira uma credencial",
-      "clearPending": "A credencial salva será removida"
+      "clearPending": "A credencial salva será removida",
+      "reenter": "O destino ou o tipo de autenticação mudou. Informe a credencial novamente.",
+      "destinationChanged": "O destino ou o método de autenticação mudou. Insira a credencial novamente.",
+      "confirmDisable": "A autenticação está desativada. Marque a opção para limpar a credencial armazenada antes de salvar.",
+      "disableFirst": "Primeiro salve com a autenticação desativada e a credencial removida. Em seguida, altere a URL."
     },
     "types": {
       "sms": "SMS",

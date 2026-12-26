@@ -38,7 +38,7 @@ import org.springframework.data.jpa.domain.Specification;
 /**
  * Contract for old monitor page query persistence.
  */
-@ExtendWith(MockitoExtension.class)
+@ExtendWith({MockitoExtension.class, MonitorWorkspaceExtension.class})
 class OldMonitorPageQueryServiceTest {
 
     @InjectMocks

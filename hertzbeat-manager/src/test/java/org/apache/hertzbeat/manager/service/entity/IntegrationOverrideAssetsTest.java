@@ -50,13 +50,14 @@ class IntegrationOverrideAssetsTest {
             var dashboards = new JpaRepositoryFactory(session).getRepository(SignalDashboardDao.class);
             var transaction = session.beginTransaction();
             var shared = document(query("checkout", "service.name=sqlite"));
-            session.persist(board("shared", null, shared, "[]"));
+            session.persist(board("shared", "home", shared, "[]"));
+            session.persist(board("unowned", null, shared, "[]"));
             session.persist(board("foreign", "sibling", shared, "[]"));
             for (int i = 0; i < 32; i++) {
                 session.persist(board("other-" + i, "home", document(query("other", "service.name=sqlite")), "[]"));
             }
-            session.persist(board("unsupported", null, null, widgets("/trace/manage?serviceName=checkout", "")));
-            var unknown = board("other-version", null, shared, "[]");
+            session.persist(board("unsupported", "home", null, widgets("/trace/manage?serviceName=checkout", "")));
+            var unknown = board("other-version", "home", shared, "[]");
             unknown.setVersion("future");
             session.persist(unknown);
             var variable = document(query("${serviceName}", "service.name=sqlite")).deepCopy();

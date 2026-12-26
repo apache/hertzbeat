@@ -19,7 +19,11 @@ import { ConfigProvider } from 'antd';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { createNoticeReceiverDraft } from '../model/notice-receiver-model';
+import {
+  createNoticeReceiverDraft,
+  noticeReceiverDraftFromDetail,
+  type NoticeReceiverDraft
+} from '../model/notice-receiver-model';
 import { NoticeReceiverEditor } from './notice-receiver-editor';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
@@ -59,6 +63,40 @@ describe('NoticeReceiverEditor', () => {
     expect(update).toHaveBeenCalledWith({ slackWebHookUrl: 'replacement' });
     fireEvent.click(screen.getByText('noticeReceivers.secret.clearSaved'));
     expect(setSecretCleared).toHaveBeenCalledWith('slackWebHookUrl', true);
+  });
+
+  it('asks for the saved credential again as soon as its destination changes', () => {
+    const saved = noticeReceiverDraftFromDetail({
+      id: 15,
+      name: 'Ntfy',
+      type: 15,
+      typeKey: 'ntfy',
+      options: { ntfyTopic: 'alerts' },
+      configuredSecrets: ['ntfyToken']
+    });
+    const editor = (draft: NoticeReceiverDraft) => (
+      <NoticeReceiverEditor
+        draft={draft}
+        saving={false}
+        testing={false}
+        busy={false}
+        canTest
+        update={vi.fn()}
+        selectType={vi.fn()}
+        setSecretCleared={vi.fn()}
+        close={vi.fn()}
+        submit={vi.fn()}
+        test={vi.fn()}
+      />
+    );
+    const { rerender } = render(editor(saved));
+    expect(screen.queryByText('noticeReceivers.secret.reenter')).not.toBeInTheDocument();
+
+    rerender(editor({ ...saved, ntfyTopic: 'other' }));
+
+    expect(screen.getByText('noticeReceivers.secret.destinationChanged')).toBeInTheDocument();
+    expect(screen.queryByPlaceholderText('noticeReceivers.secret.retainHint')).not.toBeInTheDocument();
+    expect(screen.getByText('noticeReceivers.secret.clearSaved')).toBeInTheDocument();
   });
 
   it('allows explicitly clearing a stored token after switching off WebHook authentication', async () => {

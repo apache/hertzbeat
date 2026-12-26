@@ -20,6 +20,7 @@ package org.apache.hertzbeat.manager.controller;
 import com.usthe.sureness.subject.SubjectSum;
 import com.usthe.sureness.util.SurenessContextHolder;
 import org.apache.hertzbeat.common.constants.CommonConstants;
+import org.apache.hertzbeat.common.observability.gateway.MonitorAccessGateway;
 import org.apache.hertzbeat.manager.service.MetricsFavoriteService;
 import org.apache.hertzbeat.manager.support.GlobalExceptionHandler;
 import org.junit.jupiter.api.BeforeEach;
@@ -62,6 +63,9 @@ class MetricsFavoriteControllerTest {
     @Mock
     private MetricsFavoriteService metricsFavoriteService;
 
+    @Mock
+    private MonitorAccessGateway monitorAccess;
+
     @InjectMocks
     private MetricsFavoriteController metricsFavoriteController;
 
@@ -78,9 +82,25 @@ class MetricsFavoriteControllerTest {
     }
 
     @Test
+    void foreignMonitorCannotReadOrChangeFavorites() throws Exception {
+        SubjectSum subject = mock(SubjectSum.class);
+        when(subject.getPrincipal()).thenReturn(testUserId);
+        try (var context = mockStatic(SurenessContextHolder.class)) {
+            context.when(SurenessContextHolder::getBindSubject).thenReturn(subject);
+            for (var request : java.util.List.of(get("/api/metrics/favorite/7"),
+                    post("/api/metrics/favorite/7/cpu"), delete("/api/metrics/favorite/7/cpu"))) {
+                mockMvc.perform(request).andExpect(status().isOk())
+                        .andExpect(jsonPath("$.code").value((int) CommonConstants.MONITOR_NOT_EXIST_CODE));
+            }
+            org.mockito.Mockito.verifyNoInteractions(metricsFavoriteService);
+        }
+    }
+
+    @Test
     void testAddMetricsFavoriteSuccess() throws Exception {
         SubjectSum subjectSum = mock(SubjectSum.class);
         when(subjectSum.getPrincipal()).thenReturn(testUserId);
+        when(monitorAccess.monitorExists(testMonitorId)).thenReturn(true);
         try (var mockedStatic = mockStatic(SurenessContextHolder.class)) {
             mockedStatic.when(SurenessContextHolder::getBindSubject).thenReturn(subjectSum);
 
@@ -100,6 +120,7 @@ class MetricsFavoriteControllerTest {
     void testAddMetricsFavoriteAlreadyExists() throws Exception {
         SubjectSum subjectSum = mock(SubjectSum.class);
         when(subjectSum.getPrincipal()).thenReturn(testUserId);
+        when(monitorAccess.monitorExists(testMonitorId)).thenReturn(true);
         try (var mockedStatic = mockStatic(SurenessContextHolder.class)) {
             mockedStatic.when(SurenessContextHolder::getBindSubject).thenReturn(subjectSum);
 
@@ -129,6 +150,7 @@ class MetricsFavoriteControllerTest {
     void testRemoveMetricsFavoriteSuccess() throws Exception {
         SubjectSum subjectSum = mock(SubjectSum.class);
         when(subjectSum.getPrincipal()).thenReturn(testUserId);
+        when(monitorAccess.monitorExists(testMonitorId)).thenReturn(true);
         try (var mockedStatic = mockStatic(SurenessContextHolder.class)) {
             mockedStatic.when(SurenessContextHolder::getBindSubject).thenReturn(subjectSum);
 
@@ -150,6 +172,7 @@ class MetricsFavoriteControllerTest {
     void testRemoveMetricsFavoriteException() throws Exception {
         SubjectSum subjectSum = mock(SubjectSum.class);
         when(subjectSum.getPrincipal()).thenReturn(testUserId);
+        when(monitorAccess.monitorExists(testMonitorId)).thenReturn(true);
         try (var mockedStatic = mockStatic(SurenessContextHolder.class)) {
             mockedStatic.when(SurenessContextHolder::getBindSubject).thenReturn(subjectSum);
 
@@ -170,6 +193,7 @@ class MetricsFavoriteControllerTest {
     void testGetUserFavoritedMetricsSuccess() throws Exception {
         SubjectSum subjectSum = mock(SubjectSum.class);
         when(subjectSum.getPrincipal()).thenReturn(testUserId);
+        when(monitorAccess.monitorExists(testMonitorId)).thenReturn(true);
         try (var mockedStatic = mockStatic(SurenessContextHolder.class)) {
             mockedStatic.when(SurenessContextHolder::getBindSubject).thenReturn(subjectSum);
 
@@ -192,6 +216,7 @@ class MetricsFavoriteControllerTest {
     void testGetUserFavoritedMetricsEmptyResult() throws Exception {
         SubjectSum subjectSum = mock(SubjectSum.class);
         when(subjectSum.getPrincipal()).thenReturn(testUserId);
+        when(monitorAccess.monitorExists(testMonitorId)).thenReturn(true);
         try (var mockedStatic = mockStatic(SurenessContextHolder.class)) {
             mockedStatic.when(SurenessContextHolder::getBindSubject).thenReturn(subjectSum);
 
@@ -214,6 +239,7 @@ class MetricsFavoriteControllerTest {
     void testGetUserFavoritedMetricsException() throws Exception {
         SubjectSum subjectSum = mock(SubjectSum.class);
         when(subjectSum.getPrincipal()).thenReturn(testUserId);
+        when(monitorAccess.monitorExists(testMonitorId)).thenReturn(true);
         try (var mockedStatic = mockStatic(SurenessContextHolder.class)) {
             mockedStatic.when(SurenessContextHolder::getBindSubject).thenReturn(subjectSum);
 

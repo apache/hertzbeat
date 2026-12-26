@@ -18,6 +18,7 @@
 package org.apache.hertzbeat.manager.service.entity;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -25,6 +26,7 @@ import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
@@ -228,7 +230,8 @@ class ObservedMonitorBindingResolutionTest {
         assertTrue(page.get(22L).isEmpty());
         assertTrue(page.get(23L).isEmpty());
         assertTrue(resolution.resolveMonitorBindingCandidates(owned, "other-store").isEmpty());
-        assertEquals(List.of(), refreshedOwners(unowned));
+        assertThrows(IllegalArgumentException.class, () -> resolution.refreshAutoMonitorBinds(unowned));
+        verifyNoInteractions(writes);
     }
 
     @Test

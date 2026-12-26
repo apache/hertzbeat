@@ -42,7 +42,6 @@
     "unsavedChangesConfirm": "放弃尚未保存的更改吗？",
     "discardChanges": "放弃更改",
     "save": "保存",
-    "close": "关闭",
     "delete": "删除",
     "back": "返回",
     "retry": "重试",
@@ -3460,8 +3459,8 @@
     }
   },
   "systemConfig": {
-    "description": "管理公开访问、语言和时区设置。",
     "title": "系统设置",
+    "description": "管理公开访问、语言和时区设置。",
     "loading": "正在加载系统设置…",
     "readOnly": "只有管理员可以修改系统设置。",
     "recovery": "无法确认已保存的设置，请先核对服务器当前设置再继续。",
@@ -4031,12 +4030,13 @@
     "secret": {
       "configured": "已配置保存的凭证。",
       "clearSaved": "清除已保存凭证",
-      "destinationChanged": "接收目标或认证方式已变更，请重新填写凭证。",
-      "confirmDisable": "已停用认证。请勾选清除已保存凭证，再保存。",
-      "disableFirst": "请先保存停用认证并清除凭证，再更换地址。",
       "retainHint": "留空以保留已保存凭证",
       "enterHint": "输入凭证",
-      "clearPending": "保存后将清除凭证"
+      "clearPending": "保存后将清除凭证",
+      "reenter": "目标地址或认证方式已更改，请重新输入凭证。",
+      "destinationChanged": "接收目标或认证方式已变更，请重新填写凭证。",
+      "confirmDisable": "已停用认证。请勾选清除已保存凭证，再保存。",
+      "disableFirst": "请先保存停用认证并清除凭证，再更换地址。"
     },
     "types": {
       "sms": "短信",

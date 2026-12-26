@@ -24,6 +24,9 @@ import org.apache.hertzbeat.common.constants.CommonConstants;
 import org.apache.hertzbeat.common.entity.job.Metrics;
 import org.apache.hertzbeat.common.entity.job.protocol.HttpProtocol;
 import org.apache.hertzbeat.common.entity.message.CollectRep;
+import org.apache.http.client.config.CookieSpecs;
+import org.apache.http.client.config.RequestConfig;
+import org.apache.http.client.methods.Configurable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -82,6 +85,24 @@ class HttpCollectImplTest {
     void supportProtocol() {
         String protocol = httpCollectImpl.supportProtocol();
         assert "http".equals(protocol);
+    }
+
+    @Test
+    void customTimeoutKeepsClientDefaultRequestConfig() {
+        HttpProtocol http = HttpProtocol.builder()
+                .method("GET")
+                .host("127.0.0.1")
+                .port("8080")
+                .url("/metrics")
+                .timeout("1234")
+                .build();
+
+        RequestConfig config = ((Configurable) httpCollectImpl.createHttpRequest(http)).getConfig();
+
+        assertEquals(1234, config.getConnectTimeout());
+        assertEquals(1234, config.getSocketTimeout());
+        assertEquals(4000, config.getConnectionRequestTimeout());
+        assertEquals(CookieSpecs.STANDARD, config.getCookieSpec());
     }
 
     @Test

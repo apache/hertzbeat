@@ -133,9 +133,18 @@ class EntityIdentityResolutionServiceTest {
     }
 
     @Test
+    void unassignedMonitorNeverBindsThroughAnUnscopedQuery() {
+        Monitor monitor = Monitor.builder().id(504L).name("checkout-api").build();
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> identityResolutionService.refreshAutoMonitorBinds(monitor));
+        org.mockito.Mockito.verifyNoInteractions(entityWorkspaceAccessService, entityMonitorBindService);
+    }
+
+    @Test
     void refreshAutoMonitorBindsPersistsOnlyUniqueDirectCandidate() {
         Monitor monitor = Monitor.builder()
                 .id(504L)
+                .workspaceId("owner")
                 .app("springboot3")
                 .name("checkout-api")
                 .build();
@@ -156,7 +165,7 @@ class EntityIdentityResolutionServiceTest {
                 .name("checkout-api")
                 .displayName("Checkout API")
                 .build();
-        when(entityWorkspaceAccessService.findAccessibleEntitiesByIdsForRequestWorkspace(Set.of(401L)))
+        when(entityWorkspaceAccessService.findAccessibleEntitiesByIds(Set.of(401L), "owner"))
                 .thenReturn(List.of(entity));
 
         identityResolutionService.refreshAutoMonitorBinds(monitor);
@@ -173,6 +182,7 @@ class EntityIdentityResolutionServiceTest {
     void refreshAutoMonitorBindsClearsAutoBindsWhenDirectCandidatesConflict() {
         Monitor monitor = Monitor.builder()
                 .id(505L)
+                .workspaceId("owner")
                 .app("springboot3")
                 .name("checkout-api")
                 .build();
@@ -195,7 +205,7 @@ class EntityIdentityResolutionServiceTest {
         when(entityIdentityReadModelService.findMatchingIdentities(anySet(), anySet()))
                 .thenReturn(List.of(first, second));
         when(entityMonitorBindService.findMonitorBindsByMonitorId(505L)).thenReturn(List.of());
-        when(entityWorkspaceAccessService.findAccessibleEntitiesByIdsForRequestWorkspace(Set.of(501L, 502L)))
+        when(entityWorkspaceAccessService.findAccessibleEntitiesByIds(Set.of(501L, 502L), "owner"))
                 .thenReturn(List.of(
                         ObserveEntity.builder().id(501L).type("service").name("checkout-api").build(),
                         ObserveEntity.builder().id(502L).type("service").name("checkout-api-shadow").build()
