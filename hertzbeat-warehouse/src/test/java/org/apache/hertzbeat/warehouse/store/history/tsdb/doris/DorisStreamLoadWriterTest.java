@@ -79,8 +79,15 @@ class DorisStreamLoadWriterTest {
     void resolvesDorisSpecificTimeZoneAliases() {
         assertEquals(ZoneId.of("Asia/Shanghai"), DorisStreamLoadWriter.resolveDorisTimeZone("CST"));
         assertEquals(ZoneId.of("Asia/Shanghai"), DorisStreamLoadWriter.resolveDorisTimeZone("cst"));
+        assertEquals(ZoneId.of("Asia/Shanghai"), DorisStreamLoadWriter.resolveDorisTimeZone("asia/shanghai"));
         assertEquals(ZoneOffset.UTC, DorisStreamLoadWriter.resolveDorisTimeZone("Z"));
+        assertEquals(ZoneOffset.UTC, DorisStreamLoadWriter.resolveDorisTimeZone("z"));
+        assertEquals(ZoneId.of("UTC"), DorisStreamLoadWriter.resolveDorisTimeZone("UTC"));
+        assertEquals(ZoneId.of("UTC"), DorisStreamLoadWriter.resolveDorisTimeZone("utc"));
+        assertEquals(ZoneId.of("GMT"), DorisStreamLoadWriter.resolveDorisTimeZone("GMT"));
+        assertEquals(ZoneId.of("GMT"), DorisStreamLoadWriter.resolveDorisTimeZone("gmt"));
         assertEquals(ZoneOffset.ofHoursMinutes(8, 0), DorisStreamLoadWriter.resolveDorisTimeZone("+08:00"));
+        assertEquals(ZoneOffset.ofHoursMinutes(-5, 0), DorisStreamLoadWriter.resolveDorisTimeZone("-05:00"));
         assertEquals(ZoneId.of("Asia/Shanghai"), DorisStreamLoadWriter.resolveDorisTimeZone("Asia/Shanghai"));
     }
 
@@ -97,9 +104,14 @@ class DorisStreamLoadWriterTest {
             DorisStreamLoadWriter cstWriter = createWriter("CST");
             assertEquals("2026-01-01 08:00:00.000",
                     cstWriter.formatRecordTime(Timestamp.from(SAMPLE_INSTANT)));
-
             HttpPut httpPut = executeSingleBatchAndCaptureRequest(cstWriter);
-            assertEquals("CST", httpPut.getFirstHeader("timezone").getValue());
+            assertEquals("Asia/Shanghai", httpPut.getFirstHeader("timezone").getValue());
+
+            DorisStreamLoadWriter lowerCaseCstWriter = createWriter("cst");
+            assertEquals("2026-01-01 08:00:00.000",
+                    lowerCaseCstWriter.formatRecordTime(Timestamp.from(SAMPLE_INSTANT)));
+            HttpPut lowerCaseHttpPut = executeSingleBatchAndCaptureRequest(lowerCaseCstWriter);
+            assertEquals("Asia/Shanghai", lowerCaseHttpPut.getFirstHeader("timezone").getValue());
         } finally {
             TimeZone.setDefault(originalTimeZone);
         }
@@ -119,6 +131,18 @@ class DorisStreamLoadWriterTest {
         HttpPut httpPut = executeSingleBatchAndCaptureRequest(writer);
 
         assertEquals("Asia/Shanghai", httpPut.getFirstHeader("timezone").getValue());
+    }
+
+    @Test
+    void streamLoadSendsCanonicalTimeZoneHeaderForCaseInsensitiveInput() throws Exception {
+        HttpPut utcPut = executeSingleBatchAndCaptureRequest(createWriter("utc"));
+        assertEquals("UTC", utcPut.getFirstHeader("timezone").getValue());
+
+        HttpPut offsetPut = executeSingleBatchAndCaptureRequest(createWriter("-05:00"));
+        assertEquals("-05:00", offsetPut.getFirstHeader("timezone").getValue());
+
+        HttpPut lowerCaseZonePut = executeSingleBatchAndCaptureRequest(createWriter("asia/shanghai"));
+        assertEquals("Asia/Shanghai", lowerCaseZonePut.getFirstHeader("timezone").getValue());
     }
 
     private HttpPut executeSingleBatchAndCaptureRequest(DorisStreamLoadWriter writer) throws Exception {

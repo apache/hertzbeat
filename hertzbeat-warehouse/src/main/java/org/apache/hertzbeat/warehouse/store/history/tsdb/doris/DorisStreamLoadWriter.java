@@ -153,10 +153,11 @@ public class DorisStreamLoadWriter {
         this.username = username;
         this.password = password;
         this.config = config;
-        this.streamLoadTimeZoneId = config.timezone() == null || config.timezone().isBlank()
+        String configuredTimeZoneId = config.timezone() == null || config.timezone().isBlank()
                 ? null : config.timezone().trim();
-        this.streamLoadTimeZone = streamLoadTimeZoneId == null
-                ? ZoneId.systemDefault() : resolveDorisTimeZone(streamLoadTimeZoneId);
+        this.streamLoadTimeZone = configuredTimeZoneId == null
+                ? ZoneId.systemDefault() : resolveDorisTimeZone(configuredTimeZoneId);
+        this.streamLoadTimeZoneId = configuredTimeZoneId == null ? null : streamLoadTimeZone.getId();
 
         this.feHost = parseHostFromJdbcUrl(jdbcUrl);
         this.feHttpPort = parseHttpPort(config.httpPort());
@@ -169,20 +170,24 @@ public class DorisStreamLoadWriter {
 
     /**
      * Resolve a Doris timezone value to a JDK zone.
-     * Doris accepts abbreviated zones and is case insensitive, while the JDK is not:
+     * Doris accepts abbreviated zones and zone IDs case-insensitively, while the JDK does not:
      * CST means Asia/Shanghai in Doris (not America/Chicago from ZoneId.SHORT_IDS), and Z means UTC.
      */
     static ZoneId resolveDorisTimeZone(String timeZoneId) {
         try {
             return ZoneId.of(timeZoneId);
-        } catch (DateTimeException ignored) {
+        } catch (DateTimeException original) {
             switch (timeZoneId.toUpperCase(Locale.ROOT)) {
                 case "CST":
                     return ZoneId.of("Asia/Shanghai");
                 case "Z":
                     return ZoneOffset.UTC;
                 default:
-                    throw ignored;
+                    return ZoneId.getAvailableZoneIds().stream()
+                            .filter(id -> id.equalsIgnoreCase(timeZoneId))
+                            .findFirst()
+                            .map(ZoneId::of)
+                            .orElseThrow(() -> original);
             }
         }
     }
