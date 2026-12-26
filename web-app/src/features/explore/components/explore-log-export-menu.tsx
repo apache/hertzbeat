@@ -26,7 +26,7 @@ type Props = {
   t: TFunction;
   owner: object;
   enabled?: boolean;
-  current: 'page' | 'results';
+  current: 'page' | 'results' | 'returnedSample';
   all?: 'all' | 'sample' | false;
   download: (
     scope: LogExportScope,

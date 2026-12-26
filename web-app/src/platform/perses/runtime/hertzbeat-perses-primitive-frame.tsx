@@ -52,6 +52,7 @@ export type SharedPrimitiveProps = {
   timeWindowChangeEnabled?: boolean | undefined;
   timeSeriesLegend?: boolean | undefined;
   timeSeriesDisplay?: 'line' | 'bar' | undefined;
+  stackBars?: boolean | undefined;
   timeSeriesCompact?: boolean | undefined;
   timeSeriesCountAxisMax?: number | undefined;
   timeSeriesTimestamp?: ((timestamp: number) => ReactNode) | undefined;

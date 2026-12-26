@@ -16,11 +16,16 @@
  */
 
 import { useEffect, useRef } from 'react';
+import { serviceReturnState } from '@/shared/navigation/service-return-state';
 import { buildExplorePath, parseExploreQuery } from '../model/explore-model';
 import { exploreInvestigationRoute } from '../model/explore-investigation-model';
 import { traceBackgroundPath } from '../model/explore-detail-workspace-model';
 
-export function useTraceReturnFocus(path: string, navigate: (path: string) => void) {
+export function useTraceReturnFocus(
+  path: string,
+  navigate: (path: string, options?: { state: unknown }) => void | Promise<void>,
+  routeState?: unknown
+) {
   const origin = useRef<{ trigger: HTMLElement; host: HTMLElement | null; background: string } | null>(null);
   useEffect(() => {
     const pending = origin.current;
@@ -40,7 +45,9 @@ export function useTraceReturnFocus(path: string, navigate: (path: string) => vo
       const host = trigger.closest<HTMLElement>('[data-trace-results]');
       if (host) origin.current = { trigger, host, background: traceBackgroundPath(parsePath(next)) };
     }
-    navigate(next);
+    const state = serviceReturnState(next, routeState);
+    if (state) void navigate(next, { state });
+    else void navigate(next);
   };
 }
 function parsePath(path: string) {
