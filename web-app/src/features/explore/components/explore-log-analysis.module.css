@@ -73,22 +73,6 @@
   min-width: 0;
   gap: var(--hb-toolbar-gap);
 }
-.result > header {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--hb-toolbar-gap);
-  overflow-wrap: anywhere;
-}
-.summary {
-  display: flex;
-  align-items: center;
-  flex: 1 1 0;
-  min-width: 0;
-  flex-wrap: wrap;
-  gap: var(--hb-toolbar-gap);
-  color: var(--hb-text-secondary);
-}
 .state {
   padding: var(--hb-space-6) var(--hb-space-2);
 }

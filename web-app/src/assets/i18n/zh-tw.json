@@ -1,11 +1,20 @@
 {
   "common": {
+    "columns": {
+      "moveLeft": "將 {{field}} 左移",
+      "moveRight": "將 {{field}} 右移",
+      "reset": "重設欄位",
+      "reorderHint": "拖曳欄標題即可調整欄位順序。"
+    },
     "requiredField": "請填寫此必填欄位。",
     "resizeColumn": "調整 {{field}} 欄寬。拖曳邊緣或使用左右鍵，Shift 加大步長。",
     "notFound": {
       "title": "頁面不存在",
       "description": "請求的 HertzBeat 頁面不存在。"
     },
+    "previousPage": "上一頁",
+    "nextPage": "下一頁",
+    "close": "關閉",
     "loading": "正在載入頁面…",
     "routeError": {
       "title": "頁面暫時無法使用",
@@ -33,8 +42,7 @@
     "delete": "刪除",
     "back": "返回",
     "retry": "重試",
-    "unavailable": "服務暫時無法使用，請檢查後端連線後重試。",
-    "close": "關閉"
+    "unavailable": "服務暫時無法使用，請檢查後端連線後重試。"
   },
   "menu": {
     "operatorConsole": "維運控制台",
@@ -53,7 +61,42 @@
   },
   "serviceMap": {
     "relationBatch": "此時段還有呼叫關係可載入。",
-    "missingProfiles": "部分服務資料暫時無法取得，地圖顯示已查到的呼叫。"
+    "missingProfiles": "部分服務資料暫時無法取得，地圖顯示已查到的呼叫。",
+    "collapseGroups": "收起群組",
+    "downstream": "下游",
+    "errorsOnEdge": "{{count}} 次錯誤",
+    "expandGroups": "展開群組",
+    "groupBy": "分組",
+    "healthValues": {
+      "unknown": "未知",
+      "healthy": "健康",
+      "degraded": "降級",
+      "critical": "嚴重",
+      "paused": "已暫停"
+    },
+    "inferred": "推斷依賴",
+    "nextResources": "下一頁",
+    "otherServices": "其他服務",
+    "previousResources": "上一頁",
+    "resource": "資源",
+    "resourceMeasures": {
+      "requests": "次數",
+      "errors": "錯誤"
+    },
+    "sampleError": "錯誤",
+    "callerOperation": "呼叫端操作",
+    "expandInvestigation": "展開依賴調查",
+    "invokedResources": "呼叫的資源",
+    "noCalls": "時段內未觀測到呼叫",
+    "noSamples": "所選時段內無相符樣本",
+    "receiverP95": "接收端 P95",
+    "requestsErrors": "請求與錯誤",
+    "resourceCount": "共 {{count}} 組",
+    "searchResources": "搜尋資源或操作",
+    "senderP95": "傳送端 P95",
+    "sampleSpan": "範例 Span",
+    "timingSamples": "{{count}} 個耗時樣本",
+    "upstream": "上游"
   },
   "topology": {
     "title": "拓撲",
@@ -207,6 +250,28 @@
       "missing": "已不再觀測到",
       "unavailable": "暫不可用"
     }
+  },
+  "catalogDependency": {
+    "correct": "修正推斷依賴",
+    "manage": "管理依賴",
+    "action": "處理方式",
+    "ignore": "忽略此推斷",
+    "retarget": "改綁至目錄服務",
+    "add": "新增依賴",
+    "decisions": "已有人工決定",
+    "restore": "恢復推斷",
+    "remove": "撤銷聲明",
+    "unspecified": "未指定",
+    "failed": "讀取或儲存失敗，請重新整理並核對目前狀態。",
+    "empty": "此部署尚無人工決定。",
+    "state": {
+      "ignore": "已忽略",
+      "retarget": "已改綁",
+      "declare": "已聲明"
+    },
+    "declared": "手動聲明的依賴",
+    "reassigned": "已改綁的推斷依賴",
+    "declaredCount": "手動聲明 {{count}} 條"
   },
   "entity": {
     "results": {
@@ -697,6 +762,25 @@
       "discardConfirm": "放棄尚未儲存的變更嗎？",
       "discardAction": "放棄變更"
     }
+  },
+  "exploreFinding": {
+    "openLog": "在日誌探索中開啟",
+    "openLogQuery": "開啟原始查詢",
+    "askAi": "詢問 AI",
+    "attached": "已附加的調查發現（{{count}}）",
+    "detach": "移除附件",
+    "aiLimit": "請減少所選調查發現後再詢問 AI。",
+    "title": "調查發現",
+    "add": "儲存為調查發現",
+    "addQuery": "將目前查詢儲存為調查發現",
+    "saved": "已儲存調查發現",
+    "empty": "尚未儲存調查發現。",
+    "unavailable": "目前版本無法開啟這項調查發現。",
+    "name": "調查發現標題",
+    "note": "調查筆記",
+    "tooLarge": "這筆調查發現超過大小上限。",
+    "conflict": "這項調查發現已更新，請重新開啟後再編輯。",
+    "failed": "無法完成調查發現請求。"
   },
   "exploreMetric": {
     "series": "序列",
@@ -5759,6 +5843,8 @@
     }
   },
   "services": {
+    "showAllColumns": "全部欄位",
+    "compactColumns": "精簡欄位",
     "title": "服務",
     "description": "檢查已登記服務、請求 RED 和已觀測鏈路操作。",
     "search": "尋找服務",
@@ -5845,7 +5931,56 @@
       "requestCount": "已觀測請求",
       "latencyP95Ms": "P95 延遲",
       "name": "服務"
-    }
+    },
+    "databaseCalls": "資料庫呼叫",
+    "databaseOperation": "上報的操作",
+    "databaseSampling": "根據觀測到的資料庫用戶端 Span 計算，P95 為估算值。",
+    "databaseTarget": "資料庫",
+    "endpointFlow": {
+      "title": "相依圖",
+      "coverage": "顯示 {{shown}} 條可用請求路徑中的 {{matched}} 條。時段內共 {{total}} 個請求，已抽樣 {{sampled}} 個。",
+      "setStart": "設為起點",
+      "setEnd": "設為終點",
+      "clearStart": "清除起點 · {{name}}",
+      "clearEnd": "清除終點 · {{name}}",
+      "edgeRequests": "樣本請求數 · {{count}}"
+    },
+    "endpointLatency": {
+      "title": "延遲分布",
+      "empty": "此端點在所選時段沒有已量測的耗時。",
+      "below": "小於 {{max}} ms",
+      "between": "{{min}}–<{{max}} ms",
+      "atLeast": "{{min}} ms 及以上"
+    },
+    "endpointRequests": {
+      "back": "返回端點清單",
+      "view": "端點證據",
+      "evidence": "來源",
+      "parentSpans": "Span 父子關係",
+      "noCallers": "未觀測到此端點的上游呼叫。",
+      "noDownstream": "未觀測到此端點的下游相依項。",
+      "empty": "沒有符合所選條件的請求。",
+      "duration": "耗時"
+    },
+    "endpoints": "端點",
+    "noDatabaseCalls": "所選時段沒有資料庫 Span",
+    "noObservedResources": "此時間範圍內沒有伺服器端 Span 證據",
+    "observedResources": "服務操作與端點",
+    "requestTime": {
+      "title": "請求耗時分解",
+      "average": "平均每請求耗時",
+      "total": "累計耗時",
+      "share": "耗時占比",
+      "measure": "耗時指標",
+      "empty": "此時間範圍內未觀測到伺服器端請求。",
+      "coverage": "共觀測到 {{requests}} 個請求，其中 {{measured}} 個可計算耗時。",
+      "sampled": "已在各時段抽取 {{sampled}} 個請求。",
+      "incomplete": "{{skipped}} 個請求的時間資訊缺失或不一致。",
+      "limited": "{{skipped}} 個請求超出追蹤大小上限。",
+      "overlap": "每段時間歸入當時仍在執行的最深層呼叫。多個呼叫並行時，重疊時間由它們均分。",
+      "other": "其他項目"
+    },
+    "resourceSampling": "依已觀測的伺服器端 Span 統計。分位數為近似值。"
   },
   "otlpNormalization": {
     "integrations": {
@@ -5936,6 +6071,17 @@
       "LOGS": "日誌",
       "METRICS": "指標"
     }
+  },
+  "serviceAssignment": {
+    "action": "變更檔案關聯",
+    "scope": "此設定適用於 {{service}} 在所有環境中的部署。",
+    "mode": "關聯方式",
+    "automatic": "自動比對",
+    "assigned": "指定服務檔案",
+    "detached": "解除關聯",
+    "missing": "原先關聯的資源已刪除。請選擇此服務的比對方式。",
+    "target": "服務檔案",
+    "failed": "無法更新關聯。請重新開啟並確認目前的選擇。"
   },
   "exploreSaved": {
     "views": "檢視",
@@ -6041,9 +6187,6 @@
     "noTargets": "此工作區尚未設定 HTTP 目標",
     "httpAction": "HTTP 動作",
     "addAction": "新增 HTTP 動作",
-    "allValues": "全部",
-    "linkName": "連結名稱",
-    "unknownValue": "未知",
     "actionName": "操作名稱",
     "actionTarget": "允許的目標",
     "bodyType": "內文格式",
@@ -6073,23 +6216,6 @@
     "import": "匯入儀表板",
     "export": "匯出文件",
     "exportOriginal": "匯出原始記錄",
-    "importOpenDraft": "開啟匯入草稿",
-    "importPasteHint": "也可以直接貼上或修改 JSON。驗證通過後才能開啟草稿。",
-    "importValidation": {
-      "fileType": "請選擇 .json 檔案。",
-      "fileSize": "輸入超過 256 KiB，請縮小檔案或精簡 JSON。",
-      "read": "無法讀取檔案，請重新選擇。",
-      "syntax": "不是有效的 JSON。請檢查引號、逗號和括號。",
-      "structure": "需要受支援的 HertzBeat 儀表板 JSON 物件。",
-      "field": "欄位 {{path}} 無效或不受支援，請檢查儀表板格式。",
-      "layout": "面板配置有重疊、缺漏或重複參照。",
-      "references": "面板參照了未定義或不相容的變數或監控。",
-      "documentSize": "移除排版空白後仍超過 65,535 位元組，請減少面板或描述。",
-      "submit": "無法開啟草稿，JSON 已保留。請檢查權限或重試。"
-    },
-    "importFileHint": "上限 256 KiB，僅在瀏覽器中讀取。",
-    "importChooseFile": "選擇 JSON 檔案",
-    "importReading": "正在讀取檔案…",
     "importFile": "儀表板 JSON 檔案",
     "documentJson": "儀表板文件 JSON",
     "importHelp": "匯入支援的 Perses 子集。儲存前請檢查本機草稿；不會自動覆寫現有記錄。",
@@ -6135,28 +6261,6 @@
     "fixedWindow": "固定調查時間窗",
     "range": "最近 {{range}}",
     "invalidTime": "指定時間窗無效。請選擇預設範圍並執行查詢。",
-    "addGroup": "新增群組",
-    "addLink": "新增連結",
-    "addTab": "新增分頁",
-    "addTabs": "新增分頁群組",
-    "allowAll": "允許選擇全部",
-    "defaultTab": "預設分頁",
-    "direction": "排列方向",
-    "duplicatePanel": "複製面板",
-    "groupName": "群組 {{count}}",
-    "links": "連結",
-    "maxPer": "每列或欄上限",
-    "multiple": "允許多選",
-    "newWindow": "在新分頁開啟",
-    "panelGroup": "面板群組",
-    "removeGroup": "刪除空群組",
-    "repeatBy": "依變數重複",
-    "tabName": "分頁 {{count}}",
-    "tabs": "分頁",
-    "tooltip": "提示文字",
-    "undoRemovePanel": "復原移除",
-    "horizontal": "水平",
-    "vertical": "垂直",
     "layout": "配置位置與大小",
     "x": "欄位置",
     "y": "列位置",
@@ -6256,7 +6360,49 @@
       "empty": "此時段內沒有歸屬於目前監控與工作區的樣本。歸屬無法確認的歷史樣本不計入。",
       "invalid": "所選監控類型、欄位或維度已無法使用。",
       "windowLimit": "請選擇 24 小時以內的時段再加入儀表板。"
-    }
+    },
+    "allValues": "全部",
+    "linkName": "連結名稱",
+    "unknownValue": "未知",
+    "importOpenDraft": "開啟匯入草稿",
+    "importPasteHint": "也可以直接貼上或修改 JSON。驗證通過後才能開啟草稿。",
+    "importValidation": {
+      "fileType": "請選擇 .json 檔案。",
+      "fileSize": "輸入超過 256 KiB，請縮小檔案或精簡 JSON。",
+      "read": "無法讀取檔案，請重新選擇。",
+      "syntax": "不是有效的 JSON。請檢查引號、逗號和括號。",
+      "structure": "需要受支援的 HertzBeat 儀表板 JSON 物件。",
+      "field": "欄位 {{path}} 無效或不受支援，請檢查儀表板格式。",
+      "layout": "面板配置有重疊、缺漏或重複參照。",
+      "references": "面板參照了未定義或不相容的變數或監控。",
+      "documentSize": "移除排版空白後仍超過 65,535 位元組，請減少面板或描述。",
+      "submit": "無法開啟草稿，JSON 已保留。請檢查權限或重試。"
+    },
+    "importFileHint": "上限 256 KiB，僅在瀏覽器中讀取。",
+    "importChooseFile": "選擇 JSON 檔案",
+    "importReading": "正在讀取檔案…",
+    "addGroup": "新增群組",
+    "addLink": "新增連結",
+    "addTab": "新增分頁",
+    "addTabs": "新增分頁群組",
+    "allowAll": "允許選擇全部",
+    "defaultTab": "預設分頁",
+    "direction": "排列方向",
+    "duplicatePanel": "複製面板",
+    "groupName": "群組 {{count}}",
+    "links": "連結",
+    "maxPer": "每列或欄上限",
+    "multiple": "允許多選",
+    "newWindow": "在新分頁開啟",
+    "panelGroup": "面板群組",
+    "removeGroup": "刪除空群組",
+    "repeatBy": "依變數重複",
+    "tabName": "分頁 {{count}}",
+    "tabs": "分頁",
+    "tooltip": "提示文字",
+    "undoRemovePanel": "復原移除",
+    "horizontal": "水平",
+    "vertical": "垂直"
   },
   "dashboard.v3.rotationCountdown": "距離自動切換",
   "dashboard.v3.traceSamplesLoading": "異常樣本載入中",

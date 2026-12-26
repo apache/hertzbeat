@@ -22,7 +22,7 @@ import type { TFunction } from 'i18next';
 import type { LogSearchSuggestions } from '../model/explore-log-search-authoring';
 import type { LogFacetField } from '../model/explore-log-facets';
 import type { ExploreSubmissionViewModel } from '../model/explore-submission-model';
-import { readDraftSubquery, type LogSubquery } from '../model/explore-log-subquery';
+import { readDraftSubquery, type LogSetFilter, type LogSubquery } from '../model/explore-log-subquery';
 import { LogFacetVisibilityContext } from './explore-log-facet-visibility-context';
 import { SubqueryChild } from './explore-log-subquery-child';
 import { fieldLabel } from './log-subquery-field-label';
@@ -76,7 +76,17 @@ export function ExploreLogSubqueryAuthoring({
   );
 }
 
-function SubqueryMain({ value, options, t, onChange }: Controls) {
+export function SubqueryMain<T extends LogSetFilter>({
+  value,
+  options,
+  t,
+  onChange
+}: {
+  value: T;
+  options: Controls['options'];
+  t: TFunction;
+  onChange: (value: T) => void;
+}) {
   return (
     <>
       <span className={styles.keyword}>{t('explore.logSubquery.where')}</span>

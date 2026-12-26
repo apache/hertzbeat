@@ -134,6 +134,7 @@ export type AgentWorkspaceViewModel = {
   target?: AgentTargetRef;
   invalidTarget: boolean;
   composer: string;
+  findingContext?: { items: import('@/shared/investigation/agent-log-findings').AgentLogFinding[]; clear: () => void };
   streaming: boolean;
   stopping: boolean;
   failure?: 'unavailable';

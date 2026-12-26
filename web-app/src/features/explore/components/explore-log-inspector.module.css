@@ -49,6 +49,7 @@
 }
 
 .navigation,
+.findingActions,
 .actions {
   display: flex;
   align-items: center;

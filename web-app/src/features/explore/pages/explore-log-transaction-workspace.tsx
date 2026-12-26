@@ -21,6 +21,7 @@ import type { LogExploreQuery } from '../model/explore-query';
 import type { LogTransactionsView } from '../model/explore-log-transactions-view';
 import type { TFunction } from 'i18next';
 import type { useExplorePageController } from '../controller/use-explore-page-controller';
+import { allLogTransactions } from '../controller/log-group-download';
 import { ExploreLogTransactions } from '../components/explore-log-transactions';
 import { ExploreLogPatternWorkspace } from './explore-log-pattern-workspace';
 import { ExploreLogCalculatedWorkspace } from './explore-log-calculated-workspace';
@@ -80,6 +81,7 @@ function TransactionResults({ load, query, t }: { load: LogTransactionsView; que
   return (
     <>
       <ExploreLogTransactions
+        loadAll={(data, signal) => allLogTransactions(load, data, signal)}
         load={load}
         t={t}
         selected={item?.identity}

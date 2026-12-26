@@ -14,6 +14,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { MetricReferenceDialog } from './metric-reference-dialog';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Button, Input, type InputRef } from 'antd';
 import { useTranslation } from 'react-i18next';
@@ -121,7 +122,7 @@ function QuickGraphQuery({ graph }: { graph: Graph }) {
       ) : (
         metricEditor && (
           <>
-            <ExploreMetricPlanEditor {...metricEditor} />
+            <ExploreMetricPlanEditor {...metricEditor} referenceDialog={MetricReferenceDialog} />
             <Button type="text" aria-expanded={catalog} onClick={() => setCatalog(current => !current)}>
               {t('exploreMetric.catalog')}
             </Button>
