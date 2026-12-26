@@ -18,6 +18,7 @@
 package org.apache.hertzbeat.ai.gateway.runtime;
 
 import org.apache.hertzbeat.ai.gateway.tool.core.AgentToolPayloadHasher;
+import org.apache.hertzbeat.alert.service.NoticeReceiverContractMapper;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -154,7 +155,7 @@ final class AgentReceiverMutationSemantics {
                 && !(value instanceof String s && s.matches("0|[1-9][0-9]?")))
             throw new IllegalArgumentException();
         int n = new java.math.BigDecimal(value.toString()).intValueExact();
-        if (n < 0 || n > 16) throw new IllegalArgumentException();
+        if (!NoticeReceiverContractMapper.isSupportedType(n)) throw new IllegalArgumentException();
         return n;
     }
 
