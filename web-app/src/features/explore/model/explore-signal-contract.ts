@@ -37,6 +37,7 @@ export type TracePageResult = ExplorePageResult<TraceRow> & { query?: TraceQuery
 export type { TraceEvidence as TraceRow } from '@/shared/trace-evidence';
 
 type SharedLogRow = {
+  eventName?: string | null | undefined;
   severityNumber: number | null;
   severityText: string | null;
   body: JsonValue;
@@ -86,7 +87,7 @@ export type LogTrend = {
 };
 export type LogStatisticEvidence<T> = { kind: 'ready'; data: T } | { kind: 'error'; reason?: 'permission' };
 export type LogHistoryEvidence = {
-  page: ExplorePageResult<LogRow>;
+  page: ExplorePageResult<LogRow> & { recordSources?: (string | undefined)[] | undefined };
   overview: LogStatisticEvidence<LogOverview> | { kind: 'count_only'; data: { totalCount: number } };
   trend: LogStatisticEvidence<LogTrend>;
   calculated?: CalculatedPageResponse | undefined;

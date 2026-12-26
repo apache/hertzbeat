@@ -136,8 +136,11 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
             clearTraceTtlOverride();
         }
         assertCatalogDefinitions(adminToken);
+        assertScopedLogFacets(queryContext, adminToken);
+        assertLogIssuesAndFindings(queryContext, adminToken);
         assertCatalogPolicies(signalTimeNanos / 1_000_000L, adminToken);
         assertLogConfiguration(adminToken);
+        assertQueryProposals(adminToken);
     }
 
     private void assertFederatedSources(String token) throws Exception {
@@ -698,6 +701,51 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
         assertThat(authenticatedGet(path + "console", scope, token).path("exemplars")).isEmpty();
     }
 
+    private void assertLogIssuesAndFindings(JsonNode context, String token) throws Exception {
+        var time = commonQueryParameters(context);
+        var issues = authenticatedGet("/api/logs/error-issues", Map.of("source", "external",
+                "start", time.get("start"), "end", time.get("end")), token);
+        assertThat(issues.path("state").asText()).isEqualTo("ready");
+        assertThat(issues.path("items").isArray()).isTrue();
+
+        String root = "/api/log-findings";
+        assertThat(send(get(root, null)).statusCode()).isEqualTo(401);
+        String key = UUID.randomUUID().toString();
+        String path = root + "/" + key;
+        var cell = OBJECT_MAPPER.readTree("""
+                {"kind":"log","title":"Sample","query":{"signal":"logs","timeRange":"last-30m","start":1000,
+                "end":1200,"timeZone":"UTC","source":"external"},"record":{"logRecordUid":"order",
+                "timeUnixNano":"1100000000","observedTimeUnixNano":null,"severityNumber":17,"severityText":"ERROR",
+                "body":"Failed","traceFlags":null,"traceId":null,"spanId":null,"attributes":{},"resource":null,
+                "resourceSchemaUrl":null,"instrumentationScope":null,"scopeSchemaUrl":null,"droppedAttributesCount":0}}
+                """);
+        var edit = Map.of("cell", cell);
+        var created = putLogPolicy(path, edit, token, 200);
+        assertThat(created.path("key").asText()).isEqualTo(key);
+        assertThat(created.path("revision").asLong(-1)).isZero();
+        putLogPolicy(path, edit, token, 409);
+        var items = authenticatedGet(root, Map.of(), token).path("items");
+        assertThat(items).hasSize(1);
+        assertThat(items.at("/0/cell/title").asText()).isEqualTo("Sample");
+        assertThat(send(authorize(request(path + "?revision=1").DELETE(), token).build()).statusCode()).isEqualTo(409);
+        assertThat(send(authorize(request(path + "?revision=0").DELETE(), token).build()).statusCode()).isEqualTo(200);
+        assertThat(authenticatedGet(root, Map.of(), token).path("items")).isEmpty();
+    }
+
+    private void assertScopedLogFacets(JsonNode context, String token) throws Exception {
+        var scope = commonQueryParameters(context);
+        String path = "/api/logs/facets/values";
+        scope.put("field", "builtin:serviceName");
+        var values = authenticatedGet(path, scope, token);
+        assertThat(values.at("/field/id").asText()).isEqualTo("builtin:serviceName");
+        assertThat(values.at("/values/0/value").asText()).isEqualTo(SERVICE_NAME);
+        assertThat(values.at("/values/0/count").asLong()).isPositive();
+        scope.put("serviceNamespace", "absent-namespace");
+        assertThat(authenticatedGet(path, scope, token).path("values")).isEmpty();
+        scope.put("field", "builtin:invalid");
+        assertThat(send(get(path + queryString(scope), token)).statusCode()).isEqualTo(400);
+    }
+
     private void assertCatalogDefinitions(String token) throws Exception {
         assertMetricCatalog(token);
         String path = "/api/metrics/derived";
@@ -782,6 +830,24 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
 
     private HttpResponse<byte[]> catalogPost(String path, Map<String, Object> draft, String token) throws Exception {
         return send(postJson(path, OBJECT_MAPPER.writeValueAsBytes(draft), token));
+    }
+
+    private void assertQueryProposals(String token) throws Exception {
+        for (String signal : List.of("metrics", "logs")) {
+            String path = "/api/" + signal + "/query-proposal";
+            assertThat(catalogPost(path + "?source=external", Map.of(), null).statusCode()).isEqualTo(401);
+            assertThat(catalogPost(path + "?source=external", Map.of(), token).statusCode()).isEqualTo(400);
+        }
+        // This workspace is not authorized to read the dedicated self telemetry store.
+        assertThat(catalogPost("/api/logs/query-proposal?source=self", Map.of(), token).statusCode()).isEqualTo(403);
+        var literal = catalogData("/api/logs/query-proposal?source=external",
+                Map.of("question", "count", "scope", Map.of("start", "10", "end", "100", "search", "status:error")), token);
+        assertThat(literal.path("state").asText()).isEqualTo("literal");
+        var unsupported = catalogData("/api/metrics/query-proposal?source=self", Map.of(), token);
+        assertThat(unsupported.path("state").asText()).isEqualTo("unsupported");
+        var tooWide = catalogData("/api/metrics/query-proposal?source=external",
+                Map.of("question", "count", "scope", Map.of("start", 1, "end", 86_400_002L)), token);
+        assertThat(tooWide.path("state").asText()).isEqualTo("narrow_scope");
     }
 
     private void assertLogConfiguration(String token) throws Exception {
