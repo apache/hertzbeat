@@ -15,10 +15,13 @@
  * limitations under the License.
  */
 
+import { entityRegistrationQueryKeys } from '../model/entity-registration-query';
 import type { EntityMonitorQuery } from '../model/entity-contract';
 import { normalizeEntityMonitorQuery } from '../model/entity-monitor-query';
 
 export const entityQueryKeys = {
+  registration: entityRegistrationQueryKeys.preview,
+  registrationApply: entityRegistrationQueryKeys.apply,
   all: ['entities'] as const,
   lists: () => [...entityQueryKeys.all, 'list'] as const,
   list: (scope: string) => [...entityQueryKeys.all, 'list', scope] as const,

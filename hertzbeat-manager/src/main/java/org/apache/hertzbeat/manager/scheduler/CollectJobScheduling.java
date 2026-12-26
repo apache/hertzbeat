@@ -76,7 +76,8 @@ public interface CollectJobScheduling {
     void cancelAsyncCollectJob(Long jobId);
     
     /**
-     * one-time collect job response data
+     * Transfer ownership of a one-time response to the waiting caller.
+     * Release the metrics here if the caller has already stopped waiting.
      * @param metricsDataList collect data
      */
     void collectSyncJobResponse(List<CollectRep.MetricsData> metricsDataList);

@@ -40,6 +40,7 @@ export type NoticeReceiverDraft = Record<
   larkReceiveType: FeiShuReceiveType;
   configuredSecrets: readonly NoticeReceiverSecretKey[];
   clearSecrets: readonly NoticeReceiverSecretKey[];
+  savedDestination: { type: NoticeReceiverType; values: readonly string[] } | null;
 };
 
 export type NoticeReceiver = {
