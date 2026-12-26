@@ -120,3 +120,34 @@ it('does not serialize the spreadsheet variant for JSON downloads', () => {
   expect(download.filename).toBe('hertzbeat-logs-page.json');
   expect(download.data.type).toBe('application/json');
 });
+
+it('offers a complete hierarchy only when the deepest returned prefixes cover every match', () => {
+  const dimensions = [
+    { field: 'builtin:serviceName', limit: 2 },
+    { field: 'attribute:id', limit: 1 }
+  ];
+  const keys = dimensions.map(({ field }) => ({ field, kind: 'value' as const, value: 'one' }));
+  const prefix = { kind: null, value: null, keys: keys.slice(0, 1), count: 2, buckets: [] };
+  const data: LogAnalysisResult = {
+    window: { start: 1000, end: 2000 },
+    field: null,
+    limit: 2,
+    order: 'count-desc',
+    minCount: 1,
+    matchingTotal: 2,
+    truncated: false,
+    intervalMs: null,
+    view: 'hierarchy',
+    grouping: { version: 1, dimensions },
+    groups: [prefix, { ...prefix, keys }]
+  };
+  expect(analysisCsv(data).split('\r\n')).toEqual([
+    '"depth","builtin:serviceName","builtin:serviceName.kind","attribute:id","attribute:id.kind","count"',
+    '"1","one","value","","","2"',
+    '"2","one","value","one","value","2"'
+  ]);
+  expect(resolveAllGroupExport({ ...data, truncated: true }, () => Promise.resolve(data))).toBeUndefined();
+  expect(completeLogGroups(data)).toBe(true);
+  expect(completeLogGroups({ ...data, truncated: true })).toBe(false);
+  expect(completeLogGroups({ ...data, groups: [prefix, { ...prefix, keys, count: 1 }] })).toBe(false);
+});

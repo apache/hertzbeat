@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { hasLogGroupResults } from '../../logs/log-analysis';
 import type { TFunction } from 'i18next';
 import type { LogAnalysisEvidence } from '../../logs/log-analysis-query';
 import type { LogComparisonResult } from '../../logs/log-comparison-result';
@@ -74,7 +75,7 @@ export function LogAnalysisEvidenceView({ evidence, representation, t, timeZone,
 function EvidenceBody({ evidence, representation, t, timeZone, display, comparison }: Props) {
   if (evidence.kind === 'querySet') return null;
   const data = evidence.data;
-  return !data.groups.length ? (
+  return !hasLogGroupResults(data, representation) ? (
     <p role="status">
       {t(evidence.kind === 'comparison' ? 'explore.logComparison.noDomain' : 'explore.logAnalysis.noData')}
     </p>
@@ -187,7 +188,11 @@ function AnalysisHints({
     <details>
       <summary>{t('signalDashboard.analysisDetails')}</summary>
       {analysis.transform && <p>{t('explore.logAnalysis.rawSummary')}</p>}
-      {analysis.grouping && <p>{t('explore.logAnalysis.scalarGrouping')}</p>}
+      {analysis.grouping && (
+        <p>
+          {t(analysis.view === 'hierarchy' ? 'explore.logAnalysis.prefixCounts' : 'explore.logAnalysis.scalarGrouping')}
+        </p>
+      )}
       {analysis.measure && <p>{t(logMeasureHintKey(analysis.measure))}</p>}
     </details>
   );

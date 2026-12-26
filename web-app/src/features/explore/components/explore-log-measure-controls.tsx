@@ -59,7 +59,7 @@ export function ExploreLogMeasureControls({
           }
         }}
       />
-      {['table', 'toplist'].includes(value.representation) && (
+      {['table', 'toplist', 'pie', 'treemap'].includes(value.representation) && (
         <ExploreAdditionalMeasures {...{ value, fields, extraFields, onChange, t }} />
       )}
     </>

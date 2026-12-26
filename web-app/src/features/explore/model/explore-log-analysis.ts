@@ -29,7 +29,7 @@ export function normalizeLogView(query: ExploreQueryPatch) {
   if (!raw) return raw;
   try {
     const state = parseLogAnalysis(raw);
-    if (state.representation !== 'table' && state.representation !== 'toplist') return raw;
+    if (state.representation === 'logs' || state.representation === 'timeseries') return raw;
     if (state.additionalMeasures?.length) return raw;
     if (state.comparison) return encodeLogAnalysis({ ...state, representation: 'timeseries' });
     if (query.logCalculatedV2 || query.logSubquery || query.logAggregation)
