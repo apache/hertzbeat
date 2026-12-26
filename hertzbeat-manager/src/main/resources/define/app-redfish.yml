@@ -241,12 +241,14 @@ metrics:
           ja-JP: ファン健全状態
       - field: temperature
         type: 0
+        unit: '%'
         i18n:
-          zh-CN: 传感器温度
-          en-US: Sensor Temperature
-          ja-JP: センサー温度
+          zh-CN: 风扇转速百分比
+          en-US: Fan Speed Percent
+          ja-JP: ファンスピード（%）
       - field: speed
         type: 0
+        unit: RPM
         i18n:
           zh-CN: 风扇转速
           en-US: Fan Speed
