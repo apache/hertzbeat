@@ -170,7 +170,7 @@ export async function loadSubqueryPage(query: LogExploreQuery, signal?: AbortSig
   const request = buildSubqueryPageRequest(query);
   const { data, recordSources } = await readLogRecordPage(SUBQUERY_ENDPOINT, signal, request);
   const page = parseSubqueryPageResponse(data, request);
-  return { ...page, result: { ...page.result, recordSources } };
+  return { ...page, result: { ...page.result, ...(recordSources.length ? { recordSources } : {}) } };
 }
 
 export async function loadSubqueryTrend(query: LogExploreQuery, signal?: AbortSignal) {

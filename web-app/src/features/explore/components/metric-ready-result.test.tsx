@@ -22,6 +22,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MetricReadyResult } from './metric-ready-result';
 import type { MetricConsole } from '../model/explore-signal-contract';
 
+vi.mock('react-i18next', async original => ({
+  ...(await original<typeof import('react-i18next')>()),
+  useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en-US' } })
+}));
+vi.mock('@/platform/perses/runtime/native-histogram-plot', () => ({
+  default: ({ mode }: { mode: string }) => <output>{mode}</output>
+}));
 const runtime = vi.hoisted(() => ({ received: vi.fn() }));
 vi.mock('@/platform/perses', async importOriginal => ({
   ...(await importOriginal<typeof import('@/platform/perses')>()),
@@ -73,6 +80,107 @@ describe('metric result display', () => {
     cleanup();
     localStorage.clear();
     vi.clearAllMocks();
+  });
+
+  it('opens the saved bucket view and keeps mixed metrics on the ordinary trend', () => {
+    const distribution = {
+      ...series[0]!,
+      key: 'buckets',
+      unit: 'count',
+      histogramUnit: 'ms',
+      histograms: [{ timestamp: 200, histogram: { count: 12, sum: '20', buckets: [] } }]
+    };
+    const query = {
+      signal: 'metrics' as const,
+      timeRange: 'last-30m' as const,
+      query: 'cpu',
+      metricView: JSON.stringify({ mode: 'chart', hidden: [], distribution: 'heatmap' })
+    };
+    const props = { data, query, timeWindow: { from: 100, to: 300 }, revision: 0, t };
+    const onViewChange = vi.fn();
+    const result = render(<MetricReadyResult {...props} series={[distribution]} onViewChange={onViewChange} />);
+    expect(result.container.querySelector('[data-distribution="heatmap"]')).toBeVisible();
+    expect(screen.queryByText('Metric chart')).toBeNull();
+    fireEvent.click(screen.getByText('exploreMetric.histogram'));
+    expect(onViewChange).toHaveBeenCalledWith(expect.objectContaining({ distribution: 'histogram' }));
+    result.rerender(<MetricReadyResult {...props} series={[distribution, ...series]} onViewChange={onViewChange} />);
+    expect(screen.getByText('Metric chart')).toBeVisible();
+    expect(result.container.querySelector('[data-distribution]')).toBeNull();
+  });
+
+  it('uses the displayed unit for the chart, bounds and gaps while keeping the raw table', () => {
+    const samples = [
+      {
+        ...series[0]!,
+        unit: 'ms',
+        allowsGaps: true,
+        points: [
+          [100, '1250'],
+          [200, null]
+        ]
+      }
+    ];
+    const graph = (mode: string) => (
+      <MetricReadyResult
+        data={data}
+        series={samples}
+        onViewChange={vi.fn()}
+        query={{
+          signal: 'metrics',
+          timeRange: 'last-30m',
+          metricView: JSON.stringify({ mode, hidden: [], chart: { displayUnit: 's', min: 0, max: 2000 } })
+        }}
+        timeWindow={{ from: 100, to: 300 }}
+        revision={1}
+        t={t}
+      />
+    );
+    const page = render(graph('chart'));
+    expect(runtime.received).toHaveBeenCalledWith(
+      expect.objectContaining({
+        timeSeriesYDomain: { min: 0, max: 2 },
+        outcome: expect.objectContaining({
+          data: expect.objectContaining({
+            series: [
+              expect.objectContaining({
+                unit: 's',
+                points: [
+                  { timestamp: 100, value: 1.25 },
+                  { timestamp: 200, value: null }
+                ]
+              })
+            ]
+          })
+        })
+      })
+    );
+    page.rerender(graph('table'));
+    expect(screen.getAllByText('1250').length).toBeGreaterThan(0);
+    expect(samples[0]?.points[0]).toEqual([100, '1250']);
+  });
+
+  it.each(['chart', 'split'])('blocks conflicting scales in a restored %s view', mode => {
+    render(
+      <MetricReadyResult
+        data={data}
+        series={[
+          { ...series[0]!, unit: 'ms' },
+          { ...series[0]!, key: 'second', unit: 'B' }
+        ]}
+        onViewChange={vi.fn()}
+        alertReturnPath="/explore?signal=metrics"
+        query={{
+          signal: 'metrics',
+          timeRange: 'last-30m',
+          metricView: JSON.stringify({ mode, hidden: [], chart: { displayUnit: 's' }, splitBy: 'host' })
+        }}
+        timeWindow={{ from: 100, to: 300 }}
+        revision={1}
+        t={t}
+      />
+    );
+    expect(screen.getByText('explore.metricChart.incompatibleUnit')).toBeInTheDocument();
+    expect(runtime.received).not.toHaveBeenCalled();
   });
 
   it('alternates chart and table using the same evidence and persists only display preference', () => {

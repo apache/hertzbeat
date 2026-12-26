@@ -20,6 +20,8 @@ import type { EntityMonitorQuery } from '../model/entity-contract';
 import { normalizeEntityMonitorQuery } from '../model/entity-monitor-query';
 
 export const entityQueryKeys = {
+  dependencyDecisions: (operator: string, scope: import('../model/service-dependency').DependencyScope) =>
+    ['entities', 'dependency-decisions', operator, scope] as const,
   registration: entityRegistrationQueryKeys.preview,
   registrationApply: entityRegistrationQueryKeys.apply,
   all: ['entities'] as const,
@@ -27,8 +29,8 @@ export const entityQueryKeys = {
   list: (scope: string) => [...entityQueryKeys.all, 'list', scope] as const,
   details: () => [...entityQueryKeys.all, 'detail'] as const,
   detail: (id: number | undefined) => [...entityQueryKeys.all, 'detail', id] as const,
-  signal: (id: number, signal: string, window: string, refreshRevision: number) =>
-    [...entityQueryKeys.detail(id), 'signal', signal, window, refreshRevision] as const,
+  signal: (id: number, signal: string, window: string, refreshRevision: number, source = 'external') =>
+    [...entityQueryKeys.detail(id), 'signal', signal, window, refreshRevision, source] as const,
   monitors: (id: number | undefined, query: EntityMonitorQuery) =>
     [...entityQueryKeys.detail(id), 'monitors', normalizeEntityMonitorQuery(query)] as const,
   editor: (id: number | undefined) => [...entityQueryKeys.all, 'editor', id] as const,

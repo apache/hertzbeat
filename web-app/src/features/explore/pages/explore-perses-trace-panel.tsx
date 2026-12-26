@@ -16,23 +16,24 @@
  */
 
 import { DEFAULT_TRACE_VIEW, readTraceView } from '../model/explore-trace-view';
-/* Licensed to the Apache Software Foundation (ASF) under the Apache License, Version 2.0. */
-
-import { useMemo } from 'react';
+import { useContext, useMemo } from 'react';
+import { TraceResultContext } from '../components/trace-result-context';
+import { TraceFacetVisibilityButton } from '../components/explore-log-facet-visibility';
 import { useTranslation } from 'react-i18next';
 
 import { HertzBeatTraceTableResult } from '@/platform/perses';
 import { usePublishShellInvestigation } from '@/shared/investigation';
 import type { ExactTimeWindow } from '@/shared/query-context';
 
-import { ExploreTraceResultActions } from '../components/explore-trace-result-actions';
+import { ExploreTraceResultActions, TraceCoverage } from '../components/explore-trace-result-actions';
 import { explorePersesMessages } from '../components/explore-perses-messages';
 import { ExploreMessageResult, ExploreResultFrame } from '../components/explore-state-panel';
 import { SignalEmptyState, SignalResultFrame } from '../components/signal-result-frame';
 import { materializeTraceInvestigation } from '../model/explore-agent-handoff';
 import { createTraceNavigation } from '../model/explore-trace-navigation';
 import { createExploreTracePersesResult } from '../model/explore-perses-result-model';
-import { buildExplorePath, type TraceExploreQuery } from '../model/explore-model';
+import { tracePagination } from '../model/explore-trace-pagination';
+import type { TraceExploreQuery } from '../model/explore-model';
 import { ExploreSignalContractError, type TracePageResult } from '../model/explore-signal-contract';
 
 type Props = {
@@ -45,6 +46,7 @@ type Props = {
 };
 
 export function ExplorePersesTracePanel(props: Props) {
+  const presentation = useContext(TraceResultContext);
   const { data, query, timeWindow, revision, evidenceCurrent } = props;
   const { t } = useTranslation();
   usePublishShellInvestigation(
@@ -77,7 +79,13 @@ export function ExplorePersesTracePanel(props: Props) {
         title={t('explore.signals.traces')}
         count={data.totalElements}
         meta={structureCoverage.meta}
-        actions={<ExploreTraceResultActions data={data} evidenceCurrent={evidenceCurrent} />}
+        leadingAction={presentation && <TraceFacetVisibilityButton />}
+        exportAction={
+          <ExploreTraceResultActions data={data} evidenceCurrent={evidenceCurrent}>
+            {presentation?.controls}
+          </ExploreTraceResultActions>
+        }
+        actions={<TraceCoverage query={data.query} />}
       >
         {structureCoverage.incomplete && <p role="status">{t('exploreTrace.structure.truncated')}</p>}
         <TraceResultContent
@@ -121,6 +129,7 @@ function TraceResultContent({
   navigation: ReturnType<typeof createTraceNavigation> | undefined;
 }) {
   const { t } = useTranslation();
+  const presentation = useContext(TraceResultContext);
   if (data.totalElements === 0 && incomplete)
     return <ExploreMessageResult kind="unavailable" message={t('exploreTrace.structure.truncated')} />;
   if (data.totalElements === 0)
@@ -141,7 +150,11 @@ function TraceResultContent({
       traceLinks={navigation?.links}
       traceUnavailableLinks={navigation?.unavailableLinks}
       tracePagination={tracePagination({ data, query, openPath, ...props })}
-      traceDisplay={traceDisplay(query.traceView)}
+      traceDisplay={
+        presentation
+          ? { ...traceDisplay(query.traceView), columnControls: presentation.columnControls }
+          : traceDisplay(query.traceView)
+      }
       onTraceNavigate={openPath}
       variant="fill"
       messages={explorePersesMessages(t)}
@@ -151,27 +164,6 @@ function TraceResultContent({
 
 function browserTimeZone() {
   return Intl.DateTimeFormat().resolvedOptions().timeZone;
-}
-
-function tracePagination({ data, query, evidenceCurrent, openPath, timeWindow }: Props) {
-  return {
-    page: data.number,
-    pageSize: data.size,
-    total: data.totalElements,
-    disabled: !evidenceCurrent,
-    onPageChange: (page: number) => {
-      if (evidenceCurrent && timeWindow && Number.isSafeInteger(page) && page >= 0 && page < data.totalPages)
-        openPath(
-          buildExplorePath({
-            ...query,
-            start: timeWindow.from,
-            end: timeWindow.to,
-            windowMode: undefined,
-            pageIndex: page || undefined
-          })
-        );
-    }
-  };
 }
 
 function traceDisplay(value: string | undefined) {

@@ -23,6 +23,7 @@ export function ExploreLogTransactionInspection(props: Props) {
   const [draft, setDraft] = useState('');
   const [detail, setDetail] = useState({
     identity: props.item.identity,
+    ...(props.item.instance ? { instanceId: props.item.instance.id } : {}),
     search: '',
     pageIndex: 0,
     sort: 'oldest' as 'oldest' | 'newest'

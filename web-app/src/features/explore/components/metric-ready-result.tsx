@@ -15,9 +15,13 @@
  * limitations under the License.
  */
 
+import { MetricGraphAlertDialog } from './metric-graph-alert-dialog';
+import { graphAlertOutputs, type GraphAlertOutput } from '../model/metric-graph-alert';
 import { MetricChartActions } from './metric-chart-actions';
+import { metricChartPresentation } from '../model/metric-chart-presentation';
 import { MetricResultVisualization } from './metric-result-visualization';
-import { useId, useMemo } from 'react';
+import { Flex } from 'antd';
+import { useId, useMemo, useState } from 'react';
 import { visibleMetricSeries, metricPoints, metricAxisDataExtent } from '@/platform/perses';
 import { parseMetricView, type MetricView } from '@/platform/perses';
 import { MetricViewSelector, MetricInvalidView } from './metric-composition-result';
@@ -47,25 +51,22 @@ type Props = {
   revision: number;
   t: TFunction;
   onOpenLogs?: (() => void) | undefined;
+  alertReturnPath?: string | undefined;
+  onLeaveGraph?: (() => void) | undefined;
   openIncident?: (() => void) | undefined;
   onTimeWindowChange?: ((window: ExactTimeWindow) => void) | undefined;
 };
 
 export function MetricReadyResult(props: Props) {
   const { data, series: allSeries, query, timeWindow, revision, t } = props;
-  const { onTimeWindowChange, onOpenLogs, openIncident, onViewChange } = props;
-  const [legacyDisplay, setDisplay] = useMetricResultDisplay();
-  const view = readMetricView(query.metricView);
-  const series = view ? visibleMetricSeries(allSeries, view) : allSeries;
-  const display = onViewChange && view ? view.mode : legacyDisplay;
+  const { onTimeWindowChange, onOpenLogs, onViewChange } = props;
+  const preference = useMetricResultDisplay();
+  const { view, series, snapshot, presentation, result } = useMetricPlot(props);
+  const display = onViewChange && view ? view.mode : preference[0];
   const panelId = useId();
   const tabId = onViewChange ? panelId + '-' + display : undefined;
-  const snapshot = useMemo(() => buildMetricSampleSnapshot(series), [series]);
-  const result = useMemo(
-    () => (series.length ? createExploreMetricPersesResult(query, data, timeWindow, revision, series) : undefined),
-    [query, data, timeWindow, revision, series]
-  );
   const resultContext = { data, query, timeWindow, revision };
+  const { alertGraph, openAlert, close } = useGraphAlert(props, view, Boolean(presentation));
   if (!view) return <MetricInvalidView onReset={() => onViewChange?.({ mode: 'chart', hidden: [] })} />;
   return (
     <div className={styles.result} data-metric-display={display}>
@@ -74,43 +75,37 @@ export function MetricReadyResult(props: Props) {
         count={series.length}
         unit={t('exploreMetric.series')}
         actions={
-          <>
-            {onViewChange ? (
-              <MetricViewSelector
-                panelId={panelId}
-                view={view}
-                onChange={onViewChange}
-                dataExtent={metricSeriesExtent(series)}
-              />
-            ) : (
-              <MetricResultToolbar
-                received={snapshot.received}
-                display={legacyDisplay}
-                onDisplayChange={setDisplay}
-                t={t}
-              />
-            )}
-            {openIncident && <MetricChartActions onDeclare={openIncident} />}
-            <MetricResultExport
-              key={`${revision}:${query.metricView ?? ''}`}
-              {...{ series, timeWindow, t }}
-              received={snapshot.received}
-              executedQuery={data.query}
-            />
-          </>
+          <MetricResultActions
+            {...{ props, view, series, panelId, openAlert, preference }}
+            received={snapshot.received}
+          />
         }
       >
         <MetricUnitNotice series={series} t={t} />
         <MetricOutputCanvas {...{ data, series, view, onViewChange, query, t }} />
         <MetricPlotPanel panelId={panelId} tabId={tabId}>
-          <MetricResultVisualization
-            {...resultContext}
-            {...{ display, series, allSeries, view, t, result, snapshot }}
-            {...{ onViewChange, onTimeWindowChange, onOpenLogs }}
-          />
+          {presentation ? (
+            <MetricResultVisualization
+              {...resultContext}
+              {...{
+                display,
+                series: presentation.series,
+                allSeries,
+                view: { ...view, chart: presentation.chart },
+                t,
+                result,
+                snapshot
+              }}
+              {...{ onViewChange, onTimeWindowChange, onOpenLogs }}
+            />
+          ) : (
+            <p role="status">{t('explore.metricChart.incompatibleUnit', { unit: view.chart?.displayUnit })}</p>
+          )}
         </MetricPlotPanel>
-        <MetricResultDetails {...{ query, data, t }} hasSeries={series.length > 0} />
+        <BucketBoundaryHelp active={series.length > 0} query={query} t={t} />
+        <MetricExecutedQuery query={data.query} t={t} />
       </SignalResultFrame>
+      {alertGraph && <MetricGraphAlertDialog {...alertGraph} leaveGraph={props.onLeaveGraph} close={close} />}
     </div>
   );
 }
@@ -143,16 +138,83 @@ function metricSeriesExtent(series: MetricSeries[]) {
   return metricAxisDataExtent(series.flatMap(item => metricPoints(item).map(point => point.value)));
 }
 
-function MetricResultDetails({
-  query,
-  data,
-  t,
-  hasSeries
-}: Pick<Props, 'query' | 'data' | 't'> & { hasSeries: boolean }) {
-  return (
+function useMetricPlot({ data, series: allSeries, query, revision, timeWindow }: Props) {
+  const view = useMemo(() => readMetricView(query.metricView), [query.metricView]);
+  const series = useMemo(() => (view ? visibleMetricSeries(allSeries, view) : allSeries), [allSeries, view]);
+  const snapshot = useMemo(() => buildMetricSampleSnapshot(series), [series]);
+  const presentation = useMemo(() => metricChartPresentation(series, view), [series, view]);
+  const plotted = presentation?.series;
+  const result = useMemo(
+    () => (plotted?.length ? createExploreMetricPersesResult(query, data, timeWindow, revision, plotted) : undefined),
+    [query, data, timeWindow, revision, plotted]
+  );
+  return { view, series, snapshot, presentation, result };
+}
+
+function useGraphAlert(
+  { data, series, query, revision, timeWindow, alertReturnPath }: Props,
+  view: MetricView | undefined,
+  compatible: boolean
+) {
+  const [draft, setDraft] = useState<{ outputs: GraphAlertOutput[]; returnTo: string; revision: number }>();
+  const openAlert =
+    alertReturnPath && compatible && view
+      ? () =>
+          setDraft({
+            outputs: graphAlertOutputs(query, data, series, view, timeWindow),
+            returnTo: alertReturnPath,
+            revision
+          })
+      : undefined;
+  const alertGraph =
+    openAlert && draft?.returnTo === alertReturnPath && draft?.revision === revision ? draft : undefined;
+  return { alertGraph, openAlert, close: () => setDraft(undefined) };
+}
+
+function MetricResultActions({
+  props,
+  view,
+  series,
+  panelId,
+  openAlert,
+  preference,
+  received
+}: {
+  props: Props;
+  view: MetricView;
+  series: MetricSeries[];
+  panelId: string;
+  openAlert: (() => void) | undefined;
+  preference: ReturnType<typeof useMetricResultDisplay>;
+  received: number;
+}) {
+  const { onViewChange, openIncident, revision, query, timeWindow, t, data } = props;
+  const [legacyDisplay, setDisplay] = preference;
+  const actions = (
+    <Flex wrap align="center" gap="var(--hb-toolbar-gap)">
+      {(openAlert || openIncident) && <MetricChartActions onDeclare={openIncident} onAlert={openAlert} />}
+      <MetricResultExport
+        key={`${revision}:${query.metricView ?? ''}`}
+        {...{ series, timeWindow, t }}
+        received={received}
+        executedQuery={data.query}
+      />
+    </Flex>
+  );
+  return onViewChange ? (
+    <MetricViewSelector
+      panelId={panelId}
+      view={view}
+      onChange={onViewChange}
+      units={series.map(item => item.unit)}
+      dataExtent={metricSeriesExtent(series)}
+    >
+      {actions}
+    </MetricViewSelector>
+  ) : (
     <>
-      <BucketBoundaryHelp active={hasSeries} query={query} t={t} />
-      <MetricExecutedQuery query={data.query} t={t} />
+      <MetricResultToolbar received={received} display={legacyDisplay} onDisplayChange={setDisplay} t={t} />
+      {actions}
     </>
   );
 }

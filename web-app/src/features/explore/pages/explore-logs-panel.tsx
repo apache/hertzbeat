@@ -21,7 +21,7 @@ import { useState, type ReactNode } from 'react';
 import { ExploreLogsFacetRail } from '../components/explore-logs-forms';
 import { ExploreLogsComparisonDrawer } from '../components/explore-logs-comparison-drawer';
 import { ExploreLogsRecoveryContext } from '../components/explore-logs-recovery-context';
-import { LogFacetVisibilityButton } from '../components/explore-log-facet-visibility';
+import { LogGroupToolbar } from '../components/log-group-toolbar';
 import { LogFacetVisibilityContext } from '../components/explore-log-facet-visibility-context';
 import { useLogFacetWorkspace } from '../controller/use-log-facet-workspace';
 import type { LogSyntaxDiagnostic } from '../model/explore-log-filter-failure';
@@ -114,11 +114,7 @@ function LogsTrendAndResults({
           />
         )}
         <div className={styles.resultPane} data-explore-logs-region="result">
-          {!live && !hasLogResultHeader(controller) && (
-            <div className={styles.resultFallbackTools}>
-              <LogFacetVisibilityButton />
-            </div>
-          )}
+          {!live && !hasLogResultHeader(controller) && <LogGroupToolbar />}
           {results}
         </div>
       </div>

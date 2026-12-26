@@ -15,12 +15,24 @@
  * limitations under the License.
  */
 
-import { serializeCsv } from '@/shared/browser-download';
+import { serializeResultCsv } from './explore-result-csv';
 import type { TraceSpanRow } from './explore-trace-analytics';
 
 export function spanPageCsv(rows: readonly TraceSpanRow[]) {
-  return serializeCsv([
-    ['trace_id', 'span_id', 'service', 'operation', 'status', 'start_time_unix_nano', 'duration_nano'],
+  return serializeResultCsv([
+    [
+      'trace_id',
+      'span_id',
+      'service',
+      'operation',
+      'status',
+      'start_time_unix_nano',
+      'duration_nano',
+      'http_status_code',
+      'execution_state',
+      'service_execution_ns',
+      'http_method'
+    ],
     ...rows.map(row => [
       row.traceId,
       row.spanId,
@@ -28,7 +40,11 @@ export function spanPageCsv(rows: readonly TraceSpanRow[]) {
       row.operationName,
       row.status,
       row.startTimeUnixNano,
-      row.durationNanos
+      row.durationNanos,
+      row.display?.httpStatus ?? null,
+      row.display?.execution.state ?? null,
+      row.display?.execution.state === 'complete' ? JSON.stringify(row.display.execution.services) : null,
+      row.display?.httpMethod ?? null
     ])
   ]);
 }

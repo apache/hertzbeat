@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { useQueryClient } from '@tanstack/react-query';
 import { App } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
@@ -23,6 +24,7 @@ import { alertRoutePaths } from '@/shared/navigation/app-paths';
 
 import { validateAlertRuleDraft, type AlertRuleDraft } from '../model/alert-rule-model';
 import type { AlertRuleEditorIdentityController, AlertRuleRouteUpdate } from './alert-rule-editor-state';
+import { alertRuleQueryKeys } from './alert-rule-query-keys';
 import { useAlertRuleActionCapabilities } from './use-alert-rule-action-capabilities';
 import { useAlertRuleSaveOperation } from './use-alert-rule-save-operation';
 
@@ -30,12 +32,14 @@ export function useAlertRuleCommandController(
   mode: 'new' | 'edit',
   draft: AlertRuleDraft | null,
   identity: AlertRuleEditorIdentityController,
-  updateRoute: AlertRuleRouteUpdate
+  updateRoute: AlertRuleRouteUpdate,
+  providerAvailable: boolean
 ) {
   const { t } = useTranslation();
   const { message } = App.useApp();
   const navigate = useNavigate();
-  const capabilities = useAlertRuleActionCapabilities();
+  const client = useQueryClient();
+  const canSave = useAlertRuleActionCapabilities().canWrite && providerAvailable;
   const operation = useAlertRuleSaveOperation(
     mode,
     identity,
@@ -50,12 +54,20 @@ export function useAlertRuleCommandController(
         else void message.error(t('alertRules.saveFailed'));
       }
     },
-    () => void navigate(alertRoutePaths.rules)
+    () => {
+      void client.invalidateQueries({ queryKey: alertRuleQueryKeys.lists() });
+      if (mode === 'edit' && draft?.id !== undefined) {
+        const detail = { queryKey: alertRuleQueryKeys.detail(draft.id), exact: true };
+        void client.cancelQueries(detail);
+        void client.invalidateQueries({ ...detail, refetchType: 'none' });
+      }
+      void navigate(alertRoutePaths.rules);
+    }
   );
   const save = async () => {
-    if (!capabilities.canWrite) return;
+    if (!canSave) return;
     if (!draft || validateAlertRuleDraft(draft).length > 0) return;
     await operation.save(draft);
   };
-  return { canSave: capabilities.canWrite, isLocked: operation.isLocked, retry: operation.retry, save };
+  return { canSave, isLocked: operation.isLocked, retry: operation.retry, save };
 }

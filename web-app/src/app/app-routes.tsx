@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { lazy } from 'react';
 import { Navigate, type RouteObject } from 'react-router-dom';
 
 import { AuthGate } from '@/core/auth/auth-gate';
@@ -213,7 +214,10 @@ export const appRoutes: RouteObject[] = [
                 ...getAppRouteIdentity('services'),
                 lazy: async () => {
                   const { ServicesPage } = await import('@/features/services');
-                  return { Component: ServicesPage };
+                  const RuntimeMetrics = lazy(async () => ({
+                    default: (await import('@/features/explore')).ServiceRuntimeMetrics
+                  }));
+                  return { Component: () => <ServicesPage RuntimeMetrics={RuntimeMetrics} /> };
                 }
               },
               {

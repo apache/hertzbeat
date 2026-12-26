@@ -68,14 +68,19 @@ export function buildTraceInvestigationApiPath(
   return `/api/traces/${encodeURIComponent(identity)}?${params.toString()}`;
 }
 
-export function buildLogInvestigationApiPath(logRecordUid: string, window: ExactTimeWindow, source?: string) {
+export function buildLogInvestigationApiPath(
+  logRecordUid: string,
+  window: ExactTimeWindow,
+  source?: string,
+  section?: 'resources'
+) {
   if (!isLogRecordUid(logRecordUid)) {
     throw new Error('Log record identity is invalid');
   }
   const params = new URLSearchParams({ logRecordUid, ...Object.fromEntries(windowParams(window)) });
   if (source !== undefined && !['external', 'self'].includes(source)) throw new Error('Invalid telemetry source');
   if (source) params.set('source', source);
-  return `/api/logs/context?${params.toString()}`;
+  return `/api/logs/context${section ? '/resources' : ''}?${params.toString()}`;
 }
 
 function windowParams(window: ExactTimeWindow) {

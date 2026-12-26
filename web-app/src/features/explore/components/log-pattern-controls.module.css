@@ -49,7 +49,7 @@ h2.template {
 }
 
 .patternFilters {
-  composes: resultToolbar from './signal-result-frame.module.css';
+  composes: groupToolbar from './signal-result-frame.module.css';
 }
 
 .patternFilters input {

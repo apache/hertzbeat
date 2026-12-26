@@ -21,9 +21,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
@@ -38,8 +42,12 @@ import org.apache.hertzbeat.common.entity.manager.EntityRelation;
 import org.apache.hertzbeat.common.entity.manager.ObserveEntity;
 import org.apache.hertzbeat.manager.pojo.dto.EntityDefinitionRequest;
 import org.apache.hertzbeat.manager.pojo.dto.EntityDto;
+import org.apache.hertzbeat.manager.pojo.dto.EntityManagementPatch;
+import org.apache.hertzbeat.manager.setup.installation.InstallationRecord;
+import org.apache.hertzbeat.manager.setup.installation.InstallationRecordRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -82,6 +90,12 @@ class EntityMutationWorkflowServiceTest {
 
     @Mock
     private EntityWorkspaceAccessService entityWorkspaceAccessService;
+
+    @Mock
+    private InstallationRecordRepository installationRecordRepository;
+
+    @Mock
+    private InstallationRecord installationRecord;
 
     @Test
     void addEntityRunsCatalogIdentitiesBindsRelationsStatusThenLifecycleActivity() {
@@ -156,6 +170,99 @@ class EntityMutationWorkflowServiceTest {
         inOrder.verify(entityStatusRefreshService).refreshEntityStatus(current);
         inOrder.verify(entityActivityWriteModelService)
                 .recordEntityLifecycleActivity(8L, "source_update", current);
+    }
+
+    @Test
+    void emptyPatchStillRequiresAccessAndDoesNotModifyChildren() {
+        when(entityWorkspaceAccessService.requireAccessibleEntityForMutation(8L))
+                .thenThrow(new IllegalArgumentException("Entity not exist."));
+        assertThrows(IllegalArgumentException.class, () ->
+                entityMutationWorkflowService.modifyEntityManagement(8L, new EntityManagementPatch()));
+        verifyNoInteractions(entityCoreWriteModelService, entityMonitorBindService,
+                entityIdentityWriteModelService, entityRelationService, entityActivityWriteModelService);
+    }
+
+    @Test
+    void managementRenameRejectsExistingWorkspaceNameBeforeChangingTheStoredEntity() {
+        ObserveEntity current = ObserveEntity.builder().id(8L).type("service").name("old").namespace("shop").build();
+        ObserveEntity taken = ObserveEntity.builder().id(10L).type("endpoint").name("orders").namespace("other").build();
+        EntityManagementPatch patch = new EntityManagementPatch();
+        patch.put("name", " orders ");
+        when(installationRecordRepository.lockInstallation()).thenReturn(installationRecord);
+        when(entityWorkspaceAccessService.requireAccessibleEntityForMutation(8L)).thenReturn(current);
+        when(entityWorkspaceAccessService.findAccessibleEntityByNameForRequestWorkspace("orders"))
+                .thenReturn(Optional.of(taken));
+        doCallRealMethod().when(entityCoreWriteModelService).applyEntityManagement(any(), eq(patch));
+
+        assertThrows(IllegalArgumentException.class, () -> entityMutationWorkflowService.modifyEntityManagement(8L, patch));
+
+        assertEquals("old", current.getName());
+        verify(entityCoreWriteModelService, never()).saveEntityManagement(any(), any());
+        verifyNoInteractions(entityIdentityWriteModelService, entityMonitorBindService,
+                entityRelationService, entityActivityWriteModelService, entityStatusRefreshService);
+    }
+
+    @Test
+    void managementWriteRequiresTheInstallationLockBeforeLoadingTheResource() {
+        EntityManagementPatch patch = new EntityManagementPatch();
+        patch.put("displayName", "Orders");
+
+        assertThrows(IllegalStateException.class, () -> entityMutationWorkflowService.modifyEntityManagement(8L, patch));
+        verifyNoInteractions(entityWorkspaceAccessService, entityCoreWriteModelService, entityIdentityWriteModelService);
+    }
+
+    @Test
+    void modifyEntityManagementAppliesOnlyPresentFieldsWithoutChildWrites() {
+        ObserveEntity current = ObserveEntity.builder()
+                .id(8L)
+                .type("service")
+                .name("checkout")
+                .namespace("payments")
+                .owner("old-owner")
+                .description("keep")
+                .source("manual")
+                .build();
+        EntityManagementPatch patch = new EntityManagementPatch();
+        patch.put("displayName", "Checkout API");
+        patch.put("owner", null);
+        when(installationRecordRepository.lockInstallation()).thenReturn(installationRecord);
+        when(entityWorkspaceAccessService.requireAccessibleEntityForMutation(8L)).thenReturn(current);
+
+        entityMutationWorkflowService.modifyEntityManagement(8L, patch);
+
+        ArgumentCaptor<ObserveEntity> update = ArgumentCaptor.forClass(ObserveEntity.class);
+        verify(entityCoreWriteModelService).applyEntityManagement(update.capture(), eq(patch));
+        verify(entityCoreWriteModelService).saveEntityManagement(current, patch);
+        verify(entityIdentityWriteModelService, never()).replaceIdentities(current, null);
+        verify(entityMonitorBindService, never()).replaceMonitorBinds(eq(8L), any());
+        verify(installationRecordRepository).lockInstallation();
+        verify(entityRelationService, never()).replaceRelations(eq(8L), any());
+    }
+
+    @Test
+    void modifyEntityManagementRefreshesDerivedIdentitiesFromThePatchedEntity() {
+        ObserveEntity current = ObserveEntity.builder()
+                .id(8L)
+                .type("endpoint")
+                .name("checkout")
+                .namespace("storefront")
+                .source("manual")
+                .build();
+        EntityManagementPatch patch = new EntityManagementPatch();
+        patch.put("name", "checkout-v2");
+        when(installationRecordRepository.lockInstallation()).thenReturn(installationRecord);
+        when(entityWorkspaceAccessService.requireAccessibleEntityForMutation(8L)).thenReturn(current);
+        when(entityWorkspaceAccessService.findAccessibleEntityByReferenceForRequestWorkspace(
+                "endpoint", "storefront", "checkout-v2")).thenReturn(Optional.empty());
+        doCallRealMethod().when(entityCoreWriteModelService).applyEntityManagement(any(), eq(patch));
+
+        entityMutationWorkflowService.modifyEntityManagement(8L, patch);
+
+        ArgumentCaptor<ObserveEntity> update = ArgumentCaptor.forClass(ObserveEntity.class);
+        verify(entityIdentityWriteModelService).refreshDerivedIdentities(update.capture());
+        assertEquals("checkout-v2", update.getValue().getName());
+        assertEquals("endpoint", update.getValue().getType());
+        verify(entityCoreWriteModelService).saveEntityManagement(current, patch);
     }
 
     @Test

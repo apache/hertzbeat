@@ -26,6 +26,21 @@ const t = ((key: string, options?: { field?: string }) =>
   options?.field ? `${key}:${options.field}` : key) as TFunction;
 
 describe('log row column actions', () => {
+  it('resizes and moves every configured column across Date and Content while retaining widths', () => {
+    const onColumnsChange = vi.fn();
+    const columns = [{ kind: 'time' }, { kind: 'service' }, { kind: 'message' }] as LogColumn[];
+    const selection = logRowSelection([], query, undefined, undefined, 'inspector', vi.fn(), t, {
+      columns,
+      onColumnsChange
+    });
+    expect(selection.columns.every(column => column.reorderable)).toBe(true);
+    expect(selection.columns[0]?.actions?.insertLeftDisabled).toBe(false);
+    expect(selection.columns[2]?.actions?.insertRightDisabled).toBe(false);
+    selection.onColumnDrop?.(selection.columns[2]!.id, selection.columns[0]!.id, false);
+    expect(onColumnsChange).toHaveBeenLastCalledWith([columns[2], columns[0], columns[1]]);
+    selection.onColumnResize?.(selection.columns[0]!.id, 240);
+    expect(onColumnsChange).toHaveBeenLastCalledWith([{ kind: 'time', width: 240 }, columns[1], columns[2]]);
+  });
   it('keeps the visible first field reorderable when Date is hidden', () => {
     const onColumnsChange = vi.fn();
     const controls: LogColumnControls = {

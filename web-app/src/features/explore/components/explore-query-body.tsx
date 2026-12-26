@@ -20,6 +20,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 
 import type { ExploreQuery } from '../model/explore-model';
 import type { ExploreSubmissionViewModel } from '../model/explore-submission-model';
+import { ResultRailContext } from './explore-result-rail-context';
 import layout from './explore-query-layout.module.css';
 
 type Props = {
@@ -35,6 +36,12 @@ type Props = {
 
 export function ExploreQueryBody({ query, draft, facets, activeFilters, results, children, submit, t }: Props) {
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [traceRailVisible, setTraceRailVisible] = useState(true);
+  const rail = {
+    visible: traceRailVisible,
+    toggle: () => setTraceRailVisible(value => !value),
+    controls: 'explore-trace-filters'
+  };
   const traceFilters = showTraceBasics(Boolean(results), query, draft);
   const compactLogFilters = Boolean(results) && query.signal === 'logs';
   return (
@@ -51,7 +58,7 @@ export function ExploreQueryBody({ query, draft, facets, activeFilters, results,
         </button>
       )}
       <form
-        id={compactLogFilters ? 'explore-log-filters' : undefined}
+        {...filterRailAttributes(compactLogFilters, traceFilters, traceRailVisible)}
         className={results ? layout.filterRail : undefined}
         data-trace-filter-rail={traceFilters || undefined}
         aria-label={t('explore.addFilters')}
@@ -77,9 +84,15 @@ export function ExploreQueryBody({ query, draft, facets, activeFilters, results,
         )}
         <button type="submit" hidden aria-hidden="true" tabIndex={-1} />
       </form>
-      {results}
+      {traceFilters ? <ResultRailContext.Provider value={rail}>{results}</ResultRailContext.Provider> : results}
     </div>
   );
+}
+
+function filterRailAttributes(logs: boolean, traces: boolean, visible: boolean) {
+  if (logs) return { id: 'explore-log-filters' };
+  if (traces) return { id: 'explore-trace-filters', hidden: !visible };
+  return {};
 }
 
 function showFilterHeading(

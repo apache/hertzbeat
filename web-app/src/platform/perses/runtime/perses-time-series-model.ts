@@ -20,6 +20,7 @@ import type { TimeSeriesData } from '@perses-dev/spec';
 import type { ExactTimeWindow } from '@/shared/query-context';
 
 export type HertzBeatTimeSeries = {
+  collectionIntervalMs?: number;
   displayName?: string;
   key: string;
   name: string;
@@ -29,19 +30,36 @@ export type HertzBeatTimeSeries = {
 
 export function toPersesTimeSeriesData(
   series: HertzBeatTimeSeries[],
-  requestedWindow?: ExactTimeWindow
+  requestedWindow?: ExactTimeWindow,
+  collectionTimes = false
 ): TimeSeriesData {
   const timeRange = resolveTimeRange(series, requestedWindow);
   return {
     timeRange: { start: new Date(timeRange.from), end: new Date(timeRange.to) },
-    stepMs: resolveStepMs(series),
+    // Native monitors collect independently. A step beyond this window prevents
+    // Perses from padding the samples onto a single regular time grid.
+    stepMs: collectionTimes ? timeRange.to - timeRange.from + 1 : resolveStepMs(series),
     series: series.map(item => ({
       name: item.key,
       formattedName: item.displayName ?? formatSeriesName(item),
       labels: item.labels,
-      values: item.points.map(point => [point.timestamp, point.value])
+      values: collectionTimes ? collectedValues(item) : item.points.map(point => [point.timestamp, point.value])
     }))
   };
+}
+
+function collectedValues(series: HertzBeatTimeSeries): Array<[number, number | null]> {
+  const values: Array<[number, number | null]> = [];
+  const interval = series.collectionIntervalMs;
+  let previous: number | undefined;
+  for (const { timestamp, value } of series.points) {
+    if (interval && previous !== undefined && timestamp - previous > interval * 1.5) {
+      values.push([previous + interval, null]);
+    }
+    values.push([timestamp, value]);
+    previous = timestamp;
+  }
+  return values;
 }
 
 export function resolvePersesTimeWindow(

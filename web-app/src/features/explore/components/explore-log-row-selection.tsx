@@ -74,6 +74,7 @@ export function logRowSelection(
     messageSearch: query.query,
     ...columnReorderHandlers(logColumns, display),
     reorderHint: t('explore.logColumns.reorderHint'),
+    columnResizeLabel: (field: string) => t('explore.logColumns.resize', { field }),
     onSelect
   };
 }
@@ -141,7 +142,8 @@ function mappedLogColumn(
   return {
     id: logColumnId(column),
     label,
-    reorderable: column.kind !== 'time' && column.kind !== 'message',
+    reorderable: true,
+    width: column.width,
     actions,
     ariaSort: appliedLogColumnSort(column, query),
     header: (
