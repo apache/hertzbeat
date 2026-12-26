@@ -15,6 +15,9 @@
  * limitations under the License.
  */
 
+import type { ComponentType } from 'react';
+import type { ServiceEndpointSelection } from '@/shared/navigation/services-path';
+import type { ServiceResourcePage } from '@/shared/service-catalog/service-resource-api';
 import {
   classifyEntityReadError,
   type EntityDetail,
@@ -47,7 +50,7 @@ export type ServicesViewModel = {
   freshness: ServiceRead<number | null>;
   validWindow: boolean;
   timeLabel: string;
-  paths: { traces: string; logs: string; metrics: string; entity?: string | undefined };
+  paths: { traces: string; logs: string; metrics: string; endpoints?: string | undefined; entity?: string | undefined };
 };
 export type ServicesViewProps = { state: ServicesViewModel; actions: ServicesActions };
 export type ServicesActions = {
@@ -102,3 +105,25 @@ export function committedServiceQuery(
     timeZone: normalizeInvestigationTimeZone(source.timeZone) ?? Intl.DateTimeFormat().resolvedOptions().timeZone
   };
 }
+
+export type EndpointViewProps = {
+  state: Pick<ServicesViewModel, 'query' | 'timeLabel' | 'validWindow'> & {
+    resources: ServiceRead<ServiceResourcePage>;
+  };
+  actions: Pick<ServicesActions, 'open' | 'page'> & {
+    selectEndpoint: (selection: ServiceEndpointSelection | undefined) => void;
+  };
+  EndpointLatency?: ComponentType<EndpointLatencyProps> | undefined;
+};
+export type EndpointLatencyProps = {
+  state: EndpointViewProps['state'];
+  sample: Pick<ServiceResourcePage['rows'][number], 'traceId' | 'spanId'>;
+  revision: number;
+};
+
+export type EndpointRequestsProps = {
+  state: EndpointViewProps['state'];
+  actions: EndpointViewProps['actions'];
+  selection: ServiceEndpointSelection;
+  revision: number;
+};
