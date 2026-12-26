@@ -20,6 +20,7 @@ package org.apache.hertzbeat.manager.dao;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.apache.hertzbeat.common.entity.manager.EntityIdentity;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -32,6 +33,29 @@ import org.springframework.data.repository.query.Param;
  * EntityIdentity database operation.
  */
 public interface EntityIdentityDao extends JpaRepository<EntityIdentity, Long>, JpaSpecificationExecutor<EntityIdentity> {
+
+    /** Candidate catalog identity and its stored scope, for exact comparison across database collations. */
+    interface RelatedEntity {
+        Long getId();
+
+        String getLabel();
+
+        String getWorkspaceId();
+
+        String getEntityType();
+
+        String getIdentityKey();
+
+        String getNormalizedValue();
+    }
+
+    @Query("SELECT entity.id AS id, COALESCE(NULLIF(entity.displayName, ''), entity.name) AS label, "
+            + "entity.workspaceId AS workspaceId, entity.type AS entityType, identity.identityKey AS identityKey, "
+            + "identity.normalizedValue AS normalizedValue FROM EntityIdentity identity, ObserveEntity entity "
+            + "WHERE identity.entityId = entity.id AND entity.workspaceId = :workspace AND entity.type IN :types "
+            + "AND identity.identityKey = :key AND identity.normalizedValue = :value")
+    Stream<RelatedEntity> streamRelatedEntities(@Param("workspace") String workspace, @Param("types") Set<String> types,
+                                                @Param("key") String key, @Param("value") String value);
 
     List<EntityIdentity> findAllByEntityIdOrderByPriorityDescIdAsc(Long entityId);
 
