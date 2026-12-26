@@ -47,6 +47,13 @@ items:
   expect:
     bodyFieldsExpect:
       code: "0"
+- name: public-monitor-catalog
+  request:
+    api: /api/apps/hierarchy?lang=zh-CN
+    method: GET
+  expect:
+    bodyFieldsExpect:
+      code: "0"
 - name: login-missing-content-type
   request:
     api: /api/account/auth/form

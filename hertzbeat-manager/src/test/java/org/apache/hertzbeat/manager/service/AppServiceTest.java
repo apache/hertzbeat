@@ -24,6 +24,7 @@ import org.apache.hertzbeat.common.entity.job.RuntimeParamDefine;
 import org.apache.hertzbeat.common.entity.manager.Define;
 import org.apache.hertzbeat.common.entity.manager.Monitor;
 import org.apache.hertzbeat.common.entity.message.CollectRep;
+import org.apache.hertzbeat.common.observability.gateway.AuthTokenRequestContext;
 import org.apache.hertzbeat.manager.dao.DefineDao;
 import org.apache.hertzbeat.manager.dao.MonitorDao;
 import org.apache.hertzbeat.manager.service.entity.MonitorWorkspaceExtension;
@@ -195,6 +196,16 @@ class AppServiceTest {
     @Test
     void getI18nResources() {
         assertDoesNotThrow(() -> appService.getI18nResources("en-US"));
+    }
+
+    @Test
+    void publicHierarchyListsPrometheusWithoutReadingWorkspaceMetrics() {
+        AuthTokenRequestContext.clear();
+        var catalog = appService.getAllAppHierarchy("zh-CN");
+        assertTrue(catalog.stream().anyMatch(app -> "api".equals(app.getValue())));
+        var prometheus = catalog.stream().filter(app -> "prometheus".equals(app.getValue())).findFirst().orElseThrow();
+        assertTrue(prometheus.getChildren().isEmpty());
+        verifyNoInteractions(monitorDao, warehouseService);
     }
 
     @Test
