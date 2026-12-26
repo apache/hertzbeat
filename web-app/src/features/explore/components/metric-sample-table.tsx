@@ -28,10 +28,12 @@ import {
 import styles from './metric-ready-result.module.css';
 
 export function MetricSampleTable({
+  timeZone,
   series,
   snapshot,
   t
 }: {
+  timeZone?: string | undefined;
   series: MetricSeries[];
   snapshot: ReturnType<typeof buildMetricSampleSnapshot>;
   t: TFunction;
@@ -62,7 +64,7 @@ export function MetricSampleTable({
                     title={new Date(row.timestamp).toISOString()}
                     aria-label={new Date(row.timestamp).toISOString()}
                   >
-                    {formatShortLocalTime(row.timestamp, { milliseconds: true })}
+                    {formatShortLocalTime(row.timestamp, { milliseconds: true, timeZone })}
                   </time>
                 </td>
                 <td>#{row.seriesNumber}</td>

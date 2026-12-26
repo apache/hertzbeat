@@ -809,7 +809,8 @@
     "temporalWindowHint": "レート・増分・差分の参照期間は5分固定です。ステップは評価間隔です。",
     "countSeriesHint": "Countは集約対象の系列数です。リクエスト数や観測数ではありません。",
     "bucketHint": "バケット境界 le を保持します。バケット系列は遅延値や分位値ではありません。",
-    "bucketHelp": "ヒストグラムのバケット境界"
+    "bucketHelp": "ヒストグラムのバケット境界",
+    "data": "データ"
   },
   "exploreLog": {
     "mode": "ログモード",
@@ -2336,6 +2337,7 @@
       "environmentEmpty": "環境なし"
     },
     "v3": {
+      "serverTime": "サーバー時刻 {{time}}",
       "otherStatus": "その他の状態",
       "firingGroups": "発火中のアラートグループ {{count}}件",
       "unavailableMonitors": "利用不可の監視 {{count}}件",
@@ -3205,6 +3207,7 @@
   },
   "systemConfig": {
     "title": "システム設定",
+    "description": "共通の言語とタイムゾーンを設定します。",
     "loading": "システム設定を読み込んでいます…",
     "readOnly": "システム設定を変更できるのは管理者のみです。",
     "recovery": "保存した設定を確認できませんでした。続行する前に現在のサーバー設定を確認してください。",
@@ -3776,7 +3779,8 @@
       "clearSaved": "保存済み認証情報を消去",
       "retainHint": "空欄のままにすると保存済み認証情報を保持します",
       "enterHint": "認証情報を入力",
-      "clearPending": "保存時に認証情報を消去します"
+      "clearPending": "保存時に認証情報を消去します",
+      "reenter": "宛先または認証方式が変更されました。認証情報を再入力してください。"
     },
     "types": {
       "sms": "SMS",
@@ -6214,5 +6218,19 @@
   "dashboard.v3.traceSamplesUnsupported": "このバックエンドは異常トレースの検索に対応していません",
   "dashboard.v3.traceSamplesMissing": "この時間範囲では異常サンプルを取得できませんでした",
   "dashboard.v3.errorSpans": "エラースパン {{count}}",
-  "aiWorkspace.composer.tooLarge": "メッセージの上限は32,768文字または48 KiBです。下書きは保持されています。短くしてから送信してください。"
+  "aiWorkspace.composer.tooLarge": "メッセージの上限は32,768文字または48 KiBです。下書きは保持されています。短くしてから送信してください。",
+  "incident": {
+    "directory": "ワークスペースのインシデント",
+    "declare": "インシデントを宣言",
+    "name": "インシデント名",
+    "severity": "重大度",
+    "unknown": "重大度未定",
+    "firstSignal": "最初のシグナル · 保存済みグラフ",
+    "openGraph": "ライブグラフに戻る",
+    "empty": "このワークスペースにはインシデントがありません。",
+    "missing": "インシデントが見つかりません。",
+    "changed": "グラフまたは宣言が変更されました。グラフを開き直して測定値を確認してください。",
+    "limit": "グラフが保存容量を超えています。期間を短くするか、グループを減らしてください。",
+    "failed": "インシデントのリクエストを完了できませんでした。"
+  }
 }

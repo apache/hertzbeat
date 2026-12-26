@@ -88,7 +88,25 @@ class InternalUrlValidatorTest {
         "http://[fc00::1]/",
         "http://[fd00::1]/",
         // IPv6 documentation prefix
-        "http://[2001:db8::1]/"
+        "http://[2001:db8::1]/",
+        // 0.0.0.0/8 "this network" (non-zero addresses bypass InetAddress.isAnyLocalAddress())
+        "http://0.0.0.1/",
+        "http://0.1.2.3/",
+        "http://0.255.255.255/",
+        // 198.18.0.0/15 benchmarking (RFC 2544)
+        "http://198.18.0.1/",
+        "http://198.19.255.254/",
+        // IPv4-compatible IPv6 ::/96 (not unwrapped by InetAddress)
+        "http://[::127.0.0.1]/",
+        "http://[::169.254.169.254]/",
+        "http://[::10.0.0.1]/",
+        // NAT64 well-known (64:ff9b::/96) and local-use (64:ff9b:1::/48)
+        "http://[64:ff9b::127.0.0.1]/",
+        "http://[64:ff9b::169.254.169.254]/",
+        "http://[64:ff9b:1::127.0.0.1]/",
+        // 6to4 (2002::/16) embedding loopback / link-local IPv4
+        "http://[2002:7f00:0001::]/",
+        "http://[2002:a9fe:a9fe::]/"
     })
     void testInternalAndReservedAddressesRejected(String url) {
         assertThrows(IllegalArgumentException.class, () -> InternalUrlValidator.validate(url),
@@ -103,6 +121,9 @@ class InternalUrlValidatorTest {
         "https://93.184.216.34/",
         // public IPv6 (Google DNS)
         "http://[2001:4860:4860::8888]/",
+        // NAT64 and 6to4 embedding public IPv4 (8.8.8.8)
+        "http://[64:ff9b::8.8.8.8]/",
+        "http://[2002:0808:0808::]/",
         // with port and path
         "https://8.8.8.8:443/api/webhook",
         "http://93.184.216.34:8080/notify?token=abc"
@@ -163,5 +184,13 @@ class InternalUrlValidatorTest {
     void testAllowlistMatchingIgnoresEntriesWithWhitespace() {
         assertDoesNotThrow(() -> InternalUrlValidator.validate(
                 "http://localhost:8080/notify", Arrays.asList(" localhost ", "other.host")));
+    }
+
+    @Test
+    void testAllowlistRejectsDegenerateWildcard() {
+        assertThrows(IllegalArgumentException.class, () -> InternalUrlValidator.validate(
+                "http://127.0.0.1./alerts", Collections.singletonList("*.")));
+        assertThrows(IllegalArgumentException.class, () -> InternalUrlValidator.validate(
+                "http://localhost./alerts", Collections.singletonList("*.")));
     }
 }

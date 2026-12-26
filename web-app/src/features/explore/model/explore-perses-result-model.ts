@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import { createNativeLogTrendResult } from '@/platform/perses';
+import { createNativeLogTrendResult, metricLegendGroup, metricLegendNames } from '@/platform/perses';
 import { readLogNumericRange, validLogNumericRange } from '@/shared/log-numeric-range';
 import { readLogSort } from './explore-log-order';
 
@@ -55,7 +55,8 @@ export function createExploreMetricPersesResult(
   revision: number,
   readySeries = metricSeries(console)
 ): Result<HertzBeatMetricQuery, ReadyMetric> {
-  const names = metricLegendNames(readySeries);
+  const group = metricLegendGroup(console.composition?.plan.queries, query.groupBy);
+  const names = metricLegendNames(readySeries, group, console.composition?.plan.queries ?? [query]);
   const series = readySeries.map((item, index) => ({
     ...item,
     displayName: names[index]!,
@@ -78,20 +79,6 @@ export function createExploreMetricPersesResult(
     },
     runtimeIdentity: evidenceIdentity(query, timeWindow, revision)
   };
-}
-
-function metricLegendNames(series: ReturnType<typeof metricSeries>) {
-  const keys = [...new Set(series.flatMap(item => Object.keys(item.labels)))].filter(key => key !== '__name__');
-  const differing = keys.filter(key => new Set(series.map(item => item.labels[key])).size > 1).sort();
-  const sharedName = new Set(series.map(item => item.name)).size === 1;
-  return series.map(item => {
-    const labels = differing
-      .filter(key => Object.hasOwn(item.labels, key))
-      .map(key => `${key}=${JSON.stringify(item.labels[key])}`)
-      .join(', ');
-    if (labels) return sharedName ? labels : `${item.name}{${labels}}`;
-    return series.length > 1 && sharedName && !differing.length ? item.key : item.name;
-  });
 }
 
 function requireMetricWindow(console: MetricConsole, window: ExactTimeWindow) {
