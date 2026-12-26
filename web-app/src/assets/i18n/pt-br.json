@@ -211,6 +211,28 @@
       "unavailable": "Indisponível"
     }
   },
+  "catalogDependency": {
+    "correct": "Corrigir dependência inferida",
+    "manage": "Gerenciar dependências",
+    "action": "Ação",
+    "ignore": "Ignorar inferência",
+    "retarget": "Associar a um serviço do catálogo",
+    "add": "Adicionar dependência",
+    "decisions": "Decisões salvas",
+    "restore": "Restaurar inferência",
+    "remove": "Remover declaração",
+    "unspecified": "Não especificado",
+    "failed": "Não foi possível ler ou salvar a decisão. Atualize para conferir o estado atual.",
+    "empty": "Nenhuma decisão para esta implantação.",
+    "state": {
+      "ignore": "Ignorada",
+      "retarget": "Reatribuída",
+      "declare": "Declarada"
+    },
+    "declared": "Dependência declarada manualmente",
+    "reassigned": "Dependência inferida reatribuída",
+    "declaredCount": "{{count}} declaradas"
+  },
   "entity": {
     "results": {
       "total": "Recursos: {{count}}"
@@ -5957,6 +5979,17 @@
       "METRICS": "Métricas"
     }
   },
+  "serviceAssignment": {
+    "action": "Alterar vínculo no catálogo",
+    "scope": "A decisão vale para {{service}} em todos os ambientes.",
+    "mode": "Vínculo no catálogo",
+    "automatic": "Associar automaticamente",
+    "assigned": "Escolher um serviço do catálogo",
+    "detached": "Manter desvinculado",
+    "missing": "O recurso associado foi excluído. Escolha como associar este serviço.",
+    "target": "Serviço do catálogo",
+    "failed": "Falha ao atualizar o vínculo. Reabra para conferir a seleção atual."
+  },
   "exploreSaved": {
     "views": "Visualizações",
     "myView": "Minha visualização",
@@ -6049,6 +6082,29 @@
     "alertEvents": "Eventos de alerta",
     "annotationError": "Falha ao carregar os alertas",
     "annotationLimit": "Mostrando os primeiros 200 alertas",
+    "selectOneRow": "Selecione uma linha para inspecionar ou agir",
+    "previewFailed": "Falha na prévia da requisição",
+    "sendTest": "Enviar teste",
+    "sendFailed": "Falha ou resposta indisponível. Confira o destino antes de tentar novamente.",
+    "executeAction": "Executar ação",
+    "previewRequest": "Prévia da requisição",
+    "rowActions": "Ações da linha",
+    "selectRows": "Selecionar linhas e inspecionar valores",
+    "targetsFailed": "Falha ao carregar destinos",
+    "noTargets": "Nenhum destino HTTP configurado neste espaço",
+    "httpAction": "Ação HTTP",
+    "addAction": "Adicionar ação HTTP",
+    "actionName": "Nome da ação",
+    "actionTarget": "Destino permitido",
+    "bodyType": "Formato do corpo",
+    "requestBody": "Corpo da requisição",
+    "credentialRef": "Referência de credencial",
+    "httpMethod": "Método",
+    "openLog": "Abrir log",
+    "openMonitor": "Abrir monitor",
+    "openTrace": "Abrir rastreamento",
+    "originalValues": "Valores originais",
+    "parameters": "Parâmetros",
     "name": "Nome do painel",
     "description": "Descrição",
     "key": "ID do painel",

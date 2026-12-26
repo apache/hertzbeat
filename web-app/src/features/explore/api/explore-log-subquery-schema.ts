@@ -17,6 +17,8 @@
 
 import { z } from 'zod';
 import { ExploreSignalContractError } from '../model/explore-signal-contract';
+import { referenceFilter } from '../model/explore-log-reference-filter';
+import type { LogSetFilter } from '../model/explore-log-subquery';
 import { logRowSchema } from './explore-log-schema';
 import { sameEntries } from './explore-log-calculated-v2-executed';
 import type {
@@ -26,7 +28,7 @@ import type {
 } from './explore-log-subquery-types';
 const natural = z.number().int().safe().nonnegative();
 const positive = natural.positive();
-export const descriptor = z
+const childFilter = z
   .object({
     version: z.literal(1),
     mainField: z.string(),
@@ -44,6 +46,11 @@ export const descriptor = z
       .strict()
   })
   .strict();
+export const executedFilter = {
+  parameters: z.record(z.string(), z.string()),
+  subquery: z.discriminatedUnion('version', [childFilter, referenceFilter]),
+  referenceRevision: z.uuid().optional()
+};
 const sort = z
   .object({ field: z.string(), direction: z.enum(['asc', 'desc']), type: z.enum(['number', 'text']).optional() })
   .strict();
@@ -55,9 +62,7 @@ const common = { version: z.literal(1), window: z.object({ start: natural, end: 
 const pageResponse = z
   .object({
     ...common,
-    executed: z
-      .object({ parameters: z.record(z.string(), z.string()), subquery: descriptor, operation: pageOperation })
-      .strict(),
+    executed: z.object({ ...executedFilter, operation: pageOperation }).strict(),
     result: z
       .object({
         kind: z.literal('page'),
@@ -70,9 +75,7 @@ const pageResponse = z
 const trendResponse = z
   .object({
     ...common,
-    executed: z
-      .object({ parameters: z.record(z.string(), z.string()), subquery: descriptor, operation: trendOperation })
-      .strict(),
+    executed: z.object({ ...executedFilter, operation: trendOperation }).strict(),
     result: z
       .object({
         kind: z.literal('trend'),
@@ -88,8 +91,7 @@ const facetResponse = z
     ...common,
     executed: z
       .object({
-        parameters: z.record(z.string(), z.string()),
-        subquery: descriptor,
+        ...executedFilter,
         operation: z
           .object({
             kind: z.literal('facet'),
@@ -174,13 +176,19 @@ function validFacetPopulation(result: z.infer<typeof facetResponse>['result'], v
 export function sameEnvelope(
   data: {
     window: { start: number; end: number };
-    executed: { parameters: Record<string, string>; subquery: unknown; operation: unknown };
+    executed: {
+      parameters: Record<string, string>;
+      subquery: LogSetFilter;
+      operation: unknown;
+      referenceRevision?: string | undefined;
+    };
   },
-  request: { parameters: Record<string, string>; subquery: unknown; operation: unknown }
+  request: { parameters: Record<string, string>; subquery: LogSetFilter; operation: unknown }
 ) {
   return (
     data.window.start === Number(request.parameters.start) &&
     data.window.end === Number(request.parameters.end) &&
+    (request.subquery.version === 2) === Boolean(data.executed.referenceRevision) &&
     sameEntries(data.executed.parameters, request.parameters) &&
     sameEntries(data.executed.subquery, request.subquery) &&
     sameEntries(data.executed.operation, request.operation)

@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { MetricReferenceDialog } from './metric-reference-dialog';
 import { useLogSearchSuggestions } from '../controller/use-log-search-suggestions';
 import { useRecentLogSearches } from '../controller/use-recent-log-searches';
 import type { useTraceAnalytics } from '../controller/use-trace-analytics';
@@ -86,7 +87,9 @@ export function ExploreWorkspaceQuery({
       time={controller.time}
       submission={controller.submission}
       editor={editor}
-      metricEditor={metricEditor && !metricEditor.invalid ? metricEditor : undefined}
+      metricEditor={
+        metricEditor && !metricEditor.invalid ? { ...metricEditor, referenceDialog: MetricReferenceDialog } : undefined
+      }
       suggestions={suggestions}
       logAuthoring={
         controller.query.signal === 'logs' ? (

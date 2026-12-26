@@ -211,6 +211,28 @@
       "unavailable": "暂不可用"
     }
   },
+  "catalogDependency": {
+    "correct": "纠正推断依赖",
+    "manage": "管理依赖",
+    "action": "处理方式",
+    "ignore": "忽略此推断",
+    "retarget": "改绑到目录服务",
+    "add": "添加依赖",
+    "decisions": "已有人工决定",
+    "restore": "恢复推断",
+    "remove": "撤销声明",
+    "unspecified": "未指定",
+    "failed": "读取或保存失败，请刷新后核对当前状态。",
+    "empty": "此部署暂无人工决定。",
+    "state": {
+      "ignore": "已忽略",
+      "retarget": "已改绑",
+      "declare": "已声明"
+    },
+    "declared": "手工声明的依赖",
+    "reassigned": "已改绑的推断依赖",
+    "declaredCount": "手工声明 {{count}} 条"
+  },
   "entity": {
     "results": {
       "total": "资源总数：{{count}}"
@@ -5957,6 +5979,17 @@
       "METRICS": "指标"
     }
   },
+  "serviceAssignment": {
+    "action": "更改档案关联",
+    "scope": "此设置对 {{service}} 在所有环境的部署生效。",
+    "mode": "关联方式",
+    "automatic": "自动匹配",
+    "assigned": "指定服务档案",
+    "detached": "解除关联",
+    "missing": "原先关联的资源已删除。请选择此服务的匹配方式。",
+    "target": "服务档案",
+    "failed": "未能更新关联。请重新打开，核对当前选择。"
+  },
   "exploreSaved": {
     "views": "视图",
     "myView": "我的视图",
@@ -6049,6 +6082,29 @@
     "alertEvents": "告警时间标注",
     "annotationError": "告警时间标注加载失败",
     "annotationLimit": "显示前 200 条告警",
+    "selectOneRow": "选择一行以查看原值或执行操作",
+    "previewFailed": "无法生成请求预览",
+    "sendTest": "发送测试请求",
+    "sendFailed": "发送失败或未收到响应，请核对接收端后再重试。",
+    "executeAction": "执行动作",
+    "previewRequest": "预览请求",
+    "rowActions": "行操作",
+    "selectRows": "选择行并查看原值",
+    "targetsFailed": "允许目标加载失败",
+    "noTargets": "此工作区尚未配置 HTTP 目标",
+    "httpAction": "HTTP 动作",
+    "addAction": "添加 HTTP 动作",
+    "actionName": "操作名称",
+    "actionTarget": "允许的目标",
+    "bodyType": "正文格式",
+    "requestBody": "请求正文",
+    "credentialRef": "凭据引用",
+    "httpMethod": "请求方法",
+    "openLog": "查看日志",
+    "openMonitor": "查看监控",
+    "openTrace": "查看链路",
+    "originalValues": "查看原值",
+    "parameters": "查询参数",
     "name": "仪表盘名称",
     "description": "说明",
     "key": "仪表盘 ID",
