@@ -22,6 +22,7 @@ import type { HertzBeatDashboardDocument } from '@/platform/perses';
 import { globalTimeRanges } from '@/shared/time';
 import { removeDashboardPanel, updateDashboardLayout } from '../model/signal-dashboard-authoring';
 import type { DashboardViewProps } from '../model/signal-dashboard-view-model';
+import { AlertEvents } from './dashboard-alert-settings';
 import { SignalDashboardPanelEditor } from './signal-dashboard-panel-editor';
 import { SignalDashboardVariablesEditor } from './signal-dashboard-variables-editor';
 import styles from './signal-dashboard.module.css';
@@ -75,6 +76,7 @@ export function SignalDashboardDefinition({
             {t('signalDashboard.key')}: <code>{document.metadata.name}</code>
           </div>
           <DashboardDefaults document={document} timeZone={state.timeZone} disabled={disabled} update={update} />
+          <AlertEvents document={document} disabled={disabled} update={update} />
           <SignalDashboardVariablesEditor document={document} update={actions.update} disabled={disabled} />
         </div>
       </details>
