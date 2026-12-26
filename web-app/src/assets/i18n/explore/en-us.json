@@ -247,6 +247,10 @@
     "metrics": {
       "red": "RED summary",
       "service": "Service metrics",
+      "loadingService": "Loading service metrics…",
+      "loadingRed": "Loading request, error and latency figures…",
+      "observedSpans": "From server spans in this window",
+      "selectedService": "Matched service · {{service}}",
       "requestRate": "Request rate",
       "errorRate": "Error rate",
       "latencyP95": "P95 latency",
@@ -273,6 +277,7 @@
       "no_data": "No matching evidence in this window. Return to results to adjust the query.",
       "not_found": "The selected record was not found in this window. Return to results and query again.",
       "not_correlated": "No correlation identity is available for this signal.",
+      "permission_denied": "You do not have access to this signal.",
       "storage_unavailable": "Signal storage is unavailable. Refresh after storage recovers.",
       "malformed_data": "Storage returned malformed evidence. Refresh or inspect the storage response.",
       "limit_exceeded": "The query exceeds the supported limit. Return to results and narrow the window or filters.",
@@ -1149,6 +1154,7 @@
     "logExport": {
       "action": "Export",
       "page": "Current page",
+      "returnedSample": "Current sample",
       "results": "Returned results",
       "source": "Source JSON",
       "all": "All matches",
