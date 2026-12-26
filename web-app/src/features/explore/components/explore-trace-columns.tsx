@@ -16,43 +16,43 @@
  */
 
 import { Button, Checkbox, Popover, Segmented } from 'antd';
-import { ArrowDownOutlined, ArrowUpOutlined } from '@ant-design/icons';
+import { ArrowDownOutlined, ArrowUpOutlined, SettingOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { TRACE_COLUMNS, type HertzBeatTraceDisplay } from '@/platform/perses';
-import { defaultTraceColumns, type TraceView } from '../model/explore-trace-view';
+import {
+  defaultTraceColumns,
+  toggleTraceColumn,
+  traceColumnAvailable,
+  type TraceView
+} from '../model/explore-trace-view';
 import { spanColumnLabel } from '../model/explore-trace-column-label';
 import styles from './explore-log-columns.module.css';
-export function ExploreTraceColumns({
-  display,
-  population = 'matched_traces',
-  onChange
-}: {
+type Props = {
   display: HertzBeatTraceDisplay;
   population?: TraceView['population'] | undefined;
   onChange: (display: HertzBeatTraceDisplay) => void;
-}) {
+  onResetWidths?: (() => void) | undefined;
+};
+export function ExploreTraceColumns(props: Props) {
   const { t } = useTranslation();
   return (
-    <Popover
-      placement="bottom"
-      trigger="click"
-      content={<TraceColumnOptions population={population} display={display} onChange={onChange} />}
-    >
-      <Button>{t('explore.logColumns.title')}</Button>
+    <Popover placement="bottom" trigger="click" content={<TraceColumnOptions {...props} />}>
+      <Button
+        icon={<SettingOutlined aria-hidden />}
+        aria-label={t('explore.logColumns.title')}
+        title={t('explore.logColumns.title')}
+      >
+        <span data-column-settings-label>{t('explore.logColumns.title')}</span>
+      </Button>
     </Popover>
   );
 }
-function TraceColumnOptions({
-  display,
-  population = 'matched_traces',
-  onChange
-}: {
-  display: HertzBeatTraceDisplay;
-  population?: TraceView['population'] | undefined;
-  onChange: (display: HertzBeatTraceDisplay) => void;
-}) {
+function TraceColumnOptions({ display, population = 'matched_traces', onChange, onResetWidths }: Props) {
   const { t } = useTranslation();
-  const columns = [...display.columns, ...TRACE_COLUMNS.filter(key => !display.columns.includes(key))];
+  const columns = [
+    ...display.columns,
+    ...TRACE_COLUMNS.filter(key => !display.columns.includes(key) && traceColumnAvailable(population, key))
+  ];
   const move = (index: number, delta: number) => {
     const next = [...display.columns];
     [next[index], next[index + delta]] = [next[index + delta]!, next[index]!];
@@ -78,12 +78,7 @@ function TraceColumnOptions({
               <Checkbox
                 checked={index >= 0}
                 disabled={key === 'traceName'}
-                onChange={() =>
-                  onChange({
-                    ...display,
-                    columns: index >= 0 ? display.columns.filter(item => item !== key) : [...display.columns, key]
-                  })
-                }
+                onChange={() => onChange({ ...display, columns: toggleTraceColumn(display.columns, key) })}
               >
                 {label}
               </Checkbox>
@@ -92,7 +87,12 @@ function TraceColumnOptions({
           );
         })}
       </div>
-      <Button onClick={() => onChange({ ...display, columns: defaultTraceColumns(population) })}>
+      <Button
+        onClick={() => {
+          onResetWidths?.();
+          onChange({ ...display, columns: defaultTraceColumns(population) });
+        }}
+      >
         {t('explore.logColumns.reset')}
       </Button>
     </div>

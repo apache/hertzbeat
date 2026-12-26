@@ -15,155 +15,136 @@
  * limitations under the License.
  */
 
-import { Input, Select } from 'antd';
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
+import type { InputRef } from 'antd';
 import { useTranslation } from 'react-i18next';
+import { DisclosureContent } from '@/shared/disclosure/disclosure-content';
 import type { TraceFacet, TraceFacetField, TraceLoad } from '../model/explore-trace-analytics';
-import styles from './explore-log-facets.module.css';
+import styles from './explore-trace-facets.module.css';
 import { TraceAnalyticsState, TraceCoverage } from './explore-trace-analytics-state';
-import { ExploreTraceHelp } from './explore-trace-help';
-export function ExploreTraceFacets({
-  load,
-  field,
-  onFieldChange,
-  retry,
-  action,
-  controls
-}: {
+import { ExploreGroupToggle } from './explore-group-toggle';
+import { Button } from 'antd';
+import { ArrowUpOutlined } from '@ant-design/icons';
+import { TraceFacetDetails } from './trace-facet-values';
+import type { TFunction } from 'i18next';
+import { TraceFacetMenu, type TraceFacetView, type TraceRailField } from './trace-facet-menu';
+import { TraceFacetFinder } from './trace-facet-finder';
+type Props = {
   controls?: ReactNode;
+  display?: TraceFacetView | undefined;
+  queryShortcuts?: boolean;
   load: TraceLoad<TraceFacet>;
   field: TraceFacetField;
   onFieldChange: (field: TraceFacetField) => void;
   retry: () => void;
   action: (value: string) => { disabled: boolean; selected: boolean; run: () => void };
-}) {
+};
+export function ExploreTraceFacets(props: Props) {
+  const { load, field, onFieldChange, retry, action, controls, queryShortcuts } = props;
   const { t } = useTranslation(),
     [search, setSearch] = useState('');
+  const [collapsed, setCollapsed] = useState(false);
+  const finder = useTraceFacetFinder();
+  const { fields, quickFields } = matchingFields(finder.search, finder.hidden, Boolean(queryShortcuts), t);
+  const menu = (key: TraceRailField, label: string) => (
+    <TraceFacetMenu field={key} label={label} display={props.display} hide={() => finder.hide(key)} />
+  );
   const result = ['permission', 'idle'].includes(load.state) ? undefined : load.data,
     data = result?.state === 'ready' && result.data?.field === field ? result.data : null;
   return (
     <section className={styles.facets} aria-label={t('explore.logFacets.title')}>
-      <h3>{t('explore.logFacets.title')}</h3>
-      <Select
-        aria-label={t('exploreTrace.analytics.field')}
-        value={field}
-        options={(['serviceName', 'operationName', 'environment'] as const).map(value => ({
-          value,
-          label: t(`exploreTrace.analytics.fields.${value}`)
-        }))}
-        onChange={value => {
-          setSearch('');
-          onFieldChange(value);
-        }}
-      />
-
-      {controls}
-      <TraceAnalyticsState load={load} retry={retry} />
-      {result && <TraceCoverage coverage={result.coverage} />}
-      {data && (
-        <>
-          <TraceFacetDetails
-            {...{ data, search, setSearch, action }}
-            population={result!.population}
-            enabled={load.state === 'ready'}
-          />
-        </>
+      <h3 className={styles.facetHeading}>{t('explore.logFacets.title')}</h3>
+      <TraceFacetFinder {...finder} />
+      {finder.search.trim() && !fields.length && !quickFields.length && (
+        <p role="status">{t('exploreTrace.searchBar.noFields')}</p>
       )}
+      {quickFields.map(item => (
+        <div key={item.key} className={styles.field}>
+          <FilterShortcut target={item.target} label={item.label} />
+          {menu(item.key, item.label)}
+        </div>
+      ))}
+      {fields.map(key => (
+        <div key={key} className={styles.field}>
+          <ExploreGroupToggle
+            open={field === key && !collapsed}
+            onToggle={() => {
+              if (key !== field) setSearch('');
+              setCollapsed(key === field && !collapsed);
+              if (key !== field) onFieldChange(key);
+            }}
+          >
+            {t(`exploreTrace.analytics.fields.${key}`)}
+          </ExploreGroupToggle>
+          {menu(key, t(`exploreTrace.analytics.fields.${key}`))}
+          <DisclosureContent className={styles.details} open={field === key && !collapsed} measureContent>
+            <div className={styles.fieldBody}>
+              {field === key && controls}
+              {field === key && <TraceAnalyticsState load={load} retry={retry} />}
+              {field === key && result && <TraceCoverage coverage={result.coverage} />}
+              {result && data?.field === key && (
+                <TraceFacetDetails
+                  {...{ data, search, setSearch, action }}
+                  population={result.population}
+                  enabled={field === key && load.state === 'ready'}
+                />
+              )}
+            </div>
+          </DisclosureContent>
+        </div>
+      ))}
     </section>
   );
 }
 
-function TraceFacetValues({
-  data,
-  search,
-  action,
-  enabled
-}: {
-  data: NonNullable<TraceFacet['data']>;
-  search: string;
-  action: (value: string) => { disabled: boolean; selected: boolean; run: () => void };
-  enabled: boolean;
-}) {
-  const { t } = useTranslation();
-  return (
-    <ul className={styles.values}>
-      {data.values
-        .filter(item => item.value.toLowerCase().includes(search.toLowerCase()))
-        .map(item => {
-          const control = action(item.value);
-          const disabled = control.disabled || !enabled;
-          const reason = disabled ? t('explore.logFacets.unavailableAction') : undefined;
-          return (
-            <li key={item.value}>
-              <span className={styles.value} title={item.value}>
-                {item.value || t('exploreTrace.analytics.emptyValue')}
-              </span>
-              <span>{item.count.toLocaleString()}</span>
-              <span
-                tabIndex={disabled ? 0 : undefined}
-                role={disabled ? 'group' : undefined}
-                aria-description={reason}
-                title={reason}
-              >
-                <button
-                  type="button"
-                  aria-label={t(
-                    control.selected ? 'exploreTrace.facets.removeValue' : 'exploreTrace.facets.toggleValue',
-                    {
-                      value: item.value || t('exploreTrace.analytics.emptyValue')
-                    }
-                  )}
-                  aria-pressed={control.selected}
-                  disabled={disabled}
-                  onClick={control.run}
-                >
-                  {control.selected ? '−' : '+'}
-                </button>
-              </span>
-            </li>
-          );
-        })}
-    </ul>
+function matchingFields(search: string, hidden: TraceRailField[], includeQueryFields: boolean, t: TFunction) {
+  const needle = search.trim().toLocaleLowerCase();
+  const quickFields = (
+    [
+      { key: 'duration', target: 'explore-min-duration', label: t('exploreTrace.resultTools.spanHeading.duration') },
+      { key: 'httpStatus', target: 'explore-trace-status', label: t('exploreTrace.resultTools.httpStatus') }
+    ] as const
+  ).filter(item => includeQueryFields && !hidden.includes(item.key) && matchesField(item.key, item.label, needle));
+  const fields = (['serviceName', 'operationName', 'environment'] as const).filter(
+    key => !hidden.includes(key) && matchesField(key, t(`exploreTrace.analytics.fields.${key}`), needle)
   );
+  return { fields, quickFields };
 }
 
-function TraceFacetDetails({
-  data,
-  search,
-  setSearch,
-  action,
-  population,
-  enabled
-}: {
-  data: NonNullable<TraceFacet['data']>;
-  search: string;
-  setSearch: (value: string) => void;
-  action: (value: string) => { disabled: boolean; selected: boolean; run: () => void };
-  population: TraceFacet['population'];
-  enabled: boolean;
-}) {
-  const { t } = useTranslation();
+function matchesField(key: string, label: string, needle: string) {
+  return [key, label].some(text => text.toLocaleLowerCase().includes(needle));
+}
+
+function useTraceFacetFinder() {
+  const inputRef = useRef<InputRef>(null);
+  const [search, setSearch] = useState('');
+  const [hidden, setHidden] = useState<TraceRailField[]>([]);
+  const hide = (field: TraceRailField) => {
+    setHidden(current => [...current, field]);
+    inputRef.current?.focus();
+  };
+  const restore = () => {
+    setHidden([]);
+    inputRef.current?.focus();
+  };
+  return { search, setSearch, hidden, hide, restore, inputRef };
+}
+
+function FilterShortcut({ target, label }: { target: string; label: string }) {
   return (
-    <>
-      <p>
-        {t(`exploreTrace.analytics.${population}`)} · {data.totalCount.toLocaleString()}
-      </p>
-      {data.membership === 'multiple' && (
-        <ExploreTraceHelp labelKey="exploreTrace.layout.countHelp">
-          <p>{t('exploreTrace.analytics.membership')}</p>
-        </ExploreTraceHelp>
-      )}
-      <Input
-        aria-label={t('exploreTrace.analytics.search')}
-        value={search}
-        onChange={event => setSearch(event.target.value)}
-      />
-      <TraceFacetValues data={data} search={search} action={action} enabled={enabled} />
-      {!data.values.some(item => item.value.toLowerCase().includes(search.toLowerCase())) && (
-        <p role="status">{t('exploreTrace.analytics.empty')}</p>
-      )}
-      <p>{t('exploreTrace.analytics.missing', { count: data.missingCount })}</p>
-      {data.truncated && <p>{t('exploreTrace.analytics.topValues')}</p>}
-    </>
+    <Button
+      type="text"
+      className={styles.shortcut ?? ''}
+      icon={<ArrowUpOutlined aria-hidden />}
+      aria-controls={target}
+      onClick={event =>
+        event.currentTarget
+          .closest('form')
+          ?.querySelector<HTMLElement>('#' + target)
+          ?.focus()
+      }
+    >
+      {label}
+    </Button>
   );
 }

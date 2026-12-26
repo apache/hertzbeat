@@ -94,22 +94,96 @@
   content: '▾';
 }
 
-.actions {
-  display: flex;
-  align-items: center;
-  flex: 1;
-  gap: var(--hb-toolbar-gap);
-  flex-wrap: wrap;
-}
-.actions small {
-  flex: 1 1 100px;
+.coverage {
   color: var(--hb-text-secondary);
-  font-size: 12px;
+  font-size: var(--hb-font-size-secondary);
+  overflow-wrap: anywhere;
 }
 
-@media (width <= 700px) {
-  .actions small {
-    flex-basis: 100%;
+.controls,
+:global([data-signal-result-toolbar]):has(> .traceActions) {
+  container: trace-result-toolbar / inline-size;
+}
+
+@container trace-result-toolbar (width >= 620px) {
+  .traceActions {
     order: 1;
+  }
+}
+
+@container trace-result-toolbar (width < 620px) {
+  div:has(> .coverage) {
+    flex-basis: 100%;
+    flex-wrap: wrap;
+  }
+}
+@container trace-result-toolbar (width < 540px) {
+  :global(.ant-btn):has([data-facet-toggle-label], [data-column-settings-label], [data-result-export-label]) {
+    width: var(--hb-control-height);
+    padding-inline: 0;
+  }
+  [data-facet-toggle-label],
+  [data-column-settings-label],
+  [data-result-export-label] {
+    display: none;
+  }
+  @media (width <= 700px), (pointer: coarse) {
+    :global(.ant-btn):has([data-facet-toggle-label], [data-column-settings-label], [data-result-export-label]) {
+      width: var(--hb-control-height-touch);
+    }
+  }
+}
+
+.traceActions,
+.controls,
+.resultActions,
+.pageActions,
+.pageSize {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--hb-toolbar-gap);
+  min-width: 0;
+}
+.controls {
+  padding-block-end: var(--hb-toolbar-gap);
+}
+.resultActions,
+.traceActions {
+  flex: none;
+  flex-wrap: nowrap;
+  margin-inline-start: auto;
+}
+.spanCount {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--hb-font-size-body);
+  line-height: var(--hb-line-height-body);
+  font-variant-numeric: tabular-nums;
+}
+.pageSize select {
+  height: var(--hb-control-height);
+  border: 1px solid var(--hb-border-subtle);
+  border-radius: var(--hb-radius-control);
+  background: var(--hb-bg-raised);
+  padding-inline: var(--hb-space-2);
+  color: inherit;
+  font: inherit;
+}
+.pageSize select:focus-visible {
+  outline: 2px solid var(--hb-focus-ring);
+}
+.footer {
+  font-variant-numeric: tabular-nums;
+}
+.footer > span {
+  margin-inline-end: auto;
+}
+@media (width <= 700px) {
+  .controls :global(.ant-btn),
+  .footer :global(.ant-btn),
+  .pageSize select {
+    height: var(--hb-control-height-touch);
   }
 }
