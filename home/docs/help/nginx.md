@@ -123,9 +123,19 @@ If you want to monitor information in 'Nginx' with this monitoring type, you nee
 | Monitoring name     | Identify the name of this monitoring. The name needs to be unique                                                                                                         |
 | Port                | Port provided by Nginx                                                                                                                                                    |
 | Timeout             | Allow collection response time                                                                                                                                            |
+| Status URL          | The URL path of the Nginx stub status endpoint, default is `/nginx-status`                                                                                                 |
 | Collection interval | Interval time of monitor periodic data collection, unit: second, and the minimum interval that can be set is 10 seconds                                                   |
 | Whether to detect   | Whether to detect and check the availability of monitoring before adding monitoring. Adding and modifying operations will continue only after the detection is successful |
 | Description remarks | For more information about identifying and describing this monitoring, users can note information here                                                                    |
+
+> **Compatibility note:** Previously, the `available` check probed `/` instead of the status endpoint. With `Status URL`
+> defaulting to `/nginx-status`, both `available` and `nginx_status` now probe the configured `Status URL` (including
+> existing monitors without a saved `url` parameter, which default to `/nginx-status`). If an existing monitor has `/`
+> returning HTTP `200` while `/nginx-status` is missing or restricted (`403`/`404`), availability will fail and stop
+> scheduling `nginx_status` and `req_status` after applying the updated template. Configure `Status URL` to point to
+> your exposed `stub_status` endpoint (set it to `/` only if `/` itself serves `stub_status`, since a normal HTML root
+> returning `200` will pass availability without yielding Nginx counters); if you want independent availability probing
+> on `/`, use a separate HTTP monitor.
 
 ### Collection Metrics
 
