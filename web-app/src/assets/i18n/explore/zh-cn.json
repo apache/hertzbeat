@@ -1085,6 +1085,7 @@
     "logExport": {
       "action": "导出",
       "page": "当前页",
+      "returnedSample": "当前样本",
       "results": "已返回的结果",
       "source": "源 JSON",
       "all": "全部匹配",

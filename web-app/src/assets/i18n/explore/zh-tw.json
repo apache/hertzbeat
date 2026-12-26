@@ -1085,6 +1085,7 @@
     "logExport": {
       "action": "匯出",
       "page": "目前頁面",
+      "returnedSample": "目前樣本",
       "results": "已傳回的結果",
       "source": "來源 JSON",
       "all": "所有符合項目",

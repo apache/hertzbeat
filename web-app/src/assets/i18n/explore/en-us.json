@@ -1085,6 +1085,7 @@
     "logExport": {
       "action": "Export",
       "page": "Current page",
+      "returnedSample": "Current sample",
       "results": "Returned results",
       "source": "Source JSON",
       "all": "All matches",
