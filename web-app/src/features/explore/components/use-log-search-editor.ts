@@ -85,9 +85,13 @@ export function useLogSearchEditor({
     });
   }, [syntax, removeLabel, viewRef]);
   useEffect(() => {
-    viewRef.current?.dispatch({
-      effects: placeholderCompartment.current.reconfigure(placeholder(placeholderText))
-    });
+    const editor = viewRef.current;
+    if (!editor) return;
+    editor.dispatch({ effects: placeholderCompartment.current.reconfigure(placeholder(placeholderText)) });
+    // CodeMirror defaults to a multiline textbox. Our completion combobox exposes its hint as a description.
+    editor.contentDOM.removeAttribute('aria-multiline');
+    editor.contentDOM.removeAttribute('aria-placeholder');
+    editor.contentDOM.setAttribute('aria-description', placeholderText);
   }, [placeholderText, viewRef]);
   useSyncedValue(value, viewRef, externalUpdate);
   useEditorAccessibility({ completion, syntax, t, viewRef, invalid, errorId });

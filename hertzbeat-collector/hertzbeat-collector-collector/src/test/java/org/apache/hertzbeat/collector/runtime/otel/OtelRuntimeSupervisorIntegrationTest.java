@@ -292,6 +292,7 @@ class OtelRuntimeSupervisorIntegrationTest {
                 () -> RUNTIME_BINARY_ENV + " is required for the real runtime proof");
         OtlpCapture capture = new OtlpCapture();
         GuardedPrometheusFixture prometheus = new GuardedPrometheusFixture("integration-secret");
+        Duration scrapeInterval = Duration.ofSeconds(10);
         capture.start();
         prometheus.start();
         OtelRuntimeProperties properties = properties(runtimeBinary, capture.port());
@@ -299,7 +300,7 @@ class OtelRuntimeSupervisorIntegrationTest {
         properties.setPrometheusTargets(List.of(new ManagedOtelRuntimeConfig.PrometheusTarget(
                 "guarded",
                 URI.create("http://127.0.0.1:" + prometheus.port() + "/metrics"),
-                Duration.ofSeconds(10),
+                scrapeInterval,
                 Duration.ofSeconds(1),
                 Map.of("X-Scrape-Token", "payments-token"),
                 "")));
@@ -313,9 +314,11 @@ class OtelRuntimeSupervisorIntegrationTest {
         try {
             supervisor.start();
             assertEquals(OtelRuntimeState.RUNNING, supervisor.snapshot().state());
-            await(() -> capture.containsMetric("hertzbeat_prometheus_recovered"), Duration.ofSeconds(45));
-
-            assertTrue(prometheus.requestCount() >= 4);
+            // Discovery and the initial scrape offset precede the three intentional failures.
+            await(() -> prometheus.requestCount() >= 1, Duration.ofSeconds(20));
+            await(() -> prometheus.requestCount() >= 4, scrapeInterval.multipliedBy(3).plusSeconds(3));
+            // Allow the exporter's five-second queue flush, but don't wait for a fifth scrape.
+            await(() -> capture.containsMetric("hertzbeat_prometheus_recovered"), Duration.ofSeconds(8));
             assertEquals(0, prometheus.missingHeaderCount());
             assertFalse(capture.containsMetric("hertzbeat_high_cardinality_overflow"));
         } finally {

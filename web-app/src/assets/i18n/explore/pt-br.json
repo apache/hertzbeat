@@ -632,7 +632,8 @@
       "globalScope": "Escopo global",
       "stepSummary": "passo {{value}} s",
       "shiftSummary": "deslocamento {{value}} s",
-      "groupPlaceholder": "Chave do rótulo"
+      "groupPlaceholder": "Chave do rótulo",
+      "chartActions": "Ações do gráfico"
     },
     "logColumns": {
       "title": "Colunas",

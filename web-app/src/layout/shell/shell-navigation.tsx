@@ -17,7 +17,7 @@
 
 import { LeftOutlined, RightOutlined, UpOutlined } from '@ant-design/icons';
 import { useResourceParams } from '@refinedev/core';
-import { useMemo, useState } from 'react';
+import { useContext, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router-dom';
 
@@ -27,6 +27,7 @@ import { activeNavigationTrail, buildShellNavigation, type ShellNavigationItem }
 import styles from './hertzbeat-shell.module.css';
 import { ShellNavigationFlyout } from './shell-navigation-flyout';
 import { ShellNavigationLink } from './shell-navigation-link';
+import { QuickGraphContext } from './quick-graph-context';
 
 type ShellNavigationProps = {
   collapsed: boolean;
@@ -141,7 +142,9 @@ type NavigationBranchProps = {
 function NavigationBranch(props: NavigationBranchProps) {
   const { t } = useTranslation();
   const { item, activeTrail, collapsed, depth, open } = props;
-  const hasChildren = item.children.length > 0;
+  const openGraph = useContext(QuickGraphContext);
+  const openQuickGraph = item.name === 'signal-dashboards' ? openGraph : null;
+  const hasChildren = item.children.length > 0 || !!openQuickGraph;
   const isOpen = open.has(item.name);
   const active = activeTrail.includes(item.name);
   const label = item.label ?? t(item.labelKey);
@@ -166,6 +169,11 @@ function NavigationBranch(props: NavigationBranchProps) {
         <div className={styles.navigationChildrenMotion} data-open={String(isOpen)} aria-hidden={!isOpen}>
           <div className={styles.navigationChildrenClip}>
             <div className={styles.navigationChildren}>
+              {openQuickGraph && (
+                <button type="button" className={styles.navigationLink} onClick={openQuickGraph}>
+                  <span className={styles.navigationText}>{t('quickGraph.name')}</span>
+                </button>
+              )}
               {item.children.map(child => (
                 <NavigationBranch key={child.name} {...props} item={child} depth={depth + 1} />
               ))}

@@ -15,6 +15,8 @@
  * limitations under the License.
  */
 
+import { installBackendContract } from './production-browser-support';
+import { receiptScenario } from './visual-receipt-fixtures';
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { inspectGeometry } from './visual-geometry';
 import { expectReachable, rect, resize, responseGate, scrollPositions } from './visual-interactions';
@@ -266,4 +268,70 @@ test('B03 measure after form help expands but report persistent clipping', async
   await page.getByText('示例 Help', { exact: true }).evaluate(el => (el.style.height = '12px'));
   await settleVisualPage(page);
   expect(await clipped()).toHaveLength(1);
+});
+
+for (const mode of ['register', 'review'] as const) {
+  test('receipt catalog ' + mode + ' keeps one deployment and observation window', async ({ page }) => {
+    const send = async (route: Route) =>
+      route.fulfill({ json: { code: 0, data: guide(route.request().postDataJSON() as RenderRequest) } });
+    await openForm(page, send);
+    const { main } = fields(page);
+    await main.getByRole('textbox', { name: 'Service environment', exact: true }).fill('staging');
+    const calls = await receiptScenario(page, mode);
+    await (await destination(page)).click();
+    await expect(main.locator('[data-guide-block="send"]')).toContainText('checkout-one');
+    const start = main.getByRole('button', { name: 'Start signal check', exact: true });
+    await start.click();
+    const action = main.getByRole('button', { name: 'Register observed services', exact: true });
+    if (mode === 'review') {
+      const review = main.getByRole('link', { name: 'Review catalog assignment' });
+      await expect(review).toBeVisible();
+      await expect(action).toHaveCount(0);
+      await review.press('Enter');
+      await expect(page.getByText('Manually detached', { exact: true })).toBeVisible();
+      expect(calls).toEqual([]);
+      return;
+    }
+    await action.press('Enter');
+    const confirm = page.getByRole('dialog').getByRole('button', { name: 'Register selection (1)' });
+    await expect(confirm).toBeEnabled();
+    expect(calls).toEqual(['preview']);
+    await confirm.press('Enter');
+    const record = main.getByRole('link', { name: 'Open resource details' }).first();
+    await expect(record).toHaveAttribute('href', /deployment=observed/u);
+    const params = new URL((await record.getAttribute('href'))!, page.url()).searchParams;
+    expect(params.get('serviceName')).toBe('checkout-one');
+    expect(params.get('environment')).toBe('staging');
+    expect(calls).toEqual(['preview', 'apply']);
+    await checkPrivate(page);
+  });
+}
+
+test('receipt catalog does not load or register deployments for a non-admin session', async ({ page }) => {
+  await installBackendContract(page, { setupComplete: true, authenticated: false });
+  const readSession = page.waitForResponse(response => new URL(response.url()).pathname === '/api/ui/session');
+  await page.route(/\/api\/ui\/session(?:\/refresh)?(?:\?|$)/u, route =>
+    route.fulfill({
+      json: {
+        code: 0,
+        data: {
+          authenticated: true,
+          username: 'viewer',
+          roles: ['user'],
+          workspaceId: 'default',
+          expiresAt: null
+        }
+      }
+    })
+  );
+  const requests: string[] = [];
+  await page.route('**/api/entities/services/observations/**', route => {
+    requests.push(route.request().method());
+    return route.abort();
+  });
+  await page.goto('/observability/integration');
+  expect(await (await readSession).json()).toMatchObject({ data: { roles: ['user'] } });
+  await expect(page).toHaveURL(/\/passport\/login(?:\?|$)/u);
+  await expect(page.getByRole('button', { name: 'Register observed services' })).toHaveCount(0);
+  expect(requests).toEqual([]);
 });
