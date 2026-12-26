@@ -47,6 +47,8 @@ import org.springframework.validation.BindException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -185,6 +187,27 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.UNSUPPORTED_MEDIA_TYPE)
                 .headers(exception.getHeaders())
                 .body(Message.fail(PARAM_INVALID_CODE, "Unsupported media type"));
+    }
+
+    /**
+     * Handle missing or type-mismatched request parameters as client errors.
+     * @param exception request parameter binding exception
+     * @return bad request response
+     */
+    @ExceptionHandler({MissingServletRequestParameterException.class, MethodArgumentTypeMismatchException.class})
+    @ResponseBody
+    ResponseEntity<Message<Void>> handleRequestParameterException(Exception exception) {
+        String errorMessage;
+        if (exception instanceof MissingServletRequestParameterException missing) {
+            errorMessage = "Required request parameter '" + missing.getParameterName() + "' is missing";
+        } else if (exception instanceof MethodArgumentTypeMismatchException mismatch) {
+            errorMessage = "Invalid value for request parameter '" + mismatch.getName() + "'";
+        } else {
+            errorMessage = "Invalid request parameter";
+        }
+        log.info("[invalid request parameter]-{}", errorMessage);
+        Message<Void> message = Message.fail(PARAM_INVALID_CODE, errorMessage);
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(message);
     }
 
     /**

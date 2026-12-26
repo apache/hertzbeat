@@ -32,6 +32,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import jakarta.servlet.http.HttpServletResponse;
+import org.apache.hertzbeat.common.constants.CommonConstants;
 import org.apache.hertzbeat.common.support.exception.TelemetryStorageUnavailableException;
 import org.apache.hertzbeat.common.transaction.MetadataWriteAdmissionException;
 import org.apache.hertzbeat.observability.shared.query.ObservabilityQueryRequestException;
@@ -43,6 +44,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 
@@ -169,6 +171,14 @@ class GlobalExceptionHandlerTest {
                         org.hamcrest.Matchers.containsString("operation-private"))));
     }
 
+    @Test
+    void missingRequestParameterReturnsBadRequestInsteadOfServerError() throws Exception {
+        mockMvc.perform(MockMvcRequestBuilders.get("/missing-request-param"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value((int) CommonConstants.PARAM_INVALID_CODE))
+                .andExpect(jsonPath("$.msg").value(containsString("name")));
+    }
+
     @RestController
     private static final class DisconnectController {
 
@@ -206,6 +216,10 @@ class GlobalExceptionHandlerTest {
         @org.springframework.web.bind.annotation.PostMapping("/metadata-write-maintenance")
         void metadataWriteMaintenance() {
             throw MetadataWriteAdmissionException.metadataWritesPaused();
+        }
+
+        @GetMapping("/missing-request-param")
+        void missingRequestParam(@RequestParam("name") String name) {
         }
 
         private HttpMessageNotWritableException wrappedDisconnectFailure() {
