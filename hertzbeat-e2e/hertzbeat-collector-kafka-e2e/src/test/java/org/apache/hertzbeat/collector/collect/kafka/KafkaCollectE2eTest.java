@@ -24,6 +24,11 @@ import org.apache.hertzbeat.common.entity.message.CollectRep;
 import org.apache.kafka.clients.admin.AdminClient;
 import org.apache.kafka.clients.admin.KafkaAdminClient;
 import org.apache.kafka.clients.admin.NewTopic;
+import org.apache.kafka.clients.consumer.OffsetAndMetadata;
+import org.apache.kafka.clients.producer.KafkaProducer;
+import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.kafka.common.TopicPartition;
+import org.apache.kafka.common.serialization.StringSerializer;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
@@ -40,7 +45,9 @@ import org.testcontainers.utility.DockerLoggerFactory;
 import java.time.Duration;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -121,11 +128,24 @@ public class KafkaCollectE2eTest {
         // Create Topic
         Properties properties = new Properties();
         properties.put("bootstrap.servers", bootstrapServers);
-        int numPartitions = 1;
+        int numPartitions = 2;
         short replicationFactor = 1;
-        try (AdminClient adminClient = KafkaAdminClient.create(properties)) {
+        try (AdminClient adminClient = KafkaAdminClient.create(properties);
+                KafkaProducer<String, String> producer = new KafkaProducer<>(properties,
+                        new StringSerializer(), new StringSerializer())) {
             NewTopic newTopic = new NewTopic(topicName, numPartitions, replicationFactor);
             adminClient.createTopics(Collections.singletonList(newTopic)).all().get(60, TimeUnit.SECONDS);
+
+            // End offsets are 1 and 2. Each group commits the same offset on both partitions.
+            for (int partition : List.of(0, 1, 1)) {
+                producer.send(new ProducerRecord<>(topicName, partition, null, "event")).get(60, TimeUnit.SECONDS);
+            }
+            for (int offset = 0; offset < 2; offset++) {
+                OffsetAndMetadata committed = new OffsetAndMetadata(offset);
+                adminClient.alterConsumerGroupOffsets("group-" + offset, Map.of(
+                        new TopicPartition(topicName, 0), committed,
+                        new TopicPartition(topicName, 1), committed)).all().get(60, TimeUnit.SECONDS);
+            }
         }
 
         // Verify the information of topic list monitoring
@@ -139,7 +159,9 @@ public class KafkaCollectE2eTest {
         kafkaProtocol.setCommand("topic-describe");
         kafkaCollect.collect(builder, metrics);
         List<CollectRep.ValueRow> topicDescribeList = builder.getValuesList();
-        CollectRep.ValueRow firstRow = topicDescribeList.get(0);
+        CollectRep.ValueRow firstRow = topicDescribeList.stream()
+                .filter(row -> topicName.equals(row.getColumns(0)) && "0".equals(row.getColumns(2)))
+                .findFirst().orElseThrow();
         Assertions.assertAll(
                 () -> Assertions.assertEquals(topicName, firstRow.getColumns(0)),
                 () -> Assertions.assertEquals(String.valueOf(numPartitions), firstRow.getColumns(1)),
@@ -148,5 +170,15 @@ public class KafkaCollectE2eTest {
                 () -> Assertions.assertEquals(kafkaProtocol.getPort(), firstRow.getColumns(4)),
                 () -> Assertions.assertEquals(String.valueOf(replicationFactor), firstRow.getColumns(5))
         );
+
+        builder = CollectRep.MetricsData.newBuilder();
+        kafkaProtocol.setCommand("consumer-detail");
+        kafkaCollect.collect(builder, metrics);
+        List<List<String>> rows = builder.getValuesList().stream().map(CollectRep.ValueRow::getColumnsList).toList();
+        Assertions.assertEquals(CollectRep.Code.SUCCESS, builder.getCode());
+        Assertions.assertEquals(2, rows.size());
+        Assertions.assertEquals(Set.of(
+                List.of("group-0", "0", topicName, "[0,0]", "3"),
+                List.of("group-1", "0", topicName, "[1,1]", "1")), Set.copyOf(rows));
     }
 }
