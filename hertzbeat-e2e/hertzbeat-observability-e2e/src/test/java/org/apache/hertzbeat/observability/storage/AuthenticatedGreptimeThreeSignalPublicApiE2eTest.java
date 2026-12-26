@@ -91,6 +91,7 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
 
         assertUnauthenticatedRequestsAreRejected(detectionBody);
         String adminToken = login();
+        assertFederatedSources(adminToken);
         long entityId = createEntity(adminToken, SERVICE_NAME, SERVICE_NAMESPACE, ENVIRONMENT, INSTANCE_ID);
         long mismatchedEntityId = createEntity(
                 adminToken, "other-service", SERVICE_NAMESPACE, ENVIRONMENT, INSTANCE_ID);
@@ -110,6 +111,7 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
         assertMismatchedDetectionScopesNotReceived(detectionBody, signalTimeNanos / 1_000_000L, adminToken);
         awaitPublicQueries(queryContext, adminToken);
         assertMetricIncident(queryContext, adminToken);
+        assertDashboardSources(adminToken, signalTimeNanos / 1_000_000L);
         assertReceiptMeasurements(queryContext, adminToken, signalTimeNanos / 1_000_000L);
         JsonNode inventory = authenticatedGet("/api/ingestion/otlp/metrics/inventory", commonQueryParameters(queryContext), adminToken);
         JsonNode items = inventory.path("items");
@@ -135,6 +137,14 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
         }
         assertCatalogDefinitions(adminToken);
         assertCatalogPolicies(signalTimeNanos / 1_000_000L, adminToken);
+    }
+
+    private void assertFederatedSources(String token) throws Exception {
+        String root = "/api/logs/federated";
+        assertThat(send(get(root + "/sources", null)).statusCode()).isEqualTo(401);
+        assertThat(authenticatedGet(root + "/sources", Map.of(), token).isArray()).isTrue();
+        assertThat(send(get(root + "/search?id=unconfigured&start=1&end=2", token)).statusCode()).isEqualTo(404);
+        assertThat(send(get(root + "/search?id=unconfigured&start=2&end=1", token)).statusCode()).isEqualTo(400);
     }
 
     private void assertUnauthenticatedRequestsAreRejected(byte[] detectionBody) throws Exception {
@@ -635,6 +645,23 @@ class AuthenticatedGreptimeThreeSignalPublicApiE2eTest extends GreptimeThreeSign
         parameters.put("instance", context.path("serviceInstanceId").asText());
         parameters.put("endpoint", context.path("endpoint").asText());
         return parameters;
+    }
+
+    private void assertDashboardSources(String token, long timestamp) throws Exception {
+        String root = "/api/signal/dashboard-";
+        var monitors = authenticatedGet(root + "monitors", Map.of("search", "unconfigured-monitor"), token);
+        assertThat(monitors.isArray()).isTrue();
+        assertThat(monitors).isEmpty();
+        var window = Map.of("start", Long.toString(timestamp - 1_000), "end", Long.toString(timestamp + 1_000));
+        var timeline = authenticatedGet(root + "alert-events", window, token);
+        assertThat(timeline.path("events").isArray()).isTrue();
+        assertThat(timeline.path("truncated").isBoolean()).isTrue();
+        assertThat(send(get(root + "alert-events?start=10&end=9", token)).statusCode()).isEqualTo(400);
+        assertThat(authenticatedGet(root + "actions/targets", Map.of(), token).isArray()).isTrue();
+        var action = Map.of("type", "webhook", "name", "Test", "method", "POST", "contentType", "json",
+                "batchMode", "individual", "url", "https://unconfigured.invalid/receive");
+        byte[] body = OBJECT_MAPPER.writeValueAsBytes(Map.of("action", action, "row", Map.of("value", 1)));
+        assertThat(send(postJson(root + "actions/preview", body, token)).statusCode()).isEqualTo(403);
     }
 
     private void assertReceiptMeasurements(JsonNode context, String token, long timestamp) throws Exception {

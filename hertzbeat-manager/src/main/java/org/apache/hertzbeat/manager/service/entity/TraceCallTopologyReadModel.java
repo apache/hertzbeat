@@ -26,7 +26,11 @@ import org.apache.hertzbeat.common.entity.manager.ObserveEntity;
  * Trace-call topology nodes and edges discovered from trace rows.
  */
 public record TraceCallTopologyReadModel(Map<Long, ObserveEntity> entityById,
-                                         List<TraceCallTopologyEdgeInfo> edges) {
+                                         List<TraceCallTopologyEdgeInfo> edges, boolean partial) {
+
+    public TraceCallTopologyReadModel(Map<Long, ObserveEntity> entityById, List<TraceCallTopologyEdgeInfo> edges) {
+        this(entityById, edges, false);
+    }
 
     public static TraceCallTopologyReadModel empty() {
         return new TraceCallTopologyReadModel(Collections.emptyMap(), Collections.emptyList());
