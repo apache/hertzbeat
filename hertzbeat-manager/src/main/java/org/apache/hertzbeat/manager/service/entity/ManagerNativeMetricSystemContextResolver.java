@@ -25,13 +25,14 @@ import java.util.Objects;
 import java.util.concurrent.atomic.AtomicLong;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.hertzbeat.common.entity.manager.EntityMonitorBind;
+import org.apache.hertzbeat.common.entity.manager.Monitor;
 import org.apache.hertzbeat.common.entity.manager.ObserveEntity;
 import org.apache.hertzbeat.common.entity.message.CollectRep;
 import org.apache.hertzbeat.common.entity.metric.NativeMetricSystemContext;
 import org.apache.hertzbeat.warehouse.store.history.tsdb.greptime.NativeMetricSystemContextResolver;
 import org.springframework.stereotype.Service;
 
-/** Resolves the single active monitor-to-entity authority for native metric persistence. */
+/** Resolve monitor ownership independently of optional entity binding for native metric persistence. */
 @Slf4j
 @Service
 public class ManagerNativeMetricSystemContextResolver implements NativeMetricSystemContextResolver {
@@ -43,13 +44,16 @@ public class ManagerNativeMetricSystemContextResolver implements NativeMetricSys
 
     private final EntityMonitorBindQueryService bindQueryService;
     private final EntityWorkspaceQueryService entityQueryService;
+    private final OldMonitorCatalogQueryService monitors;
     private final Cache<Long, EntityAuthority> authorityCache = Caffeine.newBuilder()
             .maximumSize(MAXIMUM_MONITOR_AUTHORITIES)
             .expireAfterWrite(AUTHORITY_REFRESH_INTERVAL)
             .build();
 
     public ManagerNativeMetricSystemContextResolver(EntityMonitorBindQueryService bindQueryService,
-                                                    EntityWorkspaceQueryService entityQueryService) {
+                                                    EntityWorkspaceQueryService entityQueryService,
+                                                    OldMonitorCatalogQueryService monitors) {
+        this.monitors = monitors;
         this.bindQueryService = bindQueryService;
         this.entityQueryService = entityQueryService;
     }
@@ -61,7 +65,7 @@ public class ManagerNativeMetricSystemContextResolver implements NativeMetricSys
             return intrinsic;
         }
         EntityAuthority authority = authorityCache.get(intrinsic.monitorId(), this::loadAuthority);
-        if (authority == null || authority.entityId() == null) {
+        if (authority == null || authority.workspaceId() == null || authority.workspaceId().isBlank()) {
             return intrinsic;
         }
         return new NativeMetricSystemContext(
@@ -74,19 +78,25 @@ public class ManagerNativeMetricSystemContextResolver implements NativeMetricSys
     }
 
     private EntityAuthority loadAuthority(Long monitorId) {
+        EntityAuthority owner = EntityAuthority.ABSENT;
         try {
-            return loadAuthorityFromMetadata(monitorId);
+            String workspace = monitors.findMonitorById(monitorId)
+                    .filter(monitor -> Objects.equals(monitor.getId(), monitorId))
+                    .map(Monitor::getWorkspaceId)
+                    .orElse(null);
+            owner = new EntityAuthority(workspace, null, null);
+            return withEntityBinding(monitorId, owner);
         } catch (RuntimeException exception) {
             long failureCount = AUTHORITY_LOOKUP_FAILURE_COUNT.incrementAndGet();
             if (Long.bitCount(failureCount) == 1) {
                 log.warn("Native metric authority lookup failed for monitor {}; failures={}; exception={}",
                         monitorId, failureCount, exception.getClass().getName());
             }
-            return EntityAuthority.ABSENT;
+            return owner;
         }
     }
 
-    private EntityAuthority loadAuthorityFromMetadata(Long monitorId) {
+    private EntityAuthority withEntityBinding(Long monitorId, EntityAuthority monitorAuthority) {
         List<EntityMonitorBind> bindings = bindQueryService.findMonitorBindsByMonitorId(monitorId);
         List<EntityMonitorBind> activeBindings = bindings == null
                 ? List.of()
@@ -97,12 +107,13 @@ public class ManagerNativeMetricSystemContextResolver implements NativeMetricSys
                         .filter(binding -> ACTIVE.equalsIgnoreCase(binding.getStatus()))
                         .toList();
         if (activeBindings.size() != 1) {
-            return EntityAuthority.ABSENT;
+            return monitorAuthority;
         }
         EntityMonitorBind binding = activeBindings.getFirst();
         ObserveEntity entity = entityQueryService.findEntityById(binding.getEntityId()).orElse(null);
-        if (entity == null || !Objects.equals(binding.getEntityId(), entity.getId())) {
-            return EntityAuthority.ABSENT;
+        if (entity == null || !Objects.equals(binding.getEntityId(), entity.getId())
+                || monitorAuthority.workspaceId() != null && !monitorAuthority.workspaceId().equals(entity.getWorkspaceId())) {
+            return monitorAuthority;
         }
         return new EntityAuthority(entity.getWorkspaceId(), entity.getId(), entity.getType());
     }

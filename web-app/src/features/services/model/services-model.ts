@@ -51,6 +51,7 @@ export type ServicesViewModel = {
 };
 export type ServicesViewProps = { state: ServicesViewModel; actions: ServicesActions };
 export type ServicesActions = {
+  manageNormalization?: () => void;
   updateDraft: (draft: ServicesViewModel['draft']) => void;
   query: () => void;
   select: (id: number, identity?: ServicesViewModel['identity']) => void;
