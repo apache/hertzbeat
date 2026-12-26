@@ -16,3 +16,4 @@
  */
 
 export { ServicesPage } from './pages/services-page';
+export { useObservedService } from './controller/use-observed-service';
