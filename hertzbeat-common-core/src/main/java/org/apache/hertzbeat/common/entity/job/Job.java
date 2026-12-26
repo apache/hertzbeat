@@ -204,7 +204,9 @@ public class Job {
      * collector use - construct to initialize metrics execution view.
      */
     public synchronized void constructPriorMetrics() {
-        long now = System.currentTimeMillis();
+        // The timer schedules the next cycle from dispatchTime. Use the same clock sample here,
+        // so dispatch overhead cannot make a group ineligible when the next cycle is on time.
+        long now = dispatchTime > 0 ? dispatchTime : System.currentTimeMillis();
         Map<Byte, List<Metrics>> currentCollectMetrics = metrics.stream()
                 .filter(metrics -> (now >= metrics.getCollectTime() + metrics.getInterval() * 1000))
                 .peek(metric -> {
