@@ -160,7 +160,8 @@
       "openLogs": "Open logs",
       "openMetrics": "Open metrics",
       "openTopology": "Open topology",
-      "focusTrace": "Focus trace"
+      "focusTrace": "Focus trace",
+      "openTraceById": "View trace by ID"
     },
     "logPreview": {
       "truncated": "Attribute values for {{count}} log(s) show up to the first 4,096 characters. Open the log to view the full values: {{fields}}."
@@ -262,7 +263,8 @@
     "logs": {
       "anchor": "Investigation anchor",
       "exactTrace": "Exact trace correlation",
-      "nearbyScope": "Logs near the selected record in this exact window."
+      "nearbyScope": "Logs near the selected record in this exact window.",
+      "tracePreview": "Trace preview"
     },
     "metrics": {
       "red": "RED summary",
@@ -1066,7 +1068,13 @@
       "loading": "Loading nearby logs…",
       "retry": "Retry",
       "invalid": "This log cannot be used as a context anchor.",
-      "staleHint": "The log list is stale. Refresh the list before opening nearby context."
+      "staleHint": "The log list is stale. Refresh the list before opening nearby context.",
+      "hostResource": "Host · {{name}}",
+      "containerResource": "Container workload · {{name}}",
+      "browserSession": "Browser session · {{id}}",
+      "sessionLimit": "Showing the first 50 activities in this window.",
+      "loadingRelated": "Loading related resources…",
+      "relatedUnavailable": "Some related resources could not be loaded."
     },
     "traceColumns": {
       "density": "Row density",

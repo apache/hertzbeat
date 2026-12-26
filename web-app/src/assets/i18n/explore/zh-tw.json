@@ -160,7 +160,8 @@
       "openLogs": "開啟日誌",
       "openMetrics": "開啟指標",
       "openTopology": "開啟拓撲",
-      "focusTrace": "聚焦追蹤"
+      "focusTrace": "聚焦追蹤",
+      "openTraceById": "依追蹤 ID 查看"
     },
     "logPreview": {
       "truncated": "以下 {{count}} 筆日誌的屬性值最多顯示前 4,096 個字元。開啟日誌可查看完整值：{{fields}}。"
@@ -262,7 +263,8 @@
     "logs": {
       "anchor": "調查錨點",
       "exactTrace": "精確追蹤關聯",
-      "nearbyScope": "精確時間範圍內接近已選記錄的日誌。"
+      "nearbyScope": "精確時間範圍內接近已選記錄的日誌。",
+      "tracePreview": "鏈路預覽"
     },
     "metrics": {
       "red": "RED 摘要",
@@ -1066,7 +1068,13 @@
       "loading": "正在載入附近日誌…",
       "retry": "重試",
       "invalid": "此日誌無法作為上下文定位記錄。",
-      "staleHint": "日誌清單已過期。請先重新整理清單，再開啟附近上下文。"
+      "staleHint": "日誌清單已過期。請先重新整理清單，再開啟附近上下文。",
+      "hostResource": "主機 · {{name}}",
+      "containerResource": "容器工作負載 · {{name}}",
+      "browserSession": "瀏覽器工作階段 · {{id}}",
+      "sessionLimit": "顯示此時間範圍內最早的 50 筆活動。",
+      "loadingRelated": "正在載入關聯資源…",
+      "relatedUnavailable": "部分關聯資源暫時無法載入。"
     },
     "traceColumns": {
       "density": "列密度",
