@@ -18,6 +18,7 @@
 import type { TFunction } from 'i18next';
 import type { ReactNode } from 'react';
 
+import { FederatedLogSearch } from './federated-log-search';
 import { ExploreSourceControl } from './explore-source-control';
 import { OperationalPage } from '@/shared/operational-page';
 import { Button } from 'antd';
@@ -39,6 +40,7 @@ import type { SavedQueriesViewModel } from '../model/explore-saved-query-view-mo
 import { ExploreLogsViewTrigger, ExploreLogsViewsRail } from '../components/explore-logs-saved-views';
 import { ExploreLogsPanel } from './explore-logs-panel';
 import { LogFindingsWorkspace } from './log-findings-workspace';
+import { LogGeneratedMetricsAction } from './log-generated-metrics';
 import { LogFindingsTrigger, LogQueryFindingActions } from '../components/log-finding-actions';
 import styles from './explore-logs-workspace.module.css';
 import { LogCalculatedFromFieldProvider } from '../components/explore-log-calculated-from-field-provider';
@@ -85,7 +87,12 @@ export function ExploreLogsWorkspace({ controller, t, savedQueries, editor, ...p
               <ExploreLogsPanel
                 {...panel}
                 {...{ controller, t, editor, history, searchSuggestions, command }}
-                queryActions={<LogQueryFindingActions />}
+                queryActions={
+                  <>
+                    <LogQueryFindingActions />
+                    <LogGeneratedMetricsAction canWrite={savedQueries.canWrite} source={query.source} />
+                  </>
+                }
               />
             </div>
           </div>
@@ -111,6 +118,7 @@ export function ExploreLogsHeader({
         <>
           {savedQueries && <ExploreLogsViewTrigger model={savedQueries} />}
           <LogFindingsTrigger />
+          {archivePath && <FederatedLogSearch query={query} applied={controller.time?.window} />}
           {archivePath && <ArchiveSearchButton path={archivePath} t={t} />}
         </>
       }

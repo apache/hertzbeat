@@ -78,6 +78,8 @@ it('offers displayed facets and existing selections instead of every discovered 
     displayedFacetIds: ['builtin:serviceName', 'resource:host.name', 'attribute:event.name'],
     addedFacetIds: ['attribute:event.name'],
     expandedFacetIds: [],
+    coreOpen: true,
+    setCoreOpen: vi.fn(),
     setAvailableFacetIds: vi.fn(),
     onAddFacet: vi.fn(),
     removeFacet: vi.fn(() => true),
