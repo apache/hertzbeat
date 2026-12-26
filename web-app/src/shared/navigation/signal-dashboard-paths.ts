@@ -29,7 +29,15 @@ export type DashboardPanelHandoff = {
 
 const keyPattern = /^[A-Za-z0-9_.:-]{1,128}$/u;
 const variableFields = ['varServiceName', 'varServiceNamespace', 'varEnvironment'] as const;
-const routeFields = new Set(['dashboard', 'start', 'end', 'timeZone', 'duration', ...variableFields]);
+const routeFields = new Set([
+  'dashboard',
+  'start',
+  'end',
+  'timeZone',
+  'duration',
+  ...variableFields,
+  ...variableFields.map(field => field + 'List')
+]);
 const durations = new Set(['15m', '30m', '1h', '6h', '24h']);
 
 export function buildSignalDashboardPath(key?: string) {
@@ -45,13 +53,14 @@ export function canonicalSignalDashboardPath(value: string | null | undefined): 
   if (!value?.startsWith(prefix) || value.length > 8192 || /[#\\\r\n]|%(?![0-9a-f]{2})/iu.test(value)) return undefined;
   const params = new URLSearchParams(value.slice(prefix.length));
   if (!validDashboardParameters(params)) return undefined;
-  if (!variableFields.every(field => validVariableOverride(params.get(field)))) return undefined;
+
   return params.size ? `${signalDashboardPath}?${params}` : signalDashboardPath;
 }
 
 function validDashboardParameters(params: URLSearchParams) {
   const keys = [...params.keys()];
-  if (new Set(keys).size !== keys.length || keys.some(key => !routeFields.has(key))) return false;
+  if (keys.some(key => !routeFields.has(key) || (!key.endsWith('List') && params.getAll(key).length > 1))) return false;
+  if (!validLists(params)) return false;
   const key = params.get('dashboard');
   if (key !== null && !keyPattern.test(key)) return false;
   const duration = params.get('duration');
@@ -59,6 +68,20 @@ function validDashboardParameters(params: URLSearchParams) {
   const zone = params.get('timeZone');
   if (zone !== null && normalizeInvestigationTimeZone(zone) !== zone) return false;
   return !(params.has('start') || params.has('end')) || (duration === null && validExactWindow(params));
+}
+
+function validLists(params: URLSearchParams) {
+  return variableFields.every(field => {
+    const list = params.getAll(field + 'List');
+    const scalar = params.get(field);
+    if (!list.length) return scalar === '$__all' || validVariableOverride(scalar);
+    return (
+      scalar === null &&
+      list.length <= 100 &&
+      new Set(list).size === list.length &&
+      list.every(value => value.length > 0 && validVariableOverride(value))
+    );
+  });
 }
 
 function validVariableOverride(value: string | null) {
@@ -84,6 +107,14 @@ export function safeDashboardExploreReturnPath(value: string | null | undefined)
   )
     return undefined;
   return `${prefix}${params}`;
+}
+
+export function safeMonitorDashboardReturnPath(value: string): string | undefined {
+  const path = /^(\/monitors\/[1-9]\d*)\?([^#\\\r\n]+)$/u.exec(value);
+  if (!path || value.length > 1024) return undefined;
+  const params = new URLSearchParams(path[2]);
+  if (params.size !== 3 || !validExactWindow(params)) return undefined;
+  return path[1] + '?' + params.toString();
 }
 
 function validExactWindow(params: URLSearchParams) {

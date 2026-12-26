@@ -53,7 +53,11 @@ export function AlertRuleEditorWorkspace({
       ) : (
         <AlertRuleSaveEvidence failure={saveFailure} />
       )}
-      <AlertRuleDatasourceEvidence state={datasource} retry={controller.retryDatasource} />
+      <AlertRuleDatasourceEvidence
+        state={datasource}
+        retry={controller.retryDatasource}
+        missingProvider={controller.state.missingProvider}
+      />
       <AlertRuleEditorForm controller={controller} draft={draft} busy={busy} invalidFields={invalidFields} />
       {draft.kind !== 'periodic' && <AlertRulePreviewEvidence state={preview} />}
     </>

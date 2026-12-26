@@ -16,12 +16,13 @@
  */
 
 import type { DashboardResource } from '@perses-dev/client';
+import { dashboardMonitorSelectorSchema } from '../datasource/hertzbeat-query-contract';
 import { z } from 'zod';
 
 import { dashboardLayoutSchema, dashboardPanelIdSchema, validDashboardLayout } from './hertzbeat-dashboard-layout';
 import { dashboardDisplaySchema, dashboardPanelSchema } from './hertzbeat-dashboard-panel';
 import { validQueryVariables } from './hertzbeat-dashboard-query';
-import { dashboardPlainTextSchema } from './hertzbeat-dashboard-text';
+import { dashboardLinksSchema, dashboardPlainTextSchema } from './hertzbeat-dashboard-text';
 import { dashboardVariablesSchema } from './hertzbeat-dashboard-variables';
 
 const tagsSchema = z
@@ -59,6 +60,7 @@ const documentSchema = z
     spec: z
       .object({
         display: dashboardDisplaySchema,
+        links: dashboardLinksSchema.optional(),
         annotations: z
           .array(
             z
@@ -84,6 +86,7 @@ const documentSchema = z
         refreshInterval: z.enum(['0s', '30s', '1m']).optional(),
         timezone: timezoneSchema.optional(),
         variables: dashboardVariablesSchema,
+        monitorSelector: dashboardMonitorSelectorSchema.optional(),
         panels: z
           .preprocess(
             (value, context) => {
@@ -95,29 +98,73 @@ const documentSchema = z
             z.record(dashboardPanelIdSchema, dashboardPanelSchema)
           )
           .refine(panels => Object.keys(panels).length <= 24),
-        layouts: z.tuple([dashboardLayoutSchema])
+        layouts: z.tuple([dashboardLayoutSchema], dashboardLayoutSchema).refine(layouts => layouts.length <= 24)
       })
       .strict()
   })
   .strict()
   .refine(
-    document => validDashboardLayout(document.spec.layouts[0], Object.keys(document.spec.panels)),
+    document =>
+      validDashboardLayout(
+        document.spec.layouts,
+        Object.keys(document.spec.panels),
+        new Set(document.spec.variables.map(v => v.spec.name))
+      ),
     'Layout must contain every panel exactly once without overlap'
   )
   .refine(document => {
     const names = new Set<string>(document.spec.variables.map(variable => variable.spec.name));
     return Object.values(document.spec.panels).every(panel =>
-      validQueryVariables(panel.spec.queries[0].spec.plugin.spec.query, names)
+      panel.spec.queries.every(
+        ({ spec: { plugin } }) =>
+          validQueryVariables(plugin.spec.query, names) &&
+          followsCompatibleMonitor(plugin.spec.query, document.spec.monitorSelector?.app)
+      )
     );
   }, 'Unsupported or unresolved variable reference');
 
+function followsCompatibleMonitor(
+  query: z.infer<typeof import('./hertzbeat-dashboard-query').dashboardQuerySchema>,
+  app?: string
+) {
+  return (
+    query.signal !== 'metrics' ||
+    query.queryKind !== 'time-series' ||
+    query.metric.monitor?.mode !== 'follow' ||
+    query.metric.monitor.app === app
+  );
+}
+
 export type HertzBeatDashboardDocument = z.infer<typeof documentSchema> & DashboardResource;
+
+class HertzBeatDashboardSizeError extends Error {
+  constructor() {
+    super('Dashboard document exceeds the UTF-8 storage limit');
+  }
+}
 
 export function parseHertzBeatDashboardDocument(value: unknown): HertzBeatDashboardDocument {
   z.json().parse(value);
   if (new TextEncoder().encode(JSON.stringify(value)).length > 65_535) {
-    throw new Error('Dashboard document exceeds the UTF-8 storage limit');
+    throw new HertzBeatDashboardSizeError();
   }
   // JSON validation excludes undefined optional values permitted by Zod inference.
   return documentSchema.parse(value) as HertzBeatDashboardDocument;
+}
+
+export function hertzBeatDashboardProblem(value: unknown): {
+  code: 'structure' | 'field' | 'layout' | 'references' | 'documentSize';
+  path?: string;
+} | null {
+  try {
+    parseHertzBeatDashboardDocument(value);
+    return null;
+  } catch (error) {
+    if (error instanceof HertzBeatDashboardSizeError) return { code: 'documentSize' };
+    const issue = error instanceof z.ZodError ? error.issues[0] : undefined;
+    if (issue?.message === 'Layout must contain every panel exactly once without overlap') return { code: 'layout' };
+    if (issue?.message === 'Unsupported or unresolved variable reference') return { code: 'references' };
+    const path = issue?.path.map(String).join('.').slice(0, 120);
+    return path ? { code: 'field', path } : { code: 'structure' };
+  }
 }

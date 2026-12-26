@@ -16,15 +16,17 @@
  */
 
 .query {
-  padding-block: 8px 12px;
+  display: grid;
+  gap: var(--hb-space-2);
+  padding-block: var(--hb-space-2) var(--hb-space-3);
   border-bottom: 1px solid var(--ant-color-border-secondary);
 }
 .controls {
   display: flex;
   align-items: end;
-  gap: 12px;
+  gap: var(--hb-space-3);
   flex-wrap: wrap;
-  margin-bottom: 8px;
+  min-width: 0;
 }
 .controls > label {
   display: grid;
@@ -115,37 +117,6 @@
   overflow: auto;
   border-top: 1px solid var(--ant-color-border-secondary);
 }
-.panelHeader {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding-block: 8px;
-  flex-shrink: 0;
-}
-.panelHeader h3 {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 600;
-}
-.selectPanel {
-  border: 0;
-  border-radius: 0;
-  background: none;
-  color: inherit;
-  text-align: left;
-  font: inherit;
-  font-weight: 600;
-  padding: 0;
-  cursor: pointer;
-}
-.selectPanel[aria-pressed='true'] {
-  color: var(--ant-color-primary);
-}
-.runtime {
-  flex: 1 1 auto;
-  min-height: 0;
-}
 .readState,
 .incoming {
   padding-block: 16px;
@@ -170,9 +141,6 @@
     min-width: 0;
     flex-basis: 100%;
   }
-  .panelHeader {
-    flex-wrap: wrap;
-  }
 }
 
 .directorySearch {
@@ -186,4 +154,9 @@
   flex: 1 1 220px;
   min-width: 0;
   max-width: 420px;
+}
+
+.panel[data-selected] {
+  outline: 1px solid var(--ant-color-primary);
+  outline-offset: -1px;
 }

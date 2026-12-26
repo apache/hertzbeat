@@ -16,7 +16,45 @@
  */
 
 import type { Location, NavigateFunction, SetURLSearchParams } from 'react-router-dom';
-import type { ExploreQuery } from '../model/explore-model';
+import type { LogAskTimePatch } from '../model/log-ask-window';
+import type { ExactTimeWindow, QueryContext } from '@/shared/query-context';
+import {
+  buildExplorePath,
+  mergeExploreContextChanges,
+  mergeExploreQuery,
+  mergeManualExploreQuery,
+  querySubmissionTimePatch,
+  type ExploreQuery,
+  type ExploreQueryPatch
+} from '../model/explore-model';
+
+export function exploreQueryNavigation(
+  query: ExploreQuery,
+  context: QueryContext,
+  window: ExactTimeWindow | undefined,
+  update: (path: string) => void
+) {
+  return {
+    updateQuery: (changes: ExploreQueryPatch) => {
+      const timePatch =
+        changes.signal && changes.signal !== query.signal ? querySubmissionTimePatch(query, window) : {};
+      const next = mergeExploreQuery(query, mergeExploreContextChanges(context, { ...changes, ...timePatch }));
+      update(buildExplorePath(next));
+    },
+    updateManualQuery: (changes: ExploreQueryPatch, proposedTime?: LogAskTimePatch) => {
+      const manual = mergeManualExploreQuery(query, context, changes);
+      const next = proposedTime
+        ? mergeExploreQuery(manual, {
+            ...proposedTime,
+            ...(proposedTime.start == null
+              ? {}
+              : { windowMode: undefined, timeZone: query.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone })
+          })
+        : manual;
+      update(buildExplorePath(next));
+    }
+  };
+}
 
 export function updateExploreSearch(
   path: string,

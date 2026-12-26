@@ -16,7 +16,7 @@
  */
 
 import { expect, it } from 'vitest';
-import { parseHertzBeatDashboardDocument } from '@/platform/perses';
+import { dashboardGrids, parseHertzBeatDashboardDocument } from '@/platform/perses';
 import { buildExploreDashboardHandoff } from './explore-dashboard-handoff';
 import { parseExploreQuery } from './explore-url-model';
 
@@ -62,9 +62,9 @@ it.each(['table', 'toplist', 'timeseries'] as const)(
     if (result.state !== 'ready') throw new Error('Expected a supported analytical panel');
     const panel = Object.values(parseHertzBeatDashboardDocument(result.handoff.document).spec.panels)[0]!;
     const series = representation === 'timeseries';
-    expect(parseHertzBeatDashboardDocument(result.handoff.document).spec.layouts[0].spec.items[0]?.height).toBe(
-      series ? 16 : representation === 'table' ? 12 : 8
-    );
+    expect(
+      dashboardGrids(parseHertzBeatDashboardDocument(result.handoff.document).spec.layouts)[0]!.items[0]?.height
+    ).toBe(series ? 16 : representation === 'table' ? 12 : 8);
     expect(panel.spec.plugin.kind).toBe(series ? 'TimeSeriesChart' : 'LogsTable');
     expect(panel.spec.queries[0].kind).toBe(series ? 'TimeSeriesQuery' : 'LogQuery');
     expect(panel.spec.queries[0].spec.plugin.kind).toBe(series ? 'HertzBeatTimeSeriesQuery' : 'HertzBeatLogQuery');

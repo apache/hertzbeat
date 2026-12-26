@@ -35,12 +35,31 @@ function tableDashboard() {
   const layouts = structuredClone(dashboard.spec.layouts);
   const item = layouts[0].spec.items[0];
   layouts[0].spec.items = [{ ...item, width: 24, height: 12 }];
+  Object.assign(layouts[0].spec, { display: { title: 'Database capacity', collapse: { open: true } } });
   return { ...dashboard, spec: { ...dashboard.spec, panels: { jvm: panel }, layouts, variables: [] } };
 }
 
-async function openTable(page: Page) {
+async function openTable(page: Page, withTabs = false) {
   await prepareVisualPage(page, 'dashboards', 'en-US');
   const document = tableDashboard();
+  if (withTabs) {
+    const first = document.spec.layouts[0].spec.items[0];
+    Object.assign(document.spec, {
+      layouts: [
+        {
+          kind: 'Tabs',
+          spec: {
+            tabs: [
+              { name: 'Nodes', items: [first] },
+              { name: 'Storage', items: [] }
+            ],
+            defaultTab: 0
+          }
+        }
+      ]
+    });
+  }
+
   const dashboardKey = document.metadata.name;
   const row = {
     version: 'hertzbeat-perses-v1',
@@ -101,6 +120,37 @@ async function openTable(page: Page) {
   await expect(table.getByText('west', { exact: true })).toBeVisible();
   await settleVisualPage(page);
   return { main, table, dashboardKey };
+}
+
+for (const width of [1331, 390]) {
+  test(`Closing a rejected dashboard import restores keyboard focus at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 901 });
+    await prepareVisualPage(page, 'dashboards', 'en-US');
+    await page.goto('/observability/dashboards');
+
+    const trigger = page.getByRole('button', { name: 'Import dashboard', exact: true });
+    const dialog = page.getByRole('dialog', { name: 'Import dashboard' });
+    const text = dialog.getByRole('textbox', { name: 'Dashboard document JSON' });
+    const copy = dialog.getByRole('checkbox', { name: 'Import as a copy with a new ID' });
+    await trigger.focus();
+    await page.keyboard.press('Enter');
+    await copy.press('Space');
+    await expect(copy).toBeChecked();
+    await text.fill('{');
+    await expect(dialog.getByRole('alert')).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Open import draft' })).toBeDisabled();
+    await text.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(trigger).toBeFocused();
+
+    await page.keyboard.press('Enter');
+    await expect(text).toHaveValue('');
+    await expect(copy).not.toBeChecked();
+    await expect(dialog.getByRole('alert')).toHaveCount(0);
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(trigger).toBeFocused();
+  });
 }
 
 test('Dashboard row selection aligns the checkbox with its label at each editor width', async ({ page }) => {
@@ -164,4 +214,75 @@ test('Only a single selected dashboard row can be previewed and explicitly confi
     await expect(trigger).toBeFocused();
   }
   expect(requests).toEqual(['saved-preview', 'saved-preview', 'execute']);
+});
+
+test('Group state, dashboard time and panel actions stay aligned across viewport sizes', async ({ page }) => {
+  const { main, table } = await openTable(page);
+  const button = table.getByRole('button', { name: 'Database capacity', exact: true });
+  const refresh = table.getByRole('button', { name: 'Refresh', exact: true });
+  const header = table.getByRole('heading', { level: 3 });
+  const link = table.getByRole('link', { name: 'Open Explore' });
+  const arrow = button.locator('[data-hb-disclosure-chevron]');
+  const panel = table.locator('[data-panel-id=jvm]');
+  await expect(button).toHaveAttribute('aria-expanded', 'true');
+  await expect(main).not.toContainText('UTC · UTC');
+  const expanded = await arrow.evaluate(el => getComputedStyle(el).transform);
+  await button.press('Enter');
+  await expect(button).toHaveAttribute('aria-expanded', 'false');
+  await expect(refresh).toBeHidden();
+  await expect(button).toBeFocused();
+  await expect.poll(() => arrow.evaluate(el => getComputedStyle(el).transform)).not.toEqual(expanded);
+  await button.press('Space');
+  await expect(table.getByText('west', { exact: true })).toBeVisible();
+  for (const width of [1331, 820, 390]) {
+    await resize(page, width);
+    const [title, explore, action, body] = await Promise.all([
+      rect(header),
+      rect(link),
+      rect(refresh),
+      rect(table.getByRole('table').first())
+    ]);
+    if (width > 390) {
+      expect(Math.abs(title.center - action.center)).toBeLessThanOrEqual(1);
+      expect(Math.abs(explore.center - action.center)).toBeLessThanOrEqual(1);
+    }
+    expect(await panel.evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+    expect(body.y - action.y - action.height).toBeGreaterThanOrEqual(7);
+  }
+});
+
+test('Moving and undoing a copied panel reveals its tab, keeps selection and preserves other edits', async ({
+  page
+}) => {
+  const { main, table } = await openTable(page, true);
+  await main.getByRole('button', { name: 'Edit dashboard' }).press('Enter');
+  await main.getByRole('button', { name: 'Duplicate panel' }).press('Enter');
+  const copy = table.getByRole('button', { name: 'JVM memory copy' });
+  const title = main.getByRole('textbox', { name: 'Panel title' });
+  await expect(copy).toHaveAttribute('aria-pressed', 'true');
+  const group = main.getByRole('combobox', { name: 'Panel group' });
+  await group.press('Enter');
+  await page.locator('.ant-select-item-option-content').filter({ hasText: 'Storage' }).click();
+  const tab = (name: string) => table.getByRole('tab', { name });
+  await expect(tab('Storage')).toHaveAttribute('aria-selected', 'true');
+  await expect(copy).toHaveAttribute('aria-pressed', 'true');
+  await main.getByRole('button', { name: 'Remove panel', exact: true }).press('Enter');
+  await expect(copy).toHaveCount(0);
+  await tab('Nodes').press('Enter');
+  await title.fill('Changed while removed');
+  await main.getByRole('button', { name: 'Undo panel removal' }).press('Enter');
+  await expect(tab('Storage')).toHaveAttribute('aria-selected', 'true');
+  await expect(copy).toBeFocused();
+  await expect(copy).toHaveAttribute('aria-pressed', 'true');
+  await expect(title).toHaveValue('JVM memory copy');
+  await tab('Nodes').press('Enter');
+  await expect(title).toHaveValue('Changed while removed');
+  await main.getByRole('button', { name: 'Duplicate panel' }).press('Enter');
+  const secondCopy = table.getByRole('button', { name: 'Changed while removed copy' });
+  await expect(secondCopy).toBeVisible();
+  await main.getByRole('button', { name: 'Remove panel', exact: true }).press('Enter');
+  await expect(secondCopy).toHaveCount(0);
+  await main.getByRole('button', { name: 'Undo panel removal' }).press('Enter');
+  await expect(secondCopy).toBeFocused();
+  await expect(secondCopy).toHaveAttribute('aria-pressed', 'true');
 });

@@ -59,6 +59,11 @@ export function formatShortLocalTimeRange(
   return toZone ? `${range} ${toZone}` : range;
 }
 
+export function formatZonedTimeRange(from: number, to: number, options: { timeZone: string; locale?: string }) {
+  const label = formatShortLocalTimeRange(from, to, options);
+  return label.endsWith(' ' + options.timeZone) ? label : label + ' · ' + options.timeZone;
+}
+
 function rangePrecision(from: number, to: number, fullDate: boolean): Intl.DateTimeFormatOptions {
   if (!fullDate && to - from >= 1000) return {};
   return from % 1000 || to % 1000 ? { fractionalSecondDigits: 3 } : {};

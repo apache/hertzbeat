@@ -16,6 +16,7 @@
  */
 
 import { z } from 'zod';
+import { metricDisplayUnits } from './metric-display-unit';
 import { metricAxisBoundsValid } from './metric-axis-domain';
 import { metricPoints, type MetricSeries } from './metric-series';
 export const metricViewSchema = z
@@ -24,6 +25,7 @@ export const metricViewSchema = z
       .object({
         display: z.enum(['line', 'bar']).optional(),
         legend: z.boolean().optional(),
+        displayUnit: z.enum(metricDisplayUnits).optional(),
         min: z.number().finite().optional(),
         max: z.number().finite().optional()
       })

@@ -23,7 +23,7 @@ import { applicationRoutePaths } from '@/shared/navigation/app-paths';
 import { signalDashboardPath } from '@/shared/navigation/signal-dashboard-paths';
 import { ShellInvestigationProvider } from '@/shared/investigation';
 import { QueryContextProvider } from '@/shared/query-context';
-import { GlobalTimeProvider, RouteTimeProvider, type TimeOwnership } from '@/shared/time';
+import { GlobalTimeProvider, RouteTimeProvider, hasExactTimeWindowFields, type TimeOwnership } from '@/shared/time';
 
 import { ShellHeader } from './shell-header';
 import { ShellNavigation } from './shell-navigation';
@@ -51,12 +51,19 @@ function RouteOwnedShell() {
   const narrowCollapsed = useNarrowNavigation();
   const collapsed = manualCollapsed || narrowCollapsed;
   const { action, resource } = useResourceParams();
-  const policy: TimeOwnership = resolveShellTimePolicy(readShellResourceMeta(resource?.meta?.shell), action);
+  const entityEvidence =
+    resource?.name === 'entities' &&
+    action === 'show' &&
+    hasExactTimeWindowFields(new URLSearchParams(location.search));
+  const policy: TimeOwnership = entityEvidence
+    ? 'route_owned'
+    : resolveShellTimePolicy(readShellResourceMeta(resource?.meta?.shell), action);
   return (
     <RouteTimeProvider
       key={`${location.pathname}:${policy}`}
       policy={policy}
       canonicalizeInvalidExact={
+        !entityEvidence &&
         location.pathname !== applicationRoutePaths.explore &&
         location.pathname !== applicationRoutePaths.services &&
         location.pathname !== signalDashboardPath

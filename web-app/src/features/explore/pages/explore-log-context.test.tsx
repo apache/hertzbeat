@@ -24,6 +24,7 @@ vi.mock('../controller/use-log-investigation-controller', () => ({ useLogInvesti
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 const row = { logRecordUid: 'selected' } as LogRow;
 const props = {
+  openPath: vi.fn(),
   query: {
     signal: 'logs' as const,
     timeRange: 'last-30m' as const,

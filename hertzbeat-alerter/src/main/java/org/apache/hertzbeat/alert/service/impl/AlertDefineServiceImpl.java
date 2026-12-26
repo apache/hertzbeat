@@ -29,6 +29,10 @@ import org.apache.hertzbeat.alert.dao.AlertDefineDao;
 import org.apache.hertzbeat.alert.service.AlertDefineImExportService;
 import org.apache.hertzbeat.alert.service.AlertDefineService;
 import org.apache.hertzbeat.alert.service.DataSourceService;
+import org.apache.hertzbeat.alert.service.MetricAlertSource;
+import org.apache.hertzbeat.alert.service.MetricWindowReader;
+import org.apache.hertzbeat.alert.service.LogWindowReader;
+import org.apache.hertzbeat.common.observability.gateway.TelemetrySourceContext;
 import org.apache.hertzbeat.base.dao.LabelDao;
 import org.apache.hertzbeat.base.service.LabelService;
 import org.apache.hertzbeat.common.cache.CacheFactory;
@@ -37,6 +41,8 @@ import org.apache.hertzbeat.common.constants.ExportFileConstants;
 import org.apache.hertzbeat.common.constants.SignConstants;
 import org.apache.hertzbeat.common.entity.alerter.AlertDefine;
 import org.apache.hertzbeat.common.entity.log.LogEntry;
+import org.apache.hertzbeat.common.observability.gateway.AuthTokenRequestContext;
+import org.apache.hertzbeat.common.observability.gateway.AuthTokenScopes;
 import org.apache.hertzbeat.common.entity.manager.Label;
 import org.apache.hertzbeat.common.support.exception.AlertExpressionException;
 import org.apache.hertzbeat.common.util.FileUtil;
@@ -93,6 +99,9 @@ public class AlertDefineServiceImpl implements AlertDefineService {
 
     private final DataSourceService dataSourceService;
 
+    @Autowired(required = false)
+    private LogWindowReader logWindows;
+
     private final Map<String, AlertDefineImExportService> alertDefineImExportServiceMap = new HashMap<>();
 
     private static final String CONTENT_TYPE = MediaType.APPLICATION_OCTET_STREAM_VALUE + SignConstants.SINGLE_MARK + "charset=" + StandardCharsets.UTF_8;
@@ -116,6 +125,22 @@ public class AlertDefineServiceImpl implements AlertDefineService {
 
     @Override
     public void validate(AlertDefine alertDefine, boolean isModify) throws IllegalArgumentException {
+        MetricAlertSource.validateWrite(alertDefine);
+        if (LogWindowReader.DATASOURCE.equals(alertDefine.getDatasource())) {
+            if (!CommonConstants.LOG_ALERT_THRESHOLD_TYPE_PERIODIC.equals(alertDefine.getType()) || alertDefine.getPeriod() == null
+                    || alertDefine.getPeriod() <= 0 || alertDefine.getTimes() != null && alertDefine.getTimes() <= 0) {
+                throw new IllegalArgumentException("A log monitor requires a periodic log rule and a positive evaluation period.");
+            }
+            requireLogWindowReader().validate(AuthTokenRequestContext.currentAuthenticatedWorkspaceId(), alertDefine.getExpr());
+        }
+        if (CommonConstants.METRIC_ALERT_THRESHOLD_TYPE_PERIODIC.equals(alertDefine.getType())) {
+            try {
+                dataSourceService.validateMetricExpression(alertDefine.getDatasource(), alertDefine.getExpr(),
+                        DataSourceService.metricProvider(alertDefine));
+            } catch (AlertExpressionException e) {
+                throw new IllegalArgumentException(e.getMessage(), e);
+            }
+        }
         if (CommonConstants.LOG_ALERT_THRESHOLD_TYPE_REALTIME.equals(alertDefine.getType())
                 && alertDefine.getPeriod() != null && alertDefine.getPeriod() <= 0) {
             throw new IllegalArgumentException("alert period must be positive");
@@ -141,6 +166,9 @@ public class AlertDefineServiceImpl implements AlertDefineService {
 
     @Override
     public void addAlertDefine(AlertDefine alertDefine) throws RuntimeException {
+        if (alertDefine.getId() != null) {
+            throw new IllegalArgumentException("New alert definitions must omit the ID");
+        }
         saveNewCustomLabel(alertDefine);
         alertDefine = alertDefineDao.saveAndFlush(alertDefine);
         periodicAlertRuleScheduler.updateSchedule(alertDefine);
@@ -149,9 +177,39 @@ public class AlertDefineServiceImpl implements AlertDefineService {
 
     @Override
     public void modifyAlertDefine(AlertDefine alertDefine) throws RuntimeException {
+        AlertDefine stored = alertDefine.getId() == null ? null : getAlertDefine(alertDefine.getId());
+        if (stored == null) {
+            throw new IllegalArgumentException("Alert definition not found");
+        }
+        if (MetricAlertSource.isSelf(alertDefine) != MetricAlertSource.isSelf(stored)) {
+            throw new IllegalArgumentException("The telemetry source of an existing alert definition cannot change.");
+        }
+        if (!StringUtils.hasText(stored.getWorkspaceId()) && (MetricAlertSource.isSelf(alertDefine)
+                || MetricWindowReader.DATASOURCE.equals(alertDefine.getDatasource()))) {
+            throw new IllegalArgumentException("This metric rule requires a recorded workspace owner. Create a new rule in this workspace.");
+        }
+        if (LogWindowReader.DATASOURCE.equals(stored.getDatasource()) && !LogWindowReader.DATASOURCE.equals(alertDefine.getDatasource())
+                || LogWindowReader.DATASOURCE.equals(alertDefine.getDatasource()) && !StringUtils.hasText(stored.getWorkspaceId())) {
+            throw new IllegalArgumentException("A log monitor requires its original datasource and recorded workspace.");
+        }
+        alertDefine.setWorkspaceId(stored.getWorkspaceId());
+        alertDefine.setCreator(stored.getCreator());
+        alertDefine.setGmtCreate(stored.getGmtCreate());
         saveNewCustomLabel(alertDefine);
         alertDefineDao.saveAndFlush(alertDefine);
         periodicAlertRuleScheduler.updateSchedule(alertDefine);
+        CacheFactory.clearAlertDefineCache();
+    }
+
+    @Override
+    public void disableAlertDefine(long id) {
+        AlertDefine stored = getAlertDefine(id);
+        if (stored == null) {
+            throw new IllegalArgumentException("Alert definition not found");
+        }
+        stored.setEnable(false);
+        alertDefineDao.saveAndFlush(stored);
+        periodicAlertRuleScheduler.cancelSchedule(id);
         CacheFactory.clearAlertDefineCache();
     }
 
@@ -176,24 +234,46 @@ public class AlertDefineServiceImpl implements AlertDefineService {
 
     @Override
     public void deleteAlertDefine(long alertId) throws RuntimeException {
-        alertDefineDao.deleteById(alertId);
-        periodicAlertRuleScheduler.cancelSchedule(alertId);
-        CacheFactory.clearAlertDefineCache();
+        deleteAlertDefines(Set.of(alertId));
     }
 
     @Override
     public AlertDefine getAlertDefine(long alertId) throws RuntimeException {
-        Optional<AlertDefine> optional = alertDefineDao.findById(alertId);
-        return optional.orElse(null);
+        return alertDefineDao.findOne(visibleDefinitions().and((root, query, cb) -> cb.equal(root.get("id"), alertId)))
+                .orElse(null);
     }
 
     @Override
     public void deleteAlertDefines(Set<Long> alertIds) throws RuntimeException {
-        alertDefineDao.deleteAlertDefinesByIdIn(alertIds);
-        for (Long alertId : alertIds) {
+        var visible = visibleDefinitions().and((root, query, cb) -> root.get("id").in(alertIds));
+        Set<Long> ids = alertDefineDao.findBy(visible, rows -> rows.as(RuleId.class).all()
+                .stream().map(RuleId::getId).collect(Collectors.toSet()));
+        if (ids.isEmpty()) {
+            return;
+        }
+        alertDefineDao.deleteAlertDefinesByIdIn(ids);
+        for (Long alertId : ids) {
             periodicAlertRuleScheduler.cancelSchedule(alertId);
         }
         CacheFactory.clearAlertDefineCache();
+    }
+
+    /** Identifier projection for visible batch mutations. */
+    interface RuleId {
+        Long getId();
+    }
+
+    private static Specification<AlertDefine> visibleDefinitions() {
+        String workspace = AuthTokenRequestContext.currentAuthenticatedWorkspaceId();
+        return (root, query, cb) -> {
+            var owner = root.<String>get("workspaceId");
+            if (workspace == null) {
+                return cb.isNull(owner);
+            }
+            var owned = cb.equal(owner, workspace);
+            // The installation's default workspace retains management of pre-ownership definitions.
+            return AuthTokenScopes.DEFAULT_WORKSPACE_ID.equals(workspace) ? cb.or(owned, cb.isNull(owner)) : owned;
+        };
     }
 
     @Override
@@ -249,7 +329,7 @@ public class AlertDefineServiceImpl implements AlertDefineService {
         };
         Sort sortExp = Sort.by(new Sort.Order(Sort.Direction.fromString(order), sort));
         PageRequest pageRequest = PageRequest.of(pageIndex, pageSize, sortExp);
-        return alertDefineDao.findAll(specification, pageRequest);
+        return alertDefineDao.findAll(visibleDefinitions().and(specification), pageRequest);
     }
 
     @Override
@@ -300,17 +380,29 @@ public class AlertDefineServiceImpl implements AlertDefineService {
 
     @Override
     public List<Map<String, Object>> getDefinePreview(String datasource, String type, String expr) {
+        return getDefinePreview(datasource, type, expr, null);
+    }
+
+    @Override
+    public List<Map<String, Object>> getDefinePreview(String datasource, String type, String expr, String provider) {
+        if (TelemetrySourceContext.isSelf() && !MetricAlertSource.supportsSelf(type, datasource, provider)) {
+            throw new AlertExpressionException("Self preview requires the periodic Greptime PromQL provider.");
+        }
+        if (provider != null && !CommonConstants.METRIC_ALERT_THRESHOLD_TYPE_PERIODIC.equals(type)) {
+            throw new AlertExpressionException("Provider binding is only supported for periodic metric previews.");
+        }
         if (!StringUtils.hasText(expr) || !StringUtils.hasText(datasource) || !StringUtils.hasText(type)) {
             return Collections.emptyList();
         }
         List<Map<String, Object>> preview;
         switch (type) {
             case CommonConstants.METRIC_ALERT_THRESHOLD_TYPE_PERIODIC:
-                preview = dataSourceService.calculatePreview(datasource, expr);
+                preview = provider == null ? dataSourceService.calculatePreview(datasource, expr)
+                        : dataSourceService.calculatePreview(datasource, expr, provider);
                 break;
             case CommonConstants.LOG_ALERT_THRESHOLD_TYPE_PERIODIC:
-                // todo support alert expr preview
-                preview = dataSourceService.queryPreview(datasource, expr, type);
+                preview = LogWindowReader.DATASOURCE.equals(datasource) ? previewLogWindow(expr, null)
+                        : dataSourceService.queryPreview(datasource, expr, type);
                 break;
             case CommonConstants.TRACE_ALERT_THRESHOLD_TYPE_PERIODIC:
                 List<Map<String, Object>> tracePreview = dataSourceService.queryPreview(datasource, expr, type);
@@ -329,6 +421,20 @@ public class AlertDefineServiceImpl implements AlertDefineService {
             return preview == null ? Collections.emptyList() : preview;
         }
         return List.copyOf(preview.subList(0, CommonConstants.ALERT_PREVIEW_RESULT_LIMIT));
+    }
+
+    private LogWindowReader requireLogWindowReader() {
+        if (logWindows == null) {
+            throw new IllegalStateException("Log monitor reader unavailable.");
+        }
+        return logWindows;
+    }
+
+    @Override
+    public List<Map<String, Object>> previewLogWindow(String expression, Long end) {
+        var reading = requireLogWindowReader().read(AuthTokenRequestContext.currentAuthenticatedWorkspaceId(), expression,
+                end == null ? System.currentTimeMillis() : end);
+        return reading.previewRows();
     }
 
     private List<Map<String, Object>> validateRealtimeExpressionPreview(String type, String expr) {

@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import isEqual from 'lodash/isEqual';
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { HertzBeatDashboardDocument } from '@/platform/perses';
@@ -54,8 +55,10 @@ export function useSignalDashboardTime(params: URLSearchParams, document: HertzB
         : { duration: controls.value.duration };
     if ('window' in selectedTime && !selectedTime.window) throw new Error('Invalid dashboard time');
     const path = buildDashboardViewPath(query.key, controls.value.variables, timeZone, selectedTime);
-    time.setRange(controls.value.duration);
-    time.requestRefresh();
+    // Refreshing the previous key before navigation also fetches filters that are being removed.
+    if (query.hasExact && controls.value.presetSelected) time.setRange(controls.value.duration);
+    else if (controls.value.duration === duration && isEqual(controls.value.variables, query.variables))
+      time.requestRefresh();
     void navigate(path);
   };
   return {

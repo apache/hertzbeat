@@ -23,11 +23,14 @@ import { dashboardPanelKinds, newDashboardPanel } from '../model/signal-dashboar
 import { DashboardMetricViewEditor } from './dashboard-metric-view-editor';
 import { DashboardCompositionEditor } from './signal-dashboard-composition-editor';
 import { DashboardLogAnalysisSummary } from './dashboard-log-analysis-summary';
-import { MetricFields, QueryFields } from './signal-dashboard-query-fields';
+import { GaugeMaximum, MetricFields, QueryFields } from './signal-dashboard-query-fields';
+import { DashboardMonitorFields } from './dashboard-monitor-fields';
+import { PanelMetricSourceChoice } from './dashboard-metric-source';
 import styles from './signal-dashboard.module.css';
 
 import type { PanelEditorProps as Props } from '../model/signal-dashboard-view-model';
-export function SignalDashboardPanelEditor({ document, panelId, update, disabled }: Props) {
+export function SignalDashboardPanelEditor(props: Props) {
+  const { document, panelId, update, disabled } = props;
   const { t } = useTranslation();
   const panel = document.spec.panels[panelId]!;
   const query = panel.spec.queries[0].spec.plugin.spec.query;
@@ -82,29 +85,20 @@ export function SignalDashboardPanelEditor({ document, panelId, update, disabled
         <CompositionFields document={document} panelId={panelId} update={update} disabled={disabled} change={change} />
       ) : query.signal === 'metrics' ? (
         <>
-          <MetricFields metric={query.metric} change={patch => change(patch, 'metric')} disabled={disabled} />
+          <PanelMetricSourceChoice key={panelId} {...props} />
+          {query.metric.monitor ? (
+            <DashboardMonitorFields {...props} />
+          ) : (
+            <MetricFields metric={query.metric} change={patch => change(patch, 'metric')} disabled={disabled} />
+          )}
         </>
       ) : (
         <QueryFields query={query} change={change} disabled={disabled} />
       )}
-      {panel.spec.plugin.kind === 'GaugeChart' && (
-        <label>
-          {t('signalDashboard.gaugeMaximum')}
-          <InputNumber
-            aria-label={t('signalDashboard.gaugeMaximum')}
-            disabled={disabled}
-            min={Number.MIN_VALUE}
-            value={panel.spec.plugin.spec.max}
-            onChange={value => {
-              const next = structuredClone(document);
-              const plugin = next.spec.panels[panelId]!.spec.plugin;
-              if (plugin.kind === 'GaugeChart') plugin.spec.max = value ?? 0;
-              update(next);
-            }}
-          />
-        </label>
+      <GaugeMaximum {...props} />
+      {!(query.signal === 'metrics' && query.queryKind === 'time-series' && query.metric.monitor) && (
+        <PanelContextFields query={query} change={change} />
       )}
-      <PanelContextFields query={query} change={change} />
     </section>
   );
 }
