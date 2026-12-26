@@ -302,8 +302,11 @@ public class AlertDefineToolsImpl implements AlertDefineTools {
             SubjectSum subjectSum = McpContextHolder.getSubject();
             log.debug("Current security subject for getAlertDefines: {}", subjectSum);
 
+            List<String> searchTerms = search == null || search.isBlank()
+                    ? List.of()
+                    : List.of(search.trim());
             Page<AlertDefine> result = alertDefineService.getAlertDefines(null,
-                    search, "gmtCreate", "desc", pageIndex, pageSize);
+                    searchTerms, monitorType, enabled, "gmtCreate", "desc", pageIndex, pageSize);
 
             StringBuilder response = new StringBuilder();
             response.append("Found ").append(result.getContent().size())
