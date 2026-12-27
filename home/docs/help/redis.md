@@ -5,7 +5,7 @@ sidebar_label: REDIS
 keywords: [ open source monitoring tool, open source Redis monitoring tool, monitoring Redis metrics ]
 ---
 
-> Collect and monitor the general performance Metrics of Redis database. Support REDIS1.0+.
+> HertzBeat uses `INFO server` to check Redis availability before collecting other metrics.
 
 ## Configuration parameter
 
@@ -16,7 +16,7 @@ keywords: [ open source monitoring tool, open source Redis monitoring tool, moni
 | Timeout   | Set the timeout time when SQL query does not respond to data, unit: ms, default: 3000ms          |
 | Username    | Database connection user name, optional                                          |
 | Password     | Database connection password, optional                                          |
-| Collect slow log | Disabled by default. Enable for a standalone Redis server (2.2.12 or later) if the monitoring user can run `SLOWLOG GET`. |
+| Collect slow log | Disabled by default. Requires standalone Redis and permission to run `SLOWLOG GET`. |
 
 ### Collection Metric
 
