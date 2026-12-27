@@ -69,6 +69,28 @@ items:
   expect:
     bodyFieldsExpect:
       code: "0"
+- name: monitorExportMissingIds
+  request:
+    api: /api/monitors/export
+    header:
+      Authorization: Bearer {{.login.data.token}}
+  expect:
+    statusCode: 400
+    bodyFieldsExpect:
+      code: "1"
+      msg: "Required request parameter 'ids' is missing"
+- name: monitorListInvalidPageIndex
+  request:
+    api: /api/monitors?pageIndex=not-a-number
+    header:
+      Authorization: Bearer {{.login.data.token}}
+  expect:
+    statusCode: 400
+    bodyFieldsExpect:
+      code: "1"
+      msg: "Invalid value for request parameter 'pageIndex'"
+    verify:
+      - '!(data.msg contains "not-a-number")'
 - name: missing-auth-header
   request:
     api: /api/monitors
