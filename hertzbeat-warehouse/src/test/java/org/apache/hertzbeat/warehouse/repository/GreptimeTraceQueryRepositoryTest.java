@@ -864,21 +864,25 @@ class GreptimeTraceQueryRepositoryTest {
         assertTrue(reads.getFirst().contains("AS history_first_ms"));
         assertTrue(reads.getFirst().contains("RIGHT SEMI JOIN"));
         assertFalse(reads.getFirst().contains("trace_id IN (SELECT"));
-        assertEquals(6, reads.size());
-        assertEquals(reads.getFirst(), reads.get(4));
+        assertEquals(7, reads.size());
+        assertEquals(reads.getFirst(), reads.get(5));
         assertEquals(reads.get(1), reads.getLast());
         assertTrue(reads.get(1).contains("AS outside_trace_id"));
         assertTrue(reads.get(1).contains(GreptimeServiceSpans.tenant("team-a")
                 + " AND timestamp BETWEEN to_timestamp_millis(879) AND to_timestamp_millis(901)"));
-        for (String aggregate : reads.subList(2, 4)) {
+        String admission = reads.get(2);
+        assertTrue(admission.startsWith("SELECT 1 AS over_budget"));
+        assertTrue(admission.contains("trace_id IN ('" + outside + "')"));
+        assertTrue(admission.endsWith("LIMIT 1 OFFSET 250000"));
+        for (String aggregate : reads.subList(3, 5)) {
             assertTrue(aggregate.contains("timestamp BETWEEN to_timestamp_millis(879) AND to_timestamp_millis(2000)"));
             assertTrue(aggregate.contains("trace_id IN ('" + outside + "')"));
             assertTrue(aggregate.contains("= 'team-a'"));
             assertTrue(aggregate.contains("COUNT(sdk_hash) OVER compatible"));
             assertFalse(aggregate.contains("trace_id IN (SELECT"));
         }
-        assertTrue(reads.get(2).contains("JOIN scoped p ON p.trace_id=r.producer_trace"));
-        assertTrue(reads.get(3).contains("LEFT ANTI JOIN children c"));
+        assertTrue(reads.get(3).contains("JOIN scoped p ON p.trace_id=r.producer_trace"));
+        assertTrue(reads.get(4).contains("LEFT ANTI JOIN children c"));
     }
 
     @Test

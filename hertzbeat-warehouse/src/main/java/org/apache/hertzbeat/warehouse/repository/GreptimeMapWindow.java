@@ -103,10 +103,15 @@ record GreptimeMapWindow(String workspace, long start, long end) {
     }
 
     static void checkBudget(Function<String, List<Map<String, Object>>> query, Long start, Long end) {
-        // Reject large physical scans before decoding attributes or allocating a DISTINCT set.
-        String overflow = "SELECT 1 AS over_budget FROM " + TRACE_TABLE_NAME + " WHERE "
-                + GreptimeServiceSpans.inWindow("timestamp", start, end) + " LIMIT 1 OFFSET " + MAX_INPUT_ROWS;
-        if (!query.apply(overflow).isEmpty()) {
+        checkInputBudget(query, GreptimeServiceSpans.inWindow("timestamp", start, end), null);
+    }
+
+    static void checkInputBudget(Function<String, List<Map<String, Object>>> query, String range, String historicalRows) {
+        String rows = "SELECT 1 AS over_budget FROM " + TRACE_TABLE_NAME + " WHERE " + range;
+        if (historicalRows != null) {
+            rows = historicalRows + " UNION ALL " + rows;
+        }
+        if (!query.apply(rows + " LIMIT 1 OFFSET " + MAX_INPUT_ROWS).isEmpty()) {
             throw new TelemetryStorageUnavailableException();
         }
     }

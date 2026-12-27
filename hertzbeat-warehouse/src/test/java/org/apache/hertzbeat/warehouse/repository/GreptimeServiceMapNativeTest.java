@@ -23,6 +23,7 @@ import static org.apache.hertzbeat.warehouse.constants.WarehouseConstants.TRACE_
 import static org.apache.hertzbeat.warehouse.repository.GreptimePeerCalls.literal;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -32,6 +33,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.apache.hertzbeat.common.support.exception.TelemetryStorageUnavailableException;
 import org.apache.hertzbeat.warehouse.db.GreptimeQueryGuard;
 import org.apache.hertzbeat.warehouse.db.GreptimeSqlQueryExecutor;
 import org.apache.hertzbeat.warehouse.store.history.tsdb.greptime.GreptimeProperties;
@@ -75,6 +77,23 @@ class GreptimeServiceMapNativeTest {
             for (var row : page.rows()) {
                 assertEquals(1, ((Number) row.get("request_count")).longValue());
             }
+        }
+    }
+
+    @Test
+    void completeFallbackCountsPhysicalLinkedProducersButNotUnrelatedHistory() {
+        String link = "[{\"trace_id\":\"%032x\",\"span_id\":\"%016x\"}]".formatted(2, 3);
+        String consumer = span(1, 1, 0, "CONSUMER", "worker", 1005, "{}", link);
+        String unrelated = span(3, 2, 0, "SERVER", "unrelated", 900, "{}", "[]");
+        String producer = span(2, 3, 0, "PRODUCER", "publisher", 850, "{}", "[]");
+        // Re-deliveries of one span are physical input until the ranking step.
+        String rows = nativeRows(List.of(consumer, unrelated)) + " UNION ALL SELECT p.* FROM ("
+                + nativeRows(List.of(producer)) + ") p CROSS JOIN generate_series(1, %d)";
+        var scope = GreptimeCallScope.general("shop", 1000L, 1010L);
+        try (var guard = guard()) {
+            scope.checkExpandedBudget(fixture(guard, rows.formatted(249_999))::executeStrict);
+            var overflow = fixture(guard, rows.formatted(250_000));
+            assertThrows(TelemetryStorageUnavailableException.class, () -> scope.checkExpandedBudget(overflow::executeStrict));
         }
     }
 
@@ -136,6 +155,10 @@ class GreptimeServiceMapNativeTest {
     }
 
     private static GreptimeSqlQueryExecutor fixture(GreptimeQueryGuard guard, List<String> rows) {
+        return fixture(guard, nativeRows(rows));
+    }
+
+    private static GreptimeSqlQueryExecutor fixture(GreptimeQueryGuard guard, String input) {
         var props = new GreptimeProperties(true, "", System.getenv("HERTZBEAT_TEST_GREPTIME_HTTP"), "public", null, null, null);
         var nativeExecutor = new GreptimeSqlQueryExecutor(props, new RestTemplate(), guard);
         var executor = mock(GreptimeSqlQueryExecutor.class);
@@ -148,7 +171,7 @@ class GreptimeServiceMapNativeTest {
             String statement = query.replace("CAST(json_get(span_attributes,'$') AS BYTEA) AS span_attributes", "span_attributes")
                     .replace("CAST(json_get(resource_attributes,'$') AS BYTEA) AS resource_attributes", "resource_attributes")
                     .replace(TRACE_TABLE_NAME, "fixture");
-            String prefix = "WITH RECURSIVE fixture AS (" + nativeRows(rows) + ")";
+            String prefix = "WITH RECURSIVE fixture AS (" + input + ")";
             if (statement.startsWith("WITH ")) {
                 return nativeExecutor.executeStrict(prefix + "," + statement.replaceFirst("^WITH (?:RECURSIVE )?", ""));
             }

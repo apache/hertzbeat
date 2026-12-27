@@ -799,8 +799,8 @@ public class GreptimeTraceQueryRepository implements TraceQueryRepository {
             if (focus == null && CollectionUtils.isEmpty(serviceNames)) {
                 var request = new GreptimeServiceOverview.Request(new GreptimeMapWindow(workspaceId, start, end),
                         environment, Boolean.TRUE.equals(hideInternal), "", limit);
-                var graph = overview.read(request, () -> GreptimeCallScope.read(workspaceId, start, end, this::queryRows,
-                        scope -> new ServiceGraphPage(rankedCalls(scope, limit, environment, serviceNames, hideInternal, null, true), null)));
+                var graph = overview.read(request,
+                        scope -> new ServiceGraphPage(rankedCalls(scope, limit, environment, serviceNames, hideInternal, null, true), null));
                 return ranked(graph.rows(), limit);
             }
             return GreptimeCallScope.read(workspaceId, start, end, this::queryRows,
@@ -808,10 +808,12 @@ public class GreptimeTraceQueryRepository implements TraceQueryRepository {
         }
         // The entity overview also accepts an open interval. Preserve the requested range,
         // but never let an omitted bound bypass admission and join the entire history.
+        var scope = GreptimeCallScope.general(workspaceId, start, end);
         if (workspaceId != null && focus == null && CollectionUtils.isEmpty(serviceNames)) {
             GreptimeMapWindow.checkBudget(this::queryRows, start, end);
+            scope.checkExpandedBudget(this::queryRows);
         }
-        return rankedCalls(GreptimeCallScope.general(workspaceId, start, end), limit, environment,
+        return rankedCalls(scope, limit, environment,
                 serviceNames, hideInternal, focus, false);
     }
 
@@ -851,8 +853,7 @@ public class GreptimeTraceQueryRepository implements TraceQueryRepository {
         if (focus == null) {
             var request = new GreptimeServiceOverview.Request(new GreptimeMapWindow(workspace, start, end),
                     environment, hideInternal, after, null);
-            return overview.read(request, () -> GreptimeCallScope.read(workspace, start, end, this::queryRows,
-                    spans -> serviceGraphPage(spans, environment, null, hideInternal, after)));
+            return overview.read(request, spans -> serviceGraphPage(spans, environment, null, hideInternal, after));
         }
         return GreptimeCallScope.read(workspace, start, end, this::queryRows,
                 spans -> serviceGraphPage(spans, environment, focus, hideInternal, after));

@@ -40,10 +40,15 @@ final class GreptimeServiceOverview {
         this.query = query;
     }
 
-    ServiceGraphPage read(Request request, Supplier<ServiceGraphPage> precise) {
+    ServiceGraphPage read(Request request, Function<GreptimeCallScope, ServiceGraphPage> load) {
         return reads.read(request, () -> {
             var input = request.input();
             input.checkBudget(query);
+            Supplier<ServiceGraphPage> precise = () -> GreptimeCallScope.read(input.workspace(), input.start(), input.end(), query, scope -> {
+                // Discovery can widen the scan on any attempt, even for an already known trace.
+                scope.checkExpandedBudget(query);
+                return load.apply(scope);
+            });
             if (!request.after().isEmpty() || input.firstBucket() >= input.afterBuckets()
                     || query.apply(GreptimeSemanticGraphQueryRepository.CAPABILITY_SQL).isEmpty() || !input.singleTraceSource(query)) {
                 return precise.get();

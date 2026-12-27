@@ -29,6 +29,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.sql.DriverManager;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -37,6 +38,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.IntStream;
 import org.apache.hertzbeat.common.observability.gateway.TelemetrySource;
 import org.apache.hertzbeat.common.observability.gateway.TelemetrySourceContext;
 import org.apache.hertzbeat.common.support.exception.TelemetryStorageUnavailableException;
@@ -145,7 +147,7 @@ class GreptimeServiceOverviewTest {
                 }
                 return answer(q);
             });
-            assertSame(PRECISE, overview.read(request(), () -> PRECISE));
+            assertSame(PRECISE, overview.read(request(), scope -> PRECISE));
         }
     }
 
@@ -164,8 +166,57 @@ class GreptimeServiceOverviewTest {
                 }
                 return answer(q);
             });
-            assertSame(PRECISE, overview.read(request(), () -> PRECISE));
+            assertSame(PRECISE, overview.read(request(), scope -> PRECISE));
             assertEquals(2, checks.get());
+        }
+    }
+
+    @Test
+    void countsPhysicalParentsBeforeRankingTheFirstExpandedPage() throws Exception {
+        checkHistoricalBudget(false);
+    }
+
+    @Test
+    void rechecksTheExpandedBudgetWhenAnotherParentBackfillsTheSameTrace() throws Exception {
+        checkHistoricalBudget(true);
+    }
+
+    private void checkHistoricalBudget(boolean backfill) throws Exception {
+        // Run the actual admission SQL. The unrelated trace is inside the wider time range,
+        // but only the two rows of the referenced trace belong to the expanded input.
+        try (var db = DriverManager.getConnection("jdbc:duckdb:"); var fixture = db.createStatement()) {
+            fixture.execute("CREATE MACRO to_timestamp_millis(t) AS t");
+            fixture.execute("CREATE VIEW hertzbeat_otlp_traces AS "
+                    + "SELECT 1500 AS timestamp, 'linked' AS trace_id FROM range(249999) "
+                    + "UNION ALL VALUES (900,'linked'),(800,'linked'),(950,'unrelated')");
+            var first = new AtomicInteger(backfill ? 900 : 800);
+            var checks = new AtomicInteger();
+            var joins = new AtomicInteger();
+            when(sql.executeStrict(anyString())).thenAnswer(invocation -> {
+                String q = invocation.getArgument(0);
+                if (q.contains("AS over_budget")) {
+                    checks.incrementAndGet();
+                    try (var overflow = fixture.executeQuery(q)) {
+                        return overflow.next() ? List.of(Map.of("over_budget", 1)) : List.of();
+                    }
+                }
+                if (q.contains("AS history_first_ms")) {
+                    return List.of(Map.of("history_first_ms", first.get(), "history_last_ms", 900));
+                }
+                if (q.contains("AS outside_trace_id")) {
+                    return List.of(Map.of("outside_trace_id", "linked", "outside_first_ms", first.getAndSet(800), "outside_last_ms", 900));
+                }
+                if (q.contains("AS span_rank")) {
+                    joins.incrementAndGet();
+                }
+                return List.of();
+            });
+            var reader = repository();
+            assertThrows(TelemetryStorageUnavailableException.class, () ->
+                    reader.serviceGraphPage(1000, 2000, null, "shop", null, true, ""));
+            assertEquals(backfill ? 3 : 2, checks.get());
+            // Exactly 250,000 rows may run both direct and peer queries. A 250,001st must run neither.
+            assertEquals(backfill ? 2 : 0, joins.get());
         }
     }
 
@@ -185,8 +236,38 @@ class GreptimeServiceOverviewTest {
                 }
                 throw new TelemetryStorageUnavailableException();
             });
-            assertThrows(TelemetryStorageUnavailableException.class, () -> overview.read(request(), () -> fail("Unexpected retry")));
+            assertThrows(TelemetryStorageUnavailableException.class, () -> overview.read(request(), scope -> fail("Unexpected retry")));
         }
+    }
+
+    @Test
+    void checksReferencedHistoryBeforeRankingTheCompleteFallback() {
+        var checks = new AtomicInteger();
+        when(sql.executeStrict(anyString())).thenAnswer(invocation -> {
+            String q = invocation.getArgument(0);
+            if (q.contains("AS over_budget")) {
+                if (checks.incrementAndGet() == 1) {
+                    return List.of();
+                }
+                assertTrue(q.contains("SELECT producer_trace FROM message_refs"));
+                assertTrue(q.contains("UNION ALL SELECT 1 AS over_budget"));
+                assertTrue(q.endsWith("LIMIT 1 OFFSET 250000"));
+                return List.of(Map.of("over_budget", 1));
+            }
+            if (q.contains("AS history_first_ms")) {
+                return List.of(Map.of("history_first_ms", 900, "history_last_ms", 900));
+            }
+            if (q.contains("AS outside_trace_id")) {
+                // Too many historical traces to inline. Admission still applies to the complete read.
+                return IntStream.range(0, 257).mapToObj(i -> Map.<String, Object>of(
+                        "outside_trace_id", "trace-" + i, "outside_first_ms", 900, "outside_last_ms", 900)).toList();
+            }
+            return fail("Unexpected aggregate");
+        });
+        var reader = repository();
+        assertThrows(TelemetryStorageUnavailableException.class, () ->
+                reader.queryTraceServiceGraphRows(100, 1000L, 2000L, null, "shop", List.of(), true));
+        assertEquals(2, checks.get());
     }
 
     @Test
