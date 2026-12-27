@@ -23,6 +23,7 @@ const schema = z
     columns: z.custom<HertzBeatTraceColumn[]>(validTraceColumns),
     density: z.enum(['compact', 'comfortable']),
     mode: z.enum(['list', 'groups']),
+    spanPageSize: z.number().int().min(1).max(100).optional(),
     population: z.enum(['matched_traces', 'matched_spans']),
     groupBy: z.enum(['serviceName', 'operationName', 'environment'])
   })

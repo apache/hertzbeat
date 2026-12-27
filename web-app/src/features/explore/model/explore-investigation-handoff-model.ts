@@ -18,12 +18,14 @@
 import { buildTopologyInvestigationPath } from '@/features/topology/navigation';
 
 import type {
+  InvestigationLogRecord,
   InvestigationServiceIdentity,
   InvestigationTraceDetail,
   LogInvestigationSnapshot,
   TraceInvestigationSnapshot
 } from './explore-investigation-contract';
 import { buildExplorePath } from './explore-url-model';
+import { buildTraceLogsPath } from './explore-trace-log-return';
 import { mergeExploreQuery, signalSelectionPatch } from './explore-model';
 import { exploreQueryContext, mergeExploreContextChanges } from './explore-context-model';
 import type { LogExploreQuery, TraceExploreQuery } from './explore-query';
@@ -33,9 +35,31 @@ type HandoffIdentity = Pick<
   'entityId' | 'serviceName' | 'serviceNamespace' | 'deploymentEnvironment'
 >;
 
+export function buildTraceInvestigationSpanLogsPath(query: TraceExploreQuery, snapshot: TraceInvestigationSnapshot) {
+  const selected = selectedSpanIdentity(snapshot);
+  const scoped = Object.values(exploreQueryContext(query)).some(Boolean);
+  const context =
+    selected && scoped
+      ? {
+          entityId: selected.entityId || (sameServiceIdentity(query, selected) ? query.entityId : undefined),
+          serviceName: selected.serviceName,
+          serviceNamespace: selected.serviceNamespace ?? undefined,
+          environment: selected.deploymentEnvironment ?? undefined
+        }
+      : undefined;
+  return buildTraceLogsPath(query, snapshot.traceId, snapshot.selectedSpanId ?? undefined, context);
+}
+
 export function buildTraceInvestigationMetricsPath(query: TraceExploreQuery, snapshot: TraceInvestigationSnapshot) {
   const identity = traceIdentity(snapshot);
-  return identity ? metricsPath(query, snapshot.window, identity) : undefined;
+  if (!identity) return undefined;
+  const traceReturnTo = buildExplorePath({
+    ...query,
+    spanId: snapshot.selectedSpanId ?? query.spanId,
+    start: snapshot.window.start,
+    end: snapshot.window.end
+  });
+  return metricsPath(query, snapshot.window, identity, traceReturnTo);
 }
 
 export function buildLogInvestigationMetricsPath(query: LogExploreQuery, snapshot: LogInvestigationSnapshot) {
@@ -43,24 +67,26 @@ export function buildLogInvestigationMetricsPath(query: LogExploreQuery, snapsho
   return identity ? metricsPath(query, snapshot.window, identity) : undefined;
 }
 
-export function buildTraceInvestigationTopologyPath(snapshot: TraceInvestigationSnapshot) {
+export function buildTraceInvestigationTopologyPath(snapshot: TraceInvestigationSnapshot, timeZone?: string) {
   const identity = traceIdentity(snapshot);
   const focusEntityId = safeEntityId(identity?.entityId);
   if (!identity || focusEntityId == null) return undefined;
   return buildTopologyInvestigationPath({
     entityId: focusEntityId,
     window: { from: snapshot.window.start, to: snapshot.window.end },
+    timeZone,
     ...(identity.deploymentEnvironment ? { environment: identity.deploymentEnvironment } : {})
   });
 }
 
-export function buildLogInvestigationTopologyPath(snapshot: LogInvestigationSnapshot) {
+export function buildLogInvestigationTopologyPath(snapshot: LogInvestigationSnapshot, timeZone?: string) {
   const identity = selectedLogIdentity(snapshot);
   const focusEntityId = safeEntityId(identity?.entityId);
   if (!identity || focusEntityId == null) return undefined;
   return buildTopologyInvestigationPath({
     entityId: focusEntityId,
     window: { from: snapshot.window.start, to: snapshot.window.end },
+    timeZone,
     ...(identity.deploymentEnvironment ? { environment: identity.deploymentEnvironment } : {})
   });
 }
@@ -76,12 +102,14 @@ export function logInvestigationIdentity(snapshot: LogInvestigationSnapshot) {
 function metricsPath(
   source: TraceExploreQuery | LogExploreQuery,
   window: { start: number; end: number },
-  identity: HandoffIdentity
+  identity: HandoffIdentity,
+  traceReturnTo?: string
 ) {
   return buildExplorePath(
     mergeExploreQuery(source, {
       ...signalSelectionPatch('metrics'),
       signal: 'metrics',
+      traceReturnTo,
       start: window.start,
       end: window.end,
       ...metricsContext(source, identity)
@@ -111,6 +139,10 @@ function sameServiceIdentity(source: TraceExploreQuery | LogExploreQuery, identi
 
 function traceIdentity(snapshot: TraceInvestigationSnapshot): HandoffIdentity | undefined {
   if (snapshot.red.state === 'ready' && snapshot.red.identity) return snapshot.red.identity;
+  return selectedSpanIdentity(snapshot);
+}
+
+function selectedSpanIdentity(snapshot: TraceInvestigationSnapshot): HandoffIdentity | undefined {
   if (snapshot.gantt.state === 'ready' && snapshot.gantt.detail) {
     const selected = snapshot.gantt.detail.spans.find(span => span.spanId === snapshot.selectedSpanId);
     return selected ? detailIdentity(selected) : undefined;
@@ -121,8 +153,35 @@ function traceIdentity(snapshot: TraceInvestigationSnapshot): HandoffIdentity | 
 function logIdentity(snapshot: LogInvestigationSnapshot): HandoffIdentity | undefined {
   const selectedIdentity = selectedLogIdentity(snapshot);
   if (selectedIdentity) return selectedIdentity;
-  if (snapshot.trace.state === 'ready' && snapshot.trace.detail) return detailIdentity(snapshot.trace.detail);
-  return undefined;
+  const log = snapshot.selectedLog.log;
+  if (snapshot.selectedLog.state !== 'ready' || !log) return undefined;
+  const serviceName = log.resourceAttributes['service.name']?.trim();
+  if (serviceName && !log.truncatedFields?.resourceAttributes?.includes('service.name')) {
+    return logResourceIdentity(log, serviceName);
+  }
+  return matchingLogSpanIdentity(log, snapshot.trace);
+}
+
+function matchingLogSpanIdentity(log: InvestigationLogRecord, trace: LogInvestigationSnapshot['trace']) {
+  if (!log.traceId || !log.spanId || trace.state !== 'ready') return undefined;
+  const span = trace.detail?.spans.find(candidate => candidate.spanId === log.spanId);
+  return span ? detailIdentity(span) : undefined;
+}
+
+function logResourceIdentity(log: InvestigationLogRecord, serviceName: string): HandoffIdentity | undefined {
+  const truncated = log.truncatedFields?.resourceAttributes ?? [];
+  const resource = (key: string) => log.resourceAttributes[key]?.trim() || undefined;
+  const environmentKey = ['deployment.environment.name', 'deployment.environment', 'env'].find(
+    key => resource(key) || truncated.includes(key)
+  );
+  if (truncated.includes('service.namespace') || (environmentKey && truncated.includes(environmentKey)))
+    return undefined;
+  return {
+    serviceName,
+    serviceNamespace: resource('service.namespace') ?? null,
+    deploymentEnvironment: environmentKey ? (resource(environmentKey) ?? null) : null,
+    entityId: ''
+  };
 }
 
 function selectedLogIdentity(snapshot: LogInvestigationSnapshot): HandoffIdentity | undefined {

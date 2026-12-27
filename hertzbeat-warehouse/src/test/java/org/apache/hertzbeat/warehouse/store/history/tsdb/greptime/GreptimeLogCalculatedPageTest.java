@@ -69,6 +69,53 @@ class GreptimeLogCalculatedPageTest {
     }
 
     @Test
+    void budgetsArraysAndResourceStringsOnTheScopedPopulation() {
+        var base = query();
+        var cost = new LogCalculated.Definition("c1", "formula", "cost", "entropy(resource(\"piece\"))",
+                null, null, null, List.of(), List.of(new LogCalculated.Output("cost", "number")));
+        var max = new LogCalculated.Definition("c2", "formula", "highest", "max(@cpu.temps)",
+                null, null, null, List.of(), List.of(new LogCalculated.Output("highest", "number")));
+        var request = new LogCalculated.Query(base.scope(), new LogSearchExpression.And(List.of()),
+                new LogCalculated.Definitions(2, List.of(cost, max)), new LogCalculated.Page(0, 20, new LogCalculated.Sort("timestamp", "desc")));
+        String sql = GreptimeLogCalculatedPage.sql(request, " WHERE service_name = 'selected'", "fixture");
+        assertTrue(sql.contains("octet_length(json_get_string(resource_attributes, '$[\"piece\"]'))"));
+        assertTrue(sql.contains("octet_length(json_to_string(log_attributes))"));
+        assertTrue(sql.contains("array_max(CAST(string_to_array("));
+        assertTrue(sql.contains("SUM(replacement_work)"));
+        assertTrue(sql.indexOf("FROM fixture WHERE service_name") < sql.indexOf("admitted_rows AS"));
+        assertTrue(sql.indexOf("admitted_rows AS") < sql.indexOf("array_max("));
+        assertFalse(sql.contains("$[\"cpu.temps\"][16]"));
+    }
+
+    @Test
+    void preservesTypedBooleanPresenceAndCheckedCaptureReferences() {
+        String condition = GreptimeLogCalculatedFormula.sql(LogCalculatedFormula.parse("if(@enabled, 1, 2)"), Map.of(), Map.of());
+        assertTrue(condition.contains("json_get_bool(log_attributes"));
+        String presence = GreptimeLogCalculatedFormula.sql(LogCalculatedFormula.parse("is_null(resource(\"cpu.temps\"))"), Map.of(), Map.of());
+        assertTrue(presence.contains("json_path_exists(resource_attributes"));
+        assertFalse(presence.contains("json_get_string"));
+        var replace = (LogCalculatedFormula.Call) LogCalculatedFormula.parse("regexp_replace(message,\"(?P<id>[0-9]+)\",\"${id}:$1\\\\$\",0,2)");
+        assertEquals("${id}:${1}$$", LogCalculatedFormula.replacement(replace.arguments()).template());
+        assertEquals(2, LogCalculatedFormula.replacement(replace.arguments()).captures());
+    }
+
+    @Test
+    void sizesReplacementDelimitersForTheAdmittedSource() {
+        for (String input : List.of("@price", "message", "resource(\"piece\")")) {
+            String expression = "regexp_replace(" + input + ", \"[0-9]\", \"x\", 0, 2)";
+            String sql = GreptimeLogCalculatedFormula.sql(LogCalculatedFormula.parse(expression), Map.of(), Map.of());
+            assertTrue(sql.contains("range(65536, 69633)"), input);
+        }
+        String calculated = "regexp_replace(concat(@price, @price), \"[0-9]\", \"x\", 0, 2)";
+        String expanded = GreptimeLogCalculatedFormula.sql(LogCalculatedFormula.parse(calculated), Map.of(), Map.of());
+        assertTrue(expanded.contains("range(65536, 327681)"));
+        String supplementary = Character.toString(Character.MIN_SUPPLEMENTARY_CODE_POINT);
+        String literal = "regexp_replace(\"" + supplementary + "\", \"x\", \"" + supplementary + "\", 0, 2)";
+        String bounded = GreptimeLogCalculatedFormula.sql(LogCalculatedFormula.parse(literal), Map.of(), Map.of());
+        assertTrue(bounded.contains("range(65536, 65539)"));
+    }
+
+    @Test
     void rawMainSearchNarrowsPopulationBeforeExtractionBudgetGate() {
         var base = query();
         var extraction = new LogCalculated.Definition("c1", "extraction", null, null, "regex", "builtin:body",

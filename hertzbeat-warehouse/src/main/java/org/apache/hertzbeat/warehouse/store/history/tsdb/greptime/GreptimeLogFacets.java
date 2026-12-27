@@ -42,7 +42,7 @@ final class GreptimeLogFacets {
         }
         try {
             String lookup = query == null ? "" : " AND strpos(lower(facet_value), lower('" + query.replace("'", "''") + "')) > 0";
-            String sql = "WITH filtered AS (SELECT " + expression(field) + " AS facet_value FROM hertzbeat_logs"
+            String sql = "WITH filtered AS (SELECT " + expression(field) + " AS facet_value FROM " + GreptimeNativeLogs.SOURCE
                     + where + "), totals AS (SELECT COUNT(*) AS matched, COUNT(*) - COUNT(facet_value) AS missing FROM filtered),"
                     + " searched AS (SELECT facet_value FROM filtered WHERE facet_value IS NOT NULL" + lookup + "),"
                     + " search_totals AS (" + (query == null ? "SELECT matched - missing AS searched FROM totals"
@@ -100,7 +100,7 @@ final class GreptimeLogFacets {
     static LogFacets.Fields fields(GreptimeSqlQueryExecutor executor, LogFacets.Scope scope, String where) {
         try {
             var rows = executor.executeStrict("SELECT json_to_string(resource_attributes) AS resource_json, "
-                    + "json_to_string(log_attributes) AS attribute_json FROM hertzbeat_logs" + where
+                    + "json_to_string(log_attributes) AS attribute_json FROM " + GreptimeNativeLogs.SOURCE + where
                     + " ORDER BY timestamp DESC, log_record_uid DESC LIMIT " + (LogFacets.ROW_LIMIT + 1));
             if (rows == null || rows.size() > LogFacets.ROW_LIMIT + 1) {
                 return LogFacets.Fields.unavailable(scope.window());

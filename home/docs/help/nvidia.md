@@ -17,7 +17,7 @@ keywords: [Open Source Monitoring System, NVIDIA Monitoring]
 | Port             | The port exposed for Linux SSH, default is 22.               |
 | Username         | SSH connection username, optional.                           |
 | Password         | SSH connection password, optional.                           |
-| Collection Interval | Interval for periodically collecting monitoring data, in seconds. The minimum interval is 30 seconds. |
+| Collection Interval | Interval for periodically collecting monitoring data, in seconds. The minimum interval is 10 seconds. |
 | Probe Before Monitoring | Whether to probe the monitoring endpoint to check its availability before adding it. Monitoring is added or modified only if the probe succeeds. |
 | Description/Remarks | Additional notes and descriptions for this monitoring task. Users can add relevant information here. |
 
@@ -29,9 +29,9 @@ keywords: [Open Source Monitoring System, NVIDIA Monitoring]
 |------------------------|--------|------------------|
 | index                  | None   | GPU index        |
 | name                   | None   | GPU name         |
-| utilization.gpu[%]     | None   | GPU utilization  |
-| utilization.memory[%]  | None   | Memory utilization |
-| memory.total[MiB]      | MiB    | Total memory     |
-| memory.used[MiB]       | MiB    | Used memory      |
-| memory.free[MiB]       | MiB    | Free memory      |
-| temperature.gpu        | None   | GPU temperature  |
+| utilization_gpu        | %      | GPU utilization  |
+| utilization_memory     | %      | Memory utilization |
+| memory_total           | MiB    | Total memory     |
+| memory_used            | MiB    | Used memory      |
+| memory_free            | MiB    | Free memory      |
+| temperature_gpu        | °C     | GPU temperature  |

@@ -35,14 +35,8 @@ type AlertCenterToolbarProps = {
   onRefresh: () => unknown;
 };
 
-export function AlertCenterToolbar({
-  draft,
-  disabled,
-  refreshing,
-  onDraftChange,
-  onSubmit,
-  onRefresh
-}: AlertCenterToolbarProps) {
+export function AlertCenterToolbar({ refreshing, onRefresh, ...filters }: AlertCenterToolbarProps) {
+  const { disabled, draft, onSubmit } = filters;
   const { t } = useTranslation();
   const advancedId = useId();
   const advancedCount = countAdvancedFilters(draft);
@@ -50,6 +44,7 @@ export function AlertCenterToolbar({
 
   return (
     <OperationalCommandBar
+      alignControls
       role="search"
       ariaLabel={t('alert.search')}
       primary={
@@ -58,11 +53,8 @@ export function AlertCenterToolbar({
             advancedCount={advancedCount}
             advancedId={advancedId}
             advancedOpen={advancedOpen}
-            disabled={disabled}
-            draft={draft}
+            {...filters}
             onAdvancedToggle={() => setAdvancedOpen(open => !open)}
-            onDraftChange={onDraftChange}
-            onSubmit={onSubmit}
           />
           <div
             id={advancedId}
@@ -72,12 +64,7 @@ export function AlertCenterToolbar({
             data-testid="alert-advanced-filters"
             inert={advancedOpen ? undefined : ''}
           >
-            <AlertScopeFilterFields
-              disabled={disabled}
-              draft={draft}
-              onDraftChange={onDraftChange}
-              onSubmit={onSubmit}
-            />
+            <AlertScopeFilterFields {...filters} />
           </div>
         </div>
       }
@@ -102,7 +89,9 @@ export function AlertCenterToolbar({
   );
 }
 
-type AlertPrimaryFiltersProps = Pick<AlertCenterToolbarProps, 'disabled' | 'draft' | 'onDraftChange' | 'onSubmit'> & {
+type AlertFilterFieldsProps = Pick<AlertCenterToolbarProps, 'disabled' | 'draft' | 'onDraftChange' | 'onSubmit'>;
+
+type AlertPrimaryFiltersProps = AlertFilterFieldsProps & {
   advancedCount: number;
   advancedId: string;
   advancedOpen: boolean;
@@ -174,14 +163,7 @@ function AlertPrimaryFilters({
   );
 }
 
-type AlertScopeFilterFieldsProps = {
-  disabled: boolean;
-  draft: AlertFilterDraft;
-  onDraftChange: (field: AlertDraftField, value: string) => void;
-  onSubmit: () => void;
-};
-
-function AlertScopeFilterFields({ disabled, draft, onDraftChange, onSubmit }: AlertScopeFilterFieldsProps) {
+function AlertScopeFilterFields({ disabled, draft, onDraftChange, onSubmit }: AlertFilterFieldsProps) {
   const { t } = useTranslation();
   return (
     <div className={styles.advancedInner}>

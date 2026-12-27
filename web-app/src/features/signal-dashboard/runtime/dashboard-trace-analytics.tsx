@@ -23,6 +23,7 @@ import { TraceGroupRows } from '@/platform/perses';
 import { DEFAULT_TRACE_COLUMNS, type HertzBeatTraceDisplay } from '@/platform/perses';
 type Props = {
   display?: HertzBeatTraceDisplay | undefined;
+  paletteMode?: Parameters<typeof TraceGroupRows>[0]['paletteMode'];
   timeZone?: string | undefined;
 } & (
   | { kind: 'trace-spans'; outcome: HertzBeatQueryOutcome<TraceSpanPage> }
@@ -59,6 +60,7 @@ function AnalyticsRows(props: Props) {
       <>
         {!data.content.length && <p role="status">{t('exploreTrace.analytics.empty')}</p>}
         <TraceSpanRows
+          paletteMode={props.paletteMode}
           data={data}
           display={props.display ?? { columns: DEFAULT_TRACE_COLUMNS, density: 'compact' }}
           timeZone={props.timeZone}
@@ -74,7 +76,7 @@ function AnalyticsRows(props: Props) {
     <>
       {data.membership === 'multiple' && <p>{t('exploreTrace.analytics.membership')}</p>}
       {!data.groups.length && <p role="status">{t('exploreTrace.analytics.empty')}</p>}
-      <TraceGroupRows data={data} enabled={false} />
+      <TraceGroupRows data={data} enabled={false} paletteMode={props.paletteMode} />
       {data.truncated && <p>{t('exploreTrace.analytics.topValues')}</p>}
     </>
   );

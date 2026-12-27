@@ -59,9 +59,9 @@ public class LogFilterQueryException extends IllegalArgumentException {
         this.diagnostic = diagnostic;
     }
 
-    /** Identify a comparison source without including its expression. */
+    /** Identify the authored filter without including its expression. */
     public LogFilterQueryException withSource(String source) {
-        if (!"a".equals(source) && !"b".equals(source)) { throw new IllegalArgumentException("Invalid comparison source"); }
+        if (!java.util.List.of("a", "b", "transactionStartQuery", "transactionEndQuery").contains(source)) { throw new IllegalArgumentException("Invalid filter source"); }
         return new LogFilterQueryException(reason, source, diagnostic);
     }
 

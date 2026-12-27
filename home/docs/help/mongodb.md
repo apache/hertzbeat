@@ -19,7 +19,7 @@ keywords: [ open source monitoring tool, open source database monitoring tool, m
 | database               | Database name.                                                                                                          |
 | authenticationDatabase | Credentials Storage Database.                                                                                           |
 | Connect Timeout(ms)    | Set connection timeout for MongoDB, unit: ms, default: 6000ms.                                                          |
-| Collection interval    | Interval time of monitor periodic data collection, unit: second, and the minimum interval that can be set is 30 seconds |
+| Collection interval    | Interval time of monitor periodic data collection, unit: second, and the minimum interval that can be set is 10 seconds |
 | Bind Tags              | Used to classify and manage monitoring resources.                                                                       |
 | Description remarks    | For more information about identifying and describing this monitoring, users can note information here.                 |
 

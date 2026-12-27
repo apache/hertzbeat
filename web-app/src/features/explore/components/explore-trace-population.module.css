@@ -17,7 +17,7 @@
 
 .region {
   min-width: 0;
-  border-bottom: 1px solid var(--hb-border-subtle);
+  padding-block-end: var(--hb-toolbar-gap);
 }
 .header,
 .toolbar {
@@ -25,7 +25,10 @@
   align-items: center;
   flex-wrap: wrap;
   gap: var(--hb-space-2);
-  min-height: 40px;
+  min-height: var(--hb-control-height);
+}
+.header[data-signal-result-toolbar] {
+  justify-content: space-between;
 }
 .header h3 {
   margin: 0;
@@ -43,8 +46,7 @@
   min-height: 132px;
 }
 .toolbar {
-  border-bottom: 1px solid var(--hb-border-subtle);
-  padding-block: var(--hb-space-1);
+  padding-block-end: var(--hb-toolbar-gap);
 }
 .toolbar > :global(.ant-select) {
   min-width: 130px;
@@ -55,6 +57,7 @@
   display: flex;
   flex-direction: column;
   flex: 1;
+  gap: var(--hb-toolbar-gap);
 }
 .scroll {
   composes: scroll from '../../../platform/perses/runtime/trace-analytics-table.module.css';
@@ -67,8 +70,8 @@
   display: flex;
   justify-content: flex-end;
   align-items: center;
-  gap: var(--hb-space-2);
-  min-height: 40px;
+  gap: var(--hb-toolbar-gap);
+  min-height: var(--hb-control-height);
 }
 .flowMapScroll {
   max-width: 100%;
@@ -80,6 +83,9 @@
   display: block;
 }
 
+.trend[open] .summaryState {
+  display: none;
+}
 .trend > summary {
   cursor: pointer;
 }
@@ -89,4 +95,101 @@
 }
 .trend[open] > summary::before {
   content: '▾';
+}
+
+.coverage {
+  color: var(--hb-text-secondary);
+  font-size: var(--hb-font-size-secondary);
+  overflow-wrap: anywhere;
+}
+
+.controls,
+:global([data-signal-result-toolbar]):has(> .traceActions) {
+  container: trace-result-toolbar / inline-size;
+}
+
+@container trace-result-toolbar (width >= 620px) {
+  .traceActions {
+    order: 1;
+  }
+}
+
+@container trace-result-toolbar (width < 620px) {
+  div:has(> .coverage) {
+    flex-basis: 100%;
+    flex-wrap: wrap;
+  }
+}
+@container trace-result-toolbar (width < 540px) {
+  :global(.ant-btn):has([data-facet-toggle-label], [data-column-settings-label], [data-result-export-label]) {
+    width: var(--hb-control-height);
+    padding-inline: 0;
+  }
+  [data-facet-toggle-label],
+  [data-column-settings-label],
+  [data-result-export-label] {
+    display: none;
+  }
+  @media (width <= 700px), (pointer: coarse) {
+    :global(.ant-btn):has([data-facet-toggle-label], [data-column-settings-label], [data-result-export-label]) {
+      width: var(--hb-control-height-touch);
+    }
+  }
+}
+
+.traceActions,
+.controls,
+.resultActions,
+.pageActions,
+.pageSize {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--hb-toolbar-gap);
+  min-width: 0;
+}
+.controls {
+  justify-content: space-between;
+  padding-block-end: var(--hb-toolbar-gap);
+}
+.resultActions,
+.traceActions {
+  flex: none;
+  flex-wrap: nowrap;
+}
+.traceActions {
+  margin-inline-start: auto;
+}
+.spanCount {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--hb-font-size-body);
+  line-height: var(--hb-line-height-body);
+  font-variant-numeric: tabular-nums;
+}
+.pageSize select {
+  height: var(--hb-control-height);
+  border: 1px solid var(--hb-border-subtle);
+  border-radius: var(--hb-radius-control);
+  background: var(--hb-bg-raised);
+  padding-inline: var(--hb-space-2);
+  color: inherit;
+  font: inherit;
+}
+.pageSize select:focus-visible {
+  outline: 2px solid var(--hb-focus-ring);
+}
+.footer {
+  font-variant-numeric: tabular-nums;
+}
+.footer > span {
+  margin-inline-end: auto;
+}
+@media (width <= 700px) {
+  .controls :global(.ant-btn),
+  .footer :global(.ant-btn),
+  .pageSize select {
+    height: var(--hb-control-height-touch);
+  }
 }

@@ -33,8 +33,13 @@ export function logViewDisplayPreferences(view: LogView): ExploreLogDisplayPrefe
   };
 }
 
-export function normalizeLogViewPreferenceChange(view: LogView, preferences: ExploreLogDisplayPreferences) {
+export function normalizeLogViewPreferenceChange(
+  view: LogView,
+  preferences: ExploreLogDisplayPreferences,
+  hiddenTime?: ExploreLogDisplayPreferences['hiddenTime']
+) {
   const rowHeight = resolveLogRowHeight(preferences);
+  const columns = logViewTimeColumns(view.columns, preferences.showTime, hiddenTime);
   const nextPreferences: ExploreLogDisplayPreferences = {
     density: rowHeight === 'small' ? 'compact' : 'comfortable',
     wrap: rowHeight === 'large',
@@ -44,7 +49,7 @@ export function normalizeLogViewPreferenceChange(view: LogView, preferences: Exp
     showContent: preferences.showContent ?? true,
     standardizeHeaders: preferences.standardizeHeaders ?? true,
     showTimeline: preferences.showTimeline ?? true,
-    columnOrder: logViewTimeColumns(view.columns, preferences.showTime)
+    columnOrder: columns
   };
   return {
     preferences: nextPreferences,
@@ -57,14 +62,21 @@ export function normalizeLogViewPreferenceChange(view: LogView, preferences: Exp
       showContent: nextPreferences.showContent,
       standardizeHeaders: nextPreferences.standardizeHeaders,
       showTimeline: nextPreferences.showTimeline,
-      columns: logViewTimeColumns(view.columns, nextPreferences.showTime)
+      columns
     }
   };
 }
 
-export function logViewTimeColumns(columns: LogColumn[], show: boolean): LogColumn[] {
+export function logViewTimeColumns(
+  columns: LogColumn[],
+  show: boolean,
+  hiddenTime?: ExploreLogDisplayPreferences['hiddenTime']
+): LogColumn[] {
   if (!show) return columns.filter(column => column.kind !== 'time');
-  return columns.some(column => column.kind === 'time') ? columns : [{ kind: 'time' }, ...columns];
+  if (columns.some(column => column.kind === 'time')) return columns;
+  const restored = [...columns];
+  restored.splice(hiddenTime?.index ?? 0, 0, { kind: 'time', width: hiddenTime?.width });
+  return restored;
 }
 
 export function logColumnDisplayPreferences(preferences: ExploreLogDisplayPreferences, columns: LogColumn[]) {

@@ -17,6 +17,7 @@
 
 package org.apache.hertzbeat.warehouse.service.impl;
 
+import org.apache.hertzbeat.warehouse.store.history.tsdb.greptime.GreptimeNativeTraces;
 import java.net.URI;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
@@ -165,8 +166,8 @@ public class GreptimeThreeSignalQueryService implements ThreeSignalQueryService 
         StringBuilder grouped = new StringBuilder("SELECT trace_id, ")
                 .append(rootValue("span_id", "root_span_id", rootSpan))
                 .append(", ").append(rootValue("service_name", "service_name", rootSpan))
-                .append(", ").append(rootValue("\"resource_attributes.service.namespace\"", "service_namespace", rootSpan))
-                .append(", ").append(rootValue("\"resource_attributes.deployment.environment.name\"", "environment", rootSpan))
+                .append(", ").append(rootValue("json_get_string(resource_attributes, '$[\"service.namespace\"]')", "service_namespace", rootSpan))
+                .append(", ").append(rootValue("json_get_string(resource_attributes, '$[\"deployment.environment.name\"]')", "environment", rootSpan))
                 .append(", ").append(rootValue("span_name", "root_span_name", rootSpan))
                 .append(", ").append(rootValue("duration_nano", "duration_nano", rootSpan)).append(", ")
                 .append("MIN(timestamp) AS start_time, ").append(errorExpression).append(" AS error_span_count, ")
@@ -340,8 +341,8 @@ public class GreptimeThreeSignalQueryService implements ThreeSignalQueryService 
         addTextFilter(filters, "trace_id", traceId);
         addTextFilter(filters, "service_name", serviceName);
         addTextFilter(filters, "span_name", operationName);
-        addFlattenedResourceFilter(filters, "resource_attributes.service.namespace", serviceNamespace);
-        addFlattenedResourceFilter(filters, "resource_attributes.deployment.environment.name", environment);
+        addResourceFilter(filters, "service.namespace", serviceNamespace);
+        addResourceFilter(filters, "deployment.environment.name", environment);
         if (minDurationMs != null) {
             filters.add("duration_nano >= " + clampDurationMs(minDurationMs) * 1_000_000L);
         }
@@ -361,9 +362,9 @@ public class GreptimeThreeSignalQueryService implements ThreeSignalQueryService 
         }
     }
 
-    private void addFlattenedResourceFilter(List<String> filters, String column, String value) {
+    private void addResourceFilter(List<String> filters, String column, String value) {
         if (StringUtils.hasText(value) && !"all".equalsIgnoreCase(value)) {
-            filters.add("\"" + column + "\" = '" + escapeSql(value) + "'");
+            filters.add(GreptimeNativeTraces.resource(null, column) + " = '" + escapeSql(value) + "'");
         }
     }
 

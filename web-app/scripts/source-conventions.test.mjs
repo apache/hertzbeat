@@ -679,6 +679,7 @@ test('enforces feature presentation, model, and public API dependency boundaries
 
 for (const [feature, entry, exported, implementation] of [
   ['entity', 'queries', 'loadEntities', 'api/entity-api'],
+  ['topology', 'queries', 'topologyQueryKeys', 'controller/topology-query-keys'],
   ['topology', 'navigation', 'buildTopologyFocusPath', 'model/topology-navigation-model']
 ]) {
   test(`accepts the ${feature} ${entry} public entry without exposing its internal files`, () => {

@@ -66,15 +66,24 @@ public interface WarehouseConstants {
 
     String PROMQL = "promql";
 
+    String GREPTIME_PROMQL = "Greptime-promql";
+
     String SQL = "sql";
 
     String RANGE = "range";
 
     String INSTANT = "instant";
 
-    String LOG_TABLE_NAME = "hertzbeat_logs";
+    String LOG_TABLE_NAME = "hertzbeat_otlp_logs";
 
-    String TRACE_TABLE_NAME = "hertzbeat_traces";
+    String TRACE_TABLE_NAME = "hertzbeat_otlp_traces";
+
+    /** Intake-owned override used by APM resource aggregations. */
+    String APM_NORMALIZED_RESOURCE = "hertzbeat.normalization.resource";
+
+    String APM_INTEGRATION_ORIGINAL = "hertzbeat.normalization.integration.original";
+    String APM_INTEGRATION_OBSERVED_AT = "hertzbeat.normalization.integration.observed_at";
+    String APM_INTEGRATION_INPUT_HASH = "hertzbeat.normalization.integration.input_hash";
 
     String GREPTIME_QUERY_REST_TEMPLATE = "greptimeQueryRestTemplate";
 

@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -30,8 +31,12 @@ import org.apache.hertzbeat.common.observability.dto.log.LogFacets;
 import org.apache.hertzbeat.common.observability.dto.log.LogGroupSelection;
 import org.apache.hertzbeat.common.observability.dto.log.LogSearchExpression;
 import org.apache.hertzbeat.common.observability.dto.log.LogSearchQuery;
+import org.apache.hertzbeat.warehouse.db.GreptimeQueryGuard;
+import org.apache.hertzbeat.warehouse.db.GreptimeSqlQueryExecutor;
 import org.apache.hertzbeat.warehouse.store.history.tsdb.HistoryDataReader;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.web.client.RestTemplate;
 
 class GreptimeLogGroupSelectionTest {
     @Test
@@ -67,6 +72,28 @@ class GreptimeLogGroupSelectionTest {
                         LogFacets.Field.parse("attribute:field" + index), "value", "\n".repeat(1024))).toList()));
         var key = selection("value", "2").groups().getFirst();
         assertThrows(IllegalArgumentException.class, () -> new LogGroupSelection(1, List.of(key, key)));
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "HERTZBEAT_TEST_GREPTIME_HTTP", matches = ".+")
+    void nullGroupIncludesOnlyTheSelectedJsonNull() {
+        String source = """
+                WITH logs AS (SELECT id, parse_json(doc) AS log_attributes FROM (VALUES
+                  (1, '{"proof.status":null}'), (2, '{"proof.status":[null]}'),
+                  (3, '{"proof.status":["queued",null]}'), (4, '{"proof.status":[]}'),
+                  (5, '{"proof.status":"null"}'), (6, '{}'), (7, '{"proof.status":{"code":null}}')
+                ) AS data(id, doc))
+                """;
+        var properties = new GreptimeProperties(true, "", System.getenv("HERTZBEAT_TEST_GREPTIME_HTTP"),
+                "public", null, null, null);
+        try (var guard = new GreptimeQueryGuard(1, Duration.ofSeconds(10), Duration.ofMillis(100))) {
+            var executor = new GreptimeSqlQueryExecutor(properties, new RestTemplate(), guard);
+            for (var group : Map.of("null", List.of(1), "non_scalar", List.of(2, 3, 4, 7), "missing", List.of(6)).entrySet()) {
+                String predicate = GreptimeLogGroupProjection.selection(selection(group.getKey(), null));
+                assertEquals(group.getValue(), executor.executeStrict(source + "SELECT id FROM logs WHERE " + predicate + " ORDER BY id")
+                        .stream().map(row -> ((Number) row.get("id")).intValue()).toList(), group.getKey());
+            }
+        }
     }
 
     @Test

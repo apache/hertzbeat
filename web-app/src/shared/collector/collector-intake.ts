@@ -32,7 +32,7 @@ export type CollectorInstrumentationIntake =
       status: 'available';
       schemaVersion: 1;
       collectorId: string;
-      gateway: 'collector' | 'server';
+      gateway: 'collector';
       capabilities: readonly CollectorIntakeCapability[];
       otlpHttpEndpoint: string | null;
       otlpGrpcEndpoint: string | null;
@@ -73,7 +73,7 @@ const capabilitySchema = z
 const collectorIntakeAdvertisementRequestSchema = z
   .object({
     schemaVersion: z.literal(1),
-    gateway: z.enum(['collector', 'server']),
+    gateway: z.literal('collector'),
     capabilities: capabilitySchema,
     otlpHttpEndpoint: safeHttpEndpointSchema.nullable(),
     otlpGrpcEndpoint: safeHttpEndpointSchema.nullable()
@@ -99,7 +99,7 @@ export const availableCollectorIntakeSchema = z
     schemaVersion: z.literal(1),
     collectorId: collectorIdSchema,
     state: z.literal('available'),
-    gateway: z.enum(['collector', 'server']),
+    gateway: z.literal('collector'),
     capabilities: capabilitySchema,
     otlpHttpEndpoint: safeHttpEndpointSchema.nullable(),
     otlpGrpcEndpoint: safeHttpEndpointSchema.nullable(),

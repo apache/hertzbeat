@@ -18,6 +18,7 @@
 package org.apache.hertzbeat.manager.service.entity;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -43,7 +44,7 @@ class EntityIdentityReadModelServiceTest {
 
     @BeforeEach
     void setUp() {
-        identityReadModelService = new EntityIdentityReadModelService(entityIdentityQueryService);
+        identityReadModelService = new EntityIdentityReadModelService(entityIdentityQueryService, mock(ObservedServiceRegistry.class));
     }
 
     @Test

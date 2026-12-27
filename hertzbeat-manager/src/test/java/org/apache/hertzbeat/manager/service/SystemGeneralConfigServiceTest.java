@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -38,6 +39,9 @@ import org.apache.hertzbeat.manager.service.impl.SystemGeneralConfigServiceImpl;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationContext;
@@ -87,6 +91,33 @@ class SystemGeneralConfigServiceTest {
         assertThrows(IllegalArgumentException.class, () -> service.saveConfig(
                 new SystemConfig("UTC", "en_US", "unsupported-interface")));
         verifyNoInteractions(generalConfigDao);
+    }
+
+    @Test
+    void rejectsMissingFieldsBeforePersistence() {
+        SystemConfigRequest request = new SystemConfigRequest();
+        request.setTimeZoneId("Asia/Shanghai");
+        request.setLocale("en_US");
+        assertThrows(IllegalArgumentException.class, () -> service.saveAndGetConfig(request));
+        request.setTheme("compact");
+        request.setLocale(null);
+        assertThrows(IllegalArgumentException.class, () -> service.saveAndGetConfig(request));
+        request.setLocale("en_US");
+        request.setTimeZoneId(null);
+        assertThrows(IllegalArgumentException.class, () -> service.saveAndGetConfig(request));
+        verifyNoInteractions(generalConfigDao, applicationContext);
+    }
+
+    @Test
+    void initializesLegacyConfigurationWithoutLocale() {
+        SystemConfig legacy = new SystemConfig("Asia/Shanghai", null, "compact");
+        SystemConfig canonical = new SystemConfig("Asia/Shanghai", "en_US", "compact");
+        when(generalConfigDao.findByType(GeneralConfigTypeEnum.system.name()))
+                .thenReturn(GeneralConfig.builder().type("system").content(JsonUtil.toJson(legacy)).build(),
+                        GeneralConfig.builder().type("system").content(JsonUtil.toJson(canonical)).build());
+
+        assertEquals(canonical, service.initializeCanonicalConfig());
+        verify(generalConfigDao).save(argThat(row -> JsonUtil.toJson(canonical).equals(row.getContent())));
     }
 
     @Test
@@ -166,9 +197,11 @@ class SystemGeneralConfigServiceTest {
         }
     }
 
-    @Test
-    void legacyReadMigratesDefaultThemeAndUnsupportedLocaleToCanonicalValues() {
-        SystemConfig legacy = new SystemConfig("Asia/Shanghai", "fr_FR", "default");
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"default", "unknown"})
+    void migratesMissingOrUnsupportedThemeToDefault(String theme) {
+        SystemConfig legacy = new SystemConfig("Asia/Shanghai", "fr_FR", theme);
         SystemConfig canonical = new SystemConfig("Asia/Shanghai", "en_US", "dark-ops");
         when(generalConfigDao.findByType(GeneralConfigTypeEnum.system.name()))
                 .thenReturn(GeneralConfig.builder()
@@ -181,7 +214,7 @@ class SystemGeneralConfigServiceTest {
                                 .build());
 
         assertEquals(canonical, service.initializeCanonicalConfig());
-        verify(generalConfigDao).save(any(GeneralConfig.class));
+        verify(generalConfigDao).save(argThat(row -> JsonUtil.toJson(canonical).equals(row.getContent())));
     }
 
     @Test

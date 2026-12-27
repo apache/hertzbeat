@@ -17,15 +17,18 @@
 
 package org.apache.hertzbeat.alert.calculate.periodic;
 
+import java.time.ZoneId;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hertzbeat.alert.reduce.AlarmCommonReduce;
 import org.apache.hertzbeat.alert.service.DataSourceService;
+import org.apache.hertzbeat.alert.service.LogWindowReader;
 import org.apache.hertzbeat.alert.util.AlertTemplateUtil;
 import org.apache.hertzbeat.common.constants.CommonConstants;
 import org.apache.hertzbeat.common.entity.alerter.AlertDefine;
 import org.apache.hertzbeat.common.entity.alerter.SingleAlert;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -46,6 +49,12 @@ public class LogPeriodicAlertCalculator {
     private final DataSourceService dataSourceService;
     private final AlarmCommonReduce alarmCommonReduce;
 
+    @Autowired(required = false)
+    private LogWindowReader logWindows;
+
+    @Autowired
+    private PeriodicThresholdEvaluator thresholds;
+
 
     public LogPeriodicAlertCalculator(DataSourceService dataSourceService, AlarmCommonReduce alarmCommonReduce) {
         this.alarmCommonReduce = alarmCommonReduce;
@@ -58,7 +67,18 @@ public class LogPeriodicAlertCalculator {
             return;
         }
         try {
-            doCalculate(define);
+            if (LogWindowReader.DATASOURCE.equals(define.getDatasource())) {
+                if (logWindows == null || StringUtils.isBlank(define.getWorkspaceId())) {
+                    throw new IllegalStateException("Log monitor reader or workspace unavailable.");
+                }
+                long end = System.currentTimeMillis();
+                var updated = define.getGmtUpdate() == null ? define.getGmtCreate() : define.getGmtUpdate();
+                long since = updated == null ? Long.MAX_VALUE : updated.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+                var reading = logWindows.read(define.getWorkspaceId(), define.getExpr(), end, since);
+                thresholds.apply(define, end, reading.thresholdRows(), reading.issues() != null);
+            } else {
+                doCalculate(define);
+            }
         } catch (Exception e) {
             log.error("Calculate periodic define {} failed: {}", define.getName(), e.getMessage());
         }

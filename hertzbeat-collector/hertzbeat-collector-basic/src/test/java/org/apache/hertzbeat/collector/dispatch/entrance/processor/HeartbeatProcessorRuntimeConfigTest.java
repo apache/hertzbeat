@@ -35,8 +35,7 @@ class HeartbeatProcessorRuntimeConfigTest {
     @Test
     void appliesVersionedDesiredConfigFromHeartbeatResponse() {
         CollectorRuntimeConfigApplier applier = mock(CollectorRuntimeConfigApplier.class);
-        ManagedOtelRuntimeConfig config = new ManagedOtelRuntimeConfig(
-                ManagedOtelRuntimeConfig.CURRENT_SCHEMA_VERSION, 2, true, Duration.ofSeconds(30));
+        ManagedOtelRuntimeConfig config = ManagedOtelRuntimeConfig.hostMetrics(2, Duration.ofSeconds(30));
         ClusterMsg.Message response = ClusterMsg.Message.newBuilder()
                 .setType(ClusterMsg.MessageType.HEARTBEAT)
                 .setDirection(ClusterMsg.Direction.RESPONSE)

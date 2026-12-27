@@ -603,7 +603,12 @@ public class JdbcCommonCollect extends AbstractCollect {
                     }
                 }
             }
-            // 安全检查使用解码值，保留原编码交由驱动解析参数。
+            // Custom URLs must pass the same final safety check as assembled URLs.
+            JdbcUrlSafetyUtil.requireSafeJdbcUrl(url);
+            if (!cleanedUrl.equals(url)) {
+                // Apply the final guard to the encoded URL that the driver will receive.
+                JdbcUrlSafetyUtil.requireSafeJdbcUrl(cleanedUrl);
+            }
             return cleanedUrl;
         }
         assert jdbcProtocol.getPlatform() != null;

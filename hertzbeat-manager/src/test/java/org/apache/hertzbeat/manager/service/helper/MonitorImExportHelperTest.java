@@ -21,8 +21,11 @@ package org.apache.hertzbeat.manager.service.helper;
 
 import jakarta.servlet.ServletOutputStream;
 import jakarta.servlet.http.HttpServletResponse;
+import org.apache.hertzbeat.common.observability.gateway.AuthTokenRequestContext;
 import org.apache.hertzbeat.manager.config.ManagerSseManager;
 import org.apache.hertzbeat.manager.service.ImExportService;
+import org.apache.hertzbeat.manager.service.entity.MonitorWorkspace;
+import org.apache.hertzbeat.manager.service.entity.MonitorWorkspaceExtension;
 import org.apache.hertzbeat.manager.service.importtask.ImportTaskErrorCode;
 import org.apache.hertzbeat.manager.service.importtask.InvalidImportContentException;
 import org.apache.hertzbeat.manager.service.importtask.ImportTaskService;
@@ -50,7 +53,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-@ExtendWith(MockitoExtension.class)
+@ExtendWith({MockitoExtension.class, MonitorWorkspaceExtension.class})
 class MonitorImExportHelperTest {
 
     private MonitorImExportHelper helper;
@@ -97,6 +100,32 @@ class MonitorImExportHelperTest {
         helper.importConfig(file);
 
         verify(imExportService).importConfig(anyString(), any(InputStream.class));
+    }
+
+    @Test
+    void authenticatedWorkspaceIsPropagatedToImportsAndThePreviousScopeIsRestored() throws Exception {
+        var queue = new java.util.ArrayList<Runnable>();
+        helper = new MonitorImExportHelper(List.of(imExportService), importTaskService, queue::add);
+        MultipartFile file = mock(MultipartFile.class);
+        when(file.getOriginalFilename()).thenReturn("test.json");
+        when(file.getBytes()).thenReturn("{}".getBytes());
+        org.mockito.Mockito.doAnswer(invocation -> {
+            assertEquals("owner", MonitorWorkspace.current());
+            assertEquals("owner", AuthTokenRequestContext.currentWorkspaceId());
+            return null;
+        }).when(imExportService).importConfig(anyString(), any(InputStream.class));
+        AuthTokenRequestContext.bindWorkspaceId("previous");
+        AuthTokenRequestContext.bindAuthenticatedWorkspaceId("owner");
+        try {
+            helper.importConfig(file);
+            AuthTokenRequestContext.bindAuthenticatedWorkspaceId("unrelated-worker");
+            queue.getFirst().run();
+            verify(imExportService).importConfig(anyString(), any(InputStream.class));
+            assertEquals("previous", AuthTokenRequestContext.currentWorkspaceId());
+            assertEquals("unrelated-worker", AuthTokenRequestContext.currentAuthenticatedWorkspaceId());
+        } finally {
+            AuthTokenRequestContext.clear();
+        }
     }
 
     @Test

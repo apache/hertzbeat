@@ -59,6 +59,7 @@ test('the Perses runtime boundary uses fixed supported packages without deprecat
         .sort(([left], [right]) => left.localeCompare(right))
     ),
     {
+      '@perses-dev/bar-chart-plugin': '0.13.0',
       '@perses-dev/client': '0.54.0',
       '@perses-dev/components': '0.54.0',
       '@perses-dev/dashboards': '0.54.0',
@@ -66,12 +67,18 @@ test('the Perses runtime boundary uses fixed supported packages without deprecat
       // the HertzBeat snapshot adapter does not import or render Explore itself.
       '@perses-dev/explore': '0.54.0',
       '@perses-dev/gauge-chart-plugin': '0.13.0',
+      '@perses-dev/heatmap-chart-plugin': '0.5.0',
+      '@perses-dev/histogram-chart-plugin': '0.12.0',
       '@perses-dev/logs-table-plugin': '0.3.0',
+      '@perses-dev/markdown-plugin': '0.12.0',
+      '@perses-dev/pie-chart-plugin': '0.14.0',
       '@perses-dev/plugin-system': '0.54.0',
+      '@perses-dev/scatter-chart-plugin': '0.11.0',
       '@perses-dev/spec': '0.2.0',
       '@perses-dev/stat-chart-plugin': '0.14.0',
       '@perses-dev/table-plugin': '0.13.0',
       '@perses-dev/timeseries-chart-plugin': '0.13.0',
+      '@perses-dev/timeseries-table-plugin': '0.12.0',
       '@perses-dev/trace-table-plugin': '0.11.0',
       '@perses-dev/tracing-gantt-chart-plugin': '0.13.0'
     }
@@ -89,6 +96,30 @@ test('the release gate checks formatting and the worktree diff without writing f
   assert.ok(verifySteps.includes('pnpm format:check'));
   assert.ok(verifySteps.includes('pnpm diff:check'));
   assert.ok(!verifySteps.includes('pnpm format'));
+});
+
+test('production CI includes both browser fixtures and the full smoke suite', () => {
+  const workflow = readFileSync(new URL('../../.github/workflows/frontend-build-test.yml', import.meta.url), 'utf8');
+  const build = workflow.split('\n  static-and-build-checks:')[1]?.split(/\n {2}\S/)[0] ?? '';
+  for (const suite of ['test:browser', 'test:browser:ordering']) {
+    assert.ok(packageManifest.scripts[suite], suite + ' should be runnable locally');
+    assert.ok(
+      build.split('\n').some(line => line.trim() === 'run: pnpm ' + suite),
+      'static-and-build-checks should run ' + suite
+    );
+  }
+});
+
+test('frontend CI tracks the shared dashboard panel definition in both build inputs', () => {
+  const panel = 'hertzbeat-manager/src/main/resources/perses/panel-v1.json';
+  const workflow = readFileSync(new URL('../../.github/workflows/frontend-build-test.yml', import.meta.url), 'utf8');
+  const comparison = readFileSync(new URL('browser/compare-ui-builds.sh', import.meta.url), 'utf8');
+  const triggers = workflow.split('\njobs:')[0];
+  for (const event of ['push', 'pull_request']) {
+    const config = triggers.split('\n  ' + event + ':')[1]?.split(/\n {2}\S/)[0];
+    assert.ok(config?.includes(panel), event + ' should run for panel definition changes');
+  }
+  assert.ok(comparison.includes(panel), 'extract the shared definition from the independent baseline');
 });
 
 test('the pre-commit hook validates the declared toolchain before formatting staged files', () => {

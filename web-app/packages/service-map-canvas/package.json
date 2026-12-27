@@ -1,0 +1,24 @@
+{
+  "name": "@hertzbeat/service-map-canvas",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    }
+  },
+  "dependencies": {
+    "@hookform/resolvers": "5.9.1",
+    "@tanstack/react-query": "5.105.0",
+    "@perses-dev/canvas-plugin": "0.2.0-beta.3",
+    "@perses-dev/components": "0.56.0-beta.3",
+    "@perses-dev/plugin-system": "0.56.0-beta.3",
+    "@perses-dev/spec": "0.3.0",
+    "immer": "11.2.9"
+  },
+  "peerDependencies": {
+    "react": "^18.3.1"
+  }
+}

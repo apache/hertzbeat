@@ -44,11 +44,17 @@ Run the `docker compose version` command to check if you have a Docker Compose e
    > `POSTGRES_PASSWORD` is required. `docker compose up` refuses to start without it.
 
    ```shell
-   cp .env.example .env
+   umask 077
+   cp -n .env.example .env
    # Edit .env and set POSTGRES_PASSWORD to a strong password of your own
    ```
 
-   - One-click start
+   - Set `COMMON_SECRET` and `CLUSTER_AUTH_ACTIVE_SECRET` in the same private
+     file. For a new installation generate separate values with
+     `openssl rand -hex 16` and `openssl rand -hex 32` respectively. Preserve
+     existing values during an upgrade. Standalone Collectors need both values.
+
+   - Start the services
 
    > Run script in `hertzbeat-postgresql-victoria-metrics` directory
 

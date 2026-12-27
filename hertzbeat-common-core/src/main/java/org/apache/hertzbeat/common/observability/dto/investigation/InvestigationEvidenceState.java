@@ -45,6 +45,7 @@ public enum InvestigationEvidenceState {
         boolean valid = switch (state) {
             case READY -> reason == InvestigationReason.OBSERVED;
             case EMPTY -> reason == InvestigationReason.NO_DATA
+                    || reason == InvestigationReason.OUTSIDE_RETENTION
                     || reason == InvestigationReason.NOT_FOUND
                     || reason == InvestigationReason.NOT_CORRELATED;
             case UNAVAILABLE -> reason == InvestigationReason.STORAGE_UNAVAILABLE

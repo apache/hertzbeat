@@ -20,50 +20,58 @@ import { describe, expect, it } from 'vitest';
 import { alertRuleLogTableColumns, getAlertRuleSqlCompletions, validateAlertRuleSql } from './alert-rule-sql';
 
 describe('Alert rule SQL contract', () => {
-  it('exposes the complete 1.8.0 HertzBeat log-table catalog', () => {
+  it('exposes the native OTLP log table columns', () => {
     expect(alertRuleLogTableColumns.map(column => column.name)).toEqual([
-      'time_unix_nano',
-      'observed_time_unix_nano',
+      'timestamp',
+      'observed_timestamp',
       'severity_number',
       'severity_text',
       'body',
       'trace_id',
       'span_id',
       'trace_flags',
-      'attributes',
-      'resource',
-      'instrumentation_scope',
-      'dropped_attributes_count'
+      'service_name',
+      'event_name',
+      'log_attributes',
+      'resource_attributes',
+      'resource_schema_url',
+      'scope_name',
+      'scope_version',
+      'scope_attributes',
+      'scope_schema_url'
     ]);
   });
 
   it('mirrors the 1.8.0 SQL safety feedback without replacing backend authority', () => {
-    expect(validateAlertRuleSql('SELECT count(*) FROM hertzbeat_logs')).toEqual([]);
-    expect(validateAlertRuleSql('DELETE FROM hertzbeat_logs')).toContain('selectOnly');
+    expect(validateAlertRuleSql('SELECT count(*) FROM hertzbeat_otlp_logs')).toEqual([]);
+    expect(validateAlertRuleSql('DELETE FROM hertzbeat_otlp_logs')).toContain('selectOnly');
+    expect(validateAlertRuleSql('SELECT * FROM hertzbeat_logs')).toContain('table');
     expect(validateAlertRuleSql('SELECT * FROM other_logs')).toContain('table');
     expect(validateAlertRuleSql('SELECT 1')).toContain('from');
-    expect(validateAlertRuleSql('WITH rows AS (SELECT * FROM hertzbeat_logs) SELECT * FROM rows')).toContain(
+    expect(validateAlertRuleSql('WITH rows AS (SELECT * FROM hertzbeat_otlp_logs) SELECT * FROM rows')).toContain(
       'selectOnly'
     );
-    expect(validateAlertRuleSql('SELECT * FROM hertzbeat_logs UNION SELECT * FROM hertzbeat_logs')).toContain('union');
-    expect(validateAlertRuleSql('SELECT * FROM hertzbeat_logs WHERE id IN (SELECT id FROM hertzbeat_logs)')).toContain(
-      'subquery'
+    expect(validateAlertRuleSql('SELECT * FROM hertzbeat_otlp_logs UNION SELECT * FROM hertzbeat_otlp_logs')).toContain(
+      'union'
     );
-    expect(validateAlertRuleSql('SELECT count((*) FROM hertzbeat_logs')).toContain('parentheses');
+    expect(
+      validateAlertRuleSql('SELECT * FROM hertzbeat_otlp_logs WHERE id IN (SELECT id FROM hertzbeat_otlp_logs)')
+    ).toContain('subquery');
+    expect(validateAlertRuleSql('SELECT count((*) FROM hertzbeat_otlp_logs')).toContain('parentheses');
   });
 
-  it('mirrors the 1.8.0 context-sensitive completion catalog', () => {
+  it('offers the native table and columns in SQL completions', () => {
     expect(getAlertRuleSqlCompletions('').map(item => item.label)).toEqual([
-      'SELECT * FROM hertzbeat_logs',
-      'SELECT COUNT(*) FROM hertzbeat_logs',
+      'SELECT * FROM hertzbeat_otlp_logs',
+      'SELECT COUNT(*) FROM hertzbeat_otlp_logs',
       'SELECT'
     ]);
-    expect(getAlertRuleSqlCompletions('SELECT * FROM hertz').map(item => item.label)).toEqual(['hertzbeat_logs']);
+    expect(getAlertRuleSqlCompletions('SELECT * FROM hertz').map(item => item.label)).toEqual(['hertzbeat_otlp_logs']);
     expect(getAlertRuleSqlCompletions('SELECT ').map(item => item.label)).toEqual([
       '*',
       ...alertRuleLogTableColumns.map(column => column.name)
     ]);
-    expect(getAlertRuleSqlCompletions('SELECT * FROM hertzbeat_logs WHERE ').map(item => item.label)).toEqual([
+    expect(getAlertRuleSqlCompletions('SELECT * FROM hertzbeat_otlp_logs WHERE ').map(item => item.label)).toEqual([
       ...alertRuleLogTableColumns.map(column => column.name),
       'AND',
       'OR',

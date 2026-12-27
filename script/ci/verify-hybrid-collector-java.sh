@@ -22,11 +22,11 @@ cd "$repo_root"
 
 ./mvnw -pl hertzbeat-manager,hertzbeat-collector/hertzbeat-collector-collector -am \
   -Dtest='ManagedOtelRuntimeConfigTest,ManagedOtelRuntimeStatusTest,CollectServerTest,HeartbeatProcessorRuntimeConfigTest,OtelRuntimeConfigRendererTest,OtelRuntimeConfigTransactionTest,OtelRuntimeConfigurationTest,OtelRuntimeGatewayPolicyTest,OtelRuntimeSourcePolicyTest,OtelRuntimeSourceStatusesTest,OtelRuntimeSupervisorTest,OtelRuntimeStatusProviderTest,CollectorControllerTest,CollectorRuntimeConfigServiceTest,CollectorRuntimeStatusRegistryTest,HeartbeatProcessorRuntimeStatusTest,CollectorServiceTest,ManageServerTest' \
-  test -DskipITs -Dsurefire.failIfNoSpecifiedTests=false -DfailIfNoTests=false
+  test -DskipITs -Dsurefire.failIfNoSpecifiedTests=false -DfailIfNoTests=false -Djacoco.skip=true
 
 ./mvnw -pl hertzbeat-startup -am \
   -Dtest='ReleaseReadinessRuntimeAssemblyTest#collectorRuntimeConfigBoundaryCoversSupportedRelationalDatabases' \
-  test -DskipITs -Dsurefire.failIfNoSpecifiedTests=false -DfailIfNoTests=false
+  test -DskipITs -Dsurefire.failIfNoSpecifiedTests=false -DfailIfNoTests=false -Djacoco.skip=true
 
 ./mvnw -pl hertzbeat-collector/hertzbeat-collector-collector -am \
   -Pnative -DskipTests prepare-package

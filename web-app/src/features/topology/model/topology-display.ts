@@ -15,20 +15,15 @@
  * limitations under the License.
  */
 
+import { formatShortLocalTimeRange } from '@/shared/time';
 import type { ExactTimeWindow } from '@/shared/query-context';
 
-export function formatTopologyWindow(window: ExactTimeWindow | undefined, locale: string) {
+export function formatTopologyWindow(window: ExactTimeWindow | undefined, locale: string, timeZone?: string) {
   if (!isExactWindow(window)) return '—';
   const from = new Date(window.from);
   const to = new Date(window.to);
   if ([from, to].some(value => Number.isNaN(value.getTime()))) return '—';
-  const formatter = new Intl.DateTimeFormat(locale || 'en-US', {
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit'
-  });
-  return formatter.formatRange(from, to);
+  return formatShortLocalTimeRange(window.from, window.to, { locale: locale || 'en-US', date: true, timeZone });
 }
 
 function isExactWindow(window: ExactTimeWindow | undefined): window is ExactTimeWindow {

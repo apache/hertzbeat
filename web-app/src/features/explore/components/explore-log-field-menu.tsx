@@ -19,7 +19,7 @@ import type { MenuProps } from 'antd';
 import type { TFunction } from 'i18next';
 import { useContext, useRef, useState, type ContextType } from 'react';
 import { useTranslation } from 'react-i18next';
-import { inspectorCalculatedExpression } from '../model/explore-log-calculated-field-expression';
+import { inspectorCalculatedSource } from '../model/explore-log-calculated-field-expression';
 import { MAX_LOG_COLUMNS, logColumnId, logColumnLabel, type LogColumnControls } from '../model/explore-log-columns';
 import type { LogInspectorAnalysisControls } from '../model/explore-log-inspector-analysis';
 import type { LogInspectorFilterControls } from '../model/explore-log-inspector-filter';
@@ -51,8 +51,8 @@ export function LogFieldMenu({ field, row, logColumns, allowCalculatedField, ...
     field: logColumns && field.column ? logColumnLabel(field.column, t) : field.key
   });
   const calculated = useLogCalculatedFromField();
-  const expression = inspectorCalculatedExpression(field);
-  const canCalculate = Boolean(allowCalculatedField !== false && calculated?.enabled && row && expression);
+  const source = inspectorCalculatedSource(field, row);
+  const canCalculate = Boolean(allowCalculatedField !== false && calculated?.enabled && row && source);
   const items = menuItems(
     field,
     controls,
@@ -64,8 +64,8 @@ export function LogFieldMenu({ field, row, logColumns, allowCalculatedField, ...
     copyKeyValue,
     canCalculate,
     () => {
-      if (expression && row) {
-        calculated?.open(expression, row);
+      if (source && row) {
+        calculated?.open({ field: source, row, ...(field.value !== null ? { sample: field.value } : {}) });
         setOpen(false);
       }
     }

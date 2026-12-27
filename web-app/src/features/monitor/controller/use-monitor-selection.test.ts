@@ -68,7 +68,9 @@ describe('useMonitorSelection', () => {
     });
     act(() => result.current.selectIds([7, 8]));
 
+    const retained = result.current.validatedIds;
     rerender({ rows: [monitor(7), { ...monitor(8), displayState: 'disappeared' }] });
+    expect(retained()).toEqual([7]);
 
     expect(result.current.selectedIds).toEqual([7]);
     expect(result.current.validatedIds()).toEqual([7]);

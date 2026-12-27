@@ -150,7 +150,12 @@ public class WindowAggregator implements TimeService.WatermarkListener, Runnable
     private long getWindowSize(AlertDefine alertDefine) {
         // Check if alert define has custom window size configuration
         if (alertDefine.getPeriod() != null) {
-            return alertDefine.getPeriod() * 1000; // Convert seconds to milliseconds
+            if (alertDefine.getPeriod() <= 0) {
+                log.warn("Invalid window period {} for alert define: {}, using default window size of {} ms",
+                        alertDefine.getPeriod(), alertDefine.getName(), DEFAULT_WINDOW_SIZE_MS);
+            } else {
+                return alertDefine.getPeriod() * 1000L; // Convert seconds to milliseconds
+            }
         }
         log.info("Using default window size of {} ms for alert define: {}",
                  DEFAULT_WINDOW_SIZE_MS, alertDefine.getName());

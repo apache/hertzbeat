@@ -22,11 +22,8 @@ import static org.apache.hertzbeat.common.constants.CommonConstants.COLLECTOR_ST
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -60,7 +57,7 @@ class CollectorIntakeAdvertisementServiceTest {
                 .status(COLLECTOR_STATUS_ONLINE)
                 .build();
         when(collectorDao.findCollectorByName("edge-west")).thenReturn(Optional.of(collector));
-        CollectorIntakeAdvertisementRequest request = request(Gateway.COLLECTOR);
+        CollectorIntakeAdvertisementRequest request = request(Capability.OTLP_GRPC);
         CollectorRuntimeStatusRegistry runtimeStatuses = runtimeStatuses("edge-west", gatewayAvailable());
         CollectorIntakeAdvertisementService writer = service(collectorDao, runtimeStatuses);
 
@@ -81,12 +78,20 @@ class CollectorIntakeAdvertisementServiceTest {
     }
 
     @Test
-    void rejectsServerOwnedEndpointsAtTheCollectorMutationBoundary() {
-        CollectorDao collectorDao = mock(CollectorDao.class);
-        CollectorIntakeAdvertisementService service = service(collectorDao, mock(CollectorRuntimeStatusRegistry.class));
+    void rejectsStoredServerEndpointEvenForAnOnlineCollector() {
+        Collector collector = Collector.builder()
+                .name("edge-state")
+                .status(COLLECTOR_STATUS_ONLINE)
+                .build();
+        collector.setInstrumentationIntake("""
+                {"schemaVersion":1,"gateway":"server","capabilities":["otlp_grpc"],
+                 "otlpHttpEndpoint":null,"otlpGrpcEndpoint":"https://server.example.test:4317"}
+                """);
+        CollectorIntakeAdvertisementService service = service(
+                mock(CollectorDao.class), runtimeStatuses("edge-state", gatewayAvailable()));
 
-        assertThrows(IllegalArgumentException.class, () -> service.update("edge-west", request(Gateway.SERVER)));
-        verify(collectorDao, never()).save(any());
+        assertEquals(CollectorInstrumentationIntake.unavailable(
+                "edge-state", ErrorCode.INTAKE_ADVERTISEMENT_INVALID), service.read(collector));
     }
 
     @Test
@@ -106,7 +111,7 @@ class CollectorIntakeAdvertisementServiceTest {
         assertTrue(output.getAll().contains("Stored Collector instrumentation intake advertisement is invalid"));
         assertFalse(output.getAll().contains("stored-secret-token"));
 
-        collector.setInstrumentationIntake(new CollectorIntakeAdvertisementCodec().encode(request(Gateway.COLLECTOR)));
+        collector.setInstrumentationIntake(new CollectorIntakeAdvertisementCodec().encode(request(Capability.OTLP_GRPC)));
         collector.setStatus(COLLECTOR_STATUS_OFFLINE);
         assertEquals(ErrorCode.INTAKE_ADVERTISEMENT_UNAVAILABLE, service.read(collector).errorCode());
 
@@ -128,7 +133,7 @@ class CollectorIntakeAdvertisementServiceTest {
                 .status(COLLECTOR_STATUS_ONLINE)
                 .build();
         collector.setInstrumentationIntake(new CollectorIntakeAdvertisementCodec().encode(
-                request(Gateway.COLLECTOR, Capability.OTLP_HTTP_PROTOBUF)));
+                request(Capability.OTLP_HTTP_PROTOBUF)));
         CollectorIntakeAdvertisementService service = service(
                 mock(CollectorDao.class), runtimeStatuses("edge-protocol", gatewayAvailable()));
 
@@ -171,14 +176,10 @@ class CollectorIntakeAdvertisementServiceTest {
                         List.of(ManagedOtelRuntimeStatus.OtlpGatewayTransport.GRPC)));
     }
 
-    private CollectorIntakeAdvertisementRequest request(Gateway gateway) {
-        return request(gateway, Capability.OTLP_GRPC);
-    }
-
-    private CollectorIntakeAdvertisementRequest request(Gateway gateway, Capability capability) {
+    private CollectorIntakeAdvertisementRequest request(Capability capability) {
         return new CollectorIntakeAdvertisementRequest(
                 1,
-                gateway,
+                Gateway.COLLECTOR,
                 List.of(capability),
                 capability == Capability.OTLP_HTTP_PROTOBUF ? "https://collector.example.test:4318" : null,
                 capability == Capability.OTLP_GRPC ? "https://collector.example.test:4317" : null);

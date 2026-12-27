@@ -138,6 +138,7 @@ metrics:
     http:
       host: ^_^host^_^
       port: ^_^port^_^
+      timeout: ^_^timeout^_^
       url: /jmx
       method: GET
       ssl: ^_^ssl^_^
@@ -185,6 +186,7 @@ metrics:
     http:
       host: ^_^host^_^
       port: ^_^port^_^
+      timeout: ^_^timeout^_^
       url: /jmx
       method: GET
       ssl: ^_^ssl^_^
@@ -285,6 +287,7 @@ metrics:
     http:
       host: ^_^host^_^
       port: ^_^port^_^
+      timeout: ^_^timeout^_^
       url: /jmx
       method: GET
       ssl: ^_^ssl^_^

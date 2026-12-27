@@ -40,6 +40,21 @@ public class OtlpMetricsInventoryDto {
 
     private List<Item> items;
 
+    /** Server time of the earliest retained activity for this workspace in the selected source. */
+    private Long activitySince;
+
+    private String activityState;
+
+    public OtlpMetricsInventoryDto(OtlpMetricsConsoleDto.Context context, String source, int limit, boolean truncated, List<Item> items) {
+        this(context, source, limit, truncated, items, null, null);
+    }
+
+    /** Recorded server clocks for a metric in this workspace and telemetry source. */
+    public record Activity(Long lastReceivedAt, Long lastQueriedAt) { }
+
+    /** Submission as received, its evidence, temporality and raw query field type in the requested scope. */
+    public record TypeInfo(String submissionType, String basis, String temporality, String queryValueType) { }
+
     /**
      * Metric name discovered from persisted samples in the requested scope.
      */
@@ -53,6 +68,32 @@ public class OtlpMetricsInventoryDto {
         private String family;
 
         private Metadata metadata;
+
+        /** Last persisted sample in the requested workspace, resource scope and window (epoch milliseconds). */
+        private Long lastSampleAt;
+
+        private Activity activity;
+
+        private TypeInfo typeInfo;
+
+        /** The provider recorded multiple original names for one native query name. */
+        private boolean originalNameAmbiguous;
+
+        public Item(String metricName, String family, Metadata metadata, Long lastSampleAt, Activity activity, TypeInfo typeInfo) {
+            this(metricName, family, metadata, lastSampleAt, activity, typeInfo, false);
+        }
+
+        public Item(String metricName, String family, Metadata metadata, Long lastSampleAt, Activity activity) {
+            this(metricName, family, metadata, lastSampleAt, activity, null);
+        }
+
+        public Item(String metricName, String family, Metadata metadata, Long lastSampleAt) {
+            this(metricName, family, metadata, lastSampleAt, null);
+        }
+
+        public Item(String metricName, String family, Metadata metadata) {
+            this(metricName, family, metadata, null);
+        }
 
         public Item(String metricName, String family) {
             this(metricName, family, Metadata.unavailable());

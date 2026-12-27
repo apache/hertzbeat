@@ -44,6 +44,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.http.converter.HttpMessageNotWritableException;
 import org.springframework.validation.BindException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -176,6 +177,14 @@ public class GlobalExceptionHandler {
     ResponseEntity<Message<Void>> handleAlertNoticeException(AlertNoticeException noticeException) {
         Message<Void> message = Message.fail(FAIL_CODE, noticeException.getMessage());
         return ResponseEntity.ok(message);
+    }
+
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    @ResponseBody
+    ResponseEntity<Message<Void>> handleUnsupportedMediaType(HttpMediaTypeNotSupportedException exception) {
+        return ResponseEntity.status(HttpStatus.UNSUPPORTED_MEDIA_TYPE)
+                .headers(exception.getHeaders())
+                .body(Message.fail(PARAM_INVALID_CODE, "Unsupported media type"));
     }
 
     /**

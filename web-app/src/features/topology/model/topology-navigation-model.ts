@@ -15,12 +15,20 @@
  * limitations under the License.
  */
 
-import { applicationRoutePaths, buildEntityDetailPath } from '@/shared/navigation/app-paths';
-import { buildSignalHandoffPath, type ExactTimeWindow } from '@/shared/query-context';
+import { applicationRoutePaths, buildEntityDetailPath, parseInternalRouteUrl } from '@/shared/navigation/app-paths';
+import {
+  buildInvestigationSignalHandoffPath,
+  buildSignalHandoffPath,
+  type ExactTimeWindow,
+  type SignalKind
+} from '@/shared/query-context';
 
+import { buildServicesPath, servicesExactWindow } from '@/shared/navigation/services-path';
 import type { TopologyNode } from './topology-contract';
 import {
   entityRelationTopologySource,
+  serviceCallSource,
+  type TopologyQuery,
   parseTopologyQuery,
   parseTopologySelection,
   writeTopologyQuery,
@@ -37,6 +45,7 @@ export type TopologyInvestigationPathOptions = {
   entityId: number;
   environment?: string | undefined;
   window: ExactTimeWindow;
+  timeZone?: string | undefined;
 };
 
 export function buildTopologyEntityPath(entityId: number, returnTo: string) {
@@ -59,21 +68,28 @@ export function buildTopologyFocusPath({ entityId, environment, returnTo }: Topo
   return `${applicationRoutePaths.topology}?${query.toString()}`;
 }
 
-export function buildTopologyInvestigationPath({ entityId, environment, window }: TopologyInvestigationPathOptions) {
+export function buildTopologyInvestigationPath({
+  entityId,
+  environment,
+  window,
+  timeZone
+}: TopologyInvestigationPathOptions) {
   const query = writeTopologyQuery({
     focusEntityId: entityId,
     depth: 1,
     sourceKind: 'otel',
     window,
+    ...(timeZone ? { timeZone } : {}),
     ...(environment ? { environment } : {})
   });
   return `${applicationRoutePaths.topology}?${query.toString()}`;
 }
 
-function safeTopologyContext(value?: string | null) {
-  if (!value?.startsWith('/')) return undefined;
-  const url = new URL(value, 'https://hertzbeat.local');
-  if (url.pathname !== applicationRoutePaths.topology) return undefined;
+export function safeTopologyContext(value?: string | null) {
+  if (!value?.startsWith(applicationRoutePaths.topology + '?') || value.length > 8192 || /[#\\\r\n]/u.test(value))
+    return undefined;
+  const url = parseInternalRouteUrl(value);
+  if (!url || url.pathname !== applicationRoutePaths.topology) return undefined;
   try {
     const normalized = writeTopologySelection(
       writeTopologyQuery(parseTopologyQuery(url.searchParams)),
@@ -90,15 +106,36 @@ function safeTopologyContext(value?: string | null) {
   }
 }
 
-export function buildTopologySignalPath(node: TopologyNode, window: ExactTimeWindow | undefined) {
+export function buildTopologySignalPath(
+  node: TopologyNode,
+  window: ExactTimeWindow | undefined,
+  timeZone?: string,
+  signal: SignalKind = 'metrics'
+) {
   if (!window || node.entityType !== 'service') return undefined;
-  return buildSignalHandoffPath(
-    'metrics',
-    {
-      serviceName: node.entityName,
-      ...(node.namespace ? { serviceNamespace: node.namespace } : {}),
-      ...(node.environment ? { environment: node.environment } : {})
-    },
-    window
-  );
+  const context = {
+    serviceName: node.entityName,
+    ...(node.namespace ? { serviceNamespace: node.namespace } : {}),
+    ...(node.environment ? { environment: node.environment } : {})
+  };
+  return timeZone
+    ? buildInvestigationSignalHandoffPath(signal, context, { ...window, timeZone })
+    : buildSignalHandoffPath(signal, context, window);
+}
+
+export function serviceDeploymentLink(node: TopologyNode, query: TopologyQuery) {
+  if (query.sourceKind !== serviceCallSource || node.entityType !== 'service' || !query.window) return;
+  const timeZone = query.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const scope = {
+    observed: true,
+    serviceName: node.observation?.name ?? node.entityName,
+    serviceNamespace: node.observation?.namespace ?? node.namespace,
+    environment: node.observation?.environment ?? node.environment,
+    start: query.window.from,
+    end: query.window.to,
+    timeZone
+  };
+  if (!servicesExactWindow(scope)) return;
+  const params = writeTopologySelection(writeTopologyQuery({ ...query, timeZone }), { kind: 'node', nodeId: node.id });
+  return { path: buildServicesPath(scope), state: { serviceMapSearch: '?' + params.toString() } };
 }

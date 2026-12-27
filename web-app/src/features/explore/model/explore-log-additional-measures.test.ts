@@ -46,7 +46,7 @@ it.each([1, 3])('preserves table view and %i extras in saved and analysis contra
     expect(parseLogAnalysis(encodeLogAnalysis(current))).toHaveProperty('additionalMeasures', additionalMeasures);
     const params = new URLSearchParams(buildLogAnalysisPath(query, { from: 0, to: 1000 }, current).split('?')[1]);
     expect(params.get('additionalMeasures')).toBe(
-      representation === 'table' ? JSON.stringify(additionalMeasures) : null
+      ['table', 'toplist'].includes(representation) ? JSON.stringify(additionalMeasures) : null
     );
   }
   expect(

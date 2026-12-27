@@ -15,7 +15,7 @@ keywords: [ open source monitoring tool,  Websocket监控 ]
 | Monitoring name           | Identify the name of this monitoring. The name needs to be unique.                                                       |
 | Port                      | Port of websocket service.                                                                                               |
 | Path of WebSocket service | WebSocket endpoint path.                                                                                                 |
-| Collection interval       | Interval time of monitor periodic data collection, unit: second, and the minimum interval that can be set is 30 seconds. |
+| Collection interval       | Interval time of monitor periodic data collection, unit: second, and the minimum interval that can be set is 10 seconds. |
 | Bind Tags                 | Used to classify and manage monitoring resources.                                                                        |
 | Description remarks       | For more information about identifying and describing this monitoring, users can note information here.                  |
 

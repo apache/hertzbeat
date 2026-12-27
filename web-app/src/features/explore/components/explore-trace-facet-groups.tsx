@@ -61,6 +61,13 @@ export function TraceFacetGroups(props: Props) {
       <ExploreTraceHelp>
         <p>{t('exploreTrace.analytics.draft')}</p>
         <p>{t('exploreTrace.facets.spanMeaning')}</p>
+        {field === 'operationName' && group.state === 'ready' && (
+          <p>
+            {t(
+              scope.traceOperation === undefined ? 'exploreTrace.operation.activate' : 'exploreTrace.operation.identity'
+            )}
+          </p>
+        )}
       </ExploreTraceHelp>
       {(mode === 'exclude' ||
         (['serviceName', 'operationName', 'environment'] as const).some(

@@ -15,6 +15,10 @@
  * limitations under the License.
  */
 
+import { useEffect } from 'react';
+import { focusEntityDetailChapter } from './entity-detail-focus';
+import { createPath, Link, useLocation, useHref, useLinkClickHandler } from 'react-router-dom';
+import { buildMonitorRoutePath, monitorStatusColor, monitorStatusKey } from '@/features/monitor';
 import { Button, Input, List, Pagination, Select, Space, Tag, Typography } from 'antd';
 import { useTranslation } from 'react-i18next';
 
@@ -34,9 +38,16 @@ type MonitorActions = {
 
 export function EntityMonitorSection({ state, actions }: { state: EntityMonitorViewState; actions: MonitorActions }) {
   const { t } = useTranslation();
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (hash === '#entity-monitors') focusEntityDetailChapter('entity-monitors');
+  }, [hash]);
   return (
     <EntityDetailSection id="entity-monitors" label={t('entity.sections.monitors')}>
-      <OperationalSection title={t('entity.sections.monitors')}>
+      <OperationalSection
+        title={t('entity.sections.monitors')}
+        actions={state.createPath && <CreateMonitorLink to={state.createPath} />}
+      >
         <OperationalCommandBar
           primary={
             <Space wrap>
@@ -82,14 +93,19 @@ export function EntityMonitorSection({ state, actions }: { state: EntityMonitorV
 function monitorStatusOptions(t: (key: string) => string): { value: number | 'all'; label: string }[] {
   return [
     { value: 'all', label: t('monitor.status.all') },
-    ...entityMonitorStatuses.map(value => ({ value, label: t(entityMonitorStatusKey(value)) }))
+    ...entityMonitorStatuses.map(value => ({ value, label: t(monitorStatusKey(value)) }))
   ];
 }
 
-function entityMonitorStatusKey(status: number) {
-  if (status === 0) return 'monitor.status.paused';
-  if (status === 1) return 'monitor.status.available';
-  return 'monitor.status.unavailable';
+function CreateMonitorLink({ to }: { to: string }) {
+  const { t } = useTranslation();
+  const href = useHref(to);
+  const onClick = useLinkClickHandler(to);
+  return (
+    <Button href={href} onClick={onClick}>
+      {t('catalogMonitor.create')}
+    </Button>
+  );
 }
 
 function MonitorEvidence({
@@ -100,6 +116,7 @@ function MonitorEvidence({
   changePage: (pageIndex: number) => void;
 }) {
   const { t } = useTranslation();
+  const returnTo = createPath({ ...useLocation(), hash: '#entity-monitors' });
   const evidence = state.evidence;
   if (evidence.kind === 'loading') return <OperationalStatePanel kind="loading" title={t('entity.monitors.loading')} />;
   if (evidence.kind === 'empty') return <OperationalStatePanel kind="empty" title={t('entity.missing.monitors')} />;
@@ -113,7 +130,11 @@ function MonitorEvidence({
   const end = Math.min(start + evidence.records.length - 1, evidence.total);
   return (
     <>
-      <List size="small" dataSource={evidence.records} renderItem={monitorItem} />
+      <List
+        size="small"
+        dataSource={evidence.records}
+        renderItem={item => <MonitorRow item={item} returnTo={returnTo} />}
+      />
       <Space>
         <Typography.Text>{t('entity.monitors.range', { start, end, total: evidence.total })}</Typography.Text>
         <Pagination
@@ -128,12 +149,14 @@ function MonitorEvidence({
   );
 }
 
-function monitorItem(item: Detail['monitorPreview']['items'][number]) {
+function MonitorRow({ item, returnTo }: { item: Detail['monitorPreview']['items'][number]; returnTo: string }) {
+  const { t } = useTranslation();
   return (
     <List.Item>
-      <Space>
-        <strong>{item.name}</strong>
+      <Space wrap>
+        <Link to={buildMonitorRoutePath(item.id, 'view', returnTo)}>{item.name}</Link>
         <Tag>{item.app}</Tag>
+        <Tag color={monitorStatusColor(item.status)}>{t(monitorStatusKey(item.status))}</Tag>
         <span>{item.instance || '—'}</span>
       </Space>
     </List.Item>

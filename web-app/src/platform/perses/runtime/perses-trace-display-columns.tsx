@@ -18,18 +18,18 @@
 import type { GridColDef } from '@mui/x-data-grid';
 import type { TraceTableRow } from '@perses-dev/trace-table-plugin';
 import type { TFunction } from 'i18next';
-import type { HertzBeatTraceDisplay } from './perses-trace-display';
+import { isTraceListColumn, type HertzBeatTraceColumn, type HertzBeatTraceDisplay } from './perses-trace-display';
+import { MIN_LOG_COLUMN_WIDTH } from '../model/log-column';
+import { TraceServiceLabel } from './trace-palette-mark';
+import { TraceColumnHeader } from './perses-trace-table-cells';
+import styles from './perses-trace-table.module.css';
 import { traceTableColumns } from './perses-trace-table-columns';
 import { requireTraceRow, traceLookup, type TraceTableHost } from './perses-trace-table-model';
 
-export function traceDisplayColumns(
-  host: TraceTableHost,
-  display: HertzBeatTraceDisplay,
-  t: TFunction
-): GridColDef<TraceTableRow>[] {
+function traceColumnDefinitions(host: TraceTableHost, t: TFunction) {
   const overrides = traceTableColumns(host, t);
   const rows = traceLookup(host.rows);
-  const definitions: Record<HertzBeatTraceDisplay['columns'][number], GridColDef<TraceTableRow>> = {
+  return {
     traceName: { field: 'name', ...overrides.name },
     spanCount: { field: 'spanCount', ...overrides.spanCount },
     duration: { field: 'durationMs', ...overrides.durationMs },
@@ -42,7 +42,10 @@ export function traceDisplayColumns(
       valueGetter: (_, row) => {
         const item = requireTraceRow(rows, row);
         return item.rootState === 'unique' ? item.serviceName : item.representativeSpan.serviceName;
-      }
+      },
+      renderCell: ({ value }) => (
+        <TraceServiceLabel value={typeof value === 'string' ? value : null} mode="categorical" />
+      )
     },
     errorCount: {
       field: 'errorCount',
@@ -50,6 +53,43 @@ export function traceDisplayColumns(
       flex: 1,
       valueGetter: (_, row) => requireTraceRow(rows, row).errorSpanCount
     }
-  };
-  return display.columns.map(key => ({ ...definitions[key], headerName: t(`explore.traceColumns.fields.${key}`) }));
+  } satisfies Partial<Record<HertzBeatTraceColumn, GridColDef<TraceTableRow>>>;
+}
+
+export function traceDisplayColumns(
+  host: TraceTableHost,
+  display: HertzBeatTraceDisplay,
+  t: TFunction,
+  resize?: {
+    preview: { column: HertzBeatTraceColumn; width: number } | undefined;
+    onPreview: (column: HertzBeatTraceColumn, width: number | undefined) => void;
+  }
+): GridColDef<TraceTableRow>[] {
+  const definitions = traceColumnDefinitions(host, t);
+  return display.columns.filter(isTraceListColumn).map(key => {
+    const definition = definitions[key];
+    const label = t(`explore.traceColumns.fields.${key}`);
+    const controls = display.columnControls;
+    if (!controls || !resize) return { ...definition, headerName: label };
+    const { preview, onPreview } = resize;
+    const width = preview?.column === key ? preview.width : controls.widths[key];
+    return {
+      ...definition,
+      headerName: label,
+      resizable: false,
+      headerClassName: styles.editableHeader!,
+      ...(width != null && { width, minWidth: MIN_LOG_COLUMN_WIDTH, flex: 0 }),
+      renderHeader: () => (
+        <TraceColumnHeader
+          column={key}
+          field={definition.field}
+          columns={display.columns}
+          label={label}
+          controls={controls}
+          onPreview={width => onPreview(key, width)}
+          t={t}
+        />
+      )
+    };
+  });
 }

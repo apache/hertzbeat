@@ -36,6 +36,8 @@ import org.apache.hertzbeat.observability.logs.service.LogQueryService;
 import org.apache.hertzbeat.warehouse.query.admission.ObservabilityQueryAdmissionService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -43,16 +45,17 @@ class LogComparisonSourceHttpContractTest {
     @AfterEach
     void clear() { AuthTokenRequestContext.clear(); }
 
-    @Test
-    void historicalComparisonAcceptsFullTextForEitherSource() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"*:private-marker", "CIDR(@network.ip,10.0.0.0/8)"})
+    void historicalComparisonAcceptsStructuredSearchForEitherSource(String expression) throws Exception {
         AuthTokenRequestContext.bindWorkspaceId("default");
         var service = mock(LogQueryService.class);
         var mvc = MockMvcBuilders.standaloneSetup(new LogQueryController(service,
                         new ObservabilityQueryAdmissionService(8, 8, 8, 4, 8, Duration.ofMillis(100)), null))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
         for (String id : new String[] {"a", "b"}) {
-            String a = "a".equals(id) ? "*:private-marker" : "*";
-            String b = "b".equals(id) ? "*:private-marker" : "*";
+            String a = "a".equals(id) ? expression : "*";
+            String b = "b".equals(id) ? expression : "*";
             mvc.perform(post("/api/logs/analysis/compare").contentType(MediaType.APPLICATION_JSON).content(
                             "{\"version\":1,\"parameters\":{\"start\":\"1000\",\"end\":\"5000\"},\"queries\":["
                                     + "{\"id\":\"a\",\"searchSyntax\":\"structured-v1\",\"search\":\"" + a + "\"},"
@@ -77,7 +80,7 @@ class LogComparisonSourceHttpContractTest {
                 new ObservabilityQueryAdmissionService(8, 8, 8, 4, 8, Duration.ofMillis(100)), null);
         var mvc = MockMvcBuilders.standaloneSetup(controller).setControllerAdvice(new GlobalExceptionHandler()).build();
         for (String id : new String[] {"a", "b"}) {
-            for (String expression : new String[] {"status:ERROR OR", "CIDR(@network.ip,10.0.0.0/8)"}) {
+            for (String expression : new String[] {"status:ERROR OR", "@network.items[*].ip:value"}) {
                 String a = "a".equals(id) ? expression : "*";
                 String b = "b".equals(id) ? expression : "*";
                 var result = mvc.perform(post("/api/logs/analysis/compare").contentType(MediaType.APPLICATION_JSON).content(
@@ -86,7 +89,7 @@ class LogComparisonSourceHttpContractTest {
                                 + "{\"id\":\"b\",\"searchSyntax\":\"structured-v1\",\"search\":\"" + b + "\"}]}"))
                         .andExpect(status().isBadRequest()).andExpect(jsonPath("$.msg").value("observability_log_filter_invalid"))
                         .andExpect(jsonPath("$.data.source").value(id));
-                if (expression.startsWith("CIDR(")) { result.andExpect(jsonPath("$.data.reason").value("cidr_unsupported")); }
+                if (expression.contains("[*]")) { result.andExpect(jsonPath("$.data.reason").value("nested_path_unsupported")); }
                 else { result.andExpect(jsonPath("$.data.reason").doesNotExist()); }
                 org.junit.jupiter.api.Assertions.assertFalse(result.andReturn().getResponse().getContentAsString().contains(expression));
             }
@@ -98,8 +101,8 @@ class LogComparisonSourceHttpContractTest {
                 .andExpect(jsonPath("$.data.start").value(15)).andExpect(jsonPath("$.data.end").value(15))
                 .andExpect(jsonPath("$.data.reason").doesNotExist()).andExpect(jsonPath("$.data.source").doesNotExist());
         mvc.perform(get("/api/logs/analysis").param("start", "1000").param("end", "5000")
-                        .param("searchSyntax", "structured-v1").param("search", "CIDR(@network.ip,10.0.0.0/8)"))
-                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.data.reason").value("cidr_unsupported"))
+                        .param("searchSyntax", "structured-v1").param("search", "@network.items[*].ip:value"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.data.reason").value("nested_path_unsupported"))
                 .andExpect(jsonPath("$.data.source").doesNotExist());
         verifyNoInteractions(service);
     }

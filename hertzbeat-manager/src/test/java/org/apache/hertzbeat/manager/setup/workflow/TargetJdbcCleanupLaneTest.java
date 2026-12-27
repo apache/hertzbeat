@@ -302,6 +302,7 @@ class TargetJdbcCleanupLaneTest {
     void closeStartsExactRetainedCleanupAndKeepsItRetryableUntilSuccess() throws Exception {
         Connection connection = mock(Connection.class);
         doThrow(new SQLException("private retained cleanup"))
+                .doThrow(new SQLException("private retry cleanup"))
                 .doNothing()
                 .when(connection).close();
         // Complete the first failure before retrying so the assertions do not depend on worker scheduling.
@@ -313,9 +314,12 @@ class TargetJdbcCleanupLaneTest {
             verify(connection).close();
             assertThat(lane.acquisitionFailure()).isEqualTo(TargetJdbcConnectionErrorCode.CLEANUP_REQUIRED);
 
-            lane.retry(deadline());
-
+            assertCleanupRequired(() -> lane.retry(deadline()));
             verify(connection, times(2)).close();
+            assertThat(lane.acquisitionFailure()).isEqualTo(TargetJdbcConnectionErrorCode.CLEANUP_REQUIRED);
+
+            lane.retry(deadline());
+            verify(connection, times(3)).close();
             assertThat(lane.acquisitionFailure()).isEqualTo(TargetJdbcConnectionErrorCode.FACTORY_CLOSED);
         }
     }

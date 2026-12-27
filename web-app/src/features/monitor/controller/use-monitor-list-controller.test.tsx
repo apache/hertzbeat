@@ -46,6 +46,7 @@ import {
 } from './use-monitor-list-controller';
 import { MonitorListToolbar } from '../components/monitor-list-toolbar';
 import { MonitorContractError } from '../model/monitor-contract';
+import { verifyMonitorMutation } from './monitor-command-verification';
 import { monitorQueryKeys } from './monitor-query-keys';
 
 const initialMonitorPage = {
@@ -170,6 +171,29 @@ describe('useMonitorListController URL evidence', () => {
     );
   });
 
+  it('clears active filters and both drafts together without losing the sort or page size', async () => {
+    const view = renderHook(() => useMonitorListController(), {
+      wrapper: wrapper(['/monitors?search=cart&labels=env%3Alive&app=http&status=1&sort=name&order=asc&pageSize=20'], 0)
+    });
+    await waitFor(() => expect(view.result.current.state.monitors.kind).toBe('ready'));
+    act(() => view.result.current.actions.setSearch('unsubmitted'));
+    act(() => view.result.current.actions.setLabels('env:test'));
+    act(() => view.result.current.actions.clearFilters());
+    await waitFor(() =>
+      expect(api.loadMonitors.mock.lastCall?.[0]).toMatchObject({
+        search: '',
+        labels: '',
+        app: '',
+        status: '9',
+        pageIndex: 0,
+        pageSize: 20,
+        sort: 'name',
+        order: 'asc'
+      })
+    );
+    expect(view.result.current.state.draft).toEqual({ search: '', labels: '' });
+  });
+
   it('preserves unsubmitted search and tag drafts through immediate filters without querying them', async () => {
     const view = renderHook(() => ({ controller: useMonitorListController(), navigate: useNavigate() }), {
       wrapper: wrapper(['/monitors?search=committed&labels=env%3Alive'], 0)
@@ -207,6 +231,27 @@ describe('useMonitorListController URL evidence', () => {
     });
     await waitFor(() => expect(view.result.current.controller.state.draft.search).toBe('draft'));
   });
+
+  it.each(['submitSearch', 'submitFilters'] as const)(
+    'reads the first collection result when %s is repeated without changing filters',
+    async submit => {
+      const pending = { ...initialMonitorPage, content: [{ ...initialMonitorPage.content[0], status: 3 }] };
+      const ready = { ...initialMonitorPage, content: [{ ...initialMonitorPage.content[0], status: 1 }] };
+      api.loadMonitors.mockResolvedValueOnce(pending).mockResolvedValueOnce(ready);
+      const view = renderHook(() => ({ list: useMonitorListController(), location: useLocation() }), {
+        wrapper: wrapper(['/monitors?app=website'], 0)
+      });
+      await waitFor(() =>
+        expect(view.result.current.list.state.monitors).toMatchObject({ kind: 'ready', records: pending.content })
+      );
+      const key = view.result.current.location.key;
+      act(() => view.result.current.list.actions[submit]());
+      await waitFor(() => expect(api.loadMonitors).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(view.result.current.list.state.refreshing).toBe(false));
+      expect(view.result.current.list.state.monitors).toMatchObject({ kind: 'ready', records: ready.content });
+      expect(view.result.current.location.key).toBe(key);
+    }
+  );
 
   it('normalizes explicitly submitted drafts even when the committed text is unchanged', async () => {
     const view = renderHook(() => useMonitorListController(), {
@@ -264,6 +309,53 @@ describe('useMonitorListController URL evidence', () => {
     api.loadMonitors.mockResolvedValue({ content: [], totalElements: 0, totalPages: 0, number: 0, size: 10 });
     const view = renderHook(() => useMonitorListController(), { wrapper: wrapper(['/monitors'], 0) });
     await waitFor(() => expect(view.result.current.state.monitors.kind).toBe('empty'));
+  });
+
+  it('rechecks a retained row command and edit link when the target leaves the current page', async () => {
+    const view = renderHook(() => ({ controller: useMonitorListController(), location: useLocation() }), {
+      wrapper: wrapper(['/monitors'], 0)
+    });
+    await waitFor(() => expect(view.result.current.controller.state.monitors.kind).toBe('ready'));
+    const { actions } = view.result.current.controller;
+    api.loadMonitors.mockResolvedValue({
+      ...initialMonitorPage,
+      content: [{ ...initialMonitorPage.content[0], id: 8 }]
+    });
+    await act(async () => {
+      await actions.refresh();
+    });
+    await waitFor(() =>
+      expect(view.result.current.controller.state.monitors).toMatchObject({ kind: 'ready', records: [{ id: 8 }] })
+    );
+    await act(() => actions.run('copy', [7]));
+    await act(() => actions.run('delete', [7]));
+    await act(() => actions.run('pause', [7, 8]));
+    expect(api.mutateMonitors).not.toHaveBeenCalled();
+    act(() => actions.open(7, 'edit'));
+    expect(view.result.current.location.pathname).toBe('/monitors');
+    act(() => view.result.current.controller.actions.open(8, 'edit'));
+    expect(view.result.current.location.pathname).toContain('/monitors/8');
+  });
+
+  it('retires retained row commands on a scope change or unmount, even if the same id returns', async () => {
+    const view = renderHook(() => ({ controller: useMonitorListController(), navigate: useNavigate() }), {
+      wrapper: wrapper(['/monitors?search=one'], 0)
+    });
+    await waitFor(() => expect(view.result.current.controller.state.monitors.kind).toBe('ready'));
+    const { run, runBulk } = view.result.current.controller.actions;
+    await act(() => view.result.current.navigate('/monitors?search=two'));
+    await waitFor(() => expect(view.result.current.controller.state.monitors.kind).toBe('ready'));
+    await act(() => view.result.current.navigate('/monitors?search=one'));
+    await waitFor(() => expect(view.result.current.controller.state.monitors.kind).toBe('ready'));
+    await act(() => run('delete', [7]));
+    act(() => view.result.current.controller.actions.selectIds([7]));
+    await act(() => runBulk('delete'));
+    const current = view.result.current.controller.actions;
+    expect(view.result.current.controller.state.selectedIds).toEqual([7]);
+    view.unmount();
+    await current.run('delete', [7]);
+    await current.runBulk('delete');
+    expect(api.mutateMonitors).not.toHaveBeenCalled();
   });
 
   it('keeps the two-minute interval explicit so automatic reads can be reconciled', () => {
@@ -436,6 +528,21 @@ describe('useMonitorListController URL evidence', () => {
     await waitFor(() => expect(view.result.current.state.monitors.kind).toBe('unavailable'));
   });
 
+  it.each([
+    ['enable', 3, 'verified'],
+    ['enable', 1, 'verified'],
+    ['enable', 2, 'verified'],
+    ['enable', 0, 'error'],
+    ['enable', 99, 'error'],
+    ['pause', 3, 'error'],
+    ['pause', 0, 'verified']
+  ] as const)('validates %s when the reread returns monitor status %i', async (action, status, kind) => {
+    const detail = detailWithStatus(status);
+    api.loadMonitorDetail.mockResolvedValueOnce(detail);
+    const proof = await verifyMonitorMutation(action, [7], new AbortController().signal);
+    expect(proof).toEqual({ kind, evidence: [{ kind: 'detail', detail }] });
+  });
+
   it('requires exact paused status before completing a pause command', async () => {
     const pausedDetail = {
       monitor: { id: 7, name: 'epoch', app: 'website', instance: 'zero', status: 0 },
@@ -460,6 +567,10 @@ describe('useMonitorListController URL evidence', () => {
   });
 
   it('publishes available detail proof when another bulk target is unavailable', async () => {
+    api.loadMonitors.mockResolvedValueOnce({
+      content: [...initialMonitorPage.content, { ...initialMonitorPage.content[0], id: 8 }],
+      totalElements: 2
+    });
     const pausedDetail = detailWithStatus(0);
     api.loadMonitorDetail.mockImplementation((id: number) =>
       id === 7 ? Promise.resolve(pausedDetail) : Promise.reject(new ApiMessageError('offline', { status: 503 }))
@@ -474,7 +585,9 @@ describe('useMonitorListController URL evidence', () => {
     const view = renderHook(() => useMonitorListController(), { wrapper: wrapper(['/monitors'], 0, client) });
     await waitFor(() => expect(view.result.current.state.monitors.kind).toBe('ready'));
 
-    await act(() => view.result.current.actions.run('pause', [7, 8]));
+    act(() => view.result.current.actions.selectIds([7, 8]));
+    await act(() => view.result.current.actions.runBulk('pause'));
+    expect(api.mutateMonitors).toHaveBeenCalledWith('pause', [7, 8], expect.any(AbortSignal));
 
     expect(client.getQueryData(monitorQueryKeys.detail(7))).toEqual(pausedDetail);
     expect(client.getQueryData(monitorQueryKeys.detail(8))).toMatchObject({ monitor: { id: 8, status: 1 } });

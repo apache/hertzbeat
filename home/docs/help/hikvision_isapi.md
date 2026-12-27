@@ -18,7 +18,7 @@ keywords: [ monitor, hikvision_isapi ]
 | Username | Login username for Hikvision device. |
 | Password | Login password for Hikvision device. |
 | SSL | Whether to enable HTTPS, disabled by default. |
-| Collection Interval | The interval time for periodic data collection, in seconds. The minimum interval is 30 seconds. |
+| Collection Interval | The interval time for periodic data collection, in seconds. The minimum interval is 10 seconds. |
 
 ## Metrics
 

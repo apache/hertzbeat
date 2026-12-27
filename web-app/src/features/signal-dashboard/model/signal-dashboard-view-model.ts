@@ -17,12 +17,13 @@
 
 import type { HertzBeatDashboardDocument } from '@/platform/perses';
 import type { ExactTimeWindow } from '@/shared/query-context';
-import type { DashboardEditor } from './signal-dashboard-editor-model';
+import type { DashboardEditor, PanelJsonChange } from './signal-dashboard-editor-model';
 import type { SignalDashboardRecord } from './signal-dashboard-record';
 import type { DashboardQueryControls, DashboardVariables } from './signal-dashboard-view-query';
 import type { IncomingDashboardPanel } from './signal-dashboard-handoff';
 
 type DashboardViewState = {
+  monitorId?: number | undefined;
   runtimeIdentity: string;
   records: SignalDashboardRecord[];
   listState: 'loading' | 'error' | 'ready';
@@ -42,13 +43,14 @@ type DashboardViewState = {
   timeZone: string;
   fixedTime: boolean;
   validView: boolean;
+  syncingTime: boolean;
   refreshRevision: number;
   returnPath: string | undefined;
 };
 export type DashboardViewActions = {
   open: (key?: string) => void;
-  begin: (mode: 'new' | 'edit' | 'copy' | 'upgrade') => void;
-  update: (document: HertzBeatDashboardDocument) => void;
+  begin: (mode: 'new' | 'edit' | 'copy') => void;
+  update: (document: HertzBeatDashboardDocument, json?: PanelJsonChange) => void;
   cancel: () => void;
   save: () => Promise<void>;
   remove: (record: SignalDashboardRecord) => Promise<void>;
@@ -62,3 +64,10 @@ export type DashboardViewActions = {
   dismissIncoming: () => void;
 };
 export type DashboardViewProps = { state: DashboardViewState; actions: DashboardViewActions };
+
+export type PanelEditorProps = {
+  document: HertzBeatDashboardDocument;
+  panelId: string;
+  update: (document: HertzBeatDashboardDocument, json?: PanelJsonChange) => void;
+  disabled: boolean;
+};

@@ -19,6 +19,7 @@ import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { ActiveLocationKey } from '@/shared/navigation/active-location-key';
 import { useSharedTime } from './time-context';
 import type { TimeOwnership } from './time-model';
 import { GlobalTimeProvider, RouteTimeProvider } from './time-provider';
@@ -52,6 +53,13 @@ describe('RouteTimeProvider', () => {
     expect(routed.current().window).toEqual({ from: 5_000, to: 6_000 });
     await act(async () => routed.router.navigate(-1));
     await waitFor(() => expect(routed.router.state.location.search).toBe('?signal=metrics'));
+  });
+
+  it('does not clear a malformed window after a different history entry has taken ownership', () => {
+    const search = '?signal=logs&start=2000&end=1000';
+    const routed = renderTime(['/explore' + search], 0, 'route_owned', true, () => 'next-entry');
+    expect(routed.router.state.location.search).toBe(search);
+    expect(routed.current().headerMode).toBe('hidden');
   });
 
   it('lets a route-owned canonical model preserve invalid exact evidence until it replaces the location', () => {
@@ -127,7 +135,8 @@ function renderTime(
   entries: string[],
   initialIndex = 0,
   policy: TimeOwnership = 'route_owned',
-  canonicalizeInvalidExact = true
+  canonicalizeInvalidExact = true,
+  readKey: (() => string) | null = null
 ) {
   let value: ReturnType<typeof useSharedTime> | undefined;
   function Probe() {
@@ -149,7 +158,11 @@ function renderTime(
     ],
     { initialEntries: entries, initialIndex }
   );
-  const view = render(<RouterProvider router={router} />);
+  const view = render(
+    <ActiveLocationKey.Provider value={readKey}>
+      <RouterProvider router={router} />
+    </ActiveLocationKey.Provider>
+  );
   return {
     router,
     unmount: view.unmount,

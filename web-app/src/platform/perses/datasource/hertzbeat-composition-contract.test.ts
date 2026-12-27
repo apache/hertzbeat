@@ -48,3 +48,27 @@ describe('controlled metric composition document', () => {
     expect(hertzBeatQuerySchema.safeParse({ ...query, plan: { ...query.plan, ...changes } }).success).toBe(false);
   });
 });
+
+it('admits multiweek forecast charts only when every source has a bounded bucket resolution', () => {
+  const width = 3600;
+  const timeWindow = { from: 1_000, to: 1_000 + 503 * width * 1000 };
+  const row = {
+    refId: 'a',
+    metric: 'water_level',
+    aggregation: 'avg',
+    rollupPlan: { mode: 'fixed', aggregation: 'avg', intervalSeconds: width }
+  };
+  const formulas = [{ id: 'f1', expression: "forecast(a, 'seasonal', 2, seasonality='daily')" }];
+  const withRows = (rows: object[]) =>
+    hertzBeatQuerySchema.safeParse({ ...query, timeWindow, plan: { version: 1, queries: rows, formulas } }).success;
+  expect(withRows([row])).toBe(true);
+  expect(withRows([row, { refId: 'b', metric: 'water_level' }])).toBe(false);
+  expect(withRows([{ ...row, rollupPlan: { ...row.rollupPlan, intervalSeconds: 60 } }])).toBe(false);
+  const metric = {
+    name: row.metric,
+    temporalAggregation: 'rollup_v2:' + JSON.stringify(row.rollupPlan)
+  };
+  expect(
+    hertzBeatQuerySchema.safeParse({ signal: 'metrics', queryKind: 'time-series', metric, timeWindow }).success
+  ).toBe(true);
+});

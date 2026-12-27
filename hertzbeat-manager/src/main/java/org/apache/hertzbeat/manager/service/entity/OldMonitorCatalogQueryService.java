@@ -17,8 +17,11 @@
 
 package org.apache.hertzbeat.manager.service.entity;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.apache.hertzbeat.common.entity.manager.Monitor;
 import org.apache.hertzbeat.manager.dao.MonitorDao;
@@ -41,25 +44,34 @@ public class OldMonitorCatalogQueryService {
         if (monitorId == null) {
             return Optional.empty();
         }
-        return monitorDao.findById(monitorId);
+        return monitorDao.findByWorkspaceIdAndId(MonitorWorkspace.current(), monitorId);
     }
 
     public Optional<Monitor> findMonitorByName(String name) {
-        return monitorDao.findMonitorByNameEquals(name);
+        return monitorDao.findByWorkspaceIdAndName(MonitorWorkspace.current(), name);
     }
 
     public List<Monitor> findMonitorsByApp(String app) {
+        return monitorDao.findByWorkspaceIdAndApp(MonitorWorkspace.current(), app);
+    }
+
+    /** Template changes apply to every scheduled job using that installation-wide definition. */
+    public List<Monitor> findMonitorsForTemplateRefresh(String app) {
         return monitorDao.findMonitorsByAppEquals(app);
     }
 
     public List<Long> findAllMonitorIds() {
-        return monitorDao.findAll()
-                .stream()
-                .map(Monitor::getId)
-                .collect(Collectors.toList());
+        return monitorDao.findIdsByWorkspaceId(MonitorWorkspace.current());
+    }
+
+    public void requireMonitorIds(Collection<Long> ids) {
+        Set<Long> requested = ids.stream().filter(Objects::nonNull).collect(Collectors.toSet());
+        if (!requested.isEmpty() && monitorDao.countByWorkspaceIdAndIdIn(MonitorWorkspace.current(), requested) != requested.size()) {
+            throw new IllegalArgumentException("Monitor not found");
+        }
     }
 
     public List<AppCount> findAppStatusCounts() {
-        return monitorDao.findAppsStatusCount();
+        return monitorDao.findAppsStatusCount(MonitorWorkspace.current());
     }
 }

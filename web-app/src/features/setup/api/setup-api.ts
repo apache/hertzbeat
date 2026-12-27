@@ -16,6 +16,7 @@
  */
 
 import { apiFetch } from '@/core/http/http-client';
+import { reportSetupStatusFailure } from './setup-status-diagnostics';
 
 import type { SetupErrorCode } from '../model/setup-contract';
 import type { SetupAdministratorRequest } from '../model/setup-administrator';
@@ -48,7 +49,12 @@ const readOptions: RequestInit = { method: 'GET', credentials: 'include', cache:
 
 export async function loadSetupStatus(signal?: AbortSignal) {
   const response = await request(setupApiPaths.status, withSignal(readOptions, signal));
-  return parseSetupStatus(await responseJson(response));
+  try {
+    return parseSetupStatus(await responseJson(response));
+  } catch (error) {
+    reportSetupStatusFailure('contract', error, response);
+    throw error;
+  }
 }
 
 export async function loadSetupOperation(operationId: string, signal?: AbortSignal) {
@@ -120,17 +126,21 @@ async function request(path: string, init: RequestInit) {
   try {
     response = await apiFetch(path, init);
   } catch (error) {
+    if (path === setupApiPaths.status) reportSetupStatusFailure('transport', error);
     throw normalizeTransportFailure(error);
   }
   if (response.ok) return response;
-  throw await httpFailure(response);
+  const failure = await httpFailure(response);
+  if (path === setupApiPaths.status) reportSetupStatusFailure('http', failure, response);
+  throw failure;
 }
 
 async function httpFailure(response: Response) {
   let errorCode: SetupErrorCode | undefined;
   try {
     errorCode = parseSetupError(await response.json()).errorCode;
-  } catch {
+  } catch (error) {
+    if (isAbortError(error)) throw error;
     // Error bodies are optional transport evidence; never expose raw server content.
   }
   return new SetupRequestError('http', response.status, errorCode);
@@ -139,7 +149,8 @@ async function httpFailure(response: Response) {
 async function responseJson(response: Response) {
   try {
     return (await response.json()) as unknown;
-  } catch {
+  } catch (error) {
+    if (isAbortError(error)) throw error;
     throw new SetupRequestError('contract', response.status);
   }
 }
@@ -180,7 +191,7 @@ function attachmentMetadata(headers: Headers) {
 }
 
 function isAbortError(error: unknown): error is Error & { name: 'AbortError' } {
-  return error instanceof Error && error.name === 'AbortError';
+  return (error instanceof Error || error instanceof DOMException) && error.name === 'AbortError';
 }
 
 function normalizeTransportFailure(error: unknown) {

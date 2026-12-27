@@ -160,7 +160,21 @@ const spanRow = z
     spanKind: z.string().nullable(),
     status: z.enum(['ERROR', 'OK', 'UNSET']),
     startTimeUnixNano: nano,
-    durationNanos: nano.nullable()
+    durationNanos: nano.nullable(),
+    display: z
+      .object({
+        httpMethod: z.string().min(1).max(32).optional(),
+        httpStatus: z.number().int().min(100).max(599).nullable(),
+        execution: z
+          .object({
+            state: z.enum(['complete', 'incomplete', 'limit', 'unavailable']),
+            services: z.array(z.object({ service: z.string().min(1), nanos: nano }).strict()).max(256)
+          })
+          .strict()
+          .refine(value => (value.state === 'complete' ? value.services.length > 0 : value.services.length === 0))
+      })
+      .strict()
+      .optional()
   })
   .strict();
 export const traceSpanPageSchema = evidence(

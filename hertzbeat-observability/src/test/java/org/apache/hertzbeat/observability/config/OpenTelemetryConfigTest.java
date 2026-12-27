@@ -38,7 +38,6 @@ import java.util.function.BiFunction;
 import java.util.function.Function;
 import org.apache.hertzbeat.common.observability.gateway.SelfTelemetryProperties;
 import org.mockito.ArgumentCaptor;
-import org.apache.hertzbeat.observability.ingestion.forwarder.GreptimeOtlpForwarder;
 import org.apache.hertzbeat.warehouse.constants.WarehouseConstants;
 import org.apache.hertzbeat.warehouse.store.history.tsdb.greptime.GreptimeProperties;
 import org.junit.jupiter.api.Test;
@@ -62,7 +61,7 @@ class OpenTelemetryConfigTest {
         );
 
         assertEquals(WarehouseConstants.LOG_TABLE_NAME, headers.get("X-Greptime-Log-Table-Name"));
-        assertEquals(GreptimeOtlpForwarder.LOG_PIPELINE_NAME, headers.get("X-Greptime-Log-Pipeline-Name"));
+        assertFalse(headers.containsKey("X-Greptime-Log-Pipeline-Name"));
     }
 
     @Test
@@ -75,8 +74,8 @@ class OpenTelemetryConfigTest {
 
         assertEquals("observability", logHeaders.get("X-Greptime-DB-Name"));
         assertEquals("observability", traceHeaders.get("X-Greptime-DB-Name"));
-        assertEquals("hzb_traces", traceHeaders.get("X-Greptime-Trace-Table-Name"));
-        assertEquals("greptime_trace_v1", traceHeaders.get("X-Greptime-Pipeline-Name"));
+        assertEquals("hertzbeat_otlp_traces", traceHeaders.get("X-Greptime-Trace-Table-Name"));
+        assertEquals("greptime_trace_v2", traceHeaders.get("X-Greptime-Pipeline-Name"));
     }
 
     @Test
@@ -131,8 +130,8 @@ class OpenTelemetryConfigTest {
                 traceEndpoint(config, greptime, ingress));
         Map<String, String> headers = traceHeaders(config, greptime, ingress);
         assertEquals("observability", headers.get("X-Greptime-DB-Name"));
-        assertEquals("hzb_traces", headers.get("X-Greptime-Trace-Table-Name"));
-        assertEquals("greptime_trace_v1", headers.get("X-Greptime-Pipeline-Name"));
+        assertEquals("hertzbeat_otlp_traces", headers.get("X-Greptime-Trace-Table-Name"));
+        assertEquals("greptime_trace_v2", headers.get("X-Greptime-Pipeline-Name"));
     }
 
     @Test

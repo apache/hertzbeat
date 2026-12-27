@@ -27,8 +27,7 @@ import type { useLabelEditorController } from '../controller/label-editor-contro
 import type { useLabelQueryController } from '../controller/label-query-controller';
 import type { useLabelResourceController } from '../controller/label-resource-controller';
 import type { LabelRecovery } from '../controller/label-save-recovery-controller';
-import type { LabelActionCapabilities } from '../model/label-model';
-import type { LabelRecord } from '../model/label-model';
+import type { LabelActionCapabilities, LabelRecord } from '../model/label-model';
 import styles from '../components/label.module.css';
 
 type LabelQueryController = ReturnType<typeof useLabelQueryController>;
@@ -213,6 +212,7 @@ function LabelToolbar(props: LabelToolbarProps) {
           disabled={props.saving}
           placeholder={t('labels.search')}
           submitLabel={t('common.query')}
+          submitType="default"
           value={props.draftSearch}
           onChange={props.onSearchChange}
           onSubmit={props.onSubmitSearch}

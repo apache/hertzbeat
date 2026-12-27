@@ -26,6 +26,20 @@ import { buildExploreDashboardHandoff } from '@/features/explore/model/explore-d
 
 const document = parseHertzBeatDashboardDocument(fixture);
 const timeWindow = { from: 1_780_000_000_000, to: 1_780_000_060_000 };
+it('keeps a stored metric panel usable when its full plan cannot fit in an Explore link', () => {
+  const metricFilter = `cluster = "${'x%'.repeat(500)}"`;
+  const queries = ['a', 'b', 'c', 'd'].map(refId => ({ refId, metric: 'queue', metricFilter, alias: refId }));
+  const query = {
+    signal: 'metrics' as const,
+    queryKind: 'composition' as const,
+    plan: { version: 1 as const, queries, formulas: [] },
+    timeWindow
+  };
+  expect(buildDashboardPanelExploreLink(query, 'UTC')).toEqual({ state: 'unsupported', reason: 'query' });
+  const shorter = { ...query, plan: { ...query.plan, queries: queries.slice(0, 1) } };
+  expect(buildDashboardPanelExploreLink(shorter, 'UTC').state).toBe('ready');
+});
+
 const resolve = (id: string, variableValues = {}) =>
   resolveDashboardPanelQuery({
     panel: document.spec.panels[id]!,
@@ -58,7 +72,7 @@ describe('Dashboard panel query resolution', () => {
       expect(returned.signal === 'logs' && returned.logCalculatedV2).toBe(logCalculatedV2);
     }
     const corrupted = structuredClone(panel);
-    const query = corrupted.spec.queries[0].spec.plugin.spec.query;
+    const query = corrupted.spec.queries[0]!.spec.plugin.spec.query;
     if (query.signal !== 'logs') throw new Error('Expected logs panel');
     query.logCalculatedV2 = logCalculatedV2.replace('"version":2', '"version":1');
     expect(resolveDashboardPanelQuery({ panel: corrupted, variables: [], variableValues: {}, timeWindow })).toEqual({
@@ -99,7 +113,7 @@ describe('Dashboard panel query resolution', () => {
   });
   it('rejects unresolved placeholders outside the allowed context fields', () => {
     const panel = structuredClone(document.spec.panels.logs!);
-    const query = panel.spec.queries[0].spec.plugin.spec.query;
+    const query = panel.spec.queries[0]!.spec.plugin.spec.query;
     if (query.signal !== 'logs') throw new Error('Fixture invalid');
     query.search = '${serviceName}';
     expect(
@@ -112,7 +126,7 @@ describe('Dashboard panel query resolution', () => {
     expect(result.state).toBe('ready');
     if (result.state === 'ready') expect(result.query.context).toBeUndefined();
     const panel = structuredClone(document.spec.panels.trace!);
-    panel.spec.queries[0].spec.plugin.spec.query.context = { serviceName: 'checkout' };
+    panel.spec.queries[0]!.spec.plugin.spec.query.context = { serviceName: 'checkout' };
     expect(
       resolveDashboardPanelQuery({ panel, variables: document.spec.variables, variableValues: {}, timeWindow })
     ).toEqual({ state: 'invalid' });
@@ -312,7 +326,7 @@ describe('Trace analytics reverse handoff', () => {
       attributeFilter: 'http.route = "/failure"',
       ...(queryKind === 'groups'
         ? { population: 'matched_spans' as const, groupBy: 'operationName' as const, orderBy: 'count-desc' as const }
-        : { sort: 'duration_desc' as const })
+        : { sort: 'duration_desc' as const, limit: 73 })
     };
     const result = buildDashboardPanelExploreLink(
       query as Parameters<typeof buildDashboardPanelExploreLink>[0],
@@ -326,6 +340,7 @@ describe('Trace analytics reverse handoff', () => {
     expect(JSON.parse(params.get('traceView')!)).toMatchObject({
       population: 'matched_spans',
       mode: queryKind === 'groups' ? 'groups' : 'list',
+      ...(queryKind === 'spans' ? { spanPageSize: 73 } : {}),
       columns: ['traceName', 'duration'],
       density: 'comfortable'
     });
@@ -397,4 +412,55 @@ it('preserves structured search syntax when returning a Dashboard panel to Explo
     searchSyntax: 'structured-v1',
     query: 'status:error OR status:warn'
   });
+});
+
+it('does not reinterpret native monitor samples as an Explore metric', () => {
+  const panel = structuredClone(document.spec.panels.jvm!);
+  const query = panel.spec.queries[0]!.spec.plugin.spec.query;
+  if (query.signal !== 'metrics' || query.queryKind !== 'time-series') throw new Error('Metric fixture');
+  delete query.context;
+  delete query.limit;
+  query.metric = { name: 'keyword', monitor: { mode: 'fixed', app: 'website', group: 'summary', ids: [9] } };
+  const resolved = resolveDashboardPanelQuery({ panel, variables: [], variableValues: {}, timeWindow });
+  expect(resolved.state).toBe('ready');
+  if (resolved.state === 'ready')
+    expect(buildDashboardPanelExploreLink(resolved.query, 'UTC')).toEqual({ state: 'unsupported', reason: 'query' });
+});
+
+it('resolves only following monitor sources and preserves the saved selection', () => {
+  const panel = structuredClone(document.spec.panels.jvm!);
+  const query = panel.spec.queries[0]!.spec.plugin.spec.query;
+  if (query.signal !== 'metrics' || query.queryKind !== 'time-series') throw new Error('Metric fixture');
+  delete query.context;
+  delete query.limit;
+  query.metric = { name: 'keyword', monitor: { mode: 'follow', app: 'website', group: 'summary' } };
+  const input = { panel, variables: [], variableValues: {}, timeWindow };
+  expect(resolveDashboardPanelQuery(input)).toEqual({ state: 'invalid' });
+  expect(resolveDashboardPanelQuery({ ...input, monitorId: 9 })).toMatchObject({
+    query: { metric: { monitor: { mode: 'fixed', ids: [9] } } }
+  });
+  expect(query.metric.monitor?.mode).toBe('follow');
+  query.metric.monitor = { mode: 'fixed', app: 'website', group: 'summary', ids: [1, 2] };
+  expect(resolveDashboardPanelQuery({ ...input, monitorId: 9 })).toMatchObject({
+    query: { metric: { monitor: { ids: [1, 2] } } }
+  });
+});
+
+it('requires a compatible selector for a following panel without changing fixed sources', () => {
+  const candidate = structuredClone(document);
+  const query = candidate.spec.panels.jvm!.spec.queries[0]!.spec.plugin.spec.query;
+  if (query.signal !== 'metrics' || query.queryKind !== 'time-series') throw new Error('Metric fixture');
+  delete query.context;
+  delete query.limit;
+  query.metric = { name: 'keyword', monitor: { mode: 'follow', app: 'website', group: 'summary' } };
+  expect(() => parseHertzBeatDashboardDocument(candidate)).toThrow();
+  candidate.spec.monitorSelector = { app: 'linux', defaultId: 9 };
+  expect(() => parseHertzBeatDashboardDocument(candidate)).toThrow();
+  candidate.spec.monitorSelector = { app: 'website', defaultId: 0 };
+  expect(() => parseHertzBeatDashboardDocument(candidate)).toThrow();
+  candidate.spec.monitorSelector = { app: 'website', defaultId: 9 };
+  expect(parseHertzBeatDashboardDocument(candidate).spec.monitorSelector).toEqual({ app: 'website', defaultId: 9 });
+  query.metric.monitor = { mode: 'fixed', ids: [1], app: 'website', group: 'summary' };
+  delete candidate.spec.monitorSelector;
+  expect(parseHertzBeatDashboardDocument(candidate).spec.monitorSelector).toBeUndefined();
 });

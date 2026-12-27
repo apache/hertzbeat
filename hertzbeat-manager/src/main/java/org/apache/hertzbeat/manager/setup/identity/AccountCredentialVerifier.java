@@ -62,8 +62,12 @@ public final class AccountCredentialVerifier {
         return account.getPassword().equals(legacyMd5(supplied, account.getSalt()));
     }
 
-    public boolean usable(SurenessAccount account) {
+    public static boolean usable(SurenessAccount account) {
         return account != null && !account.isDisabledAccount() && !account.isExcessiveAttempts();
+    }
+
+    public static boolean isAdministrator(SurenessAccount account) {
+        return usable(account) && account.getOwnRoles() != null && account.getOwnRoles().contains("admin");
     }
 
     private static String legacyMd5(char[] supplied, String salt) {

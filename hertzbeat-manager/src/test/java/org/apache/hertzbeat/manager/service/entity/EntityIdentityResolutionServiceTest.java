@@ -61,15 +61,12 @@ class EntityIdentityResolutionServiceTest {
     private EntityWorkspaceAccessService entityWorkspaceAccessService;
 
     @Test
-    void resolveMonitorBindingCandidatesFiltersWorkspaceAndScoresCanonicalIdentities() {
+    void resolveMonitorBindingCandidatesFiltersWorkspaceAndScoresInferredServiceNames() {
         Monitor monitor = Monitor.builder()
                 .id(501L)
                 .app("springboot3")
                 .name("checkout-api")
-                .labels(Map.of(
-                        "service.name", "checkout-api",
-                        "service.namespace", "payments"
-                ))
+                .labels(Map.of("service.namespace", "payments"))
                 .build();
         EntityIdentity serviceName = EntityIdentity.builder()
                 .entityId(201L)
@@ -136,12 +133,20 @@ class EntityIdentityResolutionServiceTest {
     }
 
     @Test
+    void unassignedMonitorNeverBindsThroughAnUnscopedQuery() {
+        Monitor monitor = Monitor.builder().id(504L).name("checkout-api").build();
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> identityResolutionService.refreshAutoMonitorBinds(monitor));
+        org.mockito.Mockito.verifyNoInteractions(entityWorkspaceAccessService, entityMonitorBindService);
+    }
+
+    @Test
     void refreshAutoMonitorBindsPersistsOnlyUniqueDirectCandidate() {
         Monitor monitor = Monitor.builder()
                 .id(504L)
+                .workspaceId("owner")
                 .app("springboot3")
                 .name("checkout-api")
-                .labels(Map.of("service.name", "checkout-api"))
                 .build();
         EntityIdentity serviceName = EntityIdentity.builder()
                 .entityId(401L)
@@ -160,13 +165,13 @@ class EntityIdentityResolutionServiceTest {
                 .name("checkout-api")
                 .displayName("Checkout API")
                 .build();
-        when(entityWorkspaceAccessService.findAccessibleEntitiesByIdsForRequestWorkspace(Set.of(401L)))
+        when(entityWorkspaceAccessService.findAccessibleEntitiesByIds(Set.of(401L), "owner"))
                 .thenReturn(List.of(entity));
 
         identityResolutionService.refreshAutoMonitorBinds(monitor);
 
         ArgumentCaptor<List<EntityMonitorBindingCandidate>> candidatesCaptor = ArgumentCaptor.forClass(List.class);
-        verify(entityMonitorBindService).replaceAutoMonitorBinds(eq(504L), candidatesCaptor.capture());
+        verify(entityMonitorBindService).replaceAutoMonitorBinds(eq(504L), candidatesCaptor.capture(), eq(false));
         List<EntityMonitorBindingCandidate> persistedCandidates = candidatesCaptor.getValue();
         assertEquals(1, persistedCandidates.size());
         assertEquals(401L, persistedCandidates.getFirst().getEntityId());
@@ -177,9 +182,9 @@ class EntityIdentityResolutionServiceTest {
     void refreshAutoMonitorBindsClearsAutoBindsWhenDirectCandidatesConflict() {
         Monitor monitor = Monitor.builder()
                 .id(505L)
+                .workspaceId("owner")
                 .app("springboot3")
                 .name("checkout-api")
-                .labels(Map.of("service.name", "checkout-api"))
                 .build();
         EntityIdentity first = EntityIdentity.builder()
                 .entityId(501L)
@@ -200,7 +205,7 @@ class EntityIdentityResolutionServiceTest {
         when(entityIdentityReadModelService.findMatchingIdentities(anySet(), anySet()))
                 .thenReturn(List.of(first, second));
         when(entityMonitorBindService.findMonitorBindsByMonitorId(505L)).thenReturn(List.of());
-        when(entityWorkspaceAccessService.findAccessibleEntitiesByIdsForRequestWorkspace(Set.of(501L, 502L)))
+        when(entityWorkspaceAccessService.findAccessibleEntitiesByIds(Set.of(501L, 502L), "owner"))
                 .thenReturn(List.of(
                         ObserveEntity.builder().id(501L).type("service").name("checkout-api").build(),
                         ObserveEntity.builder().id(502L).type("service").name("checkout-api-shadow").build()
@@ -208,7 +213,7 @@ class EntityIdentityResolutionServiceTest {
 
         identityResolutionService.refreshAutoMonitorBinds(monitor);
 
-        verify(entityMonitorBindService).replaceAutoMonitorBinds(505L, Collections.emptyList());
+        verify(entityMonitorBindService).replaceAutoMonitorBinds(505L, Collections.emptyList(), false);
     }
 
     @Test
@@ -217,7 +222,6 @@ class EntityIdentityResolutionServiceTest {
                 .id(502L)
                 .app("springboot3")
                 .name("checkout-api")
-                .labels(Map.of("service.name", "checkout-api"))
                 .build();
         EntityIdentity teamAlphaIdentity = EntityIdentity.builder()
                 .entityId(301L)
@@ -264,7 +268,6 @@ class EntityIdentityResolutionServiceTest {
                 .app("springboot3")
                 .name("checkout-api")
                 .labels(Map.of(
-                        "service.name", "checkout-api",
                         "http.route", "/checkout",
                         "trace_id", "6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b",
                         "span.name", "POST /checkout"
@@ -296,13 +299,11 @@ class EntityIdentityResolutionServiceTest {
                 .id(601L)
                 .app("springboot3")
                 .name("checkout-api")
-                .labels(Map.of("service.name", "checkout-api"))
                 .build();
         Monitor inventory = Monitor.builder()
                 .id(602L)
                 .app("springboot3")
                 .name("inventory-api")
-                .labels(Map.of("service.name", "inventory-api"))
                 .build();
         EntityIdentity checkoutIdentity = EntityIdentity.builder()
                 .entityId(701L)

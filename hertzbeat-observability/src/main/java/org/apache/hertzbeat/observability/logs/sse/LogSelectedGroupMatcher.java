@@ -46,6 +46,10 @@ public final class LogSelectedGroupMatcher implements Predicate<LogEntry> {
                 }
                 key = "serviceName".equals(key) ? "service.name" : "deployment.environment.name";
                 Object value = values == null ? null : values.get(key);
+                if ("serviceName".equals(field.key())) {
+                    if (value instanceof byte[] bytes) value = LogUtf8Lossy.decode(bytes);
+                    if (!(value instanceof String)) value = null;
+                }
                 if (!matches(target, scalar(value), value)) { return false; }
             } else if (!matches(target, values != null && values.containsKey(key), values == null ? null : values.get(key))) { return false; }
         }
@@ -67,7 +71,7 @@ public final class LogSelectedGroupMatcher implements Predicate<LogEntry> {
     }
 
     private static boolean valueMatches(PreparedLogGroupSelection.Target target, Object value) {
-        if (value instanceof byte[] bytes) { return target.key().value().equals(LogUtf8Lossy.decode(bytes)); }
+        if (value instanceof byte[] bytes) { return target.key().value().equals(java.util.HexFormat.of().formatHex(bytes)); }
         if (value instanceof String text) { return target.key().value().equals(text); }
         if (value instanceof Boolean bool) { return target.key().value().equals(bool.toString()); }
         if (value instanceof Long number) { return target.int64() != null && target.int64().equals(number); }

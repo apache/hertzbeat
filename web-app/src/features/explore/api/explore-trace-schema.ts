@@ -27,7 +27,8 @@ const querySchema = z
     sort: z.enum(['newest', 'duration_desc']),
     coverage: z.enum(['window', 'bounded']),
     rowLimit: z.number().int().positive().safe().nullable(),
-    truncated: z.boolean().nullable()
+    truncated: z.boolean().nullable(),
+    outsideRetention: z.literal(true).optional()
   })
   .refine(query =>
     query.coverage === 'window' ? query.rowLimit === null && query.truncated === false : query.rowLimit !== null
@@ -48,6 +49,9 @@ export function parseTracePage(
   if (!parsed.success || (expectedSort && parsed.data.query && parsed.data.query.sort !== expectedSort)) {
     throw new ExploreSignalContractError('Trace query coverage does not match request');
   }
+  const coverage = parsed.data.query;
+  if (coverage?.outsideRetention && (page.totalElements !== 0 || coverage.truncated !== false))
+    throw new ExploreSignalContractError('Trace retention conflicts with query coverage');
   return parsed.data.query ? { ...page, query: parsed.data.query } : page;
 }
 

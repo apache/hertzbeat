@@ -140,6 +140,20 @@ public class AlarmCacheManagerTest {
     }
 
     @Test
+    void restoringAnOwnedRuleKeepsItsOriginalFiringStateInOneWorkspace() {
+        var labels = Map.of(CommonConstants.LABEL_DEFINE_ID, "7", "team", "queue");
+        var active = SingleAlert.builder().workspaceId("operator").startAt(17L).labels(labels).build();
+        when(singleAlertDao.querySingleAlertsByWorkspaceIdAndStatus("operator", CommonConstants.ALERT_STATUS_FIRING))
+                .thenReturn(Collections.singletonList(active));
+        alarmCacheManager.restoreFiringWorkspace("operator");
+        var key = AlertUtil.calculateFingerprint(labels);
+        assertSame(active, alarmCacheManager.removeFiring("operator", 7L, key));
+        alarmCacheManager.restoreFiringWorkspace("operator");
+        assertNull(alarmCacheManager.getFiring("operator", 7L, key));
+        assertNull(alarmCacheManager.getFiring(7L, key));
+    }
+
+    @Test
     void sameFingerprintIsIsolatedByWorkspace() {
         SingleAlert teamA = SingleAlert.builder().workspaceId("team-a").build();
         SingleAlert teamB = SingleAlert.builder().workspaceId("team-b").build();
@@ -152,6 +166,24 @@ public class AlarmCacheManagerTest {
         alarmCacheManager.removeFiring("team-a", 9L, "same");
         assertNull(alarmCacheManager.getFiring("team-a", 9L, "same"));
         assertEquals(teamB, alarmCacheManager.getFiring("team-b", 9L, "same"));
+    }
+
+    @Test
+    void restoresDistinctNativeGroupsWhoseRuleLabelsLookIdentical() {
+        String team = "o".repeat(950);
+        String zone = "z".repeat(950);
+        Map<String, String> labels = Map.of(CommonConstants.LABEL_DEFINE_ID, "7", "team", team, "zone", zone);
+        String tagged = "mw/7/" + AlertUtil.calculateFingerprint(Map.of("team", team, "zone", zone));
+        String absent = "mw/7/" + AlertUtil.calculateFingerprint(Map.of("zone", zone));
+        var first = SingleAlert.builder().labels(labels).fingerprint(tagged).build();
+        var second = SingleAlert.builder().labels(labels).fingerprint(absent).build();
+        when(singleAlertDao.querySingleAlertsByWorkspaceIdAndStatus("owner", CommonConstants.ALERT_STATUS_FIRING))
+                .thenReturn(java.util.List.of(first, second));
+
+        alarmCacheManager.restoreFiringWorkspace("owner");
+        assertSame(second, alarmCacheManager.removeFiring("owner", 7L, absent));
+        assertSame(first, alarmCacheManager.getFiring("owner", 7L, tagged));
+        assertNull(alarmCacheManager.getFiring("other", 7L, tagged));
     }
 
     @Test

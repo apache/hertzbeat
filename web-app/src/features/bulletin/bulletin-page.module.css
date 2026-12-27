@@ -15,6 +15,19 @@
  * limitations under the License.
  */
 
+.navigation {
+  display: flex;
+  align-items: center;
+  gap: var(--hb-space-2);
+  margin-block-end: var(--hb-space-4);
+}
+
+.navigation > :global(.ant-tabs-nav)[role='tablist'] {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
 .metricValues {
   display: grid;
   gap: 4px;

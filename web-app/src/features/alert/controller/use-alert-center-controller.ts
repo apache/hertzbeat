@@ -16,7 +16,8 @@
  */
 
 import { useEffect, useMemo } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
+import { useOwnedSearchParams } from '@/shared/navigation/use-owned-search-params';
 
 import { alertRoutePaths } from '@/shared/navigation/app-paths';
 import { useCanonicalQuerySearch, useQueryDraft, zeroBasedPageChange } from '@/shared/query-context';
@@ -49,7 +50,7 @@ import { useAlertCenterPageCorrection } from './use-alert-center-page-correction
 export function useAlertCenterController() {
   const capabilities = useAlertCapabilities();
   const navigate = useNavigate();
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useOwnedSearchParams();
   const locationSearch = params.toString();
   const query = readAlertQuery(params);
   const source = writeAlertQuery(query).toString();

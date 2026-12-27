@@ -16,7 +16,7 @@
  */
 
 import type { ExploreQuery, ExploreQueryPatch } from './explore-query';
-import { DEFAULT_TRACE_COLUMNS, type HertzBeatTraceColumn } from '@/platform/perses';
+import { DEFAULT_TRACE_COLUMNS, isTraceListColumn, type HertzBeatTraceColumn } from '@/platform/perses';
 import { parseTraceView, encodeTraceView, readTraceView, type TraceView } from '@/platform/perses';
 export {
   DEFAULT_TRACE_VIEW,
@@ -30,7 +30,10 @@ export {
 export function traceViewPatch(query: ExploreQuery, traceView: string): ExploreQueryPatch {
   const previous = query.signal === 'traces' ? readTraceView(query.traceView) : undefined;
   const next = parseTraceView(traceView);
-  if (previous?.population === next.population) return { traceView };
+  if (previous?.population === next.population) {
+    const resized = next.population === 'matched_spans' && (previous.spanPageSize ?? 20) !== (next.spanPageSize ?? 20);
+    return resized ? { traceView, pageIndex: undefined } : { traceView };
+  }
   if (
     previous &&
     sameColumns(previous.columns, defaultTraceColumns(previous.population)) &&
@@ -38,11 +41,21 @@ export function traceViewPatch(query: ExploreQuery, traceView: string): ExploreQ
   ) {
     next.columns = defaultTraceColumns(next.population);
   }
+  if (next.population === 'matched_traces') {
+    next.columns = next.columns.filter(column => traceColumnAvailable(next.population, column));
+  }
   return { traceView: encodeTraceView(next), pageIndex: undefined };
+}
+export function traceColumnAvailable(population: TraceView['population'], column: HertzBeatTraceColumn) {
+  return population === 'matched_spans' || isTraceListColumn(column);
+}
+export function toggleTraceColumn(columns: HertzBeatTraceColumn[], column: HertzBeatTraceColumn) {
+  if (column === 'traceName') return columns;
+  return columns.includes(column) ? columns.filter(current => current !== column) : [...columns, column];
 }
 export function defaultTraceColumns(population: TraceView['population']): HertzBeatTraceColumn[] {
   return population === 'matched_spans'
-    ? ['traceName', 'service', 'errorCount', 'duration', 'startTime']
+    ? ['startTime', 'service', 'traceName', 'duration', 'httpMethod', 'httpStatus', 'execution']
     : [...DEFAULT_TRACE_COLUMNS];
 }
 function sameColumns(left: HertzBeatTraceColumn[], right: HertzBeatTraceColumn[]) {

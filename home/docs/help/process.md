@@ -20,7 +20,7 @@ keywords: [Open Source Monitoring System, Operating System Process Monitoring, P
 | Password            | Password for the server.                                                                                                         |
 | Process Name        | Name or part of the name of the process to be monitored.                                                                         |
 | Collector           | Specifies which collector to use for scheduling this monitoring.                                                                 |
-| Monitoring Interval | Interval for periodic data collection, in seconds. Minimum interval that can be set is 30 seconds.                               |
+| Monitoring Interval | Interval for periodic data collection, in seconds. Minimum interval that can be set is 10 seconds.                               |
 | Tags                | Used for categorizing and managing monitoring resources.                                                                         |
 | Description         | Additional notes and descriptions for identifying this monitoring. Users can add remarks here.                                   |
 | Private Key         | Private key required for connecting to the server.                                                                               |

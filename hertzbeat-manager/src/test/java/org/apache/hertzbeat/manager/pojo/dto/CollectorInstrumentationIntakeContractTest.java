@@ -68,7 +68,7 @@ class CollectorInstrumentationIntakeContractTest {
     @Test
     void freezesInstrumentationIntakeWireEnums() {
         assertWireValues(State.values(), "available", "unavailable");
-        assertWireValues(Gateway.values(), "collector", "server");
+        assertWireValues(Gateway.values(), "collector");
         assertWireValues(Capability.values(), "otlp_http_protobuf", "otlp_grpc");
         assertWireValues(
                 ErrorCode.values(),
@@ -100,10 +100,10 @@ class CollectorInstrumentationIntakeContractTest {
                 1,
                 "explicit-gateway",
                 State.AVAILABLE,
-                Gateway.SERVER,
+                Gateway.COLLECTOR,
                 List.of(Capability.OTLP_GRPC),
                 null,
-                "https://server.example.test:4317",
+                "https://collector.example.test:4317",
                 "Authorization",
                 null);
         summary.setInstrumentationIntake(explicitIntake);
@@ -171,10 +171,10 @@ class CollectorInstrumentationIntakeContractTest {
                 1,
                 "edge-west",
                 State.AVAILABLE,
-                Gateway.SERVER,
+                Gateway.COLLECTOR,
                 List.of(Capability.OTLP_GRPC),
                 null,
-                "https://server.example.test:4317",
+                "https://collector.example.test:4317",
                 "Bearer secret-value",
                 null));
         assertThrows(IllegalArgumentException.class, () -> new CollectorInstrumentationIntake(

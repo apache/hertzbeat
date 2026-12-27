@@ -17,13 +17,13 @@
 
 package org.apache.hertzbeat.warehouse.store.history.tsdb.greptime;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -33,7 +33,6 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
-import java.util.Map;
 import java.util.stream.Stream;
 import org.apache.hertzbeat.warehouse.db.GreptimeQueryGuard;
 import org.apache.hertzbeat.warehouse.db.GreptimeSqlQueryExecutor;
@@ -60,7 +59,7 @@ class GreptimeTableDiscoveryContractTest {
                 eq(GreptimeSqlQueryContent.class))).thenReturn(ResponseEntity.ok(response(schema, List.of())));
         try (GreptimeQueryGuard guard = new GreptimeQueryGuard(1, Duration.ofSeconds(2), Duration.ZERO)) {
             GreptimeSignalInitializer initializer = initializer(guard);
-            assertThatThrownBy(initializer::initialize).hasMessageContaining("log ingestion is not ready");
+            assertThatThrownBy(initializer::initialize).isInstanceOf(IllegalStateException.class);
         }
         assertEquals(List.of("SHOW TABLES"), requestedSql());
         verifyNoInteractions(pipelineRestTemplate);
@@ -76,52 +75,30 @@ class GreptimeTableDiscoveryContractTest {
     }
 
     @Test
-    void validEmptyDiscoveryStillInitializesFreshDatabase() throws Exception {
-        GreptimeSqlQueryContent empty = response(TABLE_SCHEMA, List.of());
-        GreptimeSqlQueryContent description = description(List.of(
-                List.of("timestamp", "TimestampNanosecond", "TIMESTAMP")));
-        for (String name : List.of("trace_id", "span_id", "hertzbeat_event_id", "log_record_uid", "hertzbeat_ingest_id",
-                "hertzbeat_entity_id", "hertzbeat_workspace_id", "severity_text", "body")) {
-            description.getOutput().getFirst().getRecords().getRows().add(List.of(name, "String", "FIELD"));
-        }
-        description.getOutput().getFirst().getRecords().getRows().addAll(List.of(
-                List.of("service_name", "String", "TAG"), List.of("severity_number", "Int32", "FIELD"),
-                List.of("log_attributes", "Json", "FIELD"), List.of("resource_attributes", "Json", "FIELD")));
+    void emptyNativeDatabaseDoesNotCreateAnyLogRecordsOrTable() throws Exception {
+        var empty = response(TABLE_SCHEMA, List.of());
+        var version = response(TABLE_SCHEMA.replace("Tables", "server_version"), List.of(List.of("1.3.1")));
+        var nativeTrace = response(TABLE_SCHEMA.replace("Tables", "Create Table"), List.of(List.of("table_data_model = 'greptime_trace_v2'")));
         when(sqlRestTemplate.exchange(anyString(), eq(HttpMethod.POST), any(HttpEntity.class),
                 eq(GreptimeSqlQueryContent.class))).thenAnswer(invocation -> {
-                    HttpEntity<?> entity = invocation.getArgument(2);
-                    return ResponseEntity.ok(decodeSql(entity).startsWith("DESCRIBE") ? description : empty);
+                    String sql = decodeSql(invocation.getArgument(2));
+                    return ResponseEntity.ok(sql.startsWith("SHOW CREATE TABLE") ? nativeTrace : sql.contains("version()") ? version : empty);
                 });
-        when(pipelineRestTemplate.exchange(anyString(), eq(HttpMethod.POST), any(HttpEntity.class), eq(String.class)))
-                .thenReturn(ResponseEntity.ok("ok"));
+        when(sqlRestTemplate.exchange(anyString(), eq(HttpMethod.POST), any(HttpEntity.class),
+                eq(org.apache.hertzbeat.warehouse.db.GreptimeSqlMutationResponse.class)))
+                .thenReturn(ResponseEntity.ok(JSON.readValue("{\"output\":[{\"affectedrows\":0}]}",
+                        org.apache.hertzbeat.warehouse.db.GreptimeSqlMutationResponse.class)));
         try (GreptimeQueryGuard guard = new GreptimeQueryGuard(1, Duration.ofSeconds(2), Duration.ZERO)) {
             initializer(guard).initialize();
         }
-        List<String> requests = requestedSql();
-        assertEquals("SHOW TABLES", requests.getFirst());
-        assertEquals(2, requests.stream().filter(sql -> sql.contains("CREATE TABLE")).count());
-        assertEquals(2, requests.stream().filter(sql -> sql.startsWith("ALTER TABLE")).count());
-        verify(pipelineRestTemplate).exchange(anyString(), eq(HttpMethod.POST), any(HttpEntity.class), eq(String.class));
-    }
-
-    @Test
-    void legacyTableStillFailsAfterOnlyTwoReadQueries() throws Exception {
-        when(sqlRestTemplate.exchange(anyString(), eq(HttpMethod.POST), any(HttpEntity.class),
-                eq(GreptimeSqlQueryContent.class))).thenReturn(
-                        ResponseEntity.ok(response(TABLE_SCHEMA, List.of(List.of("hertzbeat_logs")))),
-                        ResponseEntity.ok(description(List.of(List.of("time_unix_nano", "TimestampNanosecond", "TIMESTAMP")))));
-        try (GreptimeQueryGuard guard = new GreptimeQueryGuard(1, Duration.ofSeconds(2), Duration.ZERO)) {
-            assertThatThrownBy(initializer(guard)::initialize).hasMessageContaining("hertzbeat_logs requires an upgrade");
-        }
-        assertEquals(List.of("SHOW TABLES", "DESCRIBE TABLE hertzbeat_logs"), requestedSql());
-        verifyNoInteractions(pipelineRestTemplate);
+        assertEquals("SHOW TABLES", requestedSql().getFirst());
+        assertThat(requestedSql()).noneMatch(sql -> sql.contains("CREATE TABLE IF NOT EXISTS hertzbeat_otlp_logs"));
     }
 
     private GreptimeSignalInitializer initializer(GreptimeQueryGuard guard) {
         GreptimeProperties properties = new GreptimeProperties(true, "127.0.0.1:4001", "http://127.0.0.1:4000",
                 "public", "", "", "90d");
-        return new GreptimeSignalInitializer(properties,
-                new GreptimeSqlQueryExecutor(properties, sqlRestTemplate, guard), pipelineRestTemplate);
+        return new GreptimeSignalInitializer(new GreptimeSqlQueryExecutor(properties, sqlRestTemplate, guard));
     }
 
     private static GreptimeSqlQueryContent response(String schema, List<List<Object>> rows) throws Exception {
@@ -129,17 +106,10 @@ class GreptimeTableDiscoveryContractTest {
                 + JSON.writeValueAsString(rows) + "}}]}", GreptimeSqlQueryContent.class);
     }
 
-    private static GreptimeSqlQueryContent description(List<List<Object>> rows) throws Exception {
-        String schema = JSON.writeValueAsString(Map.of("column_schemas", List.of(
-                Map.of("name", "Column", "data_type", "String"), Map.of("name", "Type", "data_type", "String"),
-                Map.of("name", "Semantic Type", "data_type", "String"))));
-        return response(schema, rows);
-    }
-
     @SuppressWarnings("unchecked")
     private List<String> requestedSql() {
         ArgumentCaptor<HttpEntity<String>> captor = ArgumentCaptor.forClass(HttpEntity.class);
-        verify(sqlRestTemplate, times(org.mockito.Mockito.mockingDetails(sqlRestTemplate).getInvocations().size()))
+        verify(sqlRestTemplate, org.mockito.Mockito.atLeastOnce())
                 .exchange(anyString(), eq(HttpMethod.POST), captor.capture(), eq(GreptimeSqlQueryContent.class));
         return captor.getAllValues().stream().map(GreptimeTableDiscoveryContractTest::decodeSql).toList();
     }

@@ -467,7 +467,7 @@ final class ControlledMonitorTools implements AutoCloseable {
                                             .build());
                         });
         var hostParams = mock(org.apache.hertzbeat.manager.dao.ParamDao.class);
-        when(hostParams.findExistingWebsiteHosts(any())).thenAnswer(invocation -> {
+        when(hostParams.findExistingWebsiteHosts(any(), anyString())).thenAnswer(invocation -> {
             java.util.Collection<String> hosts = invocation.getArgument(0);
             return hosts.stream().filter(existingWebsiteHosts::contains).toList();
         });
@@ -522,7 +522,7 @@ final class ControlledMonitorTools implements AutoCloseable {
                                     org.springframework.data.domain.PageRequest.of(index, 100),
                                     hosts.size());
                         });
-        when(params.findWebsiteHostProjection(any()))
+        when(params.findWebsiteHostProjection(any(), anyString()))
                 .thenAnswer(
                         inv -> {
                             List<Long> ids = inv.getArgument(0);

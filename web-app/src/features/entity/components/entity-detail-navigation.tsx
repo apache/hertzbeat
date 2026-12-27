@@ -15,8 +15,8 @@
  * limitations under the License.
  */
 
-import { Affix, Button } from 'antd';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Button } from 'antd';
+import { useEffect, useRef, useState } from 'react';
 import type { PropsWithChildren } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -35,52 +35,38 @@ export function EntityDetailSection({ id, label, children }: PropsWithChildren<{
 
 export function EntityDetailNavigation({ chapters }: { chapters: readonly EntityDetailChapter[] }) {
   const { t } = useTranslation();
-  const { bindRoot, current, offset, activate, onAffixChange } = useChapterNavigation(chapters);
-  // Mount Affix with the inherited shell offset before its first position measurement.
+  const { navigation, current, activate } = useChapterNavigation(chapters);
   return (
-    <div ref={bindRoot}>
-      {offset == null ? (
-        <div className={styles.navigation} aria-hidden="true" />
-      ) : (
-        <Affix offsetTop={offset} onChange={onAffixChange}>
-          <nav aria-label={t('entity.sections.details')} className={styles.navigation} data-entity-detail-navigation="">
-            {chapters.map(chapter => (
-              <Button
-                key={chapter.id}
-                type="text"
-                aria-controls={chapter.id}
-                aria-current={current === chapter.id ? 'location' : undefined}
-                onClick={() => activate(chapter.id)}
-              >
-                {t(chapter.label)}
-              </Button>
-            ))}
-          </nav>
-        </Affix>
-      )}
-    </div>
+    <nav
+      ref={navigation}
+      aria-label={t('entity.sections.details')}
+      className={styles.navigation}
+      data-entity-detail-navigation=""
+    >
+      {chapters.map(chapter => (
+        <Button
+          key={chapter.id}
+          type="text"
+          aria-controls={chapter.id}
+          aria-current={current === chapter.id ? 'location' : undefined}
+          onClick={() => activate(chapter.id)}
+        >
+          {t(chapter.label)}
+        </Button>
+      ))}
+    </nav>
   );
 }
 
 function useChapterNavigation(chapters: readonly EntityDetailChapter[]) {
-  const root = useRef<HTMLDivElement | null>(null);
+  const navigation = useRef<HTMLElement>(null);
   const activated = useRef<string | undefined>(undefined);
   const [current, setCurrent] = useState(chapters[0]?.id);
-  const [offset, setOffset] = useState<number>();
-  const [affixed, setAffixed] = useState(false);
-  const bindRoot = useCallback((node: HTMLDivElement | null) => {
-    root.current = node;
-    requestAnimationFrame(() => {
-      if (node && root.current === node) {
-        setOffset(Number.parseFloat(getComputedStyle(node).getPropertyValue('--hb-shell-header-height')) || 0);
-      }
-    });
-  }, []);
   useEffect(() => {
     let frame = 0;
     const update = () => {
       frame = 0;
-      const line = (root.current?.querySelector('nav')?.getBoundingClientRect().bottom ?? 0) + 24;
+      const line = (navigation.current?.getBoundingClientRect().bottom ?? 0) + 24;
       const targets = chapters.map(chapter => ({
         ...chapter,
         top: document.getElementById(chapter.id)?.getBoundingClientRect().top
@@ -97,18 +83,17 @@ function useChapterNavigation(chapters: readonly EntityDetailChapter[]) {
     };
     window.addEventListener('scroll', schedule, true);
     window.addEventListener('resize', schedule);
-    // Affix changes position after the scroll event. Read the settled directory geometry as well.
     schedule();
     return () => {
       cancelAnimationFrame(frame);
       window.removeEventListener('scroll', schedule, true);
       window.removeEventListener('resize', schedule);
     };
-  }, [chapters, offset, affixed]);
+  }, [chapters]);
   const activate = (id: string) => {
     activated.current = id;
     focusEntityDetailChapter(id);
     setCurrent(id);
   };
-  return { bindRoot, current, offset, activate, onAffixChange: (value?: boolean) => setAffixed(value === true) };
+  return { navigation, current, activate };
 }

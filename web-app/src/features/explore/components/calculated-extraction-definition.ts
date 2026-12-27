@@ -15,15 +15,23 @@
  * limitations under the License.
  */
 
+import { calculatedOutputName } from '../model/explore-log-calculated-field-expression';
+import type { LogCalculatedV2 } from '../model/explore-log-calculated-v2';
 import { appendCalculatedExtraction, updateCalculatedExtraction } from '../model/explore-log-calculated-v2';
 import type { ExtractionEditorParams } from './calculated-extraction-editor-contract';
 type Params = ExtractionEditorParams;
 
-export function generateExtraction(engine: 'regex' | 'grok', sample: string, source: string) {
+export function generateExtraction(
+  engine: 'regex' | 'grok',
+  sample: string,
+  source: string,
+  fields?: LogCalculatedV2['fields']
+) {
   if (!sample.trim()) return undefined;
   const multiline = /[\r\n]/u.test(sample);
   if (engine === 'grok' && multiline) return undefined;
-  const name = captureName(source);
+  const key = source === 'builtin:body' ? 'extracted_value' : source.slice(source.indexOf(':') + 1);
+  const name = calculatedOutputName(key, fields);
   let matcher: { grok: string; regex: string };
   if (/^[+-]?[0-9]+$/u.test(sample)) matcher = { grok: 'integer', regex: '[+-]?[0-9]+' };
   else if (/^[+-]?(?:[0-9]+\.[0-9]*|\.[0-9]+)$/u.test(sample)) {
@@ -34,12 +42,6 @@ export function generateExtraction(engine: 'regex' | 'grok', sample: string, sou
     name,
     pattern: engine === 'grok' ? `^%{${matcher.grok}:${name}}$` : `^(?<${name}>${matcher.regex})$`
   };
-}
-
-function captureName(source: string) {
-  const value = source === 'builtin:body' ? 'extracted_value' : source.slice(source.indexOf(':') + 1);
-  const name = value.replace(/[^A-Za-z0-9_]/gu, '_');
-  return /^[A-Za-z]/u.test(name) ? name.slice(0, 64) : `field_${name}`.slice(0, 64);
 }
 
 export function captureNames(engine: 'regex' | 'grok', pattern: string) {

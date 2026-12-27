@@ -15,6 +15,8 @@
  * limitations under the License.
  */
 
+import { logSeverityLabel } from '@/shared/log-severity';
+import { logExportCsv } from './explore-log-export';
 import { z } from 'zod';
 import { logFacetFieldSchema } from '@/shared/log-field';
 import type { LogRow } from './explore-signal-contract';
@@ -104,4 +106,21 @@ function logSourceValue(row: LogRow, field: string) {
   const colon = field.indexOf(':');
   const source = field.slice(0, colon) === 'attribute' ? row.attributes : row.resource;
   return source?.[field.slice(colon + 1)];
+}
+
+export function calculatedSampleRows(rows: LogRow[], values: (string | number | null)[]) {
+  return rows.map((row, index) => ({
+    logRecordUid: row.logRecordUid,
+    timeUnixNano: row.timeUnixNano,
+    severity: logSeverityLabel(row),
+    message: typeof row.body === 'string' ? row.body : JSON.stringify(row.body),
+    value: values[index]
+  }));
+}
+
+export function calculatedSampleCsv(rows: ReturnType<typeof calculatedSampleRows>, name: string) {
+  return logExportCsv(
+    ['logRecordUid', 'timeUnixNano', 'severity', 'message', name],
+    rows.map(row => [row.logRecordUid, row.timeUnixNano, row.severity, row.message, row.value])
+  );
 }

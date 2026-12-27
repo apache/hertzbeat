@@ -17,11 +17,20 @@
 
 package org.apache.hertzbeat.manager.service.entity;
 
+import jakarta.persistence.criteria.Expression;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.apache.hertzbeat.common.entity.manager.ObserveEntity;
+import org.apache.hertzbeat.common.observability.gateway.ObservabilityWorkspaceQueryGateway.RegisteredService;
+import org.apache.hertzbeat.common.observability.gateway.ObservabilityWorkspaceQueryGateway.ServiceKey;
 import org.apache.hertzbeat.manager.dao.ObserveEntityDao;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -38,8 +47,42 @@ public class EntityWorkspaceQueryService {
 
     private final ObserveEntityDao observeEntityDao;
 
-    public EntityWorkspaceQueryService(ObserveEntityDao observeEntityDao) {
+    private final ObservedServiceRegistry observedServices;
+
+    public EntityWorkspaceQueryService(ObserveEntityDao observeEntityDao, ObservedServiceRegistry observedServices) {
         this.observeEntityDao = observeEntityDao;
+        this.observedServices = observedServices;
+    }
+
+    /** Resolve primary aliases using the same precedence as the entity RED read model. */
+    public Map<ServiceKey, List<RegisteredService>> findRegisteredServices(String workspaceId, Set<ServiceKey> services) {
+        if (!StringUtils.hasText(workspaceId) || services == null || services.isEmpty()) {
+            return Map.of();
+        }
+        var names = services.stream().map(ServiceKey::name).collect(Collectors.toSet());
+        var rowsById = observeEntityDao.findServiceCandidates(workspaceId, names).stream()
+                .collect(Collectors.groupingBy(row -> row.getService().getId()));
+        Map<ServiceKey, List<RegisteredService>> matches = new HashMap<>();
+        for (var rows : rowsById.values()) {
+            var entity = rows.getFirst().getService();
+            var identities = rows.stream().map(ObserveEntityDao.ServiceIdentityRow::getAttribute)
+                    .filter(Objects::nonNull).toList();
+            var identity = EntityApmRedReadModelService.resolveIdentity(entity, identities);
+            var key = new ServiceKey(identity.serviceNamespace(), identity.serviceName());
+            if (services.contains(key)) {
+                matches.computeIfAbsent(key, ignored -> new ArrayList<>())
+                        .add(new RegisteredService(entity, identity.deploymentEnvironment()));
+            }
+        }
+        // Operator assignments apply to the logical service across deployments. Keep explicit
+        // empty results so ingestion cannot fall back to a client hint after a detach.
+        observedServices.operatorDecisions(workspaceId, names).forEach((service, targets) -> {
+            var key = new ServiceKey(service.namespace(), service.name());
+            if (services.contains(key)) {
+                matches.put(key, targets.stream().map(entity -> new RegisteredService(entity, null)).toList());
+            }
+        });
+        return matches;
     }
 
     public List<ObserveEntity> findEntitiesByIds(Collection<Long> entityIds) {
@@ -51,6 +94,24 @@ public class EntityWorkspaceQueryService {
             return List.of();
         }
         return observeEntityDao.findAllByWorkspaceIdAndIdIn(workspaceId, entityIds);
+    }
+
+    public List<ObserveEntity> findServiceNameCandidates(String workspace, Collection<String> normalizedNames) {
+        if (!StringUtils.hasText(workspace) || normalizedNames.isEmpty()) {
+            return List.of();
+        }
+        // This SQL prefilter may admit extra names. The topology resolver checks word boundaries and
+        // exact identity (including namespace and environment) before attaching any catalog entity.
+        var names = normalizedNames.stream().map(name -> name == null ? "" : name.replace(" ", "")).distinct().toList();
+        Specification<ObserveEntity> candidates = (root, query, builder) -> {
+            Expression<String> compact = builder.lower(root.get("name"));
+            for (String separator : List.of(" ", ".", "_", "-", "\t", "\n", "\r", "\f", "\013")) {
+                compact = builder.function("replace", String.class, compact, builder.literal(separator), builder.literal(""));
+            }
+            return builder.and(builder.equal(root.get("workspaceId"), workspace),
+                    builder.equal(builder.lower(root.get("type")), "service"), compact.in(names));
+        };
+        return observeEntityDao.findAll(candidates);
     }
 
     public List<ObserveEntity> findEntities(String workspaceId, Sort sort) {

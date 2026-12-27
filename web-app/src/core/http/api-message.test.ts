@@ -32,6 +32,38 @@ import {
 describe('api message errors', () => {
   beforeEach(() => vi.clearAllMocks());
 
+  it('keeps a revision conflict only when the PUT caller asks for the error envelope', async () => {
+    const path = '/api/logs/pipelines';
+    const change = { revision: 1, pipelines: [] };
+    const conflict = () =>
+      new Response(JSON.stringify({ code: 1, msg: 'pipeline_revision_changed', data: null }), { status: 409 });
+    apiFetch.mockResolvedValueOnce(conflict()).mockResolvedValueOnce(conflict());
+    await expect(apiMessagePut(path, change)).rejects.toMatchObject({ status: 409, code: undefined });
+    await expect(apiMessagePut(path, change, { preserveErrorEnvelope: true })).rejects.toMatchObject({
+      status: 409,
+      code: 1,
+      message: 'pipeline_revision_changed'
+    });
+    expect(apiFetch.mock.calls[1]?.[1]).not.toHaveProperty('preserveErrorEnvelope');
+  });
+
+  it('exposes the original successful envelope only to opted-in readers and writers', async () => {
+    const source = '{"code":0,"data":{"order":9007199254740993}}';
+    const onResponseText = vi.fn();
+    for (const read of [
+      () => apiMessageGet('/api/logs/list', { onResponseText }),
+      () => apiMessagePostWithErrorEnvelope('/api/logs/calculated/query', {}, { onResponseText }),
+      () => apiMessagePut('/api/log-findings/key', {}, { onResponseText })
+    ]) {
+      apiFetch.mockResolvedValueOnce(new Response(source));
+      await expect(read()).resolves.toEqual({ order: 2 ** 53 });
+      expect(onResponseText).toHaveBeenLastCalledWith(source);
+    }
+    apiFetch.mockResolvedValueOnce(new Response('{"code":409,"data":null}'));
+    await expect(apiMessageGet('/api/log-findings/key', { onResponseText })).rejects.toThrow();
+    expect(onResponseText).toHaveBeenCalledTimes(3);
+  });
+
   it('preserves the backend envelope code and message', async () => {
     apiFetch.mockResolvedValue(
       new Response(
@@ -75,6 +107,13 @@ describe('api message errors', () => {
     });
   });
 
+  it('requests JSON explicitly from content-negotiated endpoints', async () => {
+    apiFetch.mockResolvedValue(new Response(JSON.stringify({ code: 0, data: [] })));
+    await apiMessageGet('/api/metrics');
+    const request = apiFetch.mock.calls[0]?.[1] as RequestInit;
+    expect(new Headers(request.headers).get('Accept')).toBe('application/json');
+  });
+
   it('preserves typed GET diagnostics only when requested', async () => {
     apiFetch.mockResolvedValueOnce(
       new Response(JSON.stringify({ code: 400, msg: 'observability_query_context_invalid', data: null }), {
@@ -85,7 +124,7 @@ describe('api message errors', () => {
       status: 400,
       message: 'observability_query_context_invalid'
     });
-    expect(apiFetch).toHaveBeenCalledWith('/api/metrics', {});
+    expect(apiFetch).toHaveBeenCalledWith('/api/metrics', { headers: expect.any(Headers) });
   });
 
   it('preserves an intentional backend diagnostic from a non-success response only when requested', async () => {
@@ -120,10 +159,19 @@ describe('api message errors', () => {
 
     const put = apiFetch.mock.calls[0]?.[1] as RequestInit;
     const remove = apiFetch.mock.calls[1]?.[1] as RequestInit;
-    expect(new Headers(put.headers)).toEqual(expect.objectContaining({}));
+    expect(new Headers(put.headers).get('Accept')).toBe('application/json');
     expect(new Headers(put.headers).get('Content-Type')).toBe('application/json');
     expect(new Headers(put.headers).get('If-Match')).toBe('"revision"');
     expect(new Headers(remove.headers).get('If-Match')).toBe('"revision"');
+  });
+
+  it('keeps an explicit media type and leaves the caller headers unchanged', async () => {
+    apiFetch.mockResolvedValueOnce(jsonResponse({ code: 0, msg: null, data: null }));
+    const headers = new Headers({ accept: 'application/vnd.test+json' });
+    await apiMessagePut('/conditional', {}, { headers });
+    const request = apiFetch.mock.calls[0]?.[1] as RequestInit;
+    expect(new Headers(request.headers).get('Accept')).toBe('application/vnd.test+json');
+    expect(headers.has('Content-Type')).toBe(false);
   });
 
   it('posts FormData without overriding the browser multipart boundary', async () => {
@@ -136,6 +184,7 @@ describe('api message errors', () => {
     expect(apiFetch).toHaveBeenCalledWith('/multipart', expect.objectContaining({ method: 'POST', body: form }));
     const request = apiFetch.mock.calls[0]?.[1] as RequestInit;
     expect(new Headers(request.headers).has('Content-Type')).toBe(false);
+    expect(new Headers(request.headers).get('Accept')).toBe('application/json');
   });
 
   it.each([

@@ -29,6 +29,22 @@ describe('short local evidence window', () => {
     expect(result.split('UTC')).toHaveLength(2);
   });
 
+  it('retains both millisecond boundaries of a short span window', () => {
+    const start = Date.parse('2026-11-29T06:07:50.990Z');
+    const label = formatShortLocalTimeRange(start, start + 30, { locale: 'en-US', timeZone: 'UTC' });
+    expect(label).toContain('06:07:50.990');
+    expect(label).toContain('06:07:51.020');
+    expect(label.split('UTC')).toHaveLength(2);
+  });
+
+  it('keeps a dated exact window precise even over an hour', () => {
+    const start = Date.parse('2026-11-29T06:07:50.025Z');
+    const label = formatShortLocalTimeRange(start, start + 3600000, { date: true, locale: 'en-US', timeZone: 'UTC' });
+    expect(label).toContain('2026');
+    expect(label).toContain('06:07:50.025');
+    expect(label).toContain('07:07:50.025');
+  });
+
   it('includes calendar dates when the local range crosses midnight', () => {
     const result = formatShortLocalTimeRange(Date.parse('2026-09-05T23:35:00Z'), Date.parse('2026-09-06T00:05:00Z'), {
       locale: 'en-US',
@@ -38,6 +54,28 @@ describe('short local evidence window', () => {
     expect(result).toContain('09/06');
     expect(result).toContain('23:35:00');
     expect(result).toContain('00:05:00');
+  });
+
+  it.each(['en-US', 'zh-CN'])('includes both years across a local year boundary in %s', locale => {
+    const result = formatShortLocalTimeRange(Date.parse('2026-12-31T15:35:00Z'), Date.parse('2026-12-31T16:05:00Z'), {
+      locale,
+      timeZone: 'Asia/Shanghai'
+    });
+    expect(result).toContain('2026');
+    expect(result).toContain('2027');
+    expect(result).toContain('23:35:00');
+    expect(result).toContain('00:05:00');
+  });
+
+  it('keeps same-year dates compact even when the UTC years differ', () => {
+    const result = formatShortLocalTimeRange(Date.parse('2026-12-31T23:35:00Z'), Date.parse('2027-01-01T00:05:00Z'), {
+      locale: 'en-US',
+      timeZone: 'Asia/Shanghai'
+    });
+    expect(result).not.toContain('2026');
+    expect(result).not.toContain('2027');
+    expect(result).toContain('07:35:00');
+    expect(result).toContain('08:05:00');
   });
 
   it('retains both timezone offsets for an ambiguous daylight-saving overlap', () => {

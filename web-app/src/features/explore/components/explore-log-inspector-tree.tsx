@@ -16,16 +16,18 @@
  */
 
 import type { JsonValue } from '../model/explore-signal-contract';
-export type Node = { key: string; path: string[]; value: JsonValue; children?: Node[] };
-export function makeNodes(value: JsonValue, path: string[] = []): Node[] {
+export type Node = { key: string; path: string[]; value: JsonValue; source?: string | undefined; children?: Node[] };
+export function makeNodes(value: JsonValue, source?: (key: string) => string | undefined, path: string[] = []): Node[] {
   if (value === null || typeof value !== 'object') return [];
   return Object.entries(value).map(([name, child]) => {
     const next = [...path, name];
+    const key = JSON.stringify(next);
     return {
-      key: JSON.stringify(next),
+      key,
+      source: source?.(key),
       path: next,
       value: child,
-      ...(child !== null && typeof child === 'object' ? { children: makeNodes(child, next) } : {})
+      ...(child !== null && typeof child === 'object' ? { children: makeNodes(child, source, next) } : {})
     };
   });
 }

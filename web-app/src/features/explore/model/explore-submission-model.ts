@@ -16,16 +16,19 @@
  */
 
 import { parseMetricPlan, validateMetricPlan, parseLogAnalysis } from '@/platform/perses';
+import { validDraftOperation, parseTraceOperation } from './explore-trace-operation';
 import { parseTraceStructure } from './explore-trace-structure';
 import { logModeError, logFilterError } from './explore-log-submission-validation';
 
 import { readValue as normalizedValue } from './explore-url-values';
 import { sharedSubmissionPatch } from './explore-submission-shared';
 import {
+  acceptedExploreField,
   isOrderedTraceDurationRange,
   parseMetricAggregation,
   parseMetricStep,
-  parseTraceDuration
+  parseTraceDuration,
+  traceLookupError
 } from './explore-field-contract';
 import {
   enabledFilterValue,
@@ -113,33 +116,13 @@ function buildLogSubmissionPatch(draft: LogExploreSubmissionDraft): ExploreSubmi
 }
 
 function buildTraceSubmissionPatch(draft: TraceExploreSubmissionDraft): ExploreSubmissionResult {
-  if (draft.traceStructure !== undefined) {
-    if (!parseTraceStructure(draft.traceStructure)) {
-      return { valid: false, errors: [{ field: 'traceStructure', code: 'invalid_trace_structure' }] };
-    }
-    if (hasTraceStructureConflict(draft))
-      return { valid: false, errors: [{ field: 'traceStructure', code: 'trace_structure_conflict' }] };
-    return {
-      valid: true,
-      patch: {
-        ...sharedSubmissionPatch(draft),
-        traceStructure: draft.traceStructure,
-        traceId: undefined,
-        resourceFilter: undefined,
-        attributeFilter: undefined,
-        minDurationMs: undefined,
-        maxDurationMs: undefined,
-        errorOnly: undefined,
-        sort: undefined,
-        spanScope: undefined,
-        hideInternal: undefined,
-        traceView: undefined,
-        endExclusive: undefined,
-        pageIndex: undefined,
-        traceStructureView: undefined
-      }
-    };
-  }
+  if (draft.traceStructure !== undefined) return buildTraceStructureSubmission(draft);
+  if (!validDraftOperation(draft.traceOperation))
+    return { valid: false, errors: [{ field: 'traceOperation', code: 'invalid_trace_operation' }] };
+  const traceId = normalizedValue(draft.traceId);
+  const spanId = normalizedValue(draft.spanId ?? '');
+  const invalidIdentity = traceLookupError(traceId, spanId);
+  if (invalidIdentity) return { valid: false, errors: [invalidIdentity] };
   const minDuration = parseTraceDuration(draft.minDurationMs);
   const maxDuration = parseTraceDuration(draft.maxDurationMs);
   const errors: ExploreSubmissionError[] = [];
@@ -153,9 +136,12 @@ function buildTraceSubmissionPatch(draft: TraceExploreSubmissionDraft): ExploreS
     valid: true,
     patch: {
       ...sharedSubmissionPatch(draft),
+      traceOperation: draft.traceOperation || undefined,
+      traceSearchId: traceId,
       traceStructure: undefined,
       traceStructureView: undefined,
-      traceId: normalizedValue(draft.traceId),
+      traceId: undefined,
+      spanId,
       resourceFilter: normalizedValue(draft.resourceFilter),
       attributeFilter: normalizedValue(draft.attributeFilter),
       minDurationMs: minDuration.value,
@@ -169,7 +155,39 @@ function buildTraceSubmissionPatch(draft: TraceExploreSubmissionDraft): ExploreS
   };
 }
 
+function buildTraceStructureSubmission(draft: TraceExploreSubmissionDraft): ExploreSubmissionResult {
+  if (!parseTraceStructure(draft.traceStructure)) {
+    return { valid: false, errors: [{ field: 'traceStructure', code: 'invalid_trace_structure' }] };
+  }
+  if (hasTraceStructureConflict(draft))
+    return { valid: false, errors: [{ field: 'traceStructure', code: 'trace_structure_conflict' }] };
+  return {
+    valid: true,
+    patch: {
+      ...sharedSubmissionPatch(draft),
+      traceOperation: undefined,
+      traceSearchId: undefined,
+      traceStructure: draft.traceStructure,
+      traceId: undefined,
+      spanId: undefined,
+      resourceFilter: undefined,
+      attributeFilter: undefined,
+      minDurationMs: undefined,
+      maxDurationMs: undefined,
+      errorOnly: undefined,
+      sort: undefined,
+      spanScope: undefined,
+      hideInternal: undefined,
+      traceView: undefined,
+      endExclusive: undefined,
+      pageIndex: undefined,
+      traceStructureView: undefined
+    }
+  };
+}
+
 function hasTraceStructureConflict(draft: TraceExploreSubmissionDraft) {
+  if (draft.traceOperation && parseTraceOperation(draft.traceOperation)?.operationSet !== null) return true;
   return (
     [
       draft.serviceName,
@@ -179,6 +197,7 @@ function hasTraceStructureConflict(draft: TraceExploreSubmissionDraft) {
       draft.endpoint,
       draft.query,
       draft.traceId,
+      draft.spanId,
       draft.resourceFilter,
       draft.attributeFilter,
       draft.minDurationMs,
@@ -202,11 +221,11 @@ function buildCompositionSubmissionPatch(draft: MetricExploreSubmissionDraft): E
         ...sharedSubmissionPatch(draft),
         metricPlan: draft.metricPlan,
         query: first.metric,
-        metricFilter: first.metricFilter,
-        groupBy: first.groupBy,
-        aggregation: first.aggregation,
+        metricFilter: normalizedValue(first.metricFilter ?? null),
+        groupBy: normalizedValue(first.groupBy ?? null),
+        aggregation: acceptedExploreField(parseMetricAggregation(first.aggregation)),
         temporalAggregation: first.temporalAggregation,
-        step: first.step,
+        step: acceptedExploreField(parseMetricStep(first.step)),
         pageIndex: undefined
       }
     };

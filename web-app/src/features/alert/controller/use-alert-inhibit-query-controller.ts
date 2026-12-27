@@ -16,7 +16,8 @@
  */
 
 import { useCallback } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
+import { useOwnedSearchParams } from '@/shared/navigation/use-owned-search-params';
 
 import { useCanonicalQuerySearch, useStringQueryDraft, zeroBasedPageChange } from '@/shared/query-context';
 
@@ -30,7 +31,7 @@ import {
 
 export function useAlertInhibitQueryController() {
   const navigate = useNavigate();
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useOwnedSearchParams();
   const locationSearch = params.toString();
   const query = readAlertInhibitQuery(params);
   const management = readAlertInhibitManagementContext(params);

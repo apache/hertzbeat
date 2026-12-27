@@ -216,6 +216,24 @@ describe('PersesSignalRuntime', () => {
     view.unmount();
   });
 
+  it('stacks request time bars only on request', () => {
+    const props = {
+      kind: 'metric-time-series' as const,
+      title: 'Request time',
+      timeWindow,
+      data: {
+        timeRange: { start: new Date(timeWindow.from), end: new Date(timeWindow.to) },
+        stepMs: 60000,
+        series: []
+      },
+      display: 'bar' as const
+    };
+    const view = render(<PersesSignalRuntime {...props} stackBars />);
+    expect(runtimeContract.panels.at(-1)?.spec.plugin.spec.visual).toMatchObject({ display: 'bar', stack: 'all' });
+    view.rerender(<PersesSignalRuntime {...props} />);
+    expect(runtimeContract.panels.at(-1)?.spec.plugin.spec.visual).not.toHaveProperty('stack');
+  });
+
   it('uses bars only when the caller identifies a histogram-style time series', () => {
     const data = {
       timeRange: { start: new Date(timeWindow.from), end: new Date(timeWindow.to) },
@@ -290,6 +308,25 @@ describe('PersesSignalRuntime', () => {
     expect(
       getTimeSeries('rate', 0, 'rate', denseVisual, { rangeMs: 60_000 } as Parameters<typeof getTimeSeries>[4], '#333')
     ).toMatchObject({ type: 'line', symbolSize: 0, connectNulls: false });
+  });
+
+  it('keeps isolated raw collections visible even in a dense native series', () => {
+    const values: Array<[number, number | null]> = Array.from({ length: 60 }, (_, i) => [
+      timeWindow.from + i * 1000,
+      i % 2 ? null : 0
+    ]);
+    const data = {
+      timeRange: { start: new Date(timeWindow.from), end: new Date(timeWindow.to) },
+      series: [{ name: 'disk', values }]
+    };
+    render(
+      <PersesSignalRuntime kind="metric-time-series" title="Disk" data={data} timeWindow={timeWindow} collectionTimes />
+    );
+    expect(runtimeContract.panels.at(-1)?.spec.plugin.spec.visual).toMatchObject({
+      showPoints: 'always',
+      pointRadius: 2,
+      connectNulls: false
+    });
   });
 
   it('uses an integer axis only for an identified compact log count, preserving fractional metrics', () => {

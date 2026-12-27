@@ -45,6 +45,7 @@ const instrumentationScopeSchema = z.object({
 });
 
 const sharedLogRowShape = {
+  eventName: nullableStringSchema.optional(),
   severityNumber: nullableNonNegativeIntegerSchema,
   severityText: nullableStringSchema,
   body: jsonValueSchema,

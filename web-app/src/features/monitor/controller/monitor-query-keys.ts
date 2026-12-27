@@ -55,6 +55,27 @@ export const monitorQueryKeys = {
   layout: (application: string | undefined) => [...rootKey, 'metrics', 'layout', application] as const,
   realtime: (id: number | undefined, group: string | undefined) =>
     [...rootKey, 'metrics', 'realtime', id, group] as const,
+  historyOverview: (
+    source: MonitorHistorySource,
+    metricKey: string,
+    history: string,
+    interval: boolean,
+    window: { from: number; to: number }
+  ) =>
+    [
+      ...rootKey,
+      'history-overview',
+      source?.id,
+      source?.instance,
+      source?.name,
+      source?.app,
+      source?.scrape,
+      metricKey,
+      history,
+      interval,
+      window.from,
+      window.to
+    ] as const,
   history: (source: MonitorHistorySource, metricKey: string, history: string, interval = false) =>
     [
       ...rootKey,

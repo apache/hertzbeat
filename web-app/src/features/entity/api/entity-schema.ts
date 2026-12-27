@@ -41,6 +41,7 @@ const optionalText = z.string().nullish();
 const timestamp = z.string().nullish();
 
 const entitySchema = z.object({
+  namespace: optionalText,
   id: positiveId,
   type: text,
   name: text,

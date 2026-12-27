@@ -15,8 +15,12 @@
  * limitations under the License.
  */
 
+import { parseQueryFormula } from '@/shared/query-context/query-formula';
 export {
-  parseQueryFormula as parseMetricFormula,
   evaluateQueryFormula as evaluateMetricFormula,
   type QueryFormulaNode as MetricFormulaNode
 } from '@/shared/query-context/query-formula';
+
+export function parseMetricFormula(expression: string) {
+  return parseQueryFormula(expression, 'metrics');
+}

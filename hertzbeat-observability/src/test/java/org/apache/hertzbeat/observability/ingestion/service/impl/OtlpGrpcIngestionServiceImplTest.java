@@ -17,7 +17,9 @@
 
 package org.apache.hertzbeat.observability.ingestion.service.impl;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -37,6 +39,7 @@ import io.grpc.StatusRuntimeException;
 import io.opentelemetry.proto.collector.logs.v1.ExportLogsPartialSuccess;
 import io.opentelemetry.proto.collector.logs.v1.ExportLogsServiceRequest;
 import io.opentelemetry.proto.collector.logs.v1.ExportLogsServiceResponse;
+import io.opentelemetry.proto.collector.metrics.v1.ExportMetricsPartialSuccess;
 import io.opentelemetry.proto.collector.metrics.v1.ExportMetricsServiceRequest;
 import io.opentelemetry.proto.collector.metrics.v1.ExportMetricsServiceResponse;
 import io.opentelemetry.proto.collector.trace.v1.ExportTraceServiceRequest;
@@ -45,6 +48,7 @@ import io.opentelemetry.proto.logs.v1.LogRecord;
 import io.opentelemetry.proto.logs.v1.ResourceLogs;
 import io.opentelemetry.proto.logs.v1.ScopeLogs;
 import io.opentelemetry.proto.metrics.v1.AggregationTemporality;
+import io.opentelemetry.proto.metrics.v1.DataPointFlags;
 import io.opentelemetry.proto.metrics.v1.Exemplar;
 import io.opentelemetry.proto.metrics.v1.ExponentialHistogram;
 import io.opentelemetry.proto.metrics.v1.ExponentialHistogramDataPoint;
@@ -65,10 +69,12 @@ import io.opentelemetry.proto.trace.v1.ScopeSpans;
 import io.opentelemetry.proto.trace.v1.Span;
 import java.nio.charset.StandardCharsets;
 import java.io.ByteArrayOutputStream;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.zip.GZIPOutputStream;
 import org.apache.hertzbeat.common.entity.manager.EntityIdentity;
@@ -84,7 +90,12 @@ import org.apache.hertzbeat.observability.ingestion.enricher.OtlpCorrelationEnri
 import org.apache.hertzbeat.observability.ingestion.enricher.OtlpEntityIdentityResolver;
 import org.apache.hertzbeat.observability.ingestion.error.OtlpIngestionErrorResponseFactory;
 import org.apache.hertzbeat.observability.ingestion.forwarder.GreptimeOtlpForwarder;
+import org.apache.hertzbeat.observability.ingestion.admission.OtlpIngestionAdmissionService;
 import org.apache.hertzbeat.observability.ingestion.governance.OtlpIngestionGovernanceService;
+import org.apache.hertzbeat.observability.ingestion.normalization.IntegrationOverrides;
+import org.apache.hertzbeat.observability.ingestion.normalization.OtlpNormalization;
+import org.apache.hertzbeat.observability.ingestion.normalization.OtlpTagRules;
+import org.apache.hertzbeat.observability.ingestion.normalization.OtlpRenameRules;
 import org.apache.hertzbeat.observability.ingestion.quota.OtlpIngestionQuotaService;
 import org.apache.hertzbeat.observability.ingestion.retry.OtlpIngestionRetryService;
 import org.apache.hertzbeat.observability.ingestion.semantic.OtlpResourceSemanticAttributes;
@@ -93,6 +104,8 @@ import org.apache.hertzbeat.warehouse.store.history.tsdb.greptime.GreptimeProper
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.ObjectProvider;
@@ -102,6 +115,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestTemplate;
 
@@ -140,6 +154,9 @@ class OtlpGrpcIngestionServiceImplTest {
 
     @Mock
     private ObservabilityWorkspaceQueryGateway workspaceQueryGateway;
+
+    @Mock
+    private OtlpNormalization.Source normalizationSource;
 
     private OtlpIngestionAuditService auditService;
 
@@ -197,6 +214,32 @@ class OtlpGrpcIngestionServiceImplTest {
                 new OtlpIngestionQuotaService(Long.MAX_VALUE, Long.MAX_VALUE), observabilitySignalIntakeGateway,
                 new OtlpEntityIdentityResolver(List.of(workspaceQueryGateway)),
                 new OtlpIngestionRetryService(retryAttempts));
+    }
+
+    private OtlpGrpcIngestionServiceImpl serviceWithNormalization(String dropServiceNames) {
+        return new OtlpGrpcIngestionServiceImpl(restTemplate, greptimePropertiesProvider, otlpLogProtocolAdapter,
+                greptimeOtlpForwarder, otlpCorrelationEnricher, new OtlpIngestionErrorResponseFactory(),
+                new OtlpIngestionRequestContextResolver(), auditService,
+                new OtlpIngestionGovernanceService(dropServiceNames),
+                new OtlpIngestionQuotaService(Long.MAX_VALUE, Long.MAX_VALUE), observabilitySignalIntakeGateway,
+                new OtlpEntityIdentityResolver(List.of(workspaceQueryGateway)), new OtlpIngestionRetryService(),
+                new OtlpIngestionAdmissionService(32, 32, java.time.Duration.ofMillis(100)), Optional.of(normalizationSource));
+    }
+
+    @Test
+    void policyStorageFailureRejectsAuthenticatedExportBeforeForwarding() {
+        service = serviceWithNormalization("");
+        AuthTokenRequestContext.bindWorkspaceId("prod-west");
+        try {
+            when(normalizationSource.snapshot("prod-west")).thenThrow(new IllegalStateException("test store failure"));
+            StatusRuntimeException failure = assertThrows(StatusRuntimeException.class,
+                    () -> service.ingestMetricsGrpc(ExportMetricsServiceRequest.getDefaultInstance()));
+            assertEquals(io.grpc.Status.Code.UNAVAILABLE, io.grpc.Status.fromThrowable(failure).getCode());
+            assertEquals("rejected", auditService.recentEvents().getFirst().outcome());
+            org.mockito.Mockito.verifyNoInteractions(restTemplate, observabilitySignalIntakeGateway);
+        } finally {
+            AuthTokenRequestContext.clear();
+        }
     }
 
     @Test
@@ -975,7 +1018,7 @@ class OtlpGrpcIngestionServiceImplTest {
 
     @Test
     void metricsGrpcDropPolicySkipsProxyAndReadModelAndAuditsDropped() {
-        service = serviceWithQuotaAndGovernance(Long.MAX_VALUE, Long.MAX_VALUE, "checkout");
+        service = serviceWithNormalization("checkout");
         AuthTokenRequestContext.bindWorkspaceId("team-a");
         try {
             ExportMetricsServiceRequest request = ExportMetricsServiceRequest.newBuilder()
@@ -1002,6 +1045,7 @@ class OtlpGrpcIngestionServiceImplTest {
 
             ExportMetricsServiceResponse response = service.ingestMetricsGrpc(request);
 
+            org.mockito.Mockito.verifyNoInteractions(normalizationSource);
             assertEquals(ExportMetricsServiceResponse.getDefaultInstance(), response);
             verify(restTemplate, org.mockito.Mockito.never()).exchange(
                     contains("/v1/otlp/v1/metrics"),
@@ -1068,6 +1112,7 @@ class OtlpGrpcIngestionServiceImplTest {
 
         ExportMetricsServiceResponse response = service.ingestMetricsGrpc(request);
 
+        verify(otlpCorrelationEnricher).enrichMetrics(any(ExportMetricsServiceRequest.class), any(OtlpCorrelationContext.class));
         assertNotNull(response);
         verify(observabilitySignalIntakeGateway).recordOtlpMetricIntake(org.mockito.ArgumentMatchers.anyMap(),
                 eq(1_710_000_000_000L), eq("local_otlp_metric"), eq("gauge"), eq(null),
@@ -2666,6 +2711,7 @@ class OtlpGrpcIngestionServiceImplTest {
 
         ResponseEntity<byte[]> response = service.ingestMetricsHttp(request.toByteArray(), requestHeaders);
 
+        verify(otlpCorrelationEnricher).enrichMetrics(any(ExportMetricsServiceRequest.class), any(OtlpCorrelationContext.class));
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertEquals(MediaType.parseMediaType("application/x-protobuf"), response.getHeaders().getContentType());
         verify(restTemplate).exchange(
@@ -3156,8 +3202,9 @@ class OtlpGrpcIngestionServiceImplTest {
                 ));
     }
 
-    @Test
-    void shouldMarkExponentialHistogramAsUnsupportedWhenProxyingMetricsGrpc() {
+    @ParameterizedTest
+    @EnumSource(value = AggregationTemporality.class, names = {"AGGREGATION_TEMPORALITY_DELTA", "AGGREGATION_TEMPORALITY_CUMULATIVE"})
+    void shouldKeepStorageCompatibilityUnconfirmedAfterFullAcknowledgement(AggregationTemporality temporality) {
         ExportMetricsServiceRequest request = ExportMetricsServiceRequest.newBuilder()
                 .addResourceMetrics(ResourceMetrics.newBuilder()
                         .setResource(Resource.newBuilder()
@@ -3171,7 +3218,7 @@ class OtlpGrpcIngestionServiceImplTest {
                                         .setName("http.server.request.duration.exp")
                                         .setUnit("ms")
                                         .setExponentialHistogram(ExponentialHistogram.newBuilder()
-                                                .setAggregationTemporality(AggregationTemporality.AGGREGATION_TEMPORALITY_DELTA)
+                                                .setAggregationTemporality(temporality)
                                                 .addDataPoints(ExponentialHistogramDataPoint.newBuilder()
                                                         .setTimeUnixNano(1_710_000_002_000_000_000L)
                                                         .setCount(4)
@@ -3185,6 +3232,10 @@ class OtlpGrpcIngestionServiceImplTest {
                                                                 .addBucketCounts(2)
                                                                 .build())
                                                         .build())
+                                                .addDataPoints(ExponentialHistogramDataPoint.newBuilder()
+                                                        .setTimeUnixNano(1_710_000_004_000_000_000L)
+                                                        .setCount(1)
+                                                        .setNegative(ExponentialHistogramDataPoint.Buckets.newBuilder().addBucketCounts(1)))
                                                 .build())
                                         .build())
                                 .build())
@@ -3212,14 +3263,185 @@ class OtlpGrpcIngestionServiceImplTest {
                 eq("ms"),
                 eq(128.0),
                 org.mockito.ArgumentMatchers.argThat(attributes ->
-                        "unsupported".equals(attributes.get("otlp.metric.compatibility"))
-                                && "unsupported".equals(attributes.get("otlp.metric.greptime.compatibility"))
+                        "partial".equals(attributes.get("otlp.metric.compatibility"))
+                                && "unknown".equals(attributes.get("otlp.metric.greptime.compatibility"))
                                 && "partial".equals(attributes.get("otlp.metric.facade.compatibility"))
+                                && attributes.containsKey("otlp.metric.compatibility.reason")
+                                && attributes.get("otlp.metric.compatibility.reason").equals(attributes.get("otlp.metric.greptime.reason"))
                                 && "2".equals(attributes.get("otlp.metric.exponential_histogram.scale"))
                                 && "1".equals(attributes.get("otlp.metric.exponential_histogram.zero_count"))
-                                && attributes.get("otlp.metric.compatibility.reason") != null
-                                && attributes.get("otlp.metric.compatibility.reason").contains("ExponentialHistogram")
+                                && temporality.name().equals(attributes.get("otlp.metric.aggregation_temporality"))
                 ));
+        verify(observabilitySignalIntakeGateway).recordOtlpMetricIntake(any(), eq(1_710_000_004_000L),
+                eq("http.server.request.duration.exp"), eq("exponential_histogram"), eq("ms"), org.mockito.ArgumentMatchers.isNull(),
+                org.mockito.ArgumentMatchers.argThat(attributes -> "1".equals(attributes.get("otlp.metric.histogram.count"))
+                        && !attributes.containsKey("otlp.metric.histogram.sum")));
+    }
+
+    @Test
+    void counterWriterReceivesOnlyGovernedNativeSiblingsAtTheAuthenticatedWorkspace() throws Exception {
+        var epochs = org.mockito.Mockito.mock(GreptimeCounterEpochWriter.class);
+        service.setMetricWriters(null, null, epochs);
+        service.setMetricGovernance((workspace, kind, keys) -> Map.of(keys.iterator().next(), "disable"));
+        mockEpochReceipts();
+        long fresh = System.currentTimeMillis() * 1_000_000L + 123;
+        AuthTokenRequestContext.bindWorkspaceId("epoch-west");
+        try {
+            var batch = counterEpochBatch(1, fresh);
+            var reply = service.ingestMetricsHttp(batch.toByteArray(), headers(MediaType.parseMediaType("application/x-protobuf")));
+            assertEquals(1, ExportMetricsServiceResponse.parseFrom(reply.getBody()).getPartialSuccess().getRejectedDataPoints());
+            var forwarded = org.mockito.ArgumentCaptor.forClass(ExportMetricsServiceRequest.class);
+            verify(epochs).store(eq("epoch-west"), forwarded.capture());
+            verify(epochs).storeHistogramReports("epoch-west", forwarded.getValue());
+            var resource = forwarded.getValue().getResourceMetrics(0);
+            var sum = resource.getScopeMetrics(0).getMetrics(0).getSum();
+            assertEquals(List.of(batch.getResourceMetrics(0).getScopeMetrics(0).getMetrics(0).getSum().getDataPoints(1)), sum.getDataPointsList());
+            assertTrue(resource.getResource().getAttributesList().stream().anyMatch(a -> a.getKey().equals("hertzbeat.workspace_id")
+                    && a.getValue().getStringValue().equals("epoch-west")));
+            assertEquals(1, service.ingestMetricsGrpc(counterEpochBatch(1)).getPartialSuccess().getRejectedDataPoints());
+            org.mockito.Mockito.verifyNoMoreInteractions(epochs);
+        } finally {
+            AuthTokenRequestContext.clear();
+        }
+    }
+
+    @Test
+    void partialAndFullyRejectedNativeReceiptsDoNotWriteCounterEpochs() {
+        var epochs = org.mockito.Mockito.mock(GreptimeCounterEpochWriter.class);
+        service.setMetricWriters(null, null, epochs);
+        mockEpochReceipts(1, 2);
+        var request = counterEpochBatch(1, 2);
+        assertEquals(1, service.ingestMetricsGrpc(request).getPartialSuccess().getRejectedDataPoints());
+        assertEquals(2, service.ingestMetricsGrpc(request).getPartialSuccess().getRejectedDataPoints());
+        org.mockito.Mockito.verifyNoInteractions(epochs);
+    }
+
+    @Test
+    void failedCounterWritesAfterNativeSuccessAreRetryableOnBothTransports() {
+        var epochs = org.mockito.Mockito.mock(GreptimeCounterEpochWriter.class);
+        service.setMetricWriters(null, null, epochs);
+        doThrow(io.grpc.Status.UNAVAILABLE.asRuntimeException()).when(epochs).store(eq("epoch-west"), any());
+        mockEpochReceipts();
+        var request = counterEpochBatch(1);
+        AuthTokenRequestContext.bindWorkspaceId("epoch-west");
+        try {
+            assertEquals(io.grpc.Status.Code.UNAVAILABLE, assertThrows(StatusRuntimeException.class,
+                    () -> service.ingestMetricsGrpc(request)).getStatus().getCode());
+            assertEquals(HttpStatus.SERVICE_UNAVAILABLE, service.ingestMetricsHttp(request.toByteArray(),
+                    headers(MediaType.parseMediaType("application/x-protobuf"))).getStatusCode());
+        } finally {
+            AuthTokenRequestContext.clear();
+        }
+    }
+
+    private void mockEpochReceipts(long... rejected) {
+        when(greptimePropertiesProvider.getIfAvailable()).thenReturn(greptimeProperties);
+        when(greptimeProperties.enabled()).thenReturn(true);
+        when(greptimeProperties.httpEndpoint()).thenReturn("http://greptime:4000");
+        var replies = when(restTemplate.exchange(contains("/v1/otlp/v1/metrics"), eq(HttpMethod.POST), any(HttpEntity.class), eq(byte[].class)));
+        for (long count : rejected) {
+            var ack = ExportMetricsServiceResponse.newBuilder().setPartialSuccess(ExportMetricsPartialSuccess.newBuilder().setRejectedDataPoints(count)).build();
+            replies = replies.thenReturn(ResponseEntity.ok(ack.toByteArray()));
+        }
+        replies.thenReturn(ResponseEntity.ok(new byte[0]));
+    }
+
+    private static ExportMetricsServiceRequest counterEpochBatch(long... stamps) {
+        var sum = io.opentelemetry.proto.metrics.v1.Sum.newBuilder().setIsMonotonic(true).setAggregationTemporality(AggregationTemporality.AGGREGATION_TEMPORALITY_CUMULATIVE);
+        for (long t : stamps) {
+            sum.addDataPoints(NumberDataPoint.newBuilder().setTimeUnixNano(t).setAsInt(42));
+        }
+        return ExportMetricsServiceRequest.newBuilder().addResourceMetrics(ResourceMetrics.newBuilder().addScopeMetrics(
+                ScopeMetrics.newBuilder().addMetrics(Metric.newBuilder().setName("requests").setSum(sum)))).build();
+    }
+
+    @Test
+    void shouldExplainCumulativeOnlyStorageWithoutEchoingBackendDetails() throws Exception {
+        var histogram = ExponentialHistogram.newBuilder().setAggregationTemporality(AggregationTemporality.AGGREGATION_TEMPORALITY_DELTA)
+                .addDataPoints(ExponentialHistogramDataPoint.newBuilder().setStartTimeUnixNano(1_000_000L)
+                        .setTimeUnixNano(2_000_000L).setCount(1).setZeroCount(1));
+        var batch = ExportMetricsServiceRequest.newBuilder().addResourceMetrics(ResourceMetrics.newBuilder()
+                .addScopeMetrics(ScopeMetrics.newBuilder().addMetrics(Metric.newBuilder()
+                        .setName("wait").setExponentialHistogram(histogram)))).build();
+        var headers = headers(MediaType.parseMediaType("application/x-protobuf"));
+        var diagnostic = com.google.rpc.Status.newBuilder().setCode(3)
+                .setMessage("metric `private_wait` uses delta OTLP exponential histograms; only cumulative temporality is supported");
+        var rejection = diagnostic.build().toByteArray();
+        when(greptimePropertiesProvider.getIfAvailable()).thenReturn(greptimeProperties);
+        when(greptimeProperties.enabled()).thenReturn(true);
+        when(greptimeProperties.httpEndpoint()).thenReturn("http://greptime:4000");
+        when(restTemplate.exchange(contains("/v1/otlp/v1/metrics"), eq(HttpMethod.POST), any(HttpEntity.class), eq(byte[].class)))
+                .thenReturn(new ResponseEntity<>(rejection, headers, HttpStatus.BAD_REQUEST))
+                .thenThrow(HttpClientErrorException.create(HttpStatus.BAD_REQUEST, "Bad Request", headers, rejection, StandardCharsets.UTF_8))
+                .thenReturn(new ResponseEntity<>(diagnostic.setCode(13).build().toByteArray(), headers, HttpStatus.BAD_REQUEST))
+                .thenReturn(new ResponseEntity<>(diagnostic.setCode(3).setMessage("private detail").build().toByteArray(),
+                        headers, HttpStatus.BAD_REQUEST))
+                .thenReturn(new ResponseEntity<>(new byte[]{-1}, headers, HttpStatus.BAD_REQUEST));
+
+        var response = service.ingestMetricsHttp(batch.toByteArray(), headers);
+        var failure = assertThrows(StatusRuntimeException.class, () -> service.ingestMetricsGrpc(batch));
+        String reason = "This GreptimeDB deployment requires cumulative temporality for OTLP exponential histograms. Delta points were rejected.";
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertEquals(reason, com.google.rpc.Status.parseFrom(response.getBody()).getMessage());
+        assertEquals(io.grpc.Status.Code.INVALID_ARGUMENT, failure.getStatus().getCode());
+        assertEquals(reason, failure.getStatus().getDescription());
+        for (int attempt = 0; attempt < 3; attempt++) {
+            var unrelated = assertThrows(StatusRuntimeException.class, () -> service.ingestMetricsGrpc(batch));
+            assertEquals("OTLP backend returned 400 BAD_REQUEST", unrelated.getStatus().getDescription());
+        }
+    }
+
+    @Test
+    void partialMetricAcknowledgementPreservesRejectionsWithoutProjectingUnidentifiedPoints() throws Exception {
+        var point = ExponentialHistogramDataPoint.newBuilder().setStartTimeUnixNano(1_000_000L).setTimeUnixNano(2_000_000L)
+                .setCount(1).setZeroCount(1);
+        var histogram = ExponentialHistogram.newBuilder().setAggregationTemporality(AggregationTemporality.AGGREGATION_TEMPORALITY_DELTA)
+                .addDataPoints(point).addDataPoints(point.setTimeUnixNano(3_000_000L).setCount(2));
+        var batch = ExportMetricsServiceRequest.newBuilder().addResourceMetrics(ResourceMetrics.newBuilder()
+                .addScopeMetrics(ScopeMetrics.newBuilder().addMetrics(Metric.newBuilder().setName("wait").setExponentialHistogram(histogram)))).build();
+        var partial = ExportMetricsServiceResponse.newBuilder().setPartialSuccess(ExportMetricsPartialSuccess.newBuilder()
+                .setRejectedDataPoints(1).setErrorMessage("bucket count mismatch")).build();
+        when(greptimePropertiesProvider.getIfAvailable()).thenReturn(greptimeProperties);
+        when(greptimeProperties.enabled()).thenReturn(true);
+        when(greptimeProperties.httpEndpoint()).thenReturn("http://greptime:4000");
+        when(restTemplate.exchange(contains("/v1/otlp/v1/metrics"), eq(HttpMethod.POST), any(HttpEntity.class), eq(byte[].class)))
+                .thenReturn(ResponseEntity.ok(partial.toByteArray()));
+
+        var headers = headers(MediaType.parseMediaType("application/x-protobuf"));
+        headers.setAccept(List.of(MediaType.APPLICATION_JSON));
+        var response = service.ingestMetricsHttp(batch.toByteArray(), headers);
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        var decoded = ExportMetricsServiceResponse.newBuilder();
+        JsonFormat.parser().merge(new String(response.getBody(), StandardCharsets.UTF_8), decoded);
+        assertEquals(partial, decoded.build());
+        assertEquals(partial, service.ingestMetricsGrpc(batch));
+        assertEquals(List.of(1L, 1L), auditService.recentEvents().stream().map(event -> event.signalItems()).toList());
+        org.mockito.Mockito.verifyNoInteractions(observabilitySignalIntakeGateway);
+    }
+
+    @Test
+    void recordsKnownAcceptedSiblingsAndKeepsUnknownExemplarCountsAbsent() {
+        var point = ExponentialHistogramDataPoint.newBuilder().setTimeUnixNano(2_000_000L).setCount(1).setZeroCount(1).setSum(0);
+        var histogram = ExponentialHistogram.newBuilder().setAggregationTemporality(AggregationTemporality.AGGREGATION_TEMPORALITY_DELTA)
+                .addDataPoints(point.addExemplars(Exemplar.getDefaultInstance()))
+                .addDataPoints(point.clearExemplars().setScale(9))
+                .addDataPoints(point.setFlags(DataPointFlags.DATA_POINT_FLAGS_NO_RECORDED_VALUE_MASK_VALUE));
+        var batch = ExportMetricsServiceRequest.newBuilder().addResourceMetrics(ResourceMetrics.newBuilder()
+                .addScopeMetrics(ScopeMetrics.newBuilder().addMetrics(Metric.newBuilder().setName("idle").setUnit("ms").setExponentialHistogram(histogram)))).build();
+        var partial = ExportMetricsServiceResponse.newBuilder().setPartialSuccess(ExportMetricsPartialSuccess.newBuilder()
+                .setRejectedDataPoints(1).setErrorMessage("invalid point")).build();
+        when(greptimePropertiesProvider.getIfAvailable()).thenReturn(greptimeProperties);
+        when(greptimeProperties.enabled()).thenReturn(true);
+        when(greptimeProperties.httpEndpoint()).thenReturn("http://greptime:4000");
+        when(restTemplate.exchange(contains("/v1/otlp/v1/metrics"), eq(HttpMethod.POST), any(HttpEntity.class), eq(byte[].class)))
+                .thenReturn(ResponseEntity.ok(new byte[0])).thenReturn(ResponseEntity.ok(partial.toByteArray()));
+
+        assertEquals(1, service.ingestMetricsGrpc(batch).getPartialSuccess().getRejectedDataPoints());
+        assertEquals(3L, auditService.recentEvents().getFirst().signalItems());
+        verify(observabilitySignalIntakeGateway).recordOtlpMetricIntake(any(), eq(2L), eq("idle"), eq("exponential_histogram"), eq("ms"), eq(0.0), any());
+        assertEquals(2, service.ingestMetricsGrpc(batch).getPartialSuccess().getRejectedDataPoints());
+        assertNull(auditService.recentEvents().getFirst().signalItems());
+        org.mockito.Mockito.verifyNoMoreInteractions(observabilitySignalIntakeGateway);
     }
 
     @Test
@@ -3516,6 +3738,136 @@ class OtlpGrpcIngestionServiceImplTest {
                     eq(null),
                     eq(1.0),
                     org.mockito.ArgumentMatchers.anyMap());
+        } finally {
+            AuthTokenRequestContext.clear();
+        }
+    }
+
+    @Test
+    void reusesPreparedSdkDecisionForTransportRetriesAndFingerprintsReportedValuesBeforeCoercion() throws Exception {
+        service = serviceWithNormalization("");
+        var on = new OtlpNormalization(21, OtlpRenameRules.compile(List.of()), OtlpTagRules.compile(List.of()),
+                ignored -> Map.of(), new IntegrationOverrides(true, Set.of()));
+        when(normalizationSource.snapshot("prod-west")).thenReturn(OtlpNormalization.empty(), on);
+        when(greptimePropertiesProvider.getIfAvailable()).thenReturn(greptimeProperties);
+        when(greptimeProperties.enabled()).thenReturn(true);
+        when(greptimeProperties.httpEndpoint()).thenReturn("http://greptime:4000");
+        when(greptimeProperties.database()).thenReturn("public");
+        var attempts = new ArrayList<byte[]>();
+        when(restTemplate.exchange(contains("/v1/otlp/v1/traces"), eq(HttpMethod.POST), any(HttpEntity.class), eq(byte[].class)))
+                .thenAnswer(call -> {
+                    HttpEntity<byte[]> entity = call.getArgument(2);
+                    attempts.add(entity.getBody().clone());
+                    return ResponseEntity.status(attempts.size() == 1 ? HttpStatus.SERVICE_UNAVAILABLE : HttpStatus.OK).body(new byte[0]);
+                });
+        var raw = ExportTraceServiceRequest.newBuilder();
+        JsonFormat.parser().merge("""
+                {"resourceSpans":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"checkout"}}]},
+                 "scopeSpans":[{"spans":[{"name":"sqlite.query","traceId":"MTIzNDU2Nzg5MDEyMzQ1Ng==","spanId":"MTIzNDU2Nzg=",
+                  "attributes":[{"key":"_dd.base_service","value":{"stringValue":"checkout"}},
+                  {"key":"service.name","value":{"stringValue":"sqlite"}},{"key":"_dd.svc_src","value":{"stringValue":"sqlite"}},
+                  {"key":"net.peer.port","value":{"stringValue":"080"}}]}]}]}]}
+                """, raw);
+        var request = raw.build();
+        AuthTokenRequestContext.bindWorkspaceId("prod-west");
+        try {
+            service.ingestTracesGrpc(request);
+            service.ingestTracesGrpc(request);
+            raw.getResourceSpansBuilder(0).getScopeSpansBuilder(0).getSpansBuilder(0).getAttributesBuilder(3)
+                    .setValue(AnyValue.newBuilder().setIntValue(80));
+            service.ingestTracesGrpc(raw.build());
+        } finally {
+            AuthTokenRequestContext.clear();
+        }
+        verify(normalizationSource, times(3)).snapshot("prod-west");
+        assertEquals(4, attempts.size());
+        assertArrayEquals(attempts.get(0), attempts.get(1));
+        var classifications = new ArrayList<Map<String, String>>();
+        for (byte[] bytes : attempts) {
+            var span = ExportTraceServiceRequest.parseFrom(bytes).getResourceSpans(0).getScopeSpans(0).getSpans(0);
+            classifications.add(stringAttributes(span.getAttributesList()));
+            assertEquals(80, span.getAttributesList().stream().filter(kv -> "net.peer.port".equals(kv.getKey()))
+                    .findFirst().orElseThrow().getValue().getIntValue());
+        }
+        var off = classifications.get(0);
+        var migrated = classifications.get(2);
+        assertEquals("sqlite", off.get("service.name"));
+        assertEquals("checkout", migrated.get("service.name"));
+        String hash = "hertzbeat.normalization.integration.input_hash";
+        String time = "hertzbeat.normalization.integration.observed_at";
+        assertEquals(off.get(hash), migrated.get(hash));
+        assertTrue(Long.parseLong(off.get(time)) < Long.parseLong(migrated.get(time)));
+        assertNotEquals(migrated.get(hash), classifications.get(3).get(hash));
+    }
+
+    @Test
+    void usesOneAuthorizedWorkspacePolicyForForwardedMetricAndReadModel() {
+        service = serviceWithNormalization("");
+        var rule = new OtlpRenameRules.Rule("test-rename", OtlpRenameRules.Kind.SERVICE, true, null, "checkout", "orders");
+        when(normalizationSource.snapshot("prod-west")).thenReturn(
+                new OtlpNormalization(1, OtlpRenameRules.compile(List.of(rule))), OtlpNormalization.empty());
+        AuthTokenRequestContext.bindWorkspaceId("prod-west");
+        try {
+            ExportMetricsServiceRequest request = ExportMetricsServiceRequest.newBuilder()
+                    .addResourceMetrics(ResourceMetrics.newBuilder()
+                            .setResource(Resource.newBuilder()
+                                    .addAttributes(KeyValue.newBuilder()
+                                            .setKey("service.name")
+                                            .setValue(AnyValue.newBuilder().setStringValue("checkout").build())
+                                            .build())
+                                    .addAttributes(KeyValue.newBuilder()
+                                            .setKey("hertzbeat.workspace_id")
+                                            .setValue(AnyValue.newBuilder().setStringValue("spoofed").build())
+                                            .build())
+                                    .build())
+                            .addScopeMetrics(ScopeMetrics.newBuilder()
+                                    .addMetrics(Metric.newBuilder()
+                                            .setName("checkout.requests")
+                                            .setGauge(Gauge.newBuilder()
+                                                    .addDataPoints(NumberDataPoint.newBuilder()
+                                                            .setTimeUnixNano(1_710_000_000_000_000_000L)
+                                                            .setAsDouble(1.0)
+                                                            .build())
+                                                    .build())
+                                            .build())
+                                    .build())
+                            .build())
+                    .build();
+            when(greptimePropertiesProvider.getIfAvailable()).thenReturn(greptimeProperties);
+            when(greptimeProperties.enabled()).thenReturn(true);
+            when(greptimeProperties.httpEndpoint()).thenReturn("http://greptime:4000");
+            when(greptimeProperties.database()).thenReturn("public");
+            when(restTemplate.exchange(
+                    contains("/v1/otlp/v1/metrics"),
+                    eq(HttpMethod.POST),
+                    any(HttpEntity.class),
+                    eq(byte[].class)))
+                    .thenReturn(new ResponseEntity<>(ExportMetricsServiceResponse.getDefaultInstance().toByteArray(),
+                            headers(MediaType.parseMediaType("application/x-protobuf")), HttpStatus.OK));
+
+            service.ingestMetricsGrpc(request);
+
+            verify(normalizationSource).snapshot("prod-west");
+            verify(observabilitySignalIntakeGateway).recordOtlpMetricIntake(
+                    eq(Map.of("service.name", "orders", "hertzbeat.workspace_id", "prod-west")),
+                    eq(1_710_000_000_000L), eq("checkout.requests"), eq("gauge"), eq(null),
+                    eq(1.0), org.mockito.ArgumentMatchers.anyMap());
+            verify(restTemplate).exchange(
+                    contains("/v1/otlp/v1/metrics"),
+                    eq(HttpMethod.POST),
+                    org.mockito.ArgumentMatchers.<HttpEntity<byte[]>>argThat(entity -> {
+                        try {
+                            ExportMetricsServiceRequest forwarded =
+                                    ExportMetricsServiceRequest.parseFrom(entity.getBody());
+                            var attrs = forwarded.getResourceMetrics(0).getResource().getAttributesList()
+                                    .stream().collect(java.util.stream.Collectors.toMap(
+                                            KeyValue::getKey, attr -> attr.getValue().getStringValue()));
+                            return attrs.equals(Map.of("service.name", "orders", "hertzbeat.workspace_id", "prod-west"));
+                        } catch (Exception ex) {
+                            return false;
+                        }
+                    }),
+                    eq(byte[].class));
         } finally {
             AuthTokenRequestContext.clear();
         }
@@ -4517,8 +4869,8 @@ class OtlpGrpcIngestionServiceImplTest {
                 org.mockito.ArgumentMatchers.argThat((HttpEntity<byte[]> entity) -> {
                     HttpHeaders headers = entity.getHeaders();
                     assertEquals("public", headers.getFirst("X-Greptime-DB-Name"));
-                    assertEquals("hzb_traces", headers.getFirst(GREPTIME_TRACE_TABLE_NAME_HEADER));
-                    assertEquals("greptime_trace_v1", headers.getFirst(GREPTIME_PIPELINE_NAME_HEADER));
+                    assertEquals("hertzbeat_otlp_traces", headers.getFirst(GREPTIME_TRACE_TABLE_NAME_HEADER));
+                    assertEquals("greptime_trace_v2", headers.getFirst(GREPTIME_PIPELINE_NAME_HEADER));
                     assertEquals(MediaType.parseMediaType("application/x-protobuf"), headers.getContentType());
                     return true;
                 }),

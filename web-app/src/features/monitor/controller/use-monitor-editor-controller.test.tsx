@@ -16,12 +16,19 @@
  */
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, render, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { useLayoutEffect, type ReactNode } from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiMessageError } from '@/core/http/api-message';
+import { EntityDetailView } from '@/features/entity/components/entity-detail-view';
+import { useEntityDetailController } from '@/features/entity/controller/use-entity-detail-controller';
+import { entityQueryKeys } from '@/features/entity/queries';
+import { applicationRoutePaths, buildMonitorCreatePath } from '@/shared/navigation/app-paths';
+import { servicesQueryKeys } from '@/features/services/controller/services-query-keys';
 import { MonitorContractError } from '../model/monitor-contract';
+import { MonitorEditorFormView } from '../components/monitor-editor-form-view';
 
 const api = vi.hoisted(() => ({
   detectMonitor: vi.fn(),
@@ -33,7 +40,22 @@ const api = vi.hoisted(() => ({
   saveMonitor: vi.fn()
 }));
 const notify = vi.hoisted(() => ({ error: vi.fn(), info: vi.fn(), success: vi.fn(), warning: vi.fn() }));
+vi.mock('@/core/auth/session-context', () => ({
+  useSession: () => ({ session: { workspaceId: 'default', roles: ['ADMIN'] } })
+}));
+const catalogReads = vi.hoisted(() => ({
+  loadServiceObservation: vi.fn(),
+  loadEntityDetail: vi.fn(),
+  loadEntityMonitors: vi.fn()
+}));
+vi.mock('@/features/services', () => ({ loadServiceObservation: catalogReads.loadServiceObservation }));
+vi.mock('@/features/entity/api/entity-api', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/features/entity/api/entity-api')>()),
+  loadEntityDetail: catalogReads.loadEntityDetail,
+  loadEntityMonitors: catalogReads.loadEntityMonitors
+}));
 const runtime = vi.hoisted(() => ({ locale: 'en' }));
+vi.mock('@/features/settings', () => ({ loadLabelSuggestions: () => Promise.resolve({ keys: [], valuesByKey: {} }) }));
 vi.mock('../api/monitor-api', async importOriginal => ({
   ...(await importOriginal<typeof import('../api/monitor-api')>()),
   ...api
@@ -97,6 +119,15 @@ describe('useMonitorEditorController', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     runtime.locale = 'en';
+    catalogReads.loadServiceObservation.mockResolvedValue({ entity: { id: 7 } });
+    catalogReads.loadEntityDetail.mockImplementation((id: number) =>
+      Promise.resolve({
+        entity: { id, type: 'service', name: 'otel-internal', source: 'otel_resource' },
+        identities: [
+          { identityType: 'manual', identityKey: 'service.name', identityValue: id === 7 ? 'Payments' : 'Cart' }
+        ]
+      })
+    );
     api.loadMonitorApps.mockResolvedValue([{ value: 'website', label: 'Website' }]);
     api.loadMonitorCollectors.mockResolvedValue([{ name: 'collector-a', online: true }]);
     api.loadMonitorDetail.mockResolvedValue(detail);
@@ -106,6 +137,241 @@ describe('useMonitorEditorController', () => {
     api.saveMonitor.mockResolvedValue(undefined);
   });
   afterEach(cleanup);
+
+  it('opens the type picker, shows editable deployment labels, and submits the edited draft back to its record', async () => {
+    const record =
+      '/entities/7?deployment=observed&serviceName=Payments%2FAPI&serviceNamespace=Shop&environment=Stage&start=1000&end=2000&timeZone=UTC&returnTo=%2Fentities%3Fsearch%3Dpay#entity-monitors';
+    api.loadMonitorApps.mockResolvedValue([{ value: 'website', label: 'Website', category: 'service' }]);
+    api.loadMonitorParamDefines.mockResolvedValue([
+      { ...headersDefine, type: 'host', field: 'host', name: { 'en-US': 'Target Host' }, required: true },
+      { ...headersDefine, field: 'labels', name: { 'en-US': 'Template labels' }, defaultValue: '{"region":"west"}' }
+    ]);
+    const routed = renderController(
+      'new',
+      `/monitors/new?${new URLSearchParams({ from: 'catalog', returnTo: record })}`,
+      true
+    );
+    const picker = await screen.findByRole('dialog');
+    fireEvent.click(within(picker).getByRole('button', { name: 'Website' }));
+    const labels = within(await screen.findByRole('group', { name: 'monitor.editor.labels' }));
+    for (const value of [
+      'service.name',
+      'Payments/API',
+      'service.namespace',
+      'Shop',
+      'deployment.environment.name',
+      'Stage'
+    ])
+      expect(labels.getByDisplayValue(value)).toBeVisible();
+    expect(routed.current().state.draft?.monitor.instance).toBe('');
+    const connection = within(screen.getByRole('region', { name: 'monitor.editor.connection' }));
+    expect(within(connection.getByRole('group', { name: 'Template labels' })).getByDisplayValue('west')).toBeVisible();
+    expect(connection.getByText('catalogMonitor.probeAddress')).toBeVisible();
+    const host = connection.getByRole('textbox', { name: 'Target Host' });
+    expect(host).toHaveValue('');
+    expect(api.detectMonitor).not.toHaveBeenCalled();
+    expect(api.saveMonitor).not.toHaveBeenCalled();
+
+    fireEvent.change(labels.getByDisplayValue('Stage'), { target: { value: 'Canary' } });
+    const namespaceRow = labels.getByDisplayValue('service.namespace').closest('.ant-space')!;
+    fireEvent.click(within(namespaceRow as HTMLElement).getByRole('button', { name: 'monitor.editor.map.remove' }));
+    fireEvent.change(screen.getByLabelText('monitor.name'), { target: { value: 'payment check' } });
+    fireEvent.change(host, { target: { value: 'operator-selected.invalid' } });
+    fireEvent.click(screen.getByRole('button', { name: 'common.save' }));
+    await waitFor(() => expect(api.saveMonitor).toHaveBeenCalledOnce());
+    const payload = api.saveMonitor.mock.calls[0]![1];
+    expect(payload.monitor.labels).toEqual({ 'service.name': 'Payments/API', 'deployment.environment.name': 'Canary' });
+    expect(payload.params).toEqual([
+      expect.objectContaining({ field: 'host', paramValue: 'operator-selected.invalid' }),
+      expect.objectContaining({ field: 'labels', paramValue: '{"region":"west"}' })
+    ]);
+    await waitFor(() => {
+      const { pathname, search, hash } = routed.router.state.location;
+      expect(pathname + search + hash).toBe(record);
+    });
+  });
+
+  it.each(['', '&app=website&scrape=static'])(
+    'returns to the telemetry wizard when cancelling creation %s',
+    async suffix => {
+      const origin = applicationRoutePaths.instrumentation;
+      const routed = renderController('new', buildMonitorCreatePath({ returnTo: origin }) + suffix);
+      await waitFor(() => expect(routed.current().state.evidence.kind).toBe('ready'));
+      act(() => routed.current().actions.cancel());
+      expect(routed.router.state.location).toMatchObject({ pathname: origin, search: '', hash: '' });
+      expect(api.detectMonitor).not.toHaveBeenCalled();
+      expect(api.saveMonitor).not.toHaveBeenCalled();
+    }
+  );
+
+  it('returns directly from the picker without detecting or saving', async () => {
+    const record = '/entities/7?returnTo=%2Fentities%3Fsearch%3Dpay';
+    const routed = renderController(
+      'new',
+      `/monitors/new?${new URLSearchParams({ from: 'catalog', serviceName: 'Payments', returnTo: record })}`
+    );
+    await waitFor(() => expect(routed.current().state.evidence.kind).toBe('ready'));
+    act(() => routed.current().actions.cancel());
+    expect(routed.router.state.location.pathname + routed.router.state.location.search).toBe(record);
+    expect(api.detectMonitor).not.toHaveBeenCalled();
+    expect(api.saveMonitor).not.toHaveBeenCalled();
+  });
+
+  it('rereads fresh bindings and health on return and expires the filtered catalog and performance pages on acknowledgement', async () => {
+    const record =
+      '/entities/7?deployment=observed&serviceName=Payments&serviceNamespace=Shop&start=1000&end=2000&timeZone=UTC&monitorApp=website&monitorStatus=1&returnTo=%2Fobservability%2Fservices%3Fsearch%3Dpay#entity-monitors';
+    const routed = renderController(
+      'new',
+      `/monitors/new?${new URLSearchParams({ from: 'catalog', returnTo: record, app: 'website' })}`,
+      false,
+      <ReturnedRecord />
+    );
+    routed.client.setDefaultOptions({ queries: { staleTime: 15_000, refetchOnWindowFocus: false, retry: false } });
+    const entity = { id: 7, type: 'service', name: 'Payments' };
+    const cached = {
+      entity,
+      identities: [],
+      relations: [],
+      monitorPreview: { items: [], total: 0, complete: true },
+      status: { reason: 'previous reading' }
+    };
+    const query = { app: 'website', status: 1, pageIndex: 0, pageSize: 50 } as const;
+    routed.client.setQueryData(entityQueryKeys.detail(7), { kind: 'ready', detail: cached });
+    routed.client.setQueryData(entityQueryKeys.monitors(7, query), { content: [], totalElements: 0 });
+    const otherPage = entityQueryKeys.monitors(7, { ...query, pageIndex: 1 });
+    const entityList = entityQueryKeys.list('search=pay&type=service');
+    const ranking = servicesQueryKeys.evidence('performance', { search: 'pay', start: 1000, end: 2000 }, 1);
+    const unrelated = entityQueryKeys.monitors(8, query);
+    for (const key of [otherPage, entityList, ranking, unrelated]) routed.client.setQueryData(key, 'before');
+    catalogReads.loadEntityDetail.mockResolvedValue({ ...cached, status: { reason: 'new reading' } });
+    catalogReads.loadEntityMonitors.mockResolvedValue({
+      content: [{ id: 4, name: 'operator check', app: 'website', status: 1 }],
+      totalElements: 1
+    });
+    const acknowledged = deferred<void>();
+    api.saveMonitor.mockReturnValue(acknowledged.promise);
+    await waitFor(() => expect(routed.current().state.draft).toBeDefined());
+    act(() => routed.current().actions.updateMonitor({ name: 'operator check' }));
+    let saving: Promise<void>;
+    act(() => {
+      saving = routed.current().actions.save();
+    });
+    await waitFor(() => expect(api.saveMonitor).toHaveBeenCalledOnce());
+    expect(routed.client.getQueryState(ranking)?.isInvalidated).toBe(false);
+    expect(catalogReads.loadEntityMonitors).not.toHaveBeenCalled();
+    await act(async () => {
+      acknowledged.resolve();
+      await saving;
+    });
+    expect(await screen.findByRole('link', { name: 'operator check' })).toBeVisible();
+    expect(catalogReads.loadEntityDetail).toHaveBeenCalledWith(7, expect.any(AbortSignal));
+    expect(catalogReads.loadEntityMonitors).toHaveBeenCalledWith(7, query, expect.any(AbortSignal));
+    const { pathname, search, hash } = routed.router.state.location;
+    expect(pathname + search + hash).toBe(record);
+    expect(screen.getByRole('group', { name: 'entity.sections.monitors' })).toHaveFocus();
+    expect(await screen.findByText('new reading')).toBeVisible();
+    for (const key of [otherPage, entityList, ranking]) {
+      expect(await routed.client.fetchQuery({ queryKey: key, queryFn: () => 'after' })).toBe('after');
+    }
+    expect(await routed.client.fetchQuery({ queryKey: unrelated, queryFn: () => 'after' })).toBe('before');
+  });
+
+  it('isolates label edits between catalog records and standalone drafts using the same template', async () => {
+    const catalogPath = (id: number, serviceName: string) =>
+      `/monitors/new?${new URLSearchParams({ from: 'catalog', returnTo: '/entities/' + id, serviceName, app: 'website' })}`;
+    const routed = renderController('new', catalogPath(7, 'Payments'));
+    await waitFor(() => expect(routed.current().state.draft?.monitor.labels).toEqual({ 'service.name': 'Payments' }));
+    act(() => routed.current().actions.updateMonitor({ labels: { custom: 'keep' } }));
+    act(() => routed.current().actions.changeSource({ scrape: 'http_sd' }));
+    await waitFor(() => expect(routed.current().state.draft?.monitor.scrape).toBe('http_sd'));
+    expect(routed.current().state.draft?.monitor.labels).toEqual({ custom: 'keep' });
+    await act(() => routed.router.navigate(catalogPath(8, 'Cart')));
+    await waitFor(() => expect(routed.current().state.draft?.monitor.labels).toEqual({ 'service.name': 'Cart' }));
+    await act(() => routed.router.navigate('/monitors/new?app=website'));
+    expect(routed.current().state.draft?.monitor.labels).toBeUndefined();
+  });
+
+  it('carries deliberate label edits and removals to another chosen template without carrying its connection', async () => {
+    api.loadMonitorApps.mockResolvedValue([
+      { value: 'website', label: 'Website' },
+      { value: 'mysql', label: 'MySQL' }
+    ]);
+    api.loadMonitorParamDefines.mockImplementation((app: string) =>
+      Promise.resolve([
+        { ...headersDefine, app, type: 'host', field: 'host' },
+        { ...headersDefine, app, field: 'labels', defaultValue: JSON.stringify({ template: app }) }
+      ])
+    );
+    const record =
+      '/entities/7?deployment=observed&serviceName=Payments&serviceNamespace=Shop&environment=Stage&start=1000&end=2000&timeZone=UTC';
+    const route = `/monitors/new?${new URLSearchParams({ from: 'catalog', returnTo: record, app: 'website' })}`;
+    const routed = renderController('new', route);
+    await waitFor(() => expect(routed.current().state.draft?.monitor.app).toBe('website'));
+    const labels = { 'service.name': 'Payments', 'deployment.environment.name': 'Canary', owner: 'SRE' };
+    act(() => routed.current().actions.updateMonitor({ labels }));
+    act(() => routed.current().actions.updateParam('host', 'operator-selected.invalid'));
+    act(() => routed.current().actions.changeSource({ app: 'mysql', scrape: 'static' }));
+    await waitFor(() => expect(routed.current().state.draft?.monitor.app).toBe('mysql'));
+    expect(routed.current().state.draft?.monitor.labels).toEqual(labels);
+    expect(routed.current().state.draft?.params).toEqual([
+      expect.objectContaining({ field: 'host', paramValue: null }),
+      expect.objectContaining({ field: 'labels', paramValue: { template: 'mysql' } })
+    ]);
+  });
+
+  it('ignores catalog defaults on edit and rejects an external catalog return target on create', async () => {
+    const search = new URLSearchParams({
+      from: 'catalog',
+      serviceName: 'Payments',
+      returnTo: '/entities/7',
+      app: 'website'
+    });
+    const edit = renderController('edit', `/monitors/7/edit?${search}`, true);
+    await waitFor(() => expect(edit.current().state.draft?.monitor.labels).toBeNull());
+    expect(screen.queryByText('catalogMonitor.probeAddress')).not.toBeInTheDocument();
+    cleanup();
+    search.set('returnTo', '//example.invalid/entities/7');
+    const create = renderController('new', `/monitors/new?${search}`, true);
+    await waitFor(() => expect(create.current().state.draft).toBeDefined());
+    expect(create.current().state.draft?.monitor.labels).toBeUndefined();
+    expect(screen.queryByText('catalogMonitor.probeAddress')).not.toBeInTheDocument();
+    act(() => create.current().actions.cancel());
+    expect(create.router.state.location.pathname).toBe('/monitors');
+  });
+
+  it('keeps a stale deployment create link outside the form and returns to the original bindings', async () => {
+    const record =
+      '/entities/7?deployment=observed&serviceName=Payments&start=1000&end=2000&timeZone=UTC#entity-monitors';
+    catalogReads.loadServiceObservation.mockResolvedValue({ entity: { id: 11 } });
+    const routed = renderController(
+      'new',
+      `/monitors/new?${new URLSearchParams({ from: 'catalog', returnTo: record, app: 'website' })}`,
+      true
+    );
+    expect(await screen.findByText('catalogMonitor.unverified')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'common.save' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'common.back' }));
+    const { pathname, search, hash } = routed.router.state.location;
+    expect(pathname + search + hash).toBe(record);
+    expect(api.saveMonitor).not.toHaveBeenCalled();
+  });
+
+  it('rechecks the association before a contextual save and stops if the deployment was reassigned', async () => {
+    const record = '/entities/7?deployment=observed&serviceName=Payments&start=1000&end=2000&timeZone=UTC';
+    const routed = renderController(
+      'new',
+      `/monitors/new?${new URLSearchParams({ from: 'catalog', returnTo: record, app: 'website' })}`,
+      true
+    );
+    fireEvent.change(await screen.findByLabelText('monitor.name'), { target: { value: 'operator check' } });
+    const invalidate = vi.spyOn(routed.client, 'invalidateQueries');
+    catalogReads.loadServiceObservation.mockResolvedValue({ entity: { id: 11 } });
+    fireEvent.click(screen.getByRole('button', { name: 'common.save' }));
+    expect(await screen.findByText('catalogMonitor.unverified')).toBeVisible();
+    expect(routed.router.state.location.pathname).toBe('/monitors/new');
+    expect(api.saveMonitor).not.toHaveBeenCalled();
+    expect(invalidate).not.toHaveBeenCalled();
+  });
 
   it.each(['bad', '0', '9007199254740992'])('rejects invalid edit id %s without a detail request', async id => {
     const routed = renderController('edit', `/monitors/${id}/edit`);
@@ -489,6 +755,7 @@ describe('useMonitorEditorController', () => {
       exact: true,
       refetchType: 'none'
     });
+    expect(invalidate).toHaveBeenCalledTimes(2);
     expect(api.loadMonitorDetail).toHaveBeenCalledTimes(1);
     expect(notify.warning).not.toHaveBeenCalled();
   });
@@ -620,12 +887,20 @@ describe('useMonitorEditorController', () => {
   });
 });
 
-function renderController(mode: 'new' | 'edit', entry: string) {
+function ReturnedRecord() {
+  const { state, actions } = useEntityDetailController();
+  return <EntityDetailView state={state} actions={actions} />;
+}
+
+function renderController(mode: 'new' | 'edit', entry: string, showForm = false, record: ReactNode = null) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
   let controller: ReturnType<typeof useMonitorEditorController> | undefined;
   function Probe() {
-    controller = useMonitorEditorController(mode);
-    return null;
+    const value = useMonitorEditorController(mode);
+    useLayoutEffect(() => {
+      controller = value;
+    }, [value]);
+    return showForm ? <MonitorEditorFormView mode={mode} controller={value} /> : null;
   }
   const router = createMemoryRouter(
     [
@@ -645,7 +920,9 @@ function renderController(mode: 'new' | 'edit', entry: string) {
           </QueryClientProvider>
         )
       },
-      { path: '/monitors', element: null }
+      { path: applicationRoutePaths.instrumentation, element: null },
+      { path: '/monitors', element: null },
+      { path: '/entities/:entityId', element: <QueryClientProvider client={client}>{record}</QueryClientProvider> }
     ],
     { initialEntries: [entry] }
   );

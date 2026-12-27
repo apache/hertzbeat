@@ -29,6 +29,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.usthe.sureness.matcher.util.TirePathTree;
 import com.usthe.sureness.mgt.SecurityManager;
 import com.usthe.sureness.processor.support.PasswordProcessor;
+import com.usthe.sureness.provider.DefaultAccount;
 import com.usthe.sureness.subject.support.PasswordSubject;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -61,8 +62,8 @@ class LogDeletionAuthorizationTest {
         assertEquals("[admin]", supported, configuration);
         assertNull(tree.searchPathFilterRoles("/api/logs/unrelated===delete"),
                 "the fix must not introduce a log-delete wildcard");
-        assertEquals("[admin,user,guest]", tree.searchPathFilterRoles("/api/logs/list===get"));
-        assertEquals("[admin,user,guest]", tree.searchPathFilterRoles("/api/logs/analysis/compare===post"));
+        assertEquals("[admin]", tree.searchPathFilterRoles("/api/logs/list===get"));
+        assertEquals("[admin]", tree.searchPathFilterRoles("/api/logs/analysis/compare===post"));
         assertEquals("[admin,user]", tree.searchPathFilterRoles("/api/logs/otlp/v1/logs===post"));
         PasswordSubject subject = PasswordSubject.builder("already-authenticated", null)
                 .setTargetResource("/api/logs===delete").setOwnRoles(List.of(role))
@@ -77,7 +78,8 @@ class LogDeletionAuthorizationTest {
             when(service.batchDelete(List.of(1L))).thenReturn(true);
         }
         var mvc = MockMvcBuilders.standaloneSetup(new LogManagerController(service))
-                .addFilter(new SurenessSpring7ServletFilter(manager)).build();
+                .addFilter(new SurenessSpring7ServletFilter(manager, name ->
+                        DefaultAccount.builder(name).setOwnRoles(List.of(role)).build())).build();
         AuthTokenRequestContext.bindAuthenticatedWorkspaceId("default");
         try {
             mvc.perform(MockMvcRequestBuilders.delete("/api/logs").param("timeUnixNanos", "1"))

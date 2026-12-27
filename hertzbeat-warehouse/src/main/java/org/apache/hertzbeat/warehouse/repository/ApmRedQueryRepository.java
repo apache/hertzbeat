@@ -54,7 +54,13 @@ public interface ApmRedQueryRepository {
                        String entityType,
                        String serviceName,
                        String serviceNamespace,
-                       String deploymentEnvironment) {
+                       String deploymentEnvironment,
+                       boolean exactDeployment) {
+
+        public ApmRedQuery(long start, long end, String workspaceId, String entityId, String entityType,
+                           String serviceName, String serviceNamespace, String deploymentEnvironment) {
+            this(start, end, workspaceId, entityId, entityType, serviceName, serviceNamespace, deploymentEnvironment, false);
+        }
 
         public ApmRedQuery {
             if (start < 0L || end <= start || end - start > MAX_WINDOW_MILLIS) {

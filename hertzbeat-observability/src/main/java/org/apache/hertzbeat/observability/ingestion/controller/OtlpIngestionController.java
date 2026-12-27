@@ -18,11 +18,16 @@
 package org.apache.hertzbeat.observability.ingestion.controller;
 
 import org.apache.hertzbeat.common.observability.dto.metrics.OtlpMetricLabelsDto;
+import org.apache.hertzbeat.observability.metrics.inventory.MetricCardinality;
+import org.apache.hertzbeat.observability.metrics.exemplars.MetricExemplars;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.apache.hertzbeat.common.entity.dto.Message;
+import org.apache.hertzbeat.common.observability.query.MetricReferenceJoin;
+import org.apache.hertzbeat.common.util.JsonUtil;
+import org.apache.hertzbeat.observability.shared.query.ObservabilityQueryRequestException;
 import org.apache.hertzbeat.common.observability.gateway.AuthTokenRequestContext;
 import org.apache.hertzbeat.common.observability.dto.binding.OtlpEntityBindingSummaryDto;
 import org.apache.hertzbeat.common.observability.dto.ingestion.OtlpIngestionGuideDto;
@@ -104,14 +109,70 @@ public class OtlpIngestionController {
             @RequestParam(value = "temporalAggregation", required = false) String temporalAggregation,
             @RequestParam(value = "step", required = false) String step,
             @RequestParam(value = "limit", required = false) String limit,
-            @RequestParam(value = "operationName", required = false) String operationName) {
-        String workspaceId = currentWorkspaceId();
+            @RequestParam(value = "operationName", required = false) String operationName,
+            @RequestParam(value = "semantic_mode", required = false) String semanticMode,
+            @RequestParam(value = "referenceJoin", required = false) String referenceJoin) {
+        var request = new CollectorScopedMetricsQueryService.Request(currentWorkspaceId(), entityId, entityType, start, end,
+                serviceName, serviceNamespace, environment, collectorId, instance, endpoint, query, filter, groupBy, aggregation,
+                temporalAggregation, step, limit, operationName, semanticMode);
+        if (referenceJoin == null) {
+            return ResponseEntity.ok(Message.success(queryAdmissionService.execute("metrics", () -> collectorScopedMetricsQueryService.query(request))));
+        }
+        MetricReferenceJoin join;
+        try {
+            if (referenceJoin.length() > 6000) { throw new ObservabilityQueryRequestException(); }
+            join = MetricReferenceJoin.read(JsonUtil.fromJsonQuietly(referenceJoin));
+        } catch (IllegalArgumentException invalid) {
+            throw new ObservabilityQueryRequestException();
+        }
+        String owner = AuthTokenRequestContext.currentAuthenticatedWorkspaceId();
         return ResponseEntity.ok(Message.success(queryAdmissionService.execute("metrics",
-                () -> collectorScopedMetricsQueryService.query(
-                        new CollectorScopedMetricsQueryService.Request(
-                                workspaceId, entityId, entityType, start, end, serviceName, serviceNamespace,
-                                environment, collectorId, instance, endpoint, query, filter, groupBy, aggregation,
-                                temporalAggregation, step, limit, operationName)))));
+                () -> collectorScopedMetricsQueryService.queryWithReference(request, join, owner))));
+    }
+
+    /** Programmatic lookup with an explicit source naming convention. */
+    public ResponseEntity<Message<OtlpMetricsConsoleDto>> metricsConsole(Long entityId, String entityType, Long start, Long end,
+            String serviceName, String serviceNamespace, String environment, String collectorId, String instance, String endpoint,
+            String query, String filter, String groupBy, String aggregation, String temporalAggregation, String step, String limit,
+            String operationName, String semanticMode) {
+        return metricsConsole(entityId, entityType, start, end, serviceName, serviceNamespace, environment, collectorId, instance,
+                endpoint, query, filter, groupBy, aggregation, temporalAggregation, step, limit, operationName, semanticMode, null);
+    }
+
+    /** Native query entry used by existing Java clients. */
+    public ResponseEntity<Message<OtlpMetricsConsoleDto>> metricsConsole(Long entityId, String entityType, Long start, Long end,
+            String serviceName, String serviceNamespace, String environment, String collectorId, String instance, String endpoint,
+            String query, String filter, String groupBy, String aggregation, String temporalAggregation, String step, String limit, String operationName) {
+        return metricsConsole(entityId, entityType, start, end, serviceName, serviceNamespace, environment, collectorId, instance,
+                endpoint, query, filter, groupBy, aggregation, temporalAggregation, step, limit, operationName, null);
+    }
+
+    @GetMapping(value = "/metrics/console", params = "evidence=exemplars")
+    @Operation(summary = "OTLP exemplar observations for scoped source metric samples")
+    public ResponseEntity<Message<MetricExemplars>> exemplars(
+            @RequestParam(required = false) Long entityId, @RequestParam(required = false) String entityType,
+            @RequestParam Long start, @RequestParam Long end, @RequestParam String query,
+            @RequestParam(required = false) String serviceName, @RequestParam(required = false) String serviceNamespace,
+            @RequestParam(required = false) String environment, @RequestParam(required = false) String collectorId,
+            @RequestParam(required = false) String instance, @RequestParam(required = false) String endpoint,
+            @RequestParam(required = false) String filter, @RequestParam(required = false) String operationName) {
+        var scope = new CollectorScopedMetricsQueryService.LabelsRequest(currentWorkspaceId(), entityId, entityType, start, end,
+                serviceName, serviceNamespace, environment, collectorId, instance, endpoint, query, filter, null, null, operationName);
+        return ResponseEntity.ok(Message.success(queryAdmissionService.execute("metrics", () -> collectorScopedMetricsQueryService.exemplars(scope))));
+    }
+
+    @GetMapping(value = "/metrics/inventory", params = "evidence=cardinality")
+    @Operation(summary = "Observed metric series and tag cardinality in the submitted scope")
+    public ResponseEntity<Message<MetricCardinality>> cardinality(
+            @RequestParam(required = false) Long entityId, @RequestParam(required = false) String entityType,
+            @RequestParam Long start, @RequestParam Long end, @RequestParam String query,
+            @RequestParam(required = false) String serviceName, @RequestParam(required = false) String serviceNamespace,
+            @RequestParam(required = false) String environment, @RequestParam(required = false) String collectorId,
+            @RequestParam(required = false) String instance, @RequestParam(required = false) String endpoint,
+            @RequestParam(required = false) String filter, @RequestParam(required = false) String operationName) {
+        var scope = new CollectorScopedMetricsQueryService.LabelsRequest(currentWorkspaceId(), entityId, entityType, start, end,
+                serviceName, serviceNamespace, environment, collectorId, instance, endpoint, query, filter, null, null, operationName);
+        return ResponseEntity.ok(Message.success(queryAdmissionService.execute("metrics", () -> collectorScopedMetricsQueryService.cardinality(scope))));
     }
 
     @GetMapping("/metrics/inventory")
@@ -128,13 +189,14 @@ public class OtlpIngestionController {
             @RequestParam(value = "instance", required = false) String instance,
             @RequestParam(value = "endpoint", required = false) String endpoint,
             @RequestParam(value = "search", required = false) String search,
-            @RequestParam(value = "limit", required = false) String limit) {
-        String workspaceId = currentWorkspaceId();
-        return ResponseEntity.ok(Message.success(queryAdmissionService.execute("metrics",
-                () -> collectorScopedMetricsQueryService.inventory(
-                        new CollectorScopedMetricsQueryService.InventoryRequest(
-                                workspaceId, entityId, entityType, start, end, serviceName, serviceNamespace,
-                                environment, collectorId, instance, endpoint, search, limit)))));
+            @RequestParam(value = "limit", required = false) String limit,
+            @RequestParam(value = "runtimeOnly", defaultValue = "false") boolean runtimeOnly,
+            @RequestParam(value = "after", required = false) String after,
+            @RequestParam(value = "activity", required = false) String activity) {
+        var request = new CollectorScopedMetricsQueryService.InventoryRequest(currentWorkspaceId(), entityId, entityType, start, end,
+                serviceName, serviceNamespace, environment, collectorId, instance, endpoint, search, limit, runtimeOnly, after);
+        return ResponseEntity.ok(Message.success(queryAdmissionService.execute("metrics", () -> activity == null
+                ? collectorScopedMetricsQueryService.inventory(request) : collectorScopedMetricsQueryService.inventory(request, activity))));
     }
 
     @GetMapping("/metrics/labels")

@@ -105,6 +105,9 @@ describe('SystemConfigPage', () => {
 
     expect(await screen.findByRole('button', { name: /Save$/ })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Discard changes' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Discard changes' })).toAppearBefore(
+      screen.getByRole('button', { name: /Save$/ })
+    );
   });
 
   it('uses the shared loading state instead of a page skeleton', () => {

@@ -122,6 +122,13 @@ it('retains each failed sibling reason beside successful or empty output', async
   expect(mixed).toMatchObject({ state: 'ready', data: { sources: [{ state: 'empty' }, { failure: error }] } });
 });
 
+it('reports a failed reader when a constant formula has no timeline of its own', async () => {
+  const error = { kind: 'permission', messageKey: 'perses.query.permission', retryable: false } as const;
+  const plan = { ...query.plan, formulas: [{ id: 'f1', expression: '2' }] };
+  const result = await queryMetricComposition({ ...query, plan }, () => Promise.resolve({ state: 'error', error }));
+  expect(result).toEqual({ state: 'error', error });
+});
+
 it('queries the shifted backend window under the same scope and aligns points to the applied window', async () => {
   const applied = { from: 7_200_000, to: 7_201_000 };
   const shifted = { from: 3_600_000, to: 3_601_000 };
@@ -157,6 +164,41 @@ it('queries the shifted backend window under the same scope and aligns points to
     })
   );
   expect(result).toMatchObject({ state: 'ready', data: { sources: [{ series: [{ points: [[applied.from, 12]] }] }] } });
+});
+
+it('shows historical output when the current read fails on the same board', async () => {
+  const applied = { from: 3_601_000, to: 3_602_000 };
+  const plan = {
+    ...query.plan,
+    queries: [query.plan.queries[0]!],
+    formulas: [{ id: 'f1', expression: 'hour_before(a)' }]
+  };
+  const result = await queryMetricComposition({ ...query, timeWindow: applied, plan }, source =>
+    Promise.resolve(
+      source.timeWindow.from === applied.from
+        ? { state: 'error', error: { kind: 'unavailable', messageKey: 'perses.query.unavailable', retryable: true } }
+        : ready(source.metric.name, [0, 17])
+    )
+  );
+  expect(result).toMatchObject({
+    state: 'ready',
+    data: {
+      sources: [{ state: 'error' }],
+      formulas: [
+        {
+          state: 'ready',
+          series: [
+            {
+              points: [
+                [applied.from, 0],
+                [applied.to, 17]
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  });
 });
 
 it('compares current and shifted samples without inventing a value for a missing point', async () => {

@@ -16,8 +16,72 @@
  */
 
 import { expect, it } from 'vitest';
+import { evaluateQueryFormula, parseQueryFormula } from '@/shared/query-context/query-formula';
 import { evaluateMetricFormula, parseMetricFormula } from './metric-formula';
 import { validateMetricPlan } from './metric-plan';
+
+it.each([
+  ['round(a)', -2.5, -3],
+  ['round(a, 2)', 1.005, 1.01],
+  ['round(a, 2)', -1.005, -1.01],
+  ['round(a, -2)', 1249, 1200],
+  ['round(a, -2)', -1250, -1300],
+  ['round(a, 10)', 1.23e308, 1.23e308],
+  ['ceil(a)', -1.8, -1],
+  ['ceil(a)', -0.2, 0],
+  ['floor(a)', -1.2, -2],
+  ['clamp_min(a, -2.5)', -7, -2.5],
+  ['clamp_max(a, -2.5)', 4, -2.5],
+  ['cutoff_min(a, -2.5)', -2.5, -2.5],
+  ['cutoff_min(a, -2.5)', -3, null],
+  ['cutoff_max(a, 2)', 2, 2],
+  ['cutoff_max(a, 2)', 3, null],
+  ['clamp_min(a, 5)', NaN, 5],
+  ['clamp_max(a, -4)', NaN, -4],
+  ['clamp_min(a, 5)', null, null],
+  ['clamp_min(cutoff_max(a, 10), 2)', 12, 2],
+  ['clamp_max(a / 0, 5)', 1, null]
+] as const)('evaluates metric scalar %s on %s', (expression, a, expected) => {
+  expect(evaluateMetricFormula(parseMetricFormula(expression).ast, { a })).toBe(expected);
+});
+
+it.each([
+  'round(a,b)',
+  'round(a,1.5)',
+  'round(a,1.0000000000000001)',
+  'round(a,)',
+  'ceil(a,1)',
+  'floor()',
+  'cutoff_min(a)',
+  'clamp_max(a,b)',
+  'cutoff_max(a,2,3)',
+  'clamp_min(a,-)',
+  'cutoff_minimum(a,1)'
+])('rejects invalid metric parameters in %s', expression => {
+  expect(() => parseMetricFormula(expression)).toThrow();
+});
+
+it('keeps metric-only syntax out of log formulas and validates the metric operand reference', () => {
+  for (const source of [
+    'round(a)',
+    'ceil(a)',
+    'floor(a)',
+    'clamp_min(a, 1)',
+    'clamp_max(a,1)',
+    'cutoff_min(a,1)',
+    'cutoff_max(a,1)'
+  ]) {
+    expect(() => parseQueryFormula(source)).toThrow();
+  }
+  expect(evaluateQueryFormula(parseQueryFormula('pow(log2(a),0)').ast, { a: -1 })).toBeNull();
+  expect(
+    validateMetricPlan({
+      version: 1,
+      queries: [{ refId: 'a', metric: 'level' }],
+      formulas: [{ id: 'f1', expression: 'round(clamp_min(z,-2),2)' }]
+    })
+  ).toEqual([{ row: 'f1', reason: 'reference', reference: 'z' }]);
+});
 it.each([
   ['abs(a)', { a: -8 }, 8],
   ['log2(a)', { a: 8 }, 3],

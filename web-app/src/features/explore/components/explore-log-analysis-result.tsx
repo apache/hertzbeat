@@ -16,8 +16,16 @@
  */
 
 import { Button } from 'antd';
+import { LogGroupToolbar } from './log-group-toolbar';
+import { LogGroupExport } from './explore-log-group-export';
+import { analysisCsv, resolveAllGroupExport, type LoadAllLogGroups } from '../model/explore-log-group-export';
 import { ExploreLogIntervalFailure, ExploreLogIntervalSummary } from './explore-log-interval-controls';
-import { logMeasureHintKey, type LogAnalysisResult, type LogAnalysisState } from '@/platform/perses';
+import {
+  hasLogGroupResults,
+  logMeasureHintKey,
+  type LogAnalysisResult,
+  type LogAnalysisState
+} from '@/platform/perses';
 import { logAnalysisGroupLabel, logGroupingFieldLabel } from '../model/explore-log-grouping';
 import { AnalysisGroups, type GroupActions } from './explore-log-analysis-groups';
 import type { TFunction } from 'i18next';
@@ -31,6 +39,7 @@ type TimeSelection = {
   onTimeWindowChange?: ((window: ExactTimeWindow) => void) | undefined;
 };
 export function ExploreLogAnalysisResult({
+  loadAll,
   load,
   representation,
   t,
@@ -40,6 +49,7 @@ export function ExploreLogAnalysisResult({
   ...actions
 }: GroupActions &
   TimeSelection & {
+    loadAll?: LoadAllLogGroups | undefined;
     onUseAuto?: (() => void) | undefined;
     load: LogAnalysisLoad;
     representation: LogAnalysisState['representation'];
@@ -51,11 +61,23 @@ export function ExploreLogAnalysisResult({
   const data = load.data;
   return (
     <section className={styles.result} aria-label={t('explore.logAnalysis.label')}>
-      <AnalysisSummary data={data} t={t} />
-      {data.transform && <p className={styles.measureHint}>{t('explore.logAnalysis.rawSummary')}</p>}
-      {data.grouping && <p className={styles.measureHint}>{t('explore.logAnalysis.scalarGrouping')}</p>}
-      {data.measure && <p className={styles.measureHint}>{t(logMeasureHintKey(data.measure))}</p>}
-      {data.groups.length === 0 ? (
+      <LogGroupToolbar
+        actions={
+          data.groups.length > 0 && (
+            <LogGroupExport
+              data={data}
+              t={t}
+              kind="results"
+              csv={analysisCsv}
+              all={resolveAllGroupExport(data, loadAll)}
+            />
+          )
+        }
+      >
+        <AnalysisSummary data={data} t={t} />
+      </LogGroupToolbar>
+      <GroupHints data={data} t={t} />
+      {!hasLogGroupResults(data, representation) ? (
         <p className={styles.state}>{t('explore.logAnalysis.noData')}</p>
       ) : representation === 'timeseries' ? (
         <ExploreLogAnalysisTimeseries
@@ -71,6 +93,21 @@ export function ExploreLogAnalysisResult({
         <AnalysisGroups data={data} representation={representation} t={t} {...actions} />
       )}
     </section>
+  );
+}
+
+function GroupHints({ data, t }: { data: LogAnalysisResult; t: TFunction }) {
+  return (
+    <>
+      {' '}
+      {data.transform && <p className={styles.measureHint}>{t('explore.logAnalysis.rawSummary')}</p>}
+      {data.grouping && (
+        <p className={styles.measureHint}>
+          {t(data.view === 'hierarchy' ? 'explore.logAnalysis.prefixCounts' : 'explore.logAnalysis.scalarGrouping')}
+        </p>
+      )}
+      {data.measure && <p className={styles.measureHint}>{t(logMeasureHintKey(data.measure))}</p>}
+    </>
   );
 }
 
@@ -101,7 +138,7 @@ function AnalysisStatus({ load, t }: { load: LogAnalysisLoad; t: TFunction }) {
 
 function AnalysisSummary({ data, t }: { data: LogAnalysisResult; t: TFunction }) {
   return (
-    <header>
+    <>
       <span>{t('explore.logAnalysis.matching', { count: data.matchingTotal })}</span>
       <span title={data.grouping?.dimensions.map(item => item.field).join(' / ') ?? data.field?.id}>
         {data.grouping
@@ -114,6 +151,6 @@ function AnalysisSummary({ data, t }: { data: LogAnalysisResult; t: TFunction })
       </span>
       <ExploreLogIntervalSummary intervalMs={data.intervalMs} t={t} />
       {data.truncated && <span>{t('explore.logAnalysis.truncated')}</span>}
-    </header>
+    </>
   );
 }

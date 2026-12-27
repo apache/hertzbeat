@@ -16,12 +16,13 @@
  */
 
 import type { HertzBeatMetricQueryOutcome } from '@/platform/perses';
+import { redBucketWindow } from '@/shared/service-catalog/red-trend';
 import type { ExactTimeWindow } from '@/shared/query-context';
 
 import type { EntityRedPoint, EntityRedReadySignal } from './entity-signal-contract';
 
 export function redMetricOutcomes(red: EntityRedReadySignal) {
-  const window = { from: red.window.start, to: red.window.end };
+  const window = redBucketWindow(red);
   return {
     requestRate: metricOutcome(
       red,
@@ -30,7 +31,7 @@ export function redMetricOutcomes(red: EntityRedReadySignal) {
       'requests/s',
       point => point.requestRatePerSecond
     ),
-    errorRate: metricOutcome(red, window, 'error_rate', 'ratio', point => point.errorRate),
+    errorRate: metricOutcome(red, window, 'error_rate', 'percent', point => point.errorRate * 100),
     latencyP95: metricOutcome(red, window, 'latency_p95_ms', 'milliseconds', point => point.latencyP95Ms)
   };
 }

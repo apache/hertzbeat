@@ -169,6 +169,17 @@ describe('topology G6 graph language', () => {
     ]);
   });
 
+  it.each([
+    ['degraded', 'warning'],
+    ['warning', 'warning'],
+    ['paused', 'paused']
+  ] as const)('gives %s its legend color', (health, token) => {
+    const value = presentation('runtime-health');
+    const nodes = value.graph.nodes.map(node => ({ ...node, health }));
+    const data = topologyG6Data({ ...value, graph: { ...value.graph, nodes } }, interaction(), palette);
+    expect(data.nodes?.[0]?.style?.stroke).toBe(palette[token]);
+  });
+
   it('keeps unrecognized health neutral instead of inventing status semantics', () => {
     const value = presentation('unknown-health');
     const node = value.graph.nodes[0];
@@ -288,6 +299,7 @@ const palette = {
   hover: '#1677ff',
   nodeFill: '#ffffff',
   neutral: '#8c8c8c',
+  paused: '#1677ff',
   selected: '#1677ff',
   success: '#52c41a',
   warning: '#faad14',

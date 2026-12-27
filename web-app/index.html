@@ -15,11 +15,29 @@
   limitations under the License.
 -->
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#101114" />
+    <meta name="theme-color" content="#0d0f14" />
+    <style>
+      :where(html) {
+        background-color: #0d0f14;
+      }
+      :where(html[data-theme='default']) {
+        background-color: #f5f6f8;
+      }
+    </style>
+    <script>
+      // Match readRuntimeTheme until the application stylesheet and module arrive.
+      try {
+        const saved = localStorage.getItem('hertzbeat.theme');
+        if (saved === 'default' || saved === 'compact') document.documentElement.dataset.theme = saved;
+        if (saved === 'default') document.querySelector('meta[name="theme-color"]').content = '#f5f6f8';
+      } catch {
+        // The dark default also applies when storage access is blocked.
+      }
+    </script>
     <title>HertzBeat</title>
   </head>
   <body>

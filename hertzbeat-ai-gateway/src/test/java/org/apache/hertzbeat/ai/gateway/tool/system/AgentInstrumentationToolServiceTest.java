@@ -77,14 +77,14 @@ class AgentInstrumentationToolServiceTest {
                 new RenderRequest(
                         2,
                         SourceKind.EXISTING_OPENTELEMETRY,
-                        "existing_otlp",
+                        "opentelemetry_collector",
                         null,
                         null,
                         null,
                         null,
                         null,
                         "server-test",
-                        identity());
+                        identity(), null);
         var guide = service.render(render, 0, 1);
         assertEquals(false, guide.get("applied"));
         assertEquals("GUIDE_RENDERED", guide.get("executionStatus"));
@@ -165,7 +165,7 @@ class AgentInstrumentationToolServiceTest {
                 new InstrumentationGuideV2Renderer(
                         catalog,
                         profiles,
-                        new InstrumentationApplicationGuideV2Adapter(catalog, registry)),
+                        new InstrumentationApplicationGuideV2Adapter(registry)),
                 new InstrumentationDetectionV2Service(
                         catalog,
                         profiles,

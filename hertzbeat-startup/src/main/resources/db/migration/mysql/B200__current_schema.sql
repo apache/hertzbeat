@@ -24,6 +24,7 @@
         creator varchar(255),
         modifier varchar(255),
         title varchar(255),
+        security_data varchar(255),
         primary key (id)
     ) engine=InnoDB;
 
@@ -48,7 +49,7 @@
         id bigint not null auto_increment,
         datasource varchar(100),
         name varchar(100) not null,
-        expr varchar(2048),
+        expr longtext,
         labels varchar(2048),
         template varchar(2048),
         annotations varchar(4096),
@@ -318,6 +319,13 @@
         tg_message_thread_id varchar(255),
         tg_user_id varchar(255),
         user_id varchar(255),
+        ntfy_server_url varchar(300),
+        ntfy_token varchar(300),
+        ntfy_topic varchar(300),
+        wpush_channel varchar(64),
+        wpush_token varchar(300),
+        wpush_topic_code varchar(300),
+        teams_web_hook_url varchar(1000),
         primary key (id),
         check ((type>=0))
     ) engine=InnoDB;
@@ -436,7 +444,7 @@
         sop_name varchar(64) not null comment 'Name of the SOP skill to execute',
         sop_params varchar(1024) comment 'SOP execution parameters in JSON format',
         cron_expression varchar(64) not null comment 'Cron expression for scheduling',
-        enabled tinyint default 1 comment 'Whether the schedule is enabled',
+        enabled bit(1) default 1 comment 'Whether the schedule is enabled',
         last_run_time datetime comment 'Last execution time',
         next_run_time datetime comment 'Next scheduled execution time',
         creator varchar(64) comment 'Creator of this record',
@@ -708,7 +716,7 @@ CREATE TABLE hzb_entity_identity (
     identity_value VARCHAR(512) NOT NULL COMMENT 'Identity value',
     normalized_value VARCHAR(512) NOT NULL COMMENT 'Normalized identity value',
     priority INT NOT NULL DEFAULT 40 COMMENT 'Identity priority',
-    primary_identity TINYINT NOT NULL DEFAULT 0 COMMENT 'Whether primary identity',
+    primary_identity BIT(1) NOT NULL DEFAULT 0 COMMENT 'Whether primary identity',
     creator VARCHAR(64) COMMENT 'Creator',
     modifier VARCHAR(64) COMMENT 'Modifier',
     gmt_create DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT 'Create time',
@@ -927,6 +935,10 @@ CREATE TABLE hzb_agent_run (
     started_at DATETIME, completed_at DATETIME,
     gmt_create DATETIME DEFAULT CURRENT_TIMESTAMP,
     gmt_update DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    batch_root_run_uid VARCHAR(64),
+    batch_parent_run_uid VARCHAR(64),
+    batch_segment INT,
+    batch_read_only BOOLEAN,
     UNIQUE KEY uk_agent_run_uid (run_uid),
     UNIQUE KEY uk_agent_run_session_message (session_id, message_id),
     KEY idx_agent_run_session (session_id),
@@ -1015,3 +1027,348 @@ CREATE TABLE hzb_alert_integration_verification (
     verified_at BIGINT,
     PRIMARY KEY (workspace_id, source)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE IF NOT EXISTS hzb_agent_permission_state (
+    id VARCHAR(64) PRIMARY KEY,
+    session_uid VARCHAR(64) NOT NULL,
+    mode VARCHAR(16) NOT NULL DEFAULT 'MANUAL',
+    generation BIGINT NOT NULL DEFAULT 0,
+    expires_at BIGINT NOT NULL DEFAULT 0,
+    roles_hash VARCHAR(64),
+    challenge_hash VARCHAR(64),
+    challenge_generation BIGINT NOT NULL DEFAULT 0,
+    not_before BIGINT NOT NULL DEFAULT 0,
+    challenge_expires_at BIGINT NOT NULL DEFAULT 0,
+    consumed_challenge_hash VARCHAR(64),
+    consumed_generation BIGINT NOT NULL DEFAULT 0,
+    consumed_grant_generation BIGINT NOT NULL DEFAULT 0,
+    row_version BIGINT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE IF NOT EXISTS hzb_agent_permission_audit (
+    id VARCHAR(64) PRIMARY KEY,
+    scope_id VARCHAR(64) NOT NULL,
+    session_uid VARCHAR(64) NOT NULL,
+    actor_id VARCHAR(128) NOT NULL,
+    workspace_id VARCHAR(128) NOT NULL,
+    action VARCHAR(32) NOT NULL,
+    generation BIGINT NOT NULL DEFAULT 0,
+    occurred_at BIGINT NOT NULL DEFAULT 0,
+    expires_at BIGINT NOT NULL DEFAULT 0
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE IF NOT EXISTS hzb_website_batch_item (
+    id VARCHAR(64) PRIMARY KEY,
+    input_hash VARCHAR(64) NOT NULL,
+    state VARCHAR(32) NOT NULL,
+    monitor_id BIGINT,
+    reason VARCHAR(64),
+    version BIGINT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+CREATE INDEX idx_agent_run_batch_root ON hzb_agent_run(batch_root_run_uid);
+CREATE UNIQUE INDEX uk_agent_run_batch_parent ON hzb_agent_run(batch_parent_run_uid);
+CREATE UNIQUE INDEX uk_agent_run_batch_segment ON hzb_agent_run(batch_root_run_uid, batch_segment);
+
+-- Service assignment
+CREATE TABLE hzb_service_assignment (
+    service_key VARCHAR(64) PRIMARY KEY,
+    workspace_id VARCHAR(128) NOT NULL,
+    service_name VARCHAR(128) NOT NULL,
+    service_namespace VARCHAR(128),
+    entity_id BIGINT,
+    assignment_mode VARCHAR(16) NOT NULL,
+    revision BIGINT NOT NULL,
+    FOREIGN KEY (entity_id) REFERENCES hzb_entity(id) ON DELETE SET NULL
+);
+CREATE INDEX idx_service_assignment_name ON hzb_service_assignment(workspace_id, service_name);
+
+-- Monitor workspace
+ALTER TABLE hzb_monitor ADD COLUMN workspace_id VARCHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;
+CREATE INDEX idx_hzb_monitor_workspace_app ON hzb_monitor(workspace_id, app);
+
+-- Released monitors had no workspace. Do not claim ambiguous or orphaned bindings.
+UPDATE hzb_monitor SET workspace_id = 'default'
+WHERE NOT EXISTS (SELECT 1 FROM hzb_entity_monitor_bind b WHERE b.monitor_id = hzb_monitor.id);
+
+UPDATE hzb_monitor SET workspace_id = (
+  SELECT MAX(e.workspace_id) FROM hzb_entity_monitor_bind b
+  JOIN hzb_entity e ON e.id = b.entity_id
+  WHERE b.monitor_id = hzb_monitor.id AND LOWER(b.status) = 'active' AND TRIM(e.workspace_id) <> ''
+) WHERE 1 = (SELECT COUNT(*) FROM hzb_entity_monitor_bind b
+             WHERE b.monitor_id = hzb_monitor.id AND LOWER(b.status) = 'active');
+
+-- Signal dashboard workspace
+ALTER TABLE hzb_signal_dashboard ADD COLUMN workspace_id VARCHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;
+UPDATE hzb_signal_dashboard SET workspace_id = 'default' WHERE workspace_id IS NULL;
+CREATE INDEX idx_hzb_signal_dashboard_workspace ON hzb_signal_dashboard(workspace_id, update_time);
+
+-- Service map binding
+CREATE TABLE IF NOT EXISTS hzb_service_map_binding (
+    service_key VARCHAR(512) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+    revision BIGINT NOT NULL DEFAULT 0,
+    target_basis_points INTEGER,
+    window_days INTEGER,
+    component_id BIGINT
+);
+
+-- Otlp normalization policy
+CREATE TABLE IF NOT EXISTS hzb_otlp_normalization_policy (
+    workspace_id VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin PRIMARY KEY,
+    revision BIGINT NOT NULL,
+    rules_json LONGTEXT NOT NULL
+);
+
+-- Service metric objective
+ALTER TABLE hzb_service_map_binding ADD COLUMN objective_json TEXT;
+
+-- Service objective targets
+ALTER TABLE hzb_service_map_binding ADD COLUMN objective_targets_json TEXT;
+
+-- Service objective burn rate
+ALTER TABLE hzb_service_map_binding ADD COLUMN burn_rate_json TEXT;
+
+-- Alert definition workspace
+ALTER TABLE hzb_alert_define ADD COLUMN workspace_id VARCHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;
+UPDATE hzb_alert_define SET workspace_id = 'default' WHERE workspace_id IS NULL;
+CREATE INDEX idx_hzb_alert_define_workspace ON hzb_alert_define(workspace_id, type, id);
+
+-- Workspace incident
+CREATE TABLE hzb_workspace_incident (
+    workspace_id VARCHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+    incident_key VARCHAR(36) NOT NULL,
+    title VARCHAR(120) NOT NULL,
+    severity VARCHAR(8) NOT NULL,
+    creator VARCHAR(255) NOT NULL,
+    created_at BIGINT NOT NULL,
+    signal_json MEDIUMTEXT NOT NULL,
+    PRIMARY KEY (workspace_id, incident_key)
+);
+
+CREATE INDEX idx_workspace_incident_created ON hzb_workspace_incident (workspace_id, created_at, incident_key);
+
+-- Metric tag policy
+CREATE TABLE hzb_metric_tag_policy (
+    workspace_id VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+    metric_name VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+    revision BIGINT NOT NULL,
+    policy_json TEXT NOT NULL,
+    previous_json TEXT NOT NULL,
+    PRIMARY KEY (workspace_id, metric_name)
+);
+
+-- Metric governance
+CREATE TABLE hzb_metric_governance (
+    workspace_id VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+    policy_kind VARCHAR(16) NOT NULL,
+    metric_key VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+    metric_name VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+    revision BIGINT NOT NULL,
+    setting VARCHAR(8) NOT NULL,
+    previous_setting VARCHAR(8) NOT NULL,
+    PRIMARY KEY (workspace_id, policy_kind, metric_key)
+);
+
+CREATE INDEX idx_metric_governance_prefix ON hzb_metric_governance (workspace_id, policy_kind, metric_name);
+
+-- Derived metric
+CREATE TABLE hzb_derived_metric (
+    workspace_id VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+    metric_name VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+    revision VARCHAR(36) NOT NULL,
+    metric_a VARCHAR(255) NOT NULL,
+    metric_b VARCHAR(255),
+    formula VARCHAR(256) NOT NULL,
+    PRIMARY KEY (workspace_id, metric_name)
+);
+
+-- Metric reference table
+CREATE TABLE hzb_metric_reference_table (
+    workspace_id VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+    table_name VARCHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+    table_id VARCHAR(36) NOT NULL UNIQUE,
+    revision VARCHAR(36) NOT NULL,
+    primary_column VARCHAR(128) NOT NULL,
+    columns_json TEXT NOT NULL,
+    row_count INTEGER NOT NULL,
+    PRIMARY KEY (workspace_id, table_name)
+);
+
+CREATE TABLE hzb_metric_reference_cell (
+    table_id VARCHAR(36) NOT NULL,
+    row_num INTEGER NOT NULL,
+    column_num INTEGER NOT NULL,
+    cell_value VARCHAR(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+    PRIMARY KEY (table_id, row_num, column_num),
+    FOREIGN KEY (table_id) REFERENCES hzb_metric_reference_table(table_id) ON DELETE CASCADE
+);
+
+CREATE INDEX idx_metric_reference_lookup ON hzb_metric_reference_cell (table_id, column_num, cell_value);
+
+-- Log facet catalog
+CREATE TABLE hzb_log_facet_catalog (
+    workspace_id VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin PRIMARY KEY,
+    revision BIGINT NOT NULL,
+    has_aliases BOOLEAN NOT NULL,
+    definitions MEDIUMTEXT NOT NULL
+);
+
+-- Log finding
+CREATE TABLE hzb_log_finding (
+    owner_key CHAR(64) NOT NULL,
+    finding_key VARCHAR(36) NOT NULL,
+    created_at BIGINT NOT NULL,
+    revision BIGINT NOT NULL,
+    cell_json TEXT NOT NULL,
+    PRIMARY KEY (owner_key, finding_key)
+);
+
+CREATE INDEX idx_log_finding_created ON hzb_log_finding (owner_key, created_at, finding_key);
+
+-- Log error issue
+CREATE TABLE hzb_log_error_issue (
+    workspace_id VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+    source_kind VARCHAR(16) NOT NULL,
+    fingerprint CHAR(64) NOT NULL,
+    issue_id VARCHAR(36) NOT NULL,
+    PRIMARY KEY (workspace_id, source_kind, fingerprint),
+    UNIQUE (issue_id)
+);
+
+-- Log archive
+CREATE TABLE hzb_log_archive (
+    workspace_id VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin PRIMARY KEY,
+    revision BIGINT NOT NULL,
+    rules MEDIUMTEXT NOT NULL
+);
+
+CREATE TABLE hzb_log_archive_delivery (
+    workspace_id VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+    rule_name VARCHAR(48) NOT NULL,
+    revision BIGINT NOT NULL,
+    outcome VARCHAR(24) NOT NULL,
+    reason VARCHAR(32),
+    attempted_at BIGINT,
+    object_key VARCHAR(1024),
+    last_success_at BIGINT,
+    PRIMARY KEY (workspace_id, rule_name),
+    FOREIGN KEY (workspace_id) REFERENCES hzb_log_archive (workspace_id)
+);
+
+-- Log archive view
+CREATE TABLE hzb_log_archive_view (
+    workspace_id VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+    id VARCHAR(36) NOT NULL,
+    archive_name VARCHAR(48) NOT NULL,
+    query_text VARCHAR(1024) NOT NULL,
+    start_ms BIGINT NOT NULL,
+    end_ms BIGINT NOT NULL,
+    created_at BIGINT NOT NULL,
+    expires_at BIGINT NOT NULL,
+    view_name VARCHAR(100),
+    retention_days INTEGER,
+    object_count INTEGER NOT NULL,
+    compressed_bytes BIGINT NOT NULL,
+    match_count INTEGER NOT NULL,
+    records_json MEDIUMTEXT NOT NULL,
+    PRIMARY KEY (workspace_id, id)
+);
+
+CREATE INDEX idx_log_archive_view_list ON hzb_log_archive_view (workspace_id, created_at, id);
+CREATE INDEX idx_log_archive_view_expiry ON hzb_log_archive_view (expires_at);
+
+-- Log issue lifecycle
+ALTER TABLE hzb_log_error_issue ADD COLUMN issue_status VARCHAR(16) DEFAULT 'open' NOT NULL;
+ALTER TABLE hzb_log_error_issue ADD COLUMN owner_name VARCHAR(255);
+ALTER TABLE hzb_log_error_issue ADD COLUMN revision BIGINT DEFAULT 0 NOT NULL;
+ALTER TABLE hzb_log_error_issue ADD COLUMN changed_ns BIGINT DEFAULT 0 NOT NULL;
+ALTER TABLE hzb_log_error_issue ADD COLUMN last_seen_ns BIGINT;
+ALTER TABLE hzb_log_error_issue ADD COLUMN checked_ms BIGINT;
+ALTER TABLE hzb_log_error_issue ADD COLUMN next_check_ms BIGINT;
+
+CREATE INDEX idx_log_issue_due ON hzb_log_error_issue (next_check_ms, issue_id);
+
+CREATE TABLE hzb_log_issue_change (
+    issue_id VARCHAR(36) NOT NULL,
+    revision BIGINT NOT NULL,
+    issue_status VARCHAR(16) NOT NULL,
+    owner_name VARCHAR(255),
+    actor VARCHAR(255),
+    reason VARCHAR(16) NOT NULL,
+    changed_ns BIGINT NOT NULL,
+    evidence_ns BIGINT,
+    excluded_until_ns BIGINT,
+    PRIMARY KEY (issue_id, revision),
+    FOREIGN KEY (issue_id) REFERENCES hzb_log_error_issue (issue_id)
+);
+
+-- Log pipeline
+CREATE TABLE hzb_log_pipeline (
+    workspace_id VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin PRIMARY KEY,
+    revision BIGINT NOT NULL,
+    pipelines MEDIUMTEXT NOT NULL
+);
+
+-- Log issue first seen
+ALTER TABLE hzb_log_error_issue ADD COLUMN first_seen_ns BIGINT;
+
+-- Log generated metrics
+CREATE TABLE hzb_log_metric_policy (
+    workspace_id VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin PRIMARY KEY,
+    revision BIGINT NOT NULL,
+    rules MEDIUMTEXT NOT NULL
+);
+CREATE TABLE hzb_log_metric_window (
+    window_id CHAR(64) PRIMARY KEY,
+    workspace_id VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+    metric_name VARCHAR(100) NOT NULL,
+    bucket_ms BIGINT NOT NULL,
+    labels TEXT NOT NULL,
+    distribution BOOLEAN NOT NULL,
+    quantiles BOOLEAN NOT NULL,
+    dirty BOOLEAN NOT NULL,
+    retry_at BIGINT NOT NULL
+);
+CREATE INDEX idx_log_metric_ready ON hzb_log_metric_window (dirty, retry_at, bucket_ms);
+CREATE TABLE hzb_log_metric_sample (
+    workspace_id VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+    metric_name VARCHAR(100) NOT NULL,
+    event_key CHAR(64) NOT NULL,
+    window_id CHAR(64) NOT NULL,
+    amount DOUBLE PRECISION NOT NULL,
+    PRIMARY KEY (workspace_id, metric_name, event_key),
+    FOREIGN KEY (window_id) REFERENCES hzb_log_metric_window (window_id) ON DELETE CASCADE
+);
+CREATE INDEX idx_log_metric_amount ON hzb_log_metric_sample (window_id, amount);
+
+-- Service dependency decision
+CREATE TABLE hzb_service_dependency_decision (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    decision_key VARCHAR(512) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,
+    workspace_id VARCHAR(128) NOT NULL,
+    source_service_name VARCHAR(128) NOT NULL,
+    source_service_namespace VARCHAR(128),
+    source_environment VARCHAR(128),
+    source_entity_id BIGINT,
+    start_time BIGINT,
+    end_time BIGINT,
+    edge_id VARCHAR(512),
+    original_peer_name VARCHAR(128),
+    original_peer_namespace VARCHAR(128),
+    original_peer_environment VARCHAR(128),
+    original_peer_technology VARCHAR(128),
+    original_peer_basis VARCHAR(255),
+    mode VARCHAR(16) NOT NULL,
+    target_entity_id BIGINT,
+    target_name VARCHAR(255),
+    target_namespace VARCHAR(128),
+    target_environment VARCHAR(128),
+    revision BIGINT NOT NULL,
+    FOREIGN KEY (source_entity_id) REFERENCES hzb_entity(id) ON DELETE SET NULL,
+    FOREIGN KEY (target_entity_id) REFERENCES hzb_entity(id) ON DELETE SET NULL
+);
+CREATE INDEX idx_service_dependency_decision_source
+    ON hzb_service_dependency_decision(workspace_id, source_service_name);
+CREATE INDEX idx_service_dependency_decision_environment
+    ON hzb_service_dependency_decision(workspace_id, source_environment);
+CREATE INDEX idx_service_dependency_decision_edge
+    ON hzb_service_dependency_decision(edge_id);

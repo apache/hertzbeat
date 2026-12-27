@@ -15,13 +15,17 @@
  * limitations under the License.
  */
 
+import { isLogRecordUid } from '@/shared/query-context/log-record-uid';
+import { safeDashboardExploreReturnPath } from '@/shared/navigation/signal-dashboard-paths';
 import {
   alertRoutePaths,
   applicationRoutePaths,
   buildEntityEditPath,
   entityRoutePaths,
-  normalizeAlertCenterReturnTo
+  normalizeAlertCenterReturnTo,
+  parseInternalRouteUrl
 } from '@/shared/navigation/app-paths';
+import { canonicalServicesReturnPath } from '@/shared/navigation/services-path';
 import { safeTopologyReturnTo } from '@/features/topology/navigation';
 import { compactTablePageSizes } from '@/shared/pagination';
 import type {
@@ -37,7 +41,7 @@ import {
   defaultEntityDiscoveryQuery,
   safeEntityDiscoveryPath
 } from './entity-discovery-model';
-import { safeEntityListPath, writeEntityQuery } from './entity-query';
+import { catalogTime, safeEntityListPath, writeCatalogQuery, writeEntityQuery } from './entity-query';
 import { buildEntityImportPath } from './entity-import-model';
 import { buildEntityDefinitionRoute } from './entity-definition-model';
 
@@ -80,6 +84,7 @@ export type EntityMonitorEvidence =
   | { kind: 'error' }
   | { kind: 'ready'; records: EntityMonitor[]; total: number };
 export type EntityMonitorViewState = {
+  createPath?: string | undefined;
   query: EntityMonitorQuery;
   evidence: EntityMonitorEvidence;
   refreshing: boolean;
@@ -108,19 +113,32 @@ export type EntityListViewActions = {
 };
 export type EntityFilterKey = Exclude<keyof EntityQuery, 'search' | 'sort' | 'order' | 'pageIndex' | 'pageSize'>;
 
-export function buildEntityDetailPath(id: number, query: EntityQuery) {
-  const returnTo = `${entityRoutePaths.list}?${writeEntityQuery(query).toString()}`;
+export function buildEntityDetailPath(id: number, query: EntityQuery, params = new URLSearchParams()) {
+  const returnTo = entityRoutePaths.list + '?' + writeCatalogQuery(params, query).toString();
   const detail = entityRoutePaths.detail.replace(':entityId', String(id));
-  return `${detail}?returnTo=${encodeURIComponent(returnTo)}`;
+  const search = catalogTime(params);
+  search.set('returnTo', returnTo);
+  return detail + '?' + search.toString();
+}
+
+function safeLogRecordReturnPath(value: string, params: URLSearchParams) {
+  if (params.get('signal') !== 'logs' || !isLogRecordUid(params.get('logRecordUid'))) return null;
+  return safeDashboardExploreReturnPath(value);
 }
 
 export function safeEntityReturnTo(value: string | null) {
   const alertReturnTo = normalizeAlertCenterReturnTo(value);
   if (alertReturnTo) return alertReturnTo;
   if (value?.startsWith(entityRoutePaths.discovery)) return safeEntityDiscoveryPath(value);
-  if (value?.startsWith('/')) {
-    const url = new URL(value, 'https://hertzbeat.local');
+  const url = parseInternalRouteUrl(value);
+  if (value && url) {
+    const logPath = safeLogRecordReturnPath(value, url.searchParams);
+    if (logPath) return logPath;
     if (url.pathname === applicationRoutePaths.topology) return safeTopologyReturnTo(value);
+    if (value === applicationRoutePaths.services) return value;
+    if (url.pathname === applicationRoutePaths.services) {
+      return canonicalServicesReturnPath(value) ?? entityRoutePaths.list;
+    }
   }
   return safeEntityListPath(value);
 }
@@ -150,8 +168,8 @@ export { buildEntityDefinitionRoute };
 export function safeEntityEditorReturnTo(value: string | null, id?: number) {
   if (value?.startsWith(`${entityRoutePaths.list}?`)) return safeEntityReturnTo(value);
   if (value?.startsWith(entityRoutePaths.discovery)) return safeEntityDiscoveryPath(value);
-  if (!value?.startsWith('/') || id === undefined) return entityRoutePaths.list;
-  const url = new URL(value, 'https://hertzbeat.local');
+  const url = parseInternalRouteUrl(value);
+  if (!url || id === undefined) return entityRoutePaths.list;
   const detail = entityRoutePaths.detail.replace(':entityId', String(id));
   if (url.pathname !== detail) return entityRoutePaths.list;
   return withReturnTo(detail, safeEntityReturnTo(url.searchParams.get('returnTo')));
@@ -160,7 +178,8 @@ export function safeEntityEditorReturnTo(value: string | null, id?: number) {
 export function entityEditorListReturnTo(value: string) {
   if (value.startsWith(`${entityRoutePaths.list}?`)) return safeEntityReturnTo(value);
   if (value.startsWith(entityRoutePaths.discovery)) return safeEntityDiscoveryPath(value);
-  const url = new URL(value, 'https://hertzbeat.local');
+  const url = parseInternalRouteUrl(value);
+  if (!url) return entityRoutePaths.list;
   return safeEntityReturnTo(url.searchParams.get('returnTo'));
 }
 

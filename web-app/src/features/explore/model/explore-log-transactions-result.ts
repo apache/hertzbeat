@@ -19,8 +19,9 @@ import type { LogFacetField } from '@/shared/log-field';
 import type { LogRow } from './explore-signal-contract';
 import type { LogTransactionState } from './explore-log-transactions';
 import type { LOG_SEVERITY_CATEGORIES } from './explore-query';
-type LogTransactionItem = {
+export type LogTransactionItem = {
   identity: string;
+  instance?: { id: string; startObserved: boolean; endObserved: boolean } | undefined;
   seedCount: number;
   relatedCount: number;
   firstTimeUnixNano: string;
@@ -37,6 +38,7 @@ export type LogTransactionsResult = {
   otherExcludedSeedLogCount: number;
   transactionCount: number;
   relatedLogCount: number;
+  unboundedSeedLogCount?: number | undefined;
   truncated: boolean;
   items: LogTransactionItem[];
 };
@@ -44,6 +46,7 @@ export type LogTransactionDetailResult = {
   window: { start: number; end: number };
   field: LogFacetField;
   identity: string;
+  instanceId?: string | undefined;
   qualified: boolean;
   total: number | null;
   rows: LogRow[];
@@ -51,3 +54,7 @@ export type LogTransactionDetailResult = {
   limit: number;
   sort: 'oldest' | 'newest';
 };
+
+export function transactionSelectionKey(item: LogTransactionItem) {
+  return item.instance?.id ?? item.identity;
+}

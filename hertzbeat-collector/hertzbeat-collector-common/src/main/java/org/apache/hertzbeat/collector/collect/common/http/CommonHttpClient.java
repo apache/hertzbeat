@@ -97,6 +97,18 @@ public class CommonHttpClient {
      */
     private static final String[] SUPPORTED_SSL = {"TLSv1", "TLSv1.1", "TLSv1.2", "TLSv1.3"};
 
+    /**
+     * default request config, per-request configs should be copied from it to keep the unchanged defaults
+     */
+    private static final RequestConfig DEFAULT_REQUEST_CONFIG = RequestConfig.custom()
+            .setConnectionRequestTimeout(REQUIRE_CONNECT_TIMEOUT)
+            .setConnectTimeout(CONNECT_TIMEOUT)
+            .setSocketTimeout(SOCKET_TIMEOUT)
+            .setCookieSpec(CookieSpecs.STANDARD)
+            // auto redirect when 301 302 response status
+            .setRedirectsEnabled(true)
+            .build();
+
     static {
         try {
             SSLContext sslContext = SSLContexts.createDefault();
@@ -127,14 +139,6 @@ public class CommonHttpClient {
                     .register("http", PlainConnectionSocketFactory.INSTANCE)
                     .register("https", sslFactory)
                     .build();
-            RequestConfig requestConfig = RequestConfig.custom()
-                    .setConnectionRequestTimeout(REQUIRE_CONNECT_TIMEOUT)
-                    .setConnectTimeout(CONNECT_TIMEOUT)
-                    .setSocketTimeout(SOCKET_TIMEOUT)
-                    .setCookieSpec(CookieSpecs.STANDARD)
-                    // auto redirect when 301 302 response status 
-                    .setRedirectsEnabled(true)
-                    .build();
             // connection pool
             connectionManager = new PoolingHttpClientConnectionManager(registry);
             connectionManager.setMaxTotal(MAX_TOTAL_CONNECTIONS);
@@ -142,7 +146,7 @@ public class CommonHttpClient {
             connectionManager.setValidateAfterInactivity(INACTIVITY_VALIDATED_TIME);
             httpClient = HttpClients.custom()
                     .setConnectionManager(connectionManager)
-                    .setDefaultRequestConfig(requestConfig)
+                    .setDefaultRequestConfig(DEFAULT_REQUEST_CONFIG)
                     // clean up unavailable expired connections
                     .evictExpiredConnections()
                     // clean up available but idle connections
@@ -160,6 +164,10 @@ public class CommonHttpClient {
 
     public static CloseableHttpClient getHttpClient() {
         return httpClient;
+    }
+
+    public static RequestConfig getDefaultRequestConfig() {
+        return DEFAULT_REQUEST_CONFIG;
     }
 
     public static PoolingHttpClientConnectionManager getConnectionManager() {

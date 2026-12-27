@@ -32,7 +32,7 @@ describe('classifyCollectorKind', () => {
             errorCode: 'intake_advertisement_unavailable'
           },
           runtimeReport: {
-            schemaVersion: 2,
+            schemaVersion: 3,
             enabled: true,
             state: 'RUNNING',
             desiredRevision: 3,
@@ -56,7 +56,7 @@ describe('classifyCollectorKind', () => {
       classifyCollectorKind(
         collector({
           runtimeReport: {
-            schemaVersion: 2,
+            schemaVersion: 3,
             enabled: true,
             state: 'RUNNING',
             desiredRevision: 3,
@@ -84,20 +84,11 @@ describe('classifyCollectorKind', () => {
     ).toBe('hybrid');
   });
 
-  it('does not mistake a legacy Server-owned endpoint for a Hybrid Collector', () => {
+  it('does not present a malformed advertisement alone as Hybrid evidence', () => {
     expect(
       classifyCollectorKind(
         collector({
-          instrumentationIntake: {
-            status: 'available',
-            schemaVersion: 1,
-            collectorId: 'edge',
-            gateway: 'server',
-            capabilities: ['otlp_grpc'],
-            otlpHttpEndpoint: null,
-            otlpGrpcEndpoint: 'https://server.example.test:4317',
-            authorizationHeader: 'Authorization'
-          }
+          instrumentationIntake: { status: 'unavailable', errorCode: 'intake_advertisement_invalid' }
         })
       )
     ).toBe('java');

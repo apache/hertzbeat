@@ -15,15 +15,14 @@
  * limitations under the License.
  */
 
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { ConfigProvider } from 'antd';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { i18n, initializeI18n, loadLocale } from '@/core/i18n/i18n';
-import operationalPageStyles from '@/shared/operational-page/operational-page.module.css?raw';
 import { emptyEntityEditorDraft } from '../model/entity-editor-model';
 import { EntityEditorView, type EntityEditorViewProps } from './entity-editor-view';
-import entityViewStyles from './entity-view.module.css?raw';
 
 describe('EntityEditorView', () => {
   beforeAll(async () => {
@@ -34,55 +33,110 @@ describe('EntityEditorView', () => {
 
   it.each(['loading', 'missing', 'unavailable', 'error'] as const)('keeps %s distinct from the editable form', kind => {
     renderView({ evidence: { kind } });
-    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Register' })).not.toBeInTheDocument();
     expect(document.querySelector('[data-hb-operational-page]')).toHaveAttribute('data-mode', 'form');
     expect(document.querySelector('.ant-empty-image')).not.toBeInTheDocument();
   });
 
-  it('keeps the first viewport focused and explains server-derived identity', () => {
-    renderView();
-    expect(screen.getByRole('heading', { name: 'Add resource' })).toBeInTheDocument();
-    expect(screen.getByText(/automatically recognizes and links/i)).toBeInTheDocument();
+  it('starts with the service identity and separates deployment from catalog management', () => {
+    const { rerender } = renderView();
+    expect(screen.getByRole('heading', { name: 'Register resource manually' })).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Resource type' })).toBeInTheDocument();
-    expect(screen.getByLabelText('Name')).toBeInTheDocument();
-    expect(document.querySelector('[data-hb-operational-form-actions]')).toBeInTheDocument();
-    expect(screen.queryByLabelText('Owner')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Advanced details' }));
-    expect(screen.getByRole('combobox', { name: 'Owner' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: /Service name.*service\.name/ })).toBeRequired();
+    expect(screen.getByRole('combobox', { name: /service\.namespace/ })).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Display name' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Deployment' }));
+    expect(screen.getByRole('combobox', { name: /deployment\.environment\.name/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Catalog management' }));
+    expect(screen.getByRole('combobox', { name: 'Tier' })).toBeInTheDocument();
+    rerender(view({ draft: { ...emptyEntityEditorDraft, type: 'host' } }));
+    expect(screen.getByRole('textbox', { name: /Host name.*host\.name/ })).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: /service\.namespace|Tier|Lifecycle/ })).not.toBeInTheDocument();
+    rerender(view({ draft: { ...emptyEntityEditorDraft, type: 'api' } }));
+    expect(screen.getByRole('textbox', { name: 'API name' })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Lifecycle' })).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Tier' })).not.toBeInTheDocument();
   });
 
-  it('uses the same compact authoring rail as the monitor editor', () => {
-    renderView();
+  it.each(['zh-CN', 'zh-TW'] as const)(
+    'shows bilingual technical terms in %s and keeps actions local',
+    async locale => {
+      await loadLocale(locale);
+      try {
+        renderView();
+        expect(screen.getByRole('textbox', { name: /service\.name/ })).toHaveAccessibleName(
+          expect.stringContaining(i18n.t('entity.editor.names.service'))
+        );
+        fireEvent.click(screen.getByRole('button', { name: i18n.t('entity.editor.groups.management') }));
+        expect(screen.getByRole('combobox', { name: /Tier/ })).toHaveAccessibleName(
+          i18n.t('entity.editor.fields.tier')
+        );
+        expect(screen.getByRole('button', { name: i18n.t('common.cancel') })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: i18n.t('entity.editor.register') })).toBeInTheDocument();
+      } finally {
+        cleanup();
+        await loadLocale('en-US');
+      }
+    }
+  );
 
-    expect(document.querySelector('[data-entity-editor-form-rail]')).toBeInTheDocument();
-    expect(entityViewStyles).not.toMatch(/grid-template-columns:\s*repeat\(2/);
-    expect(operationalPageStyles).toMatch(/--hb-form-label-width:\s*148px/);
-    expect(operationalPageStyles).toMatch(/--hb-form-control-width:\s*360px/);
-    expect(entityViewStyles).toMatch(/\.editorFields\s*{[^}]*max-width:\s*var\(--hb-form-rail-width\)/s);
-    expect(entityViewStyles).toMatch(
-      /\.editorFields\s+:global\(\.ant-form-item-row\)\s*{[^}]*width:\s*var\(--hb-form-row-width\)/s
-    );
-    expect(entityViewStyles).toMatch(/\.editorFields\s+:global\(\.ant-form-item-label\)\s*{[^}]*text-align:\s*right/s);
-    expect(entityViewStyles).toMatch(/@media\s*\(max-width:\s*700px\)[\s\S]*flex-direction:\s*column/);
+  it('distinguishes a registered observation from the editable catalog name', () => {
+    renderView({
+      mode: 'edit',
+      draft: { ...emptyEntityEditorDraft, type: 'service', name: 'otel-abc' },
+      linkedService: { name: 'checkout', namespace: 'shop' }
+    });
+    const reported = screen.getByRole('textbox', { name: /service\.name$/ });
+    expect(reported).toHaveValue('checkout');
+    expect(reported).toHaveAttribute('readonly');
+    fireEvent.click(screen.getByRole('button', { name: 'Catalog management' }));
+    expect(screen.getByRole('textbox', { name: 'Catalog name' })).toHaveValue('otel-abc');
+  });
+
+  it('labels a catalog-only host name without promising to overwrite its explicit telemetry identities', () => {
+    renderView({
+      mode: 'edit',
+      draft: { ...emptyEntityEditorDraft, type: 'host', name: 'catalog-host' },
+      catalogOnly: true
+    });
+    expect(screen.getByRole('textbox', { name: 'Catalog name' })).toHaveValue('catalog-host');
+    expect(screen.queryByText('host.name')).not.toBeInTheDocument();
+  });
+
+  it('links the visible labels to their inputs and reveals invalid management fields', async () => {
+    const submit = vi.fn(() => ({ labels: 'invalid' as const }));
+    const { rerender } = renderView({}, { submit });
+    const name = screen.getByRole('textbox', { name: /Service name.*service\.name/ });
+    expect(document.querySelector(`label[for="${name.id}"]`)).toBeInTheDocument();
+    expect(name).toBeRequired();
+    expect(screen.getByRole('button', { name: 'Catalog management' })).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(screen.getByRole('button', { name: 'Register' }));
+    await waitFor(() => expect(submit).toHaveBeenCalledOnce());
+    rerender(view({ errors: { labels: 'invalid' } }, { submit }));
+    const labels = await screen.findByRole('textbox', { name: /labels/i });
+    await waitFor(() => expect(labels).toHaveAttribute('aria-invalid', 'true'));
+    expect(labels).toHaveAccessibleDescription(i18n.t('entity.editor.validation.labels.invalid'));
   });
 
   it('uses backend suggestions without blocking the form when they are unavailable', () => {
     renderView({ suggestions: { kind: 'unavailable' } });
-    expect(screen.getByRole('combobox', { name: 'Namespace' })).toBeEnabled();
+    expect(screen.getByRole('combobox', { name: /service\.namespace/ })).toBeEnabled();
     expect(screen.getByText('Suggestions are unavailable. You can still enter values.')).toBeInTheDocument();
   });
 
-  it('passes dirty state to cancel and surfaces safe validation and permission failures', () => {
+  it('passes dirty state to cancel and surfaces safe validation and permission failures', async () => {
     const cancel = vi.fn();
     const change = vi.fn();
     const { rerender } = renderView({}, { cancel, change });
-    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'checkout' } });
+    fireEvent.change(screen.getByRole('textbox', { name: /Service name.*service\.name/ }), {
+      target: { value: 'checkout' }
+    });
     expect(change).toHaveBeenCalledWith('name', 'checkout');
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(cancel).toHaveBeenCalledWith();
 
     rerender(view({ errors: { name: 'required' }, saveFailure: 'permission' }, { cancel, change }));
-    expect(screen.getByText('Name is required.')).toBeInTheDocument();
+    expect(await screen.findByText('Name is required.')).toBeInTheDocument();
     expect(screen.getByText('You do not have permission to save this resource.')).toBeInTheDocument();
   });
 
@@ -90,15 +144,15 @@ describe('EntityEditorView', () => {
     renderView({ saving: true });
 
     expect(screen.getByRole('combobox', { name: 'Resource type' })).toBeDisabled();
-    expect(screen.getByLabelText('Name')).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Advanced details' })).toBeDisabled();
+    expect(screen.getByRole('textbox', { name: /Service name.*service\.name/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Catalog management' })).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
   });
 
   it('renders write-route permission without exposing an editable form', () => {
     renderView({ evidence: { kind: 'permission' } });
     expect(screen.getByText('You do not have permission to save this resource.')).toBeInTheDocument();
-    expect(screen.queryByLabelText('Name')).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   });
 });
 
@@ -115,19 +169,21 @@ function view(
 ) {
   return (
     <I18nextProvider i18n={i18n}>
-      <EntityEditorView
-        state={{
-          mode: 'new',
-          evidence: { kind: 'ready' },
-          suggestions: { kind: 'ready', value: undefined },
-          draft: emptyEntityEditorDraft,
-          dirty: false,
-          errors: {},
-          saving: false,
-          ...statePatch
-        }}
-        actions={{ change: () => undefined, submit: () => undefined, cancel: () => undefined, ...actionsPatch }}
-      />
+      <ConfigProvider button={{ autoInsertSpace: false }}>
+        <EntityEditorView
+          state={{
+            mode: 'new',
+            evidence: { kind: 'ready' },
+            suggestions: { kind: 'ready', value: undefined },
+            draft: { ...emptyEntityEditorDraft, type: 'service' },
+            dirty: false,
+            errors: {},
+            saving: false,
+            ...statePatch
+          }}
+          actions={{ change: () => undefined, submit: () => undefined, cancel: () => undefined, ...actionsPatch }}
+        />
+      </ConfigProvider>
     </I18nextProvider>
   );
 }

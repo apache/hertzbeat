@@ -35,6 +35,7 @@ import org.apache.hertzbeat.common.entity.manager.Monitor;
 import org.apache.hertzbeat.common.entity.message.CollectRep;
 import org.apache.hertzbeat.manager.scheduler.CollectJobScheduling;
 import org.apache.hertzbeat.manager.service.AppService;
+import org.apache.hertzbeat.manager.service.entity.OldMonitorCatalogQueryService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -89,7 +90,13 @@ class MonitorConcurrentProbeIdentityTest {
                                                                 .interval(1L)
                                                                 .build()))
                                         .build());
+        var catalog = mock(OldMonitorCatalogQueryService.class);
+        for (long id = 1000; id < 1010; id++) {
+            when(catalog.findMonitorById(id)).thenReturn(java.util.Optional.of(
+                    Monitor.builder().id(id).workspaceId("owner").app("website").build()));
+        }
         var service = new MonitorServiceImpl();
+        ReflectionTestUtils.setField(service, "oldMonitorCatalogQueryService", catalog);
         ReflectionTestUtils.setField(service, "appService", apps);
         ReflectionTestUtils.setField(service, "collectJobScheduling", scheduler);
         var barrier = new CyclicBarrier(10);

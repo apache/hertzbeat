@@ -29,9 +29,12 @@
    `POSTGRES_PASSWORD` is required; `docker compose up` refuses to start without it.
 
    ```shell
-   cp .env.example .env
+   umask 077
+   cp -n .env.example .env
    # Edit .env and set POSTGRES_PASSWORD to a strong password of your own
    ```
+
+   Set `COMMON_SECRET` and `CLUSTER_AUTH_ACTIVE_SECRET` in the same private file. For a new installation generate separate values with `openssl rand -hex 16` and `openssl rand -hex 32`, respectively. Preserve both values during upgrades and provision them on every standalone Collector.
 
 4. Execute
 

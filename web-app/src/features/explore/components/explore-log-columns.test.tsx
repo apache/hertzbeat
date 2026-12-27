@@ -29,7 +29,7 @@ beforeAll(async () => {
   await loadLocale('en-US');
 });
 afterEach(cleanup);
-it('adds an exact field and leaves column order actions to the header menu', async () => {
+it('adds an exact field alongside controls for the required columns', async () => {
   const onColumnsChange = vi.fn();
   const field = { kind: 'field', scope: 'resource', path: ['service.name'] } as const;
   render(
@@ -41,7 +41,7 @@ it('adds an exact field and leaves column order actions to the header menu', asy
     </I18nextProvider>
   );
   expect(screen.getByRole('group', { name: 'Columns' })).toBeInTheDocument();
-  expect(screen.getByRole('status')).toHaveTextContent('No optional columns selected.');
+  expect(screen.getByRole('button', { name: 'Move Time left' })).toBeDisabled();
   const addColumn = screen.getByRole('combobox', { name: 'Add a column' });
   fireEvent.mouseDown(addColumn);
   await screen.findByRole('option', { name: 'resource["service.name"]' });
@@ -55,6 +55,56 @@ it('adds an exact field and leaves column order actions to the header menu', asy
   expect(screen.queryByRole('button', { name: /Move .+ earlier/ })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /Move .+ later/ })).not.toBeInTheDocument();
 });
+it('sets the width and order of a visible column from settings', () => {
+  const onColumnsChange = vi.fn();
+  render(
+    <I18nextProvider i18n={i18n}>
+      <ExploreLogColumns controls={{ columns: DEFAULT_LOG_COLUMNS, onColumnsChange }} />
+    </I18nextProvider>
+  );
+  const width = screen.getByRole('spinbutton', { name: i18n.t('explore.logColumns.width', { field: 'Severity' }) });
+  fireEvent.change(width, { target: { value: '116' } });
+  fireEvent.blur(width);
+  expect(onColumnsChange).toHaveBeenCalledWith(
+    DEFAULT_LOG_COLUMNS.map(c => (c.kind === 'severity' ? { ...c, width: 116 } : c))
+  );
+  fireEvent.click(screen.getByRole('button', { name: i18n.t('explore.logColumns.moveRight', { field: 'Severity' }) }));
+  expect(onColumnsChange).toHaveBeenLastCalledWith([
+    { kind: 'time' },
+    { kind: 'service' },
+    { kind: 'severity' },
+    { kind: 'message' }
+  ]);
+});
+it('retains keyboard focus on width commit and restores the applied width after invalid input', () => {
+  const onColumnsChange = vi.fn();
+  const settings = (width?: number) => (
+    <I18nextProvider i18n={i18n}>
+      <ExploreLogColumns controls={{ columns: [{ kind: 'message', width }], onColumnsChange }} />
+    </I18nextProvider>
+  );
+  const view = render(settings());
+  const input = screen.getByRole('spinbutton');
+  input.focus();
+  fireEvent.change(input, { target: { value: '96' } });
+  fireEvent.keyDown(input, { key: 'Enter' });
+  expect(onColumnsChange).toHaveBeenCalledWith([{ kind: 'message', width: 96 }]);
+  view.rerender(settings(96));
+  expect(screen.getByRole('spinbutton')).toHaveFocus();
+  fireEvent.change(input, { target: { value: '63' } });
+  fireEvent.keyDown(input, { key: 'Enter' });
+  expect(input).toHaveValue(96);
+  fireEvent.change(input, { target: { value: '224' } });
+  fireEvent.keyDown(input, { key: 'Escape' });
+  expect(input).toHaveValue(96);
+  expect(onColumnsChange).toHaveBeenCalledTimes(1);
+  fireEvent.change(input, { target: { value: '' } });
+  fireEvent.blur(input);
+  expect(onColumnsChange).toHaveBeenLastCalledWith([{ kind: 'message', width: undefined }]);
+  view.rerender(settings(144));
+  expect(input).toHaveValue(144);
+});
+
 it('removes selected optional columns while retaining date and message descriptors', () => {
   const onColumnsChange = vi.fn();
   render(
@@ -65,7 +115,7 @@ it('removes selected optional columns while retaining date and message descripto
   fireEvent.click(screen.getByRole('button', { name: 'Remove Service' }));
   expect(onColumnsChange).toHaveBeenCalledWith([{ kind: 'time' }, { kind: 'severity' }, { kind: 'message' }]);
 });
-it('disables adding at the column cap and hides Date/Content from optional columns', () => {
+it('disables adding at the column cap and keeps required columns available for sizing and ordering', () => {
   const onColumnsChange = vi.fn();
   const columns: LogColumn[] = [
     ...DEFAULT_LOG_COLUMNS,
@@ -83,8 +133,8 @@ it('disables adding at the column cap and hides Date/Content from optional colum
     </I18nextProvider>
   );
   expect(screen.getByRole('combobox', { name: 'Add a column' })).toBeDisabled();
-  expect(screen.queryByText('Time')).not.toBeInTheDocument();
-  expect(screen.queryByText('Message')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Remove Time' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Remove Message' })).not.toBeInTheDocument();
   expect(onColumnsChange).not.toHaveBeenCalled();
 });
 it('attaches distinct field column actions to literal dotted and nested paths', async () => {

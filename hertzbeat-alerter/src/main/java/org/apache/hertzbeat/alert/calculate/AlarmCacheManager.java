@@ -21,6 +21,7 @@ import com.google.common.collect.Table;
 import com.google.common.collect.Tables;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hertzbeat.alert.dao.SingleAlertDao;
+import org.apache.hertzbeat.alert.service.MetricWindowGroup;
 import org.apache.hertzbeat.alert.util.AlertUtil;
 import org.apache.hertzbeat.common.constants.CommonConstants;
 import org.apache.hertzbeat.common.observability.gateway.AuthTokenScopes;
@@ -54,20 +55,32 @@ public class AlarmCacheManager {
      */
     private final Table<String, String, SingleAlert> firingAlertMap;
 
+    private final SingleAlertDao singleAlertDao;
+    private final Map<String, Boolean> restoredWorkspaces = new ConcurrentHashMap<>();
+
     public AlarmCacheManager(SingleAlertDao singleAlertDao) {
+        this.singleAlertDao = singleAlertDao;
         this.pendingAlertMap = Tables.newCustomTable(new ConcurrentHashMap<>(8), ConcurrentHashMap::new);
         this.firingAlertMap = Tables.newCustomTable(new ConcurrentHashMap<>(8), ConcurrentHashMap::new);
-        List<SingleAlert> singleAlerts = singleAlertDao.querySingleAlertsByWorkspaceIdAndStatus(
-                AuthTokenScopes.DEFAULT_WORKSPACE_ID, CommonConstants.ALERT_STATUS_FIRING);
-        for (SingleAlert singleAlert : singleAlerts) {
-            String fingerprint = AlertUtil.calculateFingerprint(singleAlert.getLabels());
-            String defineId = singleAlert.getLabels().get(CommonConstants.LABEL_DEFINE_ID);
-            if (StringUtils.isBlank(defineId)) {
-                defineId = CUSTOM_FIRING_ROW_KEY + fingerprint;
+        restoreFiringWorkspace(AuthTokenScopes.DEFAULT_WORKSPACE_ID);
+    }
+
+    /** Restore active alerts once before the first periodic evaluation in their owning workspace. */
+    public void restoreFiringWorkspace(String workspaceId) {
+        restoredWorkspaces.computeIfAbsent(workspaceId, owner -> {
+            List<SingleAlert> alerts = singleAlertDao.querySingleAlertsByWorkspaceIdAndStatus(owner, CommonConstants.ALERT_STATUS_FIRING);
+            for (SingleAlert alert : alerts) {
+                String defineId = alert.getLabels().get(CommonConstants.LABEL_DEFINE_ID);
+                String fingerprint = MetricWindowGroup.belongsTo(defineId, alert.getFingerprint())
+                        ? alert.getFingerprint() : AlertUtil.calculateFingerprint(alert.getLabels());
+                if (StringUtils.isBlank(defineId)) {
+                    defineId = CUSTOM_FIRING_ROW_KEY + fingerprint;
+                }
+                alert.setId(null);
+                firingAlertMap.row(scopedDefineKey(owner, defineId)).putIfAbsent(fingerprint, alert);
             }
-            singleAlert.setId(null);
-            this.firingAlertMap.put(scopedDefineKey(singleAlert.getWorkspaceId(), defineId), fingerprint, singleAlert);
-        }
+            return true;
+        });
     }
 
     public void putPending(Long defineId, String fingerPrint, SingleAlert alert) {

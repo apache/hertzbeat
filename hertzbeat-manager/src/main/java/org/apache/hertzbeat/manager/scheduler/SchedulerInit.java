@@ -23,9 +23,7 @@ import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.hertzbeat.common.constants.CommonConstants;
 import org.apache.hertzbeat.common.entity.dto.CollectorInfo;
-import org.apache.hertzbeat.common.entity.job.Configmap;
 import org.apache.hertzbeat.common.entity.job.Job;
-import org.apache.hertzbeat.common.entity.job.RuntimeParamDefine;
 import org.apache.hertzbeat.common.entity.manager.Collector;
 import org.apache.hertzbeat.common.entity.manager.CollectorMonitorBind;
 import org.apache.hertzbeat.common.entity.manager.Monitor;
@@ -37,8 +35,10 @@ import org.apache.hertzbeat.manager.dao.CollectorMonitorBindDao;
 import org.apache.hertzbeat.manager.dao.MonitorDao;
 import org.apache.hertzbeat.manager.dao.ParamDao;
 import org.apache.hertzbeat.manager.service.AppService;
+import org.apache.hertzbeat.manager.service.helper.MonitorJobConfigmapMapper;
 import org.apache.hertzbeat.manager.service.helper.MonitorJobScheduleMapper;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.Ordered;
@@ -61,8 +61,10 @@ public class SchedulerInit implements CommandLineRunner {
     private CollectJobScheduling collectJobScheduling;
 
     private static final String MAIN_COLLECTOR_NODE_IP = "127.0.0.1";
-    private static final String DEFAULT_COLLECTOR_VERSION = "DEBUG";
     public static final String PARAM_FIELD_PORT = "port";
+
+    @Value("${collector.info.version:DEBUG}")
+    private String collectorVersion;
 
     @Autowired
     private AppService appService;
@@ -93,7 +95,7 @@ public class SchedulerInit implements CommandLineRunner {
         CollectorInfo collectorInfo = CollectorInfo.builder()
                 .name(CommonConstants.MAIN_COLLECTOR_NODE)
                 .ip(MAIN_COLLECTOR_NODE_IP)
-                .version(DEFAULT_COLLECTOR_VERSION)
+                .version(collectorVersion)
                 .build();
         collectorScheduling.collectorGoOnline(CommonConstants.MAIN_COLLECTOR_NODE, collectorInfo, false);
         // init jobs
@@ -129,19 +131,7 @@ public class SchedulerInit implements CommandLineRunner {
                 appDefine.setMetadata(metadata);
                 appDefine.setLabels(monitor.getLabels());
                 appDefine.setAnnotations(monitor.getAnnotations());
-                List<Configmap> configmaps = params.stream()
-                        .map(param -> new Configmap(param.getField(), param.getParamValue(),
-                                param.getType())).collect(Collectors.toList());
-                List<RuntimeParamDefine> paramDefaultValue = appDefine.getParams().stream()
-                        .filter(item -> StringUtils.hasText(item.getDefaultValue()))
-                        .toList();
-                paramDefaultValue.forEach(defaultVar -> {
-                    if (configmaps.stream().noneMatch(item -> item.getKey().equals(defaultVar.getField()))) {
-                        Configmap configmap = new Configmap(defaultVar.getField(), defaultVar.getDefaultValue(), CommonConstants.TYPE_STRING);
-                        configmaps.add(configmap);
-                    }
-                });
-                appDefine.setConfigmap(configmaps);
+                MonitorJobConfigmapMapper.apply(params, appDefine);
                 String collector = monitorIdCollectorMap.get(monitor.getId());
                 long jobId = collectJobScheduling.addAsyncCollectJob(appDefine, collector);
                 monitor.setJobId(jobId);

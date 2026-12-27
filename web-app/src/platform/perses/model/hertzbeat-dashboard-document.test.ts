@@ -107,7 +107,7 @@ it.each([
   [ganttQuery + '.traceId', 'ABC'],
   ['spec.variables.0.spec.value', ' padded '],
   ['spec.variables.0.spec.name', 'instance'],
-  ['spec.variables.2.spec.allowMultiple', true],
+  ['spec.variables.2.spec.allowMultiple', 1],
   ['spec.variables.2.spec.defaultValue', 'unknown'],
   ['spec.variables.2.spec.plugin.kind', 'HertzBeatStaticListVariable'],
   ['spec.variables.2.spec.plugin.spec.version', 1],
@@ -226,4 +226,127 @@ it.each(['spans', 'groups'])('pairs TraceTable with the real %s population query
   };
   const input = changed(traceQuery, query);
   expect(parseHertzBeatDashboardDocument(input)).toEqual(input);
+});
+
+it('only accepts the workspace alert event source for time annotations', () => {
+  const doc = structuredClone(fixture);
+  const annotation = {
+    display: { name: 'Alerts', color: '#eebb22' },
+    plugin: { kind: 'HertzBeatAlertEvents', spec: {} }
+  };
+  Object.assign(doc.spec, { annotations: [annotation] });
+  expect(parseHertzBeatDashboardDocument(doc)).toEqual(doc);
+  Object.assign(annotation.plugin.spec, { workspace: 'other' });
+  expect(() => parseHertzBeatDashboardDocument(doc)).toThrow();
+});
+
+it('preserves tabs, variable repeats through the document boundary', () => {
+  const doc = structuredClone(fixture);
+  const items = doc.spec.layouts[0]!.spec.items;
+  Object.assign(items[0]!, { repeatVariable: { value: 'environment', maxPer: 2, alignment: 'horizontal' } });
+  Object.assign(doc.spec, {
+    layouts: [
+      {
+        kind: 'Tabs',
+        spec: {
+          defaultTab: 1,
+          tabs: [
+            { name: 'Metrics', items: [items[0]] },
+            { name: 'Details', items: items.slice(1) }
+          ]
+        }
+      }
+    ]
+  });
+  expect(parseHertzBeatDashboardDocument(doc)).toEqual(doc);
+});
+
+it('keeps default selections within the declared values and allows all only when enabled', () => {
+  const doc = structuredClone(fixture);
+  const variable = doc.spec.variables[2]!.spec;
+  const values = variable.plugin!.spec.values;
+  Object.assign(variable, { allowMultiple: true, defaultValue: values.slice(0, 2) });
+  expect(parseHertzBeatDashboardDocument(doc)).toEqual(doc);
+  for (const list of [[values[0], values[0]], ['outside'], '$__all']) {
+    Object.assign(variable, { defaultValue: list });
+    expect(() => parseHertzBeatDashboardDocument(doc)).toThrow();
+  }
+  Object.assign(variable, { allowAllValue: true });
+  expect(parseHertzBeatDashboardDocument(doc)).toEqual(doc);
+});
+
+it('round-trips the configured gauge and validates every query', () => {
+  const input = structuredClone(fixture);
+  const panel = input.spec.panels.jvm.spec;
+  Object.assign(panel, {
+    plugin: {
+      kind: 'GaugeChart',
+      spec: {
+        calculation: 'mean',
+        format: { unit: 'percent', decimalPlaces: 1 },
+        max: 100,
+        legend: { show: false },
+        thresholds: {
+          defaultColor: 'green',
+          steps: [
+            { value: 85, color: 'orange' },
+            { value: 95, color: 'red' }
+          ]
+        }
+      }
+    }
+  });
+  panel.queries.push(structuredClone(panel.queries[0]!));
+  expect(parseHertzBeatDashboardDocument(input)).toEqual(input);
+  panel.queries[1]!.spec.plugin.spec.query.context.serviceName = '${missing}';
+  expect(() => parseHertzBeatDashboardDocument(input)).toThrow();
+});
+
+it('opens a Markdown panel with no datasource', () => {
+  const input = structuredClone(fixture);
+  Object.assign(input.spec.panels.jvm.spec, { plugin: { kind: 'Markdown', spec: { text: 'Runbook' } }, queries: [] });
+  expect(parseHertzBeatDashboardDocument(input)).toEqual(input);
+});
+
+it.each([
+  ['jvm', 'HistogramChart'],
+  ['traces', 'ScatterChart'],
+  ['traces', 'TraceTable'],
+  ['logs', 'LogsTable']
+] as const)('keeps each raw query in a %s / %s panel', (id, kind) => {
+  const doc = parseHertzBeatDashboardDocument(structuredClone(fixture));
+  const panel = doc.spec.panels[id]!.spec;
+  Object.assign(panel, { plugin: { kind, spec: {} } });
+  panel.queries.push(structuredClone(panel.queries[0]!));
+  expect(parseHertzBeatDashboardDocument(doc)).toEqual(doc);
+});
+
+it('accepts executable table transforms and rejects the field extractor missing from the pinned renderer', () => {
+  const doc = structuredClone(fixture);
+  const spec = { transforms: [{ kind: 'MergeColumns', spec: { columns: ['value'], name: 'reading' } }] };
+  Object.assign(doc.spec.panels.jvm.spec, { plugin: { kind: 'Table', spec } });
+  expect(parseHertzBeatDashboardDocument(doc)).toEqual(doc);
+  Object.assign(spec.transforms[0]!, { kind: 'ExtractColumnFields', spec: { column: 'payload', format: 'JSON' } });
+  expect(() => parseHertzBeatDashboardDocument(doc)).toThrow();
+});
+
+it('rejects span-only columns on trace summaries as the persisted document validator does', () => {
+  const doc = structuredClone(fixture);
+  Object.assign(doc.spec.panels.traces.spec.plugin.spec, { columns: ['traceName', 'duration', 'httpStatus'] });
+  expect(() => parseHertzBeatDashboardDocument(doc)).toThrow();
+});
+
+it('checks each signal and the query count before mounting the plugin', () => {
+  const doc = parseHertzBeatDashboardDocument(fixture);
+  const metrics = doc.spec.panels.jvm!.spec;
+  metrics.queries.push(doc.spec.panels.logs!.spec.queries[0]!);
+  expect(() => parseHertzBeatDashboardDocument(doc)).toThrow();
+  metrics.queries[1] = structuredClone(metrics.queries[0]!);
+  metrics.plugin = { kind: 'HeatMapChart', spec: {} };
+  expect(() => parseHertzBeatDashboardDocument(doc)).toThrow();
+  metrics.plugin = { kind: 'TimeSeriesTable', spec: {} };
+  metrics.queries = Array.from({ length: 24 }, () => structuredClone(metrics.queries[0]!));
+  expect(parseHertzBeatDashboardDocument(doc)).toEqual(doc);
+  metrics.queries.push(structuredClone(metrics.queries[0]!));
+  expect(() => parseHertzBeatDashboardDocument(doc)).toThrow();
 });

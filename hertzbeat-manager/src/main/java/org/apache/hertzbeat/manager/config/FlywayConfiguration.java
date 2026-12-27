@@ -17,8 +17,12 @@
 
 package org.apache.hertzbeat.manager.config;
 
+import java.util.Arrays;
+import java.util.Set;
 import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.Location;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.flyway.autoconfigure.FlywayConfigurationCustomizer;
 import org.springframework.boot.flyway.autoconfigure.FlywayMigrationInitializer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -27,6 +31,29 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 @ConditionalOnProperty(prefix = "spring.flyway", name = "enabled", havingValue = "true")
 public class FlywayConfiguration {
+
+    private static final String MIGRATION_PREFIX = "classpath:db/migration/";
+
+    private static final Set<String> VENDORS = Set.of("h2", "mysql", "postgresql");
+
+    /** Reject unresolved vendor locations before an empty scan can masquerade as a successful migration. */
+    @Bean
+    public FlywayConfigurationCustomizer migrationLocationCustomizer() {
+        return configuration -> {
+            // Boot resolves {vendor} before customizers. Never reintroduce a literal placeholder:
+            // Flyway itself would silently scan an empty location and skip all migrations.
+            var vendors = Arrays.stream(configuration.getLocations())
+                    .map(Location::getDescriptor)
+                    .filter(location -> location.startsWith(MIGRATION_PREFIX))
+                    .map(location -> location.substring(MIGRATION_PREFIX.length()))
+                    .toList();
+            if (vendors.size() != 1 || !VENDORS.contains(vendors.getFirst())) {
+                throw new IllegalArgumentException("Expected exactly one resolved HertzBeat migration vendor");
+            }
+            // Refuse a missing location or a database from a newer release before JPA mutates it.
+            configuration.failOnMissingLocations(true).ignoreMigrationPatterns(new String[0]);
+        };
+    }
 
     /** Spring Boot registers callback beans on the same Flyway instance used before JPA. */
     @Bean

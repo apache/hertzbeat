@@ -48,7 +48,7 @@ public class GreptimeQueryGuard implements AutoCloseable {
     public GreptimeQueryGuard(
             @Value("${warehouse.store.greptime.query.max-concurrency:8}") int maxConcurrency,
             @Value("${warehouse.store.greptime.query.timeout:5s}") Duration queryTimeout,
-            @Value("${warehouse.store.greptime.query.admission-wait:100ms}") Duration admissionWait) {
+            @Value("${warehouse.store.greptime.query.admission-wait:2s}") Duration admissionWait) {
         if (maxConcurrency < 1) {
             throw new IllegalArgumentException("Greptime query max concurrency must be positive");
         }
@@ -74,12 +74,13 @@ public class GreptimeQueryGuard implements AutoCloseable {
      */
     public <T> T execute(Callable<T> query) {
         TelemetrySourceContext.Route route = TelemetrySourceContext.capture();
+        var observedQuery = GreptimeMetricReads.propagate(query);
         acquirePermit();
         Future<T> future;
         try {
             future = queryExecutor.submit(() -> {
                 try {
-                    return TelemetrySourceContext.call(route, query);
+                    return TelemetrySourceContext.call(route, observedQuery);
                 } finally {
                     permits.release();
                 }

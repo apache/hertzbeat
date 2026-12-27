@@ -72,7 +72,7 @@ class EntityApmRedControllerTest {
                         "workspace-a", "901", "service", "checkout-api", "commerce", "prod"),
                 new EntityApmRedView.RedSummary(120L, 6L, 120D / 3600D, 0.05D, 100D, 240D),
                 List.of(new EntityApmRedView.RedPoint(start, 120L, 6L, 2D, 0.05D, 100D, 240D)));
-        when(entityApmRedReadModelService.query(901L, start, end)).thenReturn(view);
+        when(entityApmRedReadModelService.query(901L, start, end, null)).thenReturn(view);
 
         mockMvc.perform(MockMvcRequestBuilders.get("/api/entities/901/signals/red")
                         .param("start", Long.toString(start))
@@ -90,14 +90,54 @@ class EntityApmRedControllerTest {
                 .andExpect(jsonPath("$.data.summary.requestCount").value(120))
                 .andExpect(jsonPath("$.data.series.length()").value(1))
                 .andExpect(jsonPath("$.data.series[0].timestamp").value(start));
-        verify(entityApmRedReadModelService).query(901L, start, end);
+        verify(entityApmRedReadModelService).query(901L, start, end, null);
+    }
+
+    @Test
+    void reportsStaleDeploymentAsConflict() throws Exception {
+        var deployment = new EntityApmRedReadModelService.Deployment("checkout", null, null);
+        when(entityApmRedReadModelService.query(901L, 1777000000000L, 1777003600000L, deployment))
+                .thenThrow(new EntityApmRedReadModelService.DeploymentConflictException());
+        mockMvc.perform(MockMvcRequestBuilders.get("/api/entities/901/signals/red")
+                        .param("start", "1777000000000").param("end", "1777003600000")
+                        .param("serviceName", "checkout"))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void rejectsPartialDeploymentInsteadOfReturningAggregateTotals() throws Exception {
+        mockMvc.perform(MockMvcRequestBuilders.get("/api/entities/901/signals/red")
+                        .param("start", "1777000000000").param("end", "1777003600000")
+                        .param("serviceNamespace", "commerce"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void forwardsTheSelectedDeploymentToTheRedQuery() throws Exception {
+        long start = 1_777_000_000_000L;
+        long end = start + 3_600_000L;
+        var deployment = new EntityApmRedReadModelService.Deployment("checkout-api", "commerce", "prod");
+        var identity = new EntityApmRedView.Identity("workspace-a", "901", "service", "checkout-api", "commerce", "prod");
+        when(entityApmRedReadModelService.query(901L, start, end, deployment))
+                .thenReturn(EntityApmRedView.empty(start, end, identity));
+
+        mockMvc.perform(MockMvcRequestBuilders.get("/api/entities/901/signals/red")
+                        .param("start", Long.toString(start))
+                        .param("end", Long.toString(end))
+                        .param("serviceName", deployment.name())
+                        .param("serviceNamespace", deployment.namespace())
+                        .param("environment", deployment.environment()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.identity.serviceNamespace").value("commerce"))
+                .andExpect(jsonPath("$.data.identity.deploymentEnvironment").value("prod"));
+        verify(entityApmRedReadModelService).query(901L, start, end, deployment);
     }
 
     @Test
     void inaccessibleEntityUsesExistingNotFoundEnvelope() throws Exception {
         long start = 1_777_000_000_000L;
         long end = start + 3_600_000L;
-        when(entityApmRedReadModelService.query(902L, start, end)).thenReturn(null);
+        when(entityApmRedReadModelService.query(902L, start, end, null)).thenReturn(null);
 
         mockMvc.perform(MockMvcRequestBuilders.get("/api/entities/902/signals/red")
                         .param("start", Long.toString(start))
@@ -113,9 +153,9 @@ class EntityApmRedControllerTest {
         long end = start + 3_600_000L;
         EntityApmRedView.Identity identity = new EntityApmRedView.Identity(
                 "workspace-a", "903", "service", "checkout-api", null, null);
-        when(entityApmRedReadModelService.query(903L, start, end))
+        when(entityApmRedReadModelService.query(903L, start, end, null))
                 .thenReturn(EntityApmRedView.empty(start, end, identity));
-        when(entityApmRedReadModelService.query(904L, start, end))
+        when(entityApmRedReadModelService.query(904L, start, end, null))
                 .thenReturn(EntityApmRedView.unavailable(start, end,
                         new EntityApmRedView.Identity(
                                 "workspace-a", "904", "service", "payment-api", null, null)));

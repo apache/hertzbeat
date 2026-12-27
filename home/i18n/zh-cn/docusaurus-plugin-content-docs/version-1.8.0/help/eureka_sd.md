@@ -15,7 +15,7 @@ Eureka 服务发现允许 HertzBeat 连接到您的 Eureka 服务器并自动发
 
 #### 部署 Eureka 服务器
 
-1. 根据 [Eureka 官方文档](https://spring.io/guides/gs/service-registration-and-discovery/)部署 Eureka 服务器。
+1. 根据 [Eureka 官方文档](https://docs.spring.io/spring-cloud-netflix/reference/spring-cloud-netflix.html#spring-cloud-eureka-server)部署 Eureka 服务器。
 2. 确保 Eureka 服务器可从 HertzBeat 访问。
 3. 验证您可以访问 Eureka 控制台：`http://your-eureka-server:port/`
 

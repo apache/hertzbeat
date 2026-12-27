@@ -61,6 +61,16 @@ describe('Start event presentation evidence', () => {
     for (const value of [undefined, null, '', 'invalid']) expect(dashboardEventAge(value, 10000)).toBeNull();
     expect(dashboardEventAge(0, 60000)).toEqual({ timestamp: 0, value: -1, unit: 'minute' });
   });
+  it('does not give a browser-local age to zone-less monitor and alert timestamps', () => {
+    const now = Date.parse('2026-12-15T03:28:00Z');
+    expect(dashboardEventAge('2026-12-15T03:26:49.173349', now)).toBeNull();
+    expect(dashboardEventAge('2026-12-15 03:26:49', now)).toBeNull();
+    expect(dashboardEventAge('2026-12-15T11:26:49+08:00', now)).toEqual({
+      timestamp: now - 71000,
+      value: -1,
+      unit: 'minute'
+    });
+  });
   it('uses the same source timestamp for relative labels and absolute-time tooltips', () => {
     expect(dashboardEventAge(10000, 25000)).toEqual({ timestamp: 10000, value: -15, unit: 'second' });
     expect(dashboardEventAge(0, 7200000)).toEqual({ timestamp: 0, value: -2, unit: 'hour' });

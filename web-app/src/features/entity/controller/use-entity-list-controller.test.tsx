@@ -135,6 +135,50 @@ describe('useEntityListController', () => {
     expect(api.loadEntities.mock.calls[0]?.[1]).toMatchObject({ aborted: true });
   });
 
+  it.each(['service', 'queue', 'vendor_resource'])(
+    'keeps a scoped window on %s detail and its list return',
+    async type => {
+      const fixed = { start: '1750000000000', end: '1750000060000', timeZone: 'Asia/Seoul' };
+      const params = new URLSearchParams({
+        ...fixed,
+        type,
+        search: 'checkout',
+        pageIndex: '2',
+        pageSize: '20',
+        observedPage: '3',
+        token: 'ignored'
+      });
+      const routed = renderController('/entities?' + params.toString());
+      await waitFor(() => expect(routed.current().state.evidence.kind).toBe('ready'));
+      act(() => routed.current().actions.open(7));
+      await waitFor(() => expect(routed.router.state.location.pathname).toBe('/entities/7'));
+      const detail = new URLSearchParams(routed.router.state.location.search);
+      expect(Object.fromEntries(detail)).toMatchObject(fixed);
+      expect(detail.has('token')).toBe(false);
+      const catalog = new URL(detail.get('returnTo')!, 'https://example.test');
+      expect(Object.fromEntries(catalog.searchParams)).toMatchObject({
+        ...fixed,
+        search: 'checkout',
+        type,
+        pageIndex: '2',
+        pageSize: '20',
+        observedPage: '3'
+      });
+      expect(catalog.searchParams.has('token')).toBe(false);
+      expect(api.loadEntities.mock.calls[0]![0]).not.toHaveProperty('start');
+    }
+  );
+
+  it('keeps the observation page while paging resources but resets it on a shared filter change', async () => {
+    const routed = renderController('/entities?observedPage=2&start=1000&end=61000&timeZone=UTC');
+    await waitFor(() => expect(routed.current().state.evidence.kind).toBe('ready'));
+    act(() => routed.current().actions.changePage(2, 10));
+    expect(routed.router.state.location.search).toContain('observedPage=2');
+    act(() => routed.current().actions.changeFilter('environment', 'test'));
+    expect(routed.router.state.location.search).not.toContain('observedPage');
+    expect(routed.router.state.location.search).toContain('start=1000');
+  });
+
   it('opens detail with the complete canonical list return context', async () => {
     const routed = renderController('/entities?search=checkout&type=service&pageIndex=2&pageSize=20');
     await waitFor(() => expect(routed.current().state.evidence.kind).toBe('ready'));

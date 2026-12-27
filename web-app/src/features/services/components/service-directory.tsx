@@ -15,17 +15,18 @@
  * limitations under the License.
  */
 
-import { Button, Table } from 'antd';
-import type { ColumnsType } from 'antd/es/table';
+import { Button } from 'antd';
+import { ServiceDirectoryTable, type ServiceColumn } from './service-directory-table';
+import type { ServiceTableLayout } from './use-service-table-layout';
 import { useTranslation } from 'react-i18next';
-import type { EntitySummary } from '@/features/entity/queries';
+import { localizeEntityCode, type EntitySummary } from '@/features/entity/queries';
 import { ServiceDirectoryEmpty } from './service-performance-directory';
 import { formatShortLocalTime } from '@/shared/time';
 import { OperationalStatePanel } from '@/shared/operational-page';
 import type { ServicesViewProps } from '../model/services-model';
 import styles from './services-view.module.css';
 
-export function ServiceDirectory({ state, actions }: ServicesViewProps) {
+export function ServiceDirectory({ state, actions, layout }: ServicesViewProps & { layout: ServiceTableLayout }) {
   const { t } = useTranslation();
   if (state.list.kind !== 'ready')
     return (
@@ -47,12 +48,11 @@ export function ServiceDirectory({ state, actions }: ServicesViewProps) {
     return <ServiceDirectoryEmpty state={state} actions={actions} total={state.list.data.totalElements} />;
   const columns = serviceColumns(t, state, actions);
   return (
-    <Table
-      size="small"
+    <ServiceDirectoryTable<EntitySummary>
+      layout={layout}
       rowKey="id"
       columns={columns}
       dataSource={state.list.data.content}
-      scroll={{ x: 640 }}
       pagination={{
         current: (state.query.pageIndex ?? 0) + 1,
         pageSize: 10,
@@ -69,14 +69,16 @@ function serviceColumns(
   state: ServicesViewProps['state'],
   actions: ServicesViewProps['actions']
 ) {
-  const columns: ColumnsType<EntitySummary> = [
+  const columns: ServiceColumn<EntitySummary>[] = [
     {
       title: t('services.service'),
       key: 'service',
+      fixed: 'left',
       render: (_, row) => (
         <Button
           type="link"
           className={styles.serviceLink ?? ''}
+          data-service-id={row.id}
           onClick={() => actions.select(row.id)}
           aria-pressed={state.query.entityId === String(row.id)}
         >
@@ -87,16 +89,22 @@ function serviceColumns(
     {
       title: t('services.environment'),
       dataIndex: 'environment',
-      render: (value: string | undefined) => value || t('services.unknown')
+      key: 'environment',
+      width: 148,
+      render: (value: string | undefined) => value || '—'
     },
     {
       title: t('services.source'),
       dataIndex: 'source',
-      render: (value: string | undefined) => value || t('services.unknown')
+      key: 'source',
+      width: 144,
+      render: (value: string | undefined) => localizeEntityCode(t, 'source', value)
     },
     {
       title: t('services.lastEntityEvidence'),
       dataIndex: 'lastEvidenceAt',
+      key: 'lastEvidenceAt',
+      width: 200,
       render: (value: number | undefined) =>
         value == null ? (
           t('services.unknown')

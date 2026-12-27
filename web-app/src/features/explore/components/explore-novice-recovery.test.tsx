@@ -28,6 +28,11 @@ beforeAll(async () => {
   await loadLocale('en-US');
 });
 afterEach(cleanup);
+function openCatalog() {
+  fireEvent.click(screen.getByText(i18n.t('exploreMetric.catalog'), { selector: 'summary' }));
+  expect(screen.getByRole('textbox', { name: i18n.t('exploreMetric.searchMetrics') })).toBeVisible();
+}
+
 it('clears only a failed catalog search without selecting or executing a metric', () => {
   const setSearch = vi.fn(),
     select = vi.fn();
@@ -39,6 +44,7 @@ it('clears only a failed catalog search without selecting or executing a metric'
     setSearch
   };
   render(<ExploreMetricCatalog model={model} draftMetric="" committedMetric={undefined} select={select} t={i18n.t} />);
+  openCatalog();
   expect(screen.getAllByText(i18n.t('explore.novice.catalogNoMatch'))).not.toHaveLength(0);
   fireEvent.click(screen.getByRole('button', { name: i18n.t('explore.novice.clearSearch') }));
   expect(setSearch).toHaveBeenCalledExactlyOnceWith('');
@@ -84,12 +90,14 @@ it('shows source-backed identity and temporality for the selected metric without
       t={i18n.t}
     />
   );
+  openCatalog();
   fireEvent.click(screen.getByText(i18n.t('explore.metricComposition.metricInfo')));
   expect(screen.getByText('opentelemetry')).toBeInTheDocument();
   expect(screen.getByText('requests')).toBeInTheDocument();
   expect(screen.getByText('cumulative')).toBeInTheDocument();
   expect(screen.getByText(i18n.t('explore.metricComposition.metadataIntervalUnavailable'))).toBeInTheDocument();
-  expect(screen.getByText(/not sample units/u)).toBeInTheDocument();
+  expect(screen.getByText(/not sample units/u, { selector: 'details p' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'requests_total' })).toHaveAccessibleDescription(/not sample units/u);
 });
 it('marks unavailable catalog metadata explicitly instead of showing invented values', () => {
   const model: MetricInventoryViewModel = {
@@ -131,8 +139,9 @@ it('marks unavailable catalog metadata explicitly instead of showing invented va
       t={i18n.t}
     />
   );
+  openCatalog();
   fireEvent.click(screen.getByText(i18n.t('explore.metricComposition.metricInfo')));
-  expect(screen.getByText(i18n.t('explore.metricComposition.metadataUnavailable'))).toBeInTheDocument();
+  expect(screen.getByText(i18n.t('explore.metricComposition.metadataUnavailable'))).toBeVisible();
 });
 it.each(['matched_spans', 'matched_traces'] as const)(
   'names the applied error population %s and preserves removal',
@@ -176,6 +185,7 @@ it.each(['loading', 'permission', 'error'] as const)('does not mislabel %s as an
     setSearch: vi.fn()
   };
   render(<ExploreMetricCatalog model={model} draftMetric="" committedMetric={undefined} select={vi.fn()} t={i18n.t} />);
+  openCatalog();
   expect(screen.queryByRole('button', { name: i18n.t('explore.novice.clearSearch') })).not.toBeInTheDocument();
 });
 it.each(['en-US', 'zh-CN', 'zh-TW', 'ja-JP', 'pt-BR'] as const)(

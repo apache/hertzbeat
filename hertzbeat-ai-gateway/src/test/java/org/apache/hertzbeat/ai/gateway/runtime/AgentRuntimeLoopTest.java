@@ -26,6 +26,9 @@ import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -63,6 +66,7 @@ import org.apache.hertzbeat.common.entity.agent.AgentSession;
 import org.apache.hertzbeat.common.entity.agent.AgentToolCall;
 import org.apache.hertzbeat.common.util.JsonUtil;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 
 /**
  * Test case for {@link AgentRuntimeLoop}.
@@ -1066,6 +1070,70 @@ class AgentRuntimeLoopTest {
             modelClient.requests.get(1).getChatHistory().get(3).getRole());
         assertEquals(TranscriptMessage.TranscriptRole.TOOL_RESULT,
             modelClient.requests.get(1).getChatHistory().get(4).getRole());
+    }
+
+    @Test
+    void providerFailureShouldRedactAndBoundRetryAndTerminalFeedback() {
+        String detail = "quota exceeded token=synthetic-value " + "x".repeat(620);
+        List<AgentRuntimeEvent> events = new ArrayList<>();
+        QueueModelClient client = new QueueModelClient(List.of(transientFailure(detail), transientFailure(detail)));
+
+        InvocationResult result = run(client, new FakeToolCatalogService(List.of(queryTool())), runtime(config -> {
+            config.getRetry().setMaxModelRetries(1);
+            config.getRetry().setInitialBackoff(Duration.ofMillis(1));
+        }), events::add);
+
+        assertRuntimeFailed(result);
+        String retry = events.stream().filter(event -> event.getType() == AgentRuntimeEventType.MODEL_RETRY)
+                .findFirst().orElseThrow().getErrorMessage();
+        for (String text : List.of(retry, result.getError().getMessage())) {
+            assertTrue(text.startsWith("quota exceeded"));
+            assertFalse(text.contains("synthetic-value"));
+            assertTrue(text.length() <= 512);
+        }
+    }
+
+    @Test
+    void providerFailureShouldLogOnlyTerminalMetadata() {
+        Logger logger = (Logger) LoggerFactory.getLogger(AgentRuntimeLoop.class);
+        ListAppender<ILoggingEvent> capture = new ListAppender<>();
+        capture.start();
+        logger.addAppender(capture);
+        try {
+            FakeToolCatalogService catalog = new FakeToolCatalogService(List.of(queryTool()));
+            RuntimeException detail = new IllegalStateException("private payload",
+                    new IllegalArgumentException("private cause"));
+            AgentRuntimeModelClient client = new QueueModelClient(List.of(transientFailure("transient"),
+                    AgentRuntimeModelException.retryable("private provider detail", detail)));
+            assertRuntimeFailed(run(client, catalog, runtime(config -> {
+                config.getRetry().setMaxModelRetries(1);
+                config.getRetry().setInitialBackoff(Duration.ofMillis(1));
+            })));
+            assertRuntimeFailed(run(new QueueModelClient(List.of(AgentRuntimeModelException
+                    .nonRetryable("private request", detail))), catalog,
+                    runtime(config -> config.getRetry().setMaxModelRetries(0))));
+            assertRuntimeFailed(run((request, control, consumer) -> null, catalog,
+                    runtime(config -> config.getRetry().setMaxModelRetries(0))));
+
+            List<ILoggingEvent> failures = capture.list.stream()
+                    .filter(event -> event.getFormattedMessage().startsWith("Agent model call failed ")).toList();
+            assertEquals(3, failures.size());
+            String first = failures.getFirst().getFormattedMessage();
+            assertTrue(first.contains("attempt=2 category=RETRIES_EXHAUSTED"));
+            assertTrue(first.contains(AgentRuntimeModelException.class.getName()));
+            assertTrue(first.contains(IllegalArgumentException.class.getName()));
+            assertTrue(failures.get(1).getFormattedMessage().contains("attempt=1 category=NON_RETRYABLE"));
+            assertTrue(failures.getLast().getFormattedMessage().contains("attempt=1 category=NULL_RESPONSE"));
+            for (ILoggingEvent failure : failures) {
+                assertNull(failure.getThrowableProxy());
+                assertTrue(failure.getFormattedMessage().contains("runUid=run-context"));
+                assertTrue(failure.getFormattedMessage().contains("elapsedMs="));
+                assertFalse(failure.getFormattedMessage().contains("private"));
+            }
+        } finally {
+            logger.detachAppender(capture);
+            capture.stop();
+        }
     }
 
     @Test

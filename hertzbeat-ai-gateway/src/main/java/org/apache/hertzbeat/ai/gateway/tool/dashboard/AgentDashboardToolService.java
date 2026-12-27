@@ -42,8 +42,8 @@ public class AgentDashboardToolService {
     @Tool(
             name = "dashboard.list_signal_dashboards",
             description =
-                    "List shared dashboards, including their current CAS revision. These assets are"
-                        + " shared across users, not isolated by workspace. Returns at most ten"
+                    "List shared dashboards, including their current CAS revision. Includes the current"
+                        + " workspace and earlier installation-shared dashboards. Returns at most ten"
                         + " documents.")
     @AgentToolPolicy(exposure = AgentToolExposure.MODEL_ON_DEMAND)
     public Map<String, Object> listSignalDashboards(
@@ -61,11 +61,10 @@ public class AgentDashboardToolService {
     @Tool(
             name = "dashboard.upsert_signal_dashboard",
             description =
-                    "Create or replace one shared dashboard for all users. Pass the exact read"
+                    "Create a workspace dashboard or update a visible shared dashboard. Pass the exact read"
                         + " revision for updates; omit revision only for creation. Perses document"
                         + " validation and revision conflicts are enforced by the dashboard"
-                        + " service. Legacy raw JSON edits are unsupported; use the dashboard page"
-                        + " for legacy assets. Does not execute queries.")
+                        + " service. Does not execute queries.")
     @AgentToolPolicy(
             access = AgentToolAccess.USER,
             risk = AgentToolRisk.CHANGE,
@@ -82,8 +81,7 @@ public class AgentDashboardToolService {
                     "Dashboard is required; server-owned fields must be omitted");
         }
         if (dashboard.getDocument() == null) {
-            throw new IllegalArgumentException(
-                    "Legacy dashboard edits are unsupported by AI tools; use the dashboard page");
+            throw new IllegalArgumentException("A Perses dashboard document is required");
         }
         SignalAssetToolSupport.key(dashboard.getDashboardKey());
         SignalAssetToolSupport.revision(dashboard.getRevision(), false);

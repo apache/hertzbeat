@@ -21,6 +21,7 @@ import java.math.BigDecimal;
 import java.util.HashSet;
 import java.util.Set;
 import org.apache.hertzbeat.common.observability.dto.log.LogAnalysis;
+import org.apache.hertzbeat.common.observability.dto.log.LogCalculated;
 import org.apache.hertzbeat.common.observability.dto.log.LogComparison;
 import org.apache.hertzbeat.common.observability.dto.log.LogFacets;
 import org.apache.hertzbeat.common.observability.dto.log.LogTrend;
@@ -29,11 +30,13 @@ import org.apache.hertzbeat.observability.logs.query.LogAnalysisGroupingParser;
 import org.apache.hertzbeat.observability.logs.query.LogAnalysisMeasureParser;
 import org.apache.hertzbeat.observability.logs.query.LogQuerySetParser;
 import org.apache.hertzbeat.observability.logs.query.LogAttributeFilterParser;
+import org.apache.hertzbeat.observability.logs.query.LogCalculatedParser;
 import org.apache.hertzbeat.observability.logs.query.LogGroupSelectionParser;
 import org.apache.hertzbeat.observability.logs.query.LogNumericRangeParser;
 import org.apache.hertzbeat.observability.logs.query.LogSearchParser;
 import org.apache.hertzbeat.observability.logs.query.LogSortParser;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 
 /** Validates persisted analysis without resolving variables or inventing a runtime window. */
 final class PersesLogAnalysisValidator {
@@ -64,35 +67,41 @@ final class PersesLogAnalysisValidator {
         }
         if (query.has("logGroupSelection")) { LogGroupSelectionParser.parse(query.get("logGroupSelection").toString()); }
         if (query.has("logNumericRange")) { LogNumericRangeParser.parse(query.get("logNumericRange").toString()); }
-        analysis(query.path("analysis"), panelKind);
+        JsonNode state = query.path("analysis");
+        String representation = state.path("representation").asString("");
+        require(!"logs".equals(representation) && ("timeseries".equals(representation) ? "TimeSeriesChart" : "LogsTable").equals(panelKind));
+        require(!"count".equals(state.path("measure").path("function").asString("")));
+        analysis(state, null);
     }
 
-    private static void analysis(JsonNode state, String panelKind) {
+    static void analysis(JsonNode state, ObjectNode calculatedRequest) {
         object(state, "version", "representation", "field", "measure", "additionalMeasures", "grouping", "comparison", "querySet",
                 "limit", "order", "minCount", "intervalMs", "transform");
         require(state.toString().length() <= 20000);
         integer(state.path("version"), 1, 1);
         String representation = text(state.path("representation"), 16);
-        choice(state.path("representation"), "table", "toplist", "timeseries");
+        choice(state.path("representation"), "logs", "table", "toplist", "timeseries", "pie", "treemap");
         boolean timed = "timeseries".equals(representation);
-        require((timed ? "TimeSeriesChart" : "LogsTable").equals(panelKind));
+        Long interval = state.has("intervalMs") ? integer(state.get("intervalMs"), 1, 86400000) : null;
+        require(interval == null || LogTrend.EXPLICIT_INTERVALS_MS.contains(interval));
+        if (calculatedRequest != null) {
+            calculatedAnalysis(state, calculatedRequest);
+            return;
+        }
         var field = state.has("field") ? LogFacets.Field.parse(text(state.get("field"), 266)) : null;
         var measure = state.has("measure") ? LogAnalysisMeasureParser.parse(state.get("measure").toString()) : null;
-        require(!state.has("measure") || measure != null);
         var extras = state.has("additionalMeasures") ? LogAnalysisMeasureParser.parseAdditional(state.get("additionalMeasures").toString()) : null;
         require(extras == null || measure == null || !extras.contains(measure));
         var grouping = state.has("grouping") ? LogAnalysisGroupingParser.parse(state.get("grouping").toString()) : null;
         require(!"toplist".equals(representation) || grouping == null || grouping.dimensions().size() == 1);
-        Long interval = state.has("intervalMs") ? integer(state.get("intervalMs"), 1, 86400000) : null;
-        require(interval == null || LogTrend.EXPLICIT_INTERVALS_MS.contains(interval));
         String transform = state.has("transform") ? text(state.get("transform"), 16) : null;
         new LogAnalysis.Request(field, timed ? "timeseries" : "groups", (int) integer(state.path("limit"), 1, 100),
                 text(state.path("order"), 16), integer(state.path("minCount"), 1, 1000000), measure, grouping,
-                timed ? interval : null, "table".equals(representation) ? extras : null, transform);
+                timed ? interval : null, timed ? null : extras, transform);
         require(!state.has("comparison") || !state.has("querySet"));
         if (state.has("querySet")) { querySet(state.get("querySet"), timed, interval); }
         if (state.has("comparison")) {
-            require(!"toplist".equals(representation));
+            require(timed || "table".equals(representation));
             JsonNode comparison = state.get("comparison");
             object(comparison, "version", "search", "searchSyntax", "formula", "timeShiftMs", "hidden");
             integer(comparison.path("version"), 1, 1);
@@ -105,6 +114,42 @@ final class PersesLogAnalysisValidator {
             }
             if (comparison.has("timeShiftMs")) { LogComparison.validateTimeShift(integer(comparison.get("timeShiftMs"), 1, 604800000)); }
             if (comparison.has("hidden")) { hidden(comparison.get("hidden"), hasB, comparison.has("formula")); }
+        }
+    }
+
+    private static void calculatedAnalysis(JsonNode state, ObjectNode request) {
+        // Validate the typed grouping and measure independently of the execution window's bucket budget.
+        var operation = request.putObject("operation").put("kind", "analysis").put("view", "groups");
+        for (String key : Set.of("limit", "order", "minCount")) { operation.set(key, state.path(key)); }
+        if (state.has("measure")) {
+            JsonNode measure = state.get("measure");
+            if ("count".equals(measure.path("function").asString(""))) {
+                object(measure, "function");
+            } else {
+                require(measure.isObject());
+                operation.set("measure", measure);
+            }
+        }
+        if (state.has("grouping")) {
+            require(!state.has("field"));
+            JsonNode grouping = state.get("grouping");
+            object(grouping, "version", "dimensions");
+            integer(grouping.path("version"), 1, 1);
+            JsonNode dimensions = grouping.path("dimensions");
+            require(dimensions.isArray() && !dimensions.isEmpty());
+            require(!"toplist".equals(state.path("representation").asString()) || dimensions.size() == 1);
+            operation.set("grouping", dimensions);
+        } else {
+            var dimensions = operation.putArray("grouping");
+            if (state.has("field")) {
+                var dimension = dimensions.addObject();
+                dimension.set("field", state.get("field"));
+                dimension.set("limit", state.path("limit"));
+            }
+        }
+        var parsed = (LogCalculated.Analysis) LogCalculatedParser.query(request.toString()).operation();
+        if (state.has("grouping")) {
+            require(parsed.grouping().stream().mapToInt(LogCalculated.Dimension::limit).reduce(1, Math::multiplyExact) == parsed.limit());
         }
     }
 

@@ -18,6 +18,7 @@
 package org.apache.hertzbeat.grafana.controller;
 
 import static org.apache.hertzbeat.common.constants.CommonConstants.FAIL_CODE;
+import static org.apache.hertzbeat.common.constants.CommonConstants.MONITOR_NOT_EXIST_CODE;
 import static org.apache.hertzbeat.common.constants.CommonConstants.SUCCESS_CODE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -25,6 +26,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 
 import org.apache.hertzbeat.common.entity.dto.Message;
+import org.apache.hertzbeat.common.observability.gateway.MonitorAccessGateway;
 import org.apache.hertzbeat.grafana.service.DashboardService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -39,11 +41,23 @@ class DashboardControllerTest {
     @Mock
     private DashboardService dashboardService;
 
+    @Mock
+    private MonitorAccessGateway monitorAccess;
+
     @InjectMocks
     private DashboardController dashboardController;
 
     @Test
+    void missingOrForeignMonitorNeverReachesGrafana() {
+        assertEquals(MONITOR_NOT_EXIST_CODE, dashboardController.createDashboard("{}", 7L).getBody().getCode());
+        assertEquals(MONITOR_NOT_EXIST_CODE, dashboardController.getDashboardByMonitorId(7L).getBody().getCode());
+        assertEquals(MONITOR_NOT_EXIST_CODE, dashboardController.deleteDashboardByMonitorId(7L).getBody().getCode());
+        org.mockito.Mockito.verifyNoInteractions(dashboardService);
+    }
+
+    @Test
     void deleteDashboardReturnsSuccessAfterServiceDeletion() throws Exception {
+        org.mockito.Mockito.when(monitorAccess.monitorExists(7L)).thenReturn(true);
         ResponseEntity<Message<String>> response = dashboardController.deleteDashboardByMonitorId(7L);
 
         assertNotNull(response.getBody());
@@ -54,6 +68,7 @@ class DashboardControllerTest {
 
     @Test
     void deleteDashboardReturnsSafeFailureWhenServiceDeletionFails() throws Exception {
+        org.mockito.Mockito.when(monitorAccess.monitorExists(7L)).thenReturn(true);
         doThrow(new IllegalStateException("private Grafana response"))
                 .when(dashboardService).deleteDashboard(7L);
 

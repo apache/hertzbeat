@@ -26,8 +26,11 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.Date;
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import org.apache.hertzbeat.common.observability.gateway.AuthTokenRequestContext;
 import org.apache.hertzbeat.common.util.JsonUtil;
 import org.apache.hertzbeat.observability.ingestion.semantic.OtlpMetricSemanticLabels;
 import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.DetectionErrorCode;
@@ -35,7 +38,6 @@ import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApi
 import org.apache.hertzbeat.observability.instrumentation.store.InstrumentationSignalDetectionStore;
 import org.apache.hertzbeat.warehouse.db.GreptimeSqlQueryExecutor;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Primary;
@@ -55,42 +57,42 @@ public class GreptimeInstrumentationSignalDetectionStore implements Instrumentat
     private static final long NANOSECOND_EPOCH_MIN_ABSOLUTE = 100_000_000_000_000_000L;
 
     private static final String LAST_RECEIVED_AT = "last_received_at";
+    private static final String UNLABELLED_METRICS_ERROR = "Failed to plan SQL: No field named "
+            + OtlpMetricSemanticLabels.HERTZBEAT_WORKSPACE_ID
+            + ".\nValid fields are greptime_physical_table.greptime_timestamp, greptime_physical_table.greptime_value.";
 
     private final ObjectProvider<GreptimeSqlQueryExecutor> executorProvider;
-    private final GreptimeInstrumentationDetectionQueryFactory queryFactory;
 
-    @Autowired
     public GreptimeInstrumentationSignalDetectionStore(
             ObjectProvider<GreptimeSqlQueryExecutor> executorProvider) {
-        this(executorProvider, new GreptimeInstrumentationDetectionQueryFactory());
-    }
-
-    GreptimeInstrumentationSignalDetectionStore(
-            ObjectProvider<GreptimeSqlQueryExecutor> executorProvider,
-            GreptimeInstrumentationDetectionQueryFactory queryFactory) {
         this.executorProvider = executorProvider;
-        this.queryFactory = queryFactory;
     }
 
     @Override
     public DetectionSnapshot detect(DetectionCriteria criteria) {
+        String workspace = AuthTokenRequestContext.currentAuthenticatedWorkspaceId();
+        if (workspace == null || !workspace.equals(AuthTokenRequestContext.currentWorkspaceId())) {
+            return unavailableSnapshot(DetectionErrorCode.INVALID_CONTEXT);
+        }
         GreptimeSqlQueryExecutor executor = executorOrNull();
         if (executor == null) {
-            return unavailableSnapshot();
+            return unavailableSnapshot(DetectionErrorCode.STORAGE_UNAVAILABLE);
         }
+        var queries = new GreptimeInstrumentationDetectionQueryFactory(workspace);
         EnumMap<Signal, SignalObservation> observations = new EnumMap<>(Signal.class);
         for (Signal signal : Signal.values()) {
-            observations.put(signal, detectSignal(executor, signal, criteria));
+            observations.put(signal, detectSignal(executor, queries, signal, criteria));
         }
         return new DetectionSnapshot(observations);
     }
 
     private SignalObservation detectSignal(
             GreptimeSqlQueryExecutor executor,
+            GreptimeInstrumentationDetectionQueryFactory queries,
             Signal signal,
             DetectionCriteria criteria) {
         try {
-            List<Map<String, Object>> rows = latestRows(executor, signal, criteria);
+            List<Map<String, Object>> rows = latestRows(executor, queries, signal, criteria);
             Long lastReceivedAt = latestTimestamp(rows);
             if (lastReceivedAt == null
                     || lastReceivedAt < criteria.startedAt()
@@ -99,7 +101,7 @@ public class GreptimeInstrumentationSignalDetectionStore implements Instrumentat
             }
             return SignalObservation.received(lastReceivedAt);
         } catch (RuntimeException exception) {
-            if (signal == Signal.METRICS && nativeMetricsTableNotCreated(exception)) {
+            if (signal == Signal.METRICS && nativeMetricsTablePending(exception)) {
                 return SignalObservation.waiting();
             }
             return SignalObservation.error(DetectionErrorCode.STORAGE_QUERY_FAILED, null);
@@ -107,38 +109,90 @@ public class GreptimeInstrumentationSignalDetectionStore implements Instrumentat
     }
 
     private List<Map<String, Object>> latestRows(
-            GreptimeSqlQueryExecutor executor, Signal signal, DetectionCriteria criteria) {
-        String query = queryFactory.latestReceivedAt(signal, criteria);
-        try {
-            return executor.executeStrict(query);
-        } catch (RuntimeException exception) {
-            String error = greptimeError(exception, 3000);
-            if (signal != Signal.METRICS || error == null || !error.startsWith(
-                    "Failed to plan SQL: No field named hertzbeat_collector_id. Valid fields are greptime_physical_table.")) {
-                throw exception;
-            }
-            if (criteria.collectorId() != null) {
-                return List.of();
+            GreptimeSqlQueryExecutor executor, GreptimeInstrumentationDetectionQueryFactory queries,
+            Signal signal, DetectionCriteria criteria) {
+        if (signal != Signal.METRICS) {
+            return executor.executeStrict(queries.latestReceivedAt(signal, criteria));
+        }
+        // Greptime adds label columns on the first export that carries them. Only an empty
+        // dimension can match an absent column. A specified value must wait for that export.
+        Set<String> missing = new HashSet<>();
+        List<Map<String, Object>> rows;
+        while (true) {
+            try {
+                rows = executor.executeStrict(queries.metricsQuery(criteria, missing));
+                break;
+            } catch (RuntimeException exception) {
+                String column = missingMetricColumn(exception);
+                if (!missing.add(column)) {
+                    throw exception;
+                }
+                if (!canMatchAbsentColumn(criteria, column, exception)) {
+                    return List.of();
+                }
             }
         }
-        List<Map<String, Object>> rows = executor.executeStrict(queryFactory.directMetricsWithoutCollectorColumn(criteria));
-        List<Map<String, Object>> columns = executor.executeStrict("DESCRIBE greptime_physical_table");
-        if (columns == null || columns.isEmpty() || columns.stream().anyMatch(
-                column -> column == null || !(column.get("Column") instanceof String))) {
-            throw new IllegalStateException("Greptime returned an unexpected native metrics schema");
-        }
-        // A first Collector export can add its column while the direct query runs. In that case
-        // discard the result and reapply the complete scope once; never cache an absent column.
-        if (columns.stream().anyMatch(column -> OtlpMetricSemanticLabels.HERTZBEAT_COLLECTOR_ID.equals(column.get("Column")))) {
-            return executor.executeStrict(query);
+        // A concurrent export can create a previously absent label. Discard the result and
+        // reapply each newly available predicate before accepting any timestamp.
+        while (!missing.isEmpty() && missing.removeAll(metricColumns(executor))) {
+            rows = executor.executeStrict(queries.metricsQuery(criteria, missing));
         }
         return rows;
     }
 
-    private boolean nativeMetricsTableNotCreated(RuntimeException exception) {
+    private String missingMetricColumn(RuntimeException exception) {
+        String error = greptimeError(exception, 3000);
+        String prefix = "Failed to plan SQL: No field named ";
+        if (error == null || !error.startsWith(prefix) || !error.contains("Valid fields are greptime_physical_table.")) {
+            throw exception;
+        }
+        return error.substring(prefix.length(), error.indexOf('.', prefix.length()));
+    }
+
+    private boolean canMatchAbsentColumn(DetectionCriteria criteria, String column, RuntimeException exception) {
+        return switch (column) {
+            case OtlpMetricSemanticLabels.HERTZBEAT_COLLECTOR_ID -> criteria.collectorId() == null;
+            case GreptimeInstrumentationDetectionQueryFactory.SERVICE_NAMESPACE -> criteria.serviceNamespace() == null;
+            case GreptimeInstrumentationDetectionQueryFactory.ENVIRONMENT -> criteria.environment() == null;
+            case OtlpMetricSemanticLabels.SERVICE_INSTANCE_ID -> {
+                if (criteria.serviceInstanceId() == null) {
+                    throw exception;
+                }
+                yield false;
+            }
+            case OtlpMetricSemanticLabels.HTTP_ROUTE -> {
+                if (criteria.endpoint() == null) {
+                    throw exception;
+                }
+                yield false;
+            }
+            default -> throw exception;
+        };
+    }
+
+    private Set<String> metricColumns(GreptimeSqlQueryExecutor executor) {
+        List<Map<String, Object>> columns = executor.executeStrict("DESCRIBE greptime_physical_table");
+        if (columns == null || columns.isEmpty()) {
+            throw new IllegalStateException("Greptime returned an empty native metrics schema");
+        }
+        Set<String> names = new HashSet<>();
+        for (Map<String, Object> column : columns) {
+            if (column == null || !(column.get("Column") instanceof String name) || name.isBlank()) {
+                throw new IllegalStateException("Greptime returned an unexpected native metrics schema");
+            }
+            names.add(name);
+        }
+        return names;
+    }
+
+    private boolean nativeMetricsTablePending(RuntimeException exception) {
         String error = greptimeError(exception, 4001);
-        return error != null && error.startsWith("Failed to plan SQL: Table not found: ")
-                && error.endsWith(".greptime_physical_table");
+        if (error != null) {
+            return error.startsWith("Failed to plan SQL: Table not found: ") && error.endsWith(".greptime_physical_table");
+        }
+        // On the first write GreptimeDB exposes just timestamp and value before installing labels.
+        // Wait for the next scoped poll. Never drop the workspace filter or mask a labelled table's schema errors.
+        return UNLABELLED_METRICS_ERROR.equals(greptimeError(exception, 3000));
     }
 
     private String greptimeError(RuntimeException exception, int code) {
@@ -162,10 +216,10 @@ public class GreptimeInstrumentationSignalDetectionStore implements Instrumentat
         }
     }
 
-    private DetectionSnapshot unavailableSnapshot() {
+    private DetectionSnapshot unavailableSnapshot(DetectionErrorCode reason) {
         EnumMap<Signal, SignalObservation> observations = new EnumMap<>(Signal.class);
         for (Signal signal : Signal.values()) {
-            observations.put(signal, SignalObservation.unavailable(DetectionErrorCode.STORAGE_UNAVAILABLE));
+            observations.put(signal, SignalObservation.unavailable(reason));
         }
         return new DetectionSnapshot(observations);
     }

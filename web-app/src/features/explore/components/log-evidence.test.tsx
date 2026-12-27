@@ -70,7 +70,10 @@ describe('Log evidence components', () => {
     fireEvent.click(screen.getByRole('button', { name: 'untimed record' }));
     const inspector = screen.getByRole('dialog', { name: i18n.t('explore.perses.logInspector') });
     expect(within(inspector).queryByRole('tab', { name: i18n.t('explore.logContext.title') })).not.toBeInTheDocument();
-    expect(within(inspector).getByText('untimed record')).toBeInTheDocument();
+    expect(within(inspector).getByRole('region', { name: i18n.t('explore.message') })).toHaveTextContent(
+      'untimed record'
+    );
+    expect(inspector.querySelector('[data-field="body"]')).toHaveTextContent('untimed record');
     if (mixed) {
       fireEvent.click(screen.getByRole('row', { name: /live payment timeout/ }));
       expect(screen.getAllByRole('dialog')).toHaveLength(1);
@@ -103,7 +106,10 @@ describe('Log evidence components', () => {
       const inspector = screen.getByRole('dialog');
       view.rerender(show(incoming));
       expect(screen.getByRole('dialog')).toBe(inspector);
-      expect(within(inspector).getByText('live payment timeout')).toBeInTheDocument();
+      expect(within(inspector).getByRole('region', { name: i18n.t('explore.message') })).toHaveTextContent(
+        'live payment timeout'
+      );
+      expect(inspector.querySelector('[data-field="body"]')).toHaveTextContent('live payment timeout');
       expect(within(inspector).getByRole('button', { name: i18n.t('explore.perses.nextLog') })).toBeDisabled();
       view.rerender(show([]));
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -126,13 +132,19 @@ describe('Log evidence components', () => {
     const incoming = { ...liveLogRow, body: 'new incoming record', timeUnixNano: liveLogRow.timeUnixNano + 1e9 };
     view.rerender(show([incoming, liveLogRow]));
     expect(screen.getByRole('dialog')).toBe(inspector);
-    expect(within(inspector).getByText('live payment timeout')).toBeInTheDocument();
+    expect(within(inspector).getByRole('region', { name: i18n.t('explore.message') })).toHaveTextContent(
+      'live payment timeout'
+    );
+    expect(inspector.querySelector('[data-field="body"]')).toHaveTextContent('live payment timeout');
     expect(within(inspector).queryByText('new incoming record')).not.toBeInTheDocument();
     expect(within(inspector).getByRole('button', { name: i18n.t('explore.perses.previousLog') })).toBeEnabled();
     // Incoming batches may evict the selected record from the bounded live buffer.
     view.rerender(show([incoming]));
     expect(screen.getByRole('dialog')).toBe(inspector);
-    expect(within(inspector).getByText('live payment timeout')).toBeInTheDocument();
+    expect(within(inspector).getByRole('region', { name: i18n.t('explore.message') })).toHaveTextContent(
+      'live payment timeout'
+    );
+    expect(inspector.querySelector('[data-field="body"]')).toHaveTextContent('live payment timeout');
     expect(within(inspector).getByRole('button', { name: i18n.t('explore.perses.previousLog') })).toBeDisabled();
     expect(within(inspector).getByRole('button', { name: i18n.t('explore.perses.nextLog') })).toBeDisabled();
     view.rerender(show([incoming, liveLogRow], 'session-two'));
@@ -336,7 +348,10 @@ describe('Log evidence components', () => {
     expect(within(trend).getByRole('list', { name: i18n.t('exploreLog.statisticsScope') })).toBeInTheDocument();
   });
 
-  it('plots the single observed bucket while retaining the insufficient trend disclosure', () => {
+  it.each([
+    ['Asia/Shanghai', '16:00:00'],
+    ['UTC', '08:00:00']
+  ])('keeps single-bucket time, count and severity when collapsing the chart in %s', (timeZone, clock) => {
     render(
       <I18nextProvider i18n={i18n}>
         <ExploreLogStatistics
@@ -365,6 +380,7 @@ describe('Log evidence components', () => {
           }}
           timeWindow={{ from: 1_754_467_200_000, to: 1_754_470_800_000 }}
           runtimeIdentity="logs-trend:revision-single"
+          timeZone={timeZone}
           t={i18n.t}
         />
       </I18nextProvider>
@@ -375,9 +391,18 @@ describe('Log evidence components', () => {
       'data-explore-evidence-summary'
     );
     expect(trend).toHaveAttribute('data-trend-density', 'visualization');
+    const time = trend.querySelector('time');
+    expect(time).toHaveAttribute('dateTime', new Date(1_754_467_200_000).toISOString());
+    expect(time).toHaveTextContent(clock);
+    if (timeZone === 'UTC') expect(time).toHaveTextContent('UTC');
     expect(within(trend).getByText(i18n.t('exploreLog.trendInsufficient', { count: 6 }))).toBeInTheDocument();
     expect(trend.querySelector('[data-visualization-runtime="perses"]')).toBeInTheDocument();
-    expect(within(trend).getByRole('button', { name: i18n.t('explore.perses.collapseTrend') })).toBeInTheDocument();
+    fireEvent.click(within(trend).getByRole('button', { name: i18n.t('explore.perses.collapseTrend') }));
+    expect(trend).toHaveAttribute('data-trend-density', 'compact');
+    expect(trend.querySelector('[data-visualization-runtime="perses"]')).toBeNull();
+    expect(trend.querySelector('time')).toHaveTextContent(clock);
+    expect(trend).toHaveTextContent(i18n.t('exploreLog.trendInsufficient', { count: 6 }));
+    expect(trend.querySelector('[data-severity="INFO"]')).toHaveTextContent('6');
   });
 
   it.each([

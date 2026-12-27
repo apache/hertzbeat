@@ -40,13 +40,20 @@ it('requires exact ordered extra metadata even when single results are empty', a
   for (const echoed of [undefined, [...additionalMeasures].reverse(), additionalMeasures.slice(0, 1)]) {
     get.mockResolvedValue({ ...base, additionalMeasures: echoed });
     await expect(loadLogAnalysis('path', window, analysis)).rejects.toThrow();
+    await expect(loadLogAnalysis('path', window, { ...analysis, representation: 'toplist' })).rejects.toThrow();
   }
   get.mockResolvedValue(base);
   await expect(loadLogAnalysis('path', window, analysis)).resolves.toHaveProperty(
     'additionalMeasures',
     additionalMeasures
   );
-  await expect(loadLogAnalysis('path', window, { ...analysis, representation: 'toplist' })).rejects.toThrow();
+  await expect(loadLogAnalysis('path', window, { ...analysis, representation: 'toplist' })).resolves.toHaveProperty(
+    'additionalMeasures',
+    additionalMeasures
+  );
+  await expect(
+    loadLogAnalysis('path', window, { ...analysis, representation: 'table', additionalMeasures: undefined })
+  ).rejects.toThrow();
 });
 it('validates each extra value against its descriptor and raw population', async () => {
   const values = [

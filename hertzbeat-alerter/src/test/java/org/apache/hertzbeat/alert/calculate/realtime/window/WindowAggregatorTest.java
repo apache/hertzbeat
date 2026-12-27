@@ -190,6 +190,36 @@ class WindowAggregatorTest {
     }
 
     @Test
+    void testZeroPeriodFallsBackToDefaultWindowSize() throws InterruptedException {
+        AlertDefine invalidDefine = AlertDefine.builder()
+                .id(3L)
+                .name("zero_period_log_alert")
+                .type("realtime_log")
+                .expr("log.severityText == 'ERROR'")
+                .period(0)
+                .times(1)
+                .enable(true)
+                .build();
+        long eventTime = System.currentTimeMillis();
+        long windowSize = 60 * 1000L;
+        long windowStart = (eventTime / windowSize) * windowSize;
+        long windowEnd = windowStart + windowSize;
+        MatchingLogEvent event = MatchingLogEvent.builder()
+                .logEntry(logEntry)
+                .alertDefine(invalidDefine)
+                .eventTimestamp(eventTime)
+                .workerTimestamp(eventTime)
+                .build();
+        windowAggregator.start();
+        windowAggregator.addMatchingLog(event);
+        Thread.sleep(100);
+
+        windowAggregator.onWatermark(new TimeService.Watermark(windowEnd + 1000));
+
+        verify(alarmEvaluator, timeout(1000)).sendAndProcessWindowData(any(WindowAggregator.WindowData.class));
+    }
+
+    @Test
     void testMultipleStartCalls() {
         // When - call start multiple times
         windowAggregator.start(); // First call (already called in setUp)

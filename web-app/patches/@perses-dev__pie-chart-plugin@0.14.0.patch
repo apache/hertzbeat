@@ -1,0 +1,88 @@
+diff --git a/lib/PieChartBase.d.ts b/lib/PieChartBase.d.ts
+index ebaaf9d181eea2db9cbadbbec6382825968c4a48..a1422c7a76178327983232df35c736cdb9c6a6fc 100644
+--- a/lib/PieChartBase.d.ts
++++ b/lib/PieChartBase.d.ts
+@@ -13,6 +13,7 @@ export interface PieChartBaseProps {
+     height: number;
+     data: PieChartData[] | null;
+     mode?: ModeOption;
++    radius?: number;
+     showLabels?: boolean;
+     formatOptions?: FormatOptions;
+ }
+diff --git a/lib/PieChartBase.js b/lib/PieChartBase.js
+index d40b17d70bb266b06912f4997da5028c30133d80..c7ee12573461d8dcc06a058efc7f25a2276c13c2 100644
+--- a/lib/PieChartBase.js
++++ b/lib/PieChartBase.js
+@@ -41,7 +41,7 @@ export function PieChartBase(props) {
+         series: [
+             {
+                 type: 'pie',
+-                radius: '90%',
++                radius: `${props.radius ?? 90}%`,
+                 label: {
+                     show: Boolean(showLabels),
+                     position: 'inner',
+diff --git a/lib/PieChartPanel.js b/lib/PieChartPanel.js
+index 72b7705fc144dd6854785125cabcf2921d5fc23a..6b71609d66c1011b55136cb30e6c497dd3d2eaa0 100644
+--- a/lib/PieChartPanel.js
++++ b/lib/PieChartPanel.js
+@@ -131,6 +131,7 @@ export function PieChartPanel(props) {
+                         height: height,
+                         mode: mode,
+                         formatOptions: formatOptions,
++                        radius: props.spec.radius,
+                         showLabels: Boolean(props.spec.showLabels)
+                     })
+                 });
+diff --git a/lib/cjs/PieChartBase.js b/lib/cjs/PieChartBase.js
+index d86626633936eb902807ce08a2a2a9e862f8536f..318b0628acbb44a00b0c60332ed98a2d984a82a4 100644
+--- a/lib/cjs/PieChartBase.js
++++ b/lib/cjs/PieChartBase.js
+@@ -51,7 +51,7 @@ function PieChartBase(props) {
+         series: [
+             {
+                 type: 'pie',
+-                radius: '90%',
++                radius: `${props.radius ?? 90}%`,
+                 label: {
+                     show: Boolean(showLabels),
+                     position: 'inner',
+diff --git a/lib/cjs/PieChartPanel.js b/lib/cjs/PieChartPanel.js
+index cf9b5840bd24bf56ffe2dd55f19e26f2b0d06f32..f706b14479411dc274642de6667c019fb76dfbd4 100644
+--- a/lib/cjs/PieChartPanel.js
++++ b/lib/cjs/PieChartPanel.js
+@@ -146,6 +146,7 @@ function PieChartPanel(props) {
+                         height: height,
+                         mode: mode,
+                         formatOptions: formatOptions,
++                        radius: props.spec.radius,
+                         showLabels: Boolean(props.spec.showLabels)
+                     })
+                 });
+diff --git a/lib/cjs/utils.js b/lib/cjs/utils.js
+index 08c28d89383503d786919bdc24a954cdab2745e4..49cc76c51fcacac6e0c42a148978bc6018507c8f 100644
+--- a/lib/cjs/utils.js
++++ b/lib/cjs/utils.js
+@@ -38,7 +38,7 @@ _export(exports, {
+     }
+ });
+ const _components = require("@perses-dev/components");
+-const _echarts = require("echarts");
++const _echarts = require("echarts/core");
+ const _pluginsystem = require("@perses-dev/plugin-system");
+ const _piechartmodel = require("./pie-chart-model");
+ function sortSeriesData(data, sortOrder = _piechartmodel.DEFAULT_SORT) {
+diff --git a/lib/utils.js b/lib/utils.js
+index e2dbf3bf831f1ae2cc8d7771e5e774b6e2cd66a7..e4730e4d70ca4ad1941fae44581cf973dd814961 100644
+--- a/lib/utils.js
++++ b/lib/utils.js
+@@ -11,7 +11,7 @@
+ // See the License for the specific language governing permissions and
+ // limitations under the License.
+ import { formatValue } from '@perses-dev/components';
+-import { format } from 'echarts';
++import { format } from 'echarts/core';
+ import { comparisonLegends } from '@perses-dev/plugin-system';
+ import { DEFAULT_SORT } from './pie-chart-model';
+ export function sortSeriesData(data, sortOrder = DEFAULT_SORT) {

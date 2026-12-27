@@ -26,32 +26,49 @@ import type { LogRow } from '../model/explore-signal-contract';
 import { traceAction } from './log-trace-action';
 import { inspectorAnalysisControls } from './use-log-selection';
 import { selectedCalculatedValues } from './explore-calculated-log-columns';
+import { LogRecordFindingActions } from './log-record-finding-actions';
 import { ExploreLogInspector } from './explore-log-inspector';
 import type { SelectionProps } from './explore-log-table-selection-contract';
 const inspectorId = 'explore-log-inspector';
+
+type SelectedLogInspectorProps = {
+  props: SelectionProps;
+  selectedRow: LogRow;
+  selectedIndex: number | undefined;
+  selectedAt: number | undefined;
+  recordSource: string | undefined;
+  orderedRows: LogRow[];
+  selectOrNavigate: (index: number) => void;
+  closeInspectorAndCancelNavigation: (restoreFocus?: boolean) => void;
+};
 
 export function SelectedLogInspector({
   props,
   selectedRow,
   selectedIndex,
   selectedAt,
+  recordSource,
   orderedRows,
   selectOrNavigate,
   closeInspectorAndCancelNavigation
-}: {
-  props: SelectionProps;
-  selectedRow: LogRow;
-  selectedIndex: number | undefined;
-  selectedAt: number | undefined;
-  orderedRows: LogRow[];
-  selectOrNavigate: (index: number) => void;
-  closeInspectorAndCancelNavigation: (restoreFocus?: boolean) => void;
-}) {
+}: SelectedLogInspectorProps) {
   const { query, evidenceCurrent, openPath } = props;
   const { t } = useTranslation();
   const window = query.live ? liveTraceWindow(query.timeRange, selectedRow, selectedAt!) : props.timeWindow;
   return (
     <ExploreLogInspector
+      recordSource={recordSource}
+      findingActions={
+        recordSource && (
+          <LogRecordFindingActions
+            query={query}
+            timeWindow={window}
+            row={selectedRow}
+            recordSource={recordSource}
+            current={evidenceCurrent}
+          />
+        )
+      }
       scopeHint={query.live ? liveWindowHint(window, t) : undefined}
       context={selectedLogContext(selectedRow, props)}
       logColumns={props.logColumns}

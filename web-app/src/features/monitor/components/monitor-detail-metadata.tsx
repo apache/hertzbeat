@@ -21,7 +21,8 @@ import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { monitorParamTypes, type Monitor, type MonitorParam } from '../model/monitor-contract';
-import { monitorStatusColor, monitorStatusKey, parseMonitorTimestamp } from '../model/monitor-model';
+import { MonitorStatusTag } from './monitor-status-tag';
+import { parseMonitorTimestamp } from '../model/monitor-model';
 
 import styles from './monitor-detail-view.module.css';
 
@@ -75,7 +76,7 @@ function monitorMetadataItems(
     {
       key: 'status',
       label: t('monitor.status.label'),
-      children: <Tag color={monitorStatusColor(monitor.status)}>{t(monitorStatusKey(monitor.status))}</Tag>
+      children: <MonitorStatusTag status={monitor.status} />
     },
     { key: 'id', label: t('monitor.metadata.id'), children: monitor.id },
     { key: 'app', label: t('monitor.application'), children: monitor.app },

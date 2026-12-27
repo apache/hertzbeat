@@ -15,9 +15,14 @@
  * limitations under the License.
  */
 
+import { WorkspaceLogFacetDictionary } from './workspace-log-facet-dictionary';
+import { useLogPreferenceScope } from '../controller/use-log-preference-scope';
 import { ExploreLogFacetSourceControls } from '../components/explore-log-facet-source-controls';
 import { useTranslation } from 'react-i18next';
-import { ExploreLogFacets } from '../components/explore-log-facets';
+import { useContext } from 'react';
+import { ExploreLogFacets, type ExploreLogFacetsProps } from '../components/explore-log-facets';
+import { LogFacetVisibilityContext } from '../components/explore-log-facet-visibility-context';
+import { useLogFacetSelection } from '../controller/use-log-facet-workspace';
 import { ExploreWorkspaceFacetValues } from './explore-workspace-facet-values';
 import type { useExplorePageController } from '../controller/use-explore-page-controller';
 import { useWorkspaceLogFacets } from '../controller/use-workspace-log-facets';
@@ -46,7 +51,7 @@ function HistoricalLogFacets({
   return (
     <>
       <HistoricalFacetSource controller={controller} context={context} onTarget={onTarget} />
-      <ExploreLogFacets
+      <ExploreLogFacetPanel
         {...facets}
         extraFields={calculated ? extraFields : undefined}
         renderValues={(fieldId, fieldLabel) =>
@@ -130,4 +135,17 @@ function HistoricalFacetSource({
       t={t}
     />
   );
+}
+
+export function ExploreLogFacetPanel(props: ExploreLogFacetsProps) {
+  const workspace = useContext(LogFacetVisibilityContext);
+  const scope = useLogPreferenceScope();
+  if (workspace && scope)
+    return <WorkspaceLogFacetDictionary key={JSON.stringify(scope)} scope={scope} workspace={workspace} {...props} />;
+  return workspace ? <ExploreLogFacets {...props} workspace={workspace} /> : <StandaloneFacets {...props} />;
+}
+
+function StandaloneFacets(props: ExploreLogFacetsProps) {
+  const workspace = useLogFacetSelection();
+  return <ExploreLogFacets {...props} workspace={workspace} />;
 }

@@ -31,6 +31,7 @@ import org.apache.hertzbeat.common.config.VirtualThreadProperties;
 import org.apache.hertzbeat.common.entity.dto.CollectorInfo;
 import org.apache.hertzbeat.common.entity.message.ClusterMsg;
 import org.apache.hertzbeat.common.queue.CommonDataQueue;
+import org.apache.hertzbeat.common.util.AesUtil;
 import org.apache.hertzbeat.manager.scheduler.CollectorJobScheduler;
 import org.apache.hertzbeat.manager.maintenance.CollectorLifecycleMaintenanceParticipant;
 import org.apache.hertzbeat.manager.scheduler.SchedulerProperties;
@@ -144,7 +145,12 @@ public class ManageServer {
         nettyServerConfig.setPort(schedulerProperties.getServer().getPort());
         nettyServerConfig.setIdleStateEventTriggerTime(schedulerProperties.getServer().getIdleStateEventTriggerTime());
         NettyEventListener nettyEventListener = new ManageNettyEventListener();
-        this.remotingServer = new NettyRemotingServer(nettyServerConfig, nettyEventListener, threadPool);
+        this.remotingServer = new NettyRemotingServer(
+                nettyServerConfig,
+                nettyEventListener,
+                threadPool,
+                schedulerProperties.getServer().getAuthentication(),
+                AesUtil::getDefaultSecretKey);
 
         // register processor
         this.remotingServer.registerProcessor(ClusterMsg.MessageType.HEARTBEAT, new HeartbeatProcessor(this));
@@ -212,12 +218,9 @@ public class ManageServer {
 
     public Channel getChannel(final String identity) {
         Channel channel = this.clientChannelTable.get(identity);
-        if (channel == null || !channel.isActive()) {
-            this.clientChannelTable.remove(identity);
-            this.runtimeStatusRegistry.remove(identity);
-            log.error("client {} offline now", identity);
-        }
-        return channel;
+        // Dispatch must fail so the job can be retried. Leave inactive entries for the
+        // health check, which also takes the collector offline in the scheduler.
+        return channel != null && channel.isActive() ? channel : null;
     }
 
     public void addChannel(final String identity, Channel channel) {
@@ -404,9 +407,7 @@ public class ManageServer {
     private void runChannelHealthCheck() {
         try {
             this.clientChannelTable.forEach((collector, channel) -> {
-                if (!channel.isActive()) {
-                    channel.closeFuture();
-                    this.clientChannelTable.remove(collector);
+                if (!channel.isActive() && this.clientChannelTable.remove(collector, channel)) {
                     this.runtimeStatusRegistry.remove(collector);
                     this.collectorOffline(collector, true);
                 }

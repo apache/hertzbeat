@@ -234,6 +234,7 @@ class LogSseFilterCriteriaTest {
 
         assertFalse(filterCriteria.matches(logFromService(null)));
         assertFalse(filterCriteria.matches(logFromService("otelcol-contrib")));
+        assertFalse(filterCriteria.matches(logFromService("OTEL-Collector")));
         assertFalse(filterCriteria.matches(logFromService("frontend-proxy")));
         assertTrue(filterCriteria.matches(logFromService("kafka")));
         assertTrue(filterCriteria.matches(logFromService("checkout")));
@@ -246,6 +247,8 @@ class LogSseFilterCriteriaTest {
         assertFalse(filterCriteria.matches(logFromService(null)));
         assertFalse(filterCriteria.matches(logFromService("opentelemetry-collector")));
         assertFalse(filterCriteria.matches(logFromService("load-generator")));
+        assertFalse(filterCriteria.matches(logFromService("LOAD-GENERATOR")));
+        assertTrue(filterCriteria.matches(logFromService("load-generator-orders")));
         assertFalse(filterCriteria.matches(logFromService("postgresql")));
         assertTrue(filterCriteria.matches(logFromService("checkout")));
     }

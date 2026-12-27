@@ -40,6 +40,7 @@ const entry = (
 
 export const calculatedFunctions: CalculatedFunction[] = [
   entry('arithmetic', 'abs', 'abs(value)', 'abs(-12) → 12'),
+  entry('arithmetic', 'ceil', 'ceil(value)', 'ceil(1.2) → 2'),
   entry('arithmetic', 'ceiling', 'ceiling(value)', 'ceiling(1.2) → 2'),
   entry('arithmetic', 'floor', 'floor(value)', 'floor(1.8) → 1'),
   entry('arithmetic', 'min', 'min(value, …)', 'min(2, 3) → 2'),
@@ -49,7 +50,7 @@ export const calculatedFunctions: CalculatedFunction[] = [
   entry('string', 'upper', 'upper(text)', 'upper("abc") → "ABC"'),
   entry('string', 'proper', 'proper(text)', 'proper("hello world") → "Hello World"'),
   entry('string', 'concat', 'concat(text, …)', 'concat("a", "b") → "ab"'),
-  entry('string', 'textjoin', 'textjoin(delimiter, ignore_empty, text, …)', 'textjoin(",", "true", "a", "b") → "a,b"'),
+  entry('string', 'textjoin', 'textjoin(delimiter, ignore_empty, text, …)', 'textjoin(",", true, "a", "b") → "a,b"'),
   entry('string', 'left', 'left(text, length)', 'left("hello", 2) → "he"'),
   entry('string', 'right', 'right(text, length)', 'right("hello", 2) → "lo"'),
   entry('string', 'substring', 'substring(text, start, length)', 'substring("hello", 1, 2) → "el"'),
@@ -67,7 +68,7 @@ export const calculatedFunctions: CalculatedFunction[] = [
   entry(
     'string',
     'regexp_replace',
-    'regexp_replace(text, pattern, replacement)',
+    'regexp_replace(text, pattern, replacement, [start, [limit]])',
     'regexp_replace("1x2x3", "[0-9]", "#") → "#x2x3"'
   ),
   entry('logical', 'is_null', 'is_null(value)', 'is_null(@missing) → true'),

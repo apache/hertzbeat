@@ -29,7 +29,6 @@ import org.apache.hertzbeat.common.support.exception.CommonException;
 import org.apache.hertzbeat.manager.dao.CollectorDao;
 import org.apache.hertzbeat.manager.pojo.dto.CollectorInstrumentationIntake;
 import org.apache.hertzbeat.manager.pojo.dto.CollectorInstrumentationIntake.ErrorCode;
-import org.apache.hertzbeat.manager.pojo.dto.CollectorInstrumentationIntake.Gateway;
 import org.apache.hertzbeat.manager.scheduler.runtime.CollectorRuntimeStatusRegistry;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -54,9 +53,6 @@ public class CollectorIntakeAdvertisementService implements CollectorIntakeAdver
 
     @Transactional(rollbackFor = Exception.class)
     public CollectorInstrumentationIntake update(String collectorName, CollectorIntakeAdvertisementRequest request) {
-        if (request.gateway() != Gateway.COLLECTOR) {
-            throw new IllegalArgumentException("Collector intake advertisement must be Collector-owned");
-        }
         Collector collector = requireCollector(collectorName);
         collector.setInstrumentationIntake(codec.encode(request));
         collectorDao.save(collector);
@@ -85,11 +81,9 @@ public class CollectorIntakeAdvertisementService implements CollectorIntakeAdver
             return CollectorInstrumentationIntake.unavailable(
                     collectorId, ErrorCode.INTAKE_ADVERTISEMENT_INVALID);
         }
-        if (request.gateway() == Gateway.COLLECTOR) {
-            if (collector.getStatus() != COLLECTOR_STATUS_ONLINE || !runtimeSupports(collectorId, request)) {
-                return CollectorInstrumentationIntake.unavailable(
-                        collectorId, ErrorCode.INTAKE_ADVERTISEMENT_UNAVAILABLE);
-            }
+        if (collector.getStatus() != COLLECTOR_STATUS_ONLINE || !runtimeSupports(collectorId, request)) {
+            return CollectorInstrumentationIntake.unavailable(
+                    collectorId, ErrorCode.INTAKE_ADVERTISEMENT_UNAVAILABLE);
         }
         return request.available(collectorId);
     }

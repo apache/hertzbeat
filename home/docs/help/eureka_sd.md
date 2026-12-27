@@ -15,7 +15,7 @@ Eureka Service Discovery allows HertzBeat to connect to your Eureka server and a
 
 #### Deploy Eureka Server
 
-1. Deploy Eureka server according to [Eureka official documentation](https://spring.io/guides/gs/service-registration-and-discovery/).
+1. Deploy Eureka server according to [Eureka official documentation](https://docs.spring.io/spring-cloud-netflix/reference/spring-cloud-netflix.html#spring-cloud-eureka-server).
 2. Ensure Eureka server is accessible from HertzBeat.
 3. Verify that you can access Eureka dashboard at `http://your-eureka-server:port/`
 
@@ -25,7 +25,7 @@ Eureka Service Discovery allows HertzBeat to connect to your Eureka server and a
 |---------------------|-------------------------------------------------------------------------------------------------------------------------|
 | Target Name         | Identify the name of this monitoring. The name needs to be unique                                                       |
 | Eureka Service Discovery Url | Eureka server address. Example: `http://eureka-server:8761/eureka`                                                    |
-| Collection interval | Interval time of monitor periodic data collection, unit: second, and the minimum interval that can be set is 30 seconds |
+| Collection interval | Interval time of monitor periodic data collection, unit: second, and the minimum interval that can be set is 10 seconds |
 | Description remarks | For more information about identifying and describing this monitoring, users can note information here                  |
 
 ### Usage Steps

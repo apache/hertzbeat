@@ -26,16 +26,45 @@ import static org.mockito.Mockito.when;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
 import java.sql.DriverManager;
+import java.sql.SQLException;
 import java.sql.SQLTimeoutException;
 import java.sql.Statement;
 import java.sql.Types;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import org.apache.hertzbeat.manager.setup.api.SetupApiContract.MetadataDatabaseKind;
 import org.junit.jupiter.api.Test;
 
 class JdbcMetadataMigrationContractTest {
+
+    @Test
+    void captureUsesExactStoredTableNamesWithJdbcPatternCharacters() throws Exception {
+        try (Connection connection = DriverManager.getConnection("jdbc:h2:mem:inventory-names");
+                Statement statement = connection.createStatement()) {
+            statement.execute("CREATE TABLE hzb_task (id BIGINT PRIMARY KEY)");
+            statement.execute("CREATE TABLE hzbXtask (id BIGINT PRIMARY KEY, unrelated VARCHAR(32))");
+            MetadataSchemaInventory inventory = MetadataSchemaInventory.capture(connection,
+                    Set.of("hzb_task", "hzbxtask"), MetadataDatabaseKind.H2, new MigrationDeadline(Duration.ofSeconds(5)));
+            assertThat(inventory.table("hzb_task").columns()).extracting(MetadataTableDescriptor.Column::name)
+                    .containsExactly("id");
+            assertThat(inventory.table("hzbxtask").columns()).extracting(MetadataTableDescriptor.Column::name)
+                    .containsExactly("id", "unrelated");
+        }
+    }
+
+    @Test
+    void captureRejectsTablesThatDifferOnlyByCase() throws Exception {
+        try (Connection connection = DriverManager.getConnection("jdbc:h2:mem:inventory-ambiguous;DATABASE_TO_LOWER=TRUE");
+                Statement statement = connection.createStatement()) {
+            statement.execute("CREATE TABLE hzb_task (id BIGINT PRIMARY KEY)");
+            statement.execute("CREATE TABLE \"HZB_TASK\" (id BIGINT PRIMARY KEY)");
+            assertThatThrownBy(() -> MetadataSchemaInventory.capture(connection, Set.of("hzb_task"),
+                    MetadataDatabaseKind.H2, new MigrationDeadline(Duration.ofSeconds(5))))
+                    .isInstanceOfSatisfying(SQLException.class, failure -> assertThat(failure.getSQLState()).isEqualTo("55000"));
+        }
+    }
 
     @Test
     void renamedColumnIsAnIncompatibleShapeInsteadOfAnInspectionFailure() {

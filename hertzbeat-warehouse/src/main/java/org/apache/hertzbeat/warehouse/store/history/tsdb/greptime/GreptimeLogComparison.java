@@ -39,7 +39,7 @@ final class GreptimeLogComparison {
     static LogComparison.Result read(GreptimeSqlQueryExecutor executor, LogFacets.Window window,
                                      LogAnalysis.Request request, long interval, String whereA, String whereB, String formula, Long shift) {
         try {
-            return GreptimeLogComparisonMapper.map(executor.executeStrict(sql(request, interval, whereA, whereB, "hertzbeat_logs", shift)),
+            return GreptimeLogComparisonMapper.map(executor.executeStrict(sql(request, interval, whereA, whereB, GreptimeNativeLogs.SOURCE, shift)),
                     window, request, interval, formula, shift);
         } catch (RuntimeException failure) { throw new TelemetryStorageUnavailableException(); }
     }

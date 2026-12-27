@@ -38,6 +38,35 @@ describe('alert telemetry handoff', () => {
     ).toEqual([]);
   });
 
+  it('opens the measured Prometheus service, namespace and environment in each signal', () => {
+    const labels = { service_name: 'checkout', service_namespace: 'shop', deployment_environment_name: 'production' };
+    const paths = alertTelemetryHandoffs(alert(labels, { activeAt: 1_784_250_060_000 }));
+
+    expect(paths).toHaveLength(3);
+    for (const { path } of paths) {
+      const query = new URL(path, 'https://example.test').searchParams;
+      expect([query.get('serviceName'), query.get('serviceNamespace'), query.get('environment')]).toEqual([
+        'checkout',
+        'shop',
+        'production'
+      ]);
+    }
+  });
+
+  it('withholds telemetry links when metric and OTLP scope labels disagree', () => {
+    const labels = { 'service.name': 'checkout', 'service.namespace': 'shop', service_namespace: 'ops' };
+    expect(alertTelemetryHandoffs(alert(labels, { activeAt: 1_784_250_060_000 }))).toEqual([]);
+  });
+
+  it('applies the investigation limits to the observed environment', () => {
+    const time = { activeAt: 1_784_250_060_000 };
+    const labels = { service_name: 'checkout', deployment_environment_name: 'a'.repeat(128) };
+    expect(alertTelemetryHandoffs(alert(labels, time))).toHaveLength(3);
+    expect(alertTelemetryHandoffs(alert({ ...labels, deployment_environment_name: 'a'.repeat(129) }, time))).toEqual(
+      []
+    );
+  });
+
   it('uses only the standard OTLP service key when legacy aliases are also present', () => {
     const paths = alertTelemetryHandoffs(
       alert({ 'service.name': 'checkout', instance: 'checkout-1' }, { activeAt: 1_784_250_060_000 })

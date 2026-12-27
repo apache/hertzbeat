@@ -24,6 +24,7 @@ import java.util.Objects;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.hertzbeat.collector.collect.common.OneRowResponseSupport;
+import org.apache.hertzbeat.collector.constants.CollectorConstants;
 import org.apache.hertzbeat.common.constants.CommonConstants;
 import org.apache.hertzbeat.common.entity.message.CollectRep;
 
@@ -56,6 +57,9 @@ public final class ScriptResponseParser {
         CollectRep.ValueRow.Builder valueRowBuilder = CollectRep.ValueRow.newBuilder();
         for (String field : aliasFields) {
             String fieldValue = mapValue.get(field);
+            if (fieldValue == null && CollectorConstants.RESPONSE_TIME.equalsIgnoreCase(field)) {
+                fieldValue = Objects.toString(responseTime, null);
+            }
             valueRowBuilder.addColumn(Objects.requireNonNullElse(fieldValue, CommonConstants.NULL_VALUE));
         }
         builder.addValueRow(valueRowBuilder.build());

@@ -19,7 +19,7 @@ import { history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { yaml } from '@codemirror/lang-yaml';
 import { syntaxHighlighting } from '@codemirror/language';
 import { MergeView } from '@codemirror/merge';
-import { EditorState } from '@codemirror/state';
+import { Compartment, EditorState } from '@codemirror/state';
 import { EditorView, keymap, lineNumbers } from '@codemirror/view';
 import { useEffect, useRef } from 'react';
 
@@ -52,6 +52,7 @@ export function YamlEditor({ ariaLabel, value, minHeight = '320px', readOnly = f
   const { theme } = useRuntimeTheme();
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
+  const initial = useRef({ ariaLabel, readOnly, theme });
   const valueRef = useLatestValue(value);
   const onChangeRef = useLatestValue(onChange);
   const externalUpdateRef = useRef(false);
@@ -62,13 +63,8 @@ export function YamlEditor({ ariaLabel, value, minHeight = '320px', readOnly = f
       parent: hostRef.current,
       state: EditorState.create({
         doc: valueRef.current,
-        extensions: editorExtensions({
-          ariaLabel,
-          readOnly,
-          theme,
-          onChange: nextValue => {
-            if (!externalUpdateRef.current) onChangeRef.current?.(nextValue);
-          }
+        extensions: editorExtensions(initial.current, nextValue => {
+          if (!externalUpdateRef.current) onChangeRef.current?.(nextValue);
         })
       })
     });
@@ -77,7 +73,9 @@ export function YamlEditor({ ariaLabel, value, minHeight = '320px', readOnly = f
       viewRef.current = null;
       view.destroy();
     };
-  }, [ariaLabel, valueRef, onChangeRef, readOnly, theme]);
+  }, [valueRef, onChangeRef]);
+
+  useEffect(() => updateSettings(viewRef.current, { ariaLabel, readOnly, theme }), [ariaLabel, readOnly, theme]);
 
   useEffect(() => updateEditorDocument(viewRef.current, value, externalUpdateRef), [value]);
 
@@ -100,6 +98,10 @@ export function YamlDiffEditor({
   const { theme } = useRuntimeTheme();
   const hostRef = useRef<HTMLDivElement>(null);
   const mergeRef = useRef<MergeView | null>(null);
+  const initial = useRef({
+    original: { ariaLabel: originalAriaLabel, readOnly: true, theme },
+    modified: { ariaLabel: modifiedAriaLabel, readOnly, theme }
+  });
   const originalValueRef = useLatestValue(originalValue);
   const modifiedValueRef = useLatestValue(modifiedValue);
   const onChangeRef = useLatestValue(onChange);
@@ -111,17 +113,12 @@ export function YamlDiffEditor({
       parent: hostRef.current,
       a: {
         doc: originalValueRef.current,
-        extensions: editorExtensions({ ariaLabel: originalAriaLabel, readOnly: true, theme })
+        extensions: editorExtensions(initial.current.original)
       },
       b: {
         doc: modifiedValueRef.current,
-        extensions: editorExtensions({
-          ariaLabel: modifiedAriaLabel,
-          readOnly,
-          theme,
-          onChange: nextValue => {
-            if (!externalUpdateRef.current) onChangeRef.current?.(nextValue);
-          }
+        extensions: editorExtensions(initial.current.modified, nextValue => {
+          if (!externalUpdateRef.current) onChangeRef.current?.(nextValue);
         })
       },
       diffConfig: { scanLimit: 2000, timeout: 250 },
@@ -133,7 +130,14 @@ export function YamlDiffEditor({
       mergeRef.current = null;
       merge.destroy();
     };
-  }, [modifiedValueRef, originalValueRef, modifiedAriaLabel, onChangeRef, originalAriaLabel, readOnly, theme]);
+  }, [modifiedValueRef, originalValueRef, onChangeRef]);
+
+  useEffect(() => {
+    const merge = mergeRef.current;
+    if (!merge) return;
+    updateSettings(merge.a, { ariaLabel: originalAriaLabel, readOnly: true, theme });
+    updateSettings(merge.b, { ariaLabel: modifiedAriaLabel, readOnly, theme });
+  }, [modifiedAriaLabel, originalAriaLabel, readOnly, theme]);
 
   useEffect(() => {
     const merge = mergeRef.current;
@@ -146,27 +150,39 @@ export function YamlDiffEditor({
   );
 }
 
-function editorExtensions({
-  ariaLabel,
-  readOnly,
-  theme,
-  onChange
-}: {
-  ariaLabel: string;
-  readOnly: boolean;
-  theme: RuntimeTheme;
-  onChange?: (value: string) => void;
-}) {
+type EditorSettings = { ariaLabel: string; readOnly: boolean; theme: RuntimeTheme };
+
+// Validation locks and appearance changes must leave the document and its history intact.
+const settings = new Compartment();
+
+function settingsExtensions({ ariaLabel, readOnly, theme }: EditorSettings) {
+  return [
+    EditorState.readOnly.of(readOnly),
+    EditorView.editable.of(!readOnly),
+    EditorView.contentAttributes.of({ 'aria-label': ariaLabel }),
+    EditorView.theme({}, { dark: theme !== 'default' })
+  ];
+}
+
+function updateSettings(view: EditorView | null, next: EditorSettings) {
+  if (!view) return;
+  if (
+    view.state.readOnly === next.readOnly &&
+    view.contentDOM.getAttribute('aria-label') === next.ariaLabel &&
+    view.state.facet(EditorView.darkTheme) === (next.theme !== 'default')
+  )
+    return;
+  view.dispatch({ effects: settings.reconfigure(settingsExtensions(next)) });
+}
+
+function editorExtensions(config: EditorSettings, onChange?: (value: string) => void) {
   return [
     yaml(),
     lineNumbers(),
     history(),
     syntaxHighlighting(yamlHighlightStyle, { fallback: true }),
     EditorView.lineWrapping,
-    EditorState.readOnly.of(readOnly),
-    EditorView.editable.of(!readOnly),
-    EditorView.contentAttributes.of({ 'aria-label': ariaLabel }),
-    EditorView.theme({}, { dark: theme !== 'default' }),
+    settings.of(settingsExtensions(config)),
     keymap.of([...historyKeymap, indentWithTab]),
     EditorView.updateListener.of(update => {
       if (update.docChanged) onChange?.(update.state.doc.toString());

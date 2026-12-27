@@ -101,6 +101,7 @@ metrics:
       host: ^_^host^_^
       # http port
       port: ^_^port^_^
+      timeout: ^_^timeout^_^
       # http url
       url: /prometheus
       # http method: GET POST PUT DELETE PATCH
@@ -124,6 +125,7 @@ metrics:
     http:
       host: ^_^host^_^
       port: ^_^port^_^
+      timeout: ^_^timeout^_^
       url: /prometheus
       method: GET
       parseType: prometheus
@@ -148,6 +150,7 @@ metrics:
     http:
       host: ^_^host^_^
       port: ^_^port^_^
+      timeout: ^_^timeout^_^
       url: /prometheus
       method: GET
       parseType: prometheus
@@ -172,6 +175,7 @@ metrics:
     http:
       host: ^_^host^_^
       port: ^_^port^_^
+      timeout: ^_^timeout^_^
       url: /prometheus
       method: GET
       parseType: prometheus
@@ -191,6 +195,7 @@ metrics:
     http:
       host: ^_^host^_^
       port: ^_^port^_^
+      timeout: ^_^timeout^_^
       url: /prometheus
       method: GET
       parseType: prometheus
@@ -225,6 +230,7 @@ metrics:
     http:
       host: ^_^host^_^
       port: ^_^port^_^
+      timeout: ^_^timeout^_^
       url: /prometheus
       method: GET
       parseType: prometheus
@@ -259,6 +265,7 @@ metrics:
     http:
       host: ^_^host^_^
       port: ^_^port^_^
+      timeout: ^_^timeout^_^
       url: /prometheus
       method: GET
       parseType: prometheus
@@ -293,6 +300,7 @@ metrics:
     http:
       host: ^_^host^_^
       port: ^_^port^_^
+      timeout: ^_^timeout^_^
       url: /prometheus
       method: GET
       parseType: prometheus
@@ -324,6 +332,7 @@ metrics:
     http:
       host: ^_^host^_^
       port: ^_^port^_^
+      timeout: ^_^timeout^_^
       url: /prometheus
       method: GET
       parseType: prometheus
@@ -355,6 +364,7 @@ metrics:
     http:
       host: ^_^host^_^
       port: ^_^port^_^
+      timeout: ^_^timeout^_^
       url: /prometheus
       method: GET
       parseType: prometheus
@@ -395,6 +405,7 @@ metrics:
     http:
       host: ^_^host^_^
       port: ^_^port^_^
+      timeout: ^_^timeout^_^
       url: /prometheus
       method: GET
       parseType: prometheus
@@ -414,6 +425,7 @@ metrics:
     http:
       host: ^_^host^_^
       port: ^_^port^_^
+      timeout: ^_^timeout^_^
       url: /prometheus
       method: GET
       parseType: prometheus
@@ -433,6 +445,7 @@ metrics:
     http:
       host: ^_^host^_^
       port: ^_^port^_^
+      timeout: ^_^timeout^_^
       url: /prometheus
       method: GET
       parseType: prometheus

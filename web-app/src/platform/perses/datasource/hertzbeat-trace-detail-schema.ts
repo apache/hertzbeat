@@ -57,6 +57,7 @@ function compositeTraceDetail(detail: z.infer<typeof compositeDetail>, traceId: 
     representativeSpan: detail.representativeSpan,
     observedStartTime: detail.observedStartTime,
     observedEndTime: detail.observedEndTime,
+    ...(detail.partial && { partial: true }),
     missingParentCount: detail.missingParentCount,
     traceId,
     rootSpanId: detail.rootSpanId,

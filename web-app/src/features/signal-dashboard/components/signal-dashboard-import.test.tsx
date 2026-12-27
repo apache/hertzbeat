@@ -77,11 +77,30 @@ it.each(['manual', 'close'])('retires an older file read after %s interaction', 
     interaction === 'manual' ? 'Manual input' : ''
   );
 });
-it('retains invalid JSON and shows an accessible flat error after submission fails', () => {
-  const submit = vi.fn(() => false);
+it.each([
+  ['{', 'syntax'],
+  ['[]', 'structure'],
+  [JSON.stringify({ ...fixture, metadata: { ...fixture.metadata, project: 'other' } }), 'field']
+])('blocks invalid content before submission (%s)', (text, code) => {
+  const submit = vi.fn(() => true);
   render(<SignalDashboardImport open close={vi.fn()} submit={submit} />);
-  fireEvent.change(screen.getByLabelText('signalDashboard.documentJson'), { target: { value: 'Invalid JSON input' } });
-  fireEvent.click(screen.getByRole('button', { name: 'OK' }));
-  expect(screen.getByLabelText('signalDashboard.documentJson')).toHaveValue('Invalid JSON input');
-  expect(screen.getByRole('alert')).toHaveTextContent('signalDashboard.invalidDocument');
+  fireEvent.change(screen.getByLabelText('signalDashboard.documentJson'), { target: { value: text } });
+  expect(screen.getByLabelText('signalDashboard.documentJson')).toHaveValue(text);
+  expect(screen.getByRole('alert')).toHaveTextContent('signalDashboard.importValidation.' + code);
+  expect(screen.getByRole('button', { name: 'signalDashboard.importOpenDraft' })).toBeDisabled();
+  expect(submit).not.toHaveBeenCalled();
+});
+
+it('submits valid content only on opening the draft and retains it on rejection', () => {
+  const submit = vi.fn(() => false);
+  const text = JSON.stringify(fixture);
+  render(<SignalDashboardImport open close={vi.fn()} submit={submit} />);
+  fireEvent.change(screen.getByLabelText('signalDashboard.documentJson'), { target: { value: text } });
+  const action = screen.getByRole('button', { name: 'signalDashboard.importOpenDraft' });
+  expect(action).toBeEnabled();
+  expect(submit).not.toHaveBeenCalled();
+  fireEvent.click(action);
+  expect(submit).toHaveBeenCalledWith(text, false);
+  expect(screen.getByLabelText('signalDashboard.documentJson')).toHaveValue(text);
+  expect(screen.getByRole('alert')).toHaveTextContent('signalDashboard.importValidation.submit');
 });

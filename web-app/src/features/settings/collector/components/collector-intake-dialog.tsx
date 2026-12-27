@@ -28,7 +28,6 @@ import {
 } from '@/shared/collector';
 
 import type { CollectorMutationFailure, CollectorRecord } from '../model/collector-model';
-import { CollectorServerIntakeNotice } from './collector-server-intake-notice';
 
 type FormValue = {
   capabilities: CollectorIntakeCapability[];
@@ -51,7 +50,7 @@ export function CollectorIntakeDialog(props: Props) {
   if (!props.record) return null;
   return (
     <>
-      <IntakeEditorModal {...props} record={props.record} onRequestClear={() => setConfirmClear(true)} />
+      <CollectorGatewayEditorModal {...props} record={props.record} onRequestClear={() => setConfirmClear(true)} />
       <ClearIntakeDialog
         record={props.record}
         open={confirmClear}
@@ -63,20 +62,6 @@ export function CollectorIntakeDialog(props: Props) {
       />
     </>
   );
-}
-
-function IntakeEditorModal(props: Props & { record: CollectorRecord; onRequestClear: () => void }) {
-  if (isServerOwnedIntake(props.record.instrumentationIntake)) {
-    return (
-      <CollectorServerIntakeNotice
-        record={props.record}
-        intake={props.record.instrumentationIntake}
-        saving={props.saving}
-        onCancel={props.onCancel}
-      />
-    );
-  }
-  return <CollectorGatewayEditorModal {...props} />;
 }
 
 function CollectorGatewayEditorModal(props: Props & { record: CollectorRecord; onRequestClear: () => void }) {
@@ -204,10 +189,4 @@ function toRequest(value: FormValue): unknown {
     otlpHttpEndpoint: value.capabilities.includes('otlp_http_protobuf') ? value.otlpHttpEndpoint : null,
     otlpGrpcEndpoint: value.capabilities.includes('otlp_grpc') ? value.otlpGrpcEndpoint : null
   };
-}
-
-function isServerOwnedIntake(
-  intake: CollectorRecord['instrumentationIntake']
-): intake is Extract<CollectorRecord['instrumentationIntake'], { status: 'available' }> {
-  return intake.status === 'available' && intake.gateway === 'server';
 }

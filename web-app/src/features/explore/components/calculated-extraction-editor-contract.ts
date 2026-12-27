@@ -15,11 +15,13 @@
  * limitations under the License.
  */
 
+import type { CalculatedFieldOrigin } from '../model/explore-log-calculated-field-expression';
 import type { ValidateCalculatedFields } from '../model/explore-calculated-validation-contract';
 
 export type ExtractionEditorParams = {
   raw: string | undefined;
   editingId?: string | undefined;
+  origin?: CalculatedFieldOrigin | undefined;
   search?: string | undefined;
   sort?: string | undefined;
   analysis?: string | undefined;

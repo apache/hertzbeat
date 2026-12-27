@@ -17,7 +17,7 @@ keywords: [open-source monitoring system, open-source database monitoring, Apach
 | Port                | The webServicePort value of Pulsar, default is 8080.                                                                       |
 | Task Name           | The name identifying this monitoring task, must be unique.                                                                 |
 | Query Timeout       | Set the connection timeout in milliseconds, default is 3000 milliseconds.                                                  |
-| Monitoring Interval | Interval time for periodic data collection, in seconds, minimum interval is 30 seconds.                                    |
+| Monitoring Interval | Interval time for periodic data collection, in seconds, minimum interval is 10 seconds.                                    |
 | Binding Tags        | Used for categorizing monitoring resources.                                                                                |
 | Description/Remarks | Additional notes and descriptions for this monitoring task. Users can add more information here.                           |
 

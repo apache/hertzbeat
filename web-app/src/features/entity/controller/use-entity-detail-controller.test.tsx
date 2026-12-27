@@ -16,11 +16,13 @@
  */
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, render, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiMessageError } from '@/core/http/api-message';
+import { EntityDetailNavigation } from '../components/entity-detail-navigation';
+import { EntityMonitorSection } from '../components/entity-monitor-section';
 
 const api = vi.hoisted(() => ({
   deleteEntity: vi.fn(),
@@ -28,7 +30,11 @@ const api = vi.hoisted(() => ({
   loadEntityIdentity: vi.fn(),
   loadEntityMonitors: vi.fn()
 }));
+const observations = vi.hoisted(() => ({ loadServiceObservation: vi.fn() }));
+vi.mock('@/features/services', () => observations);
 const modal = vi.hoisted(() => ({ confirm: vi.fn() }));
+const session = vi.hoisted(() => ({ workspaceId: 'default', roles: ['USER'] }));
+vi.mock('@/core/auth/session-context', () => ({ useSession: () => ({ session }) }));
 const capability = vi.hoisted(() => ({ useEntityCapabilities: vi.fn() }));
 const signalController = vi.hoisted(() => ({
   useEntitySignalController: vi.fn(() => ({ state: undefined, refresh: vi.fn() }))
@@ -68,6 +74,8 @@ const monitorPage = {
 describe('useEntityDetailController deletion', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    session.roles = ['USER'];
+    observations.loadServiceObservation.mockResolvedValue({ entity: { id: 7 } });
     api.loadEntityDetail.mockResolvedValue(detail);
     api.loadEntityIdentity.mockResolvedValue(detail.entity);
     api.loadEntityMonitors.mockResolvedValue(monitorPage);
@@ -75,6 +83,171 @@ describe('useEntityDetailController deletion', () => {
     capability.useEntityCapabilities.mockReturnValue({ canWrite: true, canDelete: true });
   });
   afterEach(cleanup);
+
+  it('offers monitor writers the regular picker from the binding section with the exact registered aliases', async () => {
+    capability.useEntityCapabilities.mockReturnValue({ canWrite: false, canDelete: false });
+    const record = '/entities/7?returnTo=%2Fentities%3Fsearch%3Dcheckout';
+    api.loadEntityDetail.mockResolvedValue({
+      ...detail,
+      entity: { ...detail.entity, source: 'otel_resource', name: 'otel-internal', environment: 'catalog-only' },
+      identities: [
+        { identityType: 'derived', identityKey: 'service.name', identityValue: 'otel-internal' },
+        { identityType: 'manual', identityKey: 'service.name', identityValue: 'Payments/API' },
+        { identityType: 'manual', identityKey: 'service.namespace', identityValue: 'Shop' }
+      ]
+    });
+    const routed = renderController(record);
+    await waitFor(() => expect(routed.current().state.monitors.createPath).toBeTruthy());
+    const link = new URL(routed.current().state.monitors.createPath!, 'https://hertzbeat.local');
+    expect(link.pathname).toBe('/monitors/new');
+    expect(Object.fromEntries(link.searchParams)).toEqual({
+      from: 'catalog',
+      returnTo: record + '#entity-monitors',
+      serviceName: 'Payments/API',
+      serviceNamespace: 'Shop'
+    });
+  });
+
+  it.each(['service.name', 'service.namespace', 'deployment.environment.name'])(
+    'withholds the handoff for conflicting registered %s values, even when one is primary',
+    async key => {
+      api.loadEntityDetail.mockResolvedValue({
+        ...detail,
+        identities: [
+          { identityType: 'manual', identityKey: 'service.name', identityValue: 'Payments' },
+          { identityType: 'manual', identityKey: key, identityValue: 'East', primaryIdentity: true },
+          { identityType: 'manual', identityKey: key, identityValue: 'east' }
+        ]
+      });
+      const routed = renderController('/entities/7');
+      await waitFor(() => expect(routed.current().state.monitors.evidence.kind).toBe('ready'));
+      expect(routed.current().state.monitors.createPath).toBeUndefined();
+    }
+  );
+
+  it('keeps a guest outside contextual monitor creation even with an exact observed deployment', async () => {
+    session.roles = ['GUEST'];
+    const routed = renderController(
+      '/entities/7?deployment=observed&serviceName=Payments&serviceNamespace=Shop&environment=test&start=1000&end=2000&timeZone=UTC'
+    );
+    await waitFor(() => expect(routed.current().state.monitors.evidence.kind).toBe('ready'));
+    expect(routed.current().state.monitors.createPath).toBeUndefined();
+  });
+
+  it('links the empty bindings on an observed record to the type picker without selecting a template', async () => {
+    const record =
+      '/entities/7?deployment=observed&serviceName=Payments&environment=Stage&start=1000&end=2000&timeZone=UTC';
+    api.loadEntityMonitors.mockResolvedValue({ ...monitorPage, content: [], totalPages: 0, totalElements: 0 });
+    const routed = renderController(record, true);
+    const section = within(await screen.findByRole('region', { name: 'entity.sections.monitors' }));
+    expect(await section.findByText('entity.missing.monitors')).toBeInTheDocument();
+    const target = new URL(
+      (await section.findByRole('link', { name: 'catalogMonitor.create' })).getAttribute('href')!,
+      'https://hertzbeat.local'
+    );
+    expect(target.pathname).toBe('/monitors/new');
+    expect(target.searchParams.get('returnTo')).toBe(record + '#entity-monitors');
+    expect(target.searchParams.has('app')).toBe(false);
+    const button = section.getByRole('link', { name: 'catalogMonitor.create' });
+    expect(button).toHaveClass('ant-btn-variant-outlined');
+    button.focus();
+    expect(button).toHaveFocus();
+    act(() => button.click());
+    await waitFor(() => expect(routed.router.state.location.pathname).toBe('/monitors/new'));
+  });
+
+  it.each([{ entity: { id: 12 } }, { entity: null, registrationDetached: true }, null])(
+    'withholds creation when the observed deployment no longer resolves to this record',
+    async row => {
+      const pending = deferred<unknown>();
+      observations.loadServiceObservation.mockReturnValue(pending.promise);
+      const record = '/entities/7?deployment=observed&serviceName=Payments&start=1000&end=2000&timeZone=UTC';
+      const routed = renderController(record);
+      await waitFor(() =>
+        expect(observations.loadServiceObservation).toHaveBeenCalledWith(
+          expect.objectContaining({ serviceName: 'Payments', observed: true }),
+          'default',
+          expect.any(AbortSignal)
+        )
+      );
+      expect(routed.current().state.monitors.createPath).toBeUndefined();
+      await act(() => {
+        pending.resolve(row);
+        return pending.promise.then(() => undefined);
+      });
+      expect(routed.current().state.monitors.createPath).toBeUndefined();
+    }
+  );
+
+  it('focuses the binding chapter when a linked record finishes loading', async () => {
+    const pending = deferred<typeof detail>();
+    api.loadEntityDetail.mockReturnValue(pending.promise);
+    renderController('/entities/7#entity-monitors', true);
+    expect(document.getElementById('entity-monitors')).toBeNull();
+    act(() => pending.resolve(detail));
+    expect(await screen.findByRole('group', { name: 'entity.sections.monitors' })).toHaveFocus();
+  });
+
+  it('shows reported binding states and restores the pending filter after the picker', async () => {
+    const rows = [
+      { id: 1, name: 'first probe', app: 'website', status: 3 },
+      { id: 2, name: 'online probe', app: 'website', status: 1 },
+      { id: 3, name: 'unreported probe', app: 'website' }
+    ];
+    api.loadEntityMonitors.mockImplementation((_id: number, { status }: { status?: number }) => {
+      const content = status === undefined ? rows : rows.filter(row => row.status === status);
+      return Promise.resolve({ ...monitorPage, content, totalElements: content.length, totalPages: 1 });
+    });
+    const routed = renderController(
+      '/entities/7?deployment=observed&serviceName=Payments&start=1000&end=2000&timeZone=UTC#entity-monitors',
+      true
+    );
+    expect(await screen.findByText('first probe')).toBeVisible();
+    expect(screen.getByText('monitor.status.pending')).toHaveClass('ant-tag-gold');
+    expect(screen.getByText('monitor.status.available')).toHaveClass('ant-tag-green');
+    expect(screen.getByText('monitor.status.unknown')).toBeVisible();
+
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'monitor.status.label' }));
+    fireEvent.click(await screen.findByText('monitor.status.pending', { selector: '.ant-select-item-option-content' }));
+    await waitFor(() => expect(screen.queryByText('online probe')).not.toBeInTheDocument());
+    fireEvent.click(await screen.findByRole('link', { name: 'catalogMonitor.create' }));
+    await waitFor(() => expect(routed.router.state.location.pathname).toBe('/monitors/new'));
+    const origin = new URLSearchParams(routed.router.state.location.search).get('returnTo')!;
+    api.loadEntityMonitors.mockClear();
+    await act(() => routed.router.navigate(origin));
+    expect(await screen.findByText('first probe')).toBeVisible();
+    expect(api.loadEntityMonitors).toHaveBeenCalledWith(
+      7,
+      { status: 3, pageIndex: 0, pageSize: 50 },
+      expect.any(AbortSignal)
+    );
+    expect(routed.router.state.location.hash).toBe('#entity-monitors');
+  });
+
+  it('restores the selected binding filters and page with the original catalog return and anchor', async () => {
+    const record = '/entities/7?returnTo=%2Fentities%3Fsearch%3Dpay#entity-monitors';
+    api.loadEntityDetail.mockResolvedValue({
+      ...detail,
+      identities: [{ identityType: 'manual', identityKey: 'service.name', identityValue: 'Payments' }]
+    });
+    const routed = renderController(record);
+    await waitFor(() => expect(routed.current().state.monitors.createPath).toBeTruthy());
+    act(() => routed.current().actions.changeMonitorFilters({ status: 0, app: ' website ' }));
+    await waitFor(() => expect(routed.current().state.monitors.query.app).toBe('website'));
+    act(() => routed.current().actions.changeMonitorPage(1));
+    const scope = { status: 0, app: 'website', pageIndex: 1, pageSize: 50 };
+    await waitFor(() => {
+      expect(routed.current().state.monitors.query).toEqual(scope);
+      expect(routed.current().state.monitors.createPath).toBeTruthy();
+    });
+    await act(() => routed.router.navigate(routed.current().state.monitors.createPath!));
+    const origin = new URLSearchParams(routed.router.state.location.search).get('returnTo')!;
+    api.loadEntityMonitors.mockClear();
+    await act(() => routed.router.navigate(origin));
+    expect(routed.router.state.location.hash).toBe('#entity-monitors');
+    expect(new URLSearchParams(routed.router.state.location.search).get('returnTo')).toBe('/entities?search=pay');
+    await waitFor(() => expect(api.loadEntityMonitors).toHaveBeenCalledWith(7, scope, expect.any(AbortSignal)));
+  });
 
   it('uses the display name in a precise confirmation and cancellation performs zero writes', async () => {
     const routed = renderController('/entities/7?returnTo=%2Fentities%3Fsearch%3Dcheckout');
@@ -466,12 +639,17 @@ describe('useEntityDetailController deletion', () => {
   });
 });
 
-function renderController(entry: string) {
+function renderController(entry: string, showBindings = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
   let controller: ReturnType<typeof useEntityDetailController> | undefined;
   function Probe() {
     controller = useEntityDetailController();
-    return null;
+    return showBindings && controller.state.evidence.kind === 'ready' ? (
+      <>
+        <EntityDetailNavigation chapters={[{ id: 'entity-monitors', label: 'entity.sections.monitors' }]} />
+        <EntityMonitorSection state={controller.state.monitors} actions={controller.actions} />
+      </>
+    ) : null;
   }
   const router = createMemoryRouter(
     [
@@ -483,6 +661,8 @@ function renderController(entry: string) {
           </QueryClientProvider>
         )
       },
+      { path: '/entities/:entityId/edit', element: <div /> },
+      { path: '/monitors/new', element: null },
       { path: '/entities', element: null },
       { path: '/topology', element: null },
       { path: '/alerts', element: null },

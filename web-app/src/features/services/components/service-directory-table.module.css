@@ -1,0 +1,119 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+.table {
+  min-width: 0;
+}
+.table :global(.ant-table-cell) {
+  overflow-wrap: anywhere;
+}
+.table :global(.ant-table-thead > tr > th) {
+  position: relative;
+  padding-inline: var(--hb-space-2);
+}
+.table :global(.ant-table.ant-table-small th.ant-table-cell[data-field-title]) {
+  padding-inline-start: var(--hb-space-1);
+}
+.table th[data-field-title] :global(.ant-table-column-title) {
+  position: static;
+  display: flex;
+  align-items: center;
+  gap: var(--hb-space-1);
+}
+.table th[data-drop-side='before'] {
+  box-shadow: inset 2px 0 var(--hb-focus-ring);
+}
+.table th[data-drop-side='after'] {
+  box-shadow: inset -2px 0 var(--hb-focus-ring);
+}
+.table th[data-column-drop-target] > * {
+  /* A drop on another draggable grip belongs to the destination column. */
+  pointer-events: none;
+}
+.field {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-height: 24px;
+  gap: var(--hb-space-1);
+  padding: 0;
+  border: 0;
+  border-radius: var(--hb-radius-control);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: grab;
+}
+.fieldLabel,
+.field > span:last-child {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.fieldLabel {
+  flex: 1;
+}
+.field[data-handle-only='true'] {
+  flex: 0 0 20px;
+  justify-content: center;
+}
+.field > :global(.anticon) {
+  flex: none;
+  color: var(--hb-text-secondary);
+  pointer-events: none;
+}
+@media (hover: hover) {
+  .field > :global(.anticon) {
+    opacity: 0;
+  }
+  th:hover .field > :global(.anticon),
+  th:focus-within .field > :global(.anticon) {
+    opacity: 1;
+  }
+}
+.field:hover {
+  background: var(--hb-nav-hover);
+}
+.field:active {
+  cursor: grabbing;
+}
+.edge {
+  position: absolute;
+  z-index: 1;
+  inset-block: 0;
+  inset-inline-end: 0;
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+.edge::after {
+  content: '';
+  position: absolute;
+  inset: 22% 3px;
+  background: transparent;
+}
+.edge:hover::after,
+.edge:focus-visible::after {
+  background: var(--hb-focus-ring);
+}
+.field:focus-visible,
+.edge:focus-visible {
+  outline: 2px solid var(--hb-focus-ring);
+  outline-offset: 0;
+}

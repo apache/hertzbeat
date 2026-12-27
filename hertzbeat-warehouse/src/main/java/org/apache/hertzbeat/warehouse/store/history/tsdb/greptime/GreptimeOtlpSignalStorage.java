@@ -17,10 +17,13 @@
 
 package org.apache.hertzbeat.warehouse.store.history.tsdb.greptime;
 
+import com.google.protobuf.InvalidProtocolBufferException;
+import io.opentelemetry.proto.collector.logs.v1.ExportLogsServiceResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import org.apache.hertzbeat.common.entity.log.LogEntry;
 import org.apache.hertzbeat.warehouse.constants.WarehouseConstants;
 import org.apache.hertzbeat.warehouse.service.OtlpSignalStorage;
 import lombok.extern.slf4j.Slf4j;
@@ -49,12 +52,11 @@ public class GreptimeOtlpSignalStorage implements OtlpSignalStorage {
     private static final String GREPTIME_TRACE_TABLE_HEADER = "X-Greptime-Trace-Table-Name";
     private static final String GREPTIME_PIPELINE_HEADER = "X-Greptime-Pipeline-Name";
     private static final String GREPTIME_LOG_TABLE_HEADER = "X-Greptime-Log-Table-Name";
-    private static final String GREPTIME_LOG_PIPELINE_HEADER = "X-Greptime-Log-Pipeline-Name";
     private static final String GREPTIME_PROMOTE_RESOURCE_HEADER =
             "X-Greptime-OTLP-Metric-Promote-Resource-Attrs";
     private static final String PROMOTED_RESOURCE_ATTRIBUTES = String.join(";", List.of(
             "service.name", "service.namespace", "service.version", "deployment.environment.name",
-            "host.name", "k8s.namespace.name", "k8s.pod.name"));
+            "host.name", "k8s.namespace.name", "k8s.pod.name", "hertzbeat.workspace_id"));
     private static final Set<String> SIGNALS = Set.of("metrics", "logs", "traces");
     /**
      * 4xx codes that still mean "come back later" rather than "this payload is wrong", so the
@@ -106,6 +108,19 @@ public class GreptimeOtlpSignalStorage implements OtlpSignalStorage {
         return response.getBody() == null ? new byte[0] : response.getBody();
     }
 
+    /** Internal queue writes have no OTLP client to inspect a partial-success response. */
+    void writeLogEntries(List<LogEntry> entries) {
+        byte[] response = writeProtobuf("logs", GreptimeLogExport.encode(entries));
+        try {
+            long rejected = ExportLogsServiceResponse.parseFrom(response).getPartialSuccess().getRejectedLogRecords();
+            if (rejected != 0) {
+                throw new IllegalStateException("GreptimeDB rejected " + rejected + " queued log records");
+            }
+        } catch (InvalidProtocolBufferException ex) {
+            throw new IllegalStateException("Invalid GreptimeDB OTLP log acknowledgement", ex);
+        }
+    }
+
     private static boolean isRetryable(HttpStatusCode statusCode) {
         return RETRYABLE_CLIENT_ERRORS.contains(statusCode.value());
     }
@@ -139,10 +154,9 @@ public class GreptimeOtlpSignalStorage implements OtlpSignalStorage {
             headers.set(GREPTIME_PROMOTE_RESOURCE_HEADER, PROMOTED_RESOURCE_ATTRIBUTES);
         } else if ("traces".equals(signal)) {
             headers.set(GREPTIME_TRACE_TABLE_HEADER, WarehouseConstants.TRACE_TABLE_NAME);
-            headers.set(GREPTIME_PIPELINE_HEADER, "greptime_trace_v1");
+            headers.set(GREPTIME_PIPELINE_HEADER, GreptimeNativeTraces.MODEL);
         } else {
             headers.set(GREPTIME_LOG_TABLE_HEADER, WarehouseConstants.LOG_TABLE_NAME);
-            headers.set(GREPTIME_LOG_PIPELINE_HEADER, "hertzbeat_otlp_log_v1");
         }
         if (StringUtils.hasText(greptimeProperties.username())
                 && StringUtils.hasText(greptimeProperties.password())) {

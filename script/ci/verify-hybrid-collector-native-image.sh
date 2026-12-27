@@ -80,7 +80,12 @@ docker run --rm --platform "$platform" --entrypoint sh "$image" -ec '
   rm -f "./data/$marker" "./logs/$marker"
 '
 
+# Use fresh, independent keys for this disposable collector.
+COMMON_SECRET=$(openssl rand -hex 16)
+CLUSTER_AUTH_ACTIVE_SECRET=$(openssl rand -hex 32)
+export COMMON_SECRET CLUSTER_AUTH_ACTIVE_SECRET
 docker run --detach --name "$container" --platform "$platform" \
+  --env COMMON_SECRET --env CLUSTER_AUTH_ACTIVE_SECRET \
   --env IDENTITY=native-image-proof \
   --env MANAGER_HOST=127.0.0.1 \
   --env MANAGER_PORT=1 \

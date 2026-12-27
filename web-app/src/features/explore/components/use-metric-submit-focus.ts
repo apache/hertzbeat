@@ -23,31 +23,43 @@ import type { ExploreSubmissionViewModel } from '../model/explore-submission-mod
 export function useExploreSubmitFocus(submission: ExploreSubmissionViewModel) {
   const queryRef = useRef<HTMLDivElement>(null);
   const [attempt, setAttempt] = useState(0);
+  const [traceVisible, setTraceVisible] = useState(true);
   const handled = useRef(0);
   const { errors, draft } = submission;
   useLayoutEffect(() => {
     if (attempt === handled.current) return;
-    handled.current = attempt;
     const root = queryRef.current;
     if (!root) return;
-    if (draft.signal === 'logs' && errors.query) {
-      const input = root.querySelector<HTMLElement>('[data-log-search-input]');
-      if (input && input.dispatchEvent(new Event(invalidLogSearchSubmitEvent, { cancelable: true }))) {
-        input.focus();
+    if (draft.signal === 'traces') {
+      const invalid = root.querySelector<HTMLElement>('[data-trace-filter-rail] input[aria-invalid="true"]');
+      if (invalid && !traceVisible) {
+        setTraceVisible(true);
+        return;
       }
+      invalid?.focus();
+    }
+    handled.current = attempt;
+    if (draft.signal === 'logs' && errors.query) {
+      focusLogSearch(root);
       return;
     }
     if (draft.signal !== 'metrics' || !errors.metricPlan) return;
     const issue = root.querySelector<HTMLElement>('[data-metric-issue-ref]');
     if (!issue) return;
     focusMetricIssue(root, issue);
-  }, [attempt, errors, draft.signal]);
+  }, [attempt, errors, draft.signal, traceVisible]);
   return {
     queryRef,
-    requestFocus: () => {
-      if (draft.signal === 'metrics' || draft.signal === 'logs') setAttempt(value => value + 1);
-    }
+    traceRail: { visible: traceVisible, toggle: () => setTraceVisible(value => !value) },
+    requestFocus: () => setAttempt(value => value + 1)
   };
+}
+
+function focusLogSearch(root: HTMLElement) {
+  const input = root.querySelector<HTMLElement>('[data-log-search-input]');
+  if (input && input.dispatchEvent(new Event(invalidLogSearchSubmitEvent, { cancelable: true }))) {
+    input.focus();
+  }
 }
 
 function focusMetricIssue(root: HTMLElement, issue: HTMLElement) {

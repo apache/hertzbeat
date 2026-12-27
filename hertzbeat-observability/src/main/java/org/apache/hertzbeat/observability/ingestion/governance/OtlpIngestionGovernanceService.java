@@ -30,6 +30,7 @@ import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.Set;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.hertzbeat.observability.ingestion.redaction.OtlpIngestionRedactionService;
 import org.apache.hertzbeat.observability.ingestion.semantic.OtlpResourceSemanticAttributes;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -42,6 +43,7 @@ import org.springframework.stereotype.Service;
 public class OtlpIngestionGovernanceService {
 
     private static final String SERVICE_NAME = OtlpResourceSemanticAttributes.SERVICE_NAME;
+    private static final OtlpIngestionRedactionService REDACTION = new OtlpIngestionRedactionService();
 
     private final Set<String> droppedServiceNames;
 
@@ -52,7 +54,7 @@ public class OtlpIngestionGovernanceService {
     }
 
     public Decision evaluateMetrics(String protocol, ExportMetricsServiceRequest request) {
-        if (request == null) {
+        if (request == null || droppedServiceNames.isEmpty()) {
             return Decision.allow();
         }
         for (ResourceMetrics resourceMetrics : request.getResourceMetricsList()) {
@@ -65,7 +67,7 @@ public class OtlpIngestionGovernanceService {
     }
 
     public Decision evaluateLogs(String protocol, ExportLogsServiceRequest request) {
-        if (request == null) {
+        if (request == null || droppedServiceNames.isEmpty()) {
             return Decision.allow();
         }
         for (ResourceLogs resourceLogs : request.getResourceLogsList()) {
@@ -78,7 +80,7 @@ public class OtlpIngestionGovernanceService {
     }
 
     public Decision evaluateTraces(String protocol, ExportTraceServiceRequest request) {
-        if (request == null) {
+        if (request == null || droppedServiceNames.isEmpty()) {
             return Decision.allow();
         }
         for (ResourceSpans resourceSpans : request.getResourceSpansList()) {
@@ -115,7 +117,8 @@ public class OtlpIngestionGovernanceService {
         if (value == null || !value.hasStringValue()) {
             return null;
         }
-        return StringUtils.trimToNull(value.getStringValue());
+        // Match the reported name before an administrative rewrite can change it.
+        return StringUtils.trimToNull(REDACTION.redactText(value.getStringValue()));
     }
 
     private Set<String> parseValues(String values) {

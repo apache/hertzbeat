@@ -31,10 +31,11 @@ export function useServiceQueries(query: ServicesQuery, revision: number) {
     enabled: !query.entityId && query.view === 'registered',
     retry: false
   });
+  const rank = !query.entityId && query.view !== 'registered' && Boolean(servicesExactWindow(query));
   const performance = useQuery({
     queryKey: servicesQueryKeys.evidence('performance', query, revision),
     queryFn: ({ signal }) => loadServicePerformance(query, signal),
-    enabled: !query.entityId && query.view !== 'registered' && Boolean(servicesExactWindow(query)),
+    enabled: rank,
     retry: false
   });
   const detail = useQuery({
@@ -54,7 +55,8 @@ export function useServiceQueries(query: ServicesQuery, revision: number) {
     validId,
     refresh: () => {
       void Promise.all([
-        ...(!query.entityId ? [query.view === 'registered' ? list.refetch() : performance.refetch()] : []),
+        ...(!query.entityId && query.view === 'registered' ? [list.refetch()] : []),
+        ...(rank ? [performance.refetch()] : []),
         ...(validId ? [detail.refetch()] : []),
         ...(enabled ? [evidence.red.refetch(), evidence.operations.refetch(), evidence.freshness.refetch()] : [])
       ]);

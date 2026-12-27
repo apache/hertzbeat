@@ -17,11 +17,52 @@
 
 import { Button, Input } from 'antd';
 import { useTranslation } from 'react-i18next';
-import type { OperationSort, traceOperationStatistics } from '../model/trace-operation-statistics';
+import {
+  formatOperationDuration,
+  SERVICE_EXECUTION_SPAN_LIMIT,
+  type OperationSort,
+  type ServiceExecution,
+  type traceOperationStatistics
+} from '../model/trace-operation-statistics';
 import styles from './trace-operation-statistics.module.css';
 export const TRACE_OPERATION_PAGE_SIZE = 25;
 const PAGE_SIZE = TRACE_OPERATION_PAGE_SIZE;
 const COPY = 'exploreInvestigation.trace.operationStatistics.';
+export function ServiceTiming({ execution }: { execution: ServiceExecution }) {
+  const { t, i18n } = useTranslation();
+  const percent = new Intl.NumberFormat(i18n.resolvedLanguage, { style: 'percent', maximumFractionDigits: 1 });
+  return (
+    <details className={styles.serviceTiming}>
+      <summary>
+        {t(COPY + 'serviceTime')}
+        {execution.state === 'complete' && <> · {formatOperationDuration(execution.totalNanos)}</>}
+      </summary>
+      {execution.state === 'complete' ? (
+        <>
+          <dl>
+            {execution.services.map(({ service, nanos }) => (
+              <div key={service}>
+                <dt>{service}</dt>
+                <dd title={`${nanos} ns`}>
+                  {formatOperationDuration(nanos)}
+                  {execution.totalNanos > 0n && <> · {percent.format(Number(nanos) / Number(execution.totalNanos))}</>}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <p>{t(COPY + 'serviceTimeExplanation')}</p>
+        </>
+      ) : (
+        <p>
+          {t(COPY + (execution.state === 'limit' ? 'serviceTimeLimit' : 'serviceTimeIncomplete'), {
+            count: SERVICE_EXECUTION_SPAN_LIMIT
+          })}
+        </p>
+      )}
+    </details>
+  );
+}
+
 export function OperationLiteral({ value }: { value: string | null }) {
   const { t } = useTranslation();
   return (

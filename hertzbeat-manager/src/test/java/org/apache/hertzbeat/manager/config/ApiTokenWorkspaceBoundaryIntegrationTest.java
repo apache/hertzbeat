@@ -111,6 +111,7 @@ class ApiTokenWorkspaceBoundaryIntegrationTest {
     @ParameterizedTest
     @CsvSource({
             "GET,/api/entities/discovery",
+            "PUT,/api/entities/42/management",
             "GET,/api/agent/sessions",
             "POST,/api/otlp/v1/metrics"
     })
@@ -157,9 +158,10 @@ class ApiTokenWorkspaceBoundaryIntegrationTest {
 
         @RequestMapping(path = {
                 "/api/entities/discovery",
+                "/api/entities/42/management",
                 "/api/agent/sessions",
                 "/api/otlp/v1/metrics"
-        }, method = {RequestMethod.GET, RequestMethod.POST})
+        }, method = {RequestMethod.GET, RequestMethod.POST, RequestMethod.PUT})
         String probe() {
             workspaceId.set(AuthTokenRequestContext.currentWorkspaceId());
             authenticatedWorkspaceId.set(AuthTokenRequestContext.currentAuthenticatedWorkspaceId());

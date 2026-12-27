@@ -65,3 +65,15 @@
   outline: 2px solid var(--ant-color-primary);
   outline-offset: 1px;
 }
+
+.pending {
+  max-height: min(20vh, 8rem);
+  overflow: auto;
+}
+.pendingValue {
+  min-width: 0;
+  max-width: 36ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

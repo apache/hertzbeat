@@ -123,3 +123,36 @@
     flex-basis: 100%;
   }
 }
+
+.monitorList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.monitorList li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 20%) minmax(88px, auto) minmax(140px, auto);
+  gap: var(--hb-space-1) var(--hb-space-3);
+  align-items: center;
+  justify-items: start;
+  padding-block: var(--hb-space-2);
+  color: var(--hb-text-secondary);
+}
+.monitorList li + li {
+  border-top: 1px solid var(--hb-border-subtle);
+}
+.monitorList li > * {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+@media (max-width: 640px) {
+  .monitorList li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .monitorList li > :global(.ant-tag) {
+    grid-column: 2;
+    grid-row: 1;
+  }
+}

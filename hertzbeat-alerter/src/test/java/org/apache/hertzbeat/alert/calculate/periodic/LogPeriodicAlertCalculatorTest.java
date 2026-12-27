@@ -74,7 +74,7 @@ class LogPeriodicAlertCalculatorTest {
                 .id(1L)
                 .name("log_error_alert")
                 .type("periodic_log")
-                .expr("SELECT * FROM hertzbeat_logs WHERE severity_text = 'ERROR' "
+                .expr("SELECT * FROM hertzbeat_otlp_logs WHERE severity_text = 'ERROR' "
                         + "AND `timestamp` >= NOW() - INTERVAL '5 minutes'")
                 .labels(Map.of(CommonConstants.LABEL_ALERT_SEVERITY, CommonConstants.ALERT_SEVERITY_WARNING, "team", "backend", CommonConstants.ALERT_MODE_LABEL, CommonConstants.ALERT_MODE_GROUP))
                 .annotations(Map.of("summary", "Error logs detected", "description", "Multiple error logs found"))
@@ -88,7 +88,7 @@ class LogPeriodicAlertCalculatorTest {
                 .id(1L)
                 .name("log_error_alert")
                 .type("periodic_log")
-                .expr("SELECT * FROM hertzbeat_logs WHERE severity_text = 'ERROR' "
+                .expr("SELECT * FROM hertzbeat_otlp_logs WHERE severity_text = 'ERROR' "
                         + "AND `timestamp` >= NOW() - INTERVAL '5 minutes'")
                 .labels(Map.of(CommonConstants.LABEL_ALERT_SEVERITY, CommonConstants.ALERT_SEVERITY_WARNING, "team", "backend",
                         CommonConstants.ALERT_MODE_LABEL, CommonConstants.ALERT_MODE_INDIVIDUAL))
@@ -110,7 +110,7 @@ class LogPeriodicAlertCalculatorTest {
         calculator.calculate(groupAlertDefine);
 
         // Then
-        verify(dataSourceService).query("sql", "SELECT * FROM hertzbeat_logs WHERE severity_text = 'ERROR' "
+        verify(dataSourceService).query("sql", "SELECT * FROM hertzbeat_otlp_logs WHERE severity_text = 'ERROR' "
                 + "AND `timestamp` >= NOW() - INTERVAL '5 minutes'", LOG_ALERT_THRESHOLD_TYPE_PERIODIC);
         verify(alarmCommonReduce).reduceAndSendAlarmGroup(any(), any());
     }

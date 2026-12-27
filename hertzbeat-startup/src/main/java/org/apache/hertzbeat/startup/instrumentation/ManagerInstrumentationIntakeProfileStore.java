@@ -47,6 +47,8 @@ public class ManagerInstrumentationIntakeProfileStore implements Instrumentation
     private static final int MAX_PROFILES = 128;
     private static final String INVALID_SERVER_PROFILE_ID = "server:configured";
     private static final String INVALID_EXTERNAL_PROFILE_ID = "external:configured";
+    private static final String MANAGED_SERVER_PROFILE_ID = "server-direct";
+    private static final String MANAGED_SERVER_AUTHENTICATION = "bearer_token";
     private final CollectorDao collectorDao;
     private final CollectorIntakeAdvertisementReader advertisementReader;
     private final ServerInstrumentationIntakeProperties serverProperties;
@@ -56,18 +58,14 @@ public class ManagerInstrumentationIntakeProfileStore implements Instrumentation
     @Override
     public List<IntakeProfile> profiles() {
         var publicAccess = publicAccessConfigService.getConfig();
-        var server = new ServerInstrumentationIntakeProperties(
-                serverProperties.profileId(), publicAccess.serverOtlpHttpEndpoint(),
-                publicAccess.serverOtlpGrpcEndpoint(), serverProperties.authentication());
+        var server = effectiveServer(
+                publicAccess.serverOtlpHttpEndpoint(), publicAccess.serverOtlpGrpcEndpoint());
         int configuredProfiles = (server.configured() ? 1 : 0)
                 + (externalProperties.configured() ? 1 : 0);
         int collectorProfileLimit = MAX_PROFILES - configuredProfiles;
         List<IntakeProfile> collectorProfiles = collectorDao
                 .findAll(PageRequest.of(0, collectorProfileLimit, Sort.by("name").ascending())).stream()
                 .map(advertisementReader::read)
-                // Legacy Server advertisements remain readable on the Collector row for migration,
-                // but Server discovery is owned exclusively by the global public-access configuration.
-                .filter(intake -> intake.gateway() != CollectorInstrumentationIntake.Gateway.SERVER)
                 .map(this::map)
                 .toList();
         List<IntakeProfile> profiles = new ArrayList<>();
@@ -92,6 +90,21 @@ public class ManagerInstrumentationIntakeProfileStore implements Instrumentation
             profiles.add(external);
         }
         return List.copyOf(profiles);
+    }
+
+    private ServerInstrumentationIntakeProperties effectiveServer(String otlpHttpEndpoint, String otlpGrpcEndpoint) {
+        String profileId = serverProperties.profileId();
+        String authentication = serverProperties.authentication();
+        if (!hasText(profileId) && !hasText(authentication)
+                && (hasText(otlpHttpEndpoint) || hasText(otlpGrpcEndpoint))) {
+            profileId = MANAGED_SERVER_PROFILE_ID;
+            authentication = MANAGED_SERVER_AUTHENTICATION;
+        }
+        return new ServerInstrumentationIntakeProperties(profileId, otlpHttpEndpoint, otlpGrpcEndpoint, authentication);
+    }
+
+    private static boolean hasText(String value) {
+        return value != null && !value.isBlank();
     }
 
     private IntakeProfile map(CollectorInstrumentationIntake intake) {

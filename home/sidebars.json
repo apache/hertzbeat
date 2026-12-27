@@ -71,6 +71,7 @@
         "help/security_model",
         "help/ai_agent",
         "help/mcp_server",
+        "help/monitor_api",
         "help/service_observability",
         "help/explore_saved_queries",
         "help/perses_dashboard",
@@ -117,6 +118,7 @@
             "help/alert_webhook",
             "help/alert_discord",
             "help/alert_slack",
+            "help/alert_teams",
             "help/alert_telegram",
             "help/alert_wework",
             "help/alert_dingtalk",
@@ -147,6 +149,7 @@
             "help/prometheus",
             "help/website",
             "help/api",
+            "help/api_code",
             "help/ping",
             "help/port",
             "help/udp_port",
@@ -293,7 +296,8 @@
             "help/seatunnel",
             "help/spark",
             "help/yarn",
-            "help/dolphinscheduler"
+            "help/dolphinscheduler",
+            "help/superset"
           ]
         },
         {

@@ -17,7 +17,9 @@
 
 import { useQueryClient } from '@tanstack/react-query';
 import { App } from 'antd';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { MonitorListViewActions } from '../model/monitor-list-model';
+import { isMonitorRowDisappeared, type MonitorListRow } from '../model/monitor-list-snapshot';
 import { useTranslation } from 'react-i18next';
 
 import type { MonitorCapabilities } from '../model/monitor-capability-model';
@@ -52,6 +54,7 @@ export function useMonitorListCommands(
   );
 
   const run = async (action: MonitorAction, ids: number[]) => {
+    if (currentSourceRef.current !== source) return;
     if (!canStartListCommand(action, ids, currentCapabilitiesRef.current, activeOperationRef.current)) return;
     const operation = { action, source, token: ++sequence.current, controller: new AbortController() };
     activeOperationRef.current = operation;
@@ -166,4 +169,41 @@ function releaseListOperation(
   if (currentSourceRef.current === source) {
     setBusyOperation(current => (current?.token === operation.token ? undefined : current));
   }
+}
+
+type RowCommands = {
+  run: ReturnType<typeof useMonitorListCommands>['run'];
+  runBulk: ReturnType<typeof useMonitorListCommands>['runBulk'];
+  open: MonitorListViewActions['open'];
+};
+
+// A confirmation can outlive the rows or permissions it was opened with.
+export function useMonitorRowCommands(
+  source: string,
+  rows: MonitorListRow[] | undefined,
+  commands: RowCommands
+): RowCommands {
+  const page = useMemo(() => ({ source }), [source]);
+  const latest = useRef<{ page: typeof page; rows: MonitorListRow[] | undefined; commands: RowCommands } | null>(null);
+  useLayoutEffect(() => {
+    latest.current = { page, rows, commands };
+    return () => {
+      latest.current = null;
+    };
+  }, [page, rows, commands]);
+  const currentRows = (ids: number[]) => {
+    const current = latest.current;
+    if (!current || current.page !== page || !ids.length) return;
+    if (ids.every(id => current.rows?.some(row => row.id === id && !isMonitorRowDisappeared(row))))
+      return current.commands;
+  };
+  return {
+    run: async (action, ids) => {
+      await currentRows(ids)?.run(action, ids);
+    },
+    runBulk: async action => {
+      if (latest.current?.page === page) await latest.current.commands.runBulk(action);
+    },
+    open: (id, mode) => currentRows([id])?.open(id, mode)
+  };
 }

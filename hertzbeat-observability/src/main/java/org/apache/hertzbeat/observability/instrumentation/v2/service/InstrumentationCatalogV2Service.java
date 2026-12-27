@@ -18,13 +18,10 @@ package org.apache.hertzbeat.observability.instrumentation.v2.service;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
+import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.ArtifactVerification;
 import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.Capability;
 import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.ComponentVersionPolicy;
 import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.Environment;
-import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.FrameworkOption;
-import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.LanguageOption;
-import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.MethodOption;
 import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.OfficialComponent;
 import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.Platform;
 import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.SignalCapabilities;
@@ -33,7 +30,10 @@ import org.apache.hertzbeat.observability.instrumentation.v2.api.Instrumentation
 import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationCatalogV2.RecipeOption;
 import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationCatalogV2.SourceKind;
 import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationGuideV2.BlockType;
+import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationV2RequestException.ErrorCode;
+import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationV2RequestException;
 import org.apache.hertzbeat.observability.instrumentation.v2.guide.InstrumentationSourceGuideV2Registry;
+import org.apache.hertzbeat.observability.instrumentation.v2.guide.LinuxContrib;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -41,18 +41,18 @@ import org.springframework.stereotype.Service;
 @Service
 public class InstrumentationCatalogV2Service {
 
-    private final InstrumentationCatalogService v1Catalog;
+    static final List<Platform> LINUX_PLATFORMS = List.of(Platform.LINUX_AMD64, Platform.LINUX_ARM64);
+
     private final CatalogResponse catalog;
 
-    public InstrumentationCatalogV2Service(InstrumentationCatalogService v1Catalog) {
-        this(v1Catalog, InstrumentationSourceGuideV2Registry.official());
+    public InstrumentationCatalogV2Service(InstrumentationCatalogService applications) {
+        this(applications, InstrumentationSourceGuideV2Registry.official());
     }
 
     @Autowired
     public InstrumentationCatalogV2Service(
-            InstrumentationCatalogService v1Catalog, InstrumentationSourceGuideV2Registry templates) {
-        this.v1Catalog = v1Catalog;
-        this.catalog = build(v1Catalog, templates);
+            InstrumentationCatalogService applications, InstrumentationSourceGuideV2Registry templates) {
+        this.catalog = build(applications, templates);
     }
 
     public CatalogResponse catalog() {
@@ -63,42 +63,15 @@ public class InstrumentationCatalogV2Service {
         return catalog.recipes().stream()
                 .filter(recipe -> recipe.kind() == kind && recipe.id().equals(recipeId))
                 .findFirst()
-                .orElseThrow(() -> new org.apache.hertzbeat.observability.instrumentation.v2.api
-                        .InstrumentationV2RequestException(org.apache.hertzbeat.observability.instrumentation.v2.api
-                                .InstrumentationV2RequestException.ErrorCode.SELECTION_INVALID));
-    }
-
-    public MethodOption requireApplicationMethod(RecipeOption recipe) {
-        if (recipe.kind() != SourceKind.APPLICATION) {
-            throw new IllegalArgumentException("Application recipe is required");
-        }
-        return v1Catalog.requireMethod(recipe.language(), recipe.framework(), recipe.method());
+                .orElseThrow(() -> new InstrumentationV2RequestException(ErrorCode.SELECTION_INVALID));
     }
 
     private CatalogResponse build(
-            InstrumentationCatalogService v1Catalog, InstrumentationSourceGuideV2Registry templates) {
+            InstrumentationCatalogService applications, InstrumentationSourceGuideV2Registry templates) {
         List<RecipeOption> recipes = new ArrayList<>();
         recipes.add(quickStart());
-        for (LanguageOption language : v1Catalog.catalog().languages()) {
-            for (FrameworkOption framework : language.frameworks()) {
-                for (MethodOption method : framework.methods()) {
-                    recipes.add(new RecipeOption(
-                            recipeId(language, framework, method),
-                            SourceKind.APPLICATION,
-                            "instrumentation.v2.recipe." + recipeId(language, framework, method),
-                            method.preview(),
-                            language.language(),
-                            framework.framework(),
-                            method.method(),
-                            method.environments(),
-                            method.platforms(),
-                            method.signals(),
-                            List.of(method.component()),
-                            List.of(BlockType.DOWNLOAD, BlockType.ENVIRONMENT, BlockType.COMMAND, BlockType.CHECK)));
-                }
-            }
-        }
-        recipes.add(existingOpenTelemetry());
+        recipes.addAll(applications.applicationRecipes());
+        recipes.addAll(LinuxSdkGuide.recipes());
         recipes.addAll(sourceRecipes());
         InstrumentationSourceCatalogV2Builder.Directory directory =
                 new InstrumentationSourceCatalogV2Builder(recipes, templates).build();
@@ -109,8 +82,8 @@ public class InstrumentationCatalogV2Service {
         OfficialComponent demo = new OfficialComponent(
                 "OpenTelemetry telemetrygen",
                 "https://github.com/open-telemetry/opentelemetry-collector-contrib/"
-                        + "tree/v0.156.0/cmd/telemetrygen",
-                "0.156.0",
+                        + "tree/v0.167.0/cmd/telemetrygen",
+                "0.167.0",
                 ComponentVersionPolicy.PINNED,
                 "Apache-2.0",
                 "instrumentation.location.application_host",
@@ -127,11 +100,7 @@ public class InstrumentationCatalogV2Service {
                 null,
                 null,
                 List.of(Environment.VM),
-                List.of(
-                        Platform.LINUX_AMD64,
-                        Platform.LINUX_ARM64,
-                        Platform.MACOS_AMD64,
-                        Platform.MACOS_ARM64),
+                LINUX_PLATFORMS, List.of(),
                 supportedSignals(),
                 List.of(demo),
                 List.of(
@@ -141,102 +110,108 @@ public class InstrumentationCatalogV2Service {
                         BlockType.NOTE));
     }
 
-    private RecipeOption existingOpenTelemetry() {
-        return sourceRecipe(
-                "existing_otlp",
-                "instrumentation.v2.recipe.existing_otlp",
-                false,
-                supportedSignals(),
-                component(
-                        "OpenTelemetry Collector",
-                        "https://opentelemetry.io/docs/collector/",
-                        "Apache-2.0",
-                        "instrumentation.location.otel_collector"));
-    }
-
     private List<RecipeOption> sourceRecipes() {
         OfficialComponent hertzBeat = component(
                 "HertzBeat Hybrid Collector",
                 "https://github.com/apache/hertzbeat",
                 "Apache-2.0",
                 "instrumentation.location.hertzbeat_collector");
-        OfficialComponent openTelemetry = component(
-                "OpenTelemetry Collector",
-                "https://opentelemetry.io/docs/collector/",
-                "Apache-2.0",
-                "instrumentation.location.otel_collector");
         return List.of(
                 sourceRecipe(
                         "hertzbeat_hybrid_collector",
                         "instrumentation.v2.recipe.hertzbeat_hybrid_collector",
-                        false,
                         supportedSignals(),
                         hertzBeat),
                 sourceRecipe(
                         "opentelemetry_collector",
                         "instrumentation.v2.recipe.opentelemetry_collector",
-                        false,
                         supportedSignals(),
-                        openTelemetry),
-                sourceRecipe(
-                        "logstash",
-                        "instrumentation.v2.recipe.logstash",
-                        true,
-                        capabilities(Capability.UNSUPPORTED, Capability.PREVIEW, Capability.UNSUPPORTED),
-                        component(
-                                "Logstash",
-                                "https://www.elastic.co/docs/reference/logstash/plugins/plugins-outputs-tcp",
-                                "Elastic-2.0",
-                                "instrumentation.location.logstash")),
-                sourceRecipe(
-                        "vector",
-                        "instrumentation.v2.recipe.vector",
-                        true,
-                        capabilities(Capability.UNSUPPORTED, Capability.PREVIEW, Capability.UNSUPPORTED),
-                        component(
-                                "Vector",
-                                "https://vector.dev/docs/reference/configuration/sinks/opentelemetry/",
-                                "MPL-2.0",
-                                "instrumentation.location.vector")),
+                        LinuxContrib.component()),
+                bridgedLogs("logstash", "Logstash", "9.6.0",
+                        "https://www.elastic.co/docs/reference/logstash/plugins/plugins-outputs-tcp", "Elastic-2.0"),
+                bridgedLogs("fluent_bit", "Fluent Bit", "5.2.2",
+                        "https://docs.fluentbit.io/manual/data-pipeline/outputs/forward", "Apache-2.0"),
+                bridgedLogs("fluentd", "Fluentd", "1.20.1",
+                        "https://docs.fluentd.org/output/forward", "Apache-2.0"),
+                bridgedLogs("syslog", "util-linux logger", "2.39.3",
+                        "https://man7.org/linux/man-pages/man1/logger.1.html", "BSD-4-Clause"),
+                new RecipeOption("nginx", SourceKind.EXISTING_OPENTELEMETRY, "instrumentation.v2.recipe.nginx",
+                        false, null, null, null, List.of(Environment.VM), LINUX_PLATFORMS, List.of(Platform.LINUX_AMD64),
+                        capabilities(Capability.UNSUPPORTED, Capability.SUPPORTED, Capability.UNSUPPORTED),
+                        List.of(hertzBeat, pinned("NGINX", "1.24.0",
+                                "https://nginx.org/en/docs/http/ngx_http_log_module.html", "BSD-2-Clause",
+                                "instrumentation.location.nginx", List.of())),
+                        List.of(BlockType.NOTE, BlockType.ENVIRONMENT, BlockType.CODE, BlockType.CHECK)),
+                vector(),
                 sourceRecipe(
                         "hertzbeat_host_metrics",
                         "instrumentation.v2.recipe.hertzbeat_host_metrics",
-                        false,
                         capabilities(Capability.SUPPORTED, Capability.UNSUPPORTED, Capability.UNSUPPORTED),
                         hertzBeat),
                 sourceRecipe(
                         "hertzbeat_prometheus",
                         "instrumentation.v2.recipe.hertzbeat_prometheus",
-                        false,
                         capabilities(Capability.SUPPORTED, Capability.UNSUPPORTED, Capability.UNSUPPORTED),
                         hertzBeat),
                 sourceRecipe(
                         "hertzbeat_file_logs",
                         "instrumentation.v2.recipe.hertzbeat_file_logs",
-                        false,
                         capabilities(Capability.UNSUPPORTED, Capability.SUPPORTED, Capability.UNSUPPORTED),
                         hertzBeat));
+    }
+
+    private RecipeOption bridgedLogs(String id, String name, String version, String url, String license) {
+        return externalLogs(id, List.of(
+                pinned(name, version, url, license, "instrumentation.location." + id, List.of()),
+                LinuxContrib.component()),
+                List.of(BlockType.NOTE, BlockType.DOWNLOAD, BlockType.ENVIRONMENT,
+                        BlockType.CODE, BlockType.COMMAND, BlockType.CHECK));
+    }
+
+    private RecipeOption vector() {
+        return externalLogs("vector", List.of(
+                pinned("Vector", InstrumentationSourceGuideV2Registry.VECTOR_VERSION,
+                        "https://vector.dev/docs/reference/configuration/sinks/opentelemetry/",
+                        "MPL-2.0", "instrumentation.location.vector",
+                        InstrumentationSourceGuideV2Registry.VECTOR_ARCHIVES.artifacts())),
+                List.of(BlockType.NOTE, BlockType.DOWNLOAD, BlockType.ENVIRONMENT, BlockType.CODE,
+                        BlockType.COMMAND, BlockType.CHECK));
+    }
+
+    private RecipeOption externalLogs(String id, List<OfficialComponent> components, List<BlockType> blocks) {
+        return new RecipeOption(id, SourceKind.EXISTING_OPENTELEMETRY, "instrumentation.v2.recipe." + id,
+                false, null, null, null, List.of(Environment.VM), LINUX_PLATFORMS, List.of(Platform.LINUX_AMD64),
+                capabilities(Capability.UNSUPPORTED, Capability.SUPPORTED, Capability.UNSUPPORTED),
+                components, blocks);
+    }
+
+    private OfficialComponent pinned(String name, String version, String sourceUrl, String license,
+            String location, List<ArtifactVerification> artifacts) {
+        return new OfficialComponent(name, sourceUrl, version, ComponentVersionPolicy.PINNED, license,
+                location, true, false, List.of(), artifacts);
     }
 
     private RecipeOption sourceRecipe(
             String id,
             String labelKey,
-            boolean preview,
             SignalCapabilities signals,
             OfficialComponent component) {
         return new RecipeOption(
                 id,
                 SourceKind.EXISTING_OPENTELEMETRY,
                 labelKey,
-                preview,
+                false,
                 null,
                 null,
                 null,
                 List.of(Environment.VM, Environment.DOCKER, Environment.KUBERNETES),
-                List.of(Platform.ANY),
+                LINUX_PLATFORMS, List.of(),
                 signals,
                 List.of(component),
-                List.of(BlockType.ENVIRONMENT, BlockType.CODE, BlockType.NOTE, BlockType.CHECK));
+                "opentelemetry_collector".equals(id)
+                        ? List.of(BlockType.DOWNLOAD, BlockType.ENVIRONMENT, BlockType.CODE, BlockType.NOTE,
+                                BlockType.COMMAND, BlockType.CHECK)
+                        : List.of(BlockType.ENVIRONMENT, BlockType.CODE, BlockType.NOTE, BlockType.COMMAND, BlockType.CHECK));
     }
 
     private OfficialComponent component(
@@ -260,18 +235,5 @@ public class InstrumentationCatalogV2Service {
 
     private SignalCapabilities capabilities(Capability metrics, Capability logs, Capability traces) {
         return new SignalCapabilities(metrics, logs, traces);
-    }
-
-    private String recipeId(LanguageOption language, FrameworkOption framework, MethodOption method) {
-        if (language.language()
-                == org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.Language.GO
-                && method.method()
-                == org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.Method.EBPF) {
-            return "go_ebpf_preview";
-        }
-        return language.language().name().toLowerCase(Locale.ROOT) + "_"
-                + framework.framework().name().toLowerCase(Locale.ROOT) + "_"
-                + method.method().name().toLowerCase(Locale.ROOT)
-                + (method.preview() ? "_preview" : "");
     }
 }

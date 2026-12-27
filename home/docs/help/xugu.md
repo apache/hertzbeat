@@ -19,7 +19,7 @@ keywords: [ Open Source Monitoring System, Open Source Database Monitoring, xugu
 | Username        | Database connection username.                                               |
 | Password        | Database connection password.                                               |
 | URL             | Database connection URL, optional. If configured, the database name, username, password and other parameters in the URL will override the above settings. |
-| Collection Interval | The interval for periodically collecting monitoring data, in seconds. The minimum configurable interval is 30 seconds. |
+| Collection Interval | The interval for periodically collecting monitoring data, in seconds. The minimum configurable interval is 10 seconds. |
 | Enable Detection | Whether to probe and check availability before adding monitoring. The add/modify operation proceeds only if the probe succeeds. |
 | Description     | Additional notes and descriptions for this monitoring, where users can add remarks. |
 

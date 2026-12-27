@@ -58,7 +58,8 @@ export type NoticeReceiverOptionKey =
   | 'ntfyToken'
   | 'wpushToken'
   | 'wpushChannel'
-  | 'wpushTopicCode';
+  | 'wpushTopicCode'
+  | 'teamsWebHookUrl';
 
 export const noticeReceiverSecretKeyCatalog = [
   'hookUrl',
@@ -74,7 +75,8 @@ export const noticeReceiverSecretKeyCatalog = [
   'serverChanToken',
   'gotifyToken',
   'ntfyToken',
-  'wpushToken'
+  'wpushToken',
+  'teamsWebHookUrl'
 ] as const;
 export type NoticeReceiverSecretKey = (typeof noticeReceiverSecretKeyCatalog)[number];
 
@@ -195,7 +197,8 @@ export const receiverTypeDefinitions = [
       field('wpushChannel', 'text', false),
       field('wpushTopicCode', 'text', false)
     ]
-  }
+  },
+  { type: 17, labelKey: 'noticeReceivers.types.teams', fields: [field('teamsWebHookUrl', 'password')] }
 ] as const satisfies readonly {
   type: number;
   labelKey: string;
@@ -203,7 +206,6 @@ export const receiverTypeDefinitions = [
 }[];
 
 export type NoticeReceiverType = (typeof receiverTypeDefinitions)[number]['type'];
-export type ReceiverTypeDefinition = (typeof receiverTypeDefinitions)[number];
 export const noticeReceiverTypes = receiverTypeDefinitions.map(definition => definition.type);
 
 export const noticeReceiverTypeKeys: Record<NoticeReceiverType, string> = {
@@ -223,7 +225,8 @@ export const noticeReceiverTypeKeys: Record<NoticeReceiverType, string> = {
   13: 'gotify',
   14: 'feishu-app',
   15: 'ntfy',
-  16: 'wpush'
+  16: 'wpush',
+  17: 'microsoft-teams'
 };
 
 const receiverTypeDefinitionByType = new Map(

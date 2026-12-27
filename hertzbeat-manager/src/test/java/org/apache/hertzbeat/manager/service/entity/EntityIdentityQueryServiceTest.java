@@ -18,12 +18,14 @@
 package org.apache.hertzbeat.manager.service.entity;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.apache.hertzbeat.common.entity.manager.EntityIdentity;
 import org.apache.hertzbeat.manager.dao.EntityIdentityDao;
 import org.junit.jupiter.api.Test;
@@ -31,6 +33,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.projection.SpelAwareProxyProjectionFactory;
 
 /**
  * Contract for raw persisted identity rows, counts, and match lookup.
@@ -43,6 +46,34 @@ class EntityIdentityQueryServiceTest {
 
     @Mock
     private EntityIdentityDao entityIdentityDao;
+
+    @Test
+    void catalogTargetRequiresOneByteExactWorkspaceTypeKeyAndNormalizedValue() {
+        var types = Set.of("host");
+        var exact = candidate(10L, "Team", "host", "host.id", "café");
+        when(entityIdentityDao.streamRelatedEntities("Team", types, "host.id", "café"))
+                .thenReturn(Stream.of(candidate(7L, "team", "host", "host.id", "café"),
+                        candidate(8L, "Team", "host", "host.id", "cafe"),
+                        candidate(9L, "Team", "HOST", "host.id", "café"),
+                        candidate(9L, "Team", "host", "HOST.ID", "café"), exact, exact));
+        assertEquals(new EntityIdentityQueryService.CatalogTarget("10", "target-10"),
+                entityIdentityQueryService.findUniqueCatalogTarget("Team", types, "host.id", "café"));
+    }
+
+    @Test
+    void twoExactCatalogEntitiesAreAmbiguous() {
+        var types = Set.of("host");
+        when(entityIdentityDao.streamRelatedEntities("Team", types, "host.name", "node"))
+                .thenReturn(Stream.of(candidate(10L, "Team", "host", "host.name", "node"),
+                        candidate(11L, "Team", "host", "host.name", "node")));
+        assertNull(entityIdentityQueryService.findUniqueCatalogTarget("Team", types, "host.name", "node"));
+    }
+
+    private static EntityIdentityDao.RelatedEntity candidate(long id, String workspace, String type, String key, String value) {
+        return new SpelAwareProxyProjectionFactory().createProjection(EntityIdentityDao.RelatedEntity.class, Map.of(
+                "id", id, "label", "target-" + id, "workspaceId", workspace, "entityType", type,
+                "identityKey", key, "normalizedValue", value));
+    }
 
     @Test
     void findIdentitiesKeepsPersistedPriorityOrder() {

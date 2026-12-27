@@ -24,6 +24,7 @@ import java.io.InputStreamReader;
 import java.nio.charset.Charset;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.hertzbeat.collector.collect.AbstractCollect;
@@ -217,7 +218,7 @@ public class ScriptCollectImpl extends AbstractCollect {
         String[] fields = lines[0].trim().split("\\s+");
         Map<String, Integer> fieldMapping = new HashMap<>(fields.length);
         for (int i = 0; i < fields.length; i++) {
-            fieldMapping.put(fields[i].trim().toLowerCase(), i);
+            fieldMapping.put(fields[i].trim().toLowerCase(Locale.ROOT), i);
         }
         for (int i = 1; i < lines.length; i++) {
             String[] values = lines[i].trim().split("\\s+");
@@ -226,7 +227,7 @@ public class ScriptCollectImpl extends AbstractCollect {
                 if (CollectorConstants.RESPONSE_TIME.equalsIgnoreCase(alias)) {
                     valueRowBuilder.addColumn(responseTime.toString());
                 } else {
-                    Integer index = fieldMapping.get(alias.toLowerCase());
+                    Integer index = fieldMapping.get(alias.toLowerCase(Locale.ROOT));
                     if (index != null && index < values.length) {
                         valueRowBuilder.addColumn(values[index]);
                     } else {

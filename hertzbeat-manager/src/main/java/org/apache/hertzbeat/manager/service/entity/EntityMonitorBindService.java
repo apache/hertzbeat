@@ -120,17 +120,26 @@ public class EntityMonitorBindService {
     }
 
     public void replaceAutoMonitorBinds(Long monitorId, List<EntityMonitorBindingCandidate> candidates) {
+        replaceAutoMonitorBinds(monitorId, candidates, false);
+    }
+
+    static boolean isManualBind(EntityMonitorBind bind) {
+        return bind != null && !SOURCE_AUTO.equals(bind.getBindType());
+    }
+
+    void replaceAutoMonitorBinds(Long monitorId, List<EntityMonitorBindingCandidate> candidates, boolean requireNoManualOwner) {
         if (monitorId == null) {
             return;
         }
         Set<Long> manuallyBoundEntityIds = entityMonitorBindQueryService.findMonitorBindsByMonitorId(monitorId)
                 .stream()
-                .filter(bind -> bind != null && !SOURCE_AUTO.equals(bind.getBindType()))
+                .filter(EntityMonitorBindService::isManualBind)
                 .map(EntityMonitorBind::getEntityId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toCollection(LinkedHashSet::new));
         List<EntityMonitorBind> rows = new ArrayList<>();
-        if (!CollectionUtils.isEmpty(candidates)) {
+        boolean keepManualOwner = requireNoManualOwner && !manuallyBoundEntityIds.isEmpty();
+        if (!keepManualOwner && !CollectionUtils.isEmpty(candidates)) {
             for (EntityMonitorBindingCandidate candidate : candidates) {
                 if (candidate == null || candidate.getEntityId() == null
                         || manuallyBoundEntityIds.contains(candidate.getEntityId())) {

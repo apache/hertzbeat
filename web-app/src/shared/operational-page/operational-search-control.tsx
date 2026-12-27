@@ -25,6 +25,7 @@ export type OperationalSearchControlProps = {
   disabled?: boolean | undefined;
   placeholder: string;
   submitLabel: ReactNode;
+  submitType?: 'primary' | 'default';
   value: string;
   onChange: (value: string) => void;
   onSubmit: () => unknown;
@@ -35,6 +36,7 @@ export function OperationalSearchControl({
   disabled = false,
   placeholder,
   submitLabel,
+  submitType = 'primary',
   value,
   onChange,
   onSubmit
@@ -50,7 +52,7 @@ export function OperationalSearchControl({
         onChange={event => onChange(event.target.value)}
         onPressEnter={() => void onSubmit()}
       />
-      <Button type="primary" disabled={disabled} onClick={() => void onSubmit()}>
+      <Button type={submitType} disabled={disabled} onClick={() => void onSubmit()}>
         {submitLabel}
       </Button>
     </Space.Compact>

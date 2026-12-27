@@ -1,0 +1,15 @@
+# Operational UI
+
+Use the existing Ant Design components and the [HertzBeat theme](src/shared/theme/hertzbeat-theme.ts). [App styles](src/app/styles.css) define the `--hb-*` variables. The [operational layout](src/shared/operational-page/operational-layout.module.css) applies the following defaults to [OperationalPage or OperationalCommandBar](src/shared/operational-page/operational-page.tsx) with `alignControls`. Opt in at the smallest useful boundary. Use `wrap` for a command bar whose groups need to flow onto another line.
+
+| Area     | Rule                                                                                                                                                                                                                                                 |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Layout   | Align the title, description, filters and results to one leading edge. Use the page background and whitespace between groups. Keep horizontal scrolling inside wide tables.                                                                          |
+| Spacing  | Use 4 px for a hint, 8 px between controls and below result tools, 12 px for workspace sections, 16 px for data sections and form rows, 24 px between form groups and for drawer insets. Let the parent own each gap.                                |
+| Type     | Use 18/26 px for the aligned page title, 14/20 for section titles, 13/20 for body and tables, 12/18 for hints. Align numbers with their headings and use tabular figures for changing counts.                                                        |
+| Actions  | Use one Ant primary action per task, default buttons for secondary actions, danger styling for destructive actions, and a localized accessible name for every icon button. Square icon buttons match the row height.                                 |
+| Controls | Keep normal buttons, inputs and single selects at 32 px, or 36 px on touch and narrow aligned surfaces. Center icons and baseline-align text. Center native-size switches beside their labels. Keep compact workbench rows and table actions usable. |
+| Forms    | Keep the required mark with the label and place help or validation below the field in normal flow. Stack labels above fields when space runs out. Errors must leave actions reachable.                                                               |
+| Feedback | Keep controls in place while loading. Disable unavailable actions, distinguish empty results from errors with recovery actions, show hover, and keep the keyboard focus outline visible inside scroll boundaries.                                    |
+
+Use the [browser checks](tests/browser/UI-TESTING.md) to review deliberate changes to the [measured values](src/shared/theme/visual-tokens.json). Verify the affected flows with the real backend as well.

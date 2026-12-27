@@ -44,6 +44,18 @@ function show(spans: OperationSpan[], partial = false) {
   );
 }
 
+it('shows the request duration and exact service shares from the complete loaded trace', () => {
+  const root = span('root', 'POST /checkout', 'checkout');
+  show([root, { ...span('child', 'reserve', 'inventory'), parentSpanId: root.spanId, durationNanos: '7' }]);
+  const summary = screen.getByText(copy.serviceTime, { exact: false }).closest('summary')!;
+  fireEvent.click(summary);
+  expect(summary).toHaveTextContent('10.00 ns');
+  const breakdown = summary.closest('details')!;
+  expect(within(breakdown).getByText('inventory')).toBeVisible();
+  expect(within(breakdown).getByTitle('7 ns')).toHaveTextContent('70%');
+  expect(within(breakdown).getByTitle('3 ns')).toHaveTextContent('30%');
+});
+
 it('shows the null/null group and preserves empty/whitespace identities before filtering', () => {
   show([span('a', null, null), span('b', ''), span('c', ' ')]);
   const table = screen.getByRole('table', { name: copy.groups });

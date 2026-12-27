@@ -102,7 +102,8 @@ it.each([true, false])('refreshes exact-window catalog and console once with sha
       serviceName: 'HertzBeat'
     }),
     '',
-    expect.any(AbortSignal)
+    expect.any(AbortSignal),
+    { workspaceId: 'default', activity: undefined }
   );
   expect(result.current.controller.query).toMatchObject({ start: 1750000000000, end: 1750001800000 });
 });

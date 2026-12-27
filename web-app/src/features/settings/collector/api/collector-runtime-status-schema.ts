@@ -36,14 +36,27 @@ const sourceStatusSchema = z
     lastError: z.string().max(512)
   })
   .strict();
+const gatewayStatusSchema = z
+  .object({
+    state: z.enum(['DISABLED', 'UNAVAILABLE', 'AVAILABLE']),
+    supportedTransports: z.array(z.enum(['HTTP_PROTOBUF', 'GRPC'])).max(2)
+  })
+  .strict()
+  .refine(({ state, supportedTransports }) => {
+    const hasTransports = supportedTransports.length > 0;
+    return (
+      hasTransports === (state === 'AVAILABLE') && new Set(supportedTransports).size === supportedTransports.length
+    );
+  });
+
 const runtimeStatusSchema = z
   .object({
-    schemaVersion: z.union([z.literal(1), z.literal(2)]),
+    schemaVersion: z.literal(3),
     enabled: z.boolean(),
     state: z.enum(collectorRuntimeStates),
     desiredRevision: z.number().int().positive().safe(),
     activeRevision: z.number().int().nonnegative().safe(),
-    pid: z.number().int().min(-1).safe(),
+    pid: z.union([z.literal(-1), z.number().int().positive().safe()]),
     intakeCredentialState: z.enum(['NOT_REQUIRED', 'MISSING', 'CONFIGURED']),
     restartCount: z.number().int().nonnegative().safe(),
     changedAt: instantSchema,
@@ -52,7 +65,8 @@ const runtimeStatusSchema = z
     // Telemetry diagnostics are validated by their owning surface and
     // discarded here; Collector settings needs only safe revision evidence.
     telemetry: z.unknown(),
-    sources: z.array(sourceStatusSchema)
+    sources: z.array(sourceStatusSchema),
+    otlpGateway: gatewayStatusSchema
   })
   .strict();
 

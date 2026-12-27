@@ -26,6 +26,7 @@ type CarryDraft = {
   source: string;
   draft: MonitorEditorDraft;
   defines: MonitorParamDefine[];
+  initialLabels: MonitorEditorDraft['monitor']['labels'];
 };
 
 export function useMonitorEditorDraft(
@@ -40,9 +41,7 @@ export function useMonitorEditorDraft(
   >({});
   const [carry, setCarry] = useState<CarryDraft | null>(null);
   const transitioned =
-    carry?.source === source && canonical
-      ? transitionMonitorEditorDraft(carry.draft, carry.defines, defines, scrape)
-      : undefined;
+    carry?.source === source && canonical ? transitionSource(carry, canonical, defines, scrape) : undefined;
   const draft = drafts[source] ?? transitioned ?? canonical;
 
   const update = (updater: (value: MonitorEditorDraft) => MonitorEditorDraft) => {
@@ -58,7 +57,7 @@ export function useMonitorEditorDraft(
   };
 
   const prepareTransition = (target: string) => {
-    if (draft) setCarry({ source: target, draft, defines });
+    if (draft) setCarry({ source: target, draft, defines, initialLabels: canonical?.monitor.labels });
   };
 
   const baseline = baselines[source] ?? { draft: canonical, defines };
@@ -76,4 +75,23 @@ export function useMonitorEditorDraft(
     prepareTransition,
     update
   };
+}
+
+function transitionSource(
+  carry: CarryDraft,
+  canonical: MonitorEditorDraft,
+  defines: MonitorParamDefine[],
+  scrape: MonitorScrape
+) {
+  if (carry.draft.monitor.app === canonical.monitor.app) {
+    return transitionMonitorEditorDraft(carry.draft, carry.defines, defines, scrape);
+  }
+  // Only deliberate label changes follow a catalog create into a different template.
+  const previous = carry.draft.monitor.labels ?? {};
+  const initial = carry.initialLabels ?? {};
+  const retained = Object.entries(canonical.monitor.labels ?? {}).filter(
+    ([key]) => !Object.hasOwn(initial, key) || Object.hasOwn(previous, key)
+  );
+  const edited = Object.entries(previous).filter(([key, value]) => initial[key] !== value);
+  return { ...canonical, monitor: { ...canonical.monitor, labels: Object.fromEntries([...retained, ...edited]) } };
 }

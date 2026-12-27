@@ -31,8 +31,19 @@ export function dashboardAlertSeverity(group: AlertGroup) {
   }
 }
 
+// LocalDateTime from monitors and grouped alerts has no offset. Keep its wall time.
+export function dashboardServerTime(value: string | number | null | undefined) {
+  if (typeof value !== 'string' || !/^\d{4}-\d\d-\d\d[ T]\d\d:\d\d(?::\d\d(?:\.\d{1,9})?)?$/u.test(value)) {
+    return null;
+  }
+  const dateTime = value.replace(' ', 'T');
+  if (!Number.isFinite(Date.parse(dateTime + 'Z'))) return null;
+  return { dateTime, text: dateTime.slice(0, 19).replace('T', ' ') };
+}
+
 export function dashboardEventAge(value: string | number | null | undefined, now: number) {
   if (value === undefined || value === null || value === '') return null;
+  if (typeof value === 'string' && !/(?:Z|[+-]\d{2}:?\d{2})$/iu.test(value)) return null;
   const timestamp = new Date(value).getTime();
   if (!Number.isFinite(timestamp)) return null;
   const seconds = (timestamp - now) / 1000;

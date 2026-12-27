@@ -34,6 +34,8 @@ export function SignalDashboardDirectory({ state, actions }: DashboardViewProps)
         {t(`signalDashboard.${state.listState}`)}
       </Typography.Paragraph>
     );
+  if (!state.records.length)
+    return <Typography.Paragraph role="status">{t('signalDashboard.empty')}</Typography.Paragraph>;
   return (
     <>
       <div className={styles.directorySearch}>
@@ -42,6 +44,12 @@ export function SignalDashboardDirectory({ state, actions }: DashboardViewProps)
           placeholder={t('signalDashboard.search')}
           value={search}
           onChange={event => setSearch(event.target.value)}
+          onKeyDown={event => {
+            if (event.key === 'Escape' && !event.nativeEvent.isComposing && search) {
+              event.stopPropagation();
+              setSearch('');
+            }
+          }}
         />
         <Button disabled={!search} onClick={() => setSearch('')}>
           {t('signalDashboard.clearSearch')}
@@ -58,7 +66,7 @@ export function SignalDashboardDirectory({ state, actions }: DashboardViewProps)
         locale={{
           emptyText: (
             <Typography.Text style={{ color: 'var(--hb-text-secondary)' }}>
-              {t(query ? 'signalDashboard.noMatches' : 'signalDashboard.empty')}
+              {t('signalDashboard.noMatches')}
             </Typography.Text>
           )
         }}

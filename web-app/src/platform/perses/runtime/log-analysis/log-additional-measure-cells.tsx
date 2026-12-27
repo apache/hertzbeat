@@ -45,7 +45,7 @@ export function AdditionalMeasureHeaders({
     </th>
   ));
 }
-function MeasureSample({
+export function MeasureSample({
   measure,
   value,
   t,

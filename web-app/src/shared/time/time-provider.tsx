@@ -25,7 +25,7 @@ import {
   useState,
   type PropsWithChildren
 } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useOwnedSearchParams } from '@/shared/navigation/use-owned-search-params';
 
 import type { ExactTimeWindow } from '@/shared/query-context';
 
@@ -84,7 +84,7 @@ type RouteTimeProviderProps = PropsWithChildren<{
 
 export function RouteTimeProvider({ children, policy, canonicalizeInvalidExact = true }: RouteTimeProviderProps) {
   const global = useGlobalTime();
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useOwnedSearchParams();
   const [inherited] = useState(() => globalTimeWindow(global.state));
   const exact = parseExactTimeWindow(params);
   const invalidExact = policy === 'route_owned' && hasExactTimeWindowFields(params) && !exact;
@@ -159,7 +159,7 @@ function useRouteTimeCommands(
   policy: TimeOwnership,
   inherited: ExactTimeWindow,
   params: URLSearchParams,
-  setParams: ReturnType<typeof useSearchParams>[1],
+  setParams: ReturnType<typeof useOwnedSearchParams>[1],
   bumpRouteRefresh: () => void,
   usesGlobalState: boolean
 ) {

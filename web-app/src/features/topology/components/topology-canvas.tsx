@@ -19,6 +19,7 @@ import { theme } from 'antd';
 import { forwardRef, useImperativeHandle, useMemo, useRef } from 'react';
 
 import type { TopologyInteraction, TopologyPresentation } from '../model/topology-view-model';
+import type { TopologyFitPadding } from '../runtime/topology-g6-runtime-contract';
 import { useTopologyG6Runtime, type TopologyRuntimeState } from '../runtime/use-topology-g6-runtime';
 
 import styles from './topology-canvas.module.css';
@@ -26,6 +27,7 @@ import styles from './topology-canvas.module.css';
 export type TopologyCanvasHandle = { fit: () => void; zoomIn: () => void; zoomOut: () => void };
 export type TopologyCanvasRuntimeState = TopologyRuntimeState;
 export type TopologyCanvasProps = {
+  getFitPadding?: TopologyFitPadding | undefined;
   presentation: TopologyPresentation;
   interaction: TopologyInteraction;
   onClearSelection: () => void;
@@ -50,6 +52,7 @@ export const TopologyCanvas = forwardRef<TopologyCanvasHandle, TopologyCanvasPro
       dimmed: token.colorTextDisabled,
       hover: token.colorInfo,
       neutral: token.colorTextQuaternary,
+      paused: token.colorInfo,
       nodeFill: token.colorBgContainer,
       selected: token.colorPrimary,
       success: token.colorSuccess,

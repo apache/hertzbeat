@@ -68,18 +68,18 @@ describe('Explore investigation responsive contract', () => {
     expect(traceStyles).toMatch(/\.inspectorSlot\s*\{[^}]*min-height:\s*0/s);
   });
 
-  it('removes secondary shell summaries only from a narrow focused investigation header', () => {
+  it('leaves narrow runtime diagnostics to the shell and hides the redundant time policy', () => {
     expect(viewStyles).toMatch(
-      /@media \(max-width:\s*768px\)[\s\S]*body:has\(\[data-explore-investigation='true'\]\)[\s\S]*\[data-testid='shell-time-policy'\][\s\S]*\[data-testid='shell-status-greptime'\][\s\S]*\[data-testid='shell-status-collector'\][\s\S]*\{[^}]*display:\s*none/s
+      /@media \(max-width:\s*768px\)[\s\S]*body:has\(\[data-explore-investigation='true'\]\)[\s\S]*\[data-testid='shell-time-policy'\][\s\S]*\{[^}]*display:\s*none/s
     );
-    expect(viewStyles).not.toMatch(/\[data-testid='shell-status-server'\]/);
+    expect(viewStyles).not.toContain('shell-status-');
   });
 
   it('contains ordinary Explore through tablet width', () => {
     expect(workspaceStyles).toMatch(
-      /body:has\(\[data-explore-workspace='true'\]\)[\s\S]*\[data-testid='shell-time-policy'\][\s\S]*\[data-testid='shell-status-greptime'\][\s\S]*\[data-testid='shell-status-collector'\][\s\S]*display:\s*none/s
+      /body:has\(\[data-explore-workspace='true'\]\)[\s\S]*\[data-testid='shell-time-policy'\][\s\S]*display:\s*none/s
     );
-    expect(workspaceStyles).not.toMatch(/\[data-testid='shell-status-server'\]/);
+    expect(workspaceStyles).not.toContain('shell-status-');
     expect(queryStyles).toMatch(/@media \(max-width:\s*700px\)[\s\S]*grid-template-columns:\s*minmax\(0,\s*1fr\)/s);
     expect(queryStyles).toMatch(
       /@media \(max-width:\s*1000px\)[\s\S]*\.logCommandFields\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/s
@@ -105,7 +105,9 @@ describe('Explore investigation responsive contract', () => {
     expect(logStyles).not.toMatch(/\.statistics\s*\{[^}]*grid-template-columns:/s);
     expect(historyStyles).toMatch(/\.logRegion\s*\{[^}]*padding-block:\s*0/s);
     expect(historyStyles).toMatch(/\.logRegion\s*\+\s*\.logRegion\s*\{[^}]*border-top:\s*1px solid/s);
-    expect(resultFrameStyles).toMatch(/\.header\s*\{[^}]*min-height:\s*var\(--hb-workbench-header-height\)/s);
+    expect(resultFrameStyles).toMatch(
+      /\.header\s*\{[^}]*gap:\s*var\(--hb-toolbar-gap\)[^}]*padding-block-end:\s*var\(--hb-toolbar-gap\)/s
+    );
     expect(resultFrameStyles).toMatch(
       /\.frame\[data-meta-presentation='compact'\]\s+\.meta\s+dt\s*\{[^}]*font-size:\s*11px/s
     );
@@ -159,8 +161,9 @@ describe('Explore investigation responsive contract', () => {
     expect(queryStyles).toMatch(
       /@media \(max-width:\s*700px\)[\s\S]*data-hb-operational-command-bar[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/s
     );
+    expect(appStyles).toMatch(/--hb-control-height-touch:\s*36px/s);
     expect(queryStyles).toMatch(
-      /@media \(max-width:\s*700px\)[\s\S]*\.form\s+:global\(\.ant-btn\)[\s\S]*min-height:\s*36px/s
+      /@media \(max-width:\s*700px\)[\s\S]*\.form\s+:global\(\.ant-btn\)[^{]*:global\(\.ant-select-single\)[^{]*:global\(\.ant-select-selector\)[^}]*min-height:\s*var\(--hb-control-height-touch\)/s
     );
     expect(queryStyles).toMatch(
       /@media \(max-width:\s*360px\)[\s\S]*\.logCommandFields\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/s
@@ -190,6 +193,6 @@ describe('Explore investigation responsive contract', () => {
   it('uses tabular figures for ordinary Logs overview and result counts', () => {
     expect(legendStyles).toMatch(/font-variant-numeric:\s*tabular-nums/s);
     expect(queryStyles).toMatch(/\.commandFields,\s*\.logCommandFields\s*\{[^}]*min-width:\s*0/s);
-    expect(resultFrameStyles).toMatch(/\.identity\s+span\s*\{[^}]*font-variant-numeric:\s*tabular-nums/s);
+    expect(resultFrameStyles).toMatch(/\.identity\s*>\s*span\s*\{[^}]*font-variant-numeric:\s*tabular-nums/s);
   });
 });

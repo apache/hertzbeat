@@ -25,6 +25,7 @@ import org.apache.hertzbeat.common.entity.manager.EntityIdentity;
 import org.apache.hertzbeat.manager.dao.EntityIdentityDao;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
 
@@ -38,6 +39,21 @@ public class EntityIdentityQueryService {
 
     public EntityIdentityQueryService(EntityIdentityDao entityIdentityDao) {
         this.entityIdentityDao = entityIdentityDao;
+    }
+
+    /** Unique managed resource resolved from the exact workspace and normalized catalog identity. */
+    public record CatalogTarget(String id, String name) { }
+
+    @Transactional(readOnly = true)
+    public CatalogTarget findUniqueCatalogTarget(String workspace, Set<String> types, String key, String normalizedValue) {
+        try (var candidates = entityIdentityDao.streamRelatedEntities(workspace, types, key, normalizedValue)) {
+            // MySQL can include case- or accent-equivalent candidates. Count distinct entities only after the exact match.
+            var targets = candidates.filter(row -> workspace.equals(row.getWorkspaceId()) && types.contains(row.getEntityType())
+                            && key.equals(row.getIdentityKey()) && normalizedValue.equals(row.getNormalizedValue()))
+                    .map(row -> new CatalogTarget(row.getId().toString(), row.getLabel()))
+                    .distinct().limit(2).toList();
+            return targets.size() == 1 ? targets.getFirst() : null;
+        }
     }
 
     public List<EntityIdentity> findIdentities(long entityId) {

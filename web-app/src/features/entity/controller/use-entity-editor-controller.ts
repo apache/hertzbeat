@@ -28,13 +28,18 @@ import {
   classifyEntityWriteError,
   loadEditableEntity,
   loadEntityCatalogSuggestions,
-  saveEditableEntity
+  saveEntityManagement,
+  createEditableEntity
 } from '../api/entity-editor-api';
-import type { EditableEntityDto, EntityEditorDraft, EntityEditorField } from '../model/entity-editor-contract';
+import type {
+  EditableEntityDto,
+  EntityEditorDraft,
+  EntityEditorField,
+  EntityManagementUpdate
+} from '../model/entity-editor-contract';
 import {
   buildEntityCreatePayload,
   buildEntityUpdatePayload,
-  isEntityEditorDirty,
   validateEntityEditorDraft
 } from '../model/entity-editor-model';
 import { readEntityDiscoveryCreateSource } from '../model/entity-discovery-model';
@@ -58,7 +63,7 @@ export function useEntityEditorController(mode: 'new' | 'edit') {
   const createSource = mode === 'new' ? readEntityDiscoveryCreateSource(params) : undefined;
   const { canWrite } = useEntityCapabilities();
   const { detail, suggestions } = useEditorResources(mode, id, canWrite);
-  const { initial, draft, setDraft, clearDraft, hydrated } = useEntityEditorDraft(detail.data, createSource);
+  const { initial, state, setDraft, clearDraft, hydrated } = useEntityEditorDraft(detail.data, createSource);
   const [errors, setErrors] = useState<ReturnType<typeof validateEntityEditorDraft>>({});
   const cancelTarget = safeEntityEditorReturnTo(params.get('returnTo'), id);
   const listReturnTo = entityEditorListReturnTo(cancelTarget);
@@ -76,17 +81,17 @@ export function useEntityEditorController(mode: 'new' | 'edit') {
   const submit = () => {
     const owner = write.admit();
     if (owner === undefined) return;
-    const nextErrors = validateEntityEditorDraft(draft);
+    const nextErrors = validateEntityEditorDraft(state.draft);
     setErrors(nextErrors);
-    if (Object.values(nextErrors).some(Boolean) || save.isPending) return;
-    const payload =
-      mode === 'new' ? buildEntityCreatePayload(draft, createSource?.monitorId) : buildEditPayload(detail.data, draft);
-    if (payload && write.current(owner)) save.mutate({ payload, owner });
+    if (Object.values(nextErrors).some(Boolean)) return nextErrors;
+    if (save.isPending) return;
+    const request = buildEditorSaveRequest(mode, state.draft, createSource, detail.data, initial);
+    if (request && write.current(owner)) save.mutate({ request, owner });
   };
   const cancel = () => {
     const owner = write.admit();
     if (owner === undefined || save.isPending) return;
-    if (!isEntityEditorDirty(initial, draft)) return void navigate(cancelTarget);
+    if (!state.dirty) return void navigate(cancelTarget);
     confirmUnsavedNavigation(modal, t, () => {
       if (write.current(owner)) void navigate(cancelTarget);
     });
@@ -96,8 +101,7 @@ export function useEntityEditorController(mode: 'new' | 'edit') {
       mode,
       evidence: resolveEditorEvidence(canWrite, mode, id, detail.isPending, detail.error, detail.data, hydrated),
       suggestions: resolveSuggestions(suggestions.error, suggestions.data),
-      draft,
-      dirty: isEntityEditorDirty(initial, draft),
+      ...state,
       errors,
       saving: save.isPending,
       ...(save.error && !(save.error instanceof RetiredEntityWriteError)
@@ -116,9 +120,9 @@ function useEntityEditorSave(
   write: ReturnType<typeof useEntityWriteBoundary>
 ) {
   return useMutation({
-    mutationFn: ({ payload, owner }: { payload: EditableEntityDto; owner: number }) => {
+    mutationFn: ({ request, owner }: { request: EntityEditorSaveRequest; owner: number }) => {
       if (!write.current(owner)) throw new RetiredEntityWriteError();
-      return saveEditableEntity(mode, payload);
+      return request.mode === 'new' ? createEditableEntity(request.payload) : saveEntityManagement(request.update);
     },
     onSuccess: async (savedId, command) => {
       if (!write.current(command.owner)) return;
@@ -164,8 +168,18 @@ function resolveSuggestions(
   return data ? ({ kind: 'ready', value: data } as const) : ({ kind: 'loading' } as const);
 }
 
-function buildEditPayload(original: EditableEntityDto | undefined, draft: EntityEditorDraft) {
-  return original ? buildEntityUpdatePayload(original, draft) : undefined;
+function buildEditorSaveRequest(
+  mode: 'new' | 'edit',
+  draft: EntityEditorDraft,
+  createSource: ReturnType<typeof readEntityDiscoveryCreateSource> | undefined,
+  original: EditableEntityDto | undefined,
+  initial: EntityEditorDraft
+): EntityEditorSaveRequest | undefined {
+  if (mode === 'new') {
+    return { mode, payload: buildEntityCreatePayload(draft, createSource?.monitorId) };
+  }
+  const update = original ? buildEntityUpdatePayload(original, initial, draft) : undefined;
+  return update ? { mode, update } : undefined;
 }
 
 function resolveEditorEvidence(
@@ -186,6 +200,9 @@ function resolveEditorEvidence(
 }
 
 class RetiredEntityWriteError extends Error {}
+
+type EntityEditorSaveRequest =
+  { mode: 'new'; payload: EditableEntityDto } | { mode: 'edit'; update: EntityManagementUpdate };
 
 function parseEntityId(value: string | undefined) {
   if (!value || !/^[1-9]\d*$/.test(value)) return undefined;

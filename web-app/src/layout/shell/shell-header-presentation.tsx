@@ -142,7 +142,7 @@ function ShellThemeSwitch({
   const dark = theme !== 'default';
   const label = t(dark ? 'shell.actions.useLightTheme' : 'shell.actions.useDarkTheme');
   return (
-    <Tooltip title={label}>
+    <Tooltip title={label} trigger={['hover', 'focus']}>
       <Switch
         aria-label={label}
         checked={dark}

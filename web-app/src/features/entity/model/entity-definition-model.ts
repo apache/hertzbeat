@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import { entityRoutePaths } from '@/shared/navigation/app-paths';
+import { entityRoutePaths, parseInternalRouteUrl } from '@/shared/navigation/app-paths';
 import type { EditableEntityDto } from './entity-editor-contract';
 import { safeEntityListPath } from './entity-query';
 
@@ -113,9 +113,8 @@ export function parseEntityDefinitionId(value: string | undefined) {
 
 export function safeEntityDefinitionReturnTo(id: number, value?: string | null) {
   const detail = entityRoutePaths.detail.replace(':entityId', String(id));
-  if (!value?.startsWith('/')) return detail;
-  const url = new URL(value, 'https://hertzbeat.local');
-  if (url.pathname !== detail) return detail;
+  const url = parseInternalRouteUrl(value);
+  if (!url || url.pathname !== detail) return detail;
   const listReturnTo = safeEntityListPath(url.searchParams.get('returnTo'));
   return url.searchParams.has('returnTo') ? `${detail}?returnTo=${encodeURIComponent(listReturnTo)}` : detail;
 }

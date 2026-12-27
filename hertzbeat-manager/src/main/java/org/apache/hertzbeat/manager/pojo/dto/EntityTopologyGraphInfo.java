@@ -25,6 +25,7 @@ import java.util.Set;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.apache.hertzbeat.warehouse.repository.ServiceCallMeasurements;
 
 /**
  * API-backed topology graph payload.
@@ -90,6 +91,9 @@ public class EntityTopologyGraphInfo {
         private Double latencyP95Ms;
 
         private Double latencyAvgMs;
+
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+        private ServiceCallMeasurements measurements;
     }
 
     /**

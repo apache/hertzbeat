@@ -66,6 +66,26 @@ public interface MetricQueryRepository {
     PromqlRangeQueryResult queryPromqlRange(
             String refId, String query, long start, long end, String step, Integer maxSeries);
 
+    /** Executes a bounded range on the Greptime PromQL provider bound by a saved automatic weighting plan. */
+    default PromqlRangeQueryResult queryGreptimePromqlRange(String refId, String query, long start, long end, String step, int maxSeries) {
+        return new PromqlRangeQueryResult(null, null, PROMQL_EXECUTOR_UNAVAILABLE);
+    }
+
+    /** Reads a bounded scalar range only when the active provider can certify a complete matrix. */
+    default PromqlRangeQueryResult queryRankPopulation(String query, long start, long end, String step) {
+        return new PromqlRangeQueryResult(null, null, PROMQL_EXECUTOR_UNAVAILABLE);
+    }
+
+    /** Reads the full range of a projected native percentile with one extra series to detect truncation. */
+    default PromqlRangeQueryResult queryRankPopulation(String query, long start, long end, String step, int maxSeries) {
+        return new PromqlRangeQueryResult(null, null, PROMQL_EXECUTOR_UNAVAILABLE);
+    }
+
+    /** Complete scalar range for one bounded, workspace-scoped derived expression. */
+    default PromqlRangeQueryResult queryDerivedRange(String expression, long start, long end, String step, int limit) {
+        return new PromqlRangeQueryResult(null, null, PROMQL_EXECUTOR_UNAVAILABLE);
+    }
+
     /**
      * Promql query result wrapper.
      *

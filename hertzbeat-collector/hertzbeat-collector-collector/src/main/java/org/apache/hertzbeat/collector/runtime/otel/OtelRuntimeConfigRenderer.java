@@ -114,6 +114,7 @@ public class OtelRuntimeConfigRenderer {
         if (maxRequestMiB < 1 || maxRequestMiB > 64) {
             throw new IllegalArgumentException("OTLP maximum request size must be between 1 and 64 MiB");
         }
+        int maxRequestBytes = maxRequestMiB * 1024 * 1024;
         if (properties.getInternalTelemetryPort() < 1 || properties.getInternalTelemetryPort() > 65535) {
             throw new IllegalArgumentException("Runtime internal telemetry port is invalid");
         }
@@ -127,16 +128,32 @@ public class OtelRuntimeConfigRenderer {
         appendGatewayProtocolSecurity(yaml, gateway);
         yaml.append("      http:\n")
                 .append("        endpoint: ").append(yamlScalar(gateway.httpEndpoint())).append('\n')
-                .append("        max_request_body_size: ").append(maxRequestMiB * 1024 * 1024).append('\n')
+                .append("        max_request_body_size: ").append(maxRequestBytes).append('\n')
                 .append("        read_timeout: ").append(gateway.readTimeout().toSeconds()).append("s\n")
                 .append("        read_header_timeout: ").append(gateway.readTimeout().toSeconds()).append("s\n")
                 .append("        write_timeout: ").append(gateway.writeTimeout().toSeconds()).append("s\n")
-                .append("        idle_timeout: ").append(gateway.idleTimeout().toSeconds()).append("s\n");
+                .append("        keepalive:\n")
+                .append("          idle_timeout: ").append(gateway.idleTimeout().toSeconds()).append("s\n");
         appendGatewayProtocolSecurity(yaml, gateway);
+        int agentMetricPort = properties.getDatadogMetricsPort();
+        if (agentMetricPort != 0) {
+            yaml.append("""
+                      datadog:
+                        endpoint: 127.0.0.1:%d
+                        max_request_body_size: %d
+                        middlewares:
+                          - id: ddsubmission
+                        idle_series_timeout: 1h
+                        intake:
+                          behavior: disable
+                    """.formatted(agentMetricPort, maxRequestBytes));
+        }
         appendHostMetricsReceiver(yaml, desiredConfig);
         appendPrometheusReceivers(yaml, sources.prometheusTargets());
         appendFileLogReceivers(yaml, sources.fileLogSources());
         OtelRuntimeGovernance.appendProcessors(yaml, desiredConfig, properties);
+        // Let the persistent queue own batching. A processor can flush its last batch after
+        // the exporter has started shutting down, leaving it queued until the next start.
         yaml.append("""
                 exporters:
                   otlphttp:
@@ -157,6 +174,10 @@ public class OtelRuntimeConfigRenderer {
                       sizer: requests
                       queue_size: 2048
                       storage: file_storage
+                      batch:
+                        sizer: items
+                        min_size: 1024
+                        flush_timeout: 5s
                 """.formatted(exporterTimeoutSeconds));
         yaml.append("""
                 extensions:
@@ -171,6 +192,9 @@ public class OtelRuntimeConfigRenderer {
                     recreate: false
                 """.formatted(properties.getHealthPort()));
         appendGatewayExtension(yaml, gateway);
+        if (agentMetricPort != 0) {
+            yaml.append("  ddsubmission: {}\n");
+        }
         String commonProcessors = OtelRuntimeGovernance.pipelineProcessors(desiredConfig, false);
         yaml.append("""
                 service:
@@ -207,7 +231,7 @@ public class OtelRuntimeConfigRenderer {
                                     value: Bearer ${env:HERTZBEAT_OTLP_TOKEN}
                                 compression: gzip
                                 timeout: %d
-                  extensions: [%s]
+                  extensions: [%s%s]
                   pipelines:
                     metrics:
                       receivers: [%s]
@@ -226,7 +250,8 @@ public class OtelRuntimeConfigRenderer {
                 exporterTimeoutMillis,
                 exporterTimeoutMillis,
                 gateway.enabled() ? "health_check, file_storage, bearertokenauth" : "health_check, file_storage",
-                metricsReceivers(desiredConfig.hostMetricsEnabled(), sources.prometheusTargets()),
+                agentMetricPort == 0 ? "" : ", ddsubmission",
+                metricsReceivers(desiredConfig.hostMetricsEnabled(), sources.prometheusTargets(), agentMetricPort),
                 commonProcessors,
                 logReceivers(sources.fileLogSources()),
                 commonProcessors,
@@ -342,12 +367,15 @@ public class OtelRuntimeConfigRenderer {
     }
 
     private static String metricsReceivers(
-            boolean hostMetricsEnabled, List<OtelRuntimeSourcePolicy.ResolvedPrometheusTarget> targets) {
-        List<String> receivers = new ArrayList<>(targets.size() + 2);
+            boolean hostMetricsEnabled, List<OtelRuntimeSourcePolicy.ResolvedPrometheusTarget> targets, int agentMetricPort) {
+        List<String> receivers = new ArrayList<>(targets.size() + 3);
         if (hostMetricsEnabled) {
             receivers.add("hostmetrics");
         }
         receivers.add("otlp");
+        if (agentMetricPort != 0) {
+            receivers.add("datadog");
+        }
         targets.forEach(target -> receivers.add("prometheus/" + target.name()));
         return String.join(", ", receivers);
     }

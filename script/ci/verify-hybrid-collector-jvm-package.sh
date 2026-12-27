@@ -91,6 +91,10 @@ PY
       echo "JVM archive is missing its startup or shutdown launcher" >&2
       exit 1
     fi
+    if [ ! -s "$root/bin/collector-process.sh" ] || [ ! -r "$root/bin/collector-process.sh" ]; then
+      echo "JVM archive requires a readable bin/collector-process.sh" >&2
+      exit 1
+    fi
     if [ ! -x "$startup" ] || [ ! -x "$shutdown" ]; then
       echo "JVM startup and shutdown launchers must be executable" >&2
       exit 1

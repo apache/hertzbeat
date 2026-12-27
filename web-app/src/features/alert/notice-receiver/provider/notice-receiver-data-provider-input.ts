@@ -82,8 +82,10 @@ const draftShape = {
   wpushToken: z.string(),
   wpushChannel: z.string(),
   wpushTopicCode: z.string(),
+  teamsWebHookUrl: z.string(),
   configuredSecrets: secretKeyArraySchema,
-  clearSecrets: secretKeyArraySchema
+  clearSecrets: secretKeyArraySchema,
+  savedDestination: z.object({ type: receiverTypeSchema, values: z.array(z.string()) }).nullable()
 };
 const draftSchema = z.object(draftShape);
 const draftFieldNames = Object.keys(draftShape).filter(key => key !== 'id');

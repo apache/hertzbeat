@@ -16,12 +16,14 @@
  */
 
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { ConfigProvider } from 'antd';
 import { useState } from 'react';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { i18n, initializeI18n, loadLocale } from '@/core/i18n/i18n';
 import type { MonitorHistoryChart } from '../model/monitor-detail-model';
 import { HistoryAvailabilityBoundary, HistoryChartEvidence, type HistoryChartImage } from './monitor-history-chart';
+import { MonitorHistoryLegendButton } from './monitor-history-legend-button';
 import { MonitorHistoryImageButton } from './monitor-history-image-button';
 
 const mocks = vi.hoisted(() => ({
@@ -59,6 +61,7 @@ function Harness({
     <I18nextProvider i18n={i18n}>
       <MonitorHistoryImageButton chart={value} image={image} />
       <HistoryAvailabilityBoundary availability={availability}>
+        <MonitorHistoryLegendButton chart={value} title={title} />
         <HistoryChartEvidence chart={value} title={title} onImageReady={setImage} />
       </HistoryAvailabilityBoundary>
     </I18nextProvider>
@@ -83,6 +86,31 @@ describe('monitor history image action', () => {
     mocks.exportPng.mockReturnValue('data:image/png;base64,iVBORw0KGgo=');
   });
   afterEach(() => cleanup());
+
+  it('enlarges only multiple series and exposes each original identity without stealing the image export', async () => {
+    const rows = ['/', '/boot'].map(mounted => ({
+      name: JSON.stringify({ mounted, device: 'root' }),
+      points: [[1000, 12]] as Array<[number, number]>
+    }));
+    const value: MonitorHistoryChart = { ...chart, result: { kind: 'ready', rows } };
+    const view = render(<Harness value={value} title="Disk usage" />, {
+      wrapper: ({ children }) => <ConfigProvider theme={{ token: { motion: false } }}>{children}</ConfigProvider>
+    });
+    await waitFor(() => expect(button()).toBeEnabled());
+    const trigger = screen.getByRole('button', { name: /Disk usage/ });
+    fireEvent.click(trigger);
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('/boot');
+    expect(dialog).toHaveTextContent(rows[0]!.name);
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(2));
+    fireEvent.keyDown(dialog, { key: 'Escape', keyCode: 27 });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(mocks.dispose).toHaveBeenCalledOnce());
+    fireEvent.click(button());
+    expect(mocks.save).toHaveBeenCalledWith(expect.any(String), value);
+    view.rerender(<Harness value={chart} title="Disk usage" />);
+    expect(screen.queryByRole('button', { name: /Disk usage/ })).toBeNull();
+  });
 
   it('waits for the actual runtime and captures it without an extra render or backend call', async () => {
     render(<Harness value={chart} />);

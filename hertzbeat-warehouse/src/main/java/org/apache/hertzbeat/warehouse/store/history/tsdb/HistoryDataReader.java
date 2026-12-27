@@ -75,6 +75,11 @@ public interface HistoryDataReader {
     }
 
 
+    /** Reads a complete bounded set of accepted ERROR and FATAL occurrences for issue inspection. */
+    default LogIssuePopulation errorIssueRecords(org.apache.hertzbeat.common.observability.dto.log.LogComparison.Source source, String release) {
+        throw new UnsupportedOperationException("Error issue inspection unavailable");
+    }
+
     default List<LogEntry> querySortedLogs(
             org.apache.hertzbeat.common.observability.dto.log.LogComparison.Source source, int offset, int limit,
             org.apache.hertzbeat.common.observability.dto.log.LogSort sort) {

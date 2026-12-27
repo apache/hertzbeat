@@ -20,6 +20,7 @@ package org.apache.hertzbeat.manager.service.entity;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.Mockito.inOrder;
@@ -181,6 +182,27 @@ class EntityIdentityWriteModelServiceTest {
     }
 
     @Test
+    void updatingCatalogNameReplacesOnlyDerivedIdentitiesAndKeepsReportedIdentityIds() {
+        ObserveEntity entity = ObserveEntity.builder().id(8L).type("service").name("checkout-new").build();
+        EntityIdentity derived = EntityIdentity.builder().entityId(8L).identityType("derived")
+                .identityKey("service.name").identityValue("checkout").normalizedValue("checkout").build();
+        EntityIdentity reported = EntityIdentity.builder().entityId(8L).identityType("otel")
+                .identityKey("service.name").identityValue("checkout-old").normalizedValue("checkout-old").build();
+        when(entityIdentityDao.findAllByEntityIdOrderByPriorityDescIdAsc(8L)).thenReturn(List.of(derived, reported));
+
+        identityWriteModelService.refreshDerivedIdentities(entity);
+
+        verify(entityIdentityDao).deleteAll(List.of(derived));
+        verify(entityIdentityDao, org.mockito.Mockito.never()).deleteAllByEntityId(8L);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<EntityIdentity>> saved = ArgumentCaptor.forClass(List.class);
+        verify(entityIdentityDao).saveAll(saved.capture());
+        assertEquals(1, saved.getValue().size());
+        assertEquals("checkout-new", saved.getValue().getFirst().getIdentityValue());
+        assertEquals("derived", saved.getValue().getFirst().getIdentityType());
+    }
+
+    @Test
     void replaceIdentitiesBuildsDefaultIdentityRowsWhenInputIsEmpty() {
         ObserveEntity entity = ObserveEntity.builder()
                 .id(8L)
@@ -245,6 +267,46 @@ class EntityIdentityWriteModelServiceTest {
     }
 
     @Test
+    void replaceIdentitiesRejectsObservedAliasCollisionForTheSameServiceNamespace() {
+        ObserveEntity entity = ObserveEntity.builder()
+                .id(10L)
+                .type("service")
+                .name("manual-checkout")
+                .namespace("payments")
+                .workspaceId("team-a")
+                .build();
+        EntityIdentity serviceName = EntityIdentity.builder()
+                .identityType("manual")
+                .identityKey("service.name")
+                .identityValue("checkout")
+                .primaryIdentity(false)
+                .build();
+        EntityIdentity existingObservedAlias = EntityIdentity.builder()
+                .entityId(8L)
+                .identityKey("service.name")
+                .identityValue("checkout")
+                .normalizedValue("checkout")
+                .primaryIdentity(false)
+                .build();
+        when(entityIdentityDao.findAllByIdentityKeyInAndNormalizedValueIn(
+                Set.of("service.name"), Set.of("checkout")))
+                .thenReturn(List.of(existingObservedAlias));
+        when(entityWorkspaceAccessService.findAccessibleEntitiesByIdsForRequestWorkspace(Set.of(8L)))
+                .thenReturn(List.of(ObserveEntity.builder()
+                        .id(8L)
+                        .type("service")
+                        .name("otel-observed")
+                        .namespace("payments")
+                        .workspaceId("team-a")
+                        .build()));
+
+        IllegalArgumentException thrown = assertThrows(IllegalArgumentException.class,
+                () -> identityWriteModelService.replaceIdentities(entity, List.of(serviceName)));
+
+        assertEquals("Entity primary identity already exists for key: service.name.", thrown.getMessage());
+    }
+
+    @Test
     void replaceIdentitiesAllowsSharedNonPrimaryContextIdentities() {
         ObserveEntity entity = ObserveEntity.builder()
                 .id(10L)
@@ -277,5 +339,44 @@ class EntityIdentityWriteModelServiceTest {
         assertEquals(2, rows.size());
         assertEquals("service.namespace", rows.get(1).getIdentityKey());
         assertEquals("shared-namespace", rows.get(1).getIdentityValue());
+    }
+
+    @Test
+    void replaceIdentitiesAllowsSameServiceNameInAnotherNamespace() {
+        ObserveEntity entity = ObserveEntity.builder()
+                .id(11L)
+                .type("service")
+                .name("checkout")
+                .namespace("storefront")
+                .workspaceId("team-a")
+                .build();
+        EntityIdentity primary = EntityIdentity.builder()
+                .identityType("derived")
+                .identityKey("service.name")
+                .identityValue("checkout")
+                .primaryIdentity(true)
+                .build();
+        EntityIdentity existing = EntityIdentity.builder()
+                .entityId(12L)
+                .identityKey("service.name")
+                .identityValue("checkout")
+                .normalizedValue("checkout")
+                .primaryIdentity(true)
+                .build();
+        when(entityIdentityDao.findAllByIdentityKeyInAndNormalizedValueIn(
+                Set.of("service.name"), Set.of("checkout")))
+                .thenReturn(List.of(existing));
+        when(entityWorkspaceAccessService.findAccessibleEntitiesByIdsForRequestWorkspace(Set.of(12L)))
+                .thenReturn(List.of(ObserveEntity.builder()
+                        .id(12L)
+                        .type("service")
+                        .name("checkout")
+                        .namespace("payments")
+                        .workspaceId("team-a")
+                        .build()));
+
+        identityWriteModelService.replaceIdentities(entity, List.of(primary));
+
+        verify(entityIdentityDao).saveAll(anyList());
     }
 }

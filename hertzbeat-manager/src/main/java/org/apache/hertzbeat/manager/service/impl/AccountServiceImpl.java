@@ -109,12 +109,7 @@ public class AccountServiceImpl implements AccountService {
         if (!credentialVerifier.matches(account, loginDto.getCredential())) {
             throw new AuthenticationException("Incorrect Account or Password");
         }
-        if (!credentialVerifier.usable(account)) {
-            throw new AuthenticationException("Expired or Illegal Account");
-        }
-        // Get the roles the user has - rbac
-        List<String> roles = account.getOwnRoles();
-        // Issue TOKEN
+        List<String> roles = managementRoles(account);
         Long credentialVersion = credentialVersion(account);
         String issueToken = issueAccessToken(loginDto.getIdentifier(), roles, PERIOD_TIME, credentialVersion);
         String issueRefresh = issueRefreshToken(loginDto.getIdentifier(), PERIOD_TIME << 5, credentialVersion);
@@ -135,18 +130,12 @@ public class AccountServiceImpl implements AccountService {
             throw new AuthenticationException("Illegal Refresh Token");
         }
         SurenessAccount account = accountProvider.loadAccount(userId);
-        if (account == null) {
-            throw new AuthenticationException("Not Exists This Token Mapping Account");
-        }
-        if (account.isDisabledAccount() || account.isExcessiveAttempts()) {
-            throw new AuthenticationException("Expired or Illegal Account");
-        }
+        List<String> roles = managementRoles(account);
         Long tokenVersion = claims.get(
                 ObservabilityAccessTokenGateway.CLAIM_CREDENTIAL_VERSION, Long.class);
-        if (!credentialVersionMatches(account, tokenVersion)) {
+        if (!VersionedAccount.matchesCredentialVersion(account, tokenVersion)) {
             throw new AuthenticationException("Expired or Illegal Account");
         }
-        List<String> roles = account.getOwnRoles();
         Long credentialVersion = credentialVersion(account);
         String issueToken = issueAccessToken(userId, roles, PERIOD_TIME, credentialVersion);
         String issueRefresh = issueRefreshToken(userId, PERIOD_TIME << 5, credentialVersion);
@@ -160,7 +149,7 @@ public class AccountServiceImpl implements AccountService {
 
     @Override
     public String generateToken(String tokenName, Long expireSeconds, String tokenScope) throws AuthenticationException {
-        return generateToken(tokenName, expireSeconds, tokenScope, AuthTokenScopes.DEFAULT_WORKSPACE_ID);
+        return generateToken(tokenName, expireSeconds, tokenScope, null);
     }
 
     @Override
@@ -195,19 +184,21 @@ public class AccountServiceImpl implements AccountService {
         SubjectSum subjectSum = requireCurrentSubject();
         String userId = getCurrentUserId(subjectSum);
         SurenessAccount account = accountProvider.loadAccount(userId);
-        if (account == null) {
-            throw new AuthenticationException("Not Exists This Token Mapping Account");
+        List<String> roles = managementRoles(account);
+        if (!subjectSum.hasRole("admin")) {
+            throw new AuthenticationException("Administrator access required");
         }
-        if (account.isDisabledAccount() || account.isExcessiveAttempts()) {
-            throw new AuthenticationException("Expired or Illegal Account");
+        String callerWorkspace = StringUtils.defaultIfBlank(
+                AuthTokenRequestContext.currentAuthenticatedWorkspaceId(), AuthTokenRequestContext.currentWorkspaceId());
+        String normalizedWorkspaceId = AuthTokenScopes.normalizeWorkspaceId(StringUtils.defaultIfBlank(workspaceId, callerWorkspace));
+        if (callerWorkspace != null && !callerWorkspace.equals(normalizedWorkspaceId)) {
+            throw new AuthenticationException("Workspace access denied");
         }
-        String normalizedWorkspaceId = AuthTokenScopes.normalizeWorkspaceId(workspaceId);
         long activeTokens = authTokenDao.countByStatusAndCreatorAndTokenScopeAndWorkspaceId(
             TOKEN_STATUS_ACTIVE, userId, normalizedScope, normalizedWorkspaceId);
         if (activeTokens >= MAX_ACTIVE_TOKENS_PER_SCOPE_PER_USER) {
             throw new AuthenticationException("Token quota exceeded");
         }
-        List<String> roles = account.getOwnRoles();
         Long credentialVersion = credentialVersion(account);
         String token = issueApiToken(userId, roles, expireSeconds, normalizedScope, normalizedWorkspaceId,
                 tokenAudience, collectorId, allowedSignals, credentialVersion);
@@ -237,6 +228,13 @@ public class AccountServiceImpl implements AccountService {
         return token;
     }
 
+    private static List<String> managementRoles(SurenessAccount account) throws AuthenticationException {
+        if (!AccountCredentialVerifier.isAdministrator(account)) {
+            throw new AuthenticationException("Administrator access required");
+        }
+        return List.of("admin");
+    }
+
     private void validateTokenExpiration(Long expireSeconds) {
         if (expireSeconds != null
                 && (expireSeconds == 0 || expireSeconds < -1 || expireSeconds > NON_EXPIRING_TOKEN_SECONDS)) {
@@ -257,24 +255,15 @@ public class AccountServiceImpl implements AccountService {
     @Override
     public List<AuthToken> listTokens() {
         SubjectSum subjectSum = SurenessContextHolder.getBindSubject();
-        if (subjectSum == null) {
+        if (subjectSum == null || !subjectSum.hasRole("admin")) {
             return List.of();
         }
         String workspaceId = AuthTokenRequestContext.currentWorkspaceId();
         if (StringUtils.isNotBlank(workspaceId)) {
-            String normalizedWorkspaceId = AuthTokenScopes.normalizeWorkspaceId(workspaceId);
-            if (subjectSum.hasRole("admin")) {
-                return authTokenDao.findByStatusAndWorkspaceId(TOKEN_STATUS_ACTIVE, normalizedWorkspaceId);
-            }
-            return authTokenDao.findByStatusAndCreatorAndWorkspaceId(
-                    TOKEN_STATUS_ACTIVE,
-                    getCurrentUserId(subjectSum),
-                    normalizedWorkspaceId);
+            return authTokenDao.findByStatusAndWorkspaceId(
+                    TOKEN_STATUS_ACTIVE, AuthTokenScopes.normalizeWorkspaceId(workspaceId));
         }
-        if (subjectSum.hasRole("admin")) {
-            return authTokenDao.findByStatus(TOKEN_STATUS_ACTIVE);
-        }
-        return authTokenDao.findByStatusAndCreator(TOKEN_STATUS_ACTIVE, getCurrentUserId(subjectSum));
+        return authTokenDao.findByStatus(TOKEN_STATUS_ACTIVE);
     }
 
     @Override
@@ -282,12 +271,12 @@ public class AccountServiceImpl implements AccountService {
     public TokenRevocationResult deleteToken(Long id) throws AuthenticationException {
         SubjectSum subjectSum = requireCurrentSubject();
         String userId = getCurrentUserId(subjectSum);
+        if (!subjectSum.hasRole("admin")) {
+            throw new AuthenticationException("Administrator access required");
+        }
         AuthToken token = authTokenDao.findByIdForUpdate(id).orElse(null);
         if (token == null) {
             return TokenRevocationResult.MISSING;
-        }
-        if (!subjectSum.hasRole("admin") && !StringUtils.equals(userId, token.getCreator())) {
-            throw new AuthenticationException("No permission");
         }
         String workspaceId = AuthTokenRequestContext.currentWorkspaceId();
         if (StringUtils.isNotBlank(workspaceId)
@@ -369,6 +358,9 @@ public class AccountServiceImpl implements AccountService {
 
     @Override
     public String checkSessionAccess(String userId, List<String> claimedRoles, Long credentialVersion) {
+        if (claimedRoles == null || !claimedRoles.contains("admin")) {
+            return "Administrator access required";
+        }
         return checkCurrentAccess(userId, claimedRoles, credentialVersion);
     }
 
@@ -377,7 +369,7 @@ public class AccountServiceImpl implements AccountService {
             return "Token owner account is no longer valid";
         }
         SurenessAccount account = accountProvider.loadAccount(userId);
-        if (!credentialVersionMatches(account, credentialVersion)) {
+        if (!VersionedAccount.matchesCredentialVersion(account, credentialVersion)) {
             return "Token credentials are outdated";
         }
         return currentAccountAccess(account, claimedRoles);
@@ -456,11 +448,6 @@ public class AccountServiceImpl implements AccountService {
 
     private static Long credentialVersion(SurenessAccount account) {
         return account instanceof VersionedAccount versioned ? versioned.credentialVersion() : null;
-    }
-
-    private static boolean credentialVersionMatches(SurenessAccount account, Long claimedVersion) {
-        return !(account instanceof VersionedAccount versioned)
-                || claimedVersion != null && claimedVersion == versioned.credentialVersion();
     }
 
     private static String maskToken(String token) {

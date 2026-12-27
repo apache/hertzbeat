@@ -20,7 +20,7 @@ Retrieve the HTTP monitoring port of Apache Yarn. Value: `yarn.resourcemanager.w
 | Target Host      | IP address, IPV6, or domain name of the monitored endpoint. Without protocol header.      |
 | Port             | Monitoring port number of Apache Yarn, default is 8088.                                   |
 | Query Timeout    | Timeout for querying Apache Yarn, in milliseconds, default is 6000 milliseconds.          |
-| Metrics Interval | Time interval for monitoring data collection, in seconds, minimum interval is 30 seconds. |
+| Metrics Interval | Time interval for monitoring data collection, in seconds, minimum interval is 10 seconds. |
 
 ### Collected Metrics
 

@@ -20,7 +20,7 @@ import type { MetricSeries } from './explore-signal-model';
 export function groupMetricSeriesSummary(series: MetricSeries[]) {
   const groups = new Map<string, { item: MetricSeries; number: number }[]>();
   series.forEach((item, index) => {
-    const identity = JSON.stringify([item.name, item.unit ?? null]);
+    const identity = JSON.stringify([item.name, item.alias ?? null, item.unit ?? null]);
     const rows = groups.get(identity) ?? [];
     rows.push({ item, number: index + 1 });
     groups.set(identity, rows);
@@ -30,7 +30,8 @@ export function groupMetricSeriesSummary(series: MetricSeries[]) {
     rows,
     common: Object.fromEntries(
       Object.entries(rows[0]!.item.labels ?? {}).filter(
-        ([key, value]) => key !== '__name__' && rows.every(({ item }) => item.labels?.[key] === value)
+        ([key, value]) =>
+          key !== '__name__' && rows.every(({ item }) => Object.hasOwn(item.labels, key) && item.labels[key] === value)
       )
     )
   }));

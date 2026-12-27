@@ -21,7 +21,7 @@ import { useTranslation } from 'react-i18next';
 import { OperationalSection, OperationalStatePanel } from '@/shared/operational-page';
 
 import type { EntityDetail, EntityRecord } from '../model/entity-contract';
-import { localizeEntityCode } from '../model/entity-display';
+import { entityStatusReason, localizeEntityCode } from '../model/entity-display';
 import { EntityEvidenceSources } from './entity-evidence-sources';
 import styles from './entity-view.module.css';
 import { EntityDetailSection } from './entity-detail-navigation';
@@ -78,7 +78,7 @@ function baseItems(t: (key: string) => string, detail: EntityDetail) {
       label: t('entity.fields.reason'),
       children: (
         <span id="entity-status-evidence" tabIndex={-1}>
-          {detail.status?.reason || '—'}
+          {entityStatusReason(detail.status, t('entity.noLiveEvidence'))}
         </span>
       )
     },

@@ -32,9 +32,11 @@ import { compactTablePageSizes } from '@/shared/pagination';
 import { readZeroBasedPage, writeZeroBasedPage } from '@/shared/query-context';
 
 import { channelValidationErrors } from './notice-receiver-channel-validation';
+import { savedSecretDestination, secretToReenter } from './notice-receiver-secret-binding';
 
 export * from './notice-receiver-catalog';
 export type * from './notice-receiver-types';
+export { secretToReenter } from './notice-receiver-secret-binding';
 
 export const noticeReceiverPageSizes = compactTablePageSizes;
 export type NoticeReceiverQuery = { name: string; pageIndex: number; pageSize: number };
@@ -91,8 +93,10 @@ export function createNoticeReceiverDraft(): NoticeReceiverDraft {
     wpushToken: '',
     wpushChannel: '',
     wpushTopicCode: '',
+    teamsWebHookUrl: '',
     configuredSecrets: [],
-    clearSecrets: []
+    clearSecrets: [],
+    savedDestination: null
   };
 }
 
@@ -127,6 +131,8 @@ export function validateNoticeReceiverDraft(draft: NoticeReceiverDraft) {
   invalid.push(...requiredFieldErrors(draft));
   invalid.push(...activeValueErrors(draft));
   invalid.push(...channelValidationErrors(draft, hasSecret));
+  const reenter = secretToReenter(draft);
+  if (reenter) invalid.push(reenter);
   if (!hasUniqueSecrets(draft.configuredSecrets)) invalid.push('configuredSecrets');
   if (!hasUniqueSecrets(draft.clearSecrets)) invalid.push('clearSecrets');
   const recipientKey = draft.type === 14 ? feiShuRecipientKeys[draft.larkReceiveType] : undefined;
@@ -182,7 +188,7 @@ function requireValidNoticeReceiverDraft(draft: NoticeReceiverDraft) {
   if (invalid.length > 0) throw new NoticeReceiverInputError(invalid);
 }
 
-export class NoticeReceiverInputError extends Error {
+class NoticeReceiverInputError extends Error {
   readonly code = 'NOTICE_RECEIVER_INPUT_INVALID';
   readonly fields: readonly string[];
 
@@ -209,21 +215,22 @@ export function expectedNoticeReceiverEvidence(draft: NoticeReceiverDraft) {
 }
 
 export function noticeReceiverDraftFromDetail(receiver: NoticeReceiver): NoticeReceiverDraft {
-  const draft = createNoticeReceiverDraft();
-  return {
-    ...draft,
+  const draft = {
+    ...createNoticeReceiverDraft(),
     id: receiver.id,
     name: receiver.name,
     type: receiver.type,
     ...receiver.options,
+    originalOptions: { ...receiver.options },
     configuredSecrets: [...receiver.configuredSecrets],
     clearSecrets: []
   } as NoticeReceiverDraft;
+  return { ...draft, savedDestination: savedSecretDestination(draft) };
 }
 
 export function selectNoticeReceiverType(draft: NoticeReceiverDraft, type: NoticeReceiverType): NoticeReceiverDraft {
   const selected = { ...createNoticeReceiverDraft(), name: draft.name, type };
-  return draft.id === undefined ? selected : { ...selected, id: draft.id };
+  return draft.id === undefined ? selected : { ...selected, id: draft.id, savedDestination: draft.savedDestination };
 }
 
 export function updateNoticeReceiverDraft(draft: NoticeReceiverDraft, patch: Partial<NoticeReceiverDraft>) {
@@ -231,7 +238,9 @@ export function updateNoticeReceiverDraft(draft: NoticeReceiverDraft, patch: Par
     const value = patch[key];
     return typeof value === 'string' && Boolean(value.trim());
   });
-  return { ...draft, ...patch, clearSecrets: draft.clearSecrets.filter(key => !replacements.includes(key)) };
+  const next = { ...draft, ...patch, clearSecrets: draft.clearSecrets.filter(key => !replacements.includes(key)) };
+  if (draft.type === 2 && patch.hookAuthType === 'None') next.hookAuthToken = '';
+  return next;
 }
 
 export function setNoticeReceiverSecretCleared(

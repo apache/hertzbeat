@@ -18,6 +18,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  anonymousSession,
   getSession,
   isDefiniteSessionRefreshFailure,
   loginSession,
@@ -29,7 +30,7 @@ import {
 const authenticatedSession = {
   authenticated: true,
   username: 'operator',
-  roles: ['ADMIN'],
+  roles: ['admin'],
   workspaceId: 'default',
   expiresAt: '2030-01-01T00:00:00Z'
 };
@@ -57,9 +58,10 @@ describe('UI session API contract', () => {
       .mockResolvedValueOnce(success(null));
     vi.stubGlobal('fetch', fetchMock);
 
-    await getSession();
-    await loginSession('operator', 'credential-value');
-    await refreshSession();
+    const expected = { ...authenticatedSession, roles: ['ADMIN'] };
+    await expect(getSession()).resolves.toEqual(expected);
+    await expect(loginSession('operator', 'credential-value')).resolves.toEqual(expected);
+    await expect(refreshSession()).resolves.toEqual(expected);
     await logoutSession();
 
     expect(fetchMock).toHaveBeenNthCalledWith(
@@ -92,18 +94,33 @@ describe('UI session API contract', () => {
     expect(fetchMock.mock.calls[1]?.[0]).not.toContain('credential-value');
   });
 
-  it('normalizes role case and whitespace once and keeps canonical roles unique', async () => {
+  it('accepts the exact administrator role and exposes only its canonical UI permission', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn<typeof fetch>().mockResolvedValue(
-        success({
-          ...authenticatedSession,
-          roles: [' admin ', 'ADMIN', ' operator ', 'operator']
-        })
-      )
+      vi.fn<typeof fetch>().mockResolvedValue(success({ ...authenticatedSession, roles: ['user', 'admin'] }))
     );
+    await expect(getSession()).resolves.toMatchObject({ authenticated: true, roles: ['ADMIN'] });
+  });
 
-    await expect(getSession()).resolves.toMatchObject({ roles: ['ADMIN', 'OPERATOR'] });
+  it.each(['guest', 'user', 'ADMIN', ' admin ', 'operator'])('retires a %s management session', async role => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn<typeof fetch>()
+        .mockImplementation(() => Promise.resolve(success({ ...authenticatedSession, roles: [role] })))
+    );
+    await expect(getSession()).resolves.toEqual(anonymousSession);
+    await expect(loginSession('operator', 'fixture')).rejects.toMatchObject({ kind: 'invalid-credentials' });
+    await expect(refreshSession()).rejects.toMatchObject({ kind: 'error' });
+  });
+
+  it('rejects anonymous success responses on login and refresh', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>().mockImplementation(() => Promise.resolve(success(anonymousSession)))
+    );
+    await expect(loginSession('operator', 'fixture')).rejects.toMatchObject({ kind: 'invalid-credentials' });
+    await expect(refreshSession()).rejects.toMatchObject({ kind: 'error' });
   });
 
   it('rejects session payloads that expose tokens or violate authenticated identity', async () => {

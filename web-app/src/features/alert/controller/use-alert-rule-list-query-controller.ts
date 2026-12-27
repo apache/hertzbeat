@@ -15,7 +15,8 @@
  * limitations under the License.
  */
 
-import { useLocation, useSearchParams } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
+import { useOwnedSearchParams } from '@/shared/navigation/use-owned-search-params';
 
 import { useCanonicalQuerySearch, useStringQueryDraft } from '@/shared/query-context';
 import { alertRoutePaths } from '@/shared/navigation/app-paths';
@@ -25,7 +26,7 @@ import { readAlertRuleQuery, writeAlertRuleQuery, type AlertRuleQuery } from '..
 /** Owns the Alert Rule list URL and its unsent search draft. */
 export function useAlertRuleListQueryController() {
   const location = useLocation();
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useOwnedSearchParams();
   const locationSearch = params.toString();
   const query = readAlertRuleQuery(params);
   const source = writeAlertRuleQuery(query).toString();

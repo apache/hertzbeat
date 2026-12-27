@@ -23,6 +23,7 @@ import static org.mockito.Mockito.when;
 
 import com.usthe.sureness.configuration.SurenessJakartaServletFilter;
 import com.usthe.sureness.mgt.SecurityManager;
+import com.usthe.sureness.provider.SurenessAccountProvider;
 import jakarta.servlet.Filter;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
@@ -35,7 +36,8 @@ class SurenessSpring7CompatibilityConfigurationTest {
         SecurityManager securityManager = mock(SecurityManager.class);
         ObjectProvider<SecurityManager> provider = providerFor(securityManager);
         SurenessSpring7FilterRegistrationPostProcessor postProcessor =
-                new SurenessSpring7FilterRegistrationPostProcessor(provider);
+                new SurenessSpring7FilterRegistrationPostProcessor(
+                        provider, providerFor(mock(SurenessAccountProvider.class)));
         FilterRegistrationBean<Filter> registration = new FilterRegistrationBean<>();
         registration.setName("SurenessFilter");
         registration.setFilter(new SurenessJakartaServletFilter(securityManager));
@@ -55,7 +57,8 @@ class SurenessSpring7CompatibilityConfigurationTest {
     void leavesRegistrationsWithAnotherNameOrFilterTypeUntouched() {
         SecurityManager securityManager = mock(SecurityManager.class);
         SurenessSpring7FilterRegistrationPostProcessor postProcessor =
-                new SurenessSpring7FilterRegistrationPostProcessor(providerFor(securityManager));
+                new SurenessSpring7FilterRegistrationPostProcessor(
+                        providerFor(securityManager), providerFor(mock(SurenessAccountProvider.class)));
         Filter firstFilter = mock(Filter.class);
         FilterRegistrationBean<Filter> wrongName = registration("AnotherFilter",
                 new SurenessJakartaServletFilter(securityManager));
@@ -69,9 +72,9 @@ class SurenessSpring7CompatibilityConfigurationTest {
     }
 
     @SuppressWarnings("unchecked")
-    private static ObjectProvider<SecurityManager> providerFor(SecurityManager securityManager) {
-        ObjectProvider<SecurityManager> provider = mock(ObjectProvider.class);
-        when(provider.getObject()).thenReturn(securityManager);
+    private static <T> ObjectProvider<T> providerFor(T value) {
+        ObjectProvider<T> provider = mock(ObjectProvider.class);
+        when(provider.getObject()).thenReturn(value);
         return provider;
     }
 

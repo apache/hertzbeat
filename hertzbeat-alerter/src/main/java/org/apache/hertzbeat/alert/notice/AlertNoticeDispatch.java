@@ -37,6 +37,7 @@ import org.apache.hertzbeat.common.entity.alerter.NoticeRule;
 import org.apache.hertzbeat.common.entity.alerter.NoticeTemplate;
 import org.apache.hertzbeat.common.entity.alerter.SingleAlert;
 import org.apache.hertzbeat.alert.service.NoticeConfigService;
+import org.apache.hertzbeat.alert.util.NoticeReceiverMaskUtil;
 import org.apache.hertzbeat.common.constants.CommonConstants;
 import org.apache.hertzbeat.common.util.JsonUtil;
 import org.apache.hertzbeat.plugin.PostAlertPlugin;
@@ -99,7 +100,12 @@ public class AlertNoticeDispatch {
                 log.error("alert does not have mapping default notice template. type: {}.", alertNotifyHandler.type());
                 throw new NullPointerException(alertNotifyHandler.type() + " does not have mapping default notice template");
             }
-            alertNotifyHandler.send(receiver, noticeTemplate, alert);
+            try {
+                alertNotifyHandler.send(receiver, noticeTemplate, alert);
+            } catch (AlertNoticeException e) {
+                // the message is logged for scheduled alerts and thrown to the test-send caller; receiver secrets must not appear
+                throw new AlertNoticeException(NoticeReceiverMaskUtil.redactSecrets(e.getMessage(), receiver));
+            }
             return true;
         }
         return false;
@@ -204,15 +210,23 @@ public class AlertNoticeDispatch {
     }
 
     private GroupAlert scopeAlertToRule(GroupAlert alert, NoticeRule rule) {
-        if (rule.isFilterAll() || rule.getLabels() == null || rule.getLabels().isEmpty()
-                || alert.getAlerts() == null) {
+        List<SingleAlert> matchingAlerts = alert.getAlerts();
+        if (matchingAlerts == null) {
             return alert;
         }
-        List<SingleAlert> matchingAlerts = alert.getAlerts().stream()
-                .filter(singleAlert -> singleAlert.getLabels() != null
-                        && rule.getLabels().entrySet().stream().allMatch(label ->
-                                Objects.equals(label.getValue(), singleAlert.getLabels().get(label.getKey()))))
-                .toList();
+        if (rule.isFilterAll() || rule.getLabels() == null || rule.getLabels().isEmpty()) {
+            // The durable group can remain firing while every member in this delivery has recovered.
+            if (!CommonConstants.ALERT_STATUS_FIRING.equals(alert.getStatus()) || matchingAlerts.isEmpty()
+                    || matchingAlerts.stream().anyMatch(member -> !CommonConstants.ALERT_STATUS_RESOLVED.equals(member.getStatus()))) {
+                return alert;
+            }
+        } else {
+            matchingAlerts = matchingAlerts.stream()
+                    .filter(singleAlert -> singleAlert.getLabels() != null
+                            && rule.getLabels().entrySet().stream().allMatch(label ->
+                                    Objects.equals(label.getValue(), singleAlert.getLabels().get(label.getKey()))))
+                    .toList();
+        }
         Map<String, String> commonLabels = extractCommonAttributes(matchingAlerts, SingleAlert::getLabels);
         Map<String, String> commonAnnotations =
                 extractCommonAttributes(matchingAlerts, SingleAlert::getAnnotations);
@@ -220,6 +234,7 @@ public class AlertNoticeDispatch {
         String groupKey = Objects.equals(groupLabels, alert.getGroupLabels())
                 ? alert.getGroupKey() : generateGroupKey(groupLabels);
         return GroupAlert.builder()
+                .workspaceId(alert.getWorkspaceId())
                 .id(alert.getId())
                 .groupKey(groupKey)
                 .status(determineGroupStatus(matchingAlerts))

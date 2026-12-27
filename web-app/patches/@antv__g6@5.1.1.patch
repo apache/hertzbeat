@@ -1,0 +1,9 @@
+diff --git a/esm/transforms/get-edge-actual-ends.js b/esm/transforms/get-edge-actual-ends.js
+--- a/esm/transforms/get-edge-actual-ends.js
++++ b/esm/transforms/get-edge-actual-ends.js
+@@ -1,4 +1,4 @@
+ import { COMBO_KEY } from '../constants';
+-import { idOf } from '../exports';
++import { idOf } from '../utils/id';
+ import { findActualConnectNodeData } from '../utils/edge';
+ import { BaseTransform } from './base-transform';

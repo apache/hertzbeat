@@ -62,7 +62,7 @@ export const loadInstrumentationCatalog = (signal?: AbortSignal) =>
 export const loadIntakeProfiles = (signal?: AbortSignal) =>
   request(`${ROOT}/intake-profiles`, get(signal), parseIntakeProfilesResponse);
 export const renderInstrumentationGuide = (value: RenderRequest, signal?: AbortSignal) =>
-  request(`${ROOT}/render`, post(copyRequest(value), signal), response => {
+  request(`${ROOT}/render`, post(copyRequest(value, 'render'), signal), response => {
     const parsed = parseRenderResponse(response);
     if (
       parsed.sourceKind !== value.sourceKind ||
@@ -75,12 +75,12 @@ export const renderInstrumentationGuide = (value: RenderRequest, signal?: AbortS
     return parsed;
   });
 export const detectInstrumentationSignals = (value: DetectionRequest, signal?: AbortSignal) =>
-  request(`${ROOT}/detect`, post(copyRequest(value), signal), response => {
+  request(`${ROOT}/detect`, post(copyRequest(value, 'detect'), signal), response => {
     const parsed = parseDetectionResponse(response);
     if (
       !sameSelection(parsed.context, value) ||
       parsed.context.intakeProfileId !== value.intakeProfileId ||
-      parsed.context.startedAt !== value.startedAt ||
+      parsed.context.startedAt !== (value.startedAt ?? parsed.detectedAt) ||
       !sameService(parsed.context.service, value.service)
     ) {
       throw new InstrumentationContractError('detection response did not match request', undefined);
@@ -120,12 +120,12 @@ const post = (body: RenderRequest | DetectionRequest, signal?: AbortSignal): Req
   ...(signal ? { signal } : {})
 });
 
-function copyRequest<T extends RenderRequest | DetectionRequest>(value: T): T {
+function copyRequest(value: RenderRequest | DetectionRequest, action: 'render' | 'detect') {
   // An explicit allowlist keeps browser-only token state out of transport and errors.
   return {
-    schemaVersion: 2,
+    schemaVersion: 2 as const,
     sourceKind: value.sourceKind,
-    ...(value.recipeId ? { recipeId: value.recipeId } : {}),
+    recipeId: value.recipeId,
     ...(value.language ? { language: value.language } : {}),
     ...(value.framework ? { framework: value.framework } : {}),
     ...(value.method ? { method: value.method } : {}),
@@ -133,8 +133,53 @@ function copyRequest<T extends RenderRequest | DetectionRequest>(value: T): T {
     ...(value.platform ? { platform: value.platform } : {}),
     intakeProfileId: value.intakeProfileId,
     service: canonicalServiceIdentity(value.service),
-    ...('startedAt' in value ? { startedAt: value.startedAt } : {})
-  } as T;
+    ...(action === 'render' && 'setup' in value && value.setup ? { setup: copySetup(value.setup) } : {}),
+    ...(action === 'detect' && 'startedAt' in value ? { startedAt: value.startedAt } : {})
+  };
+}
+
+function copySetup({
+  transport,
+  entrypoint,
+  djangoSettingsModule,
+  hybrid,
+  launch
+}: NonNullable<RenderRequest['setup']>) {
+  const {
+    identity,
+    managerHost,
+    managerPort,
+    collectorIp,
+    intervalSeconds,
+    metricsUrl,
+    timeoutSeconds,
+    requestUrl,
+    logPath,
+    pathProfile
+  } = hybrid ?? {};
+  const { mode, target, namespace, container } = launch ?? {};
+  return {
+    transport,
+    entrypoint,
+    djangoSettingsModule,
+    ...(launch ? { launch: { mode, target, namespace, container } } : {}),
+    ...(hybrid
+      ? {
+          hybrid: {
+            identity,
+            managerHost,
+            managerPort,
+            collectorIp,
+            intervalSeconds,
+            metricsUrl,
+            timeoutSeconds,
+            requestUrl,
+            logPath,
+            pathProfile
+          }
+        }
+      : {})
+  };
 }
 
 function sameService(left: RenderRequest['service'], right: RenderRequest['service']) {

@@ -17,3 +17,4 @@
 
 export * from './operational-page';
 export * from './operational-search-control';
+export * from './operational-form-details';

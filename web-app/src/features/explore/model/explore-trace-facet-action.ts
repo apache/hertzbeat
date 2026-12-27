@@ -15,6 +15,12 @@
  * limitations under the License.
  */
 
+import {
+  TRACE_OPERATION_CONTRACT,
+  encodeTraceOperation,
+  parseTraceOperation,
+  validOperationLiteral
+} from './explore-trace-operation';
 import type { TraceExploreQuery } from './explore-query';
 import type { TraceFacetField } from './explore-trace-analytics';
 import type { ExploreDraftFieldUpdate, TraceExploreSubmissionDraft } from './explore-submission-model';
@@ -23,7 +29,7 @@ import { quoteTraceFacetValue, traceClauseValues } from './explore-trace-facet-v
 export type TraceFacetMode = 'include' | 'exclude';
 type Draft = Pick<
   TraceExploreSubmissionDraft,
-  'serviceName' | 'environment' | 'query' | 'resourceFilter' | 'attributeFilter'
+  'serviceName' | 'environment' | 'query' | 'resourceFilter' | 'attributeFilter' | 'traceOperation'
 >;
 const bindings = {
   serviceName: { filter: 'resourceFilter', key: 'service.name', fixed: 'serviceName' },
@@ -31,6 +37,7 @@ const bindings = {
   environment: { filter: 'resourceFilter', key: 'deployment.environment.name', fixed: 'environment' }
 } as const;
 export function readTraceFacetGroup(draft: Draft, scope: TraceExploreQuery, field: TraceFacetField) {
+  if (field === 'operationName' && scope.traceOperation !== undefined) return readTypedGroup(draft, scope);
   const binding = bindings[field],
     parsed = parseLogFilterExpression(draft[binding.filter]);
   const clause = parsed.valid ? parsed.clauses.find(item => item.field === binding.key) : undefined;
@@ -64,9 +71,15 @@ export function traceFacetAction(
   mode: TraceFacetMode = readTraceFacetGroup(draft, scope, field).mode
 ): ExploreDraftFieldUpdate | undefined {
   const group = readTraceFacetGroup(draft, scope, field);
-  if (group.state !== 'ready' || !quoteTraceFacetValue(value)) return undefined;
+  if (
+    group.state !== 'ready' ||
+    !(field === 'operationName' && scope.traceOperation !== undefined
+      ? validOperationLiteral(value)
+      : quoteTraceFacetValue(value))
+  )
+    return undefined;
   const values = group.values.includes(value) ? group.values.filter(item => item !== value) : [...group.values, value];
-  return updateGroup(draft, field, values, mode);
+  return updateGroup(draft, scope, field, values, mode);
 }
 export function traceFacetModeAction(
   draft: Draft,
@@ -75,7 +88,9 @@ export function traceFacetModeAction(
   mode: TraceFacetMode
 ): ExploreDraftFieldUpdate | undefined {
   const group = readTraceFacetGroup(draft, scope, field);
-  return group.state === 'ready' && group.values.length ? updateGroup(draft, field, group.values, mode) : undefined;
+  return group.state === 'ready' && group.values.length
+    ? updateGroup(draft, scope, field, group.values, mode)
+    : undefined;
 }
 export function traceFacetClearAction(
   draft: Draft,
@@ -83,14 +98,28 @@ export function traceFacetClearAction(
   field: TraceFacetField
 ): ExploreDraftFieldUpdate | undefined {
   const group = readTraceFacetGroup(draft, scope, field);
-  return group.state === 'ready' && group.values.length ? updateGroup(draft, field, [], group.mode) : undefined;
+  return group.state === 'ready' && group.values.length ? updateGroup(draft, scope, field, [], group.mode) : undefined;
 }
 function updateGroup(
   draft: Draft,
+  scope: TraceExploreQuery,
   field: TraceFacetField,
   values: string[],
   mode: TraceFacetMode
 ): ExploreDraftFieldUpdate | undefined {
+  if (field === 'operationName' && scope.traceOperation !== undefined) {
+    try {
+      return {
+        field: 'traceOperation',
+        value: encodeTraceOperation({
+          contract: TRACE_OPERATION_CONTRACT,
+          operationSet: values.length ? { match: mode, values } : null
+        })
+      };
+    } catch {
+      return undefined;
+    }
+  }
   const binding = bindings[field],
     parsed = parseLogFilterExpression(draft[binding.filter]);
   if (!parsed.valid) return undefined;
@@ -104,4 +133,13 @@ function updateGroup(
   const value = serializeLogFilterExpression(clauses);
   if (clauses.length && value === undefined) return undefined;
   return { field: binding.filter, value: value ?? '' };
+}
+
+function readTypedGroup(draft: Draft, scope: TraceExploreQuery) {
+  const state = parseTraceOperation(draft.traceOperation);
+  return {
+    state: state && !scope.traceStructure ? ('ready' as const) : ('locked' as const),
+    values: state?.operationSet?.values ?? [],
+    mode: state?.operationSet?.match ?? 'include'
+  };
 }

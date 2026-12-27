@@ -31,57 +31,60 @@ import {
   createPublicAccessConfigDraft,
   publicAccessConfigDraftValid,
   samePublicAccessConfig,
+  type PublicAccessConfig,
   type PublicAccessConfigDraft
 } from '../model/public-access-config-model';
 
-export function usePublicAccessConfigController(canConfigure: boolean) {
+export function usePublicAccessConfigController(canConfigure: boolean, onIntakeSaved?: () => void) {
   const { message } = App.useApp();
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const query = useQuery({
-    queryKey: publicAccessConfigQueryKey,
-    queryFn: ({ signal }) => loadPublicAccessConfig(signal),
-    retry: false
-  });
-  const [draft, setDraft] = useState<PublicAccessConfigDraft | null>(null);
+  const intakeOnly = Boolean(onIntakeSaved);
+  const query = usePublishedAddresses(intakeOnly);
+  const [draft, setDraft] = useState<{ baseline: PublicAccessConfig; fields: PublicAccessConfigDraft } | null>(null);
   const command = usePublicAccessSaveOwnership(canConfigure);
-  const current = query.data ? (draft ?? createPublicAccessConfigDraft(query.data)) : null;
-  const payload = current ? buildPublicAccessConfigPayload(current) : null;
-  const dirty = Boolean(payload && query.data && !samePublicAccessConfig(payload, query.data));
+  const current = query.data ? (draft?.fields ?? createPublicAccessConfigDraft(query.data)) : null;
+  const { payload, valid, dirty } = describeDraft(current, query.data, intakeOnly);
 
   const update = (field: keyof PublicAccessConfigDraft, value: string) => {
     const baseline = query.data;
-    if (!command.canEdit() || !baseline) return;
-    setDraft(previous => ({ ...(previous ?? createPublicAccessConfigDraft(baseline)), [field]: value }));
+    if (!command.canEdit() || !baseline || (intakeOnly && field === 'publicBaseUrl')) return;
+    setDraft(previous => ({
+      baseline: previous?.baseline ?? baseline,
+      fields: { ...(previous?.fields ?? createPublicAccessConfigDraft(baseline)), [field]: value }
+    }));
   };
 
   const save = async () => {
-    if (!command.canEdit() || !payload || !current || !publicAccessConfigDraftValid(current)) return;
+    if (!command.canEdit() || !payload || !valid || !draft) return;
     const owner = command.begin();
     try {
-      const saved = await savePublicAccessConfig(payload);
+      const receipt = await publishAddresses(payload, intakeOnly ? draft.baseline : undefined, () =>
+        command.isCurrent(owner)
+      );
       if (!command.isCurrent(owner)) return;
-      queryClient.setQueryData(publicAccessConfigQueryKey, saved);
-      setDraft(null);
-      void message.success(t('systemConfig.publicAccess.saveSuccess'));
-    } catch {
-      if (!command.isCurrent(owner)) return;
-      const reread = await proveWrite(payload);
-      if (!command.isCurrent(owner)) return;
-      if (reread) {
-        queryClient.setQueryData(publicAccessConfigQueryKey, reread);
-        setDraft(null);
-        void message.success(t('systemConfig.publicAccess.saveSuccess'));
-      } else {
+      if (!receipt) {
         void message.error(t('systemConfig.publicAccess.saveFailed'));
+        return;
       }
+      queryClient.setQueryData(publicAccessConfigQueryKey, receipt.addresses);
+      setDraft(null);
+      if (receipt.conflict) {
+        void message.error(t('systemConfig.publicAccess.intakeChanged'));
+        return;
+      }
+      void message.success(t('systemConfig.publicAccess.saveSuccess'));
+      onIntakeSaved?.();
     } finally {
       command.finish(owner);
     }
   };
 
   return {
-    state: publicAccessViewState(query, current, dirty, command.saving),
+    state:
+      onIntakeSaved && query.isFetching
+        ? { kind: 'loading' as const }
+        : publicAccessViewState(query, current, dirty, command.saving, valid),
     actions: {
       discard: () => command.canEdit() && setDraft(null),
       retry: () => void query.refetch(),
@@ -91,6 +94,31 @@ export function usePublicAccessConfigController(canConfigure: boolean) {
   };
 }
 
+function usePublishedAddresses(intakeOnly: boolean) {
+  return useQuery({
+    queryKey: publicAccessConfigQueryKey,
+    refetchOnMount: intakeOnly ? 'always' : true,
+    refetchOnWindowFocus: !intakeOnly,
+    queryFn: ({ signal }) => loadPublicAccessConfig(signal),
+    retry: false
+  });
+}
+
+function describeDraft(
+  current: PublicAccessConfigDraft | null,
+  data: PublicAccessConfig | undefined,
+  intakeOnly: boolean
+) {
+  const payload = current ? buildPublicAccessConfigPayload(current) : null;
+  const valid = Boolean(
+    current &&
+    publicAccessConfigDraftValid(current) &&
+    (!intakeOnly || payload?.serverOtlpHttpEndpoint || payload?.serverOtlpGrpcEndpoint)
+  );
+  const dirty = Boolean(payload && data && !samePublicAccessConfig(payload, data));
+  return { payload, valid, dirty };
+}
+
 function publicAccessViewState(
   query: Pick<
     UseQueryResult<Awaited<ReturnType<typeof loadPublicAccessConfig>>>,
@@ -98,7 +126,8 @@ function publicAccessViewState(
   >,
   current: PublicAccessConfigDraft | null,
   dirty: boolean,
-  saving: boolean
+  saving: boolean,
+  valid: boolean
 ) {
   if (query.isPending) return { kind: 'loading' } as const;
   if (query.isError) {
@@ -107,7 +136,7 @@ function publicAccessViewState(
     };
   }
   if (query.data && current) {
-    return { kind: 'ready' as const, current, dirty, saving, valid: publicAccessConfigDraftValid(current) };
+    return { kind: 'ready' as const, current, dirty, saving, valid };
   }
   return { kind: 'unavailable' } as const;
 }
@@ -151,6 +180,21 @@ function usePublicAccessSaveOwnership(canConfigure: boolean) {
       setSaving(false);
     }
   };
+}
+
+async function publishAddresses(
+  payload: PublicAccessConfig,
+  baseline: PublicAccessConfig | undefined,
+  isCurrent: () => boolean
+) {
+  // The setup dialog edits a subset of the shared settings. Check the entire snapshot before replacing it.
+  if (baseline) {
+    const latest = await loadPublicAccessConfig().catch(() => null);
+    if (!isCurrent() || !latest) return null;
+    if (!samePublicAccessConfig(latest, baseline)) return { conflict: true, addresses: latest };
+  }
+  const addresses = await savePublicAccessConfig(payload).catch(() => (isCurrent() ? proveWrite(payload) : null));
+  return addresses ? { conflict: Boolean(baseline && !samePublicAccessConfig(addresses, payload)), addresses } : null;
 }
 
 async function proveWrite(intended: ReturnType<typeof buildPublicAccessConfigPayload>) {

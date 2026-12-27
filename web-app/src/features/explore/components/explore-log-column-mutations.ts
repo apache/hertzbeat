@@ -18,7 +18,7 @@
 import type { LogColumn, LogColumnControls } from '../model/explore-log-columns';
 import { logColumnId, validLogColumns } from '../model/explore-log-columns';
 import type { LogDisplaySelection } from './explore-log-display-selection';
-import { visibleColumnOrder, isAnchor, moveDisabled } from './explore-log-column-order';
+import { visibleColumnOrder, moveDisabled } from './explore-log-column-order';
 
 export function applyColumnAction(
   key: string,
@@ -48,9 +48,9 @@ function moveColumnAction(
   const visible = visibleColumnOrder(controls.columns, display);
   const index = visible.findIndex(item => logColumnId(item) === logColumnId(column));
   const neighbor = visible[index + direction];
-  if (index < 0 || moveDisabled(column, neighbor)) return;
+  if (index < 0 || moveDisabled(neighbor)) return;
   const from = controls.columns.findIndex(item => logColumnId(item) === logColumnId(column));
-  const to = controls.columns.findIndex(item => logColumnId(item) === logColumnId(neighbor!));
+  const to = controls.columns.findIndex(item => logColumnId(item) === logColumnId(neighbor));
   const next = [...controls.columns];
   [next[from], next[to]] = [next[to]!, next[from]!];
   controls.onColumnsChange(next);
@@ -81,20 +81,15 @@ export function columnReorderHandlers(
   logColumns: LogColumnControls | undefined,
   display: LogDisplaySelection | undefined
 ) {
-  if (!logColumns) return { onColumnMove: undefined, onColumnDrop: undefined };
+  if (!logColumns) return {};
   return {
+    onColumnResize: (columnId: string, width: number) => {
+      const next = logColumns.columns.map(column => (logColumnId(column) === columnId ? { ...column, width } : column));
+      if (validLogColumns(next)) logColumns.onColumnsChange(next);
+    },
     onColumnMove: (columnId: string, direction: 'left' | 'right') => {
       const column = logColumns.columns.find(item => logColumnId(item) === columnId);
-      if (!column) return;
-      const visible = visibleColumnOrder(logColumns.columns, display);
-      const index = visible.findIndex(item => logColumnId(item) === columnId);
-      const neighbor = visible[index + (direction === 'left' ? -1 : 1)];
-      if (moveDisabled(column, neighbor)) return;
-      const next = [...logColumns.columns];
-      const from = next.findIndex(item => logColumnId(item) === columnId);
-      const to = next.findIndex(item => logColumnId(item) === logColumnId(neighbor!));
-      [next[from], next[to]] = [next[to]!, next[from]!];
-      logColumns.onColumnsChange(next);
+      if (column) moveColumnAction(direction === 'left' ? -1 : 1, column, logColumns, display);
     },
     onColumnDrop: (sourceId: string, targetId: string, after: boolean) => {
       const sourceIndex = logColumns.columns.findIndex(column => logColumnId(column) === sourceId);
@@ -105,11 +100,8 @@ export function columnReorderHandlers(
       const visible = visibleColumnOrder(logColumns.columns, display);
       const visibleSourceIndex = visible.findIndex(item => logColumnId(item) === sourceId);
       const visibleTargetIndex = visible.findIndex(item => logColumnId(item) === targetId);
-      if (!source || !target || isAnchor(source) || isAnchor(target)) return;
+      if (!source || !target) return;
       if (visibleSourceIndex < 0 || visibleTargetIndex < 0) return;
-      const low = Math.min(visibleSourceIndex, visibleTargetIndex);
-      const high = Math.max(visibleSourceIndex, visibleTargetIndex);
-      if (visible.slice(low, high + 1).some(isAnchor)) return;
       const next = [...logColumns.columns];
       next.splice(sourceIndex, 1);
       const insertion = targetIndex - Number(sourceIndex < targetIndex) + Number(after);

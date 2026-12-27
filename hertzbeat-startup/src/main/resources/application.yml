@@ -318,6 +318,16 @@ alerter:
   server-chan-webhook-url: https://sctapi.ftqq.com/%s.send
   # gotify
   gotify-webhook-url: http://127.0.0.1/message?token=%s
+  # SSRF hardening: outbound webhook/notification URLs are rejected when they resolve
+  # to internal/private addresses (loopback, link-local, RFC-1918, ULA, reserved).
+  # Self-hosted notification endpoints (e.g. Gotify on 127.0.0.1, or a webhook on a
+  # private network) must be explicitly allowlisted here. Supports exact host names
+  # and "*.example.com" wildcard subdomains. Default: empty (strict mode).
+  # internal-url-allowlist:
+  #   - 127.0.0.1
+  #   - localhost
+  #   - gotify.internal.example.com
+  #   - "*.notify.internal.example.com"
   # alert inhibit ttl unit ms, default 14400000(4 hours)
   inhibit:
     ttl: 14400000
@@ -349,6 +359,16 @@ scheduler:
   server:
     enabled: true
     port: 1158
+    authentication:
+      # Required by default. Set optional explicitly only during a mixed-version rolling upgrade.
+      mode: ${CLUSTER_AUTH_MODE:required}
+      active-key-id: ${CLUSTER_AUTH_ACTIVE_KEY_ID:primary}
+      # Leave empty to derive a domain-separated key from common.secret.
+      active-secret: ${CLUSTER_AUTH_ACTIVE_SECRET:}
+      previous-key-id: ${CLUSTER_AUTH_PREVIOUS_KEY_ID:}
+      previous-secret: ${CLUSTER_AUTH_PREVIOUS_SECRET:}
+      max-clock-skew: ${CLUSTER_AUTH_MAX_CLOCK_SKEW:5m}
+      handshake-timeout: ${CLUSTER_AUTH_HANDSHAKE_TIMEOUT:3s}
 
 grafana:
   enabled: false
@@ -429,3 +449,7 @@ hertzbeat:
     max-auto-created-monitors: ${HERTZBEAT_PUSH_MAX_AUTO_CREATED_MONITORS:10000}
     max-body-bytes: ${HERTZBEAT_PUSH_MAX_BODY_BYTES:5242880}
     max-samples: ${HERTZBEAT_PUSH_MAX_SAMPLES:10000}
+
+collector:
+  info:
+    version: '@hzb.version@'

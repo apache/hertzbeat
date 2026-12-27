@@ -16,6 +16,9 @@
  */
 
 import { beforeEach, expect, it, vi } from 'vitest';
+import { DEFAULT_TRACE_VIEW } from '../model/explore-trace-view';
+import { TRACE_OPERATION_EMPTY } from '../model/explore-trace-operation';
+import { buildTraceOperationRequest } from './explore-trace-operation-request';
 import { buildSignalApiPath } from './explore-api';
 import { buildTraceAnalyticsPath, loadTraceAnalytics } from './explore-trace-analytics-api';
 const get = vi.hoisted(() => vi.fn());
@@ -45,6 +48,22 @@ it('shares executed predicates but removes presentation pagination from aggregat
   const spans = buildTraceAnalyticsPath(query, window, { ...request, kind: 'spans' });
   expect(new URLSearchParams(spans.split('?')[1]).get('pageIndex')).toBe('2');
 });
+it('uses the selected page size for span rows only, across ordinary and physical-operation searches', () => {
+  const selected = {
+    ...query,
+    traceView: JSON.stringify({ ...DEFAULT_TRACE_VIEW, population: 'matched_spans', spanPageSize: 50 })
+  };
+  const spans = { kind: 'spans', population: 'matched_spans' } as const;
+  const search = new URLSearchParams(buildTraceAnalyticsPath(selected, window, spans).split('?')[1]);
+  expect([search.get('pageIndex'), search.get('pageSize')]).toEqual(['2', '50']);
+  const typed = { ...selected, traceOperation: TRACE_OPERATION_EMPTY };
+  expect(buildTraceOperationRequest(typed, window, spans).options).toMatchObject({ pageIndex: 2, pageSize: 50 });
+  expect(
+    buildTraceOperationRequest(typed, window, { kind: 'list', population: 'matched_traces' }).options.pageSize
+  ).toBe(20);
+  expect(buildTraceAnalyticsPath(selected, window, request)).toBe(buildTraceAnalyticsPath(query, window, request));
+});
+
 it('rejects wrong window and population even when unavailable and forwards cancellation', async () => {
   const path = buildTraceAnalyticsPath(query, window, request),
     signal = new AbortController().signal;

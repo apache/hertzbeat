@@ -70,7 +70,16 @@ describe('collapsed ShellNavigation', () => {
     const destination =
       '/explore?signal=traces&timeRange=last-30m&start=1723454400000&end=1723456200000&serviceName=checkout';
     expect(traces).toHaveAttribute('href', destination);
+    // React has handled the click by the time it reaches the document. Observe native
+    // new-tab intent here, then stop jsdom from attempting a full document navigation.
+    const nativeClick = vi.fn((event: MouseEvent) => {
+      const allowed = !event.defaultPrevented;
+      event.preventDefault();
+      return allowed;
+    });
+    document.addEventListener('click', nativeClick, { once: true });
     fireEvent.click(traces, { metaKey: true });
+    expect(nativeClick).toHaveReturnedWith(true);
     expect(refine.go).not.toHaveBeenCalled();
     fireEvent.click(traces);
     expect(refine.go).toHaveBeenCalledWith({ to: destination, type: 'push' });
@@ -149,6 +158,19 @@ describe('collapsed ShellNavigation', () => {
       expect(screen.queryByRole('navigation', { name: 'shell.navigation.administration' })).not.toBeInTheDocument();
     });
     expect(administration).toHaveFocus();
+  });
+
+  it('drops an open empty section when the last allowed destination disappears', async () => {
+    refine.resources = navigationResources().filter(resource => resource.name !== 'tokens');
+    const view = renderNavigation();
+    fireEvent.click(groupButton('shell.navigation.administration'));
+    expect(await screen.findByRole('link', { name: 'menu.admin-proof' })).toBeVisible();
+    refine.roles = ['USER'];
+    view.rerender(navigationElement());
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'menu.admin-proof' })).not.toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: '' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'shell.navigation.administration' })).not.toBeInTheDocument();
+    expect(groupButton('shell.navigation.alerting')).toBeVisible();
   });
 
   it('removes an ADMIN-only route when the active session loses that role', async () => {

@@ -496,6 +496,98 @@ metrics:
           zh-CN: Innodb 缓存命中数
           en-US: Innodb Buffer Hit Rate
           ja-JP: Innodbバッファーキャッシュ命中率
+      - field: innodb_buffer_pool_pages_total
+        type: 0
+        i18n:
+          zh-CN: 缓冲池总页数
+          en-US: Total Buffer Pool Pages
+          ja-JP: バッファプールの総ページ数
+      - field: innodb_buffer_pool_pages_data
+        type: 0
+        i18n:
+          zh-CN: 缓冲池数据页数
+          en-US: Buffer Pool Data Pages
+          ja-JP: バッファプールのデータページ数
+      - field: innodb_buffer_pool_pages_dirty
+        type: 0
+        i18n:
+          zh-CN: 缓冲池脏页数
+          en-US: Dirty Buffer Pool Pages
+          ja-JP: バッファプールのダーティページ数
+      - field: innodb_buffer_pool_pages_free
+        type: 0
+        i18n:
+          zh-CN: 缓冲池空闲页数
+          en-US: Free Buffer Pool Pages
+          ja-JP: バッファプールの空きページ数
+      - field: innodb_buffer_pool_pages_misc
+        type: 0
+        i18n:
+          zh-CN: 缓冲池管理用页数
+          en-US: Miscellaneous Buffer Pool Pages
+          ja-JP: バッファプールの管理用ページ数
+      - field: innodb_buffer_pool_bytes_data
+        type: 0
+        unit: B
+        i18n:
+          zh-CN: 缓冲池数据字节数
+          en-US: Buffer Pool Data Bytes
+          ja-JP: バッファプールのデータバイト数
+      - field: innodb_buffer_pool_bytes_dirty
+        type: 0
+        unit: B
+        i18n:
+          zh-CN: 缓冲池脏数据字节数
+          en-US: Dirty Buffer Pool Bytes
+          ja-JP: バッファプールのダーティデータ量
+      - field: innodb_buffer_pool_read_requests
+        type: 0
+        i18n:
+          zh-CN: 逻辑读取请求数
+          en-US: Logical Read Requests
+          ja-JP: 論理読み取りリクエスト数
+      - field: innodb_buffer_pool_reads
+        type: 0
+        i18n:
+          zh-CN: 未命中后的物理读取数
+          en-US: Physical Reads After Cache Misses
+          ja-JP: キャッシュミスによる物理読み取り数
+      - field: innodb_buffer_pool_read_ahead
+        type: 0
+        i18n:
+          zh-CN: 预读页数
+          en-US: Pages Read Ahead
+          ja-JP: 先読みページ数
+      - field: innodb_buffer_pool_read_ahead_evicted
+        type: 0
+        i18n:
+          zh-CN: 未使用即被驱逐的预读页数
+          en-US: Unused Read-Ahead Pages Evicted
+          ja-JP: 未使用で破棄された先読みページ数
+      - field: innodb_buffer_pool_read_ahead_rnd
+        type: 0
+        i18n:
+          zh-CN: 随机预读次数
+          en-US: Random Read-Aheads
+          ja-JP: ランダム先読み回数
+      - field: innodb_buffer_pool_write_requests
+        type: 0
+        i18n:
+          zh-CN: 缓冲池写入请求数
+          en-US: Buffer Pool Write Requests
+          ja-JP: バッファプールへの書き込みリクエスト数
+      - field: innodb_buffer_pool_pages_flushed
+        type: 0
+        i18n:
+          zh-CN: 缓冲池刷页请求数
+          en-US: Buffer Pool Flush Requests
+          ja-JP: バッファプールのフラッシュ要求数
+      - field: innodb_buffer_pool_wait_free
+        type: 0
+        i18n:
+          zh-CN: 等待空闲页次数
+          en-US: Waits for Free Pages
+          ja-JP: 空きページの待機回数
     aliasFields:
       - Innodb_data_reads
       - Innodb_data_writes
@@ -504,12 +596,39 @@ metrics:
       - Innodb_buffer_pool_read_requests
       - Innodb_buffer_pool_read_ahead
       - Innodb_buffer_pool_reads
+      - Innodb_buffer_pool_pages_total
+      - Innodb_buffer_pool_pages_data
+      - Innodb_buffer_pool_pages_dirty
+      - Innodb_buffer_pool_pages_free
+      - Innodb_buffer_pool_pages_misc
+      - Innodb_buffer_pool_bytes_data
+      - Innodb_buffer_pool_bytes_dirty
+      - Innodb_buffer_pool_read_ahead_evicted
+      - Innodb_buffer_pool_read_ahead_rnd
+      - Innodb_buffer_pool_write_requests
+      - Innodb_buffer_pool_pages_flushed
+      - Innodb_buffer_pool_wait_free
     calculates:
       - innodb_buffer_hit_rate= (Innodb_buffer_pool_read_requests + 1) / (Innodb_buffer_pool_read_requests + Innodb_buffer_pool_read_ahead + Innodb_buffer_pool_reads + 1) * 100
       - innodb_data_reads=Innodb_data_reads
       - innodb_data_writes=Innodb_data_writes
       - innodb_data_read=Innodb_data_read
       - innodb_data_written=Innodb_data_written
+      - innodb_buffer_pool_pages_total=Innodb_buffer_pool_pages_total
+      - innodb_buffer_pool_pages_data=Innodb_buffer_pool_pages_data
+      - innodb_buffer_pool_pages_dirty=Innodb_buffer_pool_pages_dirty
+      - innodb_buffer_pool_pages_free=Innodb_buffer_pool_pages_free
+      - innodb_buffer_pool_pages_misc=Innodb_buffer_pool_pages_misc
+      - innodb_buffer_pool_bytes_data=Innodb_buffer_pool_bytes_data
+      - innodb_buffer_pool_bytes_dirty=Innodb_buffer_pool_bytes_dirty
+      - innodb_buffer_pool_read_requests=Innodb_buffer_pool_read_requests
+      - innodb_buffer_pool_reads=Innodb_buffer_pool_reads
+      - innodb_buffer_pool_read_ahead=Innodb_buffer_pool_read_ahead
+      - innodb_buffer_pool_read_ahead_evicted=Innodb_buffer_pool_read_ahead_evicted
+      - innodb_buffer_pool_read_ahead_rnd=Innodb_buffer_pool_read_ahead_rnd
+      - innodb_buffer_pool_write_requests=Innodb_buffer_pool_write_requests
+      - innodb_buffer_pool_pages_flushed=Innodb_buffer_pool_pages_flushed
+      - innodb_buffer_pool_wait_free=Innodb_buffer_pool_wait_free
     units:
       - innodb_data_read=B->KB
       - innodb_data_written=B->KB

@@ -31,16 +31,16 @@ const logAnalysis = encodeLogAnalysis({
   representation: 'toplist',
   field: 'attribute:http.route'
 });
-it('migrates saved toplist views to Logs without changing query evidence', () => {
+it('restores saved toplist views without changing query evidence', () => {
   const saved = { ...query, logAnalysis };
   const reopened = parseExploreQuery(new URL(buildExplorePath(saved), 'http://local').searchParams);
   expect(reopened).toMatchObject(query);
   if (reopened.signal !== 'logs') throw new Error('Expected Logs query');
-  expect(JSON.parse(reopened.logAnalysis!).representation).toBe('logs');
+  expect(reopened.logAnalysis).toBe(logAnalysis);
   const savedQuery = parseSavedExploreQuery(saved);
   expect(savedQuery).toMatchObject(query);
   if (savedQuery?.signal !== 'logs') throw new Error('Expected saved Logs query');
-  expect(JSON.parse(savedQuery.logAnalysis!).representation).toBe('logs');
+  expect(savedQuery.logAnalysis).toBe(logAnalysis);
   expect(exploreEvidenceScopeKey(saved)).toBe(exploreEvidenceScopeKey(query));
 });
 it('retains malformed route state while refusing to reinterpret invalid saved records', () => {

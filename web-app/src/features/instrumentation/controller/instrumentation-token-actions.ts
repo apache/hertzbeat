@@ -24,19 +24,13 @@ import {
   type AccessTokenGenerationDraft
 } from '@/shared/access-token/access-token-generation-model';
 
-import { generateCollectorIntakeAccessToken } from '../api/instrumentation-token-api';
-import type { IntakeProfilesResponse } from '../model/instrumentation-v2-contract';
 import type { InstrumentationControllerState } from './instrumentation-controller-state';
-
-type IntakeProfile = IntakeProfilesResponse['profiles'][number];
 
 export function useInstrumentationTokenActions(
   state: InstrumentationControllerState,
   generationRef: MutableRefObject<number>,
   canGenerateToken: boolean,
-  requiresToken: boolean,
-  selectedProfile: IntakeProfile | undefined,
-  workspaceId: string | undefined
+  requiresToken: boolean
 ) {
   const tokenGenerationRef = useRef(0);
   const tokenCommandsEnabled = canGenerateToken && requiresToken;
@@ -61,14 +55,7 @@ export function useInstrumentationTokenActions(
     state.setTokenGenerating(true);
     state.setTokenError(false);
     try {
-      const receipt =
-        selectedProfile?.kind === 'hertzbeat_collector'
-          ? await generateCollectorIntakeAccessToken({
-              collectorId: selectedProfile.collectorId ?? '',
-              workspaceId: workspaceId ?? '',
-              expireSeconds: draft.expireSeconds
-            })
-          : await generateAccessToken({ ...draft, scope: 'otlp-ingest' });
+      const receipt = await generateAccessToken({ ...draft, scope: 'otlp-ingest' });
       if (!generationIsCurrent(generationRef, flowGeneration, tokenGenerationRef, tokenGeneration)) return;
       state.setToken(receipt.token);
       state.setTokenAcknowledgementRequired(true);
@@ -82,7 +69,7 @@ export function useInstrumentationTokenActions(
         state.setTokenGenerating(false);
       }
     }
-  }, [generationRef, selectedProfile, state, tokenCommandsEnabledRef, tokenGenerationRef, workspaceId]);
+  }, [generationRef, state, tokenCommandsEnabledRef, tokenGenerationRef]);
   return { setToken, ...draftActions, generateToken };
 }
 

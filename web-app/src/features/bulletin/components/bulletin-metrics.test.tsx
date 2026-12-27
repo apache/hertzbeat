@@ -17,6 +17,7 @@
 
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Grid } from 'antd';
 import { MemoryRouter } from 'react-router-dom';
 
 import { BulletinMetricsPanel } from './bulletin-metrics';
@@ -24,10 +25,13 @@ import { BulletinMetricsPanel } from './bulletin-metrics';
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 
 describe('Bulletin metrics table', () => {
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
 
-  it('renders one monitor row beneath grouped metric and field headers', () => {
-    render(
+  function bulletin() {
+    return (
       <MemoryRouter>
         <BulletinMetricsPanel
           state={{
@@ -57,7 +61,24 @@ describe('Bulletin metrics table', () => {
         />
       </MemoryRouter>
     );
+  }
 
+  it('unpins monitor and host on phones so metric values can scroll into view', () => {
+    const breakpoint = vi.spyOn(Grid, 'useBreakpoint').mockReturnValue({ sm: true });
+    const view = render(bulletin());
+    const identityColumns = () => screen.getAllByRole('columnheader', { name: /^bulletin\.metrics\.(monitor|host)$/ });
+    expect(identityColumns()).toHaveLength(2);
+    for (const column of identityColumns()) expect(column).toHaveClass('ant-table-cell-fix-left');
+    breakpoint.mockReturnValue({ sm: false });
+    view.rerender(bulletin());
+    expect(identityColumns()).toHaveLength(2);
+    for (const column of identityColumns()) expect(column).not.toHaveClass('ant-table-cell-fix-left');
+    const row = screen.getByRole('row', { name: /primary db\.local 8\.0 3306/ });
+    for (const cell of within(row).getAllByRole('cell')) expect(cell).not.toHaveClass('ant-table-cell-fix-left');
+  });
+
+  it('renders one monitor row beneath grouped metric and field headers', () => {
+    render(bulletin());
     expect(screen.getByRole('columnheader', { name: 'basic' })).toHaveAttribute('colspan', '2');
     expect(screen.getByRole('columnheader', { name: 'version' })).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'port' })).toBeInTheDocument();

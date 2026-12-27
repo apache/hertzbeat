@@ -227,6 +227,7 @@ metrics:
       host: ^_^host^_^
       # http port
       port: ^_^port^_^
+      timeout: ^_^timeout^_^
       # http url
       url: /_cluster/health?pretty
       # http method: GET POST PUT DELETE PATCH
@@ -273,6 +274,7 @@ metrics:
     http:
       host: ^_^host^_^
       port: ^_^port^_^
+      timeout: ^_^timeout^_^
       url: /_nodes/stats
       method: GET
       ssl: ^_^ssl^_^
@@ -394,6 +396,7 @@ metrics:
     http:
       host: ^_^host^_^
       port: ^_^port^_^
+      timeout: ^_^timeout^_^
       url: /_nodes/stats
       method: GET
       ssl: ^_^ssl^_^

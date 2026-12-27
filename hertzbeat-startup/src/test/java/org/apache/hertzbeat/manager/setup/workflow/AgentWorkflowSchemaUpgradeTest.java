@@ -18,25 +18,21 @@
 package org.apache.hertzbeat.manager.setup.workflow;
 
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Path;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class AgentWorkflowSchemaUpgradeTest {
-    @TempDir Path oldMigrationDirectory;
-
     @Test
-    void upgradesV200WithoutReplacingDataOrGrantingPermissionAndEnforcesSingleChild() throws Exception {
+    void upgradesV190WithoutReplacingDataOrGrantingPermissionAndEnforcesSingleChild() throws Exception {
         String url = "jdbc:h2:mem:agent-schema-" + UUID.randomUUID() + ";MODE=MYSQL;DB_CLOSE_DELAY=-1";
-        AgentWorkflowUpgradeProof.verify(url, "sa", "", "h2", oldMigrationDirectory);
+        AgentWorkflowUpgradeProof.verify(url, "sa", "", "h2");
     }
 
     @Test
     void upgradePreservesPreviouslyAutoUpdatedConversationSecurityData() throws Exception {
         String url = "jdbc:h2:mem:agent-existing-" + UUID.randomUUID() + ";MODE=MYSQL;DB_CLOSE_DELAY=-1";
-        AgentWorkflowUpgradeProof.verify(url, "sa", "", "h2", oldMigrationDirectory, true);
+        AgentWorkflowUpgradeProof.verify(url, "sa", "", "h2", true);
     }
 
     @Test
@@ -50,16 +46,16 @@ class AgentWorkflowSchemaUpgradeTest {
     @Test
     void everySupportedVendorHasAdditiveWorkflowMigrationAndCurrentBaseline() throws Exception {
         for (String vendor : new String[]{"h2", "mysql", "postgresql"}) {
-            try (var resource = getClass().getResourceAsStream("/db/migration/" + vendor + "/V201__create_agent_workflow_state.sql")) {
+            try (var resource = getClass().getResourceAsStream("/db/migration/" + vendor + "/V200__create_entity_foundation.sql")) {
                 assertThat(resource).isNotNull();
                 String sql = new String(resource.readAllBytes(), StandardCharsets.UTF_8).toLowerCase();
                 assertThat(sql).doesNotContain("drop table", "delete from", "update hzb_agent_permission_state");
                 assertThat(sql).contains("hzb_agent_permission_state", "hzb_agent_permission_audit", "hzb_website_batch_item",
                         "batch_root_run_uid", "batch_parent_run_uid", "uk_agent_run_batch_parent", "uk_agent_run_batch_segment",
                         "security_data", "ntfy_server_url", "ntfy_token", "ntfy_topic",
-                        "wpush_channel", "wpush_token", "wpush_topic_code");
+                        "wpush_channel", "wpush_token", "wpush_topic_code", "teams_web_hook_url");
             }
-            assertThat(getClass().getResource("/db/migration/" + vendor + "/B201__current_schema.sql")).isNotNull();
+            assertThat(getClass().getResource("/db/migration/" + vendor + "/B200__current_schema.sql")).isNotNull();
         }
     }
 }

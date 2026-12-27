@@ -25,6 +25,10 @@ module.exports = {
   i18n: {
     defaultLocale: 'en',
     locales: ['zh-cn', 'en', 'ko'],
+    localeConfigs: {
+      'zh-cn': { baseUrl: '/zh-cn/' },
+      ko: { baseUrl: '/ko/' },
+    },
   },
   themeConfig: {
     matomo: {

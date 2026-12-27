@@ -17,7 +17,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { localizeEntityCode } from './entity-display';
+import { localizeEntityCode, entityStatusReason } from './entity-display';
 
 describe('entity display codes', () => {
   const translate = (key: string) => `translated:${key}`;
@@ -38,4 +38,12 @@ describe('entity display codes', () => {
     expect(localizeEntityCode(translate, 'source', ' vendor_source ')).toBe('vendor_source');
     expect(localizeEntityCode(translate, 'source', '')).toBe('—');
   });
+});
+
+it('localizes missing evidence without hiding custom status reasons', () => {
+  expect(entityStatusReason({ status: 'unknown', monitorTotal: 0, activeAlertCount: 0 }, 'No evidence')).toBe(
+    'No evidence'
+  );
+  expect(entityStatusReason({ status: 'unknown', reason: 'Pending review' }, 'No evidence')).toBe('Pending review');
+  expect(entityStatusReason(undefined, 'No evidence')).toBe('—');
 });

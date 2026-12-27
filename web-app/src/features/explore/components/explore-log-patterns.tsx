@@ -15,122 +15,171 @@
  * limitations under the License.
  */
 
-import { useRef, useState } from 'react';
-import { Button } from 'antd';
+import { LogGroupToolbar } from './log-group-toolbar';
+import { formatShortLocalTimeRange } from '@/shared/time';
+import { normalizeInvestigationTimeZone } from '@/shared/query-context';
+import { logTimestampMs } from '../model/explore-signal-model';
+import { LogExportMenu } from './explore-log-export-menu';
+import { logExportCsv, resultDownload } from '../model/explore-log-export';
+import { PatternTable } from './log-pattern-table';
+import { useMemo, useRef, useState } from 'react';
 import type { TFunction } from 'i18next';
-import type { LogPattern } from '../model/explore-log-patterns';
-import { TransactionRailFrame } from './explore-log-transaction-frame';
-import { LogTransactionRows } from './explore-log-transaction-rows';
+
+import { groupLogPatterns, findLogPatterns, type LogPattern } from '../model/explore-log-patterns';
+import { defaultPatternSettings, observedPatternFields } from '../model/log-pattern-fields';
+import type { LogRow } from '../model/explore-signal-contract';
+import { PatternInspection } from './log-pattern-inspection';
+import { PatternFields, PatternFilters, PatternPager } from './log-pattern-controls';
 import styles from './explore-log-transactions.module.css';
 
-export function ExploreLogPatterns({
-  groups,
-  sampled,
-  total,
-  excluded,
-  timeZone,
-  t
-}: {
-  groups: LogPattern[];
-  sampled: number;
-  total: number;
-  excluded: number;
-  timeZone: string | undefined;
-  t: TFunction;
-}) {
-  const [selected, setSelected] = useState<string>();
-  const buttons = useRef(new Map<string, HTMLElement>());
-  const group = groups.find(item => item.key === selected);
-  const close = () => {
-    const key = selected;
-    setSelected(undefined);
-    requestAnimationFrame(() => {
-      if (key) buttons.current.get(key)?.focus();
-    });
+type Props = { rows: LogRow[]; total: number; timeZone: string | undefined; t: TFunction };
+const pageSize = 50;
+const initialFilters = { rarest: false, filter: '' };
+
+function usePatternInspection() {
+  const [selected, select] = useState<{ group: LogPattern; slot: number }>();
+  const trigger = useRef<HTMLElement | null>(null);
+  const open = (group: LogPattern, button: HTMLElement, slot: number) => {
+    trigger.current = button;
+    select({ group, slot });
   };
+  const close = () => {
+    select(undefined);
+    requestAnimationFrame(() => trigger.current?.focus());
+  };
+  return { selected, select, open, close };
+}
+
+function usePatternPage(groups: LogPattern[]) {
+  const [page, setPage] = useState(0);
+  const [filters, setFilters] = useState(initialFilters);
+  const { filter, rarest } = filters;
+  const matches = useMemo(() => findLogPatterns(groups, filter, rarest), [groups, filter, rarest]);
+  const changeFilters = (next: typeof initialFilters) => {
+    setFilters(next);
+    setPage(0);
+  };
+  return { filters, matches, page, setPage, changeFilters };
+}
+
+export function ExploreLogPatterns({ rows, total, timeZone, t }: Props) {
+  const [settings, setSettings] = useState(defaultPatternSettings);
+  const fields = useMemo(() => observedPatternFields(rows), [rows]);
+  const { groups, sampled, excluded } = useMemo(() => groupLogPatterns(rows, total, settings), [rows, total, settings]);
+  const { selected, select, open, close } = usePatternInspection();
+  const { filters, matches, page, setPage, changeFilters } = usePatternPage(groups);
+  const { filter } = filters;
+  const { source, groupBy } = settings;
   return (
-    <section className={styles.result}>
-      <header>
+    <section className={styles.patternResults}>
+      <LogGroupToolbar actions={<PatternExport {...{ matches, groupBy, source, total, sampled, filter, page, t }} />}>
         <h2>{t('explore.logPatterns.title')}</h2>
         <span>{t('explore.logPatterns.summary', { count: groups.length, sampled, total })}</span>
-      </header>
+      </LogGroupToolbar>
+      <PatternFields
+        {...{ settings, fields, t }}
+        change={next => {
+          setSettings(next);
+          changeFilters(initialFilters);
+          select(undefined);
+        }}
+      />
       <p>{t('explore.logPatterns.method')}</p>
-      {total > sampled && <p role="status">{t('explore.logPatterns.truncated', { sampled, total })}</p>}
+      {total > sampled && <PatternSampleWindow {...{ rows, timeZone, total, t }} />}
       {excluded > 0 && <p>{t('explore.logPatterns.excluded', { count: excluded })}</p>}
       {groups.length ? (
-        <div className={styles.scroll}>
-          <table>
-            <thead>
-              <tr>
-                {['pattern', 'service', 'severity', 'count'].map(key => (
-                  <th key={key}>{t('explore.logPatterns.' + key)}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {groups.map(item => (
-                <tr key={item.key} aria-selected={selected === item.key}>
-                  <td>
-                    <Button
-                      type="link"
-                      ref={node => {
-                        if (node) buttons.current.set(item.key, node);
-                        else buttons.current.delete(item.key);
-                      }}
-                      onClick={() => setSelected(item.key)}
-                    >
-                      {item.template}
-                    </Button>
-                  </td>
-                  <td>{item.service || '—'}</td>
-                  <td>{item.severity || '—'}</td>
-                  <td>{item.rows.length}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <>
+          <PatternFilters total={groups.length} size={pageSize} t={t} value={filters} change={changeFilters} />
+          <PatternTable
+            rows={matches.slice(page * pageSize, (page + 1) * pageSize)}
+            {...{ groupBy, t, open }}
+            selected={selected?.group}
+          />
+          {!matches.length && <p role="status">{t('explore.logFacets.empty')}</p>}
+          <PatternPager total={matches.length} page={page} onPage={setPage} size={pageSize} t={t} />
+          {selected && (
+            <PatternInspection
+              group={selected.group}
+              initialSlot={selected.slot}
+              onClose={close}
+              t={t}
+              timeZone={timeZone}
+            />
+          )}
+        </>
       ) : (
         <p role="status">{t('explore.logPatterns.empty')}</p>
       )}
-      {group && <PatternInspection key={group.key} group={group} timeZone={timeZone} onClose={close} t={t} />}
     </section>
   );
 }
 
-function PatternInspection({
-  group,
-  timeZone,
-  onClose,
-  t
-}: {
-  group: LogPattern;
-  timeZone: string | undefined;
-  onClose: () => void;
-  t: TFunction;
-}) {
-  const [page, setPage] = useState(0);
-  const size = 100;
-  const last = Math.ceil(group.rows.length / size) - 1;
+function PatternSampleWindow({ rows, timeZone, total, t }: Props) {
+  const newest = rows[0],
+    oldest = rows.at(-1);
+  const from = oldest && logTimestampMs(oldest),
+    to = newest && logTimestampMs(newest);
+  const range =
+    from !== undefined && to !== undefined && from <= to
+      ? formatShortLocalTimeRange(from, to, { date: true, timeZone: normalizeInvestigationTimeZone(timeZone) })
+      : undefined;
   return (
-    <TransactionRailFrame label={t('explore.logPatterns.inspect')} onClose={onClose}>
-      <header>
-        <h2>{group.template}</h2>
-        <Button onClick={onClose}>{t('explore.logPatterns.back')}</Button>
-      </header>
-      <p>{t('explore.logPatterns.memberHint', { count: group.rows.length })}</p>
-      <LogTransactionRows rows={group.rows.slice(page * size, (page + 1) * size)} timeZone={timeZone} t={t} />
-      {last > 0 && (
-        <footer>
-          <Button disabled={page === 0} onClick={() => setPage(value => value - 1)}>
-            {t('explore.logTransactions.previous')}
-          </Button>
-          <span>{t('explore.logPatterns.page', { page: page + 1, total: last + 1 })}</span>
-          <Button disabled={page === last} onClick={() => setPage(value => value + 1)}>
-            {t('explore.logTransactions.next')}
-          </Button>
-        </footer>
-      )}
-    </TransactionRailFrame>
+    <p role="status">
+      {range
+        ? t('explore.logPatterns.sampleWindow', { range })
+        : t('explore.logPatterns.truncated', { sampled: rows.length, total })}
+    </p>
+  );
+}
+
+function PatternExport({
+  matches,
+  groupBy,
+  source,
+  total,
+  sampled,
+  filter,
+  page,
+  t
+}: Pick<Props, 'total' | 't'> & {
+  groupBy: string[];
+  source: string;
+  sampled: number;
+  matches: LogPattern[];
+  filter: string;
+  page: number;
+}) {
+  if (!matches.length) return null;
+  return (
+    <LogExportMenu
+      current="page"
+      all="sample"
+      owner={matches}
+      t={t}
+      download={(scope, format) => {
+        const shown = scope === 'all' ? matches : matches.slice(page * pageSize, (page + 1) * pageSize);
+        const patterns = shown.map(p => ({
+          template: p.template,
+          dimensions: p.dimensions,
+          count: p.rows.length,
+          parts: p.parts,
+          members: p.rows.map(({ logRecordUid, timeUnixNano }) => ({ logRecordUid, timeUnixNano }))
+        }));
+        return resultDownload(
+          'patterns-' + (scope === 'all' ? 'sample' : 'page-' + (page + 1)),
+          format,
+          { source, groupBy, total, sampled, filter, patterns },
+          () =>
+            logExportCsv(
+              ['pattern', ...groupBy, 'count'],
+              patterns.map(p => [
+                p.template,
+                ...p.dimensions.map(v => (typeof v === 'boolean' ? String(v) : v)),
+                p.count
+              ])
+            )
+        );
+      }}
+    />
   );
 }

@@ -130,8 +130,8 @@ ignored_paths=$(awk '
   in_paths_ignore && /^[[:space:]]+- / { print; next }
   in_paths_ignore { in_paths_ignore = 0 }
 ' "$workflow")
-if echo "$ignored_paths" | grep -Eq "^[[:space:]]+- '?(web-app|script)/\\*\\*'?[[:space:]]*$"; then
-  echo "backend release CI must run for web-app and script changes" >&2
+if echo "$ignored_paths" | grep -Eq "^[[:space:]]+- ['\"]?((web-app|script|material)/\\*\\*(/\\*)?|\\*\\*(/\\*)?\\.md)['\"]?[[:space:]]*(#.*)?$"; then
+  echo "backend release CI must run for web-app, script, license and shipped Markdown changes" >&2
   failed=1
 fi
 

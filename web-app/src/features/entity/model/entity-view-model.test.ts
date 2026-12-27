@@ -28,11 +28,34 @@ import {
   buildEntityDiscoveryRoute,
   buildEntityEditRoute,
   buildEntityNoiseControlPath,
+  entityEditorListReturnTo,
   safeEntityReturnTo,
   safeEntityEditorReturnTo
 } from './entity-view-model';
 
 describe('entity Explore handoff', () => {
+  it('returns to the service directory with or without an exact filtered window', () => {
+    const path = '/observability/services?search=flagd&start=1000&end=61000&timeZone=UTC';
+    expect(safeEntityReturnTo(path)).toBe(path);
+    expect(safeEntityReturnTo('/observability/services')).toBe('/observability/services');
+    expect(entityEditorListReturnTo('/entities/7?returnTo=' + encodeURIComponent(path))).toBe(path);
+  });
+
+  it.each([
+    '/observability/services?search=flagd&start=1000',
+    '/observability/services?start=1000&end=61000&timeZone=UTC&unrecognized=1',
+    '/observability/services?start=1000&end=61000&timeZone=UTC&timeZone=UTC',
+    '/observability/services#details',
+    '//elsewhere.example/observability/services',
+    '//[',
+    '/\\elsewhere.example/entities/7',
+    '/\t/['
+  ])('discards incomplete or non-local directory targets %s', path => {
+    expect(safeEntityReturnTo(path)).toBe('/entities');
+    expect(safeEntityEditorReturnTo(path, 7)).toBe('/entities');
+    expect(entityEditorListReturnTo(path)).toBe('/entities');
+  });
+
   it('requires usable signal context instead of treating counts as query context', () => {
     const queue: EntityDetail = {
       entity: { id: 8, type: 'queue', name: 'orders' },
@@ -116,6 +139,17 @@ describe('entity Explore handoff', () => {
       )
     ).toBe('/topology?focusEntityId=7&depth=2&environment=prod&pageIndex=3&pageSize=50');
   });
+
+  it('falls back safely for malformed and protocol-relative return paths without throwing', () => {
+    expect(safeEntityReturnTo('//')).toBe('/entities');
+    expect(safeEntityReturnTo('//[::1')).toBe('/entities');
+    expect(safeEntityReturnTo('//evil.example/topology?depth=2')).toBe('/entities');
+    expect(safeEntityEditorReturnTo('//', 42)).toBe('/entities');
+    expect(safeEntityEditorReturnTo('//[::1', 42)).toBe('/entities');
+    expect(safeEntityEditorReturnTo('//evil.example/entities/42', 42)).toBe('/entities');
+    expect(entityEditorListReturnTo('//')).toBe('/entities');
+    expect(entityEditorListReturnTo('//[::1')).toBe('/entities');
+  });
 });
 
 describe('entity operational next-action handoff', () => {
@@ -150,6 +184,24 @@ describe('entity operational next-action handoff', () => {
     },
     relations: []
   };
+
+  it('keeps the selected investigation window and the log filters for both log links', () => {
+    const window = { from: 1750000000000, to: 1750001800000, timeZone: 'Asia/Singapore' };
+    for (const path of [
+      buildEntityExplorePath(detail, 'logs', window),
+      buildEntityNextActionPath(detail, 'inspect_logs', null, window)
+    ]) {
+      const params = new URL(path!, 'https://hertzbeat.local').searchParams;
+      expect(Object.fromEntries(params)).toMatchObject({
+        start: String(window.from),
+        end: String(window.to),
+        timeZone: window.timeZone,
+        serviceName: 'checkout',
+        environment: 'prod',
+        traceId: 'trace-1'
+      });
+    }
+  });
 
   it('maps backend action codes to canonical feature routes', () => {
     expect(buildEntityNextActionPath(detail, 'review_alerts')).toBe(

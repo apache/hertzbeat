@@ -15,9 +15,11 @@
  * limitations under the License.
  */
 
+import { lazy } from 'react';
 import { Navigate, type RouteObject } from 'react-router-dom';
 
 import { AuthGate } from '@/core/auth/auth-gate';
+import { loadAgentSchedulePage, loadAgentWorkspacePage } from '@/features/ai-workspace';
 import { RouteErrorBoundary } from '@/features/errors/route-error-boundary';
 import { SetupRouteRuntime } from '@/features/setup/route/setup-route-runtime';
 import { BasicLayout } from '@/layout/basic/basic-layout';
@@ -31,6 +33,7 @@ import {
 } from './administrative-route-pages';
 import { AuthenticatedRouteFailure } from './authenticated-route-failure';
 import { RefineRuntime } from './refine/refine-runtime';
+import { logSettingsRoute } from './log-settings-routes';
 import { ResourceRouteAccess } from './resource-route-access';
 import { LegacyRouteRedirect } from './legacy-route-redirect';
 import { applicationRootPath, getAppRoute, getAppRouteIdentity, legacyRouteCatalog } from './route-registry';
@@ -126,7 +129,7 @@ export const appRoutes: RouteObject[] = [
                   {
                     index: true,
                     lazy: async () => {
-                      const { AgentWorkspacePage } = await import('@/features/ai-workspace');
+                      const { AgentWorkspacePage } = await loadAgentWorkspacePage();
                       return { Component: AgentWorkspacePage };
                     }
                   }
@@ -139,7 +142,7 @@ export const appRoutes: RouteObject[] = [
                   {
                     index: true,
                     lazy: async () => {
-                      const { AgentSchedulePage } = await import('@/features/ai-workspace');
+                      const { AgentSchedulePage } = await loadAgentSchedulePage();
                       return { Component: AgentSchedulePage };
                     }
                   }
@@ -212,7 +215,17 @@ export const appRoutes: RouteObject[] = [
                 ...getAppRouteIdentity('services'),
                 lazy: async () => {
                   const { ServicesPage } = await import('@/features/services');
-                  return { Component: ServicesPage };
+                  const RuntimeMetrics = lazy(async () => ({
+                    default: (await import('@/features/explore')).ServiceRuntimeMetrics
+                  }));
+                  const LogPatternSummary = lazy(async () => ({
+                    default: (await import('@/features/explore')).ServiceLogPatternSummary
+                  }));
+                  return {
+                    Component: () => (
+                      <ServicesPage RuntimeMetrics={RuntimeMetrics} LogPatternSummary={LogPatternSummary} />
+                    )
+                  };
                 }
               },
               {
@@ -221,6 +234,19 @@ export const appRoutes: RouteObject[] = [
                   const { ExplorePage } = await import('@/features/explore');
                   return { Component: ExplorePage };
                 }
+              },
+              {
+                ...getAppRouteIdentity('incidents'),
+                element: <ResourceRouteAccess routeId="incidents" />,
+                children: [
+                  {
+                    index: true,
+                    lazy: async () => {
+                      const { MetricIncidentsPage } = await import('@/features/explore');
+                      return { Component: MetricIncidentsPage };
+                    }
+                  }
+                ]
               },
               {
                 ...getAppRouteIdentity('signal-dashboards'),
@@ -408,6 +434,8 @@ export const appRoutes: RouteObject[] = [
                   return { Component: ObjectStorePage };
                 }
               },
+              logSettingsRoute('log-archives'),
+              logSettingsRoute('log-pipelines'),
               {
                 ...getAppRouteIdentity('status-management'),
                 lazy: async () => {

@@ -15,60 +15,68 @@
  * limitations under the License.
  */
 
-import { Button, Select, Typography } from 'antd';
-import type { ReactNode } from 'react';
+import { Button, Form, Select } from 'antd';
 import { useTranslation } from 'react-i18next';
 
 import { OperationalFormActions, OperationalStatePanel } from '@/shared/operational-page';
 
 import { systemLocales, type SystemConfigDraft, type SystemLocale } from '../model/system-config-model';
-import styles from './system-config-editor.module.css';
+import formLayout from '@/shared/operational-page/operational-form.module.css';
 
-type SystemConfigEditorProps = {
+type SystemConfigActionsProps = {
   canConfigure: boolean;
-  current: SystemConfigDraft;
-  timezoneOptions: Array<{ value: string; label: string }>;
-  timezonesPending: boolean;
-  timezonesFailed: boolean;
   dirty: boolean;
   locked: boolean;
   valid: boolean;
   saving: boolean;
-  onTimezoneRetry: () => void;
-  onUpdate: <K extends keyof SystemConfigDraft>(field: K, value: SystemConfigDraft[K]) => void;
   onSave: () => void;
   onDiscard: () => void;
+};
+
+type SystemConfigEditorProps = SystemConfigActionsProps & {
+  current: SystemConfigDraft;
+  timezoneOptions: Array<{ value: string; label: string }>;
+  timezonesPending: boolean;
+  timezonesFailed: boolean;
+  onTimezoneRetry: () => void;
+  onUpdate: <K extends keyof SystemConfigDraft>(field: K, value: SystemConfigDraft[K]) => void;
 };
 
 export function SystemConfigEditor(props: SystemConfigEditorProps) {
   const { t } = useTranslation();
   const { current } = props;
   return (
-    <>
+    <Form
+      component="div"
+      name="system-settings"
+      layout="vertical"
+      className={formLayout.form}
+      disabled={!props.canConfigure || props.locked}
+      fields={[
+        { name: 'locale', value: current.locale || null },
+        { name: 'timeZoneId', value: current.timeZoneId || null }
+      ]}
+    >
       <TimezoneFailure {...props} />
-      <div className={styles.form}>
-        <SystemConfigField label={t('systemConfig.locale.label')} help={t('systemConfig.locale.help')}>
+      <div className={formLayout.fields}>
+        <Form.Item name="locale" label={t('systemConfig.locale.label')}>
           <Select<SystemLocale>
-            disabled={!props.canConfigure || props.locked}
-            value={current.locale || null}
             options={systemLocales.map(locale => ({ value: locale, label: t(`systemConfig.locale.${locale}`) }))}
             onChange={value => props.onUpdate('locale', value)}
           />
-        </SystemConfigField>
-        <SystemConfigField label={t('systemConfig.timezone.label')} help={t('systemConfig.timezone.help')}>
+        </Form.Item>
+        <Form.Item name="timeZoneId" label={t('systemConfig.timezone.label')} extra={t('systemConfig.timezone.help')}>
           <Select<string>
-            disabled={!props.canConfigure || props.locked}
-            value={current.timeZoneId || null}
             showSearch
             optionFilterProp="label"
             loading={props.timezonesPending}
             options={props.timezoneOptions}
             onChange={value => props.onUpdate('timeZoneId', value)}
           />
-        </SystemConfigField>
+        </Form.Item>
       </div>
       <SystemConfigActions {...props} />
-    </>
+    </Form>
   );
 }
 
@@ -88,29 +96,17 @@ function TimezoneFailure(props: SystemConfigEditorProps) {
   );
 }
 
-function SystemConfigActions(props: SystemConfigEditorProps) {
+export function SystemConfigActions(props: SystemConfigActionsProps) {
   const { t } = useTranslation();
   if (!props.canConfigure || !props.dirty) return null;
   return (
     <OperationalFormActions>
-      <Button type="primary" loading={props.saving} disabled={!props.valid || props.locked} onClick={props.onSave}>
-        {t('common.save')}
-      </Button>
       <Button disabled={props.locked} onClick={props.onDiscard}>
         {t('systemConfig.discard')}
       </Button>
+      <Button type="primary" loading={props.saving} disabled={!props.valid || props.locked} onClick={props.onSave}>
+        {t('common.save')}
+      </Button>
     </OperationalFormActions>
-  );
-}
-
-function SystemConfigField({ label, help, children }: { label: string; help: string; children: ReactNode }) {
-  return (
-    <label className={styles.field}>
-      <span className={styles.label}>{label}</span>
-      <span className={styles.control}>
-        {children}
-        <Typography.Text type="secondary">{help}</Typography.Text>
-      </span>
-    </label>
   );
 }

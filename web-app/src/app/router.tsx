@@ -17,10 +17,17 @@
 
 import { createBrowserRouter, RouterProvider } from 'react-router-dom';
 
+import { ActiveLocationKey, activeLocationKey } from '@/shared/navigation/active-location-key';
 import { appRoutes } from './app-routes';
 
 const router = createBrowserRouter(appRoutes);
 
+const readLocationKey = () => activeLocationKey(router);
+
 export function AppRouter() {
-  return <RouterProvider router={router} />;
+  return (
+    <ActiveLocationKey.Provider value={readLocationKey}>
+      <RouterProvider router={router} />
+    </ActiveLocationKey.Provider>
+  );
 }

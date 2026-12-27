@@ -25,6 +25,7 @@ import lombok.RequiredArgsConstructor;
 import org.apache.hertzbeat.common.entity.dto.query.DatasourceQuery;
 import org.apache.hertzbeat.common.entity.dto.query.DatasourceQueryData;
 import org.apache.hertzbeat.warehouse.constants.WarehouseConstants;
+import org.apache.hertzbeat.warehouse.db.GreptimePromqlQueryExecutor;
 import org.apache.hertzbeat.warehouse.db.QueryExecutor;
 import org.springframework.stereotype.Repository;
 
@@ -39,14 +40,39 @@ public class PromqlMetricQueryRepository implements MetricQueryRepository {
 
     @Override
     public boolean hasPromqlExecutor() {
-        return resolvePromqlExecutor() != null;
+        return resolvePromqlExecutor(null) != null;
     }
 
     @Override
     public PromqlRangeQueryResult queryPromqlRange(
             String refId, String query, long start, long end, String step, Integer maxSeries) {
-        QueryExecutor queryExecutor = resolvePromqlExecutor();
-        if (queryExecutor == null) {
+        return range(refId, query, start, end, step, maxSeries, false, null);
+    }
+
+    @Override
+    public PromqlRangeQueryResult queryGreptimePromqlRange(String refId, String query, long start, long end, String step, int maxSeries) {
+        return range(refId, query, start, end, step, maxSeries, true, WarehouseConstants.GREPTIME_PROMQL);
+    }
+
+    @Override
+    public PromqlRangeQueryResult queryRankPopulation(String query, long start, long end, String step) {
+        return range("otlp-metrics-rank", query, start, end, step, null, true, null);
+    }
+
+    @Override
+    public PromqlRangeQueryResult queryRankPopulation(String query, long start, long end, String step, int maxSeries) {
+        return range("otlp-metrics-rank", query, start, end, step, maxSeries, true, null);
+    }
+
+    @Override
+    public PromqlRangeQueryResult queryDerivedRange(String expression, long start, long end, String step, int limit) {
+        return range("otlp-metrics-console", expression, start, end, step, limit, true, null);
+    }
+
+    private PromqlRangeQueryResult range(String refId, String query, long start, long end, String step, Integer maxSeries, boolean complete,
+                                         String requiredDatasource) {
+        QueryExecutor queryExecutor = resolvePromqlExecutor(requiredDatasource);
+        if (queryExecutor == null || complete && !(queryExecutor instanceof GreptimePromqlQueryExecutor)) {
             return new PromqlRangeQueryResult(null, null, PROMQL_EXECUTOR_UNAVAILABLE);
         }
         DatasourceQuery datasourceQuery = DatasourceQuery.builder()
@@ -61,7 +87,8 @@ public class PromqlMetricQueryRepository implements MetricQueryRepository {
                 .limit(maxSeries)
                 .build();
         try {
-            DatasourceQueryData results = queryExecutor.query(datasourceQuery);
+            DatasourceQueryData results = complete ? ((GreptimePromqlQueryExecutor) queryExecutor).queryCompleteMatrix(datasourceQuery)
+                    : queryExecutor.query(datasourceQuery);
             if (results == null) {
                 return new PromqlRangeQueryResult(queryExecutor.getDatasource(), null, PROMQL_QUERY_FAILED);
             }
@@ -81,13 +108,14 @@ public class PromqlMetricQueryRepository implements MetricQueryRepository {
         }
     }
 
-    private QueryExecutor resolvePromqlExecutor() {
+    private QueryExecutor resolvePromqlExecutor(String requiredDatasource) {
         if (queryExecutors == null || queryExecutors.isEmpty()) {
             return null;
         }
         return queryExecutors.stream()
                 .filter(Objects::nonNull)
                 .filter(executor -> executor.support(WarehouseConstants.PROMQL))
+                .filter(executor -> requiredDatasource == null || requiredDatasource.equals(executor.getDatasource()))
                 .findFirst()
                 .orElse(null);
     }

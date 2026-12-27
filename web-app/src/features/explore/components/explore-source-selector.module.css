@@ -22,3 +22,12 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+.optionHint {
+  display: block;
+  max-inline-size: min(32ch, 75vw);
+  padding: var(--hb-space-2);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: var(--hb-text-secondary);
+}

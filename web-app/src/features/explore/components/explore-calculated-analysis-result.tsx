@@ -15,9 +15,13 @@
  * limitations under the License.
  */
 
+import { completeLogGroups } from '../model/explore-log-group-export';
+import { calculatedAnalysisCsv } from '../model/explore-log-analysis-export';
+import { LogGroupToolbar } from './log-group-toolbar';
+import { LogGroupExport } from './explore-log-group-export';
 import { Button } from 'antd';
 import type { TFunction } from 'i18next';
-import { HertzBeatMetricTimeSeriesResult, createNativeLogTrendResult, explorePersesMessages } from '@/platform/perses';
+import { LogBucketChart, createNativeLogTrendResult, explorePersesMessages } from '@/platform/perses';
 import type { ExactTimeWindow } from '@/shared/query-context';
 import type { CalculatedAnalysisResponse } from '../model/explore-calculated-analysis-contract';
 import styles from './explore-log-analysis.module.css';
@@ -92,7 +96,8 @@ function AnalysisEvidence({
         <>
           {series && (
             <div className={calculatedStyles.groupedChart}>
-              <HertzBeatMetricTimeSeriesResult
+              <LogBucketChart
+                intervalMs={interval!}
                 title={t('explore.logAnalysis.timeseries')}
                 ariaLabel={t('explore.logAnalysis.timeseries')}
                 query={series.query}
@@ -130,14 +135,24 @@ function AnalysisEvidence({
 
 function AnalysisHeader({ data, t }: { data: CalculatedAnalysisResponse; t: TFunction }) {
   return (
-    <header>
+    <LogGroupToolbar
+      actions={
+        <LogGroupExport
+          data={data}
+          kind={data.version === 2 ? 'calculated-analysis' : 'subquery-analysis'}
+          all={completeLogGroups(data.result)}
+          csv={calculatedAnalysisCsv}
+          t={t}
+        />
+      }
+    >
       <span>{t('explore.logAnalysis.matching', { count: data.result.matchingTotal })}</span>
       <span>
         {data.executed.operation.grouping.map(item => fieldLabel(item.field)).join(' / ') ||
           t('explore.logAnalysis.everything')}
       </span>
       {data.result.truncated && <span>{t('explore.logAnalysis.truncated')}</span>}
-    </header>
+    </LogGroupToolbar>
   );
 }
 

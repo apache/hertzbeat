@@ -45,6 +45,7 @@ export function CollectorToolbar({ deployTriggerRef, searchButtonRef, ...props }
   const disabled = props.mutating || props.selected.length === 0;
   return (
     <OperationalCommandBar
+      wrap
       role="search"
       ariaLabel={t('collectors.search')}
       primary={

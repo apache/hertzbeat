@@ -44,7 +44,11 @@ describe('entity discovery query', () => {
     expect(safeEntityDiscoveryPath('/entities/discovery?search=mysql&pageIndex=2&pageSize=25&token=private')).toBe(
       '/entities/discovery?pageIndex=2&pageSize=25&search=mysql'
     );
+    expect(safeEntityDiscoveryPath('//[')).toBe('/entities/discovery');
     expect(safeEntityDiscoveryPath('https://evil.example/entities/discovery')).toBe('/entities/discovery');
+    expect(safeEntityDiscoveryPath('//')).toBe('/entities/discovery');
+    expect(safeEntityDiscoveryPath('//[::1')).toBe('/entities/discovery');
+    expect(safeEntityDiscoveryPath('//evil.example/entities/discovery?search=mysql')).toBe('/entities/discovery');
   });
 
   it('carries only a bounded monitor identity into the low-friction create handoff', () => {

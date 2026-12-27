@@ -18,15 +18,11 @@
 package org.apache.hertzbeat.manager.scheduler.netty.process;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import ch.qos.logback.classic.Logger;
-import ch.qos.logback.classic.spi.ILoggingEvent;
-import ch.qos.logback.core.read.ListAppender;
 import com.google.protobuf.ByteString;
 import io.netty.channel.ChannelHandlerContext;
 import java.time.Duration;
@@ -40,7 +36,6 @@ import org.apache.hertzbeat.manager.scheduler.netty.ManageServer;
 import org.apache.hertzbeat.manager.scheduler.runtime.CollectorRuntimeConfigService;
 import org.apache.hertzbeat.manager.scheduler.runtime.CollectorRuntimeStatusRegistry;
 import org.junit.jupiter.api.Test;
-import org.slf4j.LoggerFactory;
 
 class HeartbeatProcessorRuntimeStatusTest {
 
@@ -63,13 +58,13 @@ class HeartbeatProcessorRuntimeStatusTest {
     }
 
     @Test
-    void acceptsLegacyHeartbeatWithoutRuntimeStatus() {
+    void acceptsJavaCollectorHeartbeatWithoutRuntimeStatus() {
         ManageServer manageServer = mock(ManageServer.class);
         CollectorRuntimeStatusRegistry registry = mock(CollectorRuntimeStatusRegistry.class);
-        when(manageServer.isChannelActive("legacy-edge")).thenReturn(true);
+        when(manageServer.isChannelActive("java-edge")).thenReturn(true);
         when(manageServer.getRuntimeStatusRegistry()).thenReturn(registry);
         ClusterMsg.Message heartbeat = ClusterMsg.Message.newBuilder()
-                .setIdentity("legacy-edge")
+                .setIdentity("java-edge")
                 .setType(ClusterMsg.MessageType.HEARTBEAT)
                 .build();
 
@@ -79,32 +74,24 @@ class HeartbeatProcessorRuntimeStatusTest {
     }
 
     @Test
-    void acceptsLegacyZeroHeartbeatWithoutInvalidStatusWarning() {
+    void rejectsUnpublishedStatusVersionsWithoutRegisteringRuntimeHealth() {
         ManageServer manageServer = mock(ManageServer.class);
         CollectorRuntimeStatusRegistry registry = mock(CollectorRuntimeStatusRegistry.class);
-        when(manageServer.isChannelActive("legacy-zero")).thenReturn(true);
+        when(manageServer.isChannelActive("edge-status")).thenReturn(true);
         when(manageServer.getRuntimeStatusRegistry()).thenReturn(registry);
-        ClusterMsg.Message heartbeat = ClusterMsg.Message.newBuilder()
-                .setIdentity("legacy-zero")
-                .setType(ClusterMsg.MessageType.HEARTBEAT)
-                .setMsg(ByteString.copyFromUtf8("0"))
-                .build();
-        Logger logger = (Logger) LoggerFactory.getLogger(HeartbeatProcessor.class);
-        ListAppender<ILoggingEvent> events = new ListAppender<>();
-        events.start();
-        logger.addAppender(events);
-
-        try {
-            new HeartbeatProcessor(manageServer).handle(mock(ChannelHandlerContext.class), heartbeat);
-        } finally {
-            logger.detachAppender(events);
-            events.stop();
+        String current = JsonUtil.toJson(status());
+        for (String payload : java.util.List.of("0", current.replace("\"schemaVersion\":3", "\"schemaVersion\":1"),
+                current.replace("\"schemaVersion\":3", "\"schemaVersion\":2"))) {
+            ClusterMsg.Message heartbeat = ClusterMsg.Message.newBuilder()
+                    .setIdentity("edge-status")
+                    .setType(ClusterMsg.MessageType.HEARTBEAT)
+                    .setMsg(ByteString.copyFromUtf8(payload))
+                    .build();
+            ClusterMsg.Message response = new HeartbeatProcessor(manageServer)
+                    .handle(mock(ChannelHandlerContext.class), heartbeat);
+            assertEquals(ClusterMsg.MessageType.HEARTBEAT, response.getType());
         }
-
         verifyNoInteractions(registry);
-        assertFalse(events.list.stream()
-                .anyMatch(event -> event.getFormattedMessage()
-                        .startsWith("Ignoring invalid telemetry runtime status")));
     }
 
     @Test
@@ -132,8 +119,7 @@ class HeartbeatProcessorRuntimeStatusTest {
         when(manageServer.isChannelActive("edge-config")).thenReturn(true);
         when(manageServer.getRuntimeStatusRegistry()).thenReturn(registry);
         when(manageServer.getRuntimeConfigService()).thenReturn(configService);
-        ManagedOtelRuntimeConfig desired = new ManagedOtelRuntimeConfig(
-                ManagedOtelRuntimeConfig.CURRENT_SCHEMA_VERSION, 4, true, Duration.ofSeconds(30));
+        ManagedOtelRuntimeConfig desired = ManagedOtelRuntimeConfig.hostMetrics(4, Duration.ofSeconds(30));
         when(configService.current("edge-config")).thenReturn(Optional.of(desired));
         ClusterMsg.Message heartbeat = ClusterMsg.Message.newBuilder()
                 .setIdentity("edge-config")
@@ -156,8 +142,7 @@ class HeartbeatProcessorRuntimeStatusTest {
         when(manageServer.isChannelActive("edge-current")).thenReturn(true);
         when(manageServer.getRuntimeStatusRegistry()).thenReturn(registry);
         when(manageServer.getRuntimeConfigService()).thenReturn(configService);
-        ManagedOtelRuntimeConfig desired = new ManagedOtelRuntimeConfig(
-                ManagedOtelRuntimeConfig.CURRENT_SCHEMA_VERSION, 4, true, Duration.ofSeconds(30));
+        ManagedOtelRuntimeConfig desired = ManagedOtelRuntimeConfig.hostMetrics(4, Duration.ofSeconds(30));
         when(configService.current("edge-current")).thenReturn(Optional.of(desired));
         ClusterMsg.Message heartbeat = ClusterMsg.Message.newBuilder()
                 .setIdentity("edge-current")
@@ -209,7 +194,11 @@ class HeartbeatProcessorRuntimeStatusTest {
                 ManagedOtelRuntimeStatus.SignalCounters.unavailable(),
                 ManagedOtelRuntimeStatus.ObservedLong.available(2),
                 ManagedOtelRuntimeStatus.ObservedLong.available(6144),
-                ManagedOtelRuntimeStatus.FileConsumerStatus.notApplicable());
+                ManagedOtelRuntimeStatus.FileConsumerStatus.notApplicable(),
+                ManagedOtelRuntimeStatus.SignalGauges.unavailable(),
+                ManagedOtelRuntimeStatus.SignalGauges.unavailable(),
+                ManagedOtelRuntimeStatus.SignalCounters.unavailable(),
+                ManagedOtelRuntimeStatus.SignalCounters.unavailable());
         return new ManagedOtelRuntimeStatus(
                 ManagedOtelRuntimeStatus.CURRENT_SCHEMA_VERSION,
                 true,
@@ -223,7 +212,7 @@ class HeartbeatProcessorRuntimeStatusTest {
                 "runtime restarted",
                 ManagedOtelRuntimeStatus.FailureCode.BACKEND_UNAVAILABLE,
                 telemetry,
-                java.util.List.of()
-        );
+                java.util.List.of(),
+                ManagedOtelRuntimeStatus.OtlpGatewayStatus.disabled());
     }
 }

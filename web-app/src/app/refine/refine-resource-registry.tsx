@@ -22,6 +22,7 @@ import {
   ApartmentOutlined,
   AreaChartOutlined,
   AuditOutlined,
+  FlagOutlined,
   BranchesOutlined,
   CloudServerOutlined,
   ClusterOutlined,
@@ -32,7 +33,9 @@ import {
   DeploymentUnitOutlined,
   FileTextOutlined,
   FileSearchOutlined,
+  FilterOutlined,
   HddOutlined,
+  InboxOutlined,
   HeartOutlined,
   KeyOutlined,
   LayoutOutlined,
@@ -245,6 +248,12 @@ const staticRefineResources: ResourceProps[] = [
     timePolicy: 'none',
     actionTimePolicies: { show: 'route_owned' }
   }),
+  routedNavigationResource('incidents', {
+    parent: 'shell-alerting',
+    icon: <FlagOutlined />,
+    order: 15,
+    timePolicy: 'none'
+  }),
   routedNavigationResource('alert-rules', {
     parent: 'shell-alerting',
     icon: <AuditOutlined />,
@@ -369,6 +378,18 @@ const staticRefineResources: ResourceProps[] = [
     icon: <HddOutlined />,
     order: 50,
     dataProviderName: 'object-store',
+    timePolicy: 'none'
+  }),
+  routedNavigationResource('log-archives', {
+    parent: 'shell-administration',
+    icon: <InboxOutlined />,
+    order: 51,
+    timePolicy: 'none'
+  }),
+  routedNavigationResource('log-pipelines', {
+    parent: 'shell-administration',
+    icon: <FilterOutlined />,
+    order: 52,
     timePolicy: 'none'
   }),
   routedNavigationResource('status-management', {

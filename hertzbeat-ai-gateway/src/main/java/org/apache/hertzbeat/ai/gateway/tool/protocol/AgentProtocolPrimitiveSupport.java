@@ -25,7 +25,6 @@ import java.util.function.Function;
 import org.apache.hertzbeat.ai.gateway.tool.core.AgentToolOutput;
 import org.apache.hertzbeat.ai.gateway.tool.core.AgentToolStatus;
 import org.apache.hertzbeat.common.constants.CommonConstants;
-import org.apache.hertzbeat.common.entity.job.Configmap;
 import org.apache.hertzbeat.common.entity.job.Job;
 import org.apache.hertzbeat.common.entity.job.Metrics;
 import org.apache.hertzbeat.common.entity.manager.CollectorMonitorBind;
@@ -38,6 +37,7 @@ import org.apache.hertzbeat.manager.pojo.dto.MonitorDto;
 import org.apache.hertzbeat.manager.scheduler.CollectJobScheduling;
 import org.apache.hertzbeat.manager.service.AppService;
 import org.apache.hertzbeat.manager.service.MonitorService;
+import org.apache.hertzbeat.manager.service.helper.MonitorJobConfigmapMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -144,9 +144,7 @@ public class AgentProtocolPrimitiveSupport {
         job.setLabels(monitor.getLabels());
         job.setAnnotations(monitor.getAnnotations());
         List<Param> params = monitorDto.getParams();
-        job.setConfigmap(params == null ? List.of() : params.stream()
-            .map(param -> new Configmap(param.getField(), param.getParamValue(), param.getType()))
-            .toList());
+        MonitorJobConfigmapMapper.apply(params == null ? List.of() : params, job);
         return job;
     }
 

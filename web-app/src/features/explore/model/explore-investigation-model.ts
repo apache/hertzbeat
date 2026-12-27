@@ -16,6 +16,7 @@
  */
 
 import { isLogRecordUid } from './explore-field-contract';
+import { traceIdSchema, traceSpanIdSchema } from '@/shared/trace-evidence';
 
 import {
   normalizeInvestigationTimeZone,
@@ -34,8 +35,6 @@ const TRACE_WINDOW_PADDING_MS = 30_000;
 const LOG_WINDOW_PADDING_MS = 5 * 60_000;
 const NANOSECONDS_PER_MILLISECOND = 1_000_000n;
 const MAX_OTLP_UINT64 = 18_446_744_073_709_551_615n;
-const TRACE_ID_PATTERN = /^[0-9a-f]{32}$/u;
-const SPAN_ID_PATTERN = /^[0-9a-f]{16}$/u;
 
 export type ExploreInvestigationRoute =
   | { kind: 'inactive' }
@@ -281,10 +280,10 @@ function requireLogRecordUid(value: string) {
   return value;
 }
 
-function validTraceId(value: string) {
-  return TRACE_ID_PATTERN.test(value);
+export function validTraceId(value: string) {
+  return traceIdSchema.safeParse(value).success;
 }
 
-function validSpanId(value: string) {
-  return SPAN_ID_PATTERN.test(value);
+export function validSpanId(value: string) {
+  return traceSpanIdSchema.safeParse(value).success;
 }

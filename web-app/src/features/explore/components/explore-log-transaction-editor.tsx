@@ -19,7 +19,11 @@ import { useId, useState } from 'react';
 import { Button, Drawer, Input, InputNumber } from 'antd';
 import type { TFunction } from 'i18next';
 import type { LogFacetField } from '../model/explore-log-facets';
-import { parseLogTransactions, validTransactionField } from '../model/explore-log-transactions';
+import {
+  MAX_RANKED_TRANSACTIONS,
+  parseLogTransactions,
+  validTransactionField
+} from '../model/explore-log-transactions';
 import styles from './explore-log-transaction-editor.module.css';
 
 export function TransactionEditor({
@@ -36,6 +40,16 @@ export function TransactionEditor({
   onApply: (raw: string) => void;
 }) {
   const [value, setValue] = useState<Record<string, unknown>>(() => readDraft(raw));
+  const draft = JSON.stringify(value);
+  function change(patch: Record<string, unknown>) {
+    setValue(current => {
+      const next = { ...current, ...patch };
+      if ('startQuery' in patch || 'endQuery' in patch) {
+        next.version = next.startQuery || next.endQuery ? 2 : 1;
+      }
+      return next;
+    });
+  }
   return (
     <Drawer
       title={t('explore.logTransactions.transactions')}
@@ -45,23 +59,14 @@ export function TransactionEditor({
       footer={
         <div className={styles.calculatedActions}>
           <Button onClick={onClose}>{t('common.cancel')}</Button>
-          <Button
-            type="primary"
-            disabled={!parseLogTransactions(JSON.stringify(value))}
-            onClick={() => onApply(JSON.stringify(value))}
-          >
+          <Button type="primary" disabled={!parseLogTransactions(draft)} onClick={() => onApply(draft)}>
             {t('common.confirm')}
           </Button>
         </div>
       }
     >
       <div className={styles.calculatedEditor}>
-        <TransactionFields
-          fields={fields}
-          value={value}
-          change={patch => setValue(current => ({ ...current, ...patch }))}
-          t={t}
-        />
+        <TransactionFields fields={fields} value={value} change={change} t={t} />
       </div>
     </Drawer>
   );
@@ -101,6 +106,17 @@ function TransactionFields({
           onChange={e => change({ field: e.target.value })}
         />
       </label>
+      {(['startQuery', 'endQuery'] as const).map(key => (
+        <label key={key}>
+          {t('explore.logTransactions.' + key)}
+          <Input
+            maxLength={512}
+            value={typeof value[key] === 'string' ? value[key] : ''}
+            placeholder={key === 'startQuery' ? '@event:started' : '@event:finished'}
+            onChange={e => change({ [key]: e.target.value || undefined })}
+          />
+        </label>
+      ))}
       <datalist id={listId}>
         {fields
           .filter(field => validTransactionField(field.id))
@@ -109,10 +125,10 @@ function TransactionFields({
           ))}
       </datalist>
       <label>
-        {t('explore.logTransactions.limit')}
+        {t(value.version === 2 ? 'explore.logTransactions.instanceLimit' : 'explore.logTransactions.limit')}
         <InputNumber
           min={1}
-          max={100}
+          max={MAX_RANKED_TRANSACTIONS}
           value={typeof value.limit === 'number' ? value.limit : null}
           onChange={limit => change({ limit })}
         />

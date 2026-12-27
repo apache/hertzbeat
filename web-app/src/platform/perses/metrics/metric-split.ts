@@ -17,46 +17,59 @@
 
 import { metricPoints, type MetricSeries } from './metric-series';
 import type { MetricView } from './metric-view';
-export type MetricSplitGroup = { value: string | undefined; series: MetricSeries[]; average?: number | undefined };
+import { metricSampleTotal } from './metric-sample-total';
+export type MetricSplitGroup = {
+  key: string;
+  values: (string | undefined)[];
+  value: string | undefined;
+  series: MetricSeries[];
+  average?: number | undefined;
+};
+export function metricSplitDimensions(splitBy: MetricView['splitBy']): string[] {
+  return Array.isArray(splitBy) ? splitBy : splitBy ? [splitBy] : [];
+}
+export function metricSplitTitle(dimensions: string[], values: MetricSplitGroup['values'], missingLabel: string) {
+  return dimensions.map((name, i) => `${name}: ${values[i] === '' ? '""' : (values[i] ?? missingLabel)}`).join(' · ');
+}
+function metricSplitLabels(series: MetricSeries[]) {
+  return [...new Set(series.flatMap(item => Object.keys(item.labels)))].filter(key => key !== '__name__').sort();
+}
 export function splitMetricSeries(series: MetricSeries[], view: MetricView, rankingSeries = series) {
-  const labels = [...new Set(series.flatMap(item => Object.keys(item.labels)))]
-    .filter(key => key !== '__name__')
-    .sort();
+  const labels = metricSplitLabels(series);
+  const dimensions = metricSplitDimensions(view.splitBy);
   const rankBy =
     view.splitRankBy && rankingSeries.some(item => item.refId === view.splitRankBy && metricPoints(item).length)
       ? view.splitRankBy
       : series.find(item => item.refId && metricPoints(item).length)?.refId;
-  if (!view.splitBy || !labels.includes(view.splitBy)) return { labels, groups: [], total: 0, rankBy };
-  const buckets = new Map<string | undefined, MetricSeries[]>();
-  for (const item of series) {
-    const key = item.labels[view.splitBy];
-    const bucket = buckets.get(key) ?? [];
-    bucket.push(item);
-    buckets.set(key, bucket);
+  if (!dimensions.some(key => labels.includes(key))) return { labels, dimensions, groups: [], total: 0, rankBy };
+  const groups = [...splitBuckets(series, dimensions).values()];
+  const ranked = splitBuckets(
+    rankingSeries.filter(item => item.refId === rankBy),
+    dimensions
+  );
+  for (const group of groups) {
+    const samples = ranked.get(group.key)?.series.flatMap(item => metricPoints(item).map(point => point.value));
+    if (samples?.length) group.average = metricSampleTotal(samples, true);
   }
-  const groups: MetricSplitGroup[] = [...buckets].map(([value, items]) => {
-    const points = rankingSeries
-      .filter(item => item.refId === rankBy && item.labels[view.splitBy!] === value)
-      .flatMap(metricPoints);
-    return {
-      value,
-      series: items,
-      average: points.length
-        ? points.reduce((mean, point, index) => mean * (index / (index + 1)) + point.value / (index + 1), 0)
-        : undefined
-    };
-  });
   groups.sort((a, b) => {
     if (a.average === undefined) return b.average === undefined ? 0 : 1;
     if (b.average === undefined) return -1;
-    return (
-      (view.splitOrder === 'bottom' ? a.average - b.average : b.average - a.average) ||
-      (a.value ?? '').localeCompare(b.value ?? '')
-    );
+    return (view.splitOrder === 'bottom' ? a.average - b.average : b.average - a.average) || a.key.localeCompare(b.key);
   });
-  return { labels, rankBy, total: groups.length, groups: groups.slice(0, view.splitLimit ?? 12) };
+  return { labels, dimensions, rankBy, total: groups.length, groups: groups.slice(0, view.splitLimit ?? 12) };
 }
-export function metricSplitDomain(groups: MetricSplitGroup[]) {
+function splitBuckets(series: MetricSeries[], dimensions: string[]) {
+  const groups = new Map<string, MetricSplitGroup>();
+  for (const item of series) {
+    const values = dimensions.map(label => (Object.hasOwn(item.labels, label) ? item.labels[label] : undefined));
+    const key = JSON.stringify(values);
+    const existing = groups.get(key);
+    if (existing) existing.series.push(item);
+    else groups.set(key, { key, values, value: values[0], series: [item] });
+  }
+  return groups;
+}
+export function metricSplitDomain(groups: Pick<MetricSplitGroup, 'series' | 'value'>[]) {
   const values = groups.flatMap(group =>
     group.series.flatMap(series => metricPoints(series).map(point => point.value))
   );

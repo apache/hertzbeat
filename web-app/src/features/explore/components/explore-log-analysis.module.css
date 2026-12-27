@@ -21,13 +21,43 @@
   flex-wrap: wrap;
   gap: var(--hb-space-3);
   padding: 0;
-  border-bottom: 1px solid var(--hb-border-subtle);
+}
+.additional {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--hb-space-2);
+  justify-items: start;
+  flex: 1 0 100%;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.additional > legend {
+  width: auto;
+  margin: 0;
+  padding-block-end: var(--hb-space-1);
+  font: inherit;
+  border: 0;
+}
+.measureRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.65fr) auto;
+  width: min(100%, 32rem);
+  min-width: 0;
+  align-items: end;
+  gap: var(--hb-space-2);
+}
+.measureRow label,
+.measureRow label :global(.ant-select) {
+  min-width: 0;
+  width: 100%;
 }
 .authoring {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-items: start;
-  row-gap: 4px;
+  row-gap: var(--hb-toolbar-gap);
   min-width: 0;
 }
 .authoring > section:first-child {
@@ -53,7 +83,7 @@
   max-width: 280px;
   padding: 3px 8px;
   border: 1px solid var(--hb-border-subtle);
-  border-radius: 4px;
+  border-radius: var(--hb-radius-control);
   background: var(--hb-surface-container);
   color: var(--hb-text-primary);
 }
@@ -62,6 +92,7 @@
   max-width: 280px;
 }
 .controls input[type='number'] {
+  color-scheme: var(--hb-native-color-scheme);
   width: 100px;
 }
 .controls p {
@@ -69,16 +100,10 @@
   margin: 0;
 }
 .result {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
-}
-.result header {
-  display: flex;
-  align-items: center;
-  min-height: var(--hb-workbench-header-height);
-  flex-wrap: wrap;
-  gap: var(--hb-space-3);
-  padding: 0;
-  border-bottom: 1px solid var(--hb-border-subtle);
+  gap: var(--hb-toolbar-gap);
 }
 .state {
   padding: var(--hb-space-6) var(--hb-space-2);
@@ -163,7 +188,6 @@
 .formulaTable th,
 .formulaTable td {
   padding: var(--hb-space-2) var(--hb-space-3);
-  border-bottom: 1px solid var(--hb-border-subtle);
   text-align: left;
 }
 .formulaTable [data-log-stat] {

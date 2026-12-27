@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import { Table, Tag, type TableProps } from 'antd';
+import { Grid, Table, Tag, type TableProps } from 'antd';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
@@ -32,6 +32,7 @@ import styles from '../bulletin-page.module.css';
 
 export function BulletinMetricsPanel({ state }: { state: BulletinMetricsState }) {
   const { t } = useTranslation();
+  const screens = Grid.useBreakpoint();
   if (state.kind === 'idle') return <OperationalStatePanel kind="empty" title={t('bulletin.metrics.select')} />;
   if (state.kind === 'loading') return <OperationalStatePanel kind="loading" title={t('bulletin.metrics.loading')} />;
   if (state.kind === 'empty') return <OperationalStatePanel kind="empty" title={t('bulletin.metrics.empty')} />;
@@ -50,25 +51,32 @@ export function BulletinMetricsPanel({ state }: { state: BulletinMetricsState })
       pagination={false}
       dataSource={pivot.rows}
       scroll={{ x: 'max-content' }}
-      columns={createBulletinMetricColumns(pivot.groups, t)}
+      columns={createBulletinMetricColumns(pivot.groups, t, Boolean(screens.sm))}
     />
   );
 }
 
 function createBulletinMetricColumns(
   groups: BulletinMetricPivotGroup[],
-  t: TFunction
+  t: TFunction,
+  pinIdentity: boolean
 ): NonNullable<TableProps<BulletinMetricPivotRow>['columns']> {
   return [
     {
       title: t('bulletin.metrics.monitor'),
       dataIndex: 'monitor',
-      fixed: 'left',
+      fixed: pinIdentity ? 'left' : false,
       width: 150,
       align: 'center',
       render: (monitor: string, row) => <Link to={buildMonitorDetailPath(row.monitorId)}>{monitor}</Link>
     },
-    { title: t('bulletin.metrics.host'), dataIndex: 'host', fixed: 'left', width: 170, align: 'center' },
+    {
+      title: t('bulletin.metrics.host'),
+      dataIndex: 'host',
+      fixed: pinIdentity ? 'left' : false,
+      width: 170,
+      align: 'center'
+    },
     ...groups.map(group => ({
       title: group.metric,
       align: 'center' as const,

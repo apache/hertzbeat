@@ -36,6 +36,16 @@
   overflow: hidden;
   border-right: 1px solid var(--hb-border-subtle);
 }
+.quickRail {
+  min-width: 0;
+}
+.quickRail .list {
+  max-height: min(320px, 40dvh);
+  overscroll-behavior: contain;
+}
+.quickRail .railTop {
+  padding: 0 0 var(--hb-space-2);
+}
 .railTop {
   display: grid;
   gap: 8px;

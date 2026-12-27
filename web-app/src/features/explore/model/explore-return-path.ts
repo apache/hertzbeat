@@ -16,18 +16,38 @@ import { parseLogAnalysis, validLogAnalysis } from '@/platform/perses';
  * limitations under the License.
  */
 
+import { safeTopologyContext } from '@/features/topology/navigation';
+
 export function canonicalExploreReturnPath(
   value: string | null | undefined,
   canonicalize: (params: URLSearchParams) => string
 ): string | undefined {
+  const topology = safeTopologyContext(value);
+  if (topology) return topology;
   if (!value || value.length > 8192 || !value.startsWith('/explore?') || /[#\\\r\n]/u.test(value)) return undefined;
   const params = new URLSearchParams(value.slice('/explore?'.length));
   const signal = params.get('signal');
-  if (signal !== 'logs' && signal !== 'traces') return undefined;
+  if (signal === 'metrics' ? !validMetricReturn(params) : !['logs', 'traces'].includes(signal ?? '')) return undefined;
   if (!isListReturnParams(params)) return undefined;
   if (!validReturnIdentities(params)) return undefined;
   const canonical = canonicalize(params);
   return canonical === value ? canonical : undefined;
+}
+
+function validMetricReturn(params: URLSearchParams) {
+  const start = Number(params.get('start'));
+  const end = Number(params.get('end'));
+  return (
+    Boolean(params.get('query') || params.get('metricPlan')) &&
+    Number.isSafeInteger(start) &&
+    Number.isSafeInteger(end) &&
+    start > 0 &&
+    end > start &&
+    !params.has('windowMode') &&
+    !params.has('autoRefresh') &&
+    !params.has('traceId') &&
+    !params.has('spanId')
+  );
 }
 
 function validReturnIdentities(params: URLSearchParams) {

@@ -19,7 +19,7 @@ import { z } from 'zod';
 
 import {
   createPublicAccessConfigDraft,
-  publicAccessConfigDraftValid,
+  validPublicAccessAddresses,
   type PublicAccessConfig
 } from '../model/public-access-config-model';
 
@@ -32,7 +32,7 @@ const publicAccessConfigSchema: z.ZodType<PublicAccessConfig> = z
   })
   .strict()
   .superRefine((config, context) => {
-    if (!publicAccessConfigDraftValid(createPublicAccessConfigDraft(config))) {
+    if (!validPublicAccessAddresses(createPublicAccessConfigDraft(config))) {
       context.addIssue({ code: 'custom', message: 'Invalid public access address' });
     }
   });

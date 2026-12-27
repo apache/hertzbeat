@@ -95,3 +95,22 @@ it.each(['empty', 'unresolved'] as const)('retains %s as null observation, not z
   });
   expect((await loadServicePerformance(query)).content[0]?.summary).toBeNull();
 });
+
+it('keeps the selected deployment out of the registered ranking filter and checks page bounds', async () => {
+  vi.mocked(apiMessageGet).mockClear().mockResolvedValue(page);
+  await loadServicePerformance({
+    ...query,
+    search: 'shop',
+    environmentFilter: 'qa',
+    serviceName: 'checkout',
+    serviceNamespace: 'store',
+    environment: 'prod'
+  });
+  const url = new URL(vi.mocked(apiMessageGet).mock.lastCall![0], 'https://example.test');
+  expect(url.searchParams.get('environment')).toBe('qa');
+  expect(url.searchParams.get('search')).toBe('shop');
+  expect(url.searchParams.has('serviceName')).toBe(false);
+  expect(url.searchParams.has('serviceNamespace')).toBe(false);
+  await expect(loadServicePerformance({ ...query, pageIndex: 2 ** 31 })).rejects.toThrow();
+  expect(apiMessageGet).toHaveBeenCalledTimes(1);
+});

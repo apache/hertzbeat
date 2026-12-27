@@ -21,9 +21,9 @@ import type { AccessTokenGenerationDraft } from '@/shared/access-token/access-to
 import { emptyDraft, type InstrumentationDraft, type InstrumentationStage } from '../model/instrumentation-flow';
 import type { DetectionResponse, RenderResponse } from '../model/instrumentation-v2-contract';
 
-export function useInstrumentationControllerState() {
+export function useInstrumentationControllerState(service?: InstrumentationDraft['service']) {
   const [stage, setStage] = useState<InstrumentationStage>('source');
-  const [draft, setDraft] = useState<InstrumentationDraft>(emptyDraft);
+  const [draft, setDraft] = useState<InstrumentationDraft>(() => ({ ...emptyDraft(), ...(service && { service }) }));
   const [guide, setGuide] = useState<RenderResponse>();
   const [token, setToken] = useState('');
   const tokenAcknowledgementRequiredRef = useRef(false);

@@ -17,6 +17,8 @@
 
 package org.apache.hertzbeat.manager.service.entity;
 
+import org.apache.hertzbeat.warehouse.repository.ServiceCallMeasurements;
+
 /**
  * Trace-derived service-call edge used by topology read models.
  */
@@ -30,7 +32,42 @@ public record TraceCallTopologyEdgeInfo(String id,
                                         String lastSeen,
                                         String status,
                                         Integer score,
-                                        RedMetrics redMetrics) {
+                                        RedMetrics redMetrics,
+                                        ObservedService sourceService,
+                                        ObservedService targetService,
+                                        Long sampleTime,
+                                        String relationSource,
+                                        String targetRef) {
+
+    public TraceCallTopologyEdgeInfo(String id, Long sourceEntityId, Long targetEntityId, String traceId,
+                                     String sampleSpanId, String spanName, String firstSeen, String lastSeen,
+                                     String status, Integer score, RedMetrics redMetrics,
+                                     ObservedService sourceService, ObservedService targetService, Long sampleTime) {
+        this(id, sourceEntityId, targetEntityId, traceId, sampleSpanId, spanName, firstSeen, lastSeen,
+                status, score, redMetrics, sourceService, targetService, sampleTime, null, null);
+    }
+
+    public TraceCallTopologyEdgeInfo(String id, Long sourceEntityId, Long targetEntityId, String traceId,
+                                     String sampleSpanId, String spanName, String firstSeen, String lastSeen, String status,
+                                     Integer score, RedMetrics redMetrics, ObservedService sourceService, ObservedService targetService) {
+        this(id, sourceEntityId, targetEntityId, traceId, sampleSpanId, spanName, firstSeen, lastSeen,
+                status, score, redMetrics, sourceService, targetService, null, null, null);
+    }
+
+    public TraceCallTopologyEdgeInfo(String id, Long sourceEntityId, Long targetEntityId, String traceId,
+                                     String sampleSpanId, String spanName, String firstSeen, String lastSeen,
+                                     String status, Integer score, RedMetrics redMetrics) {
+        this(id, sourceEntityId, targetEntityId, traceId, sampleSpanId, spanName, firstSeen, lastSeen,
+                status, score, redMetrics, null, null, null, null, null);
+    }
+
+    String sourceNodeId(boolean deployments) {
+        return sourceEntityId == null || deployments && sourceService != null ? sourceService.nodeId() : sourceEntityId.toString();
+    }
+
+    String targetNodeId(boolean deployments) {
+        return targetEntityId == null || deployments && targetService != null ? targetService.nodeId() : targetEntityId.toString();
+    }
 
     /**
      * RED metrics aggregated for this trace-derived service-call edge.
@@ -40,6 +77,12 @@ public record TraceCallTopologyEdgeInfo(String id,
                              Double errorRate,
                              Long errorCount,
                              Double latencyP95Ms,
-                             Double latencyAvgMs) {
+                             Double latencyAvgMs,
+                             ServiceCallMeasurements measurements) {
+
+        public RedMetrics(Double requestRatePerSecond, Long requestCount, Double errorRate, Long errorCount,
+                          Double latencyP95Ms, Double latencyAvgMs) {
+            this(requestRatePerSecond, requestCount, errorRate, errorCount, latencyP95Ms, latencyAvgMs, null);
+        }
     }
 }

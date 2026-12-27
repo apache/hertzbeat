@@ -19,6 +19,7 @@ import { expect, it } from 'vitest';
 import { buildExplorePath, parseExploreQuery } from './explore-model';
 import { buildSavedQueryPayload, readSavedQuery } from './explore-saved-query-model';
 import { buildSubmissionPatch, draftFromQuery } from './explore-submission-model';
+import { readDraftReference } from './explore-log-reference-filter';
 import { parseLogSubquery } from './explore-log-subquery';
 import { blockedHandoffMode } from './explore-dashboard-handoff-mode';
 import { recentLogSearchSummary } from './explore-recent-log-search-summary';
@@ -102,4 +103,40 @@ it('keeps unsupported Live and structured-v2 links in a visible historical state
   const summary = recentLogSearchSummary({ ...draft, executedAt: 1 }, ((key: string) => key) as TFunction);
   expect(summary).toContain('explore.logSubquery.label');
   expect(summary).not.toContain('"child"');
+});
+
+it('reopens a workspace inventory membership filter while rejecting client-supplied keys', () => {
+  const descriptor = {
+    version: 2,
+    mainField: 'builtin:serviceName',
+    operator: 'in',
+    reference: { table: 'shipment_assets', column: 'service' }
+  };
+  const logSubquery = JSON.stringify(descriptor);
+  const query = parseExploreQuery(new URLSearchParams({ signal: 'logs', searchSyntax: 'structured-v1', logSubquery }));
+  expect(parseLogSubquery(logSubquery)).toEqual(descriptor);
+  expect(readSavedQuery(buildSavedQueryPayload(query, 'inventory', 'Inventory', ''))).toMatchObject({
+    kind: 'ready',
+    query: { logSubquery }
+  });
+  for (const extra of [{ keys: [] }, { workspaceId: 'peer' }, { revision: 'old' }]) {
+    expect(
+      parseLogSubquery(JSON.stringify({ ...descriptor, reference: { ...descriptor.reference, ...extra } }))
+    ).toBeUndefined();
+  }
+});
+
+it('keeps invalid saved inventory names out of the catalog lookup while allowing an incomplete draft', () => {
+  const descriptor = {
+    version: 2,
+    operator: 'in',
+    mainField: 'builtin:serviceName',
+    reference: { table: 'retired/table', column: 'service' }
+  };
+  const invalid = JSON.stringify(descriptor);
+  expect(parseLogSubquery(invalid)).toBeUndefined();
+  expect(readDraftReference(invalid)?.reference.table).toBe('');
+  const draft = { ...descriptor, reference: { table: 'assets', column: '' } };
+  expect(readDraftReference(JSON.stringify(draft))).toEqual(draft);
+  expect(parseLogSubquery(JSON.stringify(draft))).toBeUndefined();
 });

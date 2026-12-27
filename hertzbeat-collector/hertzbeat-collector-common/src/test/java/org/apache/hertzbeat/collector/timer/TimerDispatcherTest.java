@@ -23,11 +23,17 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Field;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -42,10 +48,10 @@ import org.apache.hertzbeat.common.entity.job.Metrics;
 import org.apache.hertzbeat.common.entity.message.CollectRep;
 import org.apache.hertzbeat.common.timer.Timeout;
 import org.apache.hertzbeat.common.timer.Timer;
+import org.apache.hertzbeat.common.timer.TimerTask;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 
@@ -55,7 +61,6 @@ import org.mockito.MockitoAnnotations;
  */
 public class TimerDispatcherTest {
 
-    @InjectMocks
     private TimerDispatcher timerDispatcher;
 
     @Mock
@@ -64,6 +69,7 @@ public class TimerDispatcherTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
+        timerDispatcher = new TimerDispatcher();
     }
 
     @AfterEach
@@ -75,7 +81,7 @@ public class TimerDispatcherTest {
 
     /**
      * Test getNextExecutionInterval with valid CRON expression
-     * Should return the calculated interval based on cron expression
+     * Should return the calculated interval based on cron expression in milliseconds
      */
     @Test
     void testGetNextExecutionIntervalWithValidCron() {
@@ -87,14 +93,13 @@ public class TimerDispatcherTest {
         // Execute
         Long result = timerDispatcher.getNextExecutionInterval(job);
 
-        // Verify - Result should be between 0 and 60 seconds
-        // since the cron expression runs every minute
-        assertEquals(true, result >= 0 && result <= 60);
+        // Verify - Result should be between 0 and 60 seconds in milliseconds
+        assertTrue(result >= 0 && result <= 60_000L);
     }
 
     /**
      * Test getNextExecutionInterval with invalid CRON expression
-     * Should fall back to interval scheduling
+     * Should fall back to interval scheduling in milliseconds
      */
     @Test
     void testGetNextExecutionIntervalWithInvalidCron() {
@@ -106,13 +111,13 @@ public class TimerDispatcherTest {
         // Execute
         Long result = timerDispatcher.getNextExecutionInterval(job);
 
-        // Verify - Should fall back to interval value
-        assertEquals(300L, result);
+        // Verify - Should fall back to interval value in milliseconds
+        assertEquals(300_000L, result);
     }
 
     /**
      * Test getNextExecutionInterval with empty CRON expression
-     * Should fall back to interval scheduling
+     * Should fall back to interval scheduling in milliseconds
      */
     @Test
     void testGetNextExecutionIntervalWithEmptyCron() {
@@ -124,13 +129,13 @@ public class TimerDispatcherTest {
         // Execute
         Long result = timerDispatcher.getNextExecutionInterval(job);
 
-        // Verify - Should fall back to interval value
-        assertEquals(120L, result);
+        // Verify - Should fall back to interval value in milliseconds
+        assertEquals(120_000L, result);
     }
 
     /**
      * Test getNextExecutionInterval with INTERVAL schedule type and no dispatchTime
-     * Should return the full interval value
+     * Should return the full interval value in milliseconds
      */
     @Test
     void testGetNextExecutionIntervalWithIntervalNoDispatchTime() {
@@ -142,13 +147,13 @@ public class TimerDispatcherTest {
         // Execute
         Long result = timerDispatcher.getNextExecutionInterval(job);
 
-        // Verify - Should return the full interval value
-        assertEquals(600L, result);
+        // Verify - Should return the full interval value in milliseconds
+        assertEquals(600_000L, result);
     }
 
     /**
      * Test getNextExecutionInterval with INTERVAL schedule type and dispatchTime
-     * Should return the remaining interval time
+     * Should return the remaining interval time in milliseconds
      */
     @Test
     void testGetNextExecutionIntervalWithIntervalAndDispatchTime() {
@@ -166,7 +171,7 @@ public class TimerDispatcherTest {
 
         // Verify - Should return the remaining interval time (approximately 5 minutes)
         // Considering possible time differences during execution, we check a range
-        assertEquals(true, result >= 295 && result <= 305);
+        assertTrue(result >= 295_000L && result <= 305_000L);
     }
 
     /**
@@ -193,7 +198,7 @@ public class TimerDispatcherTest {
 
     /**
      * Test getNextExecutionInterval with CRON schedule type and null cronExpression
-     * Should fall back to interval scheduling
+     * Should fall back to interval scheduling in milliseconds
      */
     @Test
     void testGetNextExecutionIntervalWithCronAndNullExpression() {
@@ -205,8 +210,8 @@ public class TimerDispatcherTest {
         // Execute
         Long result = timerDispatcher.getNextExecutionInterval(job);
 
-        // Verify - Should fall back to interval value
-        assertEquals(180L, result);
+        // Verify - Should fall back to interval value in milliseconds
+        assertEquals(180_000L, result);
     }
 
     @Test
@@ -293,6 +298,43 @@ public class TimerDispatcherTest {
 
         assertTrue(t0.isCancelled(), "T0 orphaned: overwritten by cyclicJob but never cancelled");
         assertTrue(t1.isCancelled(), "T1 orphaned: overwritten by cyclicJob but never cancelled");
+    }
+
+    @Test
+    void cronDelayKeepsTheFractionalSecondUntilTheNextMinute() throws Exception {
+        Clock now = Clock.fixed(Instant.parse("2026-12-21T08:09:59.700Z"), ZoneOffset.UTC);
+        TimerDispatcher fixed = new TimerDispatcher(mock(Timer.class), now, () -> timeout -> { });
+        when(job.getScheduleType()).thenReturn(ScheduleTypeEnum.CRON.getType());
+        when(job.getCronExpression()).thenReturn("0 * * * * ?");
+        assertEquals(300L, fixed.getNextExecutionInterval(job));
+        fixed.destroy();
+    }
+
+    @Test
+    void initialAndCyclicDispatchPreserveTheRemainingMillisecondsOnTheWheel() throws Exception {
+        Clock now = Clock.fixed(Instant.parse("2026-12-21T08:09:00.300Z"), ZoneOffset.UTC);
+        Timer wheel = mock(Timer.class);
+        when(wheel.newTimeout(any(TimerTask.class), anyLong(), any(TimeUnit.class))).thenAnswer(call -> {
+            TimerTask task = call.getArgument(0);
+            Timeout timeout = mock(Timeout.class);
+            when(timeout.task()).thenReturn(task);
+            return timeout;
+        });
+        timerDispatcher.destroy();
+        timerDispatcher = new TimerDispatcher(wheel, now, () -> timeout -> { });
+        Job cyclic = Job.builder().id(11L).app("test").isCyclic(true).configmap(List.of())
+                .metrics(List.of(Metrics.builder().interval(30L).build())).build();
+        cyclic.setDispatchTime(now.millis() - 300L);
+        timerDispatcher.addJob(cyclic, null);
+        assertEquals(29_700L, timerDispatcher.getNextExecutionInterval(cyclic));
+        WheelTimerTask timerTask = (WheelTimerTask) currentCyclicTaskMap().get(11L).task();
+        verify(wheel).newTimeout(timerTask, 29_700L, TimeUnit.MILLISECONDS);
+        timerDispatcher.cyclicJob(timerTask);
+        verify(wheel, times(2)).newTimeout(timerTask, 29_700L, TimeUnit.MILLISECONDS);
+        timerDispatcher.cyclicJob(timerTask, 11L, TimeUnit.SECONDS);
+        verify(wheel).newTimeout(timerTask, 11L, TimeUnit.SECONDS);
+        cyclic.setDispatchTime(now.millis() + 100L);
+        assertEquals(30_000L, timerDispatcher.getNextExecutionInterval(cyclic));
     }
 
     @Test
@@ -420,30 +462,33 @@ public class TimerDispatcherTest {
         Set<Long> delays = new HashSet<>();
         for (int i = 0; i < 50; i++) {
             long delay = timerDispatcher.initialCyclicDelay(job);
-            assertTrue(delay >= 1 && delay <= 600, "delay out of interval: " + delay);
+            assertTrue(delay >= 1 && delay <= 600_000L, "delay out of interval: " + delay);
             delays.add(delay);
         }
         assertTrue(delays.size() > 1, "no jitter observed across 50 samples");
     }
 
     @Test
-    void testExecutedJobKeepsRemainingIntervalOnReAdd() {
+    void testExecutedJobKeepsRemainingIntervalOnReAdd() throws Exception {
+        Clock now = Clock.fixed(Instant.parse("2026-12-21T02:59:59.700Z"), ZoneOffset.UTC);
+        TimerDispatcher fixed = new TimerDispatcher(mock(Timer.class), now, () -> timeout -> { });
         when(job.getScheduleType()).thenReturn(null);
-        when(job.getDispatchTime()).thenReturn(System.currentTimeMillis() - 10_000L);
+        when(job.getDispatchTime()).thenReturn(now.millis() - 10_000L);
         when(job.getInterval()).thenReturn(600L);
 
-        long expected = timerDispatcher.getNextExecutionInterval(job);
-        long actual = timerDispatcher.initialCyclicDelay(job);
-        assertTrue(Math.abs(actual - expected) <= 1, "remaining interval must not be jittered");
+        assertEquals(590_000L, fixed.initialCyclicDelay(job), "remaining interval must not be jittered");
+        fixed.destroy();
     }
 
     @Test
-    void testCronScheduleKeepsFixedPhase() {
+    void testCronScheduleKeepsFixedPhase() throws Exception {
+        Clock now = Clock.fixed(Instant.parse("2026-12-21T02:59:59.700Z"), ZoneOffset.UTC);
+        TimerDispatcher fixed = new TimerDispatcher(mock(Timer.class), now, () -> timeout -> { });
         when(job.getScheduleType()).thenReturn(ScheduleTypeEnum.CRON.getType());
         when(job.getCronExpression()).thenReturn("0 0 3 * * ?");
-        long expected = timerDispatcher.getNextExecutionInterval(job);
-        long actual = timerDispatcher.initialCyclicDelay(job);
-        assertTrue(Math.abs(actual - expected) <= 1, "cron phase must not be jittered");
+
+        assertEquals(300L, fixed.initialCyclicDelay(job), "cron phase must not be jittered");
+        fixed.destroy();
     }
 
     @Test

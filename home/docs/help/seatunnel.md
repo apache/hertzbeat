@@ -16,7 +16,7 @@ keywords: [ Open Source Monitoring System, Monitor SeaTunnel ]
 | Port              | The monitoring port opened by SeaTunnel, default value: 5801.                                                   |
 | SSL                 | Whether SSL is enabled for connecting to SeaTunnel.                                                             |
 | Query Timeout     | Set the timeout for unresponsive queries, in milliseconds (ms), default 6000 ms.                                |
-| Collection Interval| The interval time for periodic data collection, in seconds; the minimum interval that can be set is 30 seconds. |
+| Collection Interval| The interval time for periodic data collection, in seconds; the minimum interval that can be set is 10 seconds. |
 | Binding Tags      | Used for categorizing and managing monitoring resources.                                                        |
 | Description Notes  | Additional identification and description notes for this monitoring; users can add notes here.                  |
 

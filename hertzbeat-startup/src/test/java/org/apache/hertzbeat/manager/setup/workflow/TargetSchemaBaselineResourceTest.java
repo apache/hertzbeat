@@ -90,6 +90,9 @@ class TargetSchemaBaselineResourceTest {
             "hzb_plugin_metadata",
             "hzb_plugin_param",
             "hzb_push_metrics",
+            "hzb_service_assignment",
+            "hzb_service_dependency_decision",
+            "hzb_service_map_binding",
             "hzb_signal_dashboard",
             "hzb_signal_dashboard_panel_draft",
             "hzb_signal_saved_view",
@@ -130,25 +133,25 @@ class TargetSchemaBaselineResourceTest {
     @ParameterizedTest
     @ValueSource(strings = {"mysql", "postgresql"})
     void currentBaselineDeclaresEveryMappedTable(String vendor) throws IOException {
-        String resource = "db/migration/" + vendor + "/B201__current_schema.sql";
+        String resource = "db/migration/" + vendor + "/B200__current_schema.sql";
         try (InputStream input = getClass().getClassLoader().getResourceAsStream(resource)) {
             assertThat(input).as(resource).isNotNull();
             String sql = new String(input.readAllBytes(), StandardCharsets.UTF_8);
-            assertThat(createdTables(sql)).containsExactlyInAnyOrderElementsOf(MAPPED_TABLES);
+            assertThat(createdTables(sql)).containsExactlyInAnyOrderElementsOf(currentTables());
             String conversation = sql.substring(sql.indexOf("create table hzb_ai_conversation ("));
             assertThat(conversation.substring(0, conversation.indexOf(';'))).contains("security_data varchar(255)");
             String receiver = sql.substring(sql.indexOf("create table hzb_notice_receiver ("));
             assertThat(receiver.substring(0, receiver.indexOf(';'))).contains("ntfy_server_url varchar(300)",
                     "ntfy_token varchar(300)", "ntfy_topic varchar(300)", "wpush_channel varchar(64)",
-                    "wpush_token varchar(300)", "wpush_topic_code varchar(300)");
+                    "wpush_token varchar(300)", "wpush_topic_code varchar(300)", "teams_web_hook_url varchar(1000)");
         }
         MetadataDatabaseKind kind = vendor.equals("mysql")
                 ? MetadataDatabaseKind.MYSQL : MetadataDatabaseKind.POSTGRESQL;
         TargetSchemaBaseline baseline = TargetSchemaBaseline.load(kind);
         assertThat(baseline.expectedTables())
-                .containsExactlyInAnyOrderElementsOf(MAPPED_TABLES);
-        assertThat(TargetSchemaBaseline.VERSION).isEqualTo("201");
-        assertThat(TargetSchemaBaseline.SCRIPT).isEqualTo("B201__current_schema.sql");
+                .containsExactlyInAnyOrderElementsOf(currentTables());
+        assertThat(TargetSchemaBaseline.VERSION).isEqualTo("200");
+        assertThat(TargetSchemaBaseline.SCRIPT).isEqualTo("B200__current_schema.sql");
         assertThat(TargetSchemaBaseline.DESCRIPTION).isEqualTo("current schema");
     }
 
@@ -172,6 +175,31 @@ class TargetSchemaBaselineResourceTest {
         while (matcher.find()) {
             tables.add(matcher.group(1));
         }
+        return Set.copyOf(tables);
+    }
+
+    // Stores accessed directly through JDBC do not have JPA entities.
+    static Set<String> currentTables() {
+        Set<String> tables = new HashSet<>(MAPPED_TABLES);
+        tables.addAll(Set.of(
+                "hzb_derived_metric",
+                "hzb_log_archive",
+                "hzb_log_archive_delivery",
+                "hzb_log_archive_view",
+                "hzb_log_error_issue",
+                "hzb_log_facet_catalog",
+                "hzb_log_finding",
+                "hzb_log_issue_change",
+                "hzb_log_metric_policy",
+                "hzb_log_metric_sample",
+                "hzb_log_metric_window",
+                "hzb_log_pipeline",
+                "hzb_metric_governance",
+                "hzb_metric_reference_cell",
+                "hzb_metric_reference_table",
+                "hzb_metric_tag_policy",
+                "hzb_otlp_normalization_policy",
+                "hzb_workspace_incident"));
         return Set.copyOf(tables);
     }
 

@@ -25,12 +25,15 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
 import org.apache.hertzbeat.common.entity.dto.query.DatasourceQuery;
 import org.apache.hertzbeat.common.entity.dto.query.DatasourceQueryData;
+import org.apache.hertzbeat.warehouse.db.GreptimePromqlQueryExecutor;
 import org.apache.hertzbeat.warehouse.db.QueryExecutor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -88,6 +91,42 @@ class PromqlMetricQueryRepositoryTest {
         ArgumentCaptor<DatasourceQuery> queryCaptor = ArgumentCaptor.forClass(DatasourceQuery.class);
         verify(promqlQueryExecutor).query(queryCaptor.capture());
         assertEquals(32, queryCaptor.getValue().getLimit());
+    }
+
+    @Test
+    void rankedPercentilesRequestCompleteProjectedSamples() {
+        var greptime = mock(GreptimePromqlQueryExecutor.class);
+        when(greptime.support("promql")).thenReturn(true);
+        when(greptime.getDatasource()).thenReturn("Greptime-promql");
+        var data = new DatasourceQueryData("otlp-metrics-rank", 200, null, List.of());
+        when(greptime.queryCompleteMatrix(any())).thenReturn(data);
+        String expression = "histogram_quantile(0.95, sum by (__name__) (latency))";
+        var result = new PromqlMetricQueryRepository(List.of(greptime)).queryRankPopulation(expression, 1000, 2000, "1s", 513);
+        assertEquals(data, result.results());
+        var request = ArgumentCaptor.forClass(DatasourceQuery.class);
+        verify(greptime).queryCompleteMatrix(request.capture());
+        assertEquals(expression, request.getValue().getExpr());
+        assertEquals(513, request.getValue().getLimit());
+        assertEquals("otlp-metrics-rank", request.getValue().getRefId());
+    }
+
+    @Test
+    void missingOrFailedBoundProviderNeverDispatchesToAnotherExecutor() {
+        QueryExecutor other = mock(QueryExecutor.class);
+        when(other.support("promql")).thenReturn(true);
+        when(other.getDatasource()).thenReturn("VictoriaMetrics");
+        var missing = new PromqlMetricQueryRepository(List.of(other)).queryGreptimePromqlRange("ref", "up", 1000L, 2000L, "10s", 32);
+        assertEquals(MetricQueryRepository.PROMQL_EXECUTOR_UNAVAILABLE, missing.errorMessage());
+        assertNull(missing.datasource());
+        var greptime = mock(GreptimePromqlQueryExecutor.class);
+        when(greptime.support("promql")).thenReturn(true);
+        when(greptime.getDatasource()).thenReturn("Greptime-promql");
+        when(greptime.queryCompleteMatrix(any())).thenThrow(new IllegalStateException("Unavailable"));
+        var failed = new PromqlMetricQueryRepository(List.of(other, greptime))
+                .queryGreptimePromqlRange("ref", "up", 1000L, 2000L, "10s", 32);
+        assertEquals("Greptime-promql", failed.datasource());
+        assertEquals(MetricQueryRepository.PROMQL_QUERY_FAILED, failed.errorMessage());
+        verify(other, never()).query(any());
     }
 
     @Test

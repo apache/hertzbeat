@@ -28,6 +28,7 @@ export function SignalResultFrame({
   title,
   count,
   leadingAction,
+  exportAction,
   unit,
   meta = [],
   metaPresentation = 'default',
@@ -37,6 +38,7 @@ export function SignalResultFrame({
   title: string;
   count: number;
   leadingAction?: ReactNode | undefined;
+  exportAction?: ReactNode | undefined;
   unit?: string | undefined;
   meta?: MetaItem[] | undefined;
   metaPresentation?: 'default' | 'compact' | undefined;
@@ -45,15 +47,16 @@ export function SignalResultFrame({
 }) {
   return (
     <section className={styles.frame} data-meta-presentation={metaPresentation}>
-      <header className={styles.header}>
+      <header className={styles.header} data-signal-result-toolbar>
         <div className={styles.identity}>
           {leadingAction}
           <h3>{title}</h3>
-          <span>
+          <span data-signal-result-summary>
             {count.toLocaleString()}
             {unit ? ` ${unit}` : ''}
           </span>
         </div>
+        {exportAction}
         <div className={styles.headerTools}>
           {meta.length > 0 && (
             <dl className={styles.meta}>
@@ -93,17 +96,23 @@ export function SignalEmptyState({
       presentation="quiet"
       title={title}
       description={hint}
-      action={
-        reviewQueryLabel ? (
-          <Button
-            onClick={event => {
-              event.currentTarget.closest('[data-explore-query-layout]')?.querySelector('form')?.focus();
-            }}
-          >
-            {reviewQueryLabel}
-          </Button>
-        ) : undefined
-      }
+      action={reviewQueryLabel ? <ReviewQueryButton label={reviewQueryLabel} /> : undefined}
     />
+  );
+}
+
+export function ReviewQueryButton({ label }: { label: string }) {
+  return (
+    <Button
+      onClick={event => {
+        const workspace = event.currentTarget.closest('[data-explore-workspace]');
+        const metric = workspace?.querySelector<HTMLInputElement>('input[data-metric-plan-ref]:enabled');
+        const editor = metric?.closest('details');
+        if (editor) editor.open = true;
+        (metric ?? workspace?.querySelector<HTMLFormElement>('form[data-explore-query-form]'))?.focus();
+      }}
+    >
+      {label}
+    </Button>
   );
 }

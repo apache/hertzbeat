@@ -28,7 +28,7 @@ The monitor collects data from `/api/summary`, `/api/metrics`, and the JVM metri
 | Username            | Username used to access the protected HertzBeat API and Actuator endpoints.                                                |
 | Password            | Password used to access the protected HertzBeat API and Actuator endpoints.                                                |
 | Collector           | Collector used to schedule data collection for this monitor.                                                              |
-| Collection interval | Interval between data collections, in seconds. The minimum interval is 30 seconds.                                         |
+| Collection interval | Interval between data collections, in seconds. The minimum interval is 10 seconds.                                         |
 | Bind tags           | Tags used to categorize and manage the monitored resource.                                                                |
 | Description         | Additional information about the monitor.                                                                                 |
 

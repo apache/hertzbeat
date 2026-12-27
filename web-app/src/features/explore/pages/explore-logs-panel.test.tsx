@@ -36,7 +36,11 @@ afterEach(cleanup);
 
 it('gives Live Tail the full result width and restores historical facets on mode changes', () => {
   const props = {
-    controller: { query: { signal: 'logs', live: true }, submission: { draft: { signal: 'logs' } } },
+    controller: {
+      query: { signal: 'logs', live: true },
+      submission: { draft: { signal: 'logs' } },
+      savedViewContext: { referenceError: undefined }
+    },
     t: ((key: string) => key) as TFunction,
     results: <p>Received logs</p>
   } as unknown as ComponentProps<typeof ExploreLogsPanel>;
@@ -60,4 +64,19 @@ it('gives Live Tail the full result width and restores historical facets on mode
     'data-facets-visible',
     'true'
   );
+  view.rerender(
+    <ExploreLogsPanel
+      {...props}
+      controller={{
+        ...props.controller,
+        query: { signal: 'logs', timeRange: 'last-24h' },
+        savedViewContext: { ...props.controller.savedViewContext, referenceError: 'exploreSaved.activeUnavailable' }
+      }}
+      results={<p>View unavailable</p>}
+    />
+  );
+  expect(screen.getByText('View unavailable')).toBeVisible();
+  expect(screen.queryByText('Received logs')).not.toBeInTheDocument();
+  expect(screen.queryByRole('complementary', { hidden: true })).not.toBeInTheDocument();
+  expect(view.container.querySelector('[data-explore-logs-region="trend"]')).not.toBeInTheDocument();
 });

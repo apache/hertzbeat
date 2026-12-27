@@ -49,4 +49,5 @@ export type EntityRedReadySignal = EntityRedBase & {
 export type EntityRedSignal =
   EntityRedReadySignal | (EntityRedBase & { state: 'empty' | 'unavailable'; summary: null; series: [] });
 
-export type EntityRedViewState = EntityRedReadySignal | { state: 'empty' | 'unavailable' };
+export type EntityRedViewState =
+  EntityRedReadySignal | { state: 'empty' } | { state: 'unavailable'; reason?: 'permission' };

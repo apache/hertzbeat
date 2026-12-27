@@ -27,50 +27,86 @@ const compiled = await transformWithOxc(source, 'locale-catalog-plugin.ts', { ta
 const moduleUrl = code => `data:text/javascript;base64,${Buffer.from(code).toString('base64')}`;
 const { localeCatalogPlugin } = await import(moduleUrl(compiled.code));
 
-async function evaluate(plugin, code) {
-  const pool = await import(moduleUrl(plugin.load(plugin.resolveId('virtual:hertzbeat-locale-values'))));
-  assert.equal(Object.isFrozen(pool.values), true);
-  const pooled = moduleUrl(`export const values=${JSON.stringify(pool.values)};`);
-  return (
-    await import(moduleUrl(code.replace(JSON.stringify('virtual:hertzbeat-locale-values'), JSON.stringify(pooled))))
-  ).default;
+function compile(plugin, id) {
+  const assets = new Map();
+  const result = plugin.transform.call(
+    {
+      emitFile(asset) {
+        const key = `asset${assets.size}`;
+        assets.set(key, asset);
+        return key;
+      }
+    },
+    '',
+    id
+  );
+  return { code: result?.code, assets };
 }
 
-test('catalog compilation preserves escaped text, arrays, nulls and own prototype-like keys', async () => {
+async function evaluate({ code, assets }) {
+  const resolved = code.replace(/import\.meta\.ROLLUP_FILE_URL_(asset\d+)/g, (_, key) => {
+    const asset = assets.get(key);
+    return JSON.stringify(`data:application/json;base64,${Buffer.from(asset.source).toString('base64')}`);
+  });
+  return (await import(moduleUrl(resolved))).default();
+}
+
+test('catalog assets preserve every value and prototype-like own keys without compiling the data as JS', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'hzb-catalog-'));
   try {
     const data = JSON.parse('{"__proto__":{"polluted":"only-data"}}');
-    data.longSharedCatalogKey = 'Shared multilingual text: 日本語 "quoted" \n <script> & {{count}}';
+    data.longSharedCatalogKey = 'Shared text: \\u65e5 \\"quoted\\" \\n <script> & {{count}}';
     data.nested = [false, null, 42, { longSharedCatalogKey: data.longSharedCatalogKey }];
-    for (const name of ['one', 'two', 'three']) writeFileSync(join(directory, `${name}.json`), JSON.stringify(data));
+    writeFileSync(join(directory, 'one.json'), JSON.stringify(data));
     const plugin = localeCatalogPlugin(directory);
-    const generated = plugin.transform('', join(directory, 'one.json')).code;
-    assert.match(generated, /strings\[/);
-    const output = await evaluate(plugin, generated);
+    const generated = compile(plugin, join(directory, 'one.json'));
+    assert.equal(generated.assets.size, 1);
+    assert.ok(generated.code.length < 1000);
+    assert.equal(generated.code.includes(data.longSharedCatalogKey), false);
+    const output = await evaluate(generated);
     assert.deepEqual(output, data);
     assert.equal(Object.getPrototypeOf(output), Object.prototype);
     assert.equal(Object.hasOwn(output, '__proto__'), true);
-    assert.equal(plugin.transform('', join(directory, '..', 'outside.json')), undefined);
-    assert.equal(plugin.transform('', join(directory, 'one.json') + '?raw'), undefined);
+    assert.equal(compile(plugin, join(directory, '..', 'outside.json')).code, undefined);
+    assert.equal(compile(plugin, join(directory, 'one.json') + '?raw').code, undefined);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
 });
 
-test('watch rebuilds retain dictionary indices for cached modules and emit new values literally', async () => {
+test('cached modules retain their content-addressed asset while updates receive new content', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'hzb-catalog-watch-'));
   try {
-    const old = { longSharedCatalogKey: 'Shared original translation for all catalogs' };
-    for (const name of ['one', 'two', 'three']) writeFileSync(join(directory, `${name}.json`), JSON.stringify(old));
+    const old = { longSharedCatalogKey: 'Shared original translation' };
+    writeFileSync(join(directory, 'one.json'), JSON.stringify(old));
     const plugin = localeCatalogPlugin(directory);
-    const cached = plugin.transform('', join(directory, 'two.json')).code;
-    const before = plugin.load(plugin.resolveId('virtual:hertzbeat-locale-values'));
-    const changed = { longSharedCatalogKey: 'A new translation that was not in the initial dictionary', extra: 'new' };
+    const cached = compile(plugin, join(directory, 'one.json'));
+    const changed = { longSharedCatalogKey: 'Updated translation', extra: 'new' };
     writeFileSync(join(directory, 'one.json'), JSON.stringify(changed));
-    const updated = plugin.transform('', join(directory, 'one.json')).code;
-    assert.equal(plugin.load(plugin.resolveId('virtual:hertzbeat-locale-values')), before);
-    assert.deepEqual(await evaluate(plugin, cached), old);
-    assert.deepEqual(await evaluate(plugin, updated), changed);
+    const updated = compile(plugin, join(directory, 'one.json'));
+    assert.deepEqual(await evaluate(cached), old);
+    assert.deepEqual(await evaluate(updated), changed);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('a transient asset failure can be retried using the already imported module', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'hzb-catalog-retry-'));
+  try {
+    writeFileSync(join(directory, 'one.json'), '{"value":"fixture"}');
+    const generated = compile(localeCatalogPlugin(directory), join(directory, 'one.json'));
+    const data = 'data:application/json,%7B%22value%22%3A%22fixture%22%7D';
+    const code = generated.code.replace('import.meta.ROLLUP_FILE_URL_asset0', JSON.stringify(data));
+    const transport = `let failed = false;
+      const fetch = async url => {
+        if (failed) return globalThis.fetch(url);
+        failed = true;
+        return { ok: false, status: 503 };
+      };`;
+    const { default: load } = await import(moduleUrl(transport + code));
+    await assert.rejects(load(), /LOCALE_ASSET_UNAVAILABLE:503/);
+    assert.deepEqual(await load(), { value: 'fixture' });
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }

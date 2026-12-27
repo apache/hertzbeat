@@ -70,7 +70,7 @@ it('routes applied Transactions exclusively, stages mode without fetching, and r
         path: '/explore',
         element: (
           <QueryClientProvider client={client}>
-            <QueryContextProvider>
+            <QueryContextProvider canonicalize={false}>
               <GlobalTimeProvider>
                 <RouteTimeProvider policy="route_owned" canonicalizeInvalidExact={false}>
                   <Probe />

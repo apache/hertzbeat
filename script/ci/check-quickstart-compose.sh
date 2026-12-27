@@ -18,6 +18,10 @@
 
 set -eu
 
+# Render-only values. Never write operator-provided credentials into the test output.
+export COMMON_SECRET=compose-config-test-000000000001
+export CLUSTER_AUTH_ACTIVE_SECRET=compose-config-test-authentication-value
+
 repository_root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 temporary_directory=$(mktemp -d)
 trap 'rm -f "$temporary_directory"/*.json; rmdir "$temporary_directory"' EXIT HUP INT TERM

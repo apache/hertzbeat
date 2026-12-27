@@ -56,8 +56,6 @@ public class OtelRuntimeProperties {
 
     private String workspaceId = "default";
 
-    private int configSchema = ManagedOtelRuntimeConfig.CURRENT_SCHEMA_VERSION;
-
     private long configRevision = 1;
 
     private boolean hostMetricsEnabled = true;
@@ -103,6 +101,8 @@ public class OtelRuntimeProperties {
     private String otlpGrpcEndpoint = "127.0.0.1:4317";
 
     private String otlpHttpEndpoint = "127.0.0.1:4318";
+
+    private int datadogMetricsPort;
 
     private int otlpMaxRequestMiB = 4;
 
@@ -158,12 +158,20 @@ public class OtelRuntimeProperties {
 
     private volatile ManagedOtelRuntimeConfig managedDesiredConfig;
 
+    /** A nonzero port enables the local Agent metric intake. */
+    public void setDatadogMetricsPort(int port) {
+        if (port < 0 || port > 65535) {
+            throw new IllegalArgumentException("Local Agent metric port must be between 0 and 65535");
+        }
+        this.datadogMetricsPort = port;
+    }
+
     public ManagedOtelRuntimeConfig desiredConfig() {
         if (managedDesiredConfig != null) {
             return managedDesiredConfig;
         }
         return new ManagedOtelRuntimeConfig(
-                configSchema,
+                ManagedOtelRuntimeConfig.CURRENT_SCHEMA_VERSION,
                 configRevision,
                 hostMetricsEnabled,
                 hostMetricsInterval,

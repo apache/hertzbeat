@@ -46,7 +46,7 @@ export function requestedAdditionalMeasures(value: {
   representation: string;
   additionalMeasures?: LogMeasure[] | undefined;
 }) {
-  return value.representation === 'table' ? value.additionalMeasures : undefined;
+  return ['table', 'toplist', 'pie', 'treemap'].includes(value.representation) ? value.additionalMeasures : undefined;
 }
 export function sameAdditionalMeasures(a: LogMeasure[] | undefined, b: LogMeasure[] | undefined) {
   return a === undefined || b === undefined
@@ -69,5 +69,5 @@ export function validAdditionalResult(value: {
   measure?: LogMeasure | null | undefined;
   additionalMeasures?: LogMeasure[] | undefined;
 }) {
-  return validAdditionalMeasures(value) && (value.view === 'groups' || value.additionalMeasures === undefined);
+  return validAdditionalMeasures(value) && (value.view !== 'timeseries' || value.additionalMeasures === undefined);
 }

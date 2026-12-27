@@ -21,6 +21,7 @@ import process from 'node:process';
 import { gzipSync } from 'node:zlib';
 
 import bundleLimits from './bundle-limits.json' with { type: 'json' };
+import { checkLocaleAssets } from './locale-asset-budget.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 const dist = join(root, 'dist');
@@ -66,7 +67,8 @@ const javaScriptAssets = readdirSync(assetDirectory)
   .filter(file => file.endsWith('.js'))
   .map(file => ({ file, size: statSync(join(assetDirectory, file)).size }));
 const totalRaw = javaScriptAssets.reduce((total, asset) => total + asset.size, 0);
-const failures = [];
+const localeAssets = checkLocaleAssets(join(root, 'src/assets/i18n'), assetDirectory);
+const failures = [...localeAssets.failures];
 
 javaScriptAssets
   .filter(asset => asset.size > chunkRawLimit)
@@ -130,6 +132,10 @@ console.log(
     `${bundleLimits.logAddJavaScriptAllowanceBytes}-byte Logs Add allowance + ` +
     `${bundleLimits.retiredReferenceSentinelAllowanceBytes}-byte Retired Reference Sentinel allowance + ` +
     `${bundleLimits.signalInvestigationEvidenceJavaScriptAllowanceBytes}-byte Signal Investigation Evidence allowance.`
+);
+
+console.log(
+  `Locale data: ${localeAssets.count} complete catalogs, ${localeAssets.bytes} bytes raw / ${localeAssets.gzipBytes} bytes gzip.`
 );
 
 function staticImportClosure(buildManifest, root) {

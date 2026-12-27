@@ -44,12 +44,10 @@ export function observedTraceWindow(start: number, end: number) {
   return { from: start, to: end };
 }
 
+export function validSampleWindow(from: number | undefined, to: number | undefined) {
+  return validObservedSelection(from, to) && to! - from! <= HERTZBEAT_QUERY_LIMITS.maximumWindowMs;
+}
+
 export function validInvestigationWindow(from: number | undefined, to: number | undefined) {
-  return (
-    Number.isSafeInteger(from) &&
-    Number.isSafeInteger(to) &&
-    from! > 0 &&
-    from! < to! &&
-    to! - from! <= HERTZBEAT_QUERY_LIMITS.maximumWindowMs
-  );
+  return validSampleWindow(from, to) && from! < to!;
 }

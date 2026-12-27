@@ -29,16 +29,25 @@ final class GreptimeLogSort {
         if (sort == null || offset < 0 || limit < 1 || limit > 1000) {
             throw new IllegalArgumentException("Invalid sorted log page");
         }
-        return " ORDER BY raw_sort_value" + ("asc".equals(sort.direction()) ? " ASC" : " DESC")
-                + " NULLS LAST, timestamp DESC, log_record_uid DESC LIMIT " + limit + " OFFSET " + offset;
+        String direction = "asc".equals(sort.direction()) ? " ASC NULLS LAST" : " DESC NULLS LAST";
+        // A binary64 value can tie distinct int64s beyond 2^53. For that bucket compare the exact integer
+        // or the integral value of the binary64 itself, including doubles just outside the int64 range.
+        String exact = "number".equals(sort.type())
+                ? ", CASE WHEN ABS(raw_sort_value) >= 9007199254740992 THEN COALESCE(raw_sort_integer, "
+                    + "TRY_CAST(raw_sort_value AS DECIMAL(20,0))) END" + direction : "";
+        return " ORDER BY raw_sort_value" + direction + exact + ", timestamp DESC, log_record_uid DESC"
+                + GreptimeNativeLogs.DELIVERY_TIES + " LIMIT " + limit + " OFFSET " + offset;
     }
 
     static String projection(LogSort sort) {
         var field = LogFacets.Field.parse(sort.field());
         String value = GreptimeLogFacets.expression(field);
         if ("number".equals(sort.type())) {
-            value = GreptimeLogMeasurement.sample(new LogAnalysis.Measure("min", sort.field()));
-        } else if (!"builtin".equals(field.source())) {
+            String integer = "CASE WHEN regexp_like(" + value + ", '^-?[0-9]+$') THEN TRY_CAST(" + value
+                    + " AS DECIMAL(20,0)) END AS raw_sort_integer";
+            return integer + ", " + GreptimeLogMeasurement.sample(new LogAnalysis.Measure("min", sort.field())) + " AS raw_sort_value";
+        }
+        if (!"builtin".equals(field.source())) {
             String column = "resource".equals(field.source()) ? "resource_attributes" : "log_attributes";
             value = "CASE WHEN " + GreptimeStructuredLogPredicate.stringAt(column, field.key()) + " THEN " + value + " END";
         }

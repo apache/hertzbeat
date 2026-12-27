@@ -34,6 +34,15 @@ export function MonitorEditorFormView({
   const { t } = useTranslation();
   const { evidence, draft, apps } = controller.state;
   if (evidence.kind === 'loading') return <OperationalStatePanel kind="loading" title={t('monitor.loading')} />;
+  if (evidence.kind === 'unverified') {
+    return (
+      <OperationalStatePanel
+        kind="unavailable"
+        title={t('catalogMonitor.unverified')}
+        action={<Button onClick={controller.actions.cancel}>{t('common.back')}</Button>}
+      />
+    );
+  }
   if (evidence.kind !== 'ready') {
     const kind = evidence.kind === 'missing' || evidence.kind === 'invalid' ? 'empty' : evidence.kind;
     return (

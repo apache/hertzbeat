@@ -54,7 +54,7 @@ export type ManagedRuntimeCoreDraft = {
 };
 
 export type ManagedRuntimeConfigView = ManagedRuntimeCoreDraft & {
-  schemaVersion: 1 | 2 | 3;
+  schemaVersion: 3;
   revision: number;
   prometheusTargetCount: number;
   fileLogSourceCount: number;

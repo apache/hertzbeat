@@ -15,9 +15,10 @@
  * limitations under the License.
  */
 
+import { logExportCsv } from './explore-log-export';
 import { logSeverityLabel } from '@/shared/log-severity';
 import type { TFunction } from 'i18next';
-import type { LogRow } from './explore-signal-contract';
+import type { CalculatedPageResponse, LogRow } from './explore-signal-contract';
 import { logBody, logServiceName, logTimestampMs } from './explore-signal-model';
 import { formatShortLocalTime } from '@/shared/time';
 export { MAX_LOG_COLUMNS, DEFAULT_LOG_COLUMNS, logColumnId, validLogColumns } from '@/platform/perses';
@@ -37,7 +38,7 @@ function fieldColumnLabel(value: Extract<LogColumn, { kind: 'field' }>, t: TFunc
   return `${value.scope}[${value.path.map(part => JSON.stringify(part)).join('][')}]`;
 }
 export function logColumnValue(row: LogRow, value: LogColumn): string | undefined {
-  if (value.kind === 'field') return fieldColumnValue(row, value);
+  if (value.kind === 'field') return scalarText(fieldColumnValue(row, value));
   if (value.kind === 'time') {
     const stamp = logTimestampMs(row);
     return stamp == null ? undefined : formatShortLocalTime(stamp, { milliseconds: true });
@@ -47,6 +48,48 @@ export function logColumnValue(row: LogRow, value: LogColumn): string | undefine
   if (value.kind === 'severity') return logSeverityLabel(row);
   return row[value.kind] ?? undefined;
 }
+export type LogCsvCalculated = {
+  names: string[];
+  values: CalculatedPageResponse['result']['rows'][number]['derived'][];
+};
+
+function logCsvValue(row: LogRow, column: LogColumn) {
+  if (column.kind === 'time') return row.timeUnixNano ?? row.observedTimeUnixNano;
+  if (column.kind === 'field') {
+    const raw = fieldColumnValue(row, column);
+    return typeof raw === 'number' ? raw : scalarText(raw);
+  }
+  if (column.kind === 'message' && typeof row.body === 'number') return row.body;
+  return logColumnValue(row, column);
+}
+
+export function logPageCsv(
+  rows: LogRow[],
+  columns: LogColumn[],
+  t: TFunction,
+  standardizeHeaders = true,
+  includeHeader = true,
+  calculated?: LogCsvCalculated
+) {
+  const headers = [
+    'logRecordUid',
+    ...columns.map(column => (column.kind === 'time' ? 'timeUnixNano' : logColumnLabel(column, t, standardizeHeaders))),
+    ...(calculated?.names.map(name => '#' + name) ?? [])
+  ];
+  return logExportCsv(
+    headers,
+    rows.map((row, index) => [
+      row.logRecordUid,
+      ...columns.map(column => logCsvValue(row, column)),
+      ...(calculated?.names.map(name => {
+        const value = calculated.values[index]?.[name];
+        return typeof value === 'boolean' ? String(value) : value;
+      }) ?? [])
+    ]),
+    includeHeader
+  );
+}
+
 function scalarText(value: unknown) {
   if (typeof value === 'number' && !Number.isFinite(value)) return undefined;
   return typeof value === 'string' || typeof value === 'boolean' || typeof value === 'number'
@@ -90,5 +133,5 @@ function fieldColumnValue(row: LogRow, value: Extract<LogColumn, { kind: 'field'
     if (!current || typeof current !== 'object' || !Object.hasOwn(current, key)) return undefined;
     current = (current as Record<string, unknown>)[key];
   }
-  return scalarText(current);
+  return current;
 }

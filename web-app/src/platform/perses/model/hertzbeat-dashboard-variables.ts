@@ -41,9 +41,9 @@ const listVariable = z
     spec: z
       .object({
         name: variableName,
-        defaultValue: variableValue,
-        allowMultiple: z.literal(false),
-        allowAllValue: z.literal(false),
+        defaultValue: z.union([variableValue, z.literal('$__all'), z.array(variableValue).min(1).max(100)]),
+        allowMultiple: z.boolean(),
+        allowAllValue: z.boolean(),
         plugin: z
           .object({
             kind: z.literal('StaticListVariable'),
@@ -62,7 +62,15 @@ const listVariable = z
       .strict()
   })
   .strict()
-  .refine(variable => variable.spec.plugin.spec.values.includes(variable.spec.defaultValue));
+  .refine(({ spec }) => {
+    if (spec.defaultValue === '$__all') return spec.allowAllValue;
+    const values = Array.isArray(spec.defaultValue) ? spec.defaultValue : [spec.defaultValue];
+    return (
+      (!Array.isArray(spec.defaultValue) || spec.allowMultiple) &&
+      new Set(values).size === values.length &&
+      values.every(value => spec.plugin.spec.values.includes(value))
+    );
+  });
 
 export const dashboardVariablesSchema = z
   .array(z.union([textVariable, listVariable]))

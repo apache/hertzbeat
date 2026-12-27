@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Gatherers;
 import lombok.RequiredArgsConstructor;
 import org.apache.hertzbeat.alert.dao.GroupAlertDao;
 import org.apache.hertzbeat.alert.dao.SingleAlertDao;
@@ -37,6 +38,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @RequiredArgsConstructor
 class DbAlertStoreTransaction {
+
+    private static final int MEMBER_QUERY_BATCH_SIZE = 256;
 
     private final GroupAlertDao groupAlertDao;
 
@@ -96,10 +99,16 @@ class DbAlertStoreTransaction {
         }
     }
 
-    private static void mergeGroupAlert(
+    private void mergeGroupAlert(
             GroupAlert incoming, GroupAlert persisted, Set<String> alertFingerprints) {
-        if (persisted.getAlertFingerprints() != null) {
-            alertFingerprints.addAll(persisted.getAlertFingerprints());
+        List<String> previousMembers = persisted.getAlertFingerprints();
+        if (previousMembers != null) {
+            // A recovery may contain only the member that changed, including on the first dispatch after restart.
+            if (CommonConstants.ALERT_STATUS_RESOLVED.equals(incoming.getStatus())
+                    && hasRetainedFiringMember(incoming.getWorkspaceId(), previousMembers, alertFingerprints)) {
+                incoming.setStatus(CommonConstants.ALERT_STATUS_FIRING);
+            }
+            alertFingerprints.addAll(previousMembers);
         }
         incoming.setId(persisted.getId());
         incoming.setGmtCreate(persisted.getGmtCreate());
@@ -111,6 +120,12 @@ class DbAlertStoreTransaction {
             incoming.setCommonAnnotations(retainHistoricalKeys(
                     incoming.getCommonAnnotations(), persisted.getCommonAnnotations()));
         }
+    }
+
+    private boolean hasRetainedFiringMember(String owner, List<String> previousMembers, Set<String> currentMembers) {
+        return previousMembers.stream().filter(member -> !currentMembers.contains(member))
+                .gather(Gatherers.windowFixed(MEMBER_QUERY_BATCH_SIZE))
+                .anyMatch(batch -> singleAlertDao.existsByWorkspaceIdAndStatusAndFingerprintIn(owner, CommonConstants.ALERT_STATUS_FIRING, batch));
     }
 
     private static Map<String, String> retainHistoricalKeys(

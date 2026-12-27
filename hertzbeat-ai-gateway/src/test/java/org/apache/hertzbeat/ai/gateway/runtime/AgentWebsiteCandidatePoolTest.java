@@ -30,6 +30,26 @@ import java.util.Map;
 import java.util.stream.IntStream;
 
 class AgentWebsiteCandidatePoolTest {
+    @Test
+    void oneTwoAndFiftyTargetsRetainExactGoalAndSharedSettings() {
+        for (int count : List.of(1, 2, 50)) {
+            var original = goal(count, 600, 3000);
+            var pool = new AgentWebsiteCandidatePool(original);
+            assertEquals(count, pool.missingCount());
+            for (int index = 0; index < count; index++) sample(pool, index, false);
+            assertTrue(pool.complete());
+            pool.validateGoal(original);
+            assertThrows(IllegalArgumentException.class,
+                    () -> pool.validateGoal(goal(count == 1 ? 2 : 1, 600, 3000)));
+            assertThrows(IllegalArgumentException.class,
+                    () -> pool.validateGoal(goal(count, 30, 3000)));
+        }
+        for (int count : List.of(0, 51)) {
+            assertThrows(IllegalArgumentException.class,
+                    () -> new AgentWebsiteCandidatePool(goal(count, 600, 3000)));
+        }
+    }
+
     private AgentTaskAssessment.Goal goal(int count, int interval, int timeout) {
         return new AgentTaskAssessment.Goal(
                 AgentTaskAssessment.Type.CHANGE,
@@ -289,13 +309,14 @@ class AgentWebsiteCandidatePoolTest {
     }
 
     @Test
-    void fragmentDoesNotAuthorizeAnInitialIncompletePlanAndPoolsAreIsolated() {
+    void singleCandidateIsValidButDoesNotCompleteAnUnrelatedTwoTargetPool() {
         var result = AgentWebsiteBatchProposal.inspect(Map.of("domains", List.of("site0.org")));
-        assertEquals(false, result.get("valid"));
-        assertEquals(true, result.get("fragmentValid"));
+        assertEquals(true, result.get("valid"));
         var first = new AgentWebsiteCandidatePool(goal(2, 600, 3000));
         var second = new AgentWebsiteCandidatePool(goal(2, 600, 3000));
         sample(first, 0, false);
+        assertFalse(first.complete());
+        assertEquals(1, first.missingCount());
         sample(first, 1, false);
         assertTrue(first.complete());
         assertFalse(second.complete());

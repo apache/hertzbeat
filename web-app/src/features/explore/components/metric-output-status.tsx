@@ -22,6 +22,7 @@ import type { MetricConsole } from '../model/explore-signal-contract';
 import type { MetricSeries } from '../model/explore-signal-model';
 import type { MetricExploreQuery } from '../model/explore-query';
 import { MetricCompositionControls } from './metric-composition-result';
+import { ReviewQueryButton } from './signal-result-frame';
 import styles from './metric-output-status.module.css';
 import ready from './metric-ready-result.module.css';
 export function MetricOutputStatus({
@@ -39,23 +40,23 @@ export function MetricOutputStatus({
   t: TFunction;
   view: MetricView;
 }) {
+  const allHidden =
+    !series.length &&
+    data.composition &&
+    data.composition.sources.every(source => view.hidden.includes(source.refId)) &&
+    data.composition.formulas.every(formula => view.hidden.includes(formula.id));
   return (
     <>
       {data.composition && onViewChange && (
         <MetricCompositionControls composition={data.composition} view={view} onChange={onViewChange} />
       )}
       {!series.length && (
-        <p role="status">
-          {t(
-            data.composition &&
-              [
-                ...data.composition.sources.map(source => source.refId),
-                ...data.composition.formulas.map(formula => formula.id)
-              ].every(ref => view.hidden.includes(ref))
-              ? 'explore.metricComposition.allHidden'
-              : 'explore.metricComposition.noOutputs'
-          )}
-        </p>
+        <>
+          <p role="status">
+            {t(allHidden ? 'explore.metricComposition.allHidden' : 'explore.metricComposition.noOutputs')}
+          </p>
+          {!allHidden && <ReviewQueryButton label={t('explore.recovery.reviewQuery')} />}
+        </>
       )}
       <BucketBoundaryHelp active={!series.length} query={query} t={t} />
     </>

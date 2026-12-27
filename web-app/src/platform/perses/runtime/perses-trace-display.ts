@@ -22,10 +22,27 @@ export const TRACE_COLUMNS = [
   'errorCount',
   'duration',
   'startTime',
-  'traceId'
+  'traceId',
+  'httpMethod',
+  'httpStatus',
+  'execution'
 ] as const;
 export type HertzBeatTraceColumn = (typeof TRACE_COLUMNS)[number];
-export type HertzBeatTraceDisplay = { columns: HertzBeatTraceColumn[]; density: 'compact' | 'comfortable' };
+type SpanOnlyColumn = 'httpMethod' | 'httpStatus' | 'execution';
+export function isTraceListColumn(
+  column: HertzBeatTraceColumn
+): column is Exclude<HertzBeatTraceColumn, SpanOnlyColumn> {
+  return column !== 'httpMethod' && column !== 'httpStatus' && column !== 'execution';
+}
+export type HertzBeatTraceDisplay = {
+  columns: HertzBeatTraceColumn[];
+  density: 'compact' | 'comfortable';
+  columnControls?: {
+    widths: Partial<Record<HertzBeatTraceColumn, number>>;
+    onResize: (column: HertzBeatTraceColumn, width: number) => void;
+    onReorder: (columns: HertzBeatTraceColumn[]) => void;
+  };
+};
 export const DEFAULT_TRACE_COLUMNS: HertzBeatTraceColumn[] = ['traceName', 'spanCount', 'duration', 'startTime'];
 export function validTraceColumns(value: unknown): value is HertzBeatTraceColumn[] {
   return (

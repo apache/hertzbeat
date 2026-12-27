@@ -18,6 +18,8 @@
 import { Button, Input, Select } from 'antd';
 import type { TFunction } from 'i18next';
 import { normalizeInvestigationTimeZone, type ExactTimeWindow } from '@/shared/query-context';
+import { formatShortLocalTime } from '@/shared/time';
+import { boundaryLabel } from './explore-log-transaction-boundary';
 import { TransactionRailFrame } from './explore-log-transaction-frame';
 import type { LogExploreQuery } from '../model/explore-query';
 import type { LogTransactionState } from '../model/explore-log-transactions';
@@ -65,8 +67,8 @@ export function ExploreLogTransactionRail({
       </header>
       <p>{[query.serviceName, query.environment, query.serviceNamespace].filter(Boolean).join(' · ')}</p>
       <p>{formatWindow(window, query.timeZone)}</p>
-      <TransactionStats item={item} t={t} />
-      <p>{t('explore.logTransactions.relatedHint')}</p>
+      <TransactionStats item={item} timeZone={normalizeInvestigationTimeZone(query.timeZone)} t={t} />
+      <p>{item.instance ? boundaryLabel(item, t) : t('explore.logTransactions.relatedHint')}</p>
       <p>{t('explore.logTransactions.observedHint')}</p>
       <TransactionSearch draft={draft} setDraft={setDraft} apply={apply} sort={detail.sort} onSort={onSort} t={t} />
       <TransactionDetailResult load={load} detail={detail} onPage={onPage} query={query} t={t} />
@@ -137,7 +139,15 @@ function TransactionSearch({
   );
 }
 
-function TransactionStats({ item, t }: { item: LogTransactionRailProps['item']; t: TFunction }) {
+function TransactionStats({
+  item,
+  timeZone,
+  t
+}: {
+  item: LogTransactionRailProps['item'];
+  timeZone: string | undefined;
+  t: TFunction;
+}) {
   return (
     <>
       {' '}
@@ -155,7 +165,40 @@ function TransactionStats({ item, t }: { item: LogTransactionRailProps['item']; 
             <dd>{value}</dd>
           </div>
         ))}
+        <TransactionTime
+          label={t('explore.logTransactions.firstLog')}
+          unixNano={item.firstTimeUnixNano}
+          timeZone={timeZone}
+        />
+        <TransactionTime
+          label={t('explore.logTransactions.lastLog')}
+          unixNano={item.lastTimeUnixNano}
+          timeZone={timeZone}
+        />
       </dl>
     </>
+  );
+}
+
+function TransactionTime({
+  label,
+  unixNano,
+  timeZone
+}: {
+  label: string;
+  unixNano: string;
+  timeZone: string | undefined;
+}) {
+  const ms = Number(BigInt(unixNano) / 1_000_000n);
+  const iso = new Date(ms).toISOString().replace('Z', unixNano.padStart(6, '0').slice(-6) + 'Z');
+  return (
+    <div className={styles.observedTime}>
+      <dt>{label}</dt>
+      <dd>
+        <time dateTime={iso} title={iso}>
+          {formatShortLocalTime(ms, { date: true, year: true, milliseconds: true, timeZone })}
+        </time>
+      </dd>
+    </div>
   );
 }

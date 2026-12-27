@@ -31,7 +31,7 @@ export function SavedViewRow({
 }: {
   record: SavedQueryRecord;
   model: SavedQueriesViewModel;
-  inspect: (record: SavedQueryRecord) => void;
+  inspect: ((record: SavedQueryRecord) => void) | undefined;
   favorite: boolean;
 }) {
   const { t } = useTranslation();
@@ -51,6 +51,7 @@ export function SavedViewRow({
         >
           <Button
             ref={triggerRef}
+            aria-current={active || undefined}
             type="text"
             className={styles.entryButton ?? ''}
             disabled={result.kind !== 'ready' || model.busy}
@@ -66,7 +67,7 @@ export function SavedViewRow({
         />
       </div>
       <SavedViewDescription record={record} result={result} />
-      {active && (
+      {active && inspect && (
         <SavedViewActions record={record} model={model} unavailable={result.kind !== 'ready'} inspect={inspect} />
       )}
     </div>

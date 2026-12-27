@@ -37,3 +37,44 @@
   min-width: 120px;
   flex: 1;
 }
+
+.expression {
+  flex: 1;
+  min-width: 0;
+}
+.expression[data-metric-matchers] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--hb-space-1);
+  min-height: var(--hb-control-height-regular);
+}
+.token {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  background: var(--hb-bg-hover);
+  border-radius: var(--hb-radius-control);
+}
+.token > button[data-matcher-edit] {
+  flex: 1;
+  min-width: 0;
+  height: auto;
+  min-height: var(--hb-space-6);
+  padding-inline: var(--hb-space-1);
+  font-size: var(--hb-font-size-secondary);
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.token > button[data-matcher-edit] > span {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.token > button + button {
+  flex: none;
+}

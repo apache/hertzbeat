@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { serviceResourcePage } from '@/shared/service-catalog/service-resource-api';
 import type { ServiceOperation } from '../model/services-model';
 import { z } from 'zod';
 import { apiMessageGet } from '@/core/http/api-message';
@@ -67,6 +68,18 @@ export async function loadServiceOperations(query: ServicesQuery, signal?: Abort
     params.set(key, value);
   const value = await apiMessageGet(`/api/traces/stats/group-by?${params}`, signal ? { signal } : undefined);
   return operationsSchema.parse(value).groups;
+}
+
+export async function loadServiceResources(query: ServicesQuery, signal: AbortSignal) {
+  const params = serviceSignalParams(query);
+  params.set('page', String((query.resourcePage ?? 1) - 1));
+  if (query.resourceView) params.set('population', query.resourceView);
+  const data = await apiMessageGet(`/api/entities/services/observations/operations?${params}`, { signal });
+  return serviceResourcePage
+    .refine(
+      page => page.population === query.resourceView && (!page.population || page.rows.every(row => row.databaseSystem))
+    )
+    .parse(data);
 }
 
 export async function loadServiceTraceFreshness(query: ServicesQuery, signal?: AbortSignal) {

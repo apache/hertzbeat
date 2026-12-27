@@ -15,15 +15,30 @@
  * limitations under the License.
  */
 
+import type { ReactNode } from 'react';
 import type { AccessTokenGenerationDraft } from '@/shared/access-token/access-token-generation-model';
 
 import type { InstrumentationConfigurePhase } from '../model/instrumentation-guided-flow';
-import type { IntakeProfilesResponse, ServiceIdentity } from '../model/instrumentation-v2-contract';
+import type { SetupDraft } from '../model/instrumentation-setup';
+import type { IntakeProfilesResponse, IntakeTransport, ServiceIdentity } from '../model/instrumentation-v2-contract';
 
 export type ConfigureStepProps = {
-  phase: InstrumentationConfigurePhase;
+  phase: Exclude<InstrumentationConfigurePhase, 'guide'>;
   profiles: IntakeProfilesResponse;
   profileId: string;
+  parameters?: SetupDraft | undefined;
+  transport?: IntakeTransport | undefined;
+  onParameters: (parameters: SetupDraft) => void;
+  onTransport: (transport: IntakeTransport) => void;
+  refreshing?: boolean;
+  refreshFailed?: boolean;
+  serverSetup?: ReactNode;
+  collectorSetup?: ReactNode;
+  onRefresh?: () => void;
+  application?: boolean;
+  sourceId?: string | undefined;
+  environment?: string | undefined;
+  recipeId?: string | undefined;
   service: ServiceIdentity;
   platform?: string | undefined;
   platformOptions: string[];
@@ -50,3 +65,8 @@ export type ConfigureStepProps = {
   onGenerateToken: () => void;
   onAcknowledgeToken: () => void;
 };
+
+export type FieldProps = Pick<
+  ConfigureStepProps,
+  'recipeId' | 'environment' | 'service' | 'parameters' | 'onParameters'
+>;

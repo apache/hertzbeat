@@ -34,7 +34,7 @@ export function filterRealtimeGroups(
     const groupMatches = [group.group, monitorGroupLabel(labels, group.group)].some(value =>
       value.toLocaleLowerCase().includes(normalized)
     );
-    if (group.result.kind !== 'ready' && group.result.kind !== 'loading') {
+    if (group.result.kind !== 'ready' && (group.result.kind !== 'loading' || group.result.rows.length === 0)) {
       return normalized && !groupMatches ? [] : [group];
     }
     const rows = group.result.rows.filter(row => {

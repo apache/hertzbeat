@@ -20,16 +20,15 @@ package org.apache.hertzbeat.observability.instrumentation.store;
 import java.util.EnumMap;
 import java.util.Map;
 import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.DetectionErrorCode;
-import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.DetectionStatus;
 import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.Signal;
+import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationDetectionV2.DetectionStatus;
 import org.apache.hertzbeat.observability.shared.query.TelemetryQueryContextScope;
 
 /**
  * Storage-neutral port for scoped signal reception detection.
  *
  * <p>Implementations must apply every criterion. A global signal count is not valid evidence for
- * an onboarding attempt. The version 1 contract ships this port and an explicit unavailable
- * fallback; a real Greptime adapter is required before production detection can report received.</p>
+ * an onboarding attempt. Without a configured store, reception is unavailable.</p>
  */
 @FunctionalInterface
 public interface InstrumentationSignalDetectionStore {
@@ -45,7 +44,14 @@ public interface InstrumentationSignalDetectionStore {
             String serviceInstanceId,
             String endpoint,
             long startedAt,
-            long detectedAt) {
+            long detectedAt,
+            boolean excludePrometheusScrapeMetrics) {
+
+        public DetectionCriteria(String serviceName, String serviceNamespace, String environment, String collectorId,
+                                 String serviceInstanceId, String endpoint, long startedAt, long detectedAt) {
+            this(serviceName, serviceNamespace, environment, collectorId, serviceInstanceId, endpoint,
+                    startedAt, detectedAt, false);
+        }
 
         public DetectionCriteria {
             TelemetryQueryContextScope scope = new TelemetryQueryContextScope(serviceInstanceId, endpoint);

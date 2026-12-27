@@ -18,7 +18,8 @@
 import { useMemo, useState } from 'react';
 
 import type { EditableEntityDto, EntityEditorDraft } from '../model/entity-editor-contract';
-import { emptyEntityEditorDraft, entityEditorDraftFrom } from '../model/entity-editor-model';
+import { linkedServiceIdentity } from '../model/catalog-service-identity';
+import { emptyEntityEditorDraft, entityEditorDraftFrom, isEntityEditorDirty } from '../model/entity-editor-model';
 import type { EntityDiscoveryCreateSource } from '../model/entity-discovery-model';
 
 /**
@@ -34,7 +35,7 @@ export function useEntityEditorDraft(
     () =>
       detail
         ? entityEditorDraftFrom(detail.entity)
-        : { ...emptyEntityEditorDraft, ...(createSource ? { name: createSource.monitorName } : {}) },
+        : { ...emptyEntityEditorDraft, ...(createSource ? { name: createSource.monitorName } : { type: 'service' }) },
     [createSource, detail]
   );
   const source = detail?.entity.id ?? (createSource ? `monitor:${createSource.monitorId}` : 'new');
@@ -43,5 +44,17 @@ export function useEntityEditorDraft(
   const setDraft = (update: (current: EntityEditorDraft) => EntityEditorDraft) => {
     setEdited(current => ({ source, draft: update(current?.source === source ? current.draft : initial) }));
   };
-  return { initial, draft, setDraft, clearDraft: () => setEdited(undefined), hydrated: detail !== undefined };
+  return {
+    initial,
+    setDraft,
+    clearDraft: () => setEdited(undefined),
+    hydrated: detail !== undefined,
+    state: {
+      draft,
+      dirty: isEntityEditorDirty(initial, draft),
+      stored: detail ? initial : undefined,
+      catalogOnly: !!detail && !detail.identities?.some(row => row.identityType === 'derived'),
+      linkedService: linkedServiceIdentity(detail?.entity, detail?.identities ?? [])
+    }
+  };
 }

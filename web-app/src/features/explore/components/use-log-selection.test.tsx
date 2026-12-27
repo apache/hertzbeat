@@ -80,3 +80,20 @@ it('closes only after an accepted current-evidence analysis action', () => {
   ).toBe(false);
   expect(callback).not.toHaveBeenCalled();
 });
+
+it('pins source text to the clicked row through sorting and a refresh of numerically equal projections', () => {
+  const old = { timeUnixNano: '1000000000', body: 'old' } as LogRow;
+  const latest = { timeUnixNano: '2000000000', body: 'latest' } as LogRow;
+  const rows = [old, latest];
+  const hook = renderHook(({ sources }) => useLogSelection(rows, 'reader', true, 'newest', undefined, false, sources), {
+    initialProps: { sources: ['{"id":1}', '{"id":9007199254740993}'] }
+  });
+  act(() => hook.result.current.selectRow(0));
+  expect(hook.result.current.selectedRow).toBe(latest);
+  hook.rerender({ sources: ['{"id":1}', '{"id":9007199254740992}'] });
+  expect(hook.result.current.selectedRecordSource).toBe('{"id":9007199254740993}');
+  act(() => hook.result.current.selectRow(0));
+  expect(hook.result.current.selectedRecordSource).toBe('{"id":9007199254740992}');
+  act(() => hook.result.current.closeInspector(false));
+  expect(hook.result.current.selectedRecordSource).toBeUndefined();
+});

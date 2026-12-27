@@ -67,6 +67,7 @@
 
 .sectionHeader {
   display: flex;
+  flex-wrap: wrap;
   min-height: 48px;
   align-items: center;
   justify-content: space-between;
@@ -81,35 +82,43 @@
   font-size: 16px;
 }
 
-.redSummary {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--hb-space-2);
-  padding: var(--hb-space-3) var(--hb-space-4) 0;
-}
-
-.summaryValue {
-  display: grid;
-  gap: var(--hb-space-1);
-  padding: var(--hb-space-3);
-  border: 1px solid var(--hb-border-subtle);
-  border-radius: var(--hb-radius-sm);
-}
-
-.summaryValue span,
+.requests,
 .window,
 .scopeNote {
   color: var(--hb-text-secondary);
 }
-.summaryValue strong {
-  font-size: 18px;
+.requests {
+  margin-inline-end: auto;
+}
+.requests strong {
+  color: var(--hb-text);
+  font-variant-numeric: tabular-nums;
 }
 
 .metricGrid {
+  --hb-perses-compact-height: 168px;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--hb-space-2);
-  padding: var(--hb-space-3);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: var(--hb-space-4);
+  padding: var(--hb-space-4);
+}
+.metricGrid figure {
+  min-width: 0;
+  margin: 0;
+}
+.metricGrid figcaption {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--hb-space-1) var(--hb-space-2);
+  padding-block-end: var(--hb-space-2);
+  color: var(--hb-text-secondary);
+}
+.metricGrid strong {
+  font-size: 16px;
+  color: var(--hb-text);
+  font-variant-numeric: tabular-nums;
 }
 
 .contextGrid {
@@ -169,9 +178,6 @@
   .availabilityItem:nth-child(-n + 3) {
     border-bottom: 1px solid var(--hb-border-subtle);
   }
-  .metricGrid {
-    grid-template-columns: 1fr;
-  }
 }
 
 @media (max-width: 900px) {
@@ -185,7 +191,6 @@
 
 @media (max-width: 700px) {
   .availability,
-  .redSummary,
   .contextGrid {
     grid-template-columns: 1fr;
   }

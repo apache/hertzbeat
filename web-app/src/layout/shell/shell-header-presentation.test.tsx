@@ -120,6 +120,21 @@ describe('ShellHeaderActions account menu', () => {
     expect(screen.getByRole('switch', { name: 'shell.actions.useDarkTheme' })).not.toBeChecked();
   });
 
+  it('keeps native named Ant controls for notification, sound, fullscreen and account actions', () => {
+    render(<ShellHeaderActions {...createProps()} fullscreen={{ available: true, active: false, busy: false }} />);
+    for (const name of [
+      'shell.actions.alerts',
+      'shell.alerts.soundMuted',
+      'shell.actions.fullscreenEnter',
+      'shell.actions.user'
+    ]) {
+      const action = screen.getByRole('button', { name });
+      expect(action).toBeInstanceOf(HTMLButtonElement);
+      expect(action).toHaveClass('ant-btn');
+      expect(action).toHaveAttribute('type', 'button');
+    }
+  });
+
   it('uses the official full wordmark in both themes without collapsing the brand', () => {
     const { rerender } = render(<ShellBrand theme="default" />);
 

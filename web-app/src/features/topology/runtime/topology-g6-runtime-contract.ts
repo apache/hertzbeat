@@ -28,8 +28,10 @@ export type TopologyG6Graph = InstanceType<TopologyG6Module['Graph']>;
 export type TopologyG6GraphRef = MutableRefObject<TopologyG6Graph | undefined>;
 export type TopologyG6InputRef = MutableRefObject<TopologyG6RuntimeInput>;
 export type TopologyRuntimeState = { kind: 'loading' | 'ready' | 'failure' };
+export type TopologyFitPadding = () => readonly [vertical: number, horizontal: number];
 
 type RuntimeCallbacks = {
+  getFitPadding?: TopologyFitPadding | undefined;
   onClearSelection: () => void;
   onEdgeHover: (edgeId: string | null) => void;
   onEdgeSelect: (edgeId: string) => void;

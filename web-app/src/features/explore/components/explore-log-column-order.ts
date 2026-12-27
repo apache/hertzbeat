@@ -32,8 +32,8 @@ export function isAnchor(column: LogColumn | undefined): boolean {
   return column?.kind === 'time' || column?.kind === 'message';
 }
 
-export function moveDisabled(column: LogColumn, neighbor: LogColumn | undefined) {
-  return !neighbor || isAnchor(column) || isAnchor(neighbor);
+export function moveDisabled(neighbor: LogColumn | undefined) {
+  return !neighbor;
 }
 
 export function columnRemoveDisabled(

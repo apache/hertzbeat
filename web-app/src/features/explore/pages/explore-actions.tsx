@@ -36,28 +36,24 @@ export function ExploreActions({
       : 'window' in evidence
         ? evidence.window
         : undefined;
-  const utilities = (
-    <>
-      <ExploreShareAction
-        query={query}
-        timeWindow={timeWindow}
-        timeZone={query.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone}
-        dirty={savedQueries.dirty}
-      />
-      <ExploreDashboardAction
-        query={query}
-        timeWindow={timeWindow}
-        timeZone={query.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone}
-        canWrite={savedQueries.canWrite}
-        dirty={savedQueries.dirty}
-        blocked={savedQueries.saveBlocked || savedQueries.busy}
-      />
-    </>
+  const common = {
+    query,
+    timeWindow,
+    timeZone: query.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+    dirty: savedQueries.dirty
+  };
+  const dashboard = (
+    <ExploreDashboardAction
+      {...common}
+      canWrite={savedQueries.canWrite}
+      blocked={savedQueries.saveBlocked || savedQueries.busy}
+    />
   );
-  if (query.signal === 'logs') return null;
+  if (query.signal === 'logs') return query.logRecordUid || query.live ? null : dashboard;
   return (
     <ExploreSavedQueryActions model={savedQueries} compact>
-      {utilities}
+      <ExploreShareAction {...common} />
+      {dashboard}
     </ExploreSavedQueryActions>
   );
 }

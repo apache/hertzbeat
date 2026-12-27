@@ -21,7 +21,12 @@ import type { OperationSpan } from '../model/trace-operation-statistics';
 import styles from './trace-operation-statistics.module.css';
 import { GroupsTable } from './trace-operation-statistics-table';
 import { GroupDrilldown } from './trace-operation-statistics-drilldown';
-import { StatisticsControls, StatisticsSampleNotice, LocalPagination } from './trace-operation-statistics-primitives';
+import {
+  StatisticsControls,
+  StatisticsSampleNotice,
+  ServiceTiming,
+  LocalPagination
+} from './trace-operation-statistics-primitives';
 import { useTraceOperationStatistics } from './use-trace-operation-statistics';
 const COPY = 'exploreInvestigation.trace.operationStatistics.';
 type Props = { spans: readonly OperationSpan[]; partial: boolean; evidenceCurrent: boolean };
@@ -33,6 +38,7 @@ export function TraceOperationStatistics(props: Props) {
   return (
     <section ref={container} className={styles.statistics} aria-label={t(COPY + 'title')}>
       <StatisticsSampleNotice data={model.data} evidenceCurrent={props.evidenceCurrent} />
+      <ServiceTiming execution={model.data.execution} />
       <StatisticsControls filter={model.filter} sort={model.sort} onFilter={model.onFilter} onSort={model.onSort} />
       <GroupsTable
         groups={model.groups}

@@ -28,9 +28,9 @@ export async function loadCollectorRuntimeConfig(collector: string) {
 
 export async function saveCollectorRuntimeConfig(collector: string, request: unknown) {
   const collectorId = normalizeCollectorId(collector);
-  const config = requireCurrentRuntimeConfig(request);
+  const config = requireRuntimeConfig(request);
   const value = await apiMessagePut(runtimeConfigPath(collectorId), config);
-  return requireCurrentRuntimeConfig(value);
+  return requireRuntimeConfig(value);
 }
 
 function runtimeConfigPath(collectorId: string) {
@@ -40,11 +40,5 @@ function runtimeConfigPath(collectorId: string) {
 function requireRuntimeConfig(value: unknown) {
   const config = parseManagedOtelRuntimeConfig(value);
   if (!config) throw new CollectorContractError();
-  return config;
-}
-
-function requireCurrentRuntimeConfig(value: unknown) {
-  const config = requireRuntimeConfig(value);
-  if (config.schemaVersion !== 3) throw new CollectorContractError();
   return config;
 }

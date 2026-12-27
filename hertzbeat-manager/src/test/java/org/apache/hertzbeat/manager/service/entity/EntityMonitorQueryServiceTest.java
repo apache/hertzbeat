@@ -38,7 +38,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 /**
  * Contract for the old monitor API query anti-corruption boundary used by entity services.
  */
-@ExtendWith(MockitoExtension.class)
+@ExtendWith({MockitoExtension.class, MonitorWorkspaceExtension.class})
 class EntityMonitorQueryServiceTest {
 
     private EntityMonitorQueryService monitorQueryService;
@@ -54,13 +54,13 @@ class EntityMonitorQueryServiceTest {
     @Test
     void findMonitorDelegatesToOldMonitorRepository() {
         Monitor monitor = Monitor.builder().id(501L).name("checkout-api").build();
-        when(monitorDao.findById(501L)).thenReturn(Optional.of(monitor));
+        when(monitorDao.findByWorkspaceIdAndId("owner", 501L)).thenReturn(Optional.of(monitor));
 
         Optional<Monitor> result = monitorQueryService.findMonitor(501L);
 
         assertTrue(result.isPresent());
         assertEquals("checkout-api", result.get().getName());
-        verify(monitorDao).findById(501L);
+        verify(monitorDao).findByWorkspaceIdAndId("owner", 501L);
     }
 
     @Test
@@ -74,14 +74,14 @@ class EntityMonitorQueryServiceTest {
     void findMonitorsByIdsDeduplicatesIdsBeforeOldRepositoryLookup() {
         Monitor apiMonitor = Monitor.builder().id(701L).name("api").build();
         Monitor dbMonitor = Monitor.builder().id(702L).name("db").build();
-        when(monitorDao.findMonitorsByIdIn(Set.of(701L, 702L)))
+        when(monitorDao.findByWorkspaceIdAndIdIn("owner", Set.of(701L, 702L)))
                 .thenReturn(List.of(dbMonitor, apiMonitor));
 
         List<Monitor> monitors = monitorQueryService.findMonitorsByIds(
                 java.util.Arrays.asList(701L, 702L, 701L, null));
 
         assertEquals(List.of(702L, 701L), monitors.stream().map(Monitor::getId).toList());
-        verify(monitorDao).findMonitorsByIdIn(Set.of(701L, 702L));
+        verify(monitorDao).findByWorkspaceIdAndIdIn("owner", Set.of(701L, 702L));
     }
 
     @Test

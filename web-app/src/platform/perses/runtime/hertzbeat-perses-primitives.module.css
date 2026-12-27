@@ -73,6 +73,10 @@
   display: none !important;
 }
 
+.primitive[data-log-density] .runtime :global([data-hertzbeat-custom-columns] > [role='gridcell']) {
+  max-width: none;
+}
+
 .primitive[data-log-density] .runtime :global([data-log-index] time) {
   min-width: 0 !important;
   max-width: 184px;
@@ -142,23 +146,10 @@
   flex: 1 1 auto;
 }
 
-.primitive[data-metric-panel='StatChart'] .runtime :global(.MuiCardContent-root .MuiTypography-body1) {
-  max-width: 100%;
-  overflow: hidden;
-  font-size: 12px !important;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 @media (width <= 700px) {
-  .primitive[data-variant='fill']:not([data-metric-panel]) {
+  .primitive[data-variant='fill'] {
     height: 480px;
     flex: none;
-  }
-
-  .primitive[data-variant='fill'][data-metric-panel] {
-    height: 100%;
-    min-height: 0;
   }
 }
 
@@ -228,6 +219,15 @@
     padding: 5px 8px;
   }
 
+  .primitive[data-log-density] .runtime :global([data-log-index] > div:first-child[data-hertzbeat-custom-columns]) {
+    column-gap: 12px;
+  }
+  .primitive[data-log-density]
+    .runtime
+    :global([data-log-index] > div:first-child[data-hertzbeat-custom-columns] > [role='gridcell'] p) {
+    overflow: hidden;
+  }
+
   .primitive[data-log-density] .runtime :global([data-hertzbeat-log-severity-text]) {
     display: block;
     max-width: 12ch;
@@ -255,7 +255,9 @@
     gap: 6px;
   }
 
-  .primitive[data-log-density] .runtime :global([data-log-index] > div:first-child > div:last-of-type p) {
+  .primitive[data-log-density]
+    .runtime
+    :global([data-log-index] > div:first-child:not([data-hertzbeat-custom-columns]) > div:last-of-type p) {
     min-width: 0;
     overflow: visible;
     overflow-wrap: anywhere;

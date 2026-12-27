@@ -134,13 +134,27 @@ export type MonitorHistoryAvailability = {
   errorCode?: string | null;
 };
 export type MonitorHistoryChart = {
+  source?: { id: number; app: string; timeWindow: { from: number; to: number } } | undefined;
   metric: MonitorMetricOption;
   history: MonitorMetricHistory;
   interval: boolean;
   result: MonitorMetricRowsEvidence<MonitorHistorySeries>;
 };
+export type MonitorHistoryOverview = {
+  open: boolean;
+  setOpen: (open: boolean) => void;
+  history: MonitorMetricHistory;
+  setHistory: (history: MonitorMetricHistory) => void;
+  window: { from: number; to: number };
+  refresh: () => void;
+  activate: (key: string, visible: boolean) => void;
+  charts: MonitorHistoryChart[];
+};
 export type MonitorMetricWorkbenchController = {
+  historyOverview?: MonitorHistoryOverview;
   state: {
+    readOnly: boolean;
+    dashboardMonitor?: { id: number; app: string } | undefined;
     metricLabels?: MonitorMetricLabels | undefined;
     catalog: MonitorMetricCatalogEvidence;
     metricKey: string;
@@ -174,7 +188,11 @@ export type MonitorMetricWorkbenchController = {
     activateHistoryChart: (metricKey: string) => void;
     setHistoryChartRange: (metricKey: string, value: MonitorMetricHistory) => void;
     setHistoryChartMode: (metricKey: string, interval: boolean) => void;
+    retryRealtime: (group: string) => void;
+    retryCatalog: () => void;
+    retryFavorites: () => void;
     refreshHistoryChart: (metricKey: string) => void;
+    retryInvestigation: () => void;
     openInvestigationSignal: (signal: SignalKind) => void;
     loadMoreHistoryCharts: () => void;
     refresh: () => void;
@@ -194,12 +212,15 @@ export function monitorMetricOptions(metrics: MonitorDetailMetric[]) {
   return metrics.flatMap(metric => {
     if (metric.visible === false) return [];
     const fields = (metric.fields ?? []).filter(field => field.label !== true && field.field);
+    const dimensions = metric.fields?.filter(field => field.label && field.field);
+    const dimension = dimensions?.length === 1 ? dimensions[0]?.field : undefined;
     const numeric = fields
       .filter(field => field.type === 0)
       .map(field => ({
         key: `${metric.name}.${field.field}`,
         group: metric.name,
         field: field.field!,
+        ...(dimension ? { dimension } : {}),
         ...(field.unit ? { unit: field.unit } : {})
       }));
     if (numeric.length > 0) return numeric;

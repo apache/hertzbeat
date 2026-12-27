@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -135,14 +136,14 @@ class WebsiteMonitorBatchServiceTest {
             entity.getTransaction().begin();
             entity.persist(
                     Monitor.builder()
-                            .id(71L)
+                            .id(71L).workspaceId(USER.workspace())
                             .name("candidate-index-website")
                             .app("website")
                             .intervals(600)
                             .build());
             entity.persist(
                     Monitor.builder()
-                            .id(72L)
+                            .id(72L).workspaceId(USER.workspace())
                             .name("candidate-index-other")
                             .app("mysql")
                             .intervals(600)
@@ -161,13 +162,15 @@ class WebsiteMonitorBatchServiceTest {
             assertEquals(
                     List.of("apache.org"),
                     candidateParams.findExistingWebsiteHosts(
-                            List.of("apache.org", "mozilla.org", "not-a-host-secret")));
-            var projection = candidateParams.findWebsiteHostProjection(List.of(71L, 72L));
+                            List.of("apache.org", "mozilla.org", "not-a-host-secret"), USER.workspace()));
+            assertTrue(candidateParams.findExistingWebsiteHosts(List.of("apache.org"), "other").isEmpty());
+            assertTrue(candidateParams.findWebsiteHostProjection(List.of(71L), "other").isEmpty());
+            var projection = candidateParams.findWebsiteHostProjection(List.of(71L, 72L), USER.workspace());
             assertEquals(1, projection.size());
             assertEquals(2, projection.getFirst().length);
             assertEquals(71L, projection.getFirst()[0]);
             assertEquals("Apache.org", projection.getFirst()[1]);
-            assertTrue(candidateParams.findWebsiteHostProjection(List.of(72L)).isEmpty());
+            assertTrue(candidateParams.findWebsiteHostProjection(List.of(72L), USER.workspace()).isEmpty());
         } finally {
             entity.close();
         }
@@ -195,7 +198,7 @@ class WebsiteMonitorBatchServiceTest {
     @Test
     void candidatePlanningOnlyChecksExistingHostsAndFinalNativeFailureStaysFailure() {
         var params = mock(org.apache.hertzbeat.manager.dao.ParamDao.class);
-        when(params.findExistingWebsiteHosts(any()))
+        when(params.findExistingWebsiteHosts(any(), eq(USER.workspace())))
                 .thenReturn(
                         List.of("site0.org", "site1.org", "site2.org", "site3.org", "site4.org"));
         var request = publicCandidates(50);
@@ -249,7 +252,7 @@ class WebsiteMonitorBatchServiceTest {
             assertEquals(
                     "NOT_CHECKED",
                     ((List<Map<String, Object>>) sample.get("items")).getFirst().get("state"));
-            when(params.findExistingWebsiteHosts(any())).thenReturn(List.of("site0.org"));
+            when(params.findExistingWebsiteHosts(any(), eq(USER.workspace()))).thenReturn(List.of("site0.org"));
             var created = candidateService.createUniqueHosts(USER, request, () -> true);
             assertEquals(1, created.failed());
             assertEquals("WEBSITE_ALREADY_MONITORED", created.items().getFirst().reason());
@@ -268,7 +271,7 @@ class WebsiteMonitorBatchServiceTest {
             assertTrue(
                     ((List<Map<String, Object>>) cancelled.get("items"))
                             .stream().allMatch(item -> "NOT_CHECKED".equals(item.get("state"))));
-            when(params.findExistingWebsiteHosts(any()))
+            when(params.findExistingWebsiteHosts(any(), eq(USER.workspace())))
                     .thenAnswer(
                             invocation -> {
                                 Thread.sleep(60);
@@ -720,7 +723,14 @@ class WebsiteMonitorBatchServiceTest {
                                                                 .interval(1L)
                                                                 .build()))
                                         .build());
+        var catalog = mock(org.apache.hertzbeat.manager.dao.MonitorDao.class);
+        when(catalog.findByWorkspaceIdAndId(eq(USER.workspace()), anyLong()))
+                .thenAnswer(invocation -> java.util.Optional.ofNullable(stored.get(invocation.<Long>getArgument(1)))
+                        .map(MonitorDto::getMonitor));
         var nativeDetector = new org.apache.hertzbeat.manager.service.impl.MonitorServiceImpl();
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                nativeDetector, "oldMonitorCatalogQueryService",
+                new org.apache.hertzbeat.manager.service.entity.OldMonitorCatalogQueryService(catalog));
         org.springframework.test.util.ReflectionTestUtils.setField(
                 nativeDetector, "appService", appService);
         org.springframework.test.util.ReflectionTestUtils.setField(

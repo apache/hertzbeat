@@ -18,12 +18,18 @@
 import { logFieldSortSchema } from '@/shared/log-sort';
 import { z } from 'zod';
 export const MAX_LOG_COLUMNS = 8;
-const builtin = z.object({ kind: z.enum(['time', 'severity', 'service', 'message', 'traceId', 'spanId']) }).strict();
+export const MIN_LOG_COLUMN_WIDTH = 64;
+export const MAX_LOG_COLUMN_WIDTH = 2000;
+const width = z.number().int().min(MIN_LOG_COLUMN_WIDTH).max(MAX_LOG_COLUMN_WIDTH).optional();
+const builtin = z
+  .object({ kind: z.enum(['time', 'severity', 'service', 'message', 'traceId', 'spanId']), width })
+  .strict();
 const field = z
   .object({
     kind: z.literal('field'),
     scope: z.enum(['resource', 'attributes', 'instrumentationScope']),
-    path: z.array(z.string().min(1).max(256)).min(1).max(8)
+    path: z.array(z.string().min(1).max(256)).min(1).max(8),
+    width
   })
   .strict();
 export const logColumnSchema = z.union([builtin, field]);

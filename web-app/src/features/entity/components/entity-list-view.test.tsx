@@ -77,7 +77,7 @@ describe('EntityListView', () => {
     expect(screen.getByLabelText(i18n.t('entity.filters.owner'))).toHaveValue('sre');
   });
 
-  it('opens the selected row from the dense inventory table', () => {
+  it('opens the registered ID from its display name in the inventory table', () => {
     const open = vi.fn();
     renderView(
       {
@@ -90,7 +90,9 @@ describe('EntityListView', () => {
               name: 'checkout',
               environment: 'prod',
               owner: 'sre',
-              status: 'degraded',
+              displayName: 'Checkout API',
+              status: 'healthy',
+              statusEvidence: { status: 'degraded' },
               identityCount: 1,
               monitorCount: 2,
               relationCount: 1,
@@ -102,12 +104,36 @@ describe('EntityListView', () => {
       },
       { open }
     );
-    fireEvent.click(screen.getByText('checkout'));
+    fireEvent.click(screen.getByRole('button', { name: 'Checkout API' }));
     expect(open).toHaveBeenCalledWith(7);
     expect(screen.getByText('Service')).toBeInTheDocument();
-    expect(screen.getByText('Degraded')).toBeInTheDocument();
+    expect(screen.getByText('Degraded').closest('[data-health]')).toHaveAttribute('data-health', 'degraded');
+    expect(screen.queryByText('Healthy')).not.toBeInTheDocument();
     expect(screen.queryByText('service')).not.toBeInTheDocument();
     expect(screen.queryByText('degraded')).not.toBeInTheDocument();
+  });
+
+  it('keeps a previously healthy resource unknown when its evaluation is missing', () => {
+    renderView({
+      evidence: {
+        kind: 'ready',
+        records: [
+          {
+            id: 8,
+            type: 'service',
+            name: 'cart',
+            status: 'healthy',
+            identityCount: 0,
+            monitorCount: 0,
+            relationCount: 0,
+            activeAlertCount: 0
+          }
+        ],
+        total: 1
+      }
+    });
+    expect(screen.getByText('Unknown').closest('[data-health]')).toHaveAttribute('data-health', 'unknown');
+    expect(screen.queryByText('Healthy')).not.toBeInTheDocument();
   });
 
   it('keeps unknown backend display codes inspectable without fabricating a translation', () => {

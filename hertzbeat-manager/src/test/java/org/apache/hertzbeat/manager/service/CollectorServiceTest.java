@@ -190,13 +190,17 @@ public class CollectorServiceTest {
                         ManagedOtelRuntimeStatus.SignalCounters.unavailable(),
                         ManagedOtelRuntimeStatus.ObservedLong.available(0),
                         ManagedOtelRuntimeStatus.ObservedLong.available(6144),
-                        ManagedOtelRuntimeStatus.FileConsumerStatus.notApplicable()),
+                        ManagedOtelRuntimeStatus.FileConsumerStatus.notApplicable(),
+                        ManagedOtelRuntimeStatus.SignalGauges.unavailable(),
+                        ManagedOtelRuntimeStatus.SignalGauges.unavailable(),
+                        ManagedOtelRuntimeStatus.SignalCounters.unavailable(),
+                        ManagedOtelRuntimeStatus.SignalCounters.unavailable()),
                 List.of(new ManagedOtelRuntimeStatus.ManagedOtelSourceStatus(
                         ManagedOtelRuntimeStatus.SourceType.PROMETHEUS,
                         "payments",
                         3,
                         ManagedOtelRuntimeStatus.SourceState.ACTIVE,
-                        ""))
-        );
+                        "")),
+                ManagedOtelRuntimeStatus.OtlpGatewayStatus.disabled());
     }
 }

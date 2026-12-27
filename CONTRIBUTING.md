@@ -52,7 +52,18 @@ Even small corrections to typos are very welcome :)
 
 4. After the local backend is started, start the local frontend in the `web-app` directory: `corepack pnpm@10.9.0 dev`
 
-5. Browser access to localhost:4200 to start, default account/password is *admin/hertzbeat*
+5. Open <http://localhost:4200>. On a new installation, complete the setup wizard before signing in.
+   For local evaluation, choose H2 and start GreptimeDB 1.3.1 or later. For example, run this on the server host:
+
+   ```bash
+   docker run --rm -p 127.0.0.1:4000:4000 -p 127.0.0.1:4001:4001 greptime/greptimedb:v1.3.1 standalone start --http-addr=0.0.0.0:4000 --rpc-bind-addr=0.0.0.0:4001
+   ```
+
+   Keep the container running. Use gRPC endpoint `127.0.0.1:4001`, HTTP endpoint `http://127.0.0.1:4000`
+   and database `public`. This disposable container loses telemetry when stopped.
+   Verify both connections, apply the configuration and create the administrator account.
+   For an existing installation, sign in with the configured credentials. The [E2E setup](e2e/docker-compose.yml)
+   provisions its own test account. There is no default login.
 
 
 ### Find tasks   
@@ -201,7 +212,16 @@ Add WeChat account `ahertzbeat` to pull you into the WeChat group.
 
 4. 待本地后端启动后，在 `web-app` 目录下启动本地前端: `corepack pnpm@10.9.0 dev`
 
-5. 浏览器访问 localhost:4200 即可开始，默认账号密码 *admin/hertzbeat*
+5. 浏览器访问 <http://localhost:4200>。首次安装请先完成设置向导。
+   本地体验可选择 H2，并在后端所在主机启动 GreptimeDB 1.3.1 或更高版本。例如运行以下命令。
+
+   ```bash
+   docker run --rm -p 127.0.0.1:4000:4000 -p 127.0.0.1:4001:4001 greptime/greptimedb:v1.3.1 standalone start --http-addr=0.0.0.0:4000 --rpc-bind-addr=0.0.0.0:4001
+   ```
+
+   保持容器运行。gRPC 端点填写 `127.0.0.1:4001`，HTTP 端点填写 `http://127.0.0.1:4000`，数据库填写 `public`。
+   此临时容器停止后会丢失遥测数据。验证两个数据库连接，应用配置并创建管理员账号。
+   已初始化的实例请使用已配置的账号登录。系统没有默认登录账号，[E2E 环境](e2e/docker-compose.yml)会单独创建测试账号。
 
 ### 寻找任务  
 

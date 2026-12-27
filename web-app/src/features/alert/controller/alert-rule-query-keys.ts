@@ -21,6 +21,8 @@ import type { SupportedLocale } from '@/core/i18n/i18n';
 const rootKey = ['alert-rules'] as const;
 
 export const alertRuleQueryKeys = {
+  // TanStack partially matches the options object across all searches and pages.
+  lists: () => [...rootKey, {}] as const,
   list: (query: AlertRuleQuery) => [...rootKey, query] as const,
   // Null identifies a disabled detail read; every backend request uses a positive id.
   detail: (id: number | null) => [...rootKey, 'detail', id] as const,

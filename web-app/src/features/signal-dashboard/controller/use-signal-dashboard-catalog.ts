@@ -25,7 +25,7 @@ export function useSignalDashboardCatalog(scope: string, enabled: boolean, key?:
   const client = useQueryClient();
   const queryKey = signalDashboardQueryKeys.list(scope);
   const query = useQuery({ queryKey, queryFn: ({ signal }) => loadSignalDashboards(signal), enabled, retry: false });
-  const records = query.data ?? [];
+  const records = enabled && query.isSuccess ? query.data : [];
   const active = records.find(record => record.dashboardKey === key);
   const read = useMemo(() => (active ? readSignalDashboard(active) : undefined), [active]);
   return {

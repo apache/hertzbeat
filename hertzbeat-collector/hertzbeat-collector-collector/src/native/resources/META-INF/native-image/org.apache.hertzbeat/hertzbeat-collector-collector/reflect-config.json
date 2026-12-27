@@ -10,12 +10,6 @@
     "allDeclaredMethods": true
   },
   {
-    "name": "org.apache.hertzbeat.common.entity.dto.ServerInfo",
-    "allDeclaredConstructors": true,
-    "allDeclaredFields": true,
-    "allDeclaredMethods": true
-  },
-  {
     "name": "io.netty.channel.kqueue.KQueueDatagramChannel",
     "allPublicConstructors": true
   },

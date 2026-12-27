@@ -76,6 +76,7 @@ export function buildAlertInvestigationTopologyPath(route: ReadyRoute, snapshot:
   return buildTopologyInvestigationPath({
     entityId: identity.entityId,
     window: route.window,
+    timeZone: route.window.timeZone,
     ...(identity.deploymentEnvironment ? { environment: identity.deploymentEnvironment } : {})
   });
 }

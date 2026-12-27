@@ -15,20 +15,44 @@
  * limitations under the License.
  */
 
+import { serviceMapDisplayKeys } from '../model/service-map-query';
+import { serviceMapHistoryMs } from '@/shared/navigation/service-map-history';
+import { completeMapProfiles, loadMapProfiles } from './service-map-observations';
 import { ApiMessageError, apiMessageGet } from '@/core/http/api-message';
 
 import {
+  serviceCallSource,
   TopologyContractError,
   writeTopologyQuery,
   type TopologyFailure,
   type TopologyQuery
 } from '../model/topology-model';
+import { loadRelationBatch } from './service-relation-batch';
+import { usesRelationBatch } from '../model/service-relation-pages';
 import { parseTopologyGraph } from './topology-schema';
 
 const topologyPath = '/api/topology';
 
 export async function loadTopologyGraph(query: TopologyQuery, signal?: AbortSignal) {
+  const graph = readGraph(query, signal);
+  if (
+    query.sourceKind !== serviceCallSource ||
+    !query.window ||
+    query.window.to - query.window.from > serviceMapHistoryMs
+  )
+    return graph;
+  const [result, profiles] = await Promise.all([
+    graph,
+    query.focusEntityId || query.after ? { services: [], partial: false } : loadMapProfiles(query, signal)
+  ]);
+  return completeMapProfiles(result, profiles, query, signal);
+}
+
+async function readGraph(query: TopologyQuery, signal?: AbortSignal) {
   const params = writeTopologyQuery(query);
+  params.delete('centerNodeId');
+  for (const key of serviceMapDisplayKeys) params.delete(key);
+  if (usesRelationBatch(query)) return loadRelationBatch(params, signal);
   const value = await apiMessageGet(`${topologyPath}?${params.toString()}`, signal ? { signal } : undefined);
   return parseTopologyGraph(value);
 }

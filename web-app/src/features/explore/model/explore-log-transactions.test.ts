@@ -32,6 +32,7 @@ const query = {
 };
 it('requires an explicit valid identity configuration only for active Transactions', () => {
   expect(parseLogTransactions(logTransactions)).toEqual(descriptor);
+  expect(parseLogTransactions(JSON.stringify({ ...descriptor, limit: 500 }))?.limit).toBe(500);
   expect(validLogTransactionMode(undefined, undefined)).toBe(true);
   expect(validLogTransactionMode('fields', logTransactions)).toBe(true);
   expect(validLogTransactionMode('transactions', undefined)).toBe(false);
@@ -50,7 +51,7 @@ it('rejects malformed descriptors without silently treating them as raw logs', (
     { field: 'builtin:serviceName' },
     { field: 'resource:workspace.id' },
     { limit: 0 },
-    { limit: 101 },
+    { limit: 501 },
     { order: 'seed-count-desc' },
     { extra: true }
   ]) {
@@ -121,4 +122,27 @@ it('blocks direct API scope construction for invalid or live transaction routes'
     { ...query, live: true }
   ])
     expect(() => buildSignalApiPath(value)).toThrow();
+});
+
+it('round-trips either or both event predicates through the URL and saved query', () => {
+  for (const conditions of [
+    { startQuery: '@event:(open OR begin)' },
+    { endQuery: '@event:"order:closed"' },
+    { startQuery: '@event:open', endQuery: '@event:close' }
+  ]) {
+    const state = { ...descriptor, version: 2, ...conditions };
+    const raw = JSON.stringify(state);
+    expect(parseLogTransactions(raw)).toEqual(state);
+    const configured = { ...query, logTransactions: raw };
+    expect(parseSavedExploreQuery(configured)).toMatchObject({ logTransactions: raw });
+    expect(parseExploreQuery(new URL(buildExplorePath(configured), 'http://local').searchParams)).toMatchObject({
+      logTransactions: raw
+    });
+  }
+  for (const state of [
+    { version: 1, startQuery: '@event:open' },
+    { version: 2, endQuery: ' ' },
+    { version: 2, startQuery: 'x'.repeat(513) }
+  ])
+    expect(parseLogTransactions(JSON.stringify({ ...descriptor, ...state }))).toBeUndefined();
 });

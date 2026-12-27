@@ -15,16 +15,17 @@
  * limitations under the License.
  */
 
-import { Button, Tag } from 'antd';
-import type { ColumnsType } from 'antd/es/table';
+import { CopyOutlined } from '@ant-design/icons';
+import { Button, Tooltip } from 'antd';
 import type { SortOrder } from 'antd/es/table/interface';
 import type { TFunction } from 'i18next';
 
-import type { Monitor } from '../model/monitor-contract';
 import { monitorDiscoveryTypeKey } from '../model/monitor-model';
-import type { MonitorListRow } from '../model/monitor-list-snapshot';
+import { isMonitorRowDisappeared, type MonitorListRow } from '../model/monitor-list-snapshot';
 
-import styles from './monitor-list.module.css';
+import { MonitorLabels } from './monitor-list-labels';
+import styles from './monitor-list-table.module.css';
+import type { MonitorColumn } from './use-monitor-columns';
 
 type MonitorIdentityActions = {
   changeApp: (app: string) => void;
@@ -36,63 +37,85 @@ export function monitorIdentityColumns(
   nameSortOrder: SortOrder,
   actions: MonitorIdentityActions,
   operating: boolean
-): ColumnsType<MonitorListRow> {
+): MonitorColumn[] {
   return [
     {
       title: t('monitor.name'),
       dataIndex: 'name',
+      minWidth: 156,
+      share: 30,
       sorter: true,
       sortOrder: nameSortOrder,
-      render: (_value: string, row) => (
-        <div className={styles.name}>
-          <strong>{row.name}</strong>
-          {renderMonitorTarget(row, actions.copyInstance, t)}
-          {renderMonitorLabels(row.labels)}
-        </div>
-      )
+      className: styles.identityCell ?? '',
+      render: (_value: string, row) =>
+        renderMonitorTarget(row, actions.copyInstance, t, operating || isMonitorRowDisappeared(row))
+    },
+    {
+      title: t('monitor.editor.labels'),
+      dataIndex: 'labels',
+      minWidth: 156,
+      share: 30,
+      className: styles.labelsCell ?? '',
+      render: (_value: unknown, row) => <MonitorLabels row={row} />
     },
     {
       title: t('monitor.application'),
       dataIndex: 'app',
-      render: (value: string) => (
+      minWidth: 92,
+      share: 10,
+      className: styles.appCell ?? '',
+      render: (value: string, row) => (
         <Button
-          type="link"
           size="small"
+          type="link"
+          data-hb-action="row"
           className={styles.appFilter ?? ''}
-          disabled={operating}
+          disabled={operating || isMonitorRowDisappeared(row)}
+          title={value}
           onClick={() => actions.changeApp(value)}
         >
-          {value}
+          <span>{value}</span>
         </Button>
       )
     }
   ];
 }
 
-function renderMonitorTarget(monitor: Monitor, copyInstance: MonitorIdentityActions['copyInstance'], t: TFunction) {
+function renderMonitorTarget(
+  monitor: MonitorListRow,
+  copyInstance: MonitorIdentityActions['copyInstance'],
+  t: TFunction,
+  disabled: boolean
+) {
   const discoveryTypeKey = monitorDiscoveryTypeKey(monitor.scrape);
-  if (discoveryTypeKey) return <span>{t(discoveryTypeKey)}</span>;
-  return (
-    <Button
-      type="link"
-      className={styles.endpoint ?? ''}
-      aria-label={t('monitor.copyEndpoint', { instance: monitor.instance })}
-      onClick={() => void copyInstance(monitor.instance)}
-    >
-      {monitor.instance}
-    </Button>
+  const { name, instance } = monitor;
+  const copyLabel = t('monitor.copyEndpoint', { instance });
+  const copy = !discoveryTypeKey && (
+    <Tooltip title={copyLabel} trigger={['hover', 'focus']}>
+      <Button
+        size="small"
+        type="text"
+        data-hb-action="row"
+        icon={<CopyOutlined aria-hidden />}
+        aria-label={copyLabel}
+        disabled={disabled}
+        onClick={() => void copyInstance(instance)}
+      />
+    </Tooltip>
   );
-}
-
-function renderMonitorLabels(labels: Record<string, string> | null | undefined) {
-  if (!labels) return null;
-  const entries = Object.entries(labels).sort(([left], [right]) => left.localeCompare(right));
-  if (entries.length === 0) return null;
   return (
-    <div className={styles.rowLabels}>
-      {entries.map(([key, value]) => (
-        <Tag key={key}>{`${key}:${value}`}</Tag>
-      ))}
+    <div className={styles.name}>
+      <div className={styles.identityLine}>
+        <strong title={name}>{name}</strong>
+        {instance === name && copy}
+      </div>
+      {discoveryTypeKey && <span>{t(discoveryTypeKey)}</span>}
+      {!discoveryTypeKey && instance !== name && (
+        <div className={styles.identityLine}>
+          <span title={instance}>{instance}</span>
+          {copy}
+        </div>
+      )}
     </div>
   );
 }

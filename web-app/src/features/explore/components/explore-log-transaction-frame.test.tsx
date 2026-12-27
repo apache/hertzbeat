@@ -48,47 +48,70 @@ it('uses the existing modal Drawer focus boundary on narrow screens and preserve
   fireEvent.keyDown(dialog, { key: 'Escape', keyCode: 27 });
   expect(close).toHaveBeenCalled();
 });
-it('keeps desktop inspection nonmodal', () => {
+it('dismisses the nonmodal desktop rail from outside', () => {
   vi.spyOn(Grid, 'useBreakpoint').mockReturnValue({ md: true });
+  const close = vi.fn();
   render(
-    <TransactionRailFrame label="Transaction" onClose={vi.fn()}>
-      <button>Inspect</button>
-    </TransactionRailFrame>
+    <>
+      <p>Search results</p>
+      <TransactionRailFrame label="Transaction" onClose={close}>
+        <button>Inspect</button>
+      </TransactionRailFrame>
+    </>
   );
   expect(screen.getByRole('dialog')).toHaveAttribute('aria-modal', 'false');
+  fireEvent.click(screen.getByRole('button', { name: 'Inspect' }));
+  expect(close).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText('Search results'));
+  expect(close).toHaveBeenCalledTimes(1);
 });
 
-it('keeps the selected log inspector inside the native mobile modal and returns row focus', async () => {
-  vi.spyOn(Grid, 'useBreakpoint').mockReturnValue({ md: false });
-  const row: LogRow = {
-    body: 'Related INFO event',
-    severityNumber: 9,
-    severityText: null,
-    attributes: null,
-    droppedAttributesCount: null,
-    traceId: null,
-    spanId: null,
-    traceFlags: null,
-    resource: null,
-    resourceSchemaUrl: null,
-    instrumentationScope: null,
-    scopeSchemaUrl: null,
-    logRecordUid: 'uid',
-    timeUnixNano: '1000000000',
-    observedTimeUnixNano: null
-  };
-  render(
-    <TransactionRailFrame label="Transaction" onClose={vi.fn()}>
-      <LogTransactionRows rows={[row]} timeZone="invalid-zone" t={((key: string) => key) as TFunction} />
-    </TransactionRailFrame>
-  );
-  const outer = screen.getByRole('dialog');
-  const original = screen.getByRole('button', { name: 'Related INFO event' });
-  fireEvent.click(original);
-  const inspector = document.getElementById('transaction-log-inspector')!;
-  expect(outer.contains(inspector)).toBe(true);
-  await waitFor(() => expect(inspector).toBe(document.activeElement));
-  fireEvent.keyDown(inspector, { key: 'Escape', keyCode: 27 });
-  await waitFor(() => expect(original).toBe(document.activeElement));
-  expect(screen.getAllByRole('dialog')).toHaveLength(1);
-});
+it.each([true, false])(
+  'returns row focus inside the transaction after Escape or outside click (desktop = %s)',
+  async desktop => {
+    vi.spyOn(Grid, 'useBreakpoint').mockReturnValue({ md: desktop });
+    const close = vi.fn();
+    const row: LogRow = {
+      body: 'Related INFO event',
+      severityNumber: 9,
+      severityText: null,
+      attributes: null,
+      droppedAttributesCount: null,
+      traceId: null,
+      spanId: null,
+      traceFlags: null,
+      resource: null,
+      resourceSchemaUrl: null,
+      instrumentationScope: null,
+      scopeSchemaUrl: null,
+      logRecordUid: 'uid',
+      timeUnixNano: '1000000000',
+      observedTimeUnixNano: null
+    };
+    render(
+      <TransactionRailFrame label="Transaction" onClose={close}>
+        <LogTransactionRows rows={[row]} timeZone="invalid-zone" t={((key: string) => key) as TFunction} />
+      </TransactionRailFrame>
+    );
+    const outer = screen.getByRole('dialog');
+    const original = screen.getByRole('button', { name: 'Related INFO event' });
+    fireEvent.click(original);
+    const inspector = document.getElementById('transaction-log-inspector')!;
+    expect(outer.contains(inspector)).toBe(true);
+    await waitFor(() => expect(inspector).toBe(document.activeElement));
+    fireEvent.keyDown(inspector, { key: 'ArrowUp' });
+    expect(inspector).toHaveFocus();
+    fireEvent.keyDown(inspector, { key: 'ArrowDown' });
+    expect(inspector).toHaveFocus();
+    fireEvent.keyDown(inspector, { key: 'Escape', keyCode: 27 });
+    await waitFor(() => expect(original).toBe(document.activeElement));
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+
+    fireEvent.click(original);
+    await waitFor(() => expect(document.getElementById('transaction-log-inspector')).toHaveFocus());
+    fireEvent.click(outer.querySelector('[data-log-inspector-backdrop]')!);
+    await waitFor(() => expect(original).toHaveFocus());
+    expect(screen.getAllByRole('dialog')).toEqual([outer]);
+    expect(close).not.toHaveBeenCalled();
+  }
+);

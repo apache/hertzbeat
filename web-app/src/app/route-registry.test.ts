@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { matchPath } from 'react-router-dom';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 
 import {
@@ -27,6 +28,34 @@ import {
 } from './route-registry';
 
 describe('route registry', () => {
+  it('resolves literal release browser destinations to current pages', () => {
+    const files = import.meta.glob<string>('../../tests/browser/release/*.ts', {
+      query: '?raw',
+      import: 'default',
+      eager: true
+    });
+    const pages = routeRegistry.filter(route => route.kind === 'page' && route.id !== 'not-found');
+    // Paths built from live identifiers are checked on the installed server.
+    const destinations = Object.entries(files).flatMap(([file, source]) =>
+      Array.from(source.matchAll(/(?:\.goto|\bopen)\(\s*['"`](\/[\w/-]+)(?=[?#]|['"`]\s*[,)])/gu), match => ({
+        file,
+        path: match[1]!
+      }))
+    );
+    expect(destinations.length).toBeGreaterThan(0);
+    expect(destinations.filter(({ path }) => !pages.some(page => matchPath(page.path, path)))).toEqual([]);
+  });
+
+  it.each([
+    ['log-archives', 'logArchives.title'],
+    ['log-pipelines', 'logPipelines.title']
+  ] as const)('restricts %s direct entry to administrators', (id, labelKey) => {
+    expect(getAppRoute(id)).toMatchObject({
+      path: '/settings/storage/' + id,
+      resource: { labelKey, requiredRoles: ['ADMIN'] }
+    });
+  });
+
   it('keeps route ids and paths unique', () => {
     expect(applicationRootPath).toBe('/');
     expect(Object.entries(appRouteCatalog).every(([key, route]) => key === route.id)).toBe(true);
@@ -362,11 +391,14 @@ describe('route registry', () => {
     expect(routeRegistry.flatMap(route => (route.resource?.requiredRoles ? [route.id] : []))).toEqual([
       'ai-workspace',
       'ai-schedules',
+      'incidents',
       'instrumentation',
       'tokens',
       'plugins',
       'deployment-settings',
-      'labels'
+      'labels',
+      'log-archives',
+      'log-pipelines'
     ]);
   });
 

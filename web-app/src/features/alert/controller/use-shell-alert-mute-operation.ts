@@ -30,6 +30,7 @@ type MuteOwner = { epoch: number; canonicalRead: AbortController };
 type MuteOperationOptions = {
   canToggle: boolean;
   currentMuted: boolean | undefined;
+  mutePeers: { readonly current: { notify: () => void } | undefined };
   runtime: BrowserAlertNotificationRuntime;
   setPermission: (permission: BrowserAlertPermission) => void;
 };
@@ -110,7 +111,8 @@ async function runMuteUpdate(
     }
     if (!isCurrent(owner, state)) return;
     postIssued = true;
-    await saveShellAlertMute(nextMuted);
+    const peers = options.mutePeers.current;
+    await saveShellAlertMute(nextMuted).finally(peers?.notify);
     if (!isCurrent(owner, state)) {
       convergeRetiredPost = true;
       return;

@@ -27,14 +27,6 @@ export type PublicAccessConfigDraft = {
   serverOtlpGrpcEndpoint: string;
 };
 
-export type DerivedPublicAccessEndpoints = {
-  http: string;
-  grpc: string;
-};
-
-const DEFAULT_OTLP_HTTP_PORT = '4318';
-const DEFAULT_OTLP_GRPC_PORT = '4317';
-
 export function createPublicAccessConfigDraft(config: PublicAccessConfig): PublicAccessConfigDraft {
   return {
     publicBaseUrl: config.publicBaseUrl ?? '',
@@ -52,11 +44,27 @@ export function buildPublicAccessConfigPayload(draft: PublicAccessConfigDraft): 
 }
 
 export function publicAccessConfigDraftValid(draft: PublicAccessConfigDraft) {
-  const supportedSchemes = ['http:', 'https:'] as const;
   return (
-    validAddress(draft.publicBaseUrl, supportedSchemes) &&
-    validAddress(draft.serverOtlpHttpEndpoint, supportedSchemes) &&
-    validAddress(draft.serverOtlpGrpcEndpoint, supportedSchemes)
+    validAddress(draft.publicBaseUrl) &&
+    validServerHttpEndpoint(draft.serverOtlpHttpEndpoint) &&
+    validServerGrpcEndpoint(draft.serverOtlpGrpcEndpoint)
+  );
+}
+
+export function validServerHttpEndpoint(value: string) {
+  return validAddress(value) && !/\/v1\/(?:metrics|logs|traces)\/*$/i.test(value.trim());
+}
+
+export function validServerGrpcEndpoint(value: string) {
+  const endpoint = value.trim();
+  return !endpoint || (validAddress(endpoint) && /^https?:\/\/[^/]+\/?$/i.test(endpoint));
+}
+
+export function validPublicAccessAddresses(draft: PublicAccessConfigDraft) {
+  return (
+    validAddress(draft.publicBaseUrl) &&
+    validAddress(draft.serverOtlpHttpEndpoint) &&
+    validAddress(draft.serverOtlpGrpcEndpoint)
   );
 }
 
@@ -68,31 +76,19 @@ export function samePublicAccessConfig(left: PublicAccessConfig, right: PublicAc
   );
 }
 
-export function derivePublicAccessEndpoints(publicBaseUrl: string): DerivedPublicAccessEndpoints | null {
-  if (!validAddress(publicBaseUrl, ['http:', 'https:'])) return null;
+export function derivePublicAccessEndpoints(publicBaseUrl: string) {
   const value = publicBaseUrl.trim();
-  if (!value) return null;
-
-  const publicEndpoint = new URL(value);
-  const httpEndpoint = new URL(publicEndpoint.origin);
-  httpEndpoint.port = DEFAULT_OTLP_HTTP_PORT;
-
-  const grpcEndpoint = new URL(publicEndpoint.origin);
-  grpcEndpoint.port = DEFAULT_OTLP_GRPC_PORT;
-
-  return {
-    http: withoutTrailingSlash(httpEndpoint.toString()),
-    grpc: withoutTrailingSlash(grpcEndpoint.toString())
-  };
+  if (!value || !validAddress(value)) return null;
+  return { http: value.replace(/\/+$/, '') + '/api/otlp' };
 }
 
-function validAddress(value: string, schemes?: readonly string[]) {
+function validAddress(value: string) {
   if (!value.trim()) return true;
+  if (!/^https?:\/\/[^/]/i.test(value.trim()) || /[\s\\?#]/.test(value.trim())) return false;
   try {
     const url = new URL(value.trim());
     if (!url.hostname || url.username || url.password || wildcardHost(url.hostname) || url.port === '0') return false;
-    if (schemes && !schemes.includes(url.protocol)) return false;
-    return !schemes || (!url.search && !url.hash);
+    return true;
   } catch {
     return false;
   }
@@ -105,8 +101,4 @@ function wildcardHost(value: string) {
 
 function normalizedOptionalAddress(value: string) {
   return value.trim() || null;
-}
-
-function withoutTrailingSlash(value: string) {
-  return value.endsWith('/') ? value.slice(0, -1) : value;
 }

@@ -28,6 +28,48 @@
   outline: 2px solid var(--ant-color-primary);
   outline-offset: -2px;
 }
+.table .editableHeader {
+  padding-inline: 4px 10px;
+  overflow: hidden;
+}
+/* The resize button belongs to the column edge, beyond the width of the title. */
+.table .editableHeader :global(.MuiDataGrid-columnHeaderTitleContainer),
+.table .editableHeader :global(.MuiDataGrid-columnHeaderTitleContainerContent) {
+  overflow: visible;
+}
+.editableHeader :global(.MuiDataGrid-columnHeaderTitleContainerContent) {
+  min-width: 0;
+  gap: 4px;
+}
+.table .editableHeader :global(.MuiDataGrid-menuIcon) {
+  margin-right: 0;
+}
+.table .editableHeader :global(.MuiDataGrid-menuIconButton) {
+  width: 24px;
+  height: 24px;
+}
+.table .editableHeader :global(.MuiDataGrid-columnSeparator) {
+  display: none;
+  pointer-events: none;
+}
+.editableHeader [data-column-resize] {
+  position: absolute;
+  top: 0;
+  right: 0;
+  height: 100%;
+}
+.editableHeader[data-drop-side='before'] {
+  box-shadow: inset 2px 0 var(--hb-brand-accent);
+}
+.editableHeader[data-drop-side='after'] {
+  box-shadow: inset -2px 0 var(--hb-brand-accent);
+}
+.label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .name {
   display: flex;
   flex-direction: column;
@@ -55,9 +97,37 @@
 }
 .meta {
   color: var(--ant-color-text-secondary);
-  font-size: 12px;
+  font-size: var(--hb-font-size-secondary);
 }
 .error {
   color: var(--ant-color-error);
-  font-size: 12px;
+  font-size: var(--hb-font-size-secondary);
+}
+
+.table[data-density] :global(.MuiDataGrid-columnHeader) {
+  background: var(--hb-bg-hover);
+  color: var(--hb-text-secondary);
+  font-size: var(--hb-font-size-secondary);
+  font-weight: var(--hb-font-weight-medium);
+}
+.table[data-density] :global(.MuiDataGrid-cell) {
+  font-size: var(--hb-font-size-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.table[data-density='compact'] .name {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 6px;
+  padding-block: 0;
+}
+.table[data-density='compact'] .name > :first-child {
+  flex: 0 1 auto;
+  max-width: 70%;
+}
+.table[data-density='compact'] .meta {
+  flex: 1;
+  font-size: var(--hb-font-size-secondary);
+}
+.table[data-density] .name a {
+  color: var(--ant-color-link);
 }

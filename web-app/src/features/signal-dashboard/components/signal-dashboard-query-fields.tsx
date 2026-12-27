@@ -17,6 +17,8 @@
 
 import { Checkbox, Input, InputNumber, Select } from 'antd';
 import { useTranslation } from 'react-i18next';
+import type { PanelEditorProps } from '../model/signal-dashboard-view-model';
+
 export function MetricFields({
   metric,
   change,
@@ -166,5 +168,35 @@ function TraceFilters({
         </>
       )}
     </>
+  );
+}
+
+export function ChartScale({ document, panelId, update, disabled }: PanelEditorProps) {
+  const { t } = useTranslation();
+  const { plugin } = document.spec.panels[panelId]!.spec;
+  if (plugin.kind !== 'GaugeChart' && plugin.kind !== 'PieChart') return null;
+  const pie = plugin.kind === 'PieChart';
+  const label = t(pie ? 'signalDashboard.pieRadius' : 'signalDashboard.gaugeMaximum');
+  return (
+    <label>
+      {label}
+      <InputNumber<number>
+        aria-label={label}
+        disabled={disabled}
+        min={pie ? 0 : Number.MIN_VALUE}
+        {...(pie && { max: 100 })}
+        value={pie ? plugin.spec.radius : (plugin.spec.max ?? null)}
+        onChange={value => {
+          const next = structuredClone(document);
+          const chart = next.spec.panels[panelId]!.spec.plugin;
+          if (chart.kind === 'GaugeChart') {
+            if (value === null) delete chart.spec.max;
+            else chart.spec.max = value;
+          }
+          if (chart.kind === 'PieChart' && value != null) chart.spec.radius = value;
+          update(next);
+        }}
+      />
+    </label>
   );
 }

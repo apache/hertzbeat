@@ -41,14 +41,16 @@ public class EntityApmRedReadModelService {
 
     private final EntityWorkspaceAccessService entityWorkspaceAccessService;
     private final EntityIdentityQueryService entityIdentityQueryService;
+    private final ObservedServiceRegistry registry;
     private final ObjectProvider<ApmRedQueryRepository> repositoryProvider;
 
     public EntityApmRedReadModelService(EntityWorkspaceAccessService entityWorkspaceAccessService,
                                         EntityIdentityQueryService entityIdentityQueryService,
-                                        ObjectProvider<ApmRedQueryRepository> repositoryProvider) {
+                                        ObjectProvider<ApmRedQueryRepository> repositoryProvider, ObservedServiceRegistry registry) {
         this.entityWorkspaceAccessService = entityWorkspaceAccessService;
         this.entityIdentityQueryService = entityIdentityQueryService;
         this.repositoryProvider = repositoryProvider;
+        this.registry = registry;
     }
 
     /**
@@ -57,6 +59,21 @@ public class EntityApmRedReadModelService {
      * @return null when the entity is not visible to the request workspace
      */
     public EntityApmRedView query(long entityId, long start, long end) {
+        return query(entityId, start, end, null);
+    }
+
+    /** The deployment from which the operator opened this catalog record. */
+    public record Deployment(String name, String namespace, String environment) {
+    }
+
+    /** The selected deployment no longer points at the catalog entry the operator opened. */
+    public static final class DeploymentConflictException extends RuntimeException {
+        public DeploymentConflictException() {
+            super("The observed deployment is no longer assigned to this record");
+        }
+    }
+
+    public EntityApmRedView query(long entityId, long start, long end, Deployment deployment) {
         validateWindow(start, end);
         ObserveEntity entity = entityWorkspaceAccessService.findAccessibleEntityForRequestWorkspace(entityId)
                 .orElse(null);
@@ -67,8 +84,16 @@ public class EntityApmRedReadModelService {
         List<EntityIdentity> identities = entityIdentityQueryService.findIdentities(workspaceId, entityId);
         EntityApmRedView.Identity identity = resolveIdentity(entity, identities);
         String canonicalServiceName = canonicalServiceName(entity, identities);
-        String serviceNamespace = identity.serviceNamespace();
-        String deploymentEnvironment = identity.deploymentEnvironment();
+        if (deployment != null) {
+            var key = new ObservedService(workspaceId, trimToNull(deployment.environment()),
+                    trimToNull(deployment.namespace()), deployment.name());
+            var current = registry.resolve(workspaceId, List.of(key)).get(key);
+            if (current == null || current.getId() != entityId) {
+                throw new DeploymentConflictException();
+            }
+            identity = new EntityApmRedView.Identity(workspaceId, Long.toString(entityId), entity.getType(), key.name(), key.namespace(), key.environment());
+            canonicalServiceName = key.name();
+        }
         if (!StringUtils.hasText(canonicalServiceName)) {
             return EntityApmRedView.unavailable(start, end, identity);
         }
@@ -89,8 +114,9 @@ public class EntityApmRedReadModelService {
                 Long.toString(entityId),
                 entity.getType(),
                 canonicalServiceName,
-                serviceNamespace,
-                deploymentEnvironment));
+                identity.serviceNamespace(),
+                identity.deploymentEnvironment(),
+                deployment != null));
         if (!result.available()) {
             return EntityApmRedView.unavailable(start, end, identity);
         }

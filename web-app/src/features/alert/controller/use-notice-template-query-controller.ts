@@ -16,7 +16,7 @@
  */
 
 import { useCallback, useMemo } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useOwnedSearchParams } from '@/shared/navigation/use-owned-search-params';
 
 import { useCanonicalQuerySearch, useStringQueryDraft, zeroBasedPageChange } from '@/shared/query-context';
 
@@ -27,7 +27,7 @@ import {
 } from '../model/notice-template-model';
 
 export function useNoticeTemplateQueryController() {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useOwnedSearchParams();
   const serializedParams = params.toString();
   const query = useMemo(() => readNoticeTemplateQuery(new URLSearchParams(serializedParams)), [serializedParams]);
   const canonicalSearch = useMemo(() => writeNoticeTemplateQuery(query).toString(), [query]);

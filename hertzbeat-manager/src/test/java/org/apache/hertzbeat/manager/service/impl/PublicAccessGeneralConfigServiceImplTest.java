@@ -130,6 +130,36 @@ class PublicAccessGeneralConfigServiceImplTest {
     }
 
     @Test
+    void rejectsIncompatibleIntakePathsBeforeUpdatingAnExistingDestination() {
+        GeneralConfigDao dao = mock(GeneralConfigDao.class);
+        PublicAccessGeneralConfigServiceImpl service = service(dao, new MockEnvironment());
+        PublicAccessConfigRequest http = new PublicAccessConfigRequest();
+        http.setServerOtlpHttpEndpoint("https://receiver.example.test/api/otlp/v1/metrics/");
+        PublicAccessConfigRequest grpc = new PublicAccessConfigRequest();
+        grpc.setServerOtlpHttpEndpoint("https://receiver.example.test/api/otlp");
+        grpc.setServerOtlpGrpcEndpoint("https://receiver.example.test:4317/api/otlp");
+
+        assertThatThrownBy(() -> service.saveAndGetConfig(http)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.saveAndGetConfig(grpc)).isInstanceOf(IllegalArgumentException.class);
+        verifyNoInteractions(dao);
+    }
+
+    @Test
+    void keepsLegacyPathsReadableAndAcceptsCorrectedHttpAndGrpcAddresses() {
+        MockEnvironment environment = new MockEnvironment()
+                .withProperty("hertzbeat.instrumentation.server.otlp-grpc-endpoint", "https://receiver.example.test/wrong");
+        PublicAccessGeneralConfigServiceImpl service = service(inMemoryDao(), environment);
+        assertThat(service.getConfig().serverOtlpGrpcEndpoint()).isEqualTo("https://receiver.example.test/wrong");
+
+        PublicAccessConfigRequest corrected = new PublicAccessConfigRequest();
+        corrected.setServerOtlpHttpEndpoint(" https://receiver.example.test/api/otlp ");
+        corrected.setServerOtlpGrpcEndpoint(" https://receiver.example.test:4317/ ");
+        assertThat(service.saveAndGetConfig(corrected)).isEqualTo(new PublicAccessConfig(
+                null, "https://receiver.example.test/api/otlp", "https://receiver.example.test:4317/"));
+        assertThat(service.getConfig().serverOtlpGrpcEndpoint()).isEqualTo("https://receiver.example.test:4317/");
+    }
+
+    @Test
     void rejectsInvalidAndUnknownInputBeforeWriting() {
         GeneralConfigDao dao = mock(GeneralConfigDao.class);
         PublicAccessGeneralConfigServiceImpl service = service(dao, new MockEnvironment());

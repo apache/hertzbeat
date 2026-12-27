@@ -15,4 +15,7 @@
  * limitations under the License.
  */
 
+export { EmbeddedEndpointChart } from './pages/embedded-endpoint-chart';
 export { ServicesPage } from './pages/services-page';
+export { useObservedService } from './controller/use-observed-service';
+export { loadServiceDirectory, loadServiceObservation, type ServiceDirectoryPage } from './api/service-observation';

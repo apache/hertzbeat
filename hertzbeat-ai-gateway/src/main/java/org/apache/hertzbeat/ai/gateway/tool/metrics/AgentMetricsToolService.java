@@ -158,7 +158,7 @@ public class AgentMetricsToolService {
         q.validateOperation("inventory");
         return otlpResult(otlpController.metricsInventory(
                 q.entityId(), q.entityType(), q.start(), q.end(), q.serviceName(), q.serviceNamespace(), q.environment(), q.collectorId(),
-                q.instance(), q.endpoint(), q.search(), q.limit()).getBody());
+                q.instance(), q.endpoint(), q.search(), q.limit(), false, null, null).getBody());
     }
 
     @Tool(name = "metrics.otlp_labels", description = "Discover bounded OTLP metric labels in the submitted scope.")

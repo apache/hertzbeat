@@ -47,11 +47,56 @@ export function useEvidenceCopy(text: string) {
   const copy = async () => {
     const currentRequest = ++request.current;
     try {
-      await navigator.clipboard.writeText(text);
+      if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(text);
+      else if (!copyDuringUserGesture(text)) throw new Error('Clipboard write unavailable');
       if (mounted.current && request.current === currentRequest) announce('copied');
     } catch {
       if (mounted.current && request.current === currentRequest) announce('failed');
     }
   };
   return { copy, sequence: announcement.sequence, status: announcement.owner === text ? announcement.status : 'idle' };
+}
+
+function copyDuringUserGesture(text: string) {
+  if (!navigator.userActivation?.isActive) return false;
+  let written = false;
+  const onCopy = (event: ClipboardEvent) => {
+    if (!event.isTrusted) return;
+    event.preventDefault();
+    const data = event.clipboardData;
+    if (!data) return;
+    try {
+      data.setData('text/plain', text);
+      written = data.types.includes('text/plain') && data.getData('text/plain') === text;
+    } catch {
+      written = false;
+    }
+  };
+  document.addEventListener('copy', onCopy, { once: true });
+  try {
+    return document.execCommand('copy') && written;
+  } finally {
+    document.removeEventListener('copy', onCopy);
+  }
+}
+
+function isRecordCopy(event: React.KeyboardEvent<HTMLElement>) {
+  if (event.key.toLowerCase() !== 'c' || event.ctrlKey === event.metaKey) return false;
+  if (event.shiftKey || event.altKey || window.getSelection()?.isCollapsed === false) return false;
+  const target = event.target;
+  return (
+    target instanceof Element &&
+    event.currentTarget.contains(target) &&
+    !target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')
+  );
+}
+
+export function useLogRecordCopy(json: string, current: boolean) {
+  const { copy, sequence, status } = useEvidenceCopy(json);
+  const onCopyKey = (event: React.KeyboardEvent<HTMLElement>) => {
+    if (!current || event.defaultPrevented || event.nativeEvent.isComposing || !isRecordCopy(event)) return;
+    event.preventDefault();
+    void copy();
+  };
+  return { copy, onCopyKey, status, sequence };
 }

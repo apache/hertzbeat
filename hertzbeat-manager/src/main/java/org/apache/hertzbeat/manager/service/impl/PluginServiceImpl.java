@@ -28,6 +28,7 @@ import java.net.URL;
 import java.net.URLClassLoader;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.List;
@@ -36,7 +37,6 @@ import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.ServiceLoader;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.function.BiConsumer;
@@ -100,14 +100,10 @@ public class PluginServiceImpl implements PluginService {
     public static Map<Class<?>, PluginType> PLUGIN_TYPE_MAPPING = new HashMap<>();
 
     /**
-     * plugin status
+     * Immutable plugin status snapshot shared by enable checks and item-to-plugin lookups.
      */
-    private static final Map<String, Boolean> PLUGIN_ENABLE_STATUS = new ConcurrentHashMap<>();
-
-    /**
-     * pluginItem Mapping pluginId
-     */
-    private static final Map<String, Long> ITEM_TO_PLUGINMETADATAID_MAP = new ConcurrentHashMap<>();
+    private static volatile PluginStatusSnapshot pluginStatusSnapshot =
+            new PluginStatusSnapshot(Collections.emptyMap(), Collections.emptyMap());
 
     private final List<URLClassLoader> pluginClassLoaders = new ArrayList<>();
 
@@ -343,7 +339,7 @@ public class PluginServiceImpl implements PluginService {
 
     @Override
     public boolean pluginIsEnable(Class<?> clazz) {
-        return Boolean.TRUE.equals(PLUGIN_ENABLE_STATUS.get(clazz.getName()));
+        return Boolean.TRUE.equals(pluginStatusSnapshot.enableStatus.get(clazz.getName()));
     }
 
     @Override
@@ -384,20 +380,34 @@ public class PluginServiceImpl implements PluginService {
                 itemToPluginMetadataIdMap.put(item.getClassIdentifier(), plugin.getId());
             }
         }
-        PLUGIN_ENABLE_STATUS.clear();
-        PLUGIN_ENABLE_STATUS.putAll(statusMap);
-        ITEM_TO_PLUGINMETADATAID_MAP.clear();
-        ITEM_TO_PLUGINMETADATAID_MAP.putAll(itemToPluginMetadataIdMap);
+        replacePluginStatusSnapshot(statusMap, itemToPluginMetadataIdMap);
     }
 
     private void syncSinglePluginStatus(PluginMetadata plugin) {
         if (plugin == null || CollectionUtils.isEmpty(plugin.getItems())) {
             return;
         }
+        updatePluginStatusSnapshot(plugin);
+    }
+
+    private static synchronized void replacePluginStatusSnapshot(Map<String, Boolean> statusMap,
+                                                                Map<String, Long> itemToPluginMetadataIdMap) {
+        pluginStatusSnapshot = new PluginStatusSnapshot(
+                Collections.unmodifiableMap(new HashMap<>(statusMap)),
+                Collections.unmodifiableMap(new HashMap<>(itemToPluginMetadataIdMap)));
+    }
+
+    private static synchronized void updatePluginStatusSnapshot(PluginMetadata plugin) {
+        Map<String, Boolean> statusMap = new HashMap<>(pluginStatusSnapshot.enableStatus);
+        Map<String, Long> itemToPluginMetadataIdMap =
+                new HashMap<>(pluginStatusSnapshot.itemToPluginMetadataId);
         for (PluginItem item : plugin.getItems()) {
-            PLUGIN_ENABLE_STATUS.put(item.getClassIdentifier(), plugin.getEnableStatus());
-            ITEM_TO_PLUGINMETADATAID_MAP.put(item.getClassIdentifier(), plugin.getId());
+            statusMap.put(item.getClassIdentifier(), plugin.getEnableStatus());
+            itemToPluginMetadataIdMap.put(item.getClassIdentifier(), plugin.getId());
         }
+        pluginStatusSnapshot = new PluginStatusSnapshot(
+                Collections.unmodifiableMap(statusMap),
+                Collections.unmodifiableMap(itemToPluginMetadataIdMap));
     }
 
     /**
@@ -542,19 +552,32 @@ public class PluginServiceImpl implements PluginService {
     public <T> void pluginExecute(Class<T> clazz, BiConsumer<T, PluginContext> execute) {
         pluginClassLoaderLock.readLock().lock();
         try {
+            PluginStatusSnapshot snapshot = pluginStatusSnapshot;
             for (URLClassLoader pluginClassLoader : pluginClassLoaders) {
                 ServiceLoader<T> loaded = ServiceLoader.load(clazz, pluginClassLoader);
                 for (T plugin : loaded) {
-                    if (!pluginIsEnable(plugin.getClass())) {
+                    String classIdentifier = plugin.getClass().getName();
+                    if (!Boolean.TRUE.equals(snapshot.enableStatus.get(classIdentifier))) {
                         continue;
                     }
-                    Long pluginId = ITEM_TO_PLUGINMETADATAID_MAP.get(plugin.getClass().getName());
+                    Long pluginId = snapshot.itemToPluginMetadataId.get(classIdentifier);
                     PluginContext context = pluginParameterRegistry.runtimeContext(pluginId);
                     execute.accept(plugin, context);
                 }
             }
         } finally {
             pluginClassLoaderLock.readLock().unlock();
+        }
+    }
+
+    private static final class PluginStatusSnapshot {
+        private final Map<String, Boolean> enableStatus;
+        private final Map<String, Long> itemToPluginMetadataId;
+
+        private PluginStatusSnapshot(Map<String, Boolean> enableStatus,
+                                     Map<String, Long> itemToPluginMetadataId) {
+            this.enableStatus = enableStatus;
+            this.itemToPluginMetadataId = itemToPluginMetadataId;
         }
     }
 }

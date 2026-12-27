@@ -61,11 +61,11 @@ final class DiscordBotAlertNotifyHandlerImpl extends AbstractAlertNotifyHandlerI
                 if (body.id != null) {
                     log.debug("Send Discord Bot Success");
                 } else {
-                    log.warn("Send Discord Bot Failed: {}, error_code: {}", body.code, body.message);
+                    log.warn("Send Discord Bot Failed: {}, error_code: {}", body.code, redactSecrets(body.message, receiver));
                     throw new AlertNoticeException(body.message);
                 }
             } else {
-                log.warn("Send Discord Bot Failed {}", entity.getBody());
+                log.warn("Send Discord Bot Failed {}", redactSecrets(entity.getBody(), receiver));
                 throw new AlertNoticeException("Http StatusCode " + entity.getStatusCode());
             }
         } catch (Exception e) {

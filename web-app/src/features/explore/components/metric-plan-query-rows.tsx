@@ -15,16 +15,22 @@
  * limitations under the License.
  */
 
+import type { validateMetricPlan } from '@/platform/perses';
 import { MetricLabelDiscovery } from './metric-label-discovery';
 import { MetricPlanSourceRow } from './explore-metric-plan-source-row';
 import type { MetricPlanEditorProps } from './explore-metric-plan-editor-props';
 
-export function MetricPlanQueryRows(props: MetricPlanEditorProps) {
+type Props = MetricPlanEditorProps & { issues: ReturnType<typeof validateMetricPlan> };
+
+export function MetricPlanQueryRows({ issues, ...props }: Props) {
   return props.plan.queries.map(row => (
     <MetricPlanSourceRow
       key={row.refId}
       {...props}
       row={row}
+      advancedIssue={(['step', 'rollup', 'join'] as const).find(reason =>
+        issues.some(issue => issue.row === row.refId && issue.reason === reason)
+      )}
       discoveryControls={row.refId === props.activeRef ? <MetricPlanDiscovery {...props} /> : undefined}
     />
   ));

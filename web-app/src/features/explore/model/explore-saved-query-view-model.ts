@@ -25,6 +25,7 @@ export type SavedQueryGroup = {
   signal: ExploreSignal;
   state: 'loading' | 'ready' | 'error' | 'permission' | 'contract_error' | 'transport_error';
   records: SavedQueryRecord[];
+  retry?: () => void;
 };
 export type SavedQueryEditor = {
   mode: 'create' | 'update' | 'copy';
@@ -50,6 +51,7 @@ export type SavedQueriesViewModel = {
   query: ExploreQuery;
   username?: string;
   setOpen: (open: boolean) => void;
+  setQuickOpen?: (open: boolean) => void;
   refresh: () => void;
   begin: (mode: SavedQueryEditor['mode']) => void;
   closeEditor: () => void;
@@ -70,6 +72,7 @@ export function pendingSavedViewChanges(model: SavedQueriesViewModel) {
 }
 
 export function hasUnappliedExploreDraft(query: ExploreQuery, draft: ExploreSubmissionDraft) {
+  if (draft.signal === 'logs' && draft.logAskWindow) return true;
   const submitted = buildSubmissionPatch(draft);
   const committed = buildSubmissionPatch(draftFromQuery(query));
   return (

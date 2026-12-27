@@ -64,11 +64,11 @@ final class SlackAlertNotifyHandlerImpl extends AbstractAlertNotifyHandlerImpl {
                 if (Objects.equals(SUCCESS, body)) {
                     log.debug("Send Slack Success");
                 } else {
-                    log.warn("Send Slack Failed: {}", body);
+                    log.warn("Send Slack Failed: {}", redactSecrets(body, receiver));
                     throw new AlertNoticeException(body);
                 }
             } else {
-                log.warn("Send Slack Failed {}", entity.getBody());
+                log.warn("Send Slack Failed {}", redactSecrets(entity.getBody(), receiver));
                 throw new AlertNoticeException("Http StatusCode " + entity.getStatusCode());
             }
         } catch (Exception e) {
@@ -100,7 +100,8 @@ final class SlackAlertNotifyHandlerImpl extends AbstractAlertNotifyHandlerImpl {
             String host = uri.getHost();
             return "hooks.slack.com".equals(host);
         } catch (Exception e) {
-            log.warn("Error validating Slack Webhook URL: {}", url, e);
+            // neither the URL nor the exception, which quotes it, is logged: the webhook URL is the credential
+            log.warn("Error validating Slack Webhook URL");
             return false;
         }
     }

@@ -140,3 +140,21 @@ it('rejects stale evidence times, impossible unavailable items, and oversized re
   vi.mocked(apiMessageGet).mockResolvedValueOnce({ ...ready, state: 'unavailable', items: [] });
   await expect(loadMetricLabels(query, window)).resolves.toMatchObject({ state: 'unavailable', items: [] });
 });
+
+it('preserves the exact receipt scope and rejects invalid or out-of-window sample evidence', () => {
+  const scope = { ...context, collectorId: 'edge', instance: 'worker-1', endpoint: '/checkout' };
+  const inventory = (lastSampleAt: number) =>
+    parseMetricInventory({
+      context: scope,
+      source: 'greptime-inventory',
+      limit: 10,
+      truncated: false,
+      items: [{ metricName: 'gen', family: null, lastSampleAt }]
+    });
+  expect(inventory(1880).items[0]).toMatchObject({ lastSampleAt: 1880 });
+  expect(inventory(2000).context).toEqual(scope);
+  expect(() => inventory(999)).toThrow();
+  expect(() => inventory(2001)).toThrow();
+  expect(() => inventory(1000.5)).toThrow();
+  expect(() => inventory(-1)).toThrow();
+});

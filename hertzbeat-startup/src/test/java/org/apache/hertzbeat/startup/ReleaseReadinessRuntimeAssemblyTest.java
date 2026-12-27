@@ -86,6 +86,7 @@ class ReleaseReadinessRuntimeAssemblyTest {
             ),
             "hzb_signal_dashboard", List.of(
                     "id",
+                    "workspace_id",
                     "creator",
                     "dashboard_key",
                     "title",
@@ -390,20 +391,20 @@ class ReleaseReadinessRuntimeAssemblyTest {
     }
 
     @Test
-    void signalWorkspaceRbacKeepsSharedAssetsReadableAndWritableByEditorsOnly() throws IOException {
+    void signalWorkspaceAssetsRequireAdministrator() throws IOException {
         String sureness = readRepoFile("hertzbeat-startup/src/main/resources/sureness.yml");
 
-        assertSurenessRule(sureness, "/api/signal/saved-view/**", "get", List.of("admin", "user", "guest"));
-        assertSurenessRule(sureness, "/api/signal/saved-view", "put", List.of("admin", "user"));
-        assertSurenessRule(sureness, "/api/signal/saved-view/**", "delete", List.of("admin", "user"));
+        assertSurenessRule(sureness, "/api/signal/saved-view/**", "get", List.of("admin"));
+        assertSurenessRule(sureness, "/api/signal/saved-view", "put", List.of("admin"));
+        assertSurenessRule(sureness, "/api/signal/saved-view/**", "delete", List.of("admin"));
 
-        assertSurenessRule(sureness, "/api/signal/dashboard", "get", List.of("admin", "user", "guest"));
-        assertSurenessRule(sureness, "/api/signal/dashboard", "put", List.of("admin", "user"));
-        assertSurenessRule(sureness, "/api/signal/dashboard/**", "delete", List.of("admin", "user"));
+        assertSurenessRule(sureness, "/api/signal/dashboard", "get", List.of("admin"));
+        assertSurenessRule(sureness, "/api/signal/dashboard", "put", List.of("admin"));
+        assertSurenessRule(sureness, "/api/signal/dashboard/**", "delete", List.of("admin"));
 
-        assertSurenessRule(sureness, "/api/signal/dashboard-panel-draft/**", "get", List.of("admin", "user"));
-        assertSurenessRule(sureness, "/api/signal/dashboard-panel-draft", "put", List.of("admin", "user"));
-        assertSurenessRule(sureness, "/api/signal/dashboard-panel-draft/**", "delete", List.of("admin", "user"));
+        assertSurenessRule(sureness, "/api/signal/dashboard-panel-draft/**", "get", List.of("admin"));
+        assertSurenessRule(sureness, "/api/signal/dashboard-panel-draft", "put", List.of("admin"));
+        assertSurenessRule(sureness, "/api/signal/dashboard-panel-draft/**", "delete", List.of("admin"));
     }
 
     @Test

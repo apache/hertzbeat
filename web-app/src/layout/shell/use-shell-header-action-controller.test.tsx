@@ -63,7 +63,12 @@ vi.mock('@/shared/time', () => ({
 }));
 vi.mock('@/shared/navigation/app-paths', () => ({
   alertRoutePaths: { center: '/canonical-alerts' },
-  applicationRoutePaths: { lock: '/passport/lock', explore: '/explore' }
+  applicationRoutePaths: {
+    lock: '/passport/lock',
+    explore: '/explore',
+    services: '/observability/services',
+    topology: '/topology'
+  }
 }));
 vi.mock('@/shared/settings/settings-routes', () => ({
   settingsPaths: { system: '/canonical-settings' }
@@ -87,16 +92,45 @@ describe('useShellHeaderActionController', () => {
     runtime.logout.mockResolvedValue(undefined);
   });
 
-  it('hides historical time controls only for live logs without changing the shared window', () => {
-    const { result, rerender } = renderHook(
-      ({ search }) => useShellHeaderActionController({ pathname: '/explore', search }),
-      { initialProps: { search: '?signal=logs&mode=live' } }
-    );
-    const sharedTime = result.current.sharedTime;
+  it.each(['', '?signal=metrics', '?signal=logs', '?signal=traces', '?signal=logs&mode=live'])(
+    'leaves Explore time controls to the page toolbar for %s',
+    search => {
+      const { result, rerender } = renderHook(location => useShellHeaderActionController(location), {
+        initialProps: { pathname: '/explore', search }
+      });
+      const sharedTime = result.current.sharedTime;
+      expect(result.current.showTimeControl).toBe(false);
+      rerender({ pathname: '/monitors', search: '' });
+      expect(result.current.showTimeControl).toBe(true);
+      expect(result.current.sharedTime).toEqual(sharedTime);
+    }
+  );
+
+  it.each([
+    ['/observability/services', ''],
+    ['/observability/services', '?start=1000&end=2000'],
+    ['/observability/services', '?entityId=7&start=1000&end=2000'],
+    ['/observability/dashboards', ''],
+    ['/observability/dashboards', '?dashboard=audit&start=1000&end=2000']
+  ])('leaves the time display with its local controls for %s%s', (pathname, search) => {
+    const { result, rerender } = renderHook(location => useShellHeaderActionController(location), {
+      initialProps: { pathname, search }
+    });
     expect(result.current.showTimeControl).toBe(false);
-    rerender({ search: '?signal=logs' });
+    rerender({ pathname: '/topology', search });
     expect(result.current.showTimeControl).toBe(true);
-    expect(result.current.sharedTime).toEqual(sharedTime);
+  });
+
+  it('uses a fixed service call window only on the scoped map', () => {
+    const pathname = '/topology';
+    const { result, rerender } = renderHook(location => useShellHeaderActionController(location), {
+      initialProps: { pathname, search: '?sourceKind=otlp-trace-call&start=1000&end=2000&timeZone=Asia%2FSeoul' }
+    });
+    expect(result.current.showTimeControl).toBe(false);
+    rerender({ pathname, search: '?sourceKind=otlp-trace-call' });
+    expect(result.current.showTimeControl).toBe(true);
+    rerender({ pathname, search: '?sourceKind=entity-relation&start=1000&end=2000' });
+    expect(result.current.showTimeControl).toBe(true);
   });
 
   it('coordinates theme, explicit language selection, and route actions', async () => {

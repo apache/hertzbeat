@@ -25,10 +25,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.hertzbeat.collector.dispatch.DispatchConstants;
 import org.apache.hertzbeat.common.constants.CommonConstants;
 import org.apache.hertzbeat.common.entity.grafana.GrafanaDashboard;
-import org.apache.hertzbeat.common.entity.job.Configmap;
 import org.apache.hertzbeat.common.entity.job.Job;
 import org.apache.hertzbeat.common.entity.job.Metrics;
-import org.apache.hertzbeat.common.entity.job.RuntimeParamDefine;
 import org.apache.hertzbeat.common.entity.manager.Monitor;
 import org.apache.hertzbeat.common.entity.manager.Param;
 import org.apache.hertzbeat.common.entity.message.CollectRep;
@@ -50,6 +48,7 @@ import org.apache.hertzbeat.manager.service.MetricsFavoriteService;
 import org.apache.hertzbeat.manager.service.MonitorService;
 import org.apache.hertzbeat.manager.service.entity.EntityIdentityResolutionService;
 import org.apache.hertzbeat.manager.service.entity.EntityMonitorBindService;
+import org.apache.hertzbeat.manager.service.entity.MonitorWorkspace;
 import org.apache.hertzbeat.manager.service.entity.OldMonitorAlertBindWriteModelService;
 import org.apache.hertzbeat.manager.service.entity.OldMonitorCatalogQueryService;
 import org.apache.hertzbeat.manager.service.entity.OldMonitorCatalogWriteModelService;
@@ -65,6 +64,7 @@ import org.apache.hertzbeat.manager.service.entity.OldMonitorServiceDiscoveryExp
 import org.apache.hertzbeat.manager.service.entity.OldMonitorStatusWriteModelService;
 import org.apache.hertzbeat.manager.service.helper.MonitorImExportHelper;
 import org.apache.hertzbeat.manager.service.helper.MonitorInstanceCanonicalizer;
+import org.apache.hertzbeat.manager.service.helper.MonitorJobConfigmapMapper;
 import org.apache.hertzbeat.manager.service.helper.MonitorJobScheduleMapper;
 import org.apache.hertzbeat.manager.service.importtask.ImportTaskView;
 import org.apache.hertzbeat.manager.support.exception.MonitorCopySourceNotFoundException;
@@ -166,6 +166,9 @@ public class MonitorServiceImpl implements MonitorService {
     @Override
     @Transactional(readOnly = true)
     public void detectMonitor(Monitor monitor, List<Param> params, String collector) throws MonitorDetectException {
+        if (monitor.getId() != null && monitor.getId() != 0) {
+            requireMonitor(monitor.getId());
+        }
         if (CommonConstants.SCRAPE_STATIC.equals(monitor.getScrape()) || !StringUtils.hasText(monitor.getScrape())) {
             detectMonitorDirectly(monitor, params, collector);
         } else {
@@ -177,6 +180,7 @@ public class MonitorServiceImpl implements MonitorService {
     @Transactional(rollbackFor = Exception.class)
     public void addMonitor(Monitor monitor, List<Param> params, String collector, GrafanaDashboard grafanaDashboard)
             throws RuntimeException {
+        monitor.setWorkspaceId(MonitorWorkspace.current());
         applyScheduleContract(monitor);
         // Apply for monitor id
         long monitorId = SnowFlakeIdGenerator.generateId();
@@ -223,11 +227,11 @@ public class MonitorServiceImpl implements MonitorService {
         appDefine.setMetadata(metadata);
         appDefine.setLabels(monitor.getLabels());
         appDefine.setAnnotations(monitor.getAnnotations());
-        List<Configmap> configmaps = params.stream().map(param -> {
+        params.forEach(param -> {
+            param.setId(null);
             param.setMonitorId(monitorId);
-            return new Configmap(param.getField(), param.getParamValue(), param.getType());
-        }).collect(Collectors.toList());
-        appDefine.setConfigmap(configmaps);
+        });
+        MonitorJobConfigmapMapper.apply(params, appDefine);
         // The cyclic job owns the first availability result. Persist a distinct
         // pending state instead of blocking this write on a duplicate probe or
         // presenting an unobserved target as healthy/down.
@@ -256,6 +260,9 @@ public class MonitorServiceImpl implements MonitorService {
 
     @Override
     public void export(List<Long> ids, String type, HttpServletResponse res) throws Exception {
+        if (!CollectionUtils.isEmpty(ids)) {
+            oldMonitorCatalogQueryService.requireMonitorIds(ids);
+        }
         monitorImExportHelper.export(ids, type, res);
     }
 
@@ -264,7 +271,7 @@ public class MonitorServiceImpl implements MonitorService {
         List<Long> allMonitorIds = oldMonitorCatalogQueryService.findAllMonitorIds();
 
         // Use the existing export method to export all monitors
-        export(allMonitorIds, type, res);
+        monitorImExportHelper.export(allMonitorIds, type, res);
     }
 
     @Override
@@ -286,6 +293,9 @@ public class MonitorServiceImpl implements MonitorService {
         monitorInfo.setCronExpression(schedule.cronExpression());
         monitorInfo.setIntervals(schedule.intervalSeconds());
         Monitor monitor = monitorInfo.toEntity();
+        if (Boolean.TRUE.equals(isModify) || (isModify == null && monitor.getId() != null && monitor.getId() != 0)) {
+            requireMonitor(monitor.getId());
+        }
         Map<String, MonitorParam> paramMap = monitorDto.getParamInfos()
                 .stream()
                 .peek(param -> {
@@ -335,7 +345,7 @@ public class MonitorServiceImpl implements MonitorService {
             }
         }
         boolean restoresMaskedCredential = (Boolean.TRUE.equals(isModify)
-                || (isModify == null && monitor.getId() != null))
+                || (isModify == null && monitor.getId() != null && monitor.getId() != 0))
                 && !CollectionUtils.isEmpty(paramDefines)
                 && paramDefines.stream()
                         .filter(paramDefine -> "password".equals(paramDefine.getType()))
@@ -474,17 +484,33 @@ public class MonitorServiceImpl implements MonitorService {
         }
     }
 
+    private Monitor requireMonitor(Long id) {
+        return oldMonitorCatalogQueryService.findMonitorById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Monitor not found"));
+    }
+
+    private void bindUpdatedParams(long monitorId, List<Param> params) {
+        Map<String, Long> storedIds = oldMonitorParamQueryService.findParamsByMonitorId(monitorId).stream()
+                .collect(Collectors.toMap(Param::getField, Param::getId));
+        for (Param param : params) {
+            Long storedId = storedIds.get(param.getField());
+            if (param.getId() != null && !param.getId().equals(storedId)) {
+                throw new IllegalArgumentException("Monitor parameter not found");
+            }
+            param.setId(storedId);
+            param.setMonitorId(monitorId);
+        }
+    }
+
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void modifyMonitor(Monitor monitor, List<Param> params, String collector, GrafanaDashboard grafanaDashboard)
             throws RuntimeException {
-        long monitorId = monitor.getId();
-        // Check to determine whether the monitor corresponding to the monitor id exists
-        Optional<Monitor> queryOption = oldMonitorCatalogQueryService.findMonitorById(monitorId);
-        if (queryOption.isEmpty()) {
-            throw new IllegalArgumentException("The Monitor " + monitorId + " not exists");
-        }
-        Monitor preMonitor = queryOption.get();
+        Monitor preMonitor = requireMonitor(monitor.getId());
+        long monitorId = preMonitor.getId();
+        monitor.setWorkspaceId(preMonitor.getWorkspaceId());
+        monitor.setJobId(preMonitor.getJobId());
+        bindUpdatedParams(monitorId, params);
         if (!preMonitor.getApp().equals(monitor.getApp())) {
             // The type of monitoring cannot be modified
             throw new IllegalArgumentException("Can not modify monitor's app type");
@@ -531,10 +557,7 @@ public class MonitorServiceImpl implements MonitorService {
             appDefine.setMetadata(metadata);
             appDefine.setLabels(monitor.getLabels());
             appDefine.setAnnotations(monitor.getAnnotations());
-            List<Configmap> configmaps = params.stream()
-                    .map(param -> new Configmap(param.getField(), param.getParamValue(), param.getType()))
-                    .collect(Collectors.toList());
-            appDefine.setConfigmap(configmaps);
+            MonitorJobConfigmapMapper.apply(params, appDefine);
             long newJobId;
             if (collector == null) {
                 newJobId = collectJobScheduling.updateAsyncCollectJob(appDefine);
@@ -584,6 +607,7 @@ public class MonitorServiceImpl implements MonitorService {
         if (CollectionUtils.isEmpty(ids)) {
             return;
         }
+        oldMonitorCatalogQueryService.requireMonitorIds(ids);
         Set<Long> allMonitorIds = oldMonitorServiceDiscoveryExpansionService
                 .resolveMonitorIdsWithServiceDiscoveryChildren(ids);
         if (CollectionUtils.isEmpty(allMonitorIds)) {
@@ -680,6 +704,7 @@ public class MonitorServiceImpl implements MonitorService {
         // Update monitoring status Delete corresponding monitoring periodic task
         // The jobId is not deleted, and the jobId is reused again after the management
         // is started.
+        oldMonitorCatalogQueryService.requireMonitorIds(ids);
         Set<Long> allMonitorIds = oldMonitorServiceDiscoveryExpansionService
                 .resolveMonitorIdsWithServiceDiscoveryChildren(ids);
         if (CollectionUtils.isEmpty(allMonitorIds)) {
@@ -701,6 +726,7 @@ public class MonitorServiceImpl implements MonitorService {
             return;
         }
         // Update monitoring status Add corresponding monitoring periodic task
+        oldMonitorCatalogQueryService.requireMonitorIds(ids);
         Set<Long> allMonitorIds = oldMonitorServiceDiscoveryExpansionService
                 .resolveMonitorIdsWithServiceDiscoveryChildren(ids);
         if (CollectionUtils.isEmpty(allMonitorIds)) {
@@ -734,20 +760,7 @@ public class MonitorServiceImpl implements MonitorService {
             appDefine.setMetadata(metadata);
             appDefine.setLabels(monitor.getLabels());
             appDefine.setAnnotations(monitor.getAnnotations());
-            List<Configmap> configmaps = params.stream()
-                    .map(param -> new Configmap(param.getField(), param.getParamValue(), param.getType()))
-                    .collect(Collectors.toList());
-            List<RuntimeParamDefine> paramDefaultValue = appDefine.getParams().stream()
-                    .filter(item -> StringUtils.hasText(item.getDefaultValue()))
-                    .toList();
-            paramDefaultValue.forEach(defaultVar -> {
-                if (configmaps.stream().noneMatch(item -> item.getKey().equals(defaultVar.getField()))) {
-                    Configmap configmap = new Configmap(defaultVar.getField(), defaultVar.getDefaultValue(),
-                            CommonConstants.TYPE_STRING);
-                    configmaps.add(configmap);
-                }
-            });
-            appDefine.setConfigmap(configmaps);
+            MonitorJobConfigmapMapper.apply(params, appDefine);
 
             // Issue collection tasks
             String collector = oldMonitorCollectorBindQueryService.findCollectorByMonitorId(monitor.getId())
@@ -801,7 +814,7 @@ public class MonitorServiceImpl implements MonitorService {
 
     @Override
     public void updateAppCollectJob(Job job) {
-        List<Monitor> monitors = oldMonitorCatalogQueryService.findMonitorsByApp(job.getApp())
+        List<Monitor> monitors = oldMonitorCatalogQueryService.findMonitorsForTemplateRefresh(job.getApp())
                 .stream().filter(monitor -> monitor.getStatus() != CommonConstants.MONITOR_PAUSED_CODE)
                 .toList();
         if (monitors.isEmpty()) {
@@ -832,19 +845,7 @@ public class MonitorServiceImpl implements MonitorService {
                 appDefine.setLabels(monitor.getLabels());
                 appDefine.setAnnotations(monitor.getAnnotations());
                 List<Param> params = oldMonitorParamQueryService.findParamsByMonitorId(monitor.getId());
-                List<Configmap> configmaps = params.stream().map(param -> new Configmap(param.getField(),
-                        param.getParamValue(), param.getType())).collect(Collectors.toList());
-                List<RuntimeParamDefine> paramDefaultValue = appDefine.getParams().stream()
-                        .filter(item -> StringUtils.hasText(item.getDefaultValue()))
-                        .toList();
-                paramDefaultValue.forEach(defaultVar -> {
-                    if (configmaps.stream().noneMatch(item -> item.getKey().equals(defaultVar.getField()))) {
-                        Configmap configmap = new Configmap(defaultVar.getField(), defaultVar.getDefaultValue(),
-                                (byte) 1);
-                        configmaps.add(configmap);
-                    }
-                });
-                appDefine.setConfigmap(configmaps);
+                MonitorJobConfigmapMapper.apply(params, appDefine);
                 // if is pinned collector
                 String collector = monitorIdCollectorMap.get(monitor.getId());
                 // Delivering a collection task
@@ -933,28 +934,9 @@ public class MonitorServiceImpl implements MonitorService {
         appDefine.setMetadata(metadata);
         appDefine.setLabels(monitor.getLabels());
         appDefine.setAnnotations(monitor.getAnnotations());
-        List<Configmap> configmaps = params.stream()
-                .map(param -> new Configmap(param.getField(), param.getParamValue(), param.getType()))
-                .collect(Collectors.toList());
-        appDefine.setConfigmap(configmaps);
         appDefine.setSd(true);
-        List<CollectRep.MetricsData> collectRep;
-        if (collector != null) {
-            collectRep = collectJobScheduling.collectSyncJobData(appDefine, collector);
-        } else {
-            collectRep = collectJobScheduling.collectSyncJobData(appDefine);
-        }
-        monitor.setStatus(CommonConstants.MONITOR_UP_CODE);
-        // If the detection result fails, a detection exception is thrown
-        if (collectRep == null || collectRep.isEmpty()) {
-            monitor.setStatus(CommonConstants.MONITOR_DOWN_CODE);
-            throw new MonitorDetectException("Collect Timeout No Response");
-        }
-        if (collectRep.get(0).getCode() != CollectRep.Code.SUCCESS) {
-            monitor.setStatus(CommonConstants.MONITOR_DOWN_CODE);
-            throw new MonitorDetectException(collectRep.get(0).getMsg());
-        }
-        collectRep.forEach(CollectRep.MetricsData::close);
+        MonitorJobConfigmapMapper.apply(params, appDefine);
+        collectAndCheckAvailability(monitor, appDefine, collector);
     }
 
     private void detectMonitorDirectly(Monitor monitor, List<Param> params, String collector) {
@@ -974,32 +956,32 @@ public class MonitorServiceImpl implements MonitorService {
         appDefine.setMetadata(metadata);
         appDefine.setLabels(monitor.getLabels());
         appDefine.setAnnotations(monitor.getAnnotations());
-        List<Configmap> configmaps = params.stream()
-                .map(param -> new Configmap(param.getField(), param.getParamValue(), param.getType()))
-                .collect(Collectors.toList());
-        appDefine.setConfigmap(configmaps);
+        MonitorJobConfigmapMapper.apply(params, appDefine);
         // To detect availability, you only need to collect the set of availability
         // metrics with a priority of 0.
         List<Metrics> availableMetrics = appDefine.getMetrics().stream()
                 .filter(item -> item.getPriority() == 0).collect(Collectors.toList());
         appDefine.setMetrics(availableMetrics);
-        List<CollectRep.MetricsData> collectRep;
-        if (collector != null) {
-            collectRep = collectJobScheduling.collectSyncJobData(appDefine, collector);
-        } else {
-            collectRep = collectJobScheduling.collectSyncJobData(appDefine);
-        }
-        monitor.setStatus(CommonConstants.MONITOR_UP_CODE);
+        collectAndCheckAvailability(monitor, appDefine, collector);
+    }
 
-        // If the detection result fails, a detection exception is thrown
-        if (collectRep == null || collectRep.isEmpty()) {
+    private void collectAndCheckAvailability(Monitor monitor, Job job, String collector) {
+        List<CollectRep.MetricsData> results = collector == null
+                ? collectJobScheduling.collectSyncJobData(job)
+                : collectJobScheduling.collectSyncJobData(job, collector);
+        if (results == null || results.isEmpty()) {
             monitor.setStatus(CommonConstants.MONITOR_DOWN_CODE);
             throw new MonitorDetectException("Collect Timeout No Response");
         }
-        if (collectRep.get(0).getCode() != CollectRep.Code.SUCCESS) {
-            monitor.setStatus(CommonConstants.MONITOR_DOWN_CODE);
-            throw new MonitorDetectException(collectRep.get(0).getMsg());
+        try {
+            var first = results.get(0);
+            if (first.getCode() != CollectRep.Code.SUCCESS) {
+                monitor.setStatus(CommonConstants.MONITOR_DOWN_CODE);
+                throw new MonitorDetectException(first.getMsg());
+            }
+            monitor.setStatus(CommonConstants.MONITOR_UP_CODE);
+        } finally {
+            results.forEach(CollectRep.MetricsData::close);
         }
-        collectRep.forEach(CollectRep.MetricsData::close);
     }
 }

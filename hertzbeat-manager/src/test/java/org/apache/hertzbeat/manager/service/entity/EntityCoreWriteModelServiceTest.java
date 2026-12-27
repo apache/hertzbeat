@@ -19,6 +19,9 @@ package org.apache.hertzbeat.manager.service.entity;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
@@ -35,6 +38,7 @@ import org.apache.hertzbeat.common.entity.manager.ObserveEntity;
 import org.apache.hertzbeat.common.observability.gateway.AuthTokenScopes;
 import org.apache.hertzbeat.common.util.JsonUtil;
 import org.apache.hertzbeat.manager.dao.ObserveEntityDao;
+import org.apache.hertzbeat.manager.pojo.dto.EntityManagementPatch;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -59,6 +63,48 @@ class EntityCoreWriteModelServiceTest {
     @BeforeEach
     void setUp() {
         coreWriteModelService = new EntityCoreWriteModelService(entityWorkspaceAccessService, observeEntityDao);
+    }
+
+    @Test
+    void managementSavesOnlySubmittedFieldsWithoutDefaultingTagsOrReplacingSource() {
+        Map<String, String> labels = Map.of("team", "catalog");
+        ObserveEntity current = ObserveEntity.builder().id(8L).type("service").name("checkout")
+                .displayName("Existing display").description("remove").workspaceId("tenant-a")
+                .source("observed").labels(labels).tags(List.of()).build();
+        EntityManagementPatch patch = new EntityManagementPatch();
+        patch.put("owner", "  operators ");
+        patch.put("description", null);
+        coreWriteModelService.saveEntityManagement(current, patch);
+
+        verify(observeEntityDao).save(current);
+        assertEquals("operators", current.getOwner());
+        assertNull(current.getDescription());
+        assertEquals("tenant-a", current.getWorkspaceId());
+        assertEquals("observed", current.getSource());
+        assertEquals("Existing display", current.getDisplayName());
+        assertSame(labels, current.getLabels());
+        assertEquals(List.of(), current.getTags());
+
+        EntityManagementPatch clear = new EntityManagementPatch();
+        clear.put("labels", Map.of());
+        clear.put("tags", List.of(" first ", "second"));
+        coreWriteModelService.applyEntityManagement(current, clear);
+        assertEquals(Map.of(), current.getLabels());
+        assertEquals(List.of("first", "second"), current.getTags());
+    }
+
+    @Test
+    void managementRejectsServerOwnedFieldsAndNonTextValues() {
+        EntityManagementPatch patch = new EntityManagementPatch();
+        for (String field : List.of("id", "workspaceId", "identities", "monitorBinds", "relations", "status", "source")) {
+            assertThrows(IllegalArgumentException.class, () -> patch.put(field, "other"));
+        }
+        patch.put("name", 42);
+        patch.put("tags", List.of(false));
+        patch.put("labels", Map.of("x", 1));
+        assertThrows(IllegalArgumentException.class, () -> patch.text("name"));
+        assertThrows(IllegalArgumentException.class, patch::tags);
+        assertThrows(IllegalArgumentException.class, patch::labels);
     }
 
     @Test

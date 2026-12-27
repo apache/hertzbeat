@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const apiFetch = vi.hoisted(() => vi.fn());
 vi.mock('@/core/http/http-client', () => ({ apiFetch }));
@@ -44,6 +44,19 @@ describe('setup API', () => {
       credentials: 'include',
       cache: 'no-store'
     });
+  });
+
+  it('accepts the captured public completed-status HTTP response without an envelope', async () => {
+    // Public loopback response captured on 2026-11-02; timestamp normalized.
+    const captured = {
+      ...statusFixture(),
+      phase: 'complete',
+      administratorConfigured: true,
+      telemetryStore: { kind: 'greptime', configured: true, source: 'environment', restartRequired: false },
+      pendingWarnings: ['h2_non_production']
+    };
+    apiFetch.mockResolvedValue(jsonResponse(captured));
+    await expect(loadSetupStatus()).resolves.toEqual(captured);
   });
 
   it('loads an encoded operation identity without caching', async () => {
@@ -301,3 +314,85 @@ function optionsResponseFixture() {
     phase: 'optional_configuration'
   };
 }
+
+describe('public setup diagnostics', () => {
+  const watch = () => vi.spyOn(console, 'warn').mockImplementation(() => {});
+  afterEach(() => {
+    vi.restoreAllMocks();
+    apiFetch.mockReset();
+  });
+
+  it('reports only safe transport diagnostics for the public status entry', async () => {
+    const warning = watch();
+    apiFetch.mockRejectedValue(new TypeError('private network details'));
+    await expect(loadSetupStatus()).rejects.toMatchObject({ kind: 'unavailable' });
+    expect(warning.mock.calls).toEqual([
+      [
+        'Setup status request failed',
+        {
+          path: '/api/setup/status',
+          stage: 'transport',
+          errorType: 'TypeError',
+          status: null,
+          contentType: null
+        }
+      ]
+    ]);
+    apiFetch.mockRejectedValue(Object.assign(new Error('sensitive'), { name: 'private-type' }));
+    await expect(loadSetupStatus()).rejects.toMatchObject({ kind: 'unavailable' });
+    expect(warning).toHaveBeenLastCalledWith(
+      'Setup status request failed',
+      expect.objectContaining({ errorType: 'Error' })
+    );
+    expect(JSON.stringify(warning.mock.calls)).not.toMatch(/private|sensitive/u);
+  });
+
+  it.each([
+    [503, 'text/html; detail=private', 'http', 'text/html'],
+    [200, 'application/private', 'contract', 'other']
+  ] as const)('records only allowlisted public response metadata at %i', async (status, media, stage, contentType) => {
+    const warning = watch();
+    apiFetch.mockResolvedValue(
+      new Response('private body', { status, headers: { 'Content-Type': media, 'X-Detail': 'private' } })
+    );
+    await expect(loadSetupStatus()).rejects.toMatchObject({ kind: stage });
+    expect(warning.mock.calls).toEqual([
+      [
+        'Setup status request failed',
+        {
+          path: '/api/setup/status',
+          stage,
+          errorType: 'SetupRequestError',
+          status,
+          contentType
+        }
+      ]
+    ]);
+  });
+
+  it('does not report other endpoints or cancelled status reads, including during the response body', async () => {
+    const warning = watch();
+    apiFetch.mockRejectedValue(new Error('private'));
+    await expect(loadSetupOperation('private')).rejects.toMatchObject({ kind: 'unavailable' });
+    const cancel = new DOMException('cancelled', 'AbortError');
+    apiFetch.mockRejectedValue(cancel);
+    await expect(loadSetupStatus()).rejects.toBe(cancel);
+    const response = jsonResponse({});
+    vi.spyOn(response, 'json').mockRejectedValue(cancel);
+    apiFetch.mockResolvedValue(response);
+    await expect(loadSetupStatus()).rejects.toBe(cancel);
+    const failed = jsonResponse({}, 503);
+    vi.spyOn(failed, 'json').mockRejectedValue(cancel);
+    apiFetch.mockResolvedValue(failed);
+    await expect(loadSetupStatus()).rejects.toBe(cancel);
+    expect(warning).not.toHaveBeenCalled();
+  });
+
+  it('keeps transport error classification even when diagnostic reporting fails', async () => {
+    watch().mockImplementation(() => {
+      throw new Error('unable to log');
+    });
+    apiFetch.mockRejectedValue(new TypeError());
+    await expect(loadSetupStatus()).rejects.toMatchObject({ kind: 'unavailable' });
+  });
+});

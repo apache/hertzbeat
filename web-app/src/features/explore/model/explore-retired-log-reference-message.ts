@@ -15,9 +15,19 @@
  * limitations under the License.
  */
 
+import { validTraceOperationScope } from './explore-trace-operation';
+import { traceLookupError } from './explore-field-contract';
 import type { ExploreQuery } from './explore-query';
 
 export function invalidExploreContextMessageKey(query: ExploreQuery) {
+  if (query.signal === 'traces') {
+    if (!validTraceOperationScope(query)) return 'exploreTrace.operation.invalid';
+    const error = traceLookupError(query.traceId, query.spanId);
+    if (error)
+      return error.field === 'traceId'
+        ? 'exploreInvestigation.trace.invalidTraceId'
+        : 'exploreInvestigation.trace.invalidSpanId';
+  }
   if (query.source !== undefined && !['external', 'self'].includes(query.source)) return 'exploreSource.invalid';
   if (query.source === 'self' && 'hideInternal' in query && query.hideInternal) return 'exploreSource.hideConflict';
   return query.signal === 'logs' && query.logReferenceJoin !== undefined

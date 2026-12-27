@@ -15,26 +15,30 @@
  * limitations under the License.
  */
 
-import { Alert } from 'antd';
+import { Alert, Button, Tabs } from 'antd';
 import type { CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { OperationalSection, OperationalStatePanel, type OperationalStateKind } from '@/shared/operational-page';
 
 import type { MonitorMetricWorkbenchController } from '../model/monitor-detail-model';
+import { MonitorHistoryOverviewPanel } from './monitor-history-overview-panel';
 import { MonitorMetricResults } from './monitor-metric-results';
 import styles from './monitor-metric-workbench.module.css';
 
-export function MonitorMetricWorkbench({ state, actions }: MonitorMetricWorkbenchController) {
+export function MonitorMetricWorkbench(props: MonitorMetricWorkbenchController) {
+  const { state } = props;
   if (state.catalog.kind !== 'ready' && state.realtimeGroups.length === 0) {
-    return <MonitorMetricCatalogState catalog={state.catalog} />;
+    return <MonitorMetricCatalogState catalog={state.catalog} retry={props.actions.retryCatalog} />;
   }
-  return <MonitorMetricReadyWorkbench state={state} actions={actions} />;
+  return <MonitorMetricReadyWorkbench {...props} />;
 }
 
 function MonitorMetricCatalogState({
-  catalog
+  catalog,
+  retry
 }: {
+  retry: () => void;
   catalog: Exclude<MonitorMetricWorkbenchController['state']['catalog'], { kind: 'ready' }>;
 }) {
   const { t } = useTranslation();
@@ -45,6 +49,13 @@ function MonitorMetricCatalogState({
         kind={presentation.kind}
         title={t(presentation.messageKey)}
         description={presentation.description}
+        action={
+          catalog.kind === 'unavailable' || catalog.kind === 'error' || catalog.kind === 'fallback' ? (
+            <Button size="small" onClick={retry}>
+              {t('common.retry')}
+            </Button>
+          ) : undefined
+        }
       />
     </OperationalSection>
   );
@@ -61,17 +72,18 @@ function monitorMetricCatalogPresentation(
     case 'fallback':
       return {
         kind: 'unavailable',
-        messageKey: 'common.unavailable',
+        messageKey: 'monitorMetrics.catalogError',
         description: catalog.references.join(', ')
       };
     case 'unavailable':
       return { kind: 'unavailable', messageKey: 'common.unavailable' };
     case 'error':
-      return { kind: 'error', messageKey: 'common.routeError.description' };
+      return { kind: 'error', messageKey: 'monitorMetrics.catalogError' };
   }
 }
 
-function MonitorMetricReadyWorkbench({ state, actions }: MonitorMetricWorkbenchController) {
+function MonitorMetricReadyWorkbench(props: MonitorMetricWorkbenchController) {
+  const { state } = props;
   const { t } = useTranslation();
   const historyHeight = state.layout.layout.historyDock.height * 22;
   return (
@@ -80,9 +92,47 @@ function MonitorMetricReadyWorkbench({ state, actions }: MonitorMetricWorkbenchC
       aria-label={t('monitorMetrics.title')}
       style={{ '--monitor-history-height': `${historyHeight}px` } as CSSProperties}
     >
-      {state.favorite.kind === 'unavailable' && <Alert type="warning" showIcon message={t('common.unavailable')} />}
-      {state.favorite.kind === 'error' && <Alert type="error" showIcon message={t('common.routeError.description')} />}
-      <MonitorMetricResults state={state} actions={actions} />
+      {(state.catalog.kind === 'fallback' ||
+        state.catalog.kind === 'unavailable' ||
+        state.catalog.kind === 'error') && (
+        <Alert
+          type="warning"
+          showIcon
+          message={t('monitorMetrics.catalogError')}
+          action={
+            <Button size="small" onClick={props.actions.retryCatalog}>
+              {t('common.retry')}
+            </Button>
+          }
+        />
+      )}
+      <MonitorMetricViews {...props} />
     </section>
+  );
+}
+
+function MonitorMetricViews({ state, actions, historyOverview }: MonitorMetricWorkbenchController) {
+  const { t } = useTranslation();
+  const current = <MonitorMetricResults state={state} actions={actions} />;
+  if (!historyOverview) return current;
+  return (
+    <Tabs
+      destroyOnHidden
+      activeKey={historyOverview.open ? 'history' : 'current'}
+      onChange={key => historyOverview.setOpen(key === 'history')}
+      items={[
+        {
+          key: 'current',
+          label: t('monitorMetrics.realtime'),
+          children: <div className={styles.metricView}>{current}</div>
+        },
+        {
+          key: 'history',
+          label: t('monitorMetrics.historyOverview'),
+          disabled: state.layout.editing,
+          children: <MonitorHistoryOverviewPanel overview={historyOverview} state={state} />
+        }
+      ]}
+    />
   );
 }
