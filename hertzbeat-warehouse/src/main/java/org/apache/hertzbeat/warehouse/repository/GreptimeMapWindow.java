@@ -33,6 +33,8 @@ record GreptimeMapWindow(String workspace, long start, long end) {
     private static final long MINUTE = 60_000L;
     // A bound on input to joins, not a LIMIT on the result. Never consume the first N rows as a graph.
     private static final int MAX_INPUT_ROWS = 250_000;
+    private static final String DECLARED_RELATIONSHIPS_SQL = "SELECT table_name FROM information_schema.tables "
+            + "WHERE table_schema = 'greptime_private' AND table_name = 'semantic_relationships_declared' LIMIT 1";
     private static final String TABLE_SQL = "SELECT table_name,table_schema,current_schema() AS active_schema,"
             + "json_get_string(parse_json(semantic_options),'$[\"entity.service.id\"]') AS service_id"
             + " FROM information_schema.table_semantics WHERE signal_type='trace'";
@@ -68,8 +70,7 @@ record GreptimeMapWindow(String workspace, long start, long end) {
     private boolean singleTraceSource(Function<String, List<Map<String, Object>>> query, boolean allRelationships) {
         // The optional entity overlay includes co-declarations and user-declared edges. Neither
         // can be scoped by endpoint name, even if both endpoints occur in the local catalogue.
-        String others = allRelationships ? " OR (entity_declarations IS NOT NULL AND entity_declarations <> '[]')"
-                + " OR table_name='semantic_relationships_declared'" : "";
+        String others = allRelationships ? " OR (entity_declarations IS NOT NULL AND entity_declarations <> '[]')" : "";
         var tables = query.apply(TABLE_SQL + others + " LIMIT 2");
         if (tables.size() != 1) {
             return false;
@@ -82,7 +83,9 @@ record GreptimeMapWindow(String workspace, long start, long end) {
     // The optional overlay has no per-span evidence to validate individual edges. Require the
     // whole input, including every possible child kind and entity declaration, to be local.
     long ownedRelationshipRows(Function<String, List<Map<String, Object>>> query) {
-        if (!singleTraceSource(query, true)) {
+        // GreptimeDB unions hand-declared edges even when the TTL-only physical table is
+        // absent from table_semantics. Check its existence before and after each overlay read.
+        if (!singleTraceSource(query, true) || !query.apply(DECLARED_RELATIONSHIPS_SQL).isEmpty()) {
             return -1;
         }
         String sql = "SELECT COUNT(*) AS scan_count,COUNT(CASE WHEN local_span THEN 1 END) AS owned_count FROM ("
