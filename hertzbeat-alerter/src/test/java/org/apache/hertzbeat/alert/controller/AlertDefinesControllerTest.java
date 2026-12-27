@@ -19,6 +19,7 @@ package org.apache.hertzbeat.alert.controller;
 
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -40,6 +41,7 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -140,5 +142,37 @@ class AlertDefinesControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value((int) CommonConstants.SUCCESS_CODE))
                 .andReturn();
+    }
+
+    @Test
+    void importDefinesWithoutFilePartReturnsBadRequest() throws Exception {
+        mockMvc.perform(MockMvcRequestBuilders.multipart("/api/alert/defines/import"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value((int) CommonConstants.PARAM_INVALID_CODE))
+                .andExpect(jsonPath("$.msg").value("A multipart request with a 'file' part is required"));
+
+        Mockito.verifyNoInteractions(alertDefineService);
+    }
+
+    @Test
+    void importDefinesWithoutMultipartBodyReturnsBadRequest() throws Exception {
+        mockMvc.perform(MockMvcRequestBuilders.post("/api/alert/defines/import"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value((int) CommonConstants.PARAM_INVALID_CODE))
+                .andExpect(jsonPath("$.msg").value("A multipart request with a 'file' part is required"));
+
+        Mockito.verifyNoInteractions(alertDefineService);
+    }
+
+    @Test
+    void importDefinesPassesUploadedFileToService() throws Exception {
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "rules.json", MediaType.APPLICATION_JSON_VALUE, "[]".getBytes(StandardCharsets.UTF_8));
+
+        mockMvc.perform(MockMvcRequestBuilders.multipart("/api/alert/defines/import").file(file))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value((int) CommonConstants.SUCCESS_CODE));
+
+        Mockito.verify(alertDefineService).importConfig(file);
     }
 }
