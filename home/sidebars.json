@@ -225,6 +225,7 @@
             "help/ubuntu",
             "help/debian",
             "help/centos",
+            "help/coreos",
             "help/almalinux",
             "help/opensuse",
             "help/freebsd",
