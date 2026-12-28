@@ -19,11 +19,15 @@ package org.apache.hertzbeat.collector.collect.script;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.TimeUnit;
 import org.apache.hertzbeat.collector.constants.CollectorConstants;
 import org.apache.hertzbeat.collector.dispatch.DispatchConstants;
 import org.apache.hertzbeat.common.constants.CommonConstants;
@@ -32,6 +36,7 @@ import org.apache.hertzbeat.common.entity.job.protocol.ScriptProtocol;
 import org.apache.hertzbeat.common.entity.message.CollectRep;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.api.parallel.Resources;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -296,6 +301,52 @@ public class ScriptCollectImplTest {
             assertEquals(4, row.getColumnsCount());
             assertTrue(Long.parseLong(row.getColumns(3)) >= 0);
         }
+    }
+
+    @Test
+    void collectStopsScriptThatRunsTooLong(@TempDir Path tempDir) throws Exception {
+        final Path pidFile = tempDir.resolve("pids.txt");
+        final ScriptCollectImpl timeoutCollect = new ScriptCollectImpl() {
+            @Override
+            long scriptTimeoutMillis() {
+                return 500L;
+            }
+        };
+        ScriptProtocol scriptProtocol = ScriptProtocol.builder()
+                .charset("utf-8")
+                .parseType("oneRow")
+                .scriptTool("bash")
+                .scriptCommand("echo $$ >> " + pidFile + "; sleep 60 & echo $! >> " + pidFile + "; wait")
+                .build();
+        Metrics metrics = Metrics.builder().script(scriptProtocol).aliasFields(List.of("value")).build();
+
+        long startedAt = System.currentTimeMillis();
+        timeoutCollect.collect(builder, metrics);
+
+        assertEquals(CollectRep.Code.FAIL, builder.getCode());
+        assertTrue(builder.getMsg().contains("timed out"), builder.getMsg());
+        long elapsed = System.currentTimeMillis() - startedAt;
+        assertTrue(elapsed < 10_000, "collect should return near the timeout, took " + elapsed + " ms");
+        List<Long> pids = Files.readAllLines(pidFile).stream()
+                .map(String::trim)
+                .filter(line -> !line.isEmpty())
+                .map(Long::valueOf)
+                .toList();
+        assertEquals(2, pids.size(), "expected the shell and its sleep child");
+        for (Long pid : pids) {
+            assertFalse(waitForExit(pid), "process " + pid + " should be stopped after the timeout");
+        }
+    }
+
+    private boolean waitForExit(Long pid) throws InterruptedException {
+        for (int attempt = 0; attempt < 20; attempt++) {
+            if (ProcessHandle.of(pid).map(ProcessHandle::isAlive).orElse(false)) {
+                TimeUnit.MILLISECONDS.sleep(100);
+            } else {
+                return false;
+            }
+        }
+        return true;
     }
 
     @Test

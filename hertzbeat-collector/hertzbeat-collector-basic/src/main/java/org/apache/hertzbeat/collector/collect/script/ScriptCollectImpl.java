@@ -26,6 +26,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.hertzbeat.collector.collect.AbstractCollect;
 import org.apache.hertzbeat.collector.collect.common.OneRowResponseSupport;
@@ -54,6 +55,7 @@ public class ScriptCollectImpl extends AbstractCollect {
     private static final String PARSE_TYPE_MULTI_ROW = "multiRow";
     private static final String PARSE_TYPE_NETCAT = "netcat";
     private static final String PARSE_TYPE_LOG = "log";
+    private static final long SCRIPT_TIMEOUT_MS = 30_000L;
 
     @Override
     public void preCheck(Metrics metrics) throws IllegalArgumentException {
@@ -109,12 +111,13 @@ public class ScriptCollectImpl extends AbstractCollect {
             processBuilder.directory(new File(workDirectory));
         }
         // execute command
+        Process process = null;
         try {
             if (inlinePermit != null) {
                 inlinePermit.consume(processBuilder.command(),
                         processBuilder.directory() == null ? System.getProperty("user.dir") : processBuilder.directory().getAbsolutePath());
             }
-            Process process = processBuilder.start();
+            process = processBuilder.start();
             if (inlinePermit != null) inlinePermit.markStarted();
             BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream(), Charset.forName(scriptProtocol.getCharset())));
             BufferedReader errorReader = new BufferedReader(
@@ -136,10 +139,30 @@ public class ScriptCollectImpl extends AbstractCollect {
             });
             errorDrainer.setDaemon(true);
             errorDrainer.start();
-            String result = readResponse(reader);
-            int exitCode = process.waitFor();
-            // bounded: a lingering grandchild can keep the stderr pipe open
+            StringBuffer outputBuffer = new StringBuffer();
+            Thread outputDrainer = new Thread(() -> {
+                try {
+                    outputBuffer.append(readResponse(reader));
+                } catch (IOException e) {
+                    log.warn("read script output stream failed: {}", e.getMessage());
+                }
+            });
+            outputDrainer.setDaemon(true);
+            outputDrainer.start();
+            final long timeoutMs = scriptTimeoutMillis();
+            if (!process.waitFor(timeoutMs, TimeUnit.MILLISECONDS)) {
+                failOnScriptTimeout(process, outputDrainer, errorDrainer, builder, timeoutMs);
+                return;
+            }
+            // bounded: a lingering grandchild can keep the pipes open after the shell exits
+            outputDrainer.join(1000);
             errorDrainer.join(1000);
+            if (outputDrainer.isAlive()) {
+                failOnScriptTimeout(process, outputDrainer, errorDrainer, builder, timeoutMs);
+                return;
+            }
+            String result = outputBuffer.toString();
+            int exitCode = process.exitValue();
             Long responseTime = System.currentTimeMillis() - startTime;
             String errorResult = errorBuffer.toString();
             if (!StringUtils.hasText(result)) {
@@ -171,6 +194,9 @@ public class ScriptCollectImpl extends AbstractCollect {
             builder.setCode(CollectRep.Code.FAIL);
             builder.setMsg("Peer io failed: " + errorMsg);
         } catch (InterruptedException interruptedException){
+            if (process != null) {
+                terminateProcessTree(process);
+            }
             String errorMsg = CommonUtil.getMessageFromThrowable(interruptedException);
             log.warn(errorMsg);
             builder.setCode(CollectRep.Code.FAIL);
@@ -186,6 +212,24 @@ public class ScriptCollectImpl extends AbstractCollect {
     @Override
     public String supportProtocol() {
         return DispatchConstants.PROTOCOL_SCRIPT;
+    }
+
+    long scriptTimeoutMillis() {
+        return SCRIPT_TIMEOUT_MS;
+    }
+
+    private void failOnScriptTimeout(Process process, Thread outputDrainer, Thread errorDrainer,
+                                     CollectRep.MetricsData.Builder builder, long timeoutMs) throws InterruptedException {
+        terminateProcessTree(process);
+        outputDrainer.join(1000);
+        errorDrainer.join(1000);
+        builder.setCode(CollectRep.Code.FAIL);
+        builder.setMsg("Script timed out after " + timeoutMs + " ms and was stopped");
+    }
+
+    private void terminateProcessTree(Process process) {
+        process.descendants().forEach(ProcessHandle::destroyForcibly);
+        process.destroyForcibly();
     }
 
     private void parseResponseDataByLog(String result, List<String> aliasFields, CollectRep.MetricsData.Builder builder, Long responseTime) {
