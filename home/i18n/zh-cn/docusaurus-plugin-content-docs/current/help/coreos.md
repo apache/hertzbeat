@@ -32,113 +32,74 @@ HertzBeat 可以通过 SSH 监控 CoreOS（Fedora CoreOS）操作系统，采集
 
 | 指标名称 | 指标描述 |
 | --- | --- |
-| hostname | 主机名 |
-| os | 操作系统 |
-| version | CoreOS 版本 |
-| kernel | 内核版本 |
-| cpu_model | CPU 型号 |
-| num_cpus | CPU 核数 |
-| processor_frequency | 主频 |
-| total_memory | 内存总量 |
-| used_memory | 已用内存 |
-| free_memory | 空闲内存 |
-| swap_total | 交换分区总量 |
-| swap_free | 交换分区空闲量 |
-| cache_memory | 缓存大小 |
-| buffer_memory | buffer 大小 |
-| run_time | 运行时间 |
-| process_count | 进程数 |
-| boot_time | 启动时间 |
-| load_average_1min | 1 分钟平均负载 |
-| load_average_5min | 5 分钟平均负载 |
-| load_average_15min | 15 分钟平均负载 |
+| hostname | 主机名称 |
+| version | 操作系统版本 |
+| uptime | 启动时间 |
 
 #### 指标集：cpu
 
 | 指标名称 | 指标描述 |
 | --- | --- |
-| usage | 使用率 |
-| user | 使用率-用户空间 |
-| system | 使用率-系统空间 |
-| nice | nice 进程使用率 |
-| idle | 空闲率 |
-| iowait | 等待率 |
-| irq | 硬中断 |
-| softirq | 软中断 |
-| steal | steal 率 |
-| guest | guest 率 |
-| guest_nice | guest nice 率 |
+| info | 型号 |
+| cores | 核数 |
+| interrupt | 中断数 |
+| load | 负载 |
+| context_switch | 上下文切换 |
+| usage | 使用率（%） |
 
 #### 指标集：memory
 
 | 指标名称 | 指标描述 |
 | --- | --- |
-| usage | 内存使用率 |
-| swap_usage | 交换分区使用率 |
+| total | 总内存容量（Mb） |
+| used | 用户程序内存量（Mb） |
+| free | 空闲内存容量（Mb） |
+| buff_cache | 缓存占用内存（Mb） |
+| available | 剩余可用内存（Mb） |
+| usage | 内存使用率（%） |
 
 #### 指标集：disk
 
 | 指标名称 | 指标描述 |
 | --- | --- |
-| device_name | 设备名称 |
-| usage | 磁盘使用率 |
-| total | 总空间 |
-| used | 已用空间 |
-| free | 空闲空间 |
-| avail | 可用空间 |
-| percent | 挂载点使用率 |
-| io_counters_read_bytes | 磁盘读取字节数 |
-| io_counters_write_bytes | 磁盘写入字节数 |
-| io_counters_read_time | 磁盘读取时间 |
-| io_counters_write_time | 磁盘写入时间 |
+| disk_num | 磁盘总数 |
+| partition_num | 分区总数 |
+| block_write | 写磁盘块数 |
+| block_read | 读磁盘块数 |
+| write_rate | 磁盘写速率（iops） |
 
 #### 指标集：interface
 
 | 指标名称 | 指标描述 |
 | --- | --- |
-| device_name | 接口名称 |
-| mac_address | MAC 地址 |
-| ipv4_address | IPv4 地址 |
-| ipv6_address | IPv6 地址 |
-| speed | 接口速率 |
-| state | 接口状态 |
-| bytes_recv | 接收字节数 |
-| bytes_sent | 发送字节数 |
-| packets_recv | 接收包数 |
-| packets_sent | 发送包数 |
-| errin | 接收错误包数 |
-| errout | 发送错误包数 |
-| dropin | 接收丢包数 |
-| dropout | 发送丢包数 |
+| interface_name | 网卡名称 |
+| receive_bytes | 入站数据流量（Mb） |
+| transmit_bytes | 出站数据流量（Mb） |
 
 #### 指标集：disk_free
 
 | 指标名称 | 指标描述 |
 | --- | --- |
-| device_name | 设备名称 |
-| total | 总空间 |
-| used | 已用空间 |
-| free | 空闲空间 |
-| percent | 使用率 |
-| mount_point | 挂载点 |
-| file_system | 文件系统类型 |
+| filesystem | 文件系统 |
+| used | 已使用量（Mb） |
+| available | 可用量（Mb） |
+| usage | 使用率（%） |
+| mounted | 挂载点 |
 
-#### 指标集：top_cpu
+#### 指标集：top_cpu_process
 
 | 指标名称 | 指标描述 |
 | --- | --- |
-| user | 用户 |
-| pid | 进程 ID |
-| cpu_percent | CPU 使用率 |
-| mem_percent | 内存使用率 |
-| command | 命令 |
+| pid | 进程ID |
+| cpu_usage | CPU占用率（%） |
+| mem_usage | 内存占用率（%） |
+| command | 执行命令 |
 
-#### 指标集：top_mem
+#### 指标集：top_mem_process
 
 | 指标名称 | 指标描述 |
 | --- | --- |
-| user | 用户 |
-| pid | 进程 ID |
-| cpu_percent | CPU 使用率 |
-| mem_percent | 内存使用率 |
-| command | 命令 |
+| pid | 进程ID |
+| mem_usage | 内存占用率（%） |
+| cpu_usage | CPU占用率（%） |
+| command | 执行命令 |
