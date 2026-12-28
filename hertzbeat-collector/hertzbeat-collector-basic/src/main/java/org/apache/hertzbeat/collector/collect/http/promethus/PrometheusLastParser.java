@@ -31,13 +31,13 @@ import org.apache.hertzbeat.common.entity.message.CollectRep;
 @NoArgsConstructor
 public class PrometheusLastParser extends AbstractPrometheusParse {
     @Override
-    public Boolean checkType(String responseStr) {
-        log.error("prometheus response data:{} ,no adaptive parser", responseStr);
+    public Boolean checkType(String resultType) {
         return true;
     }
 
     @Override
     public void parse(String resp, List<String> aliasFields, HttpProtocol http, CollectRep.MetricsData.Builder builder) {
+        log.error("prometheus response data:{} ,no adaptive parser", resp);
         CollectRep.ValueRow.Builder valueRowBuilder = CollectRep.ValueRow.newBuilder();
         aliasFields.forEach(aliasField -> valueRowBuilder.addColumn(CommonConstants.NULL_VALUE));
     }

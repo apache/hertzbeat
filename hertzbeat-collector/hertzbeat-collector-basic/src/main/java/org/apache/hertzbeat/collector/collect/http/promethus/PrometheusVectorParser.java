@@ -27,7 +27,6 @@ import org.apache.hertzbeat.common.constants.CommonConstants;
 import org.apache.hertzbeat.common.entity.dto.PromVectorOrMatrix;
 import org.apache.hertzbeat.common.entity.job.protocol.HttpProtocol;
 import org.apache.hertzbeat.common.entity.message.CollectRep;
-import org.apache.hertzbeat.common.util.JsonUtil;
 
 /**
  * Processing prometheus returns a response format of type "vector"
@@ -35,26 +34,13 @@ import org.apache.hertzbeat.common.util.JsonUtil;
 @NoArgsConstructor
 public class PrometheusVectorParser extends AbstractPrometheusParse {
     @Override
-    public Boolean checkType(String responseStr) {
-        try {
-            PromVectorOrMatrix promVectorOrMatrix = JsonUtil.fromJson(responseStr, PromVectorOrMatrix.class);
-            if (promVectorOrMatrix != null && promVectorOrMatrix.getData() != null) {
-                return DispatchConstants.PARSE_PROM_QL_VECTOR.equals(promVectorOrMatrix.getData().getResultType());
-            }
-            return false;
-        } catch (Exception e) {
-            return false;
-        }
+    public Boolean checkType(String resultType) {
+        return DispatchConstants.PARSE_PROM_QL_VECTOR.equals(resultType);
     }
 
     @Override
     public void parse(String resp, List<String> aliasFields, HttpProtocol http, CollectRep.MetricsData.Builder builder) {
-        PromVectorOrMatrix promVectorOrMatrix = JsonUtil.fromJson(resp, PromVectorOrMatrix.class);
-        if (promVectorOrMatrix == null || promVectorOrMatrix.getData() == null || promVectorOrMatrix.getData().getResult() == null) {
-            return;
-        }
-        List<PromVectorOrMatrix.Result> result = promVectorOrMatrix.getData().getResult();
-        for (PromVectorOrMatrix.Result r : result) {
+        for (PromVectorOrMatrix.Result r : readVectorOrMatrixResults(resp)) {
             CollectRep.ValueRow.Builder valueRowBuilder = CollectRep.ValueRow.newBuilder();
             for (String aliasField : aliasFields) {
                 if (!CollectUtil.assertPromRequireField(aliasField) || CollectUtil.isValueAsLabel(aliasField, r.getMetric())) {

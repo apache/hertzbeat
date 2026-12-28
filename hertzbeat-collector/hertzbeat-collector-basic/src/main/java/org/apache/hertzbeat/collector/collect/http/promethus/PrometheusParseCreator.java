@@ -27,8 +27,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class PrometheusParseCreator {
     /**
-     * scalar goes first: its type check never throws, so scalar responses do not reach the vector and
-     * matrix checks, which log an error when the response cannot be deserialized into their shape
+     * head of the chain; the last parser accepts any response the typed parsers do not match
      */
     private static final AbstractPrometheusParse PROMETHEUS_PARSE = new PrometheusScalarParser();
 
