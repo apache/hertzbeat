@@ -59,7 +59,9 @@ public record MetricCalendarWindow(String unit, String alignment, String timeZon
             case "month" -> date = monthStart(YearMonth.from(date));
             default -> throw new ObservabilityQueryRequestException();
         }
-        if (date.atTime(time).atZone(zone).toInstant().toEpochMilli() > start) { date = advance(date, -1); }
+        while (date.atTime(time).atZone(zone).toInstant().toEpochMilli() > start) {
+            date = advance(date, -1);
+        }
         List<Long> edges = new ArrayList<>();
         long epoch;
         do {
