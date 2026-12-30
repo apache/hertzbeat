@@ -24,6 +24,7 @@ import org.apache.hertzbeat.common.support.exception.ExpressionVisitorException;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -126,16 +127,16 @@ public class AlertExpressionEvalVisitor extends AlertExpressionBaseVisitor<List<
         }
 
         // vector and vector
-        Map<String, Map<String, Object>> rightMap = rightResult.stream()
+        Map<LabelSet, Map<String, Object>> rightMap = rightResult.stream()
                 .filter(item -> item.get(VALUE) != null)
-                .collect(Collectors.toMap(this::labelKey, item -> item, (existing, replacement) -> existing));
+                .collect(Collectors.toMap(LabelSet::new, item -> item, (existing, replacement) -> existing));
 
         for (Map<String, Object> leftItem : leftResult) {
             Object leftVal = leftItem.getOrDefault(VALUE, null);
             if (isMissingSample(leftVal)) {
                 continue;
             }
-            Map<String, Object> rightItem = rightMap.get(labelKey(leftItem));
+            Map<String, Object> rightItem = rightMap.get(new LabelSet(leftItem));
             if (rightItem == null) {
                 continue;
             }
@@ -163,9 +164,9 @@ public class AlertExpressionEvalVisitor extends AlertExpressionBaseVisitor<List<
         List<Map<String, Object>> results = new ArrayList<>();
 
         // build a hash set of the right-side tag collection
-        Set<String> rightLabelsSet = rightOperand.stream()
+        Set<LabelSet> rightLabelsSet = rightOperand.stream()
                 .filter(item -> item.get(VALUE) != null)
-                .map(this::labelKey)
+                .map(LabelSet::new)
                 .collect(Collectors.toSet());
 
         // iterate over the left side, O(1) match
@@ -174,8 +175,7 @@ public class AlertExpressionEvalVisitor extends AlertExpressionBaseVisitor<List<
             if (leftVal == null) {
                 continue;
             }
-            String labelKey = labelKey(leftItem);
-            if (rightLabelsSet.contains(labelKey)) {
+            if (rightLabelsSet.contains(new LabelSet(leftItem))) {
                 results.add(new HashMap<>(leftItem));
             }
         }
@@ -187,10 +187,10 @@ public class AlertExpressionEvalVisitor extends AlertExpressionBaseVisitor<List<
         List<Map<String, Object>> leftOperand = visit(ctx.left);
         List<Map<String, Object>> rightOperand = visit(ctx.right);
 
-        // build a hashMap of the left-hand label collection
-        Map<String, Map<String, Object>> leftLabelMap = leftOperand.stream()
+        // index the left side by labels, keeping its order
+        Map<LabelSet, Map<String, Object>> leftLabelMap = leftOperand.stream()
                 .filter(item -> item.get(VALUE) != null)
-                .collect(Collectors.toMap(this::labelKey, HashMap::new, (k1, k2) -> k1));
+                .collect(Collectors.toMap(LabelSet::new, HashMap::new, (k1, k2) -> k1, LinkedHashMap::new));
 
         // first add all the non-empty items on the left side
         List<Map<String, Object>> results = new ArrayList<>(leftLabelMap.values());
@@ -201,8 +201,7 @@ public class AlertExpressionEvalVisitor extends AlertExpressionBaseVisitor<List<
             if (rightVal == null) {
                 continue;
             }
-            String key = labelKey(rightItem);
-            if (!leftLabelMap.containsKey(key)) {
+            if (!leftLabelMap.containsKey(new LabelSet(rightItem))) {
                 results.add(new HashMap<>(rightItem));
             }
         }
@@ -216,9 +215,9 @@ public class AlertExpressionEvalVisitor extends AlertExpressionBaseVisitor<List<
         List<Map<String, Object>> results = new ArrayList<>();
 
         // build a hash set of the right-side tag collection
-        Set<String> rightLabelSet = rightOperand.stream()
+        Set<LabelSet> rightLabelSet = rightOperand.stream()
                 .filter(item -> item.get(VALUE) != null)
-                .map(this::labelKey)
+                .map(LabelSet::new)
                 .collect(Collectors.toSet());
 
         // iterate over the left side, O(1) match
@@ -227,7 +226,7 @@ public class AlertExpressionEvalVisitor extends AlertExpressionBaseVisitor<List<
             if (leftVal == null) {
                 continue;
             }
-            if (!rightLabelSet.contains(labelKey(leftItem))) {
+            if (!rightLabelSet.contains(new LabelSet(leftItem))) {
                 results.add(new HashMap<>(leftItem));
             }
         }
@@ -275,22 +274,6 @@ public class AlertExpressionEvalVisitor extends AlertExpressionBaseVisitor<List<
         return executeQuery.apply(script);
     }
 
-    /**
-     * Match series by labels, independent of sample value, time and metric name.
-     */
-    private String labelKey(Map<String, Object> labelsMap) {
-        if (null == labelsMap || labelsMap.isEmpty()) {
-            return "-";
-        }
-        String key = labelsMap.entrySet().stream()
-                .filter(e -> !e.getKey().equals(VALUE) && !e.getKey().equals(NAME) && !e.getKey().equals(TIMESTAMP)
-                        && !e.getKey().equals("__ts__"))
-                .sorted(Map.Entry.comparingByKey())
-                .map(e -> e.getKey() + "=" + (e.getValue() == null ? "" : e.getValue()))
-                .collect(Collectors.joining(","));
-        return key.isEmpty() ? "-" : key;
-    }
-
     private boolean isScalar(List<Map<String, Object>> context) {
         return CollectionUtils.isNotEmpty(context)
                 && context.size() == 1
@@ -327,5 +310,72 @@ public class AlertExpressionEvalVisitor extends AlertExpressionBaseVisitor<List<
             case AlertExpressionParser.NE -> left != right;
             default -> false;
         };
+    }
+
+    /**
+     * The labels identifying a series, independent of sample value, time and metric name.
+     * Reads the series in place instead of copying its labels, so the series must not change
+     * while this is used as a key.
+     */
+    private static final class LabelSet {
+
+        private final Map<String, Object> series;
+        private final int size;
+        private final int hash;
+
+        private LabelSet(Map<String, Object> series) {
+            this.series = series == null ? Map.of() : series;
+            int labelCount = 0;
+            int labelHash = 0;
+            for (Map.Entry<String, Object> entry : this.series.entrySet()) {
+                if (isLabel(entry.getKey())) {
+                    labelCount++;
+                    // a sum does not depend on the iteration order of the labels
+                    labelHash += mix(31 * entry.getKey().hashCode() + text(entry.getValue()).hashCode());
+                }
+            }
+            this.size = labelCount;
+            this.hash = labelHash;
+        }
+
+        private static boolean isLabel(String name) {
+            return !VALUE.equals(name) && !NAME.equals(name) && !TIMESTAMP.equals(name) && !"__ts__".equals(name);
+        }
+
+        private static String text(Object value) {
+            return value == null ? "" : value.toString();
+        }
+
+        /**
+         * Spread the bits (MurmurHash3 finalizer), otherwise short numeric label values sum up to the same few hashes.
+         */
+        private static int mix(int value) {
+            int mixed = (value ^ (value >>> 16)) * 0x85ebca6b;
+            mixed = (mixed ^ (mixed >>> 13)) * 0xc2b2ae35;
+            return mixed ^ (mixed >>> 16);
+        }
+
+        @Override
+        public boolean equals(Object obj) {
+            if (this == obj) {
+                return true;
+            }
+            if (!(obj instanceof LabelSet other) || hash != other.hash || size != other.size) {
+                return false;
+            }
+            for (Map.Entry<String, Object> entry : series.entrySet()) {
+                String name = entry.getKey();
+                if (isLabel(name) && !(other.series.containsKey(name)
+                        && text(entry.getValue()).equals(text(other.series.get(name))))) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        @Override
+        public int hashCode() {
+            return hash;
+        }
     }
 }

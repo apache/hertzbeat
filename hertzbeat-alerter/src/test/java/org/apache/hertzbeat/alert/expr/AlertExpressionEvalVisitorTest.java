@@ -918,6 +918,68 @@ class AlertExpressionEvalVisitorTest {
         assertEquals(80.0, result.get(0).get("__value__"));
     }
 
+    @Test
+    void labelValuesContainingSeparatorsDoNotMatchOtherLabelSets() {
+        Map<String, Object> embedded = Map.of("instance", "db01,zone=west", "__value__", 10);
+        Map<String, Object> separate = Map.of("instance", "db01", "zone", "west", "__value__", 5);
+        when(mockExecutor.execute("left_metric")).thenReturn(List.of(embedded));
+        when(mockExecutor.execute("right_metric")).thenReturn(List.of(separate));
+
+        assertEquals(List.of(), evaluate("left_metric and right_metric"));
+        assertEquals(List.of(embedded), evaluate("left_metric unless right_metric"));
+        assertEquals(List.of(embedded, separate), evaluate("left_metric or right_metric"));
+        assertEquals(List.of(), evaluate("left_metric > right_metric"));
+        assertEquals(List.of(), evaluate("left_metric > bool right_metric"));
+    }
+
+    @Test
+    void seriesOnTheSameSideWithSeparatorsInLabelValuesAreAllKept() {
+        Map<String, Object> embedded = Map.of("instance", "db01,zone=west", "__value__", 10);
+        Map<String, Object> separate = Map.of("instance", "db01", "zone", "west", "__value__", 5);
+        when(mockExecutor.execute("both")).thenReturn(List.of(embedded, separate));
+        when(mockExecutor.execute("none")).thenReturn(List.of());
+
+        assertEquals(List.of(embedded, separate), evaluate("both or none"));
+        assertEquals(List.of(embedded, separate), evaluate("both == both"));
+    }
+
+    @Test
+    void labelValuesMatchByTextAndNullMatchesEmpty() {
+        Map<String, Object> left = new HashMap<>();
+        left.put("port", 3306);
+        left.put("zone", null);
+        left.put("__value__", 10);
+        when(mockExecutor.execute("left_metric")).thenReturn(List.of(left));
+        when(mockExecutor.execute("right_metric")).thenReturn(
+                List.of(Map.of("port", "3306", "zone", "", "__value__", 5)));
+
+        assertEquals(List.of(left), evaluate("left_metric and right_metric"));
+    }
+
+    @Test
+    void differentLabelsWithTheSameHashDoNotMatch() {
+        // "Aa" and "BB" have the same String hash code
+        assertEquals("Aa".hashCode(), "BB".hashCode());
+        assertLabelsDoNotMatch(Map.of("zone", "Aa", "__value__", 10), Map.of("zone", "BB", "__value__", 5));
+        assertLabelsDoNotMatch(Map.of("Aa", "west", "__value__", 10), Map.of("BB", "west", "__value__", 5));
+    }
+
+    @Test
+    void anEmptyLabelDoesNotMatchAnAbsentLabel() {
+        assertLabelsDoNotMatch(Map.of("instance", "db01", "zone", "", "__value__", 10),
+                Map.of("instance", "db01", "__value__", 5));
+    }
+
+    private void assertLabelsDoNotMatch(Map<String, Object> left, Map<String, Object> right) {
+        when(mockExecutor.execute("left_metric")).thenReturn(List.of(left));
+        when(mockExecutor.execute("right_metric")).thenReturn(List.of(right));
+
+        assertEquals(List.of(), evaluate("left_metric and right_metric"));
+        assertEquals(List.of(left), evaluate("left_metric unless right_metric"));
+        assertEquals(List.of(left, right), evaluate("left_metric or right_metric"));
+        assertEquals(List.of(), evaluate("left_metric > right_metric"));
+    }
+
     private List<Map<String, Object>> evaluate(String expression) {
         AlertExpressionLexer lexer = new AlertExpressionLexer(CharStreams.fromString(expression));
         CommonTokenStream tokens = new CommonTokenStream(lexer);
