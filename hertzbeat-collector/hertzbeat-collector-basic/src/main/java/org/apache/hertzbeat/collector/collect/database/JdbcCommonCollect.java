@@ -46,6 +46,7 @@ import org.apache.hertzbeat.common.entity.job.SshTunnel;
 import org.apache.hertzbeat.common.entity.job.protocol.JdbcProtocol;
 import org.apache.hertzbeat.common.entity.message.CollectRep;
 import org.apache.hertzbeat.common.util.CommonUtil;
+import org.apache.hertzbeat.common.util.IpDomainUtil;
 import org.apache.hertzbeat.common.util.JdbcUrlSafetyUtil;
 import org.apache.sshd.common.SshException;
 import org.apache.sshd.common.channel.exception.SshChannelOpenException;
@@ -608,7 +609,19 @@ public class JdbcCommonCollect extends AbstractCollect {
             return url;
         }
         assert jdbcProtocol.getPlatform() != null;
-        // the database name is concatenated into the url below, so it must not carry url syntax
+        // host, port and database are concatenated into the url below, so they must not carry url syntax
+        if (!"testcontainers".equals(jdbcProtocol.getPlatform())) {
+            boolean validHost = IpDomainUtil.validateIpDomain(host)
+                    || (host != null && host.startsWith("[") && host.endsWith("]")
+                    && host.indexOf(':') >= 0
+                    && IpDomainUtil.validateIpDomain(host.substring(1, host.length() - 1)));
+            if (!validHost) {
+                throw new IllegalArgumentException("Invalid database host: " + host);
+            }
+            if (!CommonUtil.isNumeric(port)) {
+                throw new IllegalArgumentException("Invalid database port: " + port);
+            }
+        }
         String database = JdbcUrlSafetyUtil.requireSafeDatabaseName(jdbcProtocol.getDatabase());
         String constructedUrl = switch (jdbcProtocol.getPlatform()) {
             case "mysql", "mariadb" -> "jdbc:mysql://" + host + ":" + port
