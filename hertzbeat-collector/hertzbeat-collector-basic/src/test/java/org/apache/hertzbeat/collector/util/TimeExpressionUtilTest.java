@@ -19,7 +19,10 @@ package org.apache.hertzbeat.collector.util;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -69,6 +72,34 @@ class TimeExpressionUtilTest {
         assertEquals("2022-04-25 02:40:00", TimeExpressionUtil.calculate("${@now+1d}", now));
         assertEquals("02:40:00", TimeExpressionUtil.calculate("${@time+1d}", now));
         assertEquals("2023-04-24 02:40:00", TimeExpressionUtil.calculate("${@now+1y}", now));
+    }
+
+    @Test
+    void keepsLocalTimeAndEpochInTheSameTemplate() {
+        Instant instant = Instant.parse("2022-04-24T02:40:00.123Z");
+        String template = "${@now} ${@timestamp10} ${@timestamp} ${@timestamp-5m}";
+        assertEquals("2022-04-24 10:40:00 1650768000 1650768000123 1650767700123",
+                TimeExpressionUtil.calculateAt(template, instant.atZone(ZoneId.of("Asia/Shanghai"))));
+        assertEquals("2022-04-23 22:40:00 1650768000 1650768000123 1650767700123",
+                TimeExpressionUtil.calculateAt(template, instant.atZone(ZoneId.of("America/New_York"))));
+    }
+
+    @Test
+    void distinguishesBothOccurrencesOfTheSameHourDuringFallBack() {
+        ZonedDateTime first = Instant.parse("2024-11-03T05:30:00Z").atZone(ZoneId.of("America/New_York"));
+        ZonedDateTime second = first.plusHours(1);
+        assertEquals(first.toLocalDateTime(), second.toLocalDateTime());
+        assertEquals(String.valueOf(first.toEpochSecond()), TimeExpressionUtil.calculateAt("${@timestamp10}", first));
+        assertEquals(String.valueOf(second.toEpochSecond()), TimeExpressionUtil.calculateAt("${@timestamp10}", second));
+        assertEquals(String.valueOf(first.toEpochSecond()), TimeExpressionUtil.calculateAt("${@timestamp10-1H}", second));
+    }
+
+    @Test
+    void preservesWallClockArithmeticForLocalFormattersAcrossSpringForward() {
+        ZonedDateTime beforeGap = Instant.parse("2024-03-10T06:30:00Z").atZone(ZoneId.of("America/New_York"));
+        assertEquals("02:30:00", TimeExpressionUtil.calculateAt("${@time+1H}", beforeGap));
+        assertEquals(String.valueOf(beforeGap.plusDays(1).toEpochSecond()),
+                TimeExpressionUtil.calculateAt("${@timestamp10+1d}", beforeGap));
     }
 
     @Test

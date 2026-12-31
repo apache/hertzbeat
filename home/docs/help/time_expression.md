@@ -21,14 +21,16 @@ ${FORMATTER [{ + | - }`<DURATION>` `<TIME_UNIT>`]}
 
 ### Supported Formatting Types
 
-> Example outputs are based on the current time being `2022-04-24 02:40:00.123`
+Local date and time fields use the collector’s time zone. `@timestamp10` and `@timestamp` return Unix time in seconds and milliseconds, respectively.
+
+> Example outputs are based on the current time being `2022-04-24 02:40:00.123 UTC`
 
 |     Name     |           Description            |       Example       |
 |--------------|----------------------------------|---------------------|
 | @now         | Formats as `yyyy-MM-dd HH:mm:ss` | 2022-04-24 02:40:00 |
 | @date        | Formats as `yyyy-MM-dd`          | 2022-04-24          |
 | @timestamp10 | Returns 10-digit timestamp       | 1650768000          |
-| @timestamp   | Returns 13-digit timestamp       | 1650768000000       |
+| @timestamp   | Returns 13-digit timestamp       | 1650768000123       |
 | @time        | Formats as `HH:mm:ss`            | 02:40:00            |
 | @year        | Formats as `yyyy`                | 2022                |
 | @month       | Formats as `MM`                  | 04                  |
