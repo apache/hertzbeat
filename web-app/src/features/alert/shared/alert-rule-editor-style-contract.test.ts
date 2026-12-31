@@ -34,6 +34,10 @@ describe('Alert Rule editor source-parity style contract', () => {
     );
   });
 
+  it('allows wide preview tables to scroll within the form column', () => {
+    expect(styles).toMatch(/\.previewEvidence\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+  });
+
   it('reserves source-sized space below the alarm-content character counter', () => {
     expect(styles).toMatch(
       /\.templateEditor\s*>\s*:global\(\.ant-input-textarea-show-count\)\s*\{[\s\S]*?margin-bottom:\s*16px/
