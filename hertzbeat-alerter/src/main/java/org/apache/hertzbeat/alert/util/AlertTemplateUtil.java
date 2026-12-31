@@ -91,6 +91,13 @@ public final class AlertTemplateUtil {
 
         // Navigate through the property path
         for (int i = 1; i < parts.length; i++) {
+            // OTLP alert projection replaces dots in resource and attribute keys with underscores.
+            if (i == 2 && parts.length > 3 && "log".equals(parts[0])
+                    && ("resource".equals(parts[1]) || "attributes".equals(parts[1]))
+                    && current instanceof Map<?, ?> map && !map.containsKey(parts[i])) {
+                String key = propertyPath.substring(("log." + parts[1] + ".").length());
+                return map.containsKey(key) ? map.get(key) : map.get(key.replace('.', '_'));
+            }
             current = getPropertyValue(current, parts[i]);
             if (current == null) {
                 return null;
