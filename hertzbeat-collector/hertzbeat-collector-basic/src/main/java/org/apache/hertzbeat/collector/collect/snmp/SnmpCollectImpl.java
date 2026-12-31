@@ -19,9 +19,8 @@ package org.apache.hertzbeat.collector.collect.snmp;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
-import java.nio.CharBuffer;
 import java.nio.charset.Charset;
-import java.nio.charset.CharsetDecoder;
+import java.nio.charset.CharacterCodingException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -294,35 +293,29 @@ public class SnmpCollectImpl extends AbstractCollect {
     }
 
     private String bingdingHexValueToString(VariableBinding binding) {
-        // whether if binding is hex
-        String hexString = binding.toValueString();
-        if (hexString.contains(HEX_SPLIT)) {
-            try {
-                String clearHexStr = hexString.replace(HEX_SPLIT, "");
-                byte[] bytes = HexFormat.of().parseHex(clearHexStr);
-                CharsetDecoder decoder = Charset.forName("GB2312").newDecoder();
-                try {
-                    CharBuffer res = decoder.decode(ByteBuffer.wrap(bytes));
-                    return res.toString();
-                } catch (Exception e) {
-                    if (isDateAndTimeOctetString(binding)) {
-                        return parseDateAndTime(clearHexStr);
-                    }
-                    return new String(bytes);
-                }
-            } catch (Exception e) {
-                return hexString;
-            }
-        } else {
-            return hexString;
+        String value = binding.toValueString();
+        if (!(binding.getVariable() instanceof OctetString octets) || !value.contains(HEX_SPLIT)) {
+            return value;
+        }
+
+        byte[] bytes = octets.getValue();
+        String hex = HexFormat.ofDelimiter(HEX_SPLIT).withUpperCase().formatHex(bytes);
+        if (!hex.equalsIgnoreCase(value)) {
+            return value;
+        }
+        if (isDateAndTimeOctetString(bytes)) {
+            return parseDateAndTime(hex.replace(HEX_SPLIT, ""));
+        }
+
+        try {
+            String decoded = Charset.forName("GB2312").newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
+            return decoded.codePoints().anyMatch(Character::isISOControl) ? hex : decoded;
+        } catch (CharacterCodingException e) {
+            return hex;
         }
     }
 
-    private static boolean isDateAndTimeOctetString(VariableBinding binding) {
-        if (!(binding.getVariable() instanceof OctetString)) {
-            return false;
-        }
-        byte[] bytes = HexFormat.of().parseHex(binding.toValueString().replaceAll(HEX_SPLIT, ""));
+    private static boolean isDateAndTimeOctetString(byte[] bytes) {
         if (bytes.length != 8 && bytes.length != 11) return false;
 
         int year = ((bytes[0] & 0xFF) << 8) | (bytes[1] & 0xFF);
