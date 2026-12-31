@@ -17,23 +17,44 @@
 
 package org.apache.hertzbeat.warehouse.store.history.tsdb.greptime;
 
-import static org.junit.jupiter.api.Assertions.assertNotSame;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.greptime.models.TableSchema;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.stream.IntStream;
 import org.apache.hertzbeat.common.constants.CommonConstants;
 import org.apache.hertzbeat.common.entity.message.CollectRep;
 import org.junit.jupiter.api.Test;
 
 class GreptimeMetricSchemaCacheTest {
+
+    @Test
+    void reusesSourceIndexesForEquivalentWideBatches() {
+        GreptimeMetricSchemaCache cache = new GreptimeMetricSchemaCache(8);
+        List<CollectRep.Field> fields = IntStream.range(0, 128)
+                .mapToObj(index -> field("metric_" + index, CommonConstants.TYPE_NUMBER, false))
+                .toList();
+        List<CollectRep.Field> equivalent = fields.stream()
+                .map(column -> field(column.getName(), column.getType(), column.getLabel()))
+                .toList();
+
+        var first = cache.resolve("linux_cpu", fields);
+        var hit = cache.resolve("linux_cpu", equivalent);
+
+        assertFalse(hit.schemaChanged());
+        assertSame(first.schema(), hit.schema());
+        assertSame(first.sourceIndexes(), hit.sourceIndexes());
+        assertSame(hit, cache.resolve("linux_cpu", fields));
+    }
 
     @Test
     void reservesSystemDimensionColumnsAndRetainsSourceAlignment() {
@@ -60,7 +81,34 @@ class GreptimeMetricSchemaCacheTest {
                 "ts",
                 "usage",
                 "device"), resolved.schema().getColumnNames());
-        assertFalse(cache.resolve("linux_cpu", fields).schemaChanged());
+        var hit = cache.resolve("linux_cpu", fields);
+        assertFalse(hit.schemaChanged());
+        assertSame(resolved.sourceIndexes(), hit.sourceIndexes());
+        assertSame(resolved.rejectedNames(), hit.rejectedNames());
+    }
+
+    @Test
+    void detectsChangesToSkippedFieldsWithoutLosingSourceAlignment() {
+        GreptimeMetricSchemaCache cache = new GreptimeMetricSchemaCache(8);
+        CollectRep.Field skipped = field("instance", Integer.MAX_VALUE, false);
+        List<CollectRep.Field> fields = Arrays.asList(null, skipped,
+                field("usage", CommonConstants.TYPE_NUMBER, false));
+        var first = cache.resolve("linux_cpu", fields);
+
+        skipped.setName("TS");
+        var renamed = cache.resolve("linux_cpu", fields);
+        assertSame(first.schema(), renamed.schema());
+        assertFalse(renamed.schemaChanged());
+        assertEquals(List.of("instance"), first.rejectedNames());
+        assertEquals(List.of("TS"), renamed.rejectedNames());
+        assertEquals(List.of(2), renamed.sourceIndexes());
+
+        skipped.setName("device");
+        assertTrue(cache.resolve("linux_cpu", fields).rejectedNames().isEmpty());
+        skipped.setLabel(true);
+        var added = cache.resolve("linux_cpu", fields);
+        assertTrue(added.schemaChanged());
+        assertEquals(List.of(1, 2), added.sourceIndexes());
     }
 
     @Test
@@ -89,8 +137,10 @@ class GreptimeMetricSchemaCacheTest {
                 usage, field("HERTZBEAT_ENTITY_ID", CommonConstants.TYPE_STRING, true), device));
 
         assertSame(first.schema(), second.schema());
+        assertFalse(second.schemaChanged());
         assertEquals(List.of(1, 2), first.sourceIndexes());
         assertEquals(List.of(0, 2), second.sourceIndexes());
+        assertEquals(List.of("HERTZBEAT_ENTITY_ID"), second.rejectedNames());
     }
 
     @Test
@@ -110,7 +160,7 @@ class GreptimeMetricSchemaCacheTest {
         CountDownLatch start = new CountDownLatch(1);
 
         try (ExecutorService executor = Executors.newFixedThreadPool(8)) {
-            List<Future<TableSchema>> schemas = java.util.stream.IntStream.range(0, 32)
+            List<Future<TableSchema>> schemas = IntStream.range(0, 32)
                     .mapToObj(ignored -> executor.submit(() -> {
                         start.await();
                         return cache.getOrCreate("linux_cpu", fields);

@@ -23,6 +23,7 @@ import io.greptime.models.DataType;
 import io.greptime.models.TableSchema;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.apache.hertzbeat.common.constants.CommonConstants;
 import org.apache.hertzbeat.common.entity.metric.NativeMetricSystemDimensions;
@@ -52,7 +53,13 @@ final class GreptimeMetricSchemaCache {
     }
 
     ResolvedSchema resolve(String tableName, List<CollectRep.Field> fields) {
-        List<IndexedMetricColumn> accepted = new ArrayList<>(fields.size());
+        CachedSchema cached = schemas.getIfPresent(tableName);
+        if (cached != null && cached.matches(fields)) {
+            return cached.resolvedOnHit();
+        }
+
+        List<MetricColumn> columns = new ArrayList<>(fields.size());
+        List<Integer> sourceIndexes = new ArrayList<>(fields.size());
         List<String> rejectedNames = new ArrayList<>();
         for (int index = 0; index < fields.size(); index++) {
             CollectRep.Field field = fields.get(index);
@@ -66,31 +73,26 @@ final class GreptimeMetricSchemaCache {
             if (!isSupported(field)) {
                 continue;
             }
-            accepted.add(new IndexedMetricColumn(index, MetricColumn.from(field)));
+            columns.add(MetricColumn.from(field));
+            sourceIndexes.add(index);
         }
-        List<MetricColumn> columns = accepted.stream().map(IndexedMetricColumn::column).toList();
-        CachedSchema cached = schemas.getIfPresent(tableName);
-        if (cached != null && cached.matches(columns)) {
-            return resolved(cached.schema(), accepted, rejectedNames, false);
-        }
+
+        // A different source layout can still project to the same Greptime columns.
         AtomicBoolean schemaChanged = new AtomicBoolean();
         CachedSchema resolved = schemas.asMap().compute(tableName, (key, current) -> {
-            if (current != null && current.matches(columns)) {
-                return current;
-            }
-            schemaChanged.set(true);
-            return createSchema(key, columns);
+            boolean changed = current == null || !current.columns().equals(columns);
+            schemaChanged.set(changed);
+            TableSchema schema = changed ? createSchema(key, columns) : current.resolvedOnHit().schema();
+            return new CachedSchema(changed ? List.copyOf(columns) : current.columns(),
+                    new ResolvedSchema(schema, List.copyOf(sourceIndexes), List.copyOf(rejectedNames), false));
         });
-        return resolved(resolved.schema(), accepted, rejectedNames, schemaChanged.get());
+        ResolvedSchema hit = resolved.resolvedOnHit();
+        return schemaChanged.get()
+                ? new ResolvedSchema(hit.schema(), hit.sourceIndexes(), hit.rejectedNames(), true)
+                : hit;
     }
 
-    private static ResolvedSchema resolved(TableSchema schema, List<IndexedMetricColumn> columns,
-                                           List<String> rejectedNames, boolean schemaChanged) {
-        return new ResolvedSchema(schema, columns.stream().map(IndexedMetricColumn::sourceIndex).toList(),
-                List.copyOf(rejectedNames), schemaChanged);
-    }
-
-    private static CachedSchema createSchema(String tableName, List<MetricColumn> columns) {
+    private static TableSchema createSchema(String tableName, List<MetricColumn> columns) {
         TableSchema.Builder builder = TableSchema.newBuilder(tableName);
         NativeMetricSystemDimensions.TAG_NAMES.forEach(name -> builder.addTag(name, DataType.String));
         builder.addTimestamp(NativeMetricSystemDimensions.TIMESTAMP, DataType.TimestampMillisecond);
@@ -103,7 +105,7 @@ final class GreptimeMetricSchemaCache {
                 builder.addField(column.name(), DataType.String);
             }
         }
-        return new CachedSchema(columns, builder.build());
+        return builder.build();
     }
 
     private static boolean isSupported(CollectRep.Field field) {
@@ -112,10 +114,30 @@ final class GreptimeMetricSchemaCache {
                 || field.getType() == CommonConstants.TYPE_STRING;
     }
 
-    private record CachedSchema(List<MetricColumn> columns, TableSchema schema) {
+    private record CachedSchema(List<MetricColumn> columns, ResolvedSchema resolvedOnHit) {
 
-        private boolean matches(List<MetricColumn> candidateColumns) {
-            return columns.equals(candidateColumns);
+        // Accepted columns must keep their source positions. Rejected names only need to keep their order.
+        private boolean matches(List<CollectRep.Field> fields) {
+            int accepted = 0;
+            int rejected = 0;
+            for (int index = 0; index < fields.size(); index++) {
+                CollectRep.Field field = fields.get(index);
+                if (field == null) {
+                    continue;
+                }
+                if (accepted < columns.size() && resolvedOnHit.sourceIndexes().get(accepted) == index) {
+                    if (!columns.get(accepted).matches(field)) {
+                        return false;
+                    }
+                    accepted++;
+                } else if (rejected < resolvedOnHit.rejectedNames().size()
+                        && resolvedOnHit.rejectedNames().get(rejected).equals(field.getName())) {
+                    rejected++;
+                } else if (isSupported(field) || NativeMetricSystemDimensions.isReserved(field.getName())) {
+                    return false;
+                }
+            }
+            return accepted == columns.size() && rejected == resolvedOnHit.rejectedNames().size();
         }
     }
 
@@ -123,13 +145,14 @@ final class GreptimeMetricSchemaCache {
                           boolean schemaChanged) {
     }
 
-    private record IndexedMetricColumn(int sourceIndex, MetricColumn column) {
-    }
-
     private record MetricColumn(String name, int type, boolean label) {
 
         private static MetricColumn from(CollectRep.Field field) {
             return new MetricColumn(field.getName(), field.getType(), field.getLabel());
+        }
+
+        private boolean matches(CollectRep.Field field) {
+            return type == field.getType() && label == field.getLabel() && Objects.equals(name, field.getName());
         }
     }
 }
