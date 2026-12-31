@@ -218,4 +218,6 @@ metrics:
     rocketmq:
       namesrvHost: ^_^host^_^
       namesrvPort: ^_^port^_^
+      accessKey: ^_^accessKey^_^
+      secretKey: ^_^secretKey^_^
       parseScript: $.consumerInfoList.*
