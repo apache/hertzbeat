@@ -18,17 +18,37 @@
 package org.apache.hertzbeat.collector.collect.http.promethus;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.times;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import java.util.List;
 import org.apache.hertzbeat.common.constants.CommonConstants;
+import org.apache.hertzbeat.common.entity.dto.PromVectorOrMatrix;
 import org.apache.hertzbeat.common.entity.job.protocol.HttpProtocol;
 import org.apache.hertzbeat.common.entity.message.CollectRep;
+import org.apache.hertzbeat.common.util.JsonUtil;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
+import org.slf4j.LoggerFactory;
 
 /**
  * Unit tests for {@link PrometheusVectorParser} and {@link PrometheusMatrixParser}.
  */
 class PrometheusVectorAndMatrixParserTest {
+
+    private static final String VECTOR = """
+            {"status":"success","data":{"resultType":"vector","result":[
+              {"metric":{"instance":"a"},"value":[1730000000,"7"]}]}}""";
+    private static final String MATRIX = """
+            {"status":"success","data":{"resultType":"matrix","result":[
+              {"metric":{"instance":"a"},"values":[[1730000000,"7"],[1730000015,"8"]]}]}}""";
 
     @Test
     void vectorParserShouldParseIntegerAndDecimalTimestamps() {
@@ -127,5 +147,93 @@ class PrometheusVectorAndMatrixParserTest {
         assertEquals(2, builder.getValuesCount());
         assertEquals(List.of("node-1", "1700000000000", "10"), builder.getValues(0).getColumnsList());
         assertEquals(List.of("node-1", "1700000060250", "20"), builder.getValues(1).getColumnsList());
+    }
+
+    /**
+     * Run the parser chain and check how many times the full response is deserialized
+     */
+    private static List<List<String>> handle(String resp, int expectedDeserializations) {
+        CollectRep.MetricsData.Builder builder = CollectRep.MetricsData.newBuilder();
+        try (MockedStatic<JsonUtil> jsonUtil = mockStatic(JsonUtil.class, CALLS_REAL_METHODS)) {
+            PrometheusParseCreator.getPrometheusParse()
+                    .handle(resp, List.of("instance", CommonConstants.PROM_VALUE), new HttpProtocol(), builder);
+            jsonUtil.verify(() -> JsonUtil.fromJson(anyString(), eq(PromVectorOrMatrix.class)),
+                    times(expectedDeserializations));
+        }
+        return builder.getValuesList().stream().map(row -> List.copyOf(row.getColumnsList())).toList();
+    }
+
+    @Test
+    void chainShouldDeserializeResponseOnce() {
+        assertEquals(List.of(List.of("a", "7")), handle(VECTOR, 1));
+        assertEquals(List.of(List.of("a", "7"), List.of("a", "8")), handle(MATRIX, 1));
+    }
+
+    @Test
+    void chainShouldRejectTrailingContentAfterValidSamples() {
+        assertEquals(List.of(), handle(VECTOR + " trailing", 1));
+        assertEquals(List.of(), handle(MATRIX + " trailing", 1));
+    }
+
+    @Test
+    void chainShouldRejectConflictingResultTypes() {
+        assertEquals(List.of(), handle("""
+                {"status":"success","data":{"resultType":"vector","resultType":"matrix","result":[
+                  {"metric":{"instance":"a"},"values":[[1730000000,"7"]]}]}}""", 1));
+        assertEquals(List.of(), handle("""
+                {"status":"success","data":{"resultType":"matrix","resultType":"vector","result":[
+                  {"metric":{"instance":"a"},"values":[[1730000000,"7"]]}]}}""", 1));
+    }
+
+    @Test
+    void chainShouldWarnOnlyForConflictingResultTypes() {
+        Logger logger = (Logger) LoggerFactory.getLogger(AbstractPrometheusParse.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            handle(VECTOR, 1);
+            handle(MATRIX, 1);
+            assertEquals(List.of(), appender.list);
+            handle("""
+                    {"status":"success","data":{"resultType":"vector","resultType":"matrix","result":[]}}""", 1);
+        } finally {
+            logger.detachAppender(appender);
+            appender.stop();
+        }
+        assertEquals(1, appender.list.size());
+        assertEquals(Level.WARN, appender.list.get(0).getLevel());
+        assertEquals("prometheus response has conflicting result types: vector and matrix, ignore its result",
+                appender.list.get(0).getFormattedMessage());
+    }
+
+    @Test
+    void chainShouldSupportResultTypeAfterResult() {
+        assertEquals(List.of(List.of("a", "7")), handle("""
+                {"data":{"result":[{"metric":{"instance":"a","resultType":"scalar"},"value":[1730000000,"7"]}],
+                  "resultType":"vector"},"status":"success"}""", 1));
+        assertEquals(List.of(List.of("a", "7")), handle("""
+                {"data":{"result":[{"metric":{"instance":"a"},"values":[[1730000000,"7"]]}],
+                  "resultType":"matrix"},"status":"success"}""", 1));
+    }
+
+    @Test
+    void chainShouldProduceNoRowForBrokenResult() {
+        for (String type : List.of("vector", "matrix")) {
+            String head = "{\"status\":\"success\",\"data\":{\"resultType\":\"" + type + "\",\"result\":";
+            assertEquals(List.of(), handle(head + "[{\"metric\":", 1));
+            assertEquals(List.of(), handle(head + "\"x\"}}", 1));
+            assertEquals(List.of(), handle(head + "null}}", 1));
+        }
+    }
+
+    @Test
+    void chainShouldProduceNoRowWithoutResultType() {
+        for (String resp : List.of("", "not json", "[]", "null", "{}", "{\"data\":null}",
+                "{\"status\":\"error\",\"errorType\":\"bad_data\",\"error\":\"parse error\"}",
+                "{\"status\":\"success\",\"data\":{\"resultType\":null,\"result\":[]}}")) {
+            assertEquals(List.of(), handle(resp, 0), resp);
+        }
+        assertEquals(List.of(), handle(null, 0));
     }
 }

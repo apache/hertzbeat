@@ -19,6 +19,7 @@ package org.apache.hertzbeat.collector.collect.http.promethus;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ch.qos.logback.classic.Level;
@@ -51,17 +52,22 @@ class PrometheusScalarParserTest {
 
     @Test
     void testCheckType() {
-        assertTrue(parser.checkType(SCALAR));
-        assertFalse(parser.checkType("""
-                {"status":"success","data":{"resultType":"vector","result":[]}}"""));
-        // the token appears but not as the result type
-        assertFalse(parser.checkType("""
+        assertTrue(parser.checkType("scalar"));
+        assertFalse(parser.checkType("vector"));
+        assertFalse(parser.checkType("matrix"));
+        assertFalse(parser.checkType(null));
+    }
+
+    @Test
+    void testReadResultType() {
+        assertEquals("scalar", AbstractPrometheusParse.readResultType(SCALAR));
+        assertEquals("vector", AbstractPrometheusParse.readResultType("""
                 {"status":"success","data":{"resultType":"vector","result":[
                   {"metric":{"kind":"scalar"},"value":[1730000000,"1"]}]}}"""));
-        assertFalse(parser.checkType("[\"scalar\"]"));
-        assertFalse(parser.checkType("not json"));
-        assertFalse(parser.checkType(""));
-        assertFalse(parser.checkType(null));
+        assertNull(AbstractPrometheusParse.readResultType("[\"scalar\"]"));
+        assertNull(AbstractPrometheusParse.readResultType("not json"));
+        assertNull(AbstractPrometheusParse.readResultType(""));
+        assertNull(AbstractPrometheusParse.readResultType(null));
     }
 
     /**
@@ -109,12 +115,21 @@ class PrometheusScalarParserTest {
     }
 
     @Test
-    void testCheckTypeStopsAtResultType() {
-        // content after data.resultType is not read, so a broken tail does not change the type check
-        assertTrue(parser.checkType("""
+    void testReadResultTypeStopsBeforeTruncatedResult() {
+        assertEquals("scalar", AbstractPrometheusParse.readResultType("""
                 {"status":"success","data":{"resultType":"scalar","result":[1730000000,"""));
-        assertFalse(parser.checkType("""
+        assertEquals("vector", AbstractPrometheusParse.readResultType("""
                 {"status":"success","data":{"resultType":"vector","result":[{"metric":"""));
+        assertEquals("matrix", AbstractPrometheusParse.readResultType("""
+                {"status":"success","data":{"resultType":"matrix","result":[{"metric":"""));
+    }
+
+    @Test
+    void testConflictingScalarResultTypeProducesNoRow() {
+        CollectRep.MetricsData.Builder builder = handle("""
+                {"status":"success","data":{"resultType":"scalar","resultType":"vector",
+                  "result":[1730000000,"42"]}}""", List.of("timestamp", "value"));
+        assertEquals(0, builder.getValuesCount());
     }
 
     @Test

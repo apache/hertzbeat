@@ -26,11 +26,7 @@ import org.apache.hertzbeat.common.constants.CommonConstants;
 import org.apache.hertzbeat.common.entity.job.protocol.HttpProtocol;
 import org.apache.hertzbeat.common.entity.message.CollectRep;
 import org.apache.hertzbeat.common.util.JsonUtil;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectReader;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Processing prometheus returns a response format of type "scalar",
@@ -41,32 +37,17 @@ import tools.jackson.databind.json.JsonMapper;
 public class PrometheusScalarParser extends AbstractPrometheusParse {
 
     private static final String DATA = "data";
+    private static final String RESULT_TYPE = "resultType";
     private static final String RESULT = "result";
-    /**
-     * reads only data.resultType: trailing-token checking is off so the read stops there instead of scanning
-     * the rest of a possibly large vector or matrix response
-     */
-    private static final ObjectReader RESULT_TYPE_READER = JsonMapper.shared().reader()
-            .without(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
-            .at("/data/resultType");
 
     @Override
-    public Boolean checkType(String responseStr) {
-        if (responseStr == null) {
-            return false;
-        }
-        try {
-            JsonNode resultType = RESULT_TYPE_READER.readTree(responseStr);
-            return DispatchConstants.PARSE_PROM_QL_SCALAR.equals(resultType.asString(null));
-        } catch (JacksonException e) {
-            return false;
-        }
+    public Boolean checkType(String resultType) {
+        return DispatchConstants.PARSE_PROM_QL_SCALAR.equals(resultType);
     }
 
     @Override
     public void parse(String resp, List<String> aliasFields, HttpProtocol http, CollectRep.MetricsData.Builder builder) {
-        JsonNode data = getData(resp);
-        JsonNode result = data == null ? null : data.get(RESULT);
+        JsonNode result = readScalarResult(resp);
         // a scalar sample is [<unix_time number>, "<value string>"]
         if (result == null || !result.isArray() || result.size() != 2
                 || !result.get(0).isNumber() || !result.get(1).isString()) {
@@ -90,14 +71,14 @@ public class PrometheusScalarParser extends AbstractPrometheusParse {
         builder.addValueRow(valueRowBuilder.build());
     }
 
-    private static JsonNode getData(String resp) {
+    private JsonNode readScalarResult(String resp) {
         // quiet: a malformed body is already reported by the warn in parse
         JsonNode root = JsonUtil.fromJsonQuietly(resp);
-        if (root == null || !root.isObject()) {
+        JsonNode data = root == null ? null : root.get(DATA);
+        if (data == null || !checkType(data.path(RESULT_TYPE).asString(null))) {
             return null;
         }
-        JsonNode data = root.get(DATA);
-        return data != null && data.isObject() ? data : null;
+        return data.get(RESULT);
     }
 
     /**
