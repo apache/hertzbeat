@@ -87,7 +87,12 @@ public class HttpSdCollectImpl extends AbstractCollect {
             String responseBody = EntityUtils.toString(response.getEntity(), StandardCharsets.UTF_8);
             TypeReference<List<ServiceDiscoveryResponseEntity>> typeReference = new TypeReference<>() {};
             final List<ServiceDiscoveryResponseEntity> responseEntityList = JsonUtil.fromJson(responseBody, typeReference);
-            if (CollectionUtils.isEmpty(responseEntityList)) {
+            if (responseEntityList == null) {
+                builder.setCode(CollectRep.Code.FAIL);
+                builder.setMsg("Expected a JSON array of service discovery targets");
+                return;
+            }
+            if (responseEntityList.isEmpty()) {
                 return;
             }
 
