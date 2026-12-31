@@ -62,6 +62,28 @@ public class ScriptResponseParserTest {
     }
 
     @Test
+    void usesTheFirstDelimiterWhenTabSeparatedValuesContainEqualsSigns() {
+        String response = "endpoint\thttps://example.org/?id=1\nstatus\tok\n";
+        ScriptResponseParser.parseResponseDataByNetcat(
+                response, List.of("endpoint", "status"), builder, 100L);
+        assertEquals(List.of("https://example.org/?id=1", "ok"), builder.getValues(0).getColumnsList());
+    }
+
+    @Test
+    void distinguishesEmptyTabSeparatedValuesFromMissingFields() {
+        ScriptResponseParser.parseResponseDataByNetcat(
+                "status\tok\nempty\t\n", List.of("status", "empty", "missing"), builder, 100L);
+        assertEquals(List.of("ok", "", CommonConstants.NULL_VALUE), builder.getValues(0).getColumnsList());
+    }
+
+    @Test
+    void preservesTabsAfterAnEqualsDelimiter() {
+        ScriptResponseParser.parseResponseDataByNetcat(
+                "message=one\ttwo\nstatus=ok\n", List.of("message", "status"), builder, 100L);
+        assertEquals(List.of("one\ttwo", "ok"), builder.getValues(0).getColumnsList());
+    }
+
+    @Test
     void keepsExplicitlyEmptyValuesAsEmptyStrings() {
         // split("=", 2) keeps the trailing empty string, so a line like "key="
         // is a field the device explicitly reported with an empty value
