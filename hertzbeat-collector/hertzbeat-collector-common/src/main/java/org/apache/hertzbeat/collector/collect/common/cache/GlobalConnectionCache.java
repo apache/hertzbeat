@@ -20,10 +20,8 @@ package org.apache.hertzbeat.collector.collect.common.cache;
 
 import com.google.common.util.concurrent.ThreadFactoryBuilder;
 import com.googlecode.concurrentlinkedhashmap.ConcurrentLinkedHashMap;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -41,17 +39,6 @@ public class GlobalConnectionCache {
      * Default cache time: 600 seconds
      */
     private static final long DEFAULT_CACHE_TIMEOUT = 600 * 1000L;
-
-    /**
-     * Cache time length
-     */
-    private static final int CACHE_TIME_LENGTH = 2;
-
-
-    /**
-     * Cache timeout map
-     */
-    private final Map<Object, Long[]> timeoutMap = new ConcurrentHashMap<>(32);
 
     /**
      * Object cache
@@ -75,12 +62,7 @@ public class GlobalConnectionCache {
         cacheMap = new ConcurrentLinkedHashMap.Builder<Object, CacheEntry>()
                 .maximumWeightedCapacity(Integer.MAX_VALUE)
                 .listener((key, value) -> {
-                    timeoutMap.remove(key);
-                    try {
-                        value.close();
-                    } catch (Exception e) {
-                        log.error("Connection close error for key {}: {}", key, e.getMessage(), e);
-                    }
+                    closeEntry(key, value);
                     log.info("GlobalConnectionCache discarded key: {}, value: {}.", key, value);
                 })
                 .build();
@@ -150,18 +132,12 @@ public class GlobalConnectionCache {
     private void runCleanTimeoutOrUnHealthyCache() {
         beforeCleanTimeoutOrUnHealthyCacheRun();
         try {
-            cacheMap.forEach((key, value) -> {
-                Long[] cacheTime = timeoutMap.get(key);
+            cacheMap.forEach((key, entry) -> {
                 long currentTime = System.currentTimeMillis();
-                if (cacheTime == null || cacheTime.length != CACHE_TIME_LENGTH
-                        || cacheTime[0] + cacheTime[1] < currentTime) {
+                if (entry.isExpired(currentTime)) {
                     log.warn("[GlobalConnectionCache] Cleaning timeout cache, key {}", key);
-                    timeoutMap.remove(key);
-                    cacheMap.remove(key);
-                    try {
-                        value.close();
-                    } catch (Exception e) {
-                        log.error("Clean connection close error for key {}: {}", key, e.getMessage(), e);
+                    if (cacheMap.remove(key, entry)) {
+                        closeEntry(key, entry);
                     }
                 }
             });
@@ -178,12 +154,12 @@ public class GlobalConnectionCache {
      * @param timeDiff Cache time in milliseconds
      */
     public void addCache(Object key, AbstractConnection<?> value, Long timeDiff) {
-        removeCache(key);
-        if (timeDiff == null) {
-            timeDiff = DEFAULT_CACHE_TIMEOUT;
+        long timeout = timeDiff == null ? DEFAULT_CACHE_TIMEOUT : timeDiff;
+        CacheEntry newEntry = new CacheEntry(value, System.currentTimeMillis(), timeout);
+        CacheEntry previous = cacheMap.put(key, newEntry);
+        if (previous != null) {
+            closeEntry(key, previous);
         }
-        cacheMap.put(key, new CacheEntry(value));
-        timeoutMap.put(key, new Long[]{System.currentTimeMillis(), timeDiff});
     }
 
     /**
@@ -204,30 +180,23 @@ public class GlobalConnectionCache {
      * @return Optional containing the cached connection if present and valid
      */
     public Optional<AbstractConnection<?>> getCache(Object key, boolean refreshCache) {
-        Long[] cacheTime = timeoutMap.get(key);
-        if (cacheTime == null || cacheTime.length != CACHE_TIME_LENGTH) {
+        CacheEntry entry = cacheMap.get(key);
+        if (entry == null) {
             log.info("[GlobalConnectionCache] Cache miss for key {}.", key);
-            removeCache(key);
             return Optional.empty();
         }
-        if (cacheTime[0] + cacheTime[1] < System.currentTimeMillis()) {
+        long currentTime = System.currentTimeMillis();
+        if (entry.isExpired(currentTime)) {
             log.warn("[GlobalConnectionCache] Cache entry expired for key {}.", key);
-            removeCache(key);
+            if (cacheMap.remove(key, entry)) {
+                closeEntry(key, entry);
+            }
             return Optional.empty();
         }
-        CacheEntry value = cacheMap.compute(key, (k, v) -> {
-            if (v == null) {
-                log.error("[GlobalConnectionCache] Value is null, removing key {}.", key);
-                timeoutMap.remove(key);
-                return null;
-            }
-            if (refreshCache) {
-                cacheTime[0] = System.currentTimeMillis();
-                timeoutMap.put(key, cacheTime);
-            }
-            return v;
-        });
-        return Optional.ofNullable(value).map(entry -> entry.connection);
+        if (refreshCache) {
+            entry.refresh(currentTime);
+        }
+        return Optional.of(entry.connection);
     }
 
     /**
@@ -236,14 +205,9 @@ public class GlobalConnectionCache {
      * @param key Cache key
      */
     public void removeCache(Object key) {
-        timeoutMap.remove(key);
         CacheEntry value = cacheMap.remove(key);
-        try {
-            if (value != null) {
-                value.close();
-            }
-        } catch (Exception e) {
-            log.error("Connection close error for key {}: {}", key, e.getMessage(), e);
+        if (value != null) {
+            closeEntry(key, value);
         }
     }
 
@@ -255,28 +219,43 @@ public class GlobalConnectionCache {
      * @return whether the expected connection was removed
      */
     public boolean removeCache(Object key, AbstractConnection<?> expected) {
-        Long[] cacheTime = timeoutMap.get(key);
         CacheEntry entry = cacheMap.get(key);
         if (entry == null || entry.connection != expected || !cacheMap.remove(key, entry)) {
             return false;
         }
-        if (cacheTime != null) {
-            timeoutMap.remove(key, cacheTime);
-        }
+        closeEntry(key, entry);
+        return true;
+    }
+
+    private void closeEntry(Object key, CacheEntry entry) {
         try {
             entry.close();
         } catch (Exception e) {
             log.error("Connection close error for key {}: {}", key, e.getMessage(), e);
         }
-        return true;
     }
 
     /** Each insertion has a distinct identity for atomic conditional removal. */
     private static final class CacheEntry implements AutoCloseable {
+
         private final AbstractConnection<?> connection;
 
-        private CacheEntry(AbstractConnection<?> connection) {
+        private final long timeoutMillis;
+
+        private volatile long lastAccessTime;
+
+        private CacheEntry(AbstractConnection<?> connection, long nowMillis, long timeoutMillis) {
             this.connection = Objects.requireNonNull(connection);
+            this.lastAccessTime = nowMillis;
+            this.timeoutMillis = timeoutMillis;
+        }
+
+        private boolean isExpired(long nowMillis) {
+            return nowMillis - lastAccessTime > timeoutMillis;
+        }
+
+        private void refresh(long nowMillis) {
+            this.lastAccessTime = nowMillis;
         }
 
         @Override
