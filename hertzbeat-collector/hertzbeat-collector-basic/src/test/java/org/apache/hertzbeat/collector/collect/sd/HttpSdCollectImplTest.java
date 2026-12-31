@@ -55,6 +55,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
@@ -187,6 +188,23 @@ class HttpSdCollectImplTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"[", "<html>error</html>", "null", ""})
+    void testCollectWithInvalidServiceList(String body) throws IOException {
+        try (MockedStatic<CommonHttpClient> mockedHttpClient = Mockito.mockStatic(CommonHttpClient.class)) {
+            mockedHttpClient.when(CommonHttpClient::getHttpClient).thenReturn(httpClient);
+            when(httpClient.execute(any(HttpUriRequest.class), nullable(HttpContext.class))).thenReturn(httpResponse);
+            when(httpResponse.getStatusLine()).thenReturn(new BasicStatusLine(new ProtocolVersion("HTTP", 1, 1), 200, "OK"));
+            when(httpResponse.getEntity()).thenReturn(new StringEntity(body, ContentType.APPLICATION_JSON));
+
+            httpSdCollectImpl.collect(builder, metrics);
+
+            assertEquals(CollectRep.Code.FAIL, builder.getCode());
+            assertEquals("Expected a JSON array of service discovery targets", builder.getMsg());
+            assertEquals(0, builder.getValuesCount());
+        }
+    }
+
     @Test
     void testCollectWithEmptyServiceList() throws IOException {
         List<ServiceDiscoveryResponseEntity> emptyList = Collections.emptyList();
@@ -205,6 +223,7 @@ class HttpSdCollectImplTest {
 
             httpSdCollectImpl.collect(builder, metrics);
 
+            assertEquals(CollectRep.Code.SUCCESS, builder.getCode());
             assertEquals(0, builder.getValuesCount());
         }
     }
