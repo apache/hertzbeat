@@ -30,7 +30,7 @@ help:
   ja-JP: Hertzbeatは、WEBSITEが利用可能かどうかを確認し、応答時間(ms)などのメトリクスを監視します。「新規 WEBSITE」をクリックして設定しましょう。
 helpLink:
   zh-CN: https://hertzbeat.apache.org/zh-cn/docs/help/website
-  en-US: https://hertzbeat.apache.org/docs/help/websites
+  en-US: https://hertzbeat.apache.org/docs/help/website
 # Input params define for monitoring(render web ui by the definition)
 params:
   # field-param field key
