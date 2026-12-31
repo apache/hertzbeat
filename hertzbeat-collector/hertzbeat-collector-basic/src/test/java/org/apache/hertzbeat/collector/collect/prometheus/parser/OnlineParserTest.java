@@ -549,6 +549,48 @@ class OnlineParserTest {
         assertEquals(1.0, metricFamilyMap.get("up").getMetricList().get(0).getValue());
     }
 
+    @Test
+    void keepsSamplesAfterEmptyLines() throws Exception {
+        var metrics = parse("\nfirst 1\n\nsecond 2\r\n\r\nthird 3\n");
+        assertEquals(Set.of("first", "second", "third"), metrics.keySet());
+    }
+
+    @Test
+    void keepsFilteredSampleAfterEmptyLine() throws Exception {
+        String input = "other 1\n\nup 2\n";
+        var metrics = OnlineParser.parseMetrics(new ByteArrayInputStream(input.getBytes(StandardCharsets.UTF_8)), "up");
+        assertEquals(Set.of("up"), metrics.keySet());
+    }
+
+    @Test
+    void countsSamplesAcrossBlankLines() {
+        String input = "first 1\n\nsecond 2\n";
+        assertThrows(OnlineParser.SampleLimitExceededException.class,
+                () -> OnlineParser.parseMetrics(new ByteArrayInputStream(input.getBytes(StandardCharsets.UTF_8)), 1));
+    }
+
+    @Test
+    void ignoresTrailingWhitespaceWithAndWithoutTimestamps() throws Exception {
+        var metrics = parse("up 1 \t\nup 2 12345 \t\r\nup 3  ");
+        assertEquals(3, metrics.get("up").getMetricList().size());
+        assertEquals(3.0, metrics.get("up").getMetricList().get(2).getValue());
+    }
+
+    @Test
+    void ignoresIndentedCommentsAndWhitespaceOnlyLinesAtSampleLimit() throws Exception {
+        String input = " \t# comment\n\t \r\nup 1\n  # trailing comment\n\t\n";
+        var metrics = OnlineParser.parseMetrics(new ByteArrayInputStream(input.getBytes(StandardCharsets.UTF_8)), 1);
+        assertEquals(Set.of("up"), metrics.keySet());
+    }
+
+    @Test
+    void ignoresIndentationAndTrailingSpacesWhenFiltering() throws Exception {
+        String input = "  other 1\n\t up{label=\" a b \"} 2  \nup 3\n";
+        var metrics = OnlineParser.parseMetrics(new ByteArrayInputStream(input.getBytes(StandardCharsets.UTF_8)), "up");
+        assertEquals(2, metrics.get("up").getMetricList().size());
+        assertEquals(" a b ", metrics.get("up").getMetricList().get(0).getLabels().get(0).getValue());
+    }
+
     private static Map<String, MetricFamily> parse(String metrics) throws Exception {
         return OnlineParser.parseMetrics(new ByteArrayInputStream(metrics.getBytes(StandardCharsets.UTF_8)));
     }
