@@ -21,6 +21,7 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalUnit;
@@ -44,9 +45,9 @@ public final class TimeExpressionUtil {
 
 
     /**
-     * localDatetime formatter
+     * Time expression formatters
      */
-    private static final Map<String, Function<LocalDateTime, String>> FORMATTER = new LinkedHashMap<>();
+    private static final Map<String, Function<ZonedDateTime, String>> FORMATTER = new LinkedHashMap<>();
     /**
      * unit string mapping to TemporalUnit
      */
@@ -59,8 +60,8 @@ public final class TimeExpressionUtil {
     static {
         FORMATTER.put("now", date -> DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").format(date));
         FORMATTER.put("date", date -> DateTimeFormatter.ofPattern("yyyy-MM-dd").format(date));
-        FORMATTER.put("timestamp10", date -> String.valueOf(date.toEpochSecond(ZoneOffset.UTC)));
-        FORMATTER.put("timestamp", date -> String.valueOf(date.toInstant(ZoneOffset.UTC).toEpochMilli()));
+        FORMATTER.put("timestamp10", date -> String.valueOf(date.toEpochSecond()));
+        FORMATTER.put("timestamp", date -> String.valueOf(date.toInstant().toEpochMilli()));
         FORMATTER.put("time", date -> DateTimeFormatter.ofPattern("HH:mm:ss").format(date));
         FORMATTER.put("year", date -> DateTimeFormatter.ofPattern("yyyy").format(date));
         FORMATTER.put("month", date -> DateTimeFormatter.ofPattern("MM").format(date));
@@ -84,10 +85,15 @@ public final class TimeExpressionUtil {
 
 
     public static String calculate(String template) {
-        return calculate(template, LocalDateTime.now());
+        return calculateAt(template, ZonedDateTime.now());
     }
 
     public static String calculate(String template, LocalDateTime now) {
+        // Preserve the UTC interpretation of explicitly supplied local date-times.
+        return calculateAt(template, now.atZone(ZoneOffset.UTC));
+    }
+
+    static String calculateAt(String template, ZonedDateTime now) {
         if (StringUtils.isBlank(template)) {
             return template;
         }
@@ -106,7 +112,7 @@ public final class TimeExpressionUtil {
     }
 
 
-    private static String calculateExpression(String expression, LocalDateTime now) {
+    private static String calculateExpression(String expression, ZonedDateTime now) {
         expression = expression.replaceAll("\\s", "");
         final String regex = "(@(" + FORMATTER_NAMES + "))|([-+]\\d+[" + UNIT_NAMES + "])";
         final Pattern pattern = Pattern.compile(regex, Pattern.MULTILINE);
@@ -115,7 +121,12 @@ public final class TimeExpressionUtil {
         while (matcher.find()) {
             elements.add(matcher.group(0));
         }
-        LocalDateTime result = now;
+        String formatter = elements.get(0).substring(1);
+        // Local fields retain wall-clock arithmetic across daylight saving transitions.
+        ZonedDateTime result = switch (formatter) {
+            case "timestamp", "timestamp10" -> now;
+            default -> now.withFixedOffsetZone();
+        };
         for (int i = 1; i < elements.size(); i++) {
             String element = elements.get(i);
             int operator = element.charAt(0) == '-' ? -1 : 1;
@@ -124,6 +135,6 @@ public final class TimeExpressionUtil {
             result = result.plus(operator * duration, UNIT_MAP.get(unit));
 
         }
-        return FORMATTER.get(elements.get(0).substring(1)).apply(result);
+        return FORMATTER.get(formatter).apply(result);
     }
 }
