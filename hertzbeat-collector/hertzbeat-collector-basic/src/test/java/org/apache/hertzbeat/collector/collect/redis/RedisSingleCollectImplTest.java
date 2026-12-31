@@ -24,9 +24,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import io.lettuce.core.RedisClient;
+import io.lettuce.core.RedisCommandExecutionException;
+import io.lettuce.core.RedisCommandTimeoutException;
 import io.lettuce.core.RedisURI;
 import io.lettuce.core.api.StatefulRedisConnection;
 import io.lettuce.core.api.sync.RedisCommands;
+import io.lettuce.core.cluster.RedisClusterClient;
 import io.lettuce.core.resource.ClientResources;
 import java.util.ArrayList;
 import java.util.List;
@@ -38,6 +41,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
@@ -171,6 +175,75 @@ class RedisSingleCollectImplTest {
         }
         clientMockedStatic.close();
         client.shutdown();
+    }
+
+    @ParameterizedTest
+    @CsvSource({",1", "'',1", "false,1", "^_^enableSlowlog^_^,1", "true,2", "true,3"})
+    void slowlogRequiresOptInAndStandaloneRedis(String enabled, String pattern) {
+        redisProtocol.setEnableSlowlog(enabled);
+        redisProtocol.setPattern(pattern);
+        try (MockedStatic<RedisClient> redis = Mockito.mockStatic(RedisClient.class);
+             MockedStatic<RedisClusterClient> cluster = Mockito.mockStatic(RedisClusterClient.class)) {
+            CollectRep.MetricsData.Builder result = collectSlowlog();
+            assertEquals(CollectRep.Code.SUCCESS, result.getCode());
+            assertEquals(0, result.getValuesList().size());
+            redis.verifyNoInteractions();
+            cluster.verifyNoInteractions();
+            Mockito.verifyNoInteractions(cmd);
+        }
+    }
+
+    @Test
+    void slowlogSummarizesOnlyTimingFields() {
+        redisProtocol.setPattern(null);
+        Mockito.when(cmd.slowlogGet(10)).thenReturn(List.of(
+                List.of(9L, 1700000001L, 12L, List.of("SET", "key", "value"), "127.0.0.1:3456", ""),
+                List.of(8L, 1700000000L, 31L, List.of("GET", "key"))));
+        assertEquals(List.of("2", "12", "31", "21.5", "2023-11-14T22:13:21Z"), collectEnabledSlowlog().getValues(0).getColumnsList());
+        Mockito.verify(cmd).slowlogGet(10);
+        Mockito.verifyNoMoreInteractions(cmd);
+    }
+
+    @Test
+    void emptySlowlogHasNoDurationOrTimestamp() {
+        Mockito.when(cmd.slowlogGet(10)).thenReturn(List.of());
+        assertEquals(List.of("0", NULL_VALUE, NULL_VALUE, NULL_VALUE, NULL_VALUE), collectEnabledSlowlog().getValues(0).getColumnsList());
+    }
+
+    @Test
+    void malformedSlowlogFailsWithoutReturningPartialData() {
+        Mockito.when(cmd.slowlogGet(10)).thenReturn(List.of(
+                List.of(2L, 1700000001L, 5L, List.of("GET", "key")), List.of(1L, 1700000000L)));
+        CollectRep.MetricsData.Builder result = collectEnabledSlowlog();
+        assertEquals(CollectRep.Code.FAIL, result.getCode());
+        assertEquals(0, result.getValuesList().size());
+    }
+
+    @Test
+    void slowlogFailureIsNotAnEmptyLog() {
+        Mockito.when(cmd.slowlogGet(10)).thenThrow(new RedisCommandExecutionException("NOPERM"), new RedisCommandTimeoutException("timeout"));
+        assertEquals(CollectRep.Code.FAIL, collectEnabledSlowlog().getCode());
+        assertEquals(CollectRep.Code.FAIL, collectEnabledSlowlog().getCode());
+    }
+
+    private CollectRep.MetricsData.Builder collectEnabledSlowlog() {
+        redisProtocol.setEnableSlowlog("true");
+        try (MockedStatic<RedisClient> redis = Mockito.mockStatic(RedisClient.class)) {
+            redis.when(() -> RedisClient.create(Mockito.any(ClientResources.class), Mockito.any(RedisURI.class))).thenReturn(client);
+            Mockito.when(client.connect()).thenReturn(connection);
+            Mockito.when(connection.sync()).thenReturn(cmd);
+            return collectSlowlog();
+        }
+    }
+
+    private CollectRep.MetricsData.Builder collectSlowlog() {
+        Metrics metrics = new Metrics();
+        metrics.setRedis(redisProtocol);
+        metrics.setName("slowlog");
+        metrics.setAliasFields(List.of("sample_count", "latest_duration", "max_duration", "avg_duration", "last_timestamp"));
+        CollectRep.MetricsData.Builder result = CollectRep.MetricsData.newBuilder();
+        redisSingleCollect.collect(result, metrics);
+        return result;
     }
 
     @ParameterizedTest

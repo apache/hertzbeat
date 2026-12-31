@@ -31,10 +31,12 @@ import io.lettuce.core.resource.DefaultClientResources;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
+import java.util.LongSummaryStatistics;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -70,6 +72,8 @@ public class RedisCommonCollectImpl extends AbstractCollect {
     private static final String SINGLE = "1";
 
     private static final String CLUSTER_INFO = "cluster";
+
+    private static final int SLOWLOG_LIMIT = 10;
 
     private static final String UNIQUE_IDENTITY = "identity";
 
@@ -107,7 +111,14 @@ public class RedisCommonCollectImpl extends AbstractCollect {
     @Override
     public void collect(CollectRep.MetricsData.Builder builder, Metrics metrics) {
         try {
-            if (Objects.nonNull(metrics.getRedis().getPattern()) && Objects.equals(metrics.getRedis().getPattern(), CLUSTER)) {
+            RedisProtocol redis = metrics.getRedis();
+            if ("slowlog".equals(metrics.getName())) {
+                if (Boolean.parseBoolean(redis.getEnableSlowlog())
+                        && (!StringUtils.hasText(redis.getPattern()) || SINGLE.equals(redis.getPattern()))) {
+                    List<Object> entries = getSingleConnection(redis).sync().slowlogGet(SLOWLOG_LIMIT);
+                    doMetricsData(builder, summarizeSlowlog(entries), metrics);
+                }
+            } else if (CLUSTER.equals(redis.getPattern())) {
                 List<Map<String, String>> redisInfoList = getClusterRedisInfo(metrics);
                 doMetricsDataList(builder, redisInfoList, metrics);
             } else {
@@ -133,6 +144,30 @@ public class RedisCommonCollectImpl extends AbstractCollect {
             builder.setCode(CollectRep.Code.FAIL);
             builder.setMsg(errorMsg);
         }
+    }
+
+    // SLOWLOG GET returns the newest entry first. Keep command arguments and client details out of metrics.
+    private Map<String, String> summarizeSlowlog(List<Object> entries) {
+        if (entries.isEmpty()) {
+            return Map.of("sample_count", "0");
+        }
+        Map<String, String> result = new HashMap<>();
+        LongSummaryStatistics durations = new LongSummaryStatistics();
+        for (Object entry : entries) {
+            if (!(entry instanceof List<?> row) || row.size() < 4
+                    || !(row.get(1) instanceof Number timestamp) || !(row.get(2) instanceof Number duration)) {
+                throw new IllegalArgumentException("Invalid Redis slow log entry");
+            }
+            if (durations.getCount() == 0) {
+                result.put("latest_duration", duration.toString());
+                result.put("last_timestamp", Instant.ofEpochSecond(timestamp.longValue()).toString());
+            }
+            durations.accept(duration.longValue());
+        }
+        result.put("sample_count", Long.toString(durations.getCount()));
+        result.put("max_duration", Long.toString(durations.getMax()));
+        result.put("avg_duration", Double.toString(durations.getAverage()));
+        return result;
     }
 
     /**

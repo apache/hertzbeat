@@ -68,6 +68,11 @@ public class RedisProtocol implements CommonRequestProtocol, Protocol {
     private String timeout;
 
     /**
+     * Opt in to reading the standalone Redis slow log.
+     */
+    private String enableSlowlog;
+
+    /**
      * SSH TUNNEL
      */
     private SshTunnel sshTunnel;

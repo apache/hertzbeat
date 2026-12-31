@@ -5,7 +5,7 @@ sidebar_label: REDIS
 keywords: [ open source monitoring tool, open source Redis monitoring tool, monitoring Redis metrics ]
 ---
 
-> Collect and monitor the general performance Metrics of Redis database. Support REDIS1.0+.
+> HertzBeat uses `INFO server` to check Redis availability before collecting other metrics.
 
 ## Configuration parameter
 
@@ -16,8 +16,32 @@ keywords: [ open source monitoring tool, open source Redis monitoring tool, moni
 | Timeout   | Set the timeout time when SQL query does not respond to data, unit: ms, default: 3000ms          |
 | Username    | Database connection user name, optional                                          |
 | Password     | Database connection password, optional                                          |
+| Collect slow log | Disabled by default. Requires standalone Redis and permission to run `SLOWLOG GET`. |
 
 ### Collection Metric
+
+#### Metric set：slowlog
+
+When enabled, HertzBeat reads up to 10 recent entries with `SLOWLOG GET 10` on each collection.
+Redis controls the slow query threshold and log capacity. HertzBeat does not change these settings or clear the log.
+Command arguments, keys and client details are excluded from the metrics.
+
+| Metric name | Unit | Description |
+|-------------|------|-------------|
+| sample_count | none | Number of entries in this snapshot, from 0 to 10 |
+| latest_duration | μs | Execution time of the most recent entry |
+| max_duration | μs | Longest execution time in the sample |
+| avg_duration | μs | Mean execution time in the sample |
+| last_timestamp | UTC | Time of the most recent entry in ISO 8601 format |
+
+On the monitor's **Realtime** tab, scroll down to **Slow log snapshot (last 10 entries)**. Select **Load more metric groups** if needed.
+Select a duration field to view its history chart. When collection is disabled, the group may still appear without data.
+
+Each point represents a snapshot at collection time. If Redis records no new slow queries, the same durations can appear again.
+More than 10 new entries between collections can push older entries out of the snapshot. Do not sum sample counts to estimate new slow queries.
+Durations measure command execution on the server and exclude network latency.
+An empty log gives a count of zero and leaves the other fields blank. If Redis denies access, only this metric set fails.
+The card can still show the last successful sample. Check its collection time to see whether it is up to date.
 
 #### Metric set：server
 
