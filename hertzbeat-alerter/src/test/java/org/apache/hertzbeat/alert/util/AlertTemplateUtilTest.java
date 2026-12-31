@@ -76,6 +76,17 @@ class AlertTemplateUtilTest {
     }
 
     @Test
+    void renderValidFieldsAroundDotOnlyPaths() {
+        assertEquals("before NullValue NullValue after", AlertTemplateUtil.render(
+                "${first} ${.} ${...} ${last}", Map.of("first", "before", "last", "after")));
+    }
+
+    @Test
+    void preserveExactDotOnlyKey() {
+        assertEquals("literal", AlertTemplateUtil.render("${.}", Map.of(".", "literal")));
+    }
+
+    @Test
     void renderSpecialCharacters() {
         Map<String, Object> param = new HashMap<>();
         param.put("valueWithDollar", "$100");

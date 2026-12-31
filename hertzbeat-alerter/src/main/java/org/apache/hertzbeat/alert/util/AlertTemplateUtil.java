@@ -83,6 +83,9 @@ public final class AlertTemplateUtil {
         }
 
         String[] parts = propertyPath.split("\\.");
+        if (parts.length == 0) {
+            return null;
+        }
         Object current = replaceData.get(parts[0]);
         
         if (current == null) {
