@@ -31,7 +31,7 @@ help:
 # The description and help of this monitoring type
 helpLink:
   zh-CN: https://hertzbeat.apache.org/zh-cn/docs/help/nebulagraph_cluster
-  en-US: https://hertzbeat.apache.org/docs/help/nebulaGraph_cluster
+  en-US: https://hertzbeat.apache.org/docs/help/nebulagraph_cluster
 # Input params define for app api(render web ui by the definition)
 params:
   # field-param field key
