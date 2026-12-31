@@ -266,4 +266,50 @@ class AgentSharedConfigurationReadTest {
                         views));
         assertNull(classify("notice.receiver_get", Map.of("id", 7), Map.of("success", true)));
     }
+
+    @Test
+    void teamsReceiversAreClassifiedAndProtectWebhookSecret() {
+        setup();
+        var teamsNative = new org.apache.hertzbeat.common.entity.alerter.NoticeReceiver();
+        teamsNative.setId(17L);
+        teamsNative.setName("ai-teams-receiver");
+        teamsNative.setType((byte) 17);
+        teamsNative.setTeamsWebHookUrl("https://outlook.office.com/webhook/fixture-teams-secret");
+        var teamsReceiver =
+                new org.apache.hertzbeat.alert.service.NoticeReceiverContractMapper()
+                        .toResponse(teamsNative);
+        var emailReceiver = receivers.get(7L);
+        when(receivers.get(17L)).thenReturn(teamsReceiver);
+        when(receivers.page(null, 0, 2))
+                .thenReturn(
+                        new PageImpl<>(
+                                List.of(emailReceiver, teamsReceiver), PageRequest.of(0, 2), 2));
+
+        var single = invoke("notice.receiver_get", Map.of("id", 17));
+        var singleProof = classify("notice.receiver_get", Map.of("id", 17), single);
+        assertNotNull(singleProof);
+        assertEquals(1, singleProof.count());
+        assertFalse(JsonUtil.toJson(single).contains("fixture-teams-secret"));
+
+        var list = invoke("notice.receiver_list", Map.of("page", 0, "size", 2));
+        var listProof = classify("notice.receiver_list", Map.of("page", 0, "size", 2), list);
+        assertNotNull(listProof);
+        assertEquals(2, listProof.count());
+        assertFalse(JsonUtil.toJson(list).contains("fixture-teams-secret"));
+
+        var leaked = new HashMap<>(single);
+        var leakedOptions = new HashMap<String, Object>();
+        leakedOptions.put(
+                "teamsWebHookUrl", "https://outlook.office.com/webhook/fixture-teams-secret");
+        leaked.put("options", leakedOptions);
+        assertNull(classify("notice.receiver_get", Map.of("id", 17), leaked));
+
+        var unsupportedType = new HashMap<>(single);
+        unsupportedType.put("type", 99);
+        assertNull(classify("notice.receiver_get", Map.of("id", 17), unsupportedType));
+
+        var overflowType = new HashMap<>(single);
+        overflowType.put("type", 256);
+        assertNull(classify("notice.receiver_get", Map.of("id", 17), overflowType));
+    }
 }

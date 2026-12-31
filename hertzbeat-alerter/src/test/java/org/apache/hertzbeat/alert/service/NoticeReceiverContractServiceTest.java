@@ -18,6 +18,7 @@
 package org.apache.hertzbeat.alert.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -115,6 +116,16 @@ class NoticeReceiverContractServiceTest {
 
         assertEquals("missing", result.status());
         verify(noticeConfigService, never()).editReceiver(any(NoticeReceiver.class));
+    }
+
+    @Test
+    void contractMetadataCoversSupportedTypesAndSecrets() {
+        assertTrue(NoticeReceiverContractMapper.isSupportedType(0));
+        assertTrue(NoticeReceiverContractMapper.isSupportedType(17));
+        assertFalse(NoticeReceiverContractMapper.isSupportedType(-1));
+        assertFalse(NoticeReceiverContractMapper.isSupportedType(99));
+        assertFalse(NoticeReceiverContractMapper.isSupportedType(256));
+        assertTrue(NoticeReceiverContractMapper.secretFields().contains("teamsWebHookUrl"));
     }
 
     private NoticeReceiverRequest request(Long id, byte type) {

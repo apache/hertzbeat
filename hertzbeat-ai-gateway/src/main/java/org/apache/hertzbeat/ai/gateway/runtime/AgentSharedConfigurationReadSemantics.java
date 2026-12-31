@@ -22,6 +22,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.apache.hertzbeat.alert.service.NoticeReceiverContractMapper;
 
 /**
  * Explicit shared-asset, receiver and public-status metadata shapes; never delivery or signal
@@ -41,22 +42,6 @@ final class AgentSharedConfigurationReadSemantics {
                     "status_page.component.list",
                     "status_page.incident.get",
                     "status_page.incident.list");
-    private static final Set<String> SECRETS =
-            Set.of(
-                    "hookUrl",
-                    "hookAuthToken",
-                    "wechatId",
-                    "accessToken",
-                    "tgBotToken",
-                    "slackWebHookUrl",
-                    "appSecret",
-                    "discordBotToken",
-                    "smnAk",
-                    "smnSk",
-                    "serverChanToken",
-                    "gotifyToken",
-                    "ntfyToken",
-                    "wpushToken");
 
     static boolean supports(String tool) {
         return TOOLS.contains(tool);
@@ -183,6 +168,7 @@ final class AgentSharedConfigurationReadSemantics {
     }
 
     static boolean receiver(Map<?, ?> value) {
+        Set<String> secrets = NoticeReceiverContractMapper.secretFields();
         if (!(value.get("id") instanceof Number)
                 || !(value.get("name") instanceof String name)
                 || name.isBlank()
@@ -191,11 +177,11 @@ final class AgentSharedConfigurationReadSemantics {
                 || key.isBlank()
                 || !(value.get("options") instanceof Map<?, ?> options)
                 || !(value.get("configuredSecrets") instanceof List<?> configured)
-                || configured.size() > SECRETS.size()
-                || !configured.stream().allMatch(SECRETS::contains)) return false;
+                || configured.size() > secrets.size()
+                || !configured.stream().allMatch(secrets::contains)) return false;
         int n = new BigDecimal(type.toString()).intValueExact();
-        if (n < 0 || n > 16) return false;
-        for (String field : SECRETS) {
+        if (!NoticeReceiverContractMapper.isSupportedType(n)) return false;
+        for (String field : secrets) {
             Object secret = options.get(field);
             if (secret != null && !"[REDACTED]".equals(secret)) return false;
         }
