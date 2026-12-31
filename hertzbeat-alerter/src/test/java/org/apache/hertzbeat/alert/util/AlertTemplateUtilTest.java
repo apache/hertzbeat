@@ -89,6 +89,22 @@ class AlertTemplateUtilTest {
     }
 
     @Test
+    void rendersHyphenatedMetricFields() {
+        Map<String, Object> fields = Map.of("Content-Length", 512, "flink-version", "1.20",
+                "GET-SUCCESS_COUNTER", 21, "address-0", 7);
+        assertEquals("512 / 1.20 / 21 / 7", AlertTemplateUtil.render(
+                "${Content-Length} / ${flink-version} / ${GET-SUCCESS_COUNTER} / ${address-0}", fields));
+    }
+
+    @Test
+    void usesNullValueForEmptyAndMissingHyphenatedFields() {
+        Map<String, Object> fields = new HashMap<>();
+        fields.put("edge-hugegraph-hits", null);
+        assertEquals("NullValue / NullValue", AlertTemplateUtil.render(
+                "${edge-hugegraph-hits} / ${edge-hugegraph-miss}", fields));
+    }
+
+    @Test
     void renderDottedMetricFields() {
         Map<String, Object> param = Map.of(
                 "physical.memory.total", 1024,

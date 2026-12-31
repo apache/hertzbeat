@@ -39,7 +39,7 @@ public final class AlertTemplateUtil {
      * eg: Alert, the instance: ${instance} metrics: ${metrics} is over flow.
      * eg: Log alert: ${log.attributes.level} - ${log.message}
      */
-    private static final Pattern PATTERN = Pattern.compile("\\$\\{([\\w.]+)}");
+    private static final Pattern PATTERN = Pattern.compile("\\$\\{([\\w.-]+)}");
 
     public static String render(String template, Map<String, Object> replaceData) {
         if (!StringUtils.hasText(template)) {
