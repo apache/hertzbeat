@@ -28,10 +28,12 @@ import static org.mockito.Mockito.when;
 import org.apache.hertzbeat.alert.service.AlertDefineService;
 import org.apache.hertzbeat.common.constants.CommonConstants;
 import org.apache.hertzbeat.common.entity.alerter.AlertDefine;
+import org.apache.hertzbeat.common.util.JexlExpressionRunner;
 import org.apache.hertzbeat.manager.pojo.dto.Hierarchy;
 import org.apache.hertzbeat.manager.service.AppService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import java.util.List;
 import java.util.Map;
@@ -152,5 +154,67 @@ class AgentAlertRuleToolServiceTest {
         assertThrows(
                 IllegalArgumentException.class,
                 () -> service.updateAlertRule(9L, Map.of("times", 1.5)));
+    }
+
+    @Test
+    void shouldGroupOrFieldConditionsToPreserveAppAndMetricsScope() {
+        when(appService.getAppHierarchy("hbase_master", "en-US"))
+                .thenReturn(
+                        List.of(
+                                new Hierarchy(
+                                        "metrics", "server", "Server", true, null, null, null,
+                                        List.of())));
+
+        service.createAlertRule(
+                "hbase-memory",
+                "hbase_master",
+                "server",
+                "heap_memory_used > 80 or some_factor < 100",
+                "realtime",
+                null,
+                3,
+                0,
+                null,
+                null,
+                null,
+                null,
+                null,
+                true);
+
+        ArgumentCaptor<AlertDefine> captor = ArgumentCaptor.forClass(AlertDefine.class);
+        verify(alertDefineService).addAlertDefine(captor.capture());
+        String expr = captor.getValue().getExpr();
+
+        assertEquals(
+                Boolean.FALSE,
+                JexlExpressionRunner.evaluate(
+                        expr,
+                        Map.of(
+                                "__app__", "linux",
+                                "__metrics__", "cpu",
+                                "heap_memory_used", 10,
+                                "some_factor", 50)));
+        assertEquals(
+                Boolean.TRUE,
+                JexlExpressionRunner.evaluate(
+                        expr,
+                        Map.of(
+                                "__app__", "hbase_master",
+                                "__metrics__", "server",
+                                "heap_memory_used", 10,
+                                "some_factor", 50)));
+    }
+
+    @Test
+    void shouldRejectBindMonitorsWhenMetricsConditionIsMissing() {
+        AlertDefine rule = AlertDefine.builder().id(11L).name("custom-rule")
+                .type(CommonConstants.METRIC_ALERT_THRESHOLD_TYPE_REALTIME)
+                .expr("(cpu > 90) && (mem > 80)")
+                .labels(Map.of()).annotations(Map.of()).build();
+        when(alertDefineService.getAlertDefine(11L)).thenReturn(rule);
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> service.bindMonitors(11L, List.of(5L), null));
     }
 }
