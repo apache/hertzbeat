@@ -32,6 +32,7 @@ import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -101,6 +102,9 @@ public class MetricsToolsImpl implements MetricsTools {
                     }
 
                     List<Value> values = valueRow.getValues();
+                    if (values == null || fields == null) {
+                        continue;
+                    }
                     for (int i = 0; i < values.size() && i < fields.size(); i++) {
                         Field field = fields.get(i);
                         Value value = values.get(i);
@@ -112,14 +116,19 @@ public class MetricsToolsImpl implements MetricsTools {
                         }
                         response.append("\n");
 
-                        response.append("  Current Value: ").append(value.getOrigin());
+                        String origin = value != null ? value.getOrigin() : null;
+                        response.append("  Current Value: ").append(origin);
 
                         // Add data type indication
-                        try {
-                            Double.parseDouble(value.getOrigin());
-                            response.append(" [Numeric]");
-                        } catch (NumberFormatException e) {
-                            response.append(" [String]");
+                        if (origin == null) {
+                            response.append(" [Null]");
+                        } else {
+                            try {
+                                Double.parseDouble(origin);
+                                response.append(" [Numeric]");
+                            } catch (NumberFormatException e) {
+                                response.append(" [String]");
+                            }
                         }
                         response.append("\n\n");
                     }
@@ -182,10 +191,31 @@ public class MetricsToolsImpl implements MetricsTools {
             response.append("=".repeat(60)).append("\n\n");
 
             if (historyData.getValues() != null && !historyData.getValues().isEmpty()) {
+                String labelFilter = (label != null && !label.trim().isEmpty()) ? label.trim() : null;
+                Map<String, List<Value>> filteredValues = new LinkedHashMap<>();
+                for (Map.Entry<String, List<Value>> entry : historyData.getValues().entrySet()) {
+                    if (entry.getValue() == null) {
+                        continue;
+                    }
+                    if (labelFilter == null || (entry.getKey() != null && entry.getKey().contains(labelFilter))) {
+                        filteredValues.put(entry.getKey(), entry.getValue());
+                    }
+                }
+
+                if (filteredValues.isEmpty()) {
+                    if (labelFilter != null) {
+                        response.append("No historical data points matching label filter '")
+                                .append(labelFilter).append("'.");
+                    } else {
+                        response.append("No historical data points available.");
+                    }
+                    return response.toString();
+                }
+
                 response.append("Field: ").append(historyData.getField() != null ? historyData.getField().getName() : "Unknown").append("\n");
                 
                 // Calculate total data points
-                int totalPoints = historyData.getValues().values().stream()
+                int totalPoints = filteredValues.values().stream()
                         .mapToInt(List::size)
                         .sum();
                 response.append("Data Points: ").append(totalPoints).append("\n");
@@ -193,18 +223,22 @@ public class MetricsToolsImpl implements MetricsTools {
                 // Show sample data points (first 10) from all value lists
                 int count = 0;
                 response.append("\nSample Data Points:\n");
-                for (Map.Entry<String, List<Value>> entry : historyData.getValues().entrySet()) {
+                for (Map.Entry<String, List<Value>> entry : filteredValues.entrySet()) {
                     String labelKey = entry.getKey();
                     List<Value> values = entry.getValue();
                     
                     for (Value value : values) {
-                        if (count >= 10) break;
+                        if (count >= 10) {
+                            break;
+                        }
                         response.append("Label: ").append(labelKey)
                                .append(" | Time: ").append(value.getTime())
                                .append(" | Value: ").append(value.getOrigin()).append("\n");
                         count++;
                     }
-                    if (count >= 10) break;
+                    if (count >= 10) {
+                        break;
+                    }
                 }
                 
                 if (totalPoints > 10) {
