@@ -32,6 +32,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.hertzbeat.common.support.exception.TelemetryStorageUnavailableException;
 import org.apache.hertzbeat.warehouse.db.GreptimeSqlQueryExecutor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -49,9 +50,9 @@ public class GreptimeSemanticGraphQueryRepository implements SemanticGraphQueryR
 
     private static final Duration DEFAULT_CAPABILITY_TTL = Duration.ofMinutes(10);
     private static final Duration DEFAULT_FAILURE_BACKOFF = Duration.ofSeconds(30);
-    private static final String CAPABILITY_SQL = "SELECT table_name FROM information_schema.tables "
+    static final String CAPABILITY_SQL = "SELECT table_name FROM information_schema.tables "
             + "WHERE table_schema = 'greptime_private' AND table_name = 'semantic_relationships' LIMIT 1";
-    private static final String RELATIONSHIP_TABLE = "greptime_private.semantic_relationships";
+    static final String RELATIONSHIP_TABLE = "greptime_private.semantic_relationships";
 
     private final ObjectProvider<GreptimeSqlQueryExecutor> executorProvider;
     private final Clock clock;
@@ -81,7 +82,18 @@ public class GreptimeSemanticGraphQueryRepository implements SemanticGraphQueryR
             return RelationshipQueryResult.unavailable();
         }
         try {
-            List<Map<String, Object>> rows = executor.executeStrict(buildRelationshipSql(query));
+            var input = new GreptimeMapWindow(query.workspaceId(), query.start(), query.end());
+            if (input.firstBucket() >= input.afterBuckets()) {
+                return RelationshipQueryResult.unavailable();
+            }
+            long before = input.ownedRelationshipRows(executor::executeStrict);
+            if (before < 0) {
+                return RelationshipQueryResult.unavailable();
+            }
+            List<Map<String, Object>> rows = executor.executeStrict(buildRelationshipSql(query, input));
+            if (input.ownedRelationshipRows(executor::executeStrict) != before) {
+                return RelationshipQueryResult.unavailable();
+            }
             List<Relationship> relationships = new ArrayList<>(Math.min(rows.size(), query.limit()));
             for (Map<String, Object> row : rows) {
                 if (relationships.size() >= query.limit()) {
@@ -93,6 +105,9 @@ public class GreptimeSemanticGraphQueryRepository implements SemanticGraphQueryR
                 }
             }
             return RelationshipQueryResult.available(relationships);
+        } catch (TelemetryStorageUnavailableException rejected) {
+            // Request-specific ownership and admission failures do not change database capability.
+            return RelationshipQueryResult.unavailable();
         } catch (RuntimeException exception) {
             markUnavailable();
             log.debug("Greptime semantic graph query is unavailable: {}", exception.getMessage());
@@ -132,13 +147,13 @@ public class GreptimeSemanticGraphQueryRepository implements SemanticGraphQueryR
         }
     }
 
-    private String buildRelationshipSql(RelationshipQuery query) {
+    private String buildRelationshipSql(RelationshipQuery query, GreptimeMapWindow input) {
         return "SELECT MAX(observed_at) AS observed_at, src_type, src_id, dst_type, dst_id, rel_type, "
                 + "provenance, MAX(confidence) AS confidence, SUM(request_count) AS request_count, "
                 + "SUM(error_count) AS error_count, SUM(duration_sum) AS duration_sum, "
                 + "SUM(duration_count) AS duration_count FROM " + RELATIONSHIP_TABLE
-                + " WHERE observed_at >= to_timestamp_millis(" + query.start() + ")"
-                + " AND observed_at <= to_timestamp_millis(" + query.end() + ")"
+                + " WHERE observed_at >= to_timestamp_millis(" + input.firstBucket() + ")"
+                + " AND observed_at < to_timestamp_millis(" + input.afterBuckets() + ")"
                 + " AND (" + adjacentPredicate(query.entities()) + ")"
                 + " GROUP BY src_type, src_id, dst_type, dst_id, rel_type, provenance"
                 + " ORDER BY observed_at DESC LIMIT " + query.limit();

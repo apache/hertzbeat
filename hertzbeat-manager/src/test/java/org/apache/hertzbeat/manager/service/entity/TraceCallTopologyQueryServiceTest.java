@@ -44,7 +44,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.apache.hertzbeat.common.entity.manager.EntityIdentity;
 import org.apache.hertzbeat.common.entity.manager.ObserveEntity;
 import org.apache.hertzbeat.common.observability.gateway.AuthTokenScopes;
+import org.apache.hertzbeat.common.observability.gateway.TelemetrySource;
+import org.apache.hertzbeat.common.observability.gateway.TelemetrySourceContext;
 import org.apache.hertzbeat.common.support.exception.CommonException;
+import org.apache.hertzbeat.common.support.exception.TelemetryStorageUnavailableException;
 import org.apache.hertzbeat.warehouse.repository.ServiceGraphPage;
 import org.apache.hertzbeat.warehouse.repository.TraceQueryRepository;
 import org.junit.jupiter.api.Test;
@@ -103,6 +106,25 @@ class TraceCallTopologyQueryServiceTest {
                 traceQueryRepository.queryRecentTraceRows(
                         invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2),
                         invocation.getArgument(3), invocation.getArgument(5), invocation.getArgument(8)));
+    }
+
+    @Test
+    void overviewKeepsAuthorizedSourceAndRejectsSampleFallback() {
+        var route = new TelemetrySourceContext.Route(TelemetrySource.SELF, "hb_self", "team-a");
+        var observed = new java.util.concurrent.atomic.AtomicReference<TelemetrySourceContext.Route>();
+        when(traceQueryRepository.queryTraceServiceGraphRows(eq(1501), eq(1000L), eq(2000L), eq("prod"),
+                eq("team-a"), any(), eq(true))).thenAnswer(invocation -> {
+                    observed.set(TelemetrySourceContext.capture());
+                    throw new TelemetryStorageUnavailableException();
+                });
+        var previous = TelemetrySourceContext.capture();
+        var failure = assertThrows(CommonException.class, () -> TelemetrySourceContext.call(route, () ->
+                traceCallTopologyQueryService.findTraceCallEdgesForOverview("team-a", "prod", 1000L, 2000L, true)));
+        assertEquals("trace_topology_unavailable", failure.getMessage());
+        assertEquals(route, observed.get());
+        assertEquals(previous, TelemetrySourceContext.capture());
+        verify(traceQueryRepository, never()).queryRecentTraceRows(anyInt(), any(), any(), any(), any(), any(),
+                eq("team-a"), anyMap(), any());
     }
 
     @Test

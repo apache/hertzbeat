@@ -47,9 +47,12 @@ public interface SemanticGraphQueryRepository {
     }
 
     /** A bounded relationship lookup adjacent to authoritative HertzBeat entity identities. */
-    record RelationshipQuery(Set<EntityKey> entities, long start, long end, int limit) {
+    record RelationshipQuery(String workspaceId, Set<EntityKey> entities, long start, long end, int limit) {
 
         public RelationshipQuery {
+            if (workspaceId == null || workspaceId.isBlank()) {
+                throw new IllegalArgumentException("Missing semantic graph workspace");
+            }
             entities = Set.copyOf(Objects.requireNonNull(entities, "entities"));
             if (entities.isEmpty() || entities.size() > MAX_QUERY_ENTITIES) {
                 throw new IllegalArgumentException("Semantic graph entity count must be between 1 and "

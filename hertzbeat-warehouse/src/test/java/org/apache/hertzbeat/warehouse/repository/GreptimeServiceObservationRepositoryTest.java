@@ -31,6 +31,7 @@ import static org.mockito.Mockito.when;
 
 import java.util.List;
 import java.util.Map;
+import org.apache.hertzbeat.common.support.exception.TelemetryStorageUnavailableException;
 import org.apache.hertzbeat.warehouse.db.GreptimeSqlQueryExecutor;
 import org.apache.hertzbeat.warehouse.repository.GreptimeServiceObservationRepository.RequestSample;
 import org.apache.hertzbeat.warehouse.repository.GreptimeServiceObservationRepository.RequestSamples;
@@ -83,6 +84,47 @@ class GreptimeServiceObservationRepositoryTest {
                 new RequestSample("a", "2", 1), new RequestSample("b'c", "3", 2)));
         GreptimeEndpointFlow.read(executor, "shop", samples);
         verify(executor).executeStrict(contains(GreptimeServiceSpans.tenant("shop") + " AND trace_id IN ('a','b''c')"));
+    }
+
+    @Test
+    void rejectsAnOversizedMapBeforeRankingOrGroupingAnyRows() {
+        when(executor.executeStrict(anyString())).thenAnswer(invocation -> {
+            String sql = invocation.getArgument(0);
+            if (sql.contains("information_schema.columns")) {
+                return List.of(column("hertzbeat_otlp_traces", "resource_attributes"));
+            }
+            assertTrue(sql.contains("AS over_budget"));
+            assertTrue(sql.contains("LIMIT 1 OFFSET 250000"));
+            assertFalse(sql.contains("GROUP BY"));
+            return List.of(Map.of("over_budget", 1));
+        });
+        var scope = new Scope("demo", 1, 60_000, null, null, null, null);
+        assertThrows(TelemetryStorageUnavailableException.class, () -> repository.findTraced(scope, 501, true));
+    }
+
+    @Test
+    void newArrivalInvalidatesTheUniqueSpanOptimization() {
+        when(executor.executeStrict(anyString())).thenAnswer(invocation -> {
+            String sql = invocation.getArgument(0);
+            if (sql.contains("information_schema.columns")) {
+                return List.of(column("hertzbeat_otlp_traces", "resource_attributes"));
+            }
+            if (sql.contains("AS over_budget")) {
+                return List.of();
+            }
+            if (sql.contains("AS unique_count")) {
+                assertTrue(sql.contains(GreptimeServiceSpans.tenant("demo")));
+                return List.of(Map.of("scan_count", 2L, "local_count", 2L, "unique_count", 2L));
+            }
+            if (sql.contains("AS scan_count")) {
+                return List.of(Map.of("scan_count", 3L));
+            }
+            assertTrue(sql.contains(GreptimeServiceSpans.tenant("demo")));
+            return List.of(Map.of("name", sql.contains("span_rank = 1") ? "verified" : "stale",
+                    "traces", 1, "metrics", 0, "logs", 0, "requests", 1L, "errors", 0L));
+        });
+        var scope = new Scope("demo", 1, 60_000, null, null, null, null);
+        assertEquals("verified", repository.findTraced(scope, 501, true).getFirst().name());
     }
 
     private Map<String, Object> column(String table, String name) {

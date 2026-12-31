@@ -42,6 +42,10 @@ public class GreptimeServiceObservationRepository {
     private static final String SERVER = "span_kind IN ('SPAN_KIND_SERVER','SERVER')";
     private static final String FAILED = "span_status_code IN ('STATUS_CODE_ERROR','ERROR')";
     private final GreptimeSqlQueryExecutor executor;
+    private final GreptimeMapReads<MapRequest, List<Row>> mapReads = new GreptimeMapReads<>();
+
+    private record MapRequest(Scope scope, int limit, boolean hideInternal) {
+    }
 
     /** Exact identity matches distinguish missing dimensions from list filters. */
     public record Scope(String workspace, long start, long end, String search, String environment,
@@ -97,7 +101,26 @@ public class GreptimeServiceObservationRepository {
     }
 
     public List<Row> findTraced(Scope scope, int limit, boolean hideInternal) {
-        return find(scope, limit, true, hideInternal, List.of());
+        if (limit < 1 || limit > 501) {
+            throw new IllegalArgumentException("Invalid service observation limit");
+        }
+        return mapReads.read(new MapRequest(scope, limit, hideInternal), () -> {
+            var input = new GreptimeMapWindow(scope.workspace(), scope.start(), scope.end());
+            var columns = availableColumns();
+            if (!columns.getOrDefault(TRACE_TABLE_NAME, Set.of()).contains("resource_attributes")) {
+                return List.of();
+            }
+            input.checkBudget(executor::executeStrict);
+            long before = input.uniqueNodes(executor::executeStrict, false);
+            if (before >= 0) {
+                var groups = groups(scope, true, hideInternal, List.of(), columns, true);
+                var result = readGroups(groups, limit);
+                if (input.uniqueNodes(executor::executeStrict, true) == before) {
+                    return result;
+                }
+            }
+            return readGroups(groups(scope, true, hideInternal, List.of(), columns, false), limit);
+        });
     }
 
     public List<Row> findExactTraced(Scope scope, List<GreptimeDependencyTrends.Endpoint> services, boolean hideInternal) {
@@ -112,7 +135,10 @@ public class GreptimeServiceObservationRepository {
         if (limit < 1 || limit > 501) {
             throw new IllegalArgumentException("Invalid service observation limit");
         }
-        String groups = groups(scope, tracesOnly, hideInternal, services);
+        return readGroups(groups(scope, tracesOnly, hideInternal, services), limit);
+    }
+
+    private List<Row> readGroups(String groups, int limit) {
         return groups == null ? List.of() : executor.executeStrict(groups + " ORDER BY name, ns, env LIMIT " + limit)
                 .stream().map(GreptimeServiceObservationRepository::row).toList();
     }
@@ -187,17 +213,32 @@ public class GreptimeServiceObservationRepository {
     }
 
     private String groups(Scope scope, boolean tracesOnly, boolean hideInternal, List<GreptimeDependencyTrends.Endpoint> services) {
+        return groups(scope, tracesOnly, hideInternal, services, availableColumns(), false);
+    }
+
+    private Map<String, Set<String>> availableColumns() {
         var columns = new HashMap<String, Set<String>>();
         for (var row : executor.executeStrict("SELECT table_name, column_name FROM information_schema.columns"
                 + " WHERE table_catalog = 'greptime' AND table_schema = current_schema() AND table_name IN ("
                 + literal(METRICS) + "," + literal(LOG_TABLE_NAME) + "," + literal(TRACE_TABLE_NAME) + ")")) {
             columns.computeIfAbsent((String) row.get("table_name"), ignored -> new HashSet<>()).add((String) row.get("column_name"));
         }
+        return columns;
+    }
+
+    private String groups(Scope scope, boolean tracesOnly, boolean hideInternal,
+                          List<GreptimeDependencyTrends.Endpoint> services, Map<String, Set<String>> columns, boolean unique) {
         var sources = new ArrayList<String>();
         if (columns.getOrDefault(TRACE_TABLE_NAME, Set.of()).contains("resource_attributes")) {
-            String spans = tracesOnly
-                    ? GreptimeServiceSpans.mapObservations(scope.workspace(), GreptimeServiceSpans.inWindow("timestamp", scope.start(), scope.end()))
-                    : GreptimeServiceSpans.observations(scope.workspace(), scope.start(), scope.end());
+            String spans;
+            if (unique) {
+                spans = "(SELECT service_name,resource_attributes,span_attributes,timestamp,duration_nano,span_kind,span_status_code"
+                        + " FROM " + TRACE_TABLE_NAME + " WHERE trace_id <> '' AND span_id <> '')";
+            } else if (tracesOnly) {
+                spans = GreptimeServiceSpans.mapObservations(scope.workspace(), GreptimeServiceSpans.inWindow("timestamp", scope.start(), scope.end()));
+            } else {
+                spans = GreptimeServiceSpans.observations(scope.workspace(), scope.start(), scope.end());
+            }
             sources.add(source(scope, spans + " spans", "traces", attribute("service.namespace"),
                     attribute("deployment.environment.name"), GreptimeNativeLogs.WORKSPACE, "timestamp", hideInternal, !services.isEmpty(), false));
         }

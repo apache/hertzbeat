@@ -81,6 +81,7 @@ public class GreptimeTraceQueryRepository implements TraceQueryRepository {
     private final ObjectProvider<GreptimeSqlQueryExecutor> greptimeSqlQueryExecutorProvider;
     private final GreptimeProperties greptimeProperties;
     private final RestTemplate restTemplate;
+    private final GreptimeServiceOverview overview = new GreptimeServiceOverview(this::queryRows);
 
     @Autowired
     public GreptimeTraceQueryRepository(
@@ -795,10 +796,24 @@ public class GreptimeTraceQueryRepository implements TraceQueryRepository {
         boolean includePeers = workspaceId != null && start != null && end != null && end > start
                 && end - start <= GreptimeServiceObservationRepository.MAX_WINDOW_MILLIS;
         if (includePeers) {
+            if (focus == null && CollectionUtils.isEmpty(serviceNames)) {
+                var request = new GreptimeServiceOverview.Request(new GreptimeMapWindow(workspaceId, start, end),
+                        environment, Boolean.TRUE.equals(hideInternal), "", limit);
+                var graph = overview.read(request,
+                        scope -> new ServiceGraphPage(rankedCalls(scope, limit, environment, serviceNames, hideInternal, null, true), null));
+                return ranked(graph.rows(), limit);
+            }
             return GreptimeCallScope.read(workspaceId, start, end, this::queryRows,
                     scope -> rankedCalls(scope, limit, environment, serviceNames, hideInternal, focus, true));
         }
-        return rankedCalls(GreptimeCallScope.general(workspaceId, start, end), limit, environment,
+        // The entity overview also accepts an open interval. Preserve the requested range,
+        // but never let an omitted bound bypass admission and join the entire history.
+        var scope = GreptimeCallScope.general(workspaceId, start, end);
+        if (workspaceId != null && focus == null && CollectionUtils.isEmpty(serviceNames)) {
+            GreptimeMapWindow.checkBudget(this::queryRows, start, end);
+            scope.checkExpandedBudget(this::queryRows);
+        }
+        return rankedCalls(scope, limit, environment,
                 serviceNames, hideInternal, focus, false);
     }
 
@@ -817,7 +832,11 @@ public class GreptimeTraceQueryRepository implements TraceQueryRepository {
         if (inferred.isEmpty()) {
             return calls;
         }
-        return java.util.stream.Stream.concat(calls.stream(), inferred.stream())
+        return ranked(java.util.stream.Stream.concat(calls.stream(), inferred.stream()).toList(), limit);
+    }
+
+    private static List<Map<String, Object>> ranked(List<Map<String, Object>> rows, int limit) {
+        return rows.stream()
                 .sorted(java.util.Comparator.<Map<String, Object>>comparingLong(row -> ((Number) row.get("request_count")).longValue()).reversed()
                         .thenComparing(row -> String.valueOf(row.get("source_service_name")))
                         .thenComparing(row -> String.valueOf(row.get("target_service_name"))))
@@ -830,6 +849,11 @@ public class GreptimeTraceQueryRepository implements TraceQueryRepository {
         if (!StringUtils.hasText(workspace) || start < 0 || end <= start || end - start > GreptimeServiceObservationRepository.MAX_WINDOW_MILLIS
                 || after == null || !after.isEmpty() && !after.matches("[dp][0-9a-f]{64}")) {
             throw new IllegalArgumentException("Invalid service graph page");
+        }
+        if (focus == null) {
+            var request = new GreptimeServiceOverview.Request(new GreptimeMapWindow(workspace, start, end),
+                    environment, hideInternal, after, null);
+            return overview.read(request, spans -> serviceGraphPage(spans, environment, null, hideInternal, after));
         }
         return GreptimeCallScope.read(workspace, start, end, this::queryRows,
                 spans -> serviceGraphPage(spans, environment, focus, hideInternal, after));
@@ -888,24 +912,10 @@ public class GreptimeTraceQueryRepository implements TraceQueryRepository {
         if (Boolean.TRUE.equals(hideInternal)) {
             filters.add(GreptimeServiceNeighborhood.USER_CALLS);
         }
-        String identity = "source_service_name,target_service_name,source_namespace,target_namespace,source_environment,target_environment";
-        String order = " ORDER BY CASE WHEN span_status_code IN ('ERROR','STATUS_CODE_ERROR') THEN 0 ELSE 1 END, timestamp DESC,trace_id,span_id)";
         String scoped = focus != null && focus.depth() == 2
                 ? GreptimeServiceNeighborhood.reportedScope(spans, env, Boolean.TRUE.equals(hideInternal), focus)
                 : spans.spans() + spans.reported();
-        return new StringBuilder(scoped).append(" SELECT ").append(identity)
-                .append(", COUNT(*) AS request_count, SUM(CASE WHEN span_status_code IN ('ERROR','STATUS_CODE_ERROR') THEN 1 ELSE 0 END) AS error_count,")
-                .append("COALESCE(SUM(duration_nano),0) AS duration_sum_nano, COUNT(duration_nano) AS duration_count,")
-                .append("uddsketch_calc(0.95,uddsketch_state(128,0.01,duration_nano))/1000000.0 AS latency_p95_ms,")
-                .append("AVG(duration_nano)/1000000.0 AS latency_avg_ms,")
-                .append(GreptimeServiceSpans.callMeasurements())
-                .append("first_value(trace_id").append(order).append(" AS sample_trace_id,")
-                .append("first_value(span_id").append(order).append(" AS sample_span_id,")
-                .append("first_value(CAST(sample_time AS BIGINT)").append(order).append(" AS sample_time_ns,")
-                .append("first_value(span_name").append(order).append(" AS sample_span_name,")
-                .append("first_value(span_status_code").append(order).append(" AS sample_status_code,")
-                .append("MIN(timestamp) AS first_seen,MAX(timestamp) AS last_seen FROM reported").append(joins)
-                .append(filters.isEmpty() ? "" : " WHERE " + String.join(" AND ", filters)).append(" GROUP BY ").append(identity);
+        return GreptimeServiceSpans.aggregateReported(scoped, joins.toString(), filters, false);
     }
 
     @Override

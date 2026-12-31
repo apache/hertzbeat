@@ -60,7 +60,7 @@ record GreptimeCallScope(String workspace, Long start, Long end, Set<String> out
         return load.apply(general);
     }
 
-    private GreptimeCallScope discoverOutsideTraces(Function<String, List<Map<String, Object>>> query) {
+    GreptimeCallScope discoverOutsideTraces(Function<String, List<Map<String, Object>>> query) {
         // A candidate can be in another workspace. Only use its time range to bound the
         // workspace-qualified read, never to select an ID or attribute a call.
         String probe = historyQuery("CAST(MIN(h.timestamp) AS TIMESTAMP(3)) AS history_first_ms,"
@@ -122,11 +122,24 @@ record GreptimeCallScope(String workspace, Long start, Long end, Set<String> out
         if (outsideTraces == null) {
             return GreptimeServiceSpans.scope(workspace, start, end, measuredServices);
         }
+        return "WITH RECURSIVE scoped AS " + GreptimeServiceSpans.mapObservations(workspace, scanRange());
+    }
+
+    private String scanRange() {
         String window = GreptimeServiceSpans.inWindow("timestamp", start, end);
-        String range = outsideTraces.isEmpty() ? window : GreptimeServiceSpans.inWindow("timestamp", scanStart, scanEnd)
+        return outsideTraces == null || outsideTraces.isEmpty() ? window : GreptimeServiceSpans.inWindow("timestamp", scanStart, scanEnd)
                 + " AND (" + window + " OR trace_id IN ("
                 + outsideTraces.stream().map(GreptimePeerCalls::literal).collect(Collectors.joining(",")) + "))";
-        return "WITH RECURSIVE scoped AS " + GreptimeServiceSpans.mapObservations(workspace, range);
+    }
+
+    void checkExpandedBudget(Function<String, List<Map<String, Object>>> query) {
+        if ((outsideTraces != null && outsideTraces.isEmpty()) || (start == null && end == null)) {
+            return; // The original admission probe already covered this input.
+        }
+        // For a complete fallback the IDs cannot be inlined. Count referenced parents and
+        // linked producers outside the window once, alongside the physical window rows.
+        String history = outsideTraces == null ? historyQuery("1 AS over_budget", "") : null;
+        GreptimeMapWindow.checkInputBudget(query, scanRange(), history);
     }
 
     String reported() {
