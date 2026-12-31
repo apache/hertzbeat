@@ -82,3 +82,16 @@ Run the `docker compose version` command to check if you have a Docker Compose e
 ## FAQ
 
 **The most common problem is network problems, please check in advance**
+
+### Why does the API Keys page return 404?
+
+In the browser's Network panel, check which request returned 404. HertzBeat 1.9.0 lists tokens with
+`GET /api/account/token`. If the page requests `/api/account/api-key/list`, check that the web
+assets and the server come from the same release.
+
+1. Open the same site in a private window and sign in again. If the request path changes, refresh
+   the cached assets for this site.
+2. Run `docker compose images` in the deployment directory and compare the running HertzBeat image
+   with the intended release. If a reverse proxy serves the UI, check its static files and API upstream.
+3. If the expected path still returns 404, check whether the proxy forwards the `/api` prefix.
+   When reporting the issue, include the image tag, request path and status. Omit cookies and tokens.
