@@ -17,6 +17,7 @@
 
 package org.apache.hertzbeat.collector.collect.kafka;
 
+import com.google.common.util.concurrent.Striped;
 import lombok.extern.slf4j.Slf4j;
 
 import org.apache.hertzbeat.collector.collect.AbstractCollect;
@@ -61,6 +62,7 @@ import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.locks.Lock;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -70,6 +72,8 @@ public class KafkaCollectImpl extends AbstractCollect {
     private static final String PARTITION_OFFSET = "Partition_offset";
 
     private final GlobalConnectionCache connectionCommonCache = GlobalConnectionCache.getInstance();
+
+    private static final Striped<Lock> CLIENT_LOCKS = Striped.lock(1_024);
 
     /**
      * Collect the list of topics
@@ -274,30 +278,37 @@ public class KafkaCollectImpl extends AbstractCollect {
     }
 
     protected AdminClient getAdminClient(KafkaProtocol kafkaProtocol) {
-        CacheIdentifier kafkaAdminClientIdentifier = CacheIdentifier.builder()
+        CacheIdentifier key = CacheIdentifier.builder()
                 .ip(kafkaProtocol.getHost()).port(kafkaProtocol.getPort())
                 .build();
-        Optional<AbstractConnection<?>> kafkaClientCache =
-                connectionCommonCache.getCache(kafkaAdminClientIdentifier, true);
-        if (kafkaClientCache.isPresent()) {
-            KafkaConnect kafkaConnect = (KafkaConnect) kafkaClientCache.get();
-            AdminClient adminClient = kafkaConnect.getConnection();
-            if (adminClient != null) {
-                return adminClient;
+        // Concurrent cache misses must not replace and close a client another collector just obtained.
+        Lock lock = CLIENT_LOCKS.get(key);
+        lock.lock();
+        try {
+            Optional<AbstractConnection<?>> cached = connectionCommonCache.getCache(key, true);
+            if (cached.isPresent()) {
+                KafkaConnect connection = (KafkaConnect) cached.get();
+                AdminClient client = connection.getConnection();
+                if (client != null) {
+                    return client;
+                }
+                connectionCommonCache.removeCache(key, connection);
             }
-            // Cached KafkaConnect is present but AdminClient is null, invalidate the cache
-            connectionCommonCache.removeCache(kafkaAdminClientIdentifier);
+            AdminClient client = createAdminClient(kafkaProtocol);
+            if (client != null) {
+                connectionCommonCache.addCache(key, new KafkaConnect(client));
+            }
+            return client;
+        } finally {
+            lock.unlock();
         }
-        // Cached AdminClient was not present or was invalid; create a new AdminClient
+    }
+
+    AdminClient createAdminClient(KafkaProtocol kafkaProtocol) {
         Properties properties = new Properties();
         properties.put(AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG,
                 kafkaProtocol.getHost() + ":" + kafkaProtocol.getPort());
-        AdminClient adminClient = KafkaAdminClient.create(properties);
-        if (adminClient == null) {
-            return null;
-        }
-        connectionCommonCache.addCache(kafkaAdminClientIdentifier, new KafkaConnect(adminClient));
-        return adminClient;
+        return KafkaAdminClient.create(properties);
     }
 
 
