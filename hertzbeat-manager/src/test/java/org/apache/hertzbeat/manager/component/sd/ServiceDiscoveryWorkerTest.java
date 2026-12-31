@@ -108,6 +108,37 @@ class ServiceDiscoveryWorkerTest {
 
 
     @Test
+    void onlySuccessfulEmptyDiscoveryRemovesMissingChildren() {
+        MonitorDao monitors = mock(MonitorDao.class);
+        MonitorBindDao binds = mock(MonitorBindDao.class);
+        MonitorService service = mock(MonitorService.class);
+        var worker = new ServiceDiscoveryWorker(service, mock(ParamDao.class), monitors, binds,
+                mock(CollectorMonitorBindDao.class), mock(CommonDataQueue.class), mock(ManagerWorkerPool.class));
+        Monitor parent = Monitor.builder().id(42L).workspaceId("parent").scrape("http_sd")
+                .status(CommonConstants.MONITOR_UP_CODE).build();
+        when(monitors.findById(42L)).thenReturn(Optional.of(parent));
+        when(binds.findMonitorBindsByBizId(42L)).thenReturn(List.of(
+                MonitorBind.builder().bizId(42L).monitorId(7L).keyStr("old:").build()));
+        when(monitors.countByWorkspaceIdAndIdIn("parent", Set.of(7L))).thenReturn(1L);
+        for (var code : List.of(CollectRep.Code.FAIL, CollectRep.Code.TIMEOUT, CollectRep.Code.UN_REACHABLE)) {
+            try (var data = CollectRep.MetricsData.newBuilder().setId(42L).setApp("http_sd").setCode(code)
+                    .addField(CollectRep.Field.newBuilder().setName("host").setType(CommonConstants.TYPE_STRING).build())
+                    .build()) {
+                worker.reconcile(data);
+            }
+        }
+        org.mockito.Mockito.verifyNoInteractions(service);
+
+        try (var data = CollectRep.MetricsData.newBuilder().setId(42L).setApp("http_sd")
+                .setCode(CollectRep.Code.SUCCESS)
+                .addField(CollectRep.Field.newBuilder().setName("host").setType(CommonConstants.TYPE_STRING).build())
+                .build()) {
+            worker.reconcile(data);
+            verify(service).deleteMonitors(Set.of(7L));
+        }
+    }
+
+    @Test
     void expectedPollInterruptionRestoresStatusAndStopsWithoutErrorDetail() throws Exception {
         CommonDataQueue dataQueue = mock(CommonDataQueue.class);
         when(dataQueue.pollServiceDiscoveryData())
@@ -185,6 +216,7 @@ class ServiceDiscoveryWorkerTest {
         CommonDataQueue dataQueue = mock(CommonDataQueue.class);
         CountDownLatch firstPoll = new CountDownLatch(1);
         CollectRep.MetricsData resumedData = mock(CollectRep.MetricsData.class);
+        when(resumedData.getCode()).thenReturn(CollectRep.Code.SUCCESS);
         when(resumedData.getId()).thenReturn(42L);
         when(dataQueue.pollServiceDiscoveryData())
                 .thenAnswer(invocation -> {
@@ -225,6 +257,7 @@ class ServiceDiscoveryWorkerTest {
     void quiesceWaitsForEnteredMessageAndStartsNoNewWork() throws Exception {
         CommonDataQueue dataQueue = mock(CommonDataQueue.class);
         CollectRep.MetricsData data = mock(CollectRep.MetricsData.class);
+        when(data.getCode()).thenReturn(CollectRep.Code.SUCCESS);
         when(data.getId()).thenReturn(42L);
         when(dataQueue.pollServiceDiscoveryData()).thenReturn(data).thenAnswer(invocation -> {
             new CountDownLatch(1).await();
@@ -274,7 +307,9 @@ class ServiceDiscoveryWorkerTest {
         CommonDataQueue dataQueue = mock(CommonDataQueue.class);
         CollectRep.MetricsData firstData = mock(CollectRep.MetricsData.class);
         CollectRep.MetricsData secondData = mock(CollectRep.MetricsData.class);
+        when(firstData.getCode()).thenReturn(CollectRep.Code.SUCCESS);
         when(firstData.getId()).thenReturn(42L);
+        when(secondData.getCode()).thenReturn(CollectRep.Code.SUCCESS);
         when(secondData.getId()).thenReturn(43L);
         when(dataQueue.pollServiceDiscoveryData()).thenReturn(firstData, secondData).thenAnswer(invocation -> {
             new CountDownLatch(1).await();

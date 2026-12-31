@@ -117,6 +117,10 @@ public class ServiceDiscoveryWorker
     }
 
     void reconcile(CollectRep.MetricsData metricsData) {
+        // A failed collection is not an empty snapshot of the discovered targets.
+        if (metricsData.getCode() != CollectRep.Code.SUCCESS) {
+            return;
+        }
         Monitor parent = monitorDao.findById(metricsData.getId()).orElse(null);
         if (parent == null || !StringUtils.hasText(parent.getWorkspaceId())
                 || !StringUtils.hasText(parent.getScrape()) || CommonConstants.SCRAPE_STATIC.equals(parent.getScrape())
