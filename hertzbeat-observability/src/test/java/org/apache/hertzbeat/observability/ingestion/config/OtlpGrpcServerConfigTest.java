@@ -18,7 +18,9 @@
 package org.apache.hertzbeat.observability.ingestion.config;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -30,12 +32,18 @@ import io.grpc.MethodDescriptor;
 import io.grpc.ServerCall;
 import io.grpc.ServerCallHandler;
 import io.grpc.Status;
+import java.net.InetAddress;
+import java.net.ServerSocket;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.apache.hertzbeat.common.observability.gateway.AuthTokenRequestContext;
 import org.apache.hertzbeat.common.observability.gateway.AuthTokenScopes;
 import org.apache.hertzbeat.common.observability.gateway.ObservabilityAccessTokenGateway;
+import org.apache.hertzbeat.observability.ingestion.grpc.OtlpGrpcLogsService;
+import org.apache.hertzbeat.observability.ingestion.grpc.OtlpGrpcMetricsService;
+import org.apache.hertzbeat.observability.ingestion.grpc.OtlpGrpcTraceService;
+import org.apache.hertzbeat.observability.ingestion.service.OtlpGrpcIngestionService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -44,7 +52,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 /**
- * Test case for {@link OtlpGrpcServerConfig.BearerTokenInterceptor}.
+ * Test case for {@link OtlpGrpcServerConfig.BearerTokenInterceptor} and
+ * {@link OtlpGrpcServerConfig.OtlpGrpcServerRunner}.
  */
 @ExtendWith(MockitoExtension.class)
 class OtlpGrpcServerConfigTest {
@@ -65,6 +74,9 @@ class OtlpGrpcServerConfigTest {
 
     @Mock
     private ServerCallHandler<Object, Object> next;
+
+    @Mock
+    private OtlpGrpcIngestionService ingestionService;
 
     private OtlpGrpcServerConfig.BearerTokenInterceptor interceptor;
 
@@ -232,6 +244,44 @@ class OtlpGrpcServerConfigTest {
         verify(accessTokenGateway).checkManagedTokenAccess("admin", List.of("admin"), 3L);
         verify(accessTokenGateway, never()).touchTokenLastUsedTime(any());
         assertEquals(Status.Code.UNAUTHENTICATED, statusCaptor.getValue().getCode());
+    }
+
+    /**
+     * A bind failure must cost the gRPC channel only, never the whole application: HTTP ingestion
+     * serves the same signals on the main port.
+     */
+    @Test
+    void shouldGiveUpTheGrpcListenerInsteadOfTheApplicationWhenThePortIsTaken() throws Exception {
+        // Bind the same address the runner will use: on BSD-based systems a wildcard socket does not
+        // stop a listener from taking 127.0.0.1 on the same port.
+        try (ServerSocket occupied = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
+            OtlpGrpcServerConfig.OtlpGrpcServerRunner runner = runnerOn(occupied.getLocalPort());
+
+            runner.start();
+
+            assertFalse(runner.isRunning());
+            runner.stop();
+        }
+    }
+
+    @Test
+    void shouldReportTheGrpcListenerRunningOnceItBinds() {
+        // Port 0 lets the system pick a free port.
+        OtlpGrpcServerConfig.OtlpGrpcServerRunner runner = runnerOn(0);
+
+        runner.start();
+
+        try {
+            assertTrue(runner.isRunning());
+        } finally {
+            runner.stop();
+        }
+    }
+
+    private OtlpGrpcServerConfig.OtlpGrpcServerRunner runnerOn(int port) {
+        return new OtlpGrpcServerConfig.OtlpGrpcServerRunner("127.0.0.1", port,
+                new OtlpGrpcMetricsService(ingestionService), new OtlpGrpcLogsService(ingestionService),
+                new OtlpGrpcTraceService(ingestionService), interceptor);
     }
 
     private static Metadata bearerHeaders(String token) {
