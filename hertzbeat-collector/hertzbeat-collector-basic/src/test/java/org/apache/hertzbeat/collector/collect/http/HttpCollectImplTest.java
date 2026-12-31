@@ -24,9 +24,11 @@ import org.apache.hertzbeat.common.constants.CommonConstants;
 import org.apache.hertzbeat.common.entity.job.Metrics;
 import org.apache.hertzbeat.common.entity.job.protocol.HttpProtocol;
 import org.apache.hertzbeat.common.entity.message.CollectRep;
+import org.apache.http.Header;
 import org.apache.http.client.config.CookieSpecs;
 import org.apache.http.client.config.RequestConfig;
 import org.apache.http.client.methods.Configurable;
+import org.apache.http.client.methods.HttpUriRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -103,6 +105,28 @@ class HttpCollectImplTest {
         assertEquals(1234, config.getSocketTimeout());
         assertEquals(4000, config.getConnectionRequestTimeout());
         assertEquals(CookieSpecs.STANDARD, config.getCookieSpec());
+    }
+
+    @Test
+    void customHeadersReplaceDefaultHeaders() {
+        HttpProtocol http = HttpProtocol.builder()
+                .method("GET")
+                .host("127.0.0.1")
+                .port("8080")
+                .url("/orders")
+                .headers(Map.of("user-agent", "Order Monitor/1.0", "Accept", "application/xml", "X-Api-Key", "key"))
+                .build();
+
+        HttpUriRequest request = httpCollectImpl.createHttpRequest(http);
+
+        assertEquals(List.of("Order Monitor/1.0"), headerValues(request, "User-Agent"));
+        assertEquals(List.of("application/xml"), headerValues(request, "Accept"));
+        assertEquals(List.of("key"), headerValues(request, "X-Api-Key"));
+        assertEquals(List.of("Keep-Alive"), headerValues(request, "Connection"));
+    }
+
+    private static List<String> headerValues(HttpUriRequest request, String name) {
+        return Arrays.stream(request.getHeaders(name)).map(Header::getValue).toList();
     }
 
     @Test

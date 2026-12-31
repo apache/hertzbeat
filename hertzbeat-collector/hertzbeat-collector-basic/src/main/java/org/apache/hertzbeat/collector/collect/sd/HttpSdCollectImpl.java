@@ -189,17 +189,17 @@ public class HttpSdCollectImpl extends AbstractCollect {
         // keep-alive
         requestBuilder.addHeader(HttpHeaders.CONNECTION, NetworkConstants.KEEP_ALIVE);
         requestBuilder.addHeader(HttpHeaders.USER_AGENT, NetworkConstants.USER_AGENT);
-        // headers  The custom request header is overwritten here
+        // add accept
+        requestBuilder.addHeader(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE);
+        // custom headers replace the defaults above
         Map<String, String> headers = httpSdProtocol.getHeaders();
         if (headers != null && !headers.isEmpty()) {
             for (Map.Entry<String, String> header : headers.entrySet()) {
                 if (org.springframework.util.StringUtils.hasText(header.getValue())) {
-                    requestBuilder.addHeader(header.getKey(), header.getValue());
+                    requestBuilder.setHeader(header.getKey(), header.getValue());
                 }
             }
         }
-        // add accept
-        requestBuilder.addHeader(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE);
 
         // add authorization
         if (httpSdProtocol.getAuthorization() != null) {
