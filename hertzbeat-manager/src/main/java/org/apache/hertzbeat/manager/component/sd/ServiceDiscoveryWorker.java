@@ -20,6 +20,7 @@ package org.apache.hertzbeat.manager.component.sd;
 import com.google.common.collect.Maps;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
@@ -147,6 +148,7 @@ public class ServiceDiscoveryWorker
                 .findFirst()
                 .map(Param::getParamValue)
                 .orElse("");
+        Set<String> seenTargets = new HashSet<>();
         while (rowWrapper.hasNextRow()) {
             rowWrapper = rowWrapper.nextRow();
             fieldsValue.clear();
@@ -159,6 +161,9 @@ public class ServiceDiscoveryWorker
                     .filter(p -> !p.isEmpty())
                     .orElse(defaultPort);
             final String keyStr = host + ":" + port;
+            if (!seenTargets.add(keyStr)) {
+                continue;
+            }
             final String instance = port.isEmpty() ? host : host + ":" + port;
             if (subMonitorBindMap.containsKey(keyStr)) {
                 subMonitorBindMap.remove(keyStr);

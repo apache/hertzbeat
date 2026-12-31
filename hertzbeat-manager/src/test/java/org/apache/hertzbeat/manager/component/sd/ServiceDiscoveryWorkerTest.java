@@ -43,6 +43,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.apache.hertzbeat.common.constants.CommonConstants;
 import org.apache.hertzbeat.common.entity.manager.Monitor;
 import org.apache.hertzbeat.common.entity.manager.MonitorBind;
+import org.apache.hertzbeat.common.entity.manager.Param;
 import org.apache.hertzbeat.common.entity.message.CollectRep;
 import org.apache.hertzbeat.common.observability.gateway.AuthTokenRequestContext;
 import org.apache.hertzbeat.common.queue.CommonDataQueue;
@@ -57,9 +58,43 @@ import org.apache.hertzbeat.manager.scheduler.ManagerWorkerPool;
 import org.apache.hertzbeat.manager.service.MonitorService;
 import org.apache.hertzbeat.manager.service.entity.MonitorWorkspace;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.slf4j.LoggerFactory;
 
 class ServiceDiscoveryWorkerTest {
+
+    @Test
+    void reconcileEachTargetOnceAfterApplyingDefaultPort() {
+        MonitorDao monitors = mock(MonitorDao.class);
+        MonitorBindDao binds = mock(MonitorBindDao.class);
+        MonitorService service = mock(MonitorService.class);
+        ParamDao params = mock(ParamDao.class);
+        var worker = new ServiceDiscoveryWorker(service, params, monitors, binds,
+                mock(CollectorMonitorBindDao.class), mock(CommonDataQueue.class), mock(ManagerWorkerPool.class));
+        Monitor parent = Monitor.builder().id(42L).workspaceId("parent").app("http").name("sd").scrape("http_sd")
+                .status(CommonConstants.MONITOR_UP_CODE).build();
+        when(monitors.findById(42L)).thenReturn(Optional.of(parent));
+        when(params.findParamsByMonitorId(42L)).thenReturn(List.of(
+                Param.builder().field("port").paramValue("80").build()));
+        when(binds.findMonitorBindsByBizId(42L)).thenReturn(List.of(
+                MonitorBind.builder().bizId(42L).monitorId(7L).keyStr("server:80").build()));
+        when(monitors.countByWorkspaceIdAndIdIn("parent", Set.of(7L))).thenReturn(1L);
+
+        var builder = CollectRep.MetricsData.newBuilder().setId(42L).setApp("http_sd")
+                .addField(CollectRep.Field.newBuilder().setName("host").setType(CommonConstants.TYPE_STRING).build())
+                .addField(CollectRep.Field.newBuilder().setName("port").setType(CommonConstants.TYPE_STRING).build());
+        for (String port : List.of("", "80", "8080", "8080")) {
+            builder.addValueRow(CollectRep.ValueRow.newBuilder().addColumn("server").addColumn(port).build());
+        }
+        try (var data = builder.build()) {
+            worker.reconcile(data);
+        }
+        var child = ArgumentCaptor.forClass(Monitor.class);
+        verify(service).addMonitor(child.capture(), any(), any(), any());
+        assertThat(child.getValue().getInstance()).isEqualTo("server:8080");
+        verify(binds).save(any());
+        verify(service).deleteMonitors(Set.of());
+    }
 
     @Test
     void discoveryUsesPersistedParentScopeAndRejectsForeignChildrenBeforeChanges() {
