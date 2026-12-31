@@ -43,10 +43,13 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.http.converter.HttpMessageNotWritableException;
+import org.springframework.util.StringUtils;
 import org.springframework.validation.BindException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -185,6 +188,33 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.UNSUPPORTED_MEDIA_TYPE)
                 .headers(exception.getHeaders())
                 .body(Message.fail(PARAM_INVALID_CODE, "Unsupported media type"));
+    }
+
+    /**
+     * Handle missing or type-mismatched request parameters as client errors.
+     * @param exception request parameter binding exception
+     * @return bad request response
+     */
+    @ExceptionHandler({MissingServletRequestParameterException.class, MethodArgumentTypeMismatchException.class})
+    @ResponseBody
+    ResponseEntity<Message<Void>> handleRequestParameterException(Exception exception) {
+        String errorMessage = "Invalid request parameter";
+        if (exception instanceof MissingServletRequestParameterException missing) {
+            String parameterName = missing.getParameterName();
+            if (StringUtils.hasText(parameterName)) {
+                errorMessage = "Required request parameter '" + parameterName + "' is missing";
+            } else {
+                errorMessage = "Required request parameter is missing";
+            }
+        } else if (exception instanceof MethodArgumentTypeMismatchException mismatch) {
+            String parameterName = mismatch.getName();
+            if (StringUtils.hasText(parameterName)) {
+                errorMessage = "Invalid value for request parameter '" + parameterName + "'";
+            }
+        }
+        log.info("[invalid request parameter]-{}", errorMessage);
+        Message<Void> message = Message.fail(PARAM_INVALID_CODE, errorMessage);
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(message);
     }
 
     /**

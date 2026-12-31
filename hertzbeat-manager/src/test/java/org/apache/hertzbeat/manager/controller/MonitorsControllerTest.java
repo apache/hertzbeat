@@ -18,6 +18,8 @@
 package org.apache.hertzbeat.manager.controller;
 
 import static org.hamcrest.Matchers.aMapWithSize;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.doNothing;
@@ -27,6 +29,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -46,6 +49,7 @@ import org.apache.hertzbeat.common.util.JsonUtil;
 import org.apache.hertzbeat.manager.service.impl.MonitorServiceImpl;
 import org.apache.hertzbeat.manager.service.importtask.ImportTaskStatus;
 import org.apache.hertzbeat.manager.service.importtask.ImportTaskView;
+import org.apache.hertzbeat.manager.support.GlobalExceptionHandler;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -414,5 +418,35 @@ class MonitorsControllerTest {
                         .param("type", type))
                 .andExpect(status().isOk())
                 .andReturn();
+    }
+
+    @Test
+    void exportWithoutIdsReturnsBadRequestWithGlobalExceptionHandler() throws Exception {
+        MockMvc adviceMockMvc = MockMvcBuilders.standaloneSetup(monitorsController)
+                .setControllerAdvice(new GlobalExceptionHandler())
+                .build();
+
+        adviceMockMvc.perform(MockMvcRequestBuilders.get("/api/monitors/export"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value((int) CommonConstants.PARAM_INVALID_CODE))
+                .andExpect(jsonPath("$.msg").value("Required request parameter 'ids' is missing"));
+
+        verifyNoInteractions(monitorService);
+    }
+
+    @Test
+    void getMonitorsWithNonNumericPageIndexReturnsBadRequestWithoutEchoingValue() throws Exception {
+        MockMvc adviceMockMvc = MockMvcBuilders.standaloneSetup(monitorsController)
+                .setControllerAdvice(new GlobalExceptionHandler())
+                .build();
+
+        adviceMockMvc.perform(MockMvcRequestBuilders.get("/api/monitors")
+                        .param("pageIndex", "not-a-number"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value((int) CommonConstants.PARAM_INVALID_CODE))
+                .andExpect(jsonPath("$.msg").value("Invalid value for request parameter 'pageIndex'"))
+                .andExpect(content().string(not(containsString("not-a-number"))));
+
+        verifyNoInteractions(monitorService);
     }
 }
