@@ -24,6 +24,7 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Supplier;
 
 import org.apache.hertzbeat.alert.dao.AlertSilenceDao;
@@ -81,8 +82,9 @@ public class AlarmSilenceReduce {
             if (!match && groupAlert.getGroupLabels() != null) {
                 Map<String, String> labels = alertSilence.getLabels();
                 Map<String, String> alertLabels = groupAlert.getGroupLabels();
-                match = labels.entrySet().stream().anyMatch(item ->
-                    alertLabels.containsKey(item.getKey()) && item.getValue().equals(alertLabels.get(item.getKey())));
+                // every configured label must match, as the silence form describes
+                match = labels != null && !labels.isEmpty() && labels.entrySet().stream().allMatch(item ->
+                    alertLabels.containsKey(item.getKey()) && Objects.equals(item.getValue(), alertLabels.get(item.getKey())));
             }
 
             if (match) {

@@ -110,6 +110,75 @@ class AlarmSilenceReduceTest {
     }
 
     @Test
+    void whenAlertMatchesOnlySomeSilenceLabels_shouldForwardAlert() {
+        AlertSilence silenceRule = AlertSilence.builder()
+                .id(3L)
+                .enable(true)
+                .matchAll(false)
+                .type((byte) 0)
+                .labels(createLabels("service", "web", "instance", "web-01"))
+                .periodStart(LocalDateTime.now().minusHours(1).atZone(ZoneId.systemDefault()))
+                .periodEnd(LocalDateTime.now().plusHours(1).atZone(ZoneId.systemDefault()))
+                .times(0)
+                .build();
+
+        when(alertSilenceDao.findAlertSilencesByEnableTrue()).thenReturn(Collections.singletonList(silenceRule));
+        when(alertNoticeDispatch.dispatchAlarm(any())).thenReturn(true);
+
+        GroupAlert alert = createGroupAlert("firing", createLabels("service", "web", "instance", "web-02"));
+        alarmSilenceReduce.silenceAlarm(alert);
+
+        verify(alertNoticeDispatch).dispatchAlarm(alert);
+        verify(alertSilenceDao, never()).incrementTimesById(any());
+    }
+
+    @Test
+    void whenAlertMatchesEverySilenceLabel_shouldNotForwardAlert() {
+        AlertSilence silenceRule = AlertSilence.builder()
+                .id(4L)
+                .enable(true)
+                .matchAll(false)
+                .type((byte) 0)
+                .labels(createLabels("service", "web", "instance", "web-01"))
+                .periodStart(LocalDateTime.now().minusHours(1).atZone(ZoneId.systemDefault()))
+                .periodEnd(LocalDateTime.now().plusHours(1).atZone(ZoneId.systemDefault()))
+                .times(0)
+                .build();
+
+        when(alertSilenceDao.findAlertSilencesByEnableTrue()).thenReturn(Collections.singletonList(silenceRule));
+        when(alertSilenceDao.incrementTimesById(4L)).thenReturn(1);
+
+        GroupAlert alert = createGroupAlert("firing",
+                createLabels("service", "web", "instance", "web-01", "severity", "critical"));
+
+        assertTrue(alarmSilenceReduce.silenceAlarm(alert));
+        verify(alertNoticeDispatch, never()).dispatchAlarm(alert);
+        verify(alertSilenceDao).incrementTimesById(4L);
+    }
+
+    @Test
+    void whenSilenceRuleHasNoLabelsAndNotMatchAll_shouldForwardAlert() {
+        AlertSilence silenceRule = AlertSilence.builder()
+                .id(5L)
+                .enable(true)
+                .matchAll(false)
+                .type((byte) 0)
+                .labels(new HashMap<>())
+                .periodStart(LocalDateTime.now().minusHours(1).atZone(ZoneId.systemDefault()))
+                .periodEnd(LocalDateTime.now().plusHours(1).atZone(ZoneId.systemDefault()))
+                .times(0)
+                .build();
+
+        when(alertSilenceDao.findAlertSilencesByEnableTrue()).thenReturn(Collections.singletonList(silenceRule));
+
+        GroupAlert alert = createGroupAlert("firing", createLabels("service", "web"));
+        alarmSilenceReduce.silenceAlarm(alert);
+
+        verify(alertNoticeDispatch).dispatchAlarm(alert);
+        verify(alertSilenceDao, never()).incrementTimesById(any());
+    }
+
+    @Test
     void whenMatchingCyclicSilenceRuleShouldNotForwardAlert() {
         ZoneId zone = ZoneId.of("UTC");
         ZonedDateTime now = ZonedDateTime.of(2026, 12, 7, 14, 0, 0, 0, zone);
