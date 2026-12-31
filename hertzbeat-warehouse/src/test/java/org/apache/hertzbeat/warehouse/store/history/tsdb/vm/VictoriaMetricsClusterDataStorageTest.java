@@ -25,6 +25,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -32,7 +33,13 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import org.apache.hertzbeat.common.constants.CommonConstants;
+import org.apache.hertzbeat.common.constants.MetricDataConstants;
+import org.apache.hertzbeat.common.entity.message.CollectRep;
 import org.apache.hertzbeat.common.timer.TimerTask;
+import org.apache.hertzbeat.common.util.JsonUtil;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -220,6 +227,175 @@ class VictoriaMetricsClusterDataStorageTest {
         }
     }
 
+    @Test
+    void saveDataEmitsEachMetricOnceWithAllRowLabels() {
+        mockHealthCheck();
+        List<String> payloads = new CopyOnWriteArrayList<>();
+        when(restTemplate.postForEntity(anyString(), any(HttpEntity.class), eq(String.class)))
+                .thenAnswer(invocation -> {
+                    HttpEntity<String> request = invocation.getArgument(1);
+                    payloads.add(request.getBody());
+                    return ResponseEntity.noContent().build();
+                });
+        VictoriaMetricsClusterDataStorage storage = createStorage(10, 0);
+        long timestamp = 1_712_733_600_123L;
+
+        try (CollectRep.MetricsData metricsData = CollectRep.MetricsData.newBuilder()
+                .setId(42L)
+                .setApp("linux")
+                .setMetrics("cpu")
+                .setTime(timestamp)
+                .setCode(CollectRep.Code.SUCCESS)
+                .addMetadata(MetricDataConstants.INSTANCE, "127.0.0.1:8080")
+                .setLabels(Map.of("region", "west"))
+                .addField(CollectRep.Field.newBuilder()
+                        .setName("usage").setType(CommonConstants.TYPE_NUMBER).setLabel(false).build())
+                .addField(CollectRep.Field.newBuilder()
+                        .setName("system").setType(CommonConstants.TYPE_NUMBER).setLabel(false).build())
+                .addField(CollectRep.Field.newBuilder()
+                        .setName("note").setType(CommonConstants.TYPE_STRING).setLabel(false).build())
+                .addField(CollectRep.Field.newBuilder()
+                        .setName("core").setType(CommonConstants.TYPE_STRING).setLabel(true).build())
+                .addValueRow(CollectRep.ValueRow.newBuilder()
+                        .setColumns(List.of("68.7", "12.3", "ok", "cpu0"))
+                        .build())
+                .build()) {
+            storage.saveData(metricsData);
+        } finally {
+            storage.destroy();
+        }
+
+        assertThat(payloads).hasSize(1);
+        List<VictoriaMetricsDataStorage.VictoriaMetricsContent> contents = parseContents(payloads.get(0));
+        assertThat(contents).hasSize(2);
+        Map<String, VictoriaMetricsDataStorage.VictoriaMetricsContent> byName = contents.stream()
+                .collect(Collectors.toMap(content -> content.getMetric().get("__name__"), Function.identity()));
+        assertThat(byName).containsOnlyKeys("cpu_usage", "cpu_system");
+        assertThat(byName.get("cpu_usage").getValues()).containsExactly(68.7d);
+        assertThat(byName.get("cpu_usage").getTimestamps()).containsExactly(timestamp);
+        assertThat(byName.get("cpu_usage").getMetric())
+                .containsEntry("core", "cpu0")
+                .containsEntry("job", "linux")
+                .containsEntry("instance", "127.0.0.1:8080")
+                .containsEntry("__metrics__", "cpu")
+                .containsEntry("__metric__", "usage")
+                .containsEntry("__monitor_id__", "42")
+                .containsEntry("region", "west");
+        assertThat(byName.get("cpu_system").getValues()).containsExactly(12.3d);
+        assertThat(byName.get("cpu_system").getTimestamps()).containsExactly(timestamp);
+        assertThat(byName.get("cpu_system").getMetric())
+                .containsEntry("core", "cpu0")
+                .containsEntry("job", "linux")
+                .containsEntry("instance", "127.0.0.1:8080")
+                .containsEntry("__metrics__", "cpu")
+                .containsEntry("__metric__", "system")
+                .containsEntry("__monitor_id__", "42")
+                .containsEntry("region", "west");
+    }
+
+    @Test
+    void saveDataIsolatesMultipleRowsInBufferedBatchMode() {
+        mockHealthCheck();
+        List<String> payloads = new CopyOnWriteArrayList<>();
+        when(restTemplate.postForEntity(anyString(), any(HttpEntity.class), eq(String.class)))
+                .thenAnswer(invocation -> {
+                    HttpEntity<String> request = invocation.getArgument(1);
+                    payloads.add(request.getBody());
+                    return ResponseEntity.noContent().build();
+                });
+        VictoriaMetricsClusterDataStorage storage = createStorage(10, 3600);
+        long timestamp = 1_712_733_600_456L;
+
+        try (CollectRep.MetricsData metricsData = CollectRep.MetricsData.newBuilder()
+                .setId(43L)
+                .setApp("linux")
+                .setMetrics("cpu")
+                .setTime(timestamp)
+                .setCode(CollectRep.Code.SUCCESS)
+                .addMetadata(MetricDataConstants.INSTANCE, "127.0.0.1:8080")
+                .addField(CollectRep.Field.newBuilder()
+                        .setName("usage").setType(CommonConstants.TYPE_NUMBER).setLabel(false).build())
+                .addField(CollectRep.Field.newBuilder()
+                        .setName("system").setType(CommonConstants.TYPE_NUMBER).setLabel(false).build())
+                .addField(CollectRep.Field.newBuilder()
+                        .setName("core").setType(CommonConstants.TYPE_STRING).setLabel(true).build())
+                .addValueRow(CollectRep.ValueRow.newBuilder()
+                        .setColumns(List.of("68.7", "12.3", "cpu0"))
+                        .build())
+                .addValueRow(CollectRep.ValueRow.newBuilder()
+                        .setColumns(List.of("45.2", "8.1", "cpu1"))
+                        .build())
+                .build()) {
+            storage.saveData(metricsData);
+        } finally {
+            storage.destroy();
+        }
+
+        assertThat(payloads).hasSize(1);
+        List<VictoriaMetricsDataStorage.VictoriaMetricsContent> contents = parseContents(payloads.get(0));
+        assertThat(contents).hasSize(4);
+        Map<String, Double> valuesBySeries = contents.stream()
+                .collect(Collectors.toMap(
+                        content -> content.getMetric().get("core") + ":" + content.getMetric().get("__name__"),
+                        content -> content.getValues()[0]));
+        assertThat(valuesBySeries)
+                .containsEntry("cpu0:cpu_usage", 68.7d)
+                .containsEntry("cpu0:cpu_system", 12.3d)
+                .containsEntry("cpu1:cpu_usage", 45.2d)
+                .containsEntry("cpu1:cpu_system", 8.1d);
+    }
+
+    @Test
+    void saveDataEmitsSingleSampleWithAllLabelsForPrometheusAutoMetrics() {
+        mockHealthCheck();
+        List<String> payloads = new CopyOnWriteArrayList<>();
+        when(restTemplate.postForEntity(anyString(), any(HttpEntity.class), eq(String.class)))
+                .thenAnswer(invocation -> {
+                    HttpEntity<String> request = invocation.getArgument(1);
+                    payloads.add(request.getBody());
+                    return ResponseEntity.noContent().build();
+                });
+        VictoriaMetricsClusterDataStorage storage = createStorage(10, 0);
+        long timestamp = 1_712_733_600_789L;
+
+        try (CollectRep.MetricsData metricsData = CollectRep.MetricsData.newBuilder()
+                .setId(99L)
+                .setApp(CommonConstants.PROMETHEUS_APP_PREFIX + "node")
+                .setMetrics("node_cpu_seconds_total")
+                .setTime(timestamp)
+                .setCode(CollectRep.Code.SUCCESS)
+                .addMetadata(MetricDataConstants.INSTANCE, "10.0.0.1:9100")
+                .addField(CollectRep.Field.newBuilder()
+                        .setName("value").setType(CommonConstants.TYPE_NUMBER).setLabel(false).build())
+                .addField(CollectRep.Field.newBuilder()
+                        .setName("mode").setType(CommonConstants.TYPE_STRING).setLabel(true).build())
+                .addField(CollectRep.Field.newBuilder()
+                        .setName("cpu").setType(CommonConstants.TYPE_STRING).setLabel(true).build())
+                .addValueRow(CollectRep.ValueRow.newBuilder()
+                        .setColumns(List.of("123.5", "idle", "0"))
+                        .build())
+                .build()) {
+            storage.saveData(metricsData);
+        } finally {
+            storage.destroy();
+        }
+
+        assertThat(payloads).hasSize(1);
+        List<VictoriaMetricsDataStorage.VictoriaMetricsContent> contents = parseContents(payloads.get(0));
+        assertThat(contents).hasSize(1);
+        VictoriaMetricsDataStorage.VictoriaMetricsContent content = contents.get(0);
+        assertThat(content.getValues()).containsExactly(123.5d);
+        assertThat(content.getTimestamps()).containsExactly(timestamp);
+        assertThat(content.getMetric())
+                .containsEntry("__name__", "node_cpu_seconds_total")
+                .containsEntry("job", "node")
+                .containsEntry("instance", "10.0.0.1:9100")
+                .containsEntry("mode", "idle")
+                .containsEntry("cpu", "0")
+                .containsEntry("__monitor_id__", "99")
+                .doesNotContainKeys("__metrics__", "__metric__");
+    }
+
     private void mockHealthCheck() {
         when(restTemplate.exchange(
                 anyString(),
@@ -245,5 +421,12 @@ class VictoriaMetricsClusterDataStorageTest {
 
     private static long lineCount(String body) {
         return body.lines().filter(line -> !line.isBlank()).count();
+    }
+
+    private static List<VictoriaMetricsDataStorage.VictoriaMetricsContent> parseContents(String body) {
+        return body.lines()
+                .filter(line -> !line.isBlank())
+                .map(line -> JsonUtil.fromJson(line, VictoriaMetricsDataStorage.VictoriaMetricsContent.class))
+                .toList();
     }
 }

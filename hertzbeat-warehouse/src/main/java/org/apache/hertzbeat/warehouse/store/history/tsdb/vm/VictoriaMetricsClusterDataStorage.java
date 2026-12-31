@@ -254,33 +254,33 @@ public class VictoriaMetricsClusterDataStorage extends AbstractHistoryDataStorag
                     if (label && !CommonConstants.NULL_VALUE.equals(value)) {
                         labels.put(cell.getField().getName(), value);
                     }
+                });
 
-                    for (Map.Entry<String, Double> entry : fieldsValue.entrySet()) {
-                        if (entry.getKey() != null && entry.getValue() != null) {
-                            try {
-                                labels.putAll(defaultLabels);
-                                String labelName = isPrometheusAuto ? metricsData.getMetrics()
-                                    : metricsData.getMetrics() + SPILT + entry.getKey();
-                                labels.put(LABEL_KEY_NAME, labelName);
-                                if (!isPrometheusAuto) {
-                                    labels.put(MONITOR_METRIC_KEY, entry.getKey());
-                                }
-                                labels.put(LABEL_KEY_MONITOR_ID, String.valueOf(metricsData.getId()));
-                                // add customized labels as identifier
-                                VictoriaMetricsDataStorage.addCustomizedLabels(labels, customizedLabels);
-                                VictoriaMetricsDataStorage.VictoriaMetricsContent content = VictoriaMetricsDataStorage.VictoriaMetricsContent.builder()
-                                    .metric(new HashMap<>(labels))
-                                    .values(new Double[]{entry.getValue()})
-                                    .timestamps(timestamp)
-                                    .build();
-                                contentList.add(content);
-                            } catch (Exception e) {
-                                log.error("combine metrics data error: {}.", e.getMessage(), e);
+                for (Map.Entry<String, Double> entry : fieldsValue.entrySet()) {
+                    if (entry.getKey() != null && entry.getValue() != null) {
+                        try {
+                            labels.putAll(defaultLabels);
+                            String labelName = isPrometheusAuto ? metricsData.getMetrics()
+                                : metricsData.getMetrics() + SPILT + entry.getKey();
+                            labels.put(LABEL_KEY_NAME, labelName);
+                            if (!isPrometheusAuto) {
+                                labels.put(MONITOR_METRIC_KEY, entry.getKey());
                             }
-
+                            labels.put(LABEL_KEY_MONITOR_ID, String.valueOf(metricsData.getId()));
+                            // add customized labels as identifier
+                            VictoriaMetricsDataStorage.addCustomizedLabels(labels, customizedLabels);
+                            VictoriaMetricsDataStorage.VictoriaMetricsContent content =
+                                    VictoriaMetricsDataStorage.VictoriaMetricsContent.builder()
+                                            .metric(new HashMap<>(labels))
+                                            .values(new Double[]{entry.getValue()})
+                                            .timestamps(timestamp)
+                                            .build();
+                            contentList.add(content);
+                        } catch (Exception e) {
+                            log.error("combine metrics data error: {}.", e.getMessage(), e);
                         }
                     }
-                });
+                }
             }
 
             if (contentList.isEmpty()) {
