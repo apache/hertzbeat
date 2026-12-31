@@ -77,6 +77,14 @@ class MetricRollupPlanTest {
                 months.boundaries(epoch("2026-02-28T04:59:59Z"), epoch("2026-03-31T04:00:00Z")));
     }
 
+    @Test
+    void includesStartingBucketAfterSkippedDay() {
+        var days = new MetricCalendarWindow("day", "12:00", "Pacific/Apia");
+        // Apia skipped December 30, so at 08:00 on December 31 the previous noon was December 29.
+        assertEquals(List.of(epoch("2011-12-29T22:00:00Z"), epoch("2011-12-30T22:00:00Z")),
+                days.boundaries(epoch("2011-12-30T18:00:00Z"), epoch("2011-12-30T19:00:00Z")));
+    }
+
     private static long epoch(String instant) {
         return Instant.parse(instant).toEpochMilli();
     }
