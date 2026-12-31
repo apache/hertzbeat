@@ -282,6 +282,64 @@ class AlarmGroupReduceTest {
     }
 
     /**
+     * Regression for issue #4606: an alert that joins a group which was already notified must be
+     * sent at the next group interval, not held back until the repeat interval elapses.
+     */
+    @Test
+    void newAlertJoiningNotifiedFiringGroupIsSentAtGroupInterval() throws Exception {
+        alarmGroupReduce.refreshGroupDefines(Collections.singletonList(instanceRule(3600)));
+
+        alarmGroupReduce.processGroupAlert(instanceAlert("cpu", "firing", "host1"));
+        dispatchAndDrain();
+        alarmGroupReduce.processGroupAlert(instanceAlert("mem", "firing", "host1"));
+        dispatchAndDrain();
+
+        ArgumentCaptor<GroupAlert> captor = ArgumentCaptor.forClass(GroupAlert.class);
+        verify(alarmInhibitReduce, times(2)).inhibitAlarm(captor.capture());
+        assertEquals(List.of("cpu", "mem"), captor.getAllValues().get(1).getAlerts().stream()
+                .map(SingleAlert::getFingerprint).sorted().toList());
+    }
+
+    /**
+     * The repeat interval still throttles a firing group whose members did not change,
+     * including after a new member has been notified.
+     */
+    @Test
+    void unchangedFiringGroupWaitsForRepeatInterval() throws Exception {
+        alarmGroupReduce.refreshGroupDefines(Collections.singletonList(instanceRule(3600)));
+
+        alarmGroupReduce.processGroupAlert(instanceAlert("cpu", "firing", "host1"));
+        dispatchAndDrain();
+        alarmGroupReduce.processGroupAlert(instanceAlert("cpu", "firing", "host1"));
+        dispatchAndDrain();
+        alarmGroupReduce.processGroupAlert(instanceAlert("mem", "firing", "host1"));
+        dispatchAndDrain();
+        alarmGroupReduce.processGroupAlert(instanceAlert("cpu", "firing", "host1"));
+        alarmGroupReduce.processGroupAlert(instanceAlert("mem", "firing", "host1"));
+        dispatchAndDrain();
+
+        verify(alarmInhibitReduce, times(2)).inhibitAlarm(any());
+    }
+
+    /**
+     * An alert that fires again after its recovery was notified rejoins the group as a new member.
+     */
+    @Test
+    void alertFiringAgainAfterRecoveryIsSentAtGroupInterval() throws Exception {
+        alarmGroupReduce.refreshGroupDefines(Collections.singletonList(instanceRule(3600)));
+
+        alarmGroupReduce.processGroupAlert(instanceAlert("cpu", "firing", "host1"));
+        alarmGroupReduce.processGroupAlert(instanceAlert("mem", "firing", "host1"));
+        dispatchAndDrain();
+        alarmGroupReduce.processGroupAlert(instanceAlert("cpu", "resolved", "host1"));
+        dispatchAndDrain();
+        alarmGroupReduce.processGroupAlert(instanceAlert("cpu", "firing", "host1"));
+        dispatchAndDrain();
+
+        verify(alarmInhibitReduce, times(3)).inhibitAlarm(any());
+    }
+
+    /**
      * A resolved alert whose firing phase was never seen (e.g. after a restart) is still
      * emitted once, but reposts of it are deduplicated.
      */

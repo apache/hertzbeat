@@ -22,6 +22,7 @@ import com.google.common.util.concurrent.ThreadFactoryBuilder;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
@@ -361,9 +362,14 @@ public class AlarmGroupReduce implements DisposableBean {
                 long repeatInterval = ruleConfig != null && ruleConfig.getRepeatInterval() != null
                         ? ruleConfig.getRepeatInterval() * MS_PER_SECOND : DEFAULT_REPEAT_INTERVAL;
 
+                // A member that was not part of the last notification has not been sent yet:
+                // it goes out at the group interval like any other change of the group.
+                boolean hasNewAlert = !cache.getNotifiedFingerprints().containsAll(snapshot.keySet());
+
                 // The throttle only suppresses repeated firing notifications; it must never
-                // swallow a pending resolved transition.
+                // swallow a pending resolved transition or a newly added alert.
                 if (!hasResolvedAlert
+                        && !hasNewAlert
                         && cache.getLastRepeatTime() > 0
                         && now - cache.getLastRepeatTime() < repeatInterval) {
                     return;
@@ -394,6 +400,15 @@ public class AlarmGroupReduce implements DisposableBean {
                     }
                 });
             }
+            // Remember the firing members this notification covered. Resolved members were just
+            // emitted and evicted, so an alert that fires again later counts as new.
+            Set<String> notified = new HashSet<>();
+            snapshot.forEach((fingerprint, alert) -> {
+                if (!CommonConstants.ALERT_STATUS_RESOLVED.equals(alert.getStatus())) {
+                    notified.add(fingerprint);
+                }
+            });
+            cache.setNotifiedFingerprints(notified);
             cache.setLastSendTime(now);
             if (CommonConstants.ALERT_STATUS_FIRING.equals(status)) {
                 cache.setLastRepeatTime(now);
@@ -506,6 +521,10 @@ public class AlarmGroupReduce implements DisposableBean {
         private Map<String, String> groupLabels;
         private Map<String, SingleAlert> alertFingerprints = new ConcurrentHashMap<>(8);
         private Set<String> resolvedFingerprints = ConcurrentHashMap.newKeySet();
+        /**
+         * Fingerprints of the members included in the last successful notification.
+         */
+        private Set<String> notifiedFingerprints = Set.of();
         private long createTime;
         private long lastSendTime;
         private long lastRepeatTime;
