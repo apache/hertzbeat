@@ -164,8 +164,9 @@ public class AgentAlertRuleToolService {
                                         + resolvedApp
                                         + "\") && equals(__metrics__,\""
                                         + metrics.trim()
-                                        + "\") && "
-                                        + fieldConditions.trim())
+                                        + "\") && ("
+                                        + fieldConditions.trim()
+                                        + ")")
                         .period(resolvedPeriod)
                         .times(resolvedTimes)
                         .labels(resolvedLabels)
@@ -469,7 +470,8 @@ public class AgentAlertRuleToolService {
         } else if (INSTANCE_CONDITION.matcher(expression).find()) {
             expression = INSTANCE_CONDITION.matcher(expression).replaceFirst(Matcher.quoteReplacement(condition));
         } else {
-            int metricsEnd = expression.indexOf(") && ", expression.indexOf("equals(__metrics__"));
+            int metricsStart = expression.indexOf("equals(__metrics__");
+            int metricsEnd = metricsStart < 0 ? -1 : expression.indexOf(") && ", metricsStart);
             if (metricsEnd < 0) {
                 throw new IllegalArgumentException(
                         "Alert expression does not contain a supported metrics condition");

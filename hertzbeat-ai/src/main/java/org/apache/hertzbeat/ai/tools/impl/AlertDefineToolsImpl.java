@@ -195,7 +195,7 @@ public class AlertDefineToolsImpl implements AlertDefineTools {
                 return expressionValidation; // Return expression validation error message
             }
 
-            String expr = String.format("equals(__app__,\"%s\") && equals(__metrics__,\"%s\") && %s",
+            String expr = String.format("equals(__app__,\"%s\") && equals(__metrics__,\"%s\") && (%s)",
                     app.trim(), metrics.trim(), fieldConditions.trim());
 
 
