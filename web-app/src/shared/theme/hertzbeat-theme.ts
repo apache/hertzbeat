@@ -19,6 +19,12 @@ import { theme, type ThemeConfig } from 'antd';
 
 import type { RuntimeTheme } from '@/core/runtime-preferences';
 
+export function applyDocumentTheme(runtimeTheme: RuntimeTheme) {
+  document.documentElement.dataset.theme = runtimeTheme;
+  const color = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  if (color) color.content = getHertzBeatVisualTokens(runtimeTheme).color.canvas;
+}
+
 export function createHertzBeatTheme(runtimeTheme: RuntimeTheme): ThemeConfig {
   const visual = getHertzBeatVisualTokens(runtimeTheme);
   return {
@@ -44,8 +50,9 @@ export type HertzBeatVisualTokens = {
   spacing: number;
 };
 
-const sansFontFamily = 'Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-const monoFontFamily = '"DejaVu Sans Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace';
+const sansFontFamily =
+  "Geist, -apple-system, BlinkMacSystemFont, 'SF Pro Text', var(--hb-font-cjk, system-ui), sans-serif";
+const monoFontFamily = "'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace";
 
 export function getHertzBeatVisualTokens(runtimeTheme: RuntimeTheme): HertzBeatVisualTokens {
   return {

@@ -1,0 +1,185 @@
+{
+  "greptime": {
+    "amd64": {
+      "url": "https://github.com/GreptimeTeam/greptimedb/releases/download/v1.3.2/greptime-linux-amd64-v1.3.2.tar.gz",
+      "sha256": "c6016651aefaf07ace75e8baa7dbee9e958848109ababfeba1a6e0e3b782892e",
+      "executableSha256": "e0736fa6605ebbce5656a2ead2660d0d2fd755d1be32e40d08777c090492a869"
+    },
+    "arm64": {
+      "url": "https://github.com/GreptimeTeam/greptimedb/releases/download/v1.3.2/greptime-linux-arm64-v1.3.2.tar.gz",
+      "sha256": "510eabdf9915ee64b1a1c3c4e9f88f6b60544ba4cd2186a603ba1ad59d8226fb",
+      "executableSha256": "effd05b1558f72baac32ac6b4100b8c3c4b84067d490bedcdd8ecafa9ea0f6d5"
+    }
+  },
+  "contrib": {
+    "amd64": {
+      "url": "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v0.167.0/otelcol-contrib_0.167.0_linux_amd64.tar.gz",
+      "sha256": "d18d46290e760f6bdd3bed1a5d867e3431609532f429976d70082f37418872b8",
+      "executableSha256": "febca994f386b476fc8548931f7b0fc1947a6b4f112496af029de0db37d37cc5"
+    },
+    "arm64": {
+      "url": "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v0.167.0/otelcol-contrib_0.167.0_linux_arm64.tar.gz",
+      "sha256": "2d5c09d39b8bfb3d5d86c6d5646388ffbd59c08262129e1efa0e24a969ee14ad",
+      "executableSha256": "4534adbf7807137c562b7aae66ea453aae2a5b9149d9ba67bc2d860fbc3cca40"
+    }
+  },
+  "go": {
+    "amd64": {
+      "url": "https://go.dev/dl/go1.27.5.linux-amd64.tar.gz",
+      "sha256": "174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91"
+    },
+    "arm64": {
+      "url": "https://go.dev/dl/go1.27.5.linux-arm64.tar.gz",
+      "sha256": "6646f0fca41f88090aef3ebbfc2b93a80b33c329f16f8a140302809eea0ebbdb"
+    }
+  },
+  "dotnet-agent": {
+    "amd64": {
+      "url": "https://github.com/open-telemetry/opentelemetry-dotnet-instrumentation/releases/download/v1.20.0/opentelemetry-dotnet-instrumentation-linux-glibc-x64.zip",
+      "sha256": "95870d686a49da43bee01ec5981d5e608957b1a49bf479e40b257705fcbd301d"
+    },
+    "arm64": {
+      "url": "https://github.com/open-telemetry/opentelemetry-dotnet-instrumentation/releases/download/v1.20.0/opentelemetry-dotnet-instrumentation-linux-glibc-arm64.zip",
+      "sha256": "31086426122fb3dfb91a221d8e7037f6553c4b0f98d8fd977064dabf31704b23"
+    }
+  },
+  "dotnet": {
+    "amd64": {
+      "url": "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.405/dotnet-sdk-10.0.405-linux-x64.tar.gz",
+      "sha512": "04194d97c08e371b9a91fa0617ad23dc6b228d3f7c776201c01af1433d569f95f3f30c88c6617c3bbc70f54eb8b4c4333a8b02bdb3ec80fb684dce54e2a37da5"
+    },
+    "arm64": {
+      "url": "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.405/dotnet-sdk-10.0.405-linux-arm64.tar.gz",
+      "sha512": "edd11c67120c01ca567547f5eaf018fbff6dad7f3bf09b2528b81f4e52c99aec931be3a486552578b988937ef3fabf7a097e9d9fdc91473c79503ae3cee8d7bb"
+    }
+  },
+  "vector": {
+    "arm64": {
+      "url": "https://github.com/vectordotdev/vector/releases/download/v0.64.0/vector-0.64.0-aarch64-unknown-linux-gnu.tar.gz",
+      "sha256": "608693a8282198e7949cda0b3ac4ed0a81442dfc38e0271e71f384f10351d2e2",
+      "executableSha256": "374e04bbbe7e67c546b6ab03ac46224a9d761c159293c368988bd11858a9597b"
+    }
+  },
+  "java-agent": {
+    "any": {
+      "url": "https://github.com/open-telemetry/opentelemetry-java-instrumentation/releases/download/v2.34.0/opentelemetry-javaagent.jar",
+      "sha256": "da44154cea128257779c8a782b9651fd7c0c6aa177cd3810f9a867ac8509555d"
+    }
+  },
+  "logstash": {
+    "arm64": {
+      "url": "https://artifacts.elastic.co/downloads/logstash/logstash-9.6.0-linux-aarch64.tar.gz",
+      "sha512": "aba5a0f303abdd188d01f58c325c3bbad6baaf778ed377a185cbf72489c0dc0dec0456150695565cf02cc0ce650c07c80b4e607e4ba6699d554ae8c29e56fa99",
+      "executableSha256": "2e4c2fdce6f45af4e637564128a66a03ceeb539971df3ffec791a9588552de67"
+    }
+  },
+  "php-extension": {
+    "any": {
+      "url": "https://pecl.php.net/get/opentelemetry-1.5.0.tgz",
+      "sha256": "796676e071b2c6502c4dbdacccd1a2b29e12bf81d5d514b7ba85ce37de232073"
+    }
+  },
+  "fluent-bit": {
+    "arm64": {
+      "url": "https://packages.fluentbit.io/ubuntu/noble/pool/main/f/fluent-bit/fluent-bit_5.2.2_arm64.deb",
+      "sha256": "653d85b26e5a96fcfd48a7dcda4919b60125634f625d117dcf48809aa5233e3a",
+      "executableSha256": "278a51b510e1c4531694f05c10d290160bc6249766939b2cc3b6e751fa3d4f9f"
+    }
+  },
+  "fluentd": {
+    "arm64": {
+      "url": "https://packages.treasuredata.com/6/ubuntu/noble/pool/contrib/f/fluent-package/fluent-package_6.1.1-1_arm64.deb",
+      "sha256": "36c17ce570bf1b509044d0bc2457a008c0bea51bfdef070f7ecf9d4b146d624d",
+      "executableSha256": "888f526a824a52d1b1eae2a92786cca60ed0e913906b87eda0db12217aedf751"
+    }
+  },
+  "nginx": {
+    "arm64": {
+      "url": "https://ports.ubuntu.com/ubuntu-ports/pool/main/n/nginx/nginx_1.24.0-2ubuntu7.23_arm64.deb",
+      "sha256": "43e7c2e2d6cc4ac46fed1c5e5565c35ee74c7228b3c843befa791ee790174b7c",
+      "executableSha256": "427436d01de501641e18766a5cb9b9caf377e69e6bfe9eed3cda24b88ba85ef0"
+    }
+  },
+  "libpq5": {
+    "arm64": {
+      "url": "https://ports.ubuntu.com/ubuntu-ports/pool/main/p/postgresql-16/libpq5_16.16-0ubuntu0.24.04.1_arm64.deb",
+      "sha256": "ba0f09d365711958a385176ec93845c886c2bb428a7736ce2f553c180082efac"
+    }
+  },
+  "jdk": {
+    "amd64": {
+      "url": "https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/OpenJDK25U-jdk_x64_linux_hotspot_25.0.5.1_2.tar.gz",
+      "sha256": "760f91b22c3efc9bd1b64ff950598231be82928cc807e30691a0e7a2995a62c0"
+    },
+    "arm64": {
+      "url": "https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/OpenJDK25U-jdk_aarch64_linux_hotspot_25.0.5.1_2.tar.gz",
+      "sha256": "c37879e0d08eeb1baa69fcbb7758cd455b7b1c0ceab1e2a136ccb1713c530984"
+    }
+  },
+  "jre": {
+    "arm64": {
+      "url": "https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/OpenJDK25U-jre_aarch64_linux_hotspot_25.0.5.1_2.tar.gz",
+      "sha256": "c6161dcfb365024fbfbcda265343d562d6f821c78dd8e7aeaeaf294893f6ff8b",
+      "executableSha256": "e9604e335c21e3ae23be9f2657fddcf64d1e34af6cdef171d08dfb011c6cde9e"
+    },
+    "amd64": {
+      "url": "https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/OpenJDK25U-jre_x64_linux_hotspot_25.0.5.1_2.tar.gz",
+      "sha256": "2edef9e4f81ec5ee426d023336d4cfbd7b4644e99884e7a73a6a867b70b17acf",
+      "executableSha256": "351ef0d22edde660c5b278e5bb9f2a3c774b51e37e7cba68f6527e04128c1c96"
+    }
+  },
+  "grpc-extension": {
+    "any": {
+      "url": "https://pecl.php.net/get/grpc-1.86.1.tgz",
+      "sha256": "53f6c04acb54089b625086158cf388fd38320623c0aa131768e8668f6d2d063f"
+    }
+  },
+  "composer": {
+    "any": {
+      "url": "https://github.com/composer/composer/releases/download/2.11.4/composer.phar",
+      "sha256": "564e8ef1c09f08d3e3244b652e61379ee5153a8ea014debce0490ac9f81ec8de"
+    }
+  },
+  "ruby": {
+    "arm64": {
+      "url": "https://github.com/ruby/ruby-builder/releases/download/ruby-4.0.10/ruby-4.0.10-ubuntu-24.04-arm64.tar.gz",
+      "sha256": "8e9d6c796e991034906d3ec3e6170ecbf6011e53b0d5075567537bcc519b9569"
+    }
+  },
+  "cargo": {
+    "arm64": {
+      "url": "https://static.rust-lang.org/dist/2026-11-27/cargo-1.100.1-aarch64-unknown-linux-gnu.tar.xz",
+      "sha256": "c1996df187de68a3b637a211424ad17988c78eed483199067333081f38989ee9"
+    }
+  },
+  "rust-std": {
+    "arm64": {
+      "url": "https://static.rust-lang.org/dist/2026-11-27/rust-std-1.100.1-aarch64-unknown-linux-gnu.tar.xz",
+      "sha256": "0d3133492cb063e54073458f05dc59d7ec05a944f6942f47854b6aef74b6ec26"
+    }
+  },
+  "rustc": {
+    "arm64": {
+      "url": "https://static.rust-lang.org/dist/2026-11-27/rustc-1.100.1-aarch64-unknown-linux-gnu.tar.xz",
+      "sha256": "1c195c642704e29d908f784e4df6b3fd90bc792f8ac8a1b222b1dfa36c8f9e40"
+    }
+  },
+  "otp": {
+    "arm64": {
+      "url": "https://builds.hex.pm/builds/otp/arm64/ubuntu-24.04/OTP-29.2.tar.gz",
+      "sha256": "37cac958c6e82708d08018d0a5915a18b41367c8b8791976ff69a1d91a16371d"
+    }
+  },
+  "elixir": {
+    "arm64": {
+      "url": "https://builds.hex.pm/builds/elixir/v1.20.5-otp-29.zip",
+      "sha256": "f424d6f0bb710a1d4898f2645d8ad6cab3f5eab8d71848c0dda2579d3a8e8a06"
+    }
+  },
+  "swift": {
+    "arm64": {
+      "url": "https://download.swift.org/swift-6.4.3-release/ubuntu2404-aarch64/swift-6.4.3-RELEASE/swift-6.4.3-RELEASE-ubuntu24.04-aarch64.tar.gz",
+      "sha256": "759306b7f7375e1b944c914cfebb2c164229da60dbd70430e4455d9b82186906"
+    }
+  }
+}

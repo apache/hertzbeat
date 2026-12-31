@@ -30,6 +30,7 @@ import static org.mockito.Mockito.when;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import org.apache.hertzbeat.common.observability.gateway.AuthTokenRequestContext;
 import org.apache.hertzbeat.common.constants.CommonConstants;
 import org.apache.hertzbeat.common.entity.manager.Monitor;
 import org.apache.hertzbeat.common.entity.message.CollectRep;
@@ -81,6 +82,41 @@ class PushGatewayServiceImplTest {
                 ArgumentCaptor.forClass(CollectRep.MetricsData.class);
         verify(commonDataQueue).sendMetricsData(metricsCaptor.capture());
         assertNotEquals(deletedMonitorId, metricsCaptor.getValue().getId());
+    }
+
+    @Test
+    void sameJobAndInstanceAreScopedDuringCreationAndAfterRestart() {
+        when(pushMonitorDao.findMonitorsByType(CommonConstants.MONITOR_TYPE_PUSH_AUTO_CREATE)).thenReturn(List.of());
+        when(pushMonitorDao.save(any(Monitor.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        var service = new PushGatewayServiceImpl(commonDataQueue, pushMonitorDao, 10000, 5242880, 10000);
+        byte[] payload = "proof_metric_total 42\n".getBytes(StandardCharsets.UTF_8);
+        try {
+            AuthTokenRequestContext.bindWorkspaceId("worker");
+            for (String scope : List.of("one", "two", "one")) {
+                AuthTokenRequestContext.bindAuthenticatedWorkspaceId(scope);
+                assertTrue(service.pushPrometheusMetrics(new ByteArrayInputStream(payload), "same", "same"));
+            }
+            ArgumentCaptor<Monitor> monitors = ArgumentCaptor.forClass(Monitor.class);
+            verify(pushMonitorDao, times(2)).save(monitors.capture());
+            var created = monitors.getAllValues();
+            assertEquals(List.of("one", "two"), created.stream().map(Monitor::getWorkspaceId).toList());
+            assertNotEquals(created.getFirst().getId(), created.getLast().getId());
+
+            when(pushMonitorDao.findMonitorsByType(CommonConstants.MONITOR_TYPE_PUSH_AUTO_CREATE)).thenReturn(created);
+            var restarted = new PushGatewayServiceImpl(commonDataQueue, pushMonitorDao, 10000, 5242880, 10000);
+            for (String scope : List.of("two", "one")) {
+                AuthTokenRequestContext.bindAuthenticatedWorkspaceId(scope);
+                assertTrue(restarted.pushPrometheusMetrics(new ByteArrayInputStream(payload), "same", "same"));
+            }
+            ArgumentCaptor<CollectRep.MetricsData> sent = ArgumentCaptor.forClass(CollectRep.MetricsData.class);
+            verify(commonDataQueue, times(5)).sendMetricsData(sent.capture());
+            long one = created.getFirst().getId();
+            long two = created.getLast().getId();
+            assertEquals(List.of(one, two, one, two, one), sent.getAllValues().stream().map(CollectRep.MetricsData::getId).toList());
+            verify(pushMonitorDao, times(2)).save(any(Monitor.class));
+        } finally {
+            AuthTokenRequestContext.clear();
+        }
     }
 
     @Test

@@ -60,3 +60,43 @@
   font-family: ui-monospace, monospace;
   line-height: 1.5;
 }
+
+.related {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--hb-space-2) var(--hb-space-4);
+  padding: var(--hb-space-2) var(--hb-space-3);
+  margin: 0;
+  min-width: 0;
+  font-size: var(--hb-font-size-secondary);
+  overflow-wrap: anywhere;
+}
+.related p {
+  margin: 0;
+}
+.session {
+  min-width: 0;
+  width: 100%;
+}
+.session summary {
+  cursor: pointer;
+}
+.session ul {
+  list-style: none;
+  padding: 0;
+  margin: var(--hb-space-2) 0 0;
+  max-height: 28vh;
+  overflow: auto;
+}
+.session li {
+  display: flex;
+  align-items: center;
+  gap: var(--hb-space-3);
+  padding-block: var(--hb-space-1);
+}
+.session time {
+  flex: none;
+  color: var(--hb-text-secondary);
+  font-variant-numeric: tabular-nums;
+}

@@ -23,14 +23,17 @@ import org.apache.hertzbeat.manager.setup.api.SetupApiContract.SetupErrorCode;
 import org.apache.hertzbeat.manager.setup.api.SetupApiContract.SetupWarningCode;
 import org.apache.hertzbeat.manager.setup.config.SetupPublicAddress;
 import org.apache.hertzbeat.manager.setup.workflow.MetadataConfigurationValidator.Validation;
+import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationIntakeProfileV2.OtlpTransport;
 
 /** Validates explicit public addresses without consulting request origin, host headers, or network state. */
 final class PublicAccessConfigurationValidator {
     Validation validate(PublicAccessConfiguration configuration) {
         try {
             var publicBaseUrl = SetupPublicAddress.publicBaseUrl(configuration.publicBaseUrl());
-            var http = SetupPublicAddress.serverOtlpEndpoint(configuration.serverOtlpHttpEndpoint());
-            var grpc = SetupPublicAddress.serverOtlpEndpoint(configuration.serverOtlpGrpcEndpoint());
+            var http = SetupPublicAddress.serverOtlpEndpoint(
+                    configuration.serverOtlpHttpEndpoint(), OtlpTransport.HTTP_PROTOBUF);
+            var grpc = SetupPublicAddress.serverOtlpEndpoint(
+                    configuration.serverOtlpGrpcEndpoint(), OtlpTransport.GRPC);
             if (publicBaseUrl.isEmpty() && http.isEmpty() && grpc.isEmpty()) {
                 return Validation.failed(SetupErrorCode.PUBLIC_ADDRESS_INVALID);
             }

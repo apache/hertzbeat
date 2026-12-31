@@ -66,6 +66,11 @@ it('shows the derived value alongside the unmodified source log', async () => {
   expect(screen.getByRole('cell', { name: '202' })).toBeVisible();
   expect(screen.getByRole('button', { name: 'payment attempt 202 failed' })).toBeVisible();
   expect(screen.getByText('explore.logCalculated.truncated')).toBeVisible();
+  const trigger = screen.getByRole('button', { name: 'explore.logExport.action' });
+  expect(trigger.closest('[data-signal-result-toolbar]')).toHaveTextContent('explore.logCalculated.summary');
+  fireEvent.click(trigger);
+  expect(await screen.findByRole('menuitem', { name: 'explore.logExport.returnedSample · CSV' })).toBeVisible();
+  expect(screen.getAllByRole('menuitem')).toHaveLength(2);
 });
 it('shows sample failure and retries the same query', async () => {
   vi.mocked(loadLogPatternSample)
@@ -73,8 +78,10 @@ it('shows sample failure and retries the same query', async () => {
     .mockResolvedValueOnce({ content: [], totalElements: 0, totalPages: 0, number: 0, size: 1000 });
   show();
   expect(await screen.findByText('explore.logCalculated.error')).toBeVisible();
+  expect(screen.queryByText('explore.logExport.action')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'common.retry' }));
   expect(await screen.findByText('explore.logCalculated.empty')).toBeVisible();
+  expect(screen.queryByText('explore.logExport.action')).not.toBeInTheDocument();
   expect(loadLogPatternSample).toHaveBeenCalledTimes(2);
 });
 it('rejects invalid descriptors without requesting a widened query', () => {

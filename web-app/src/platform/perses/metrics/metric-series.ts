@@ -15,12 +15,24 @@
  * limitations under the License.
  */
 
+import type { AnomalyBand } from '@/shared/query-context/metric-anomaly-function';
+import type { HistogramSamples } from './native-histogram';
+
 export type MetricSeries = {
+  anomalyBand?: AnomalyBand;
+  forecastBand?: import('@/shared/query-context/metric-forecast-function').ForecastBand;
+  sampleOrigins?: import('@/shared/metric-sample-origin').SampleOrigins | undefined;
+  streamId?: string | undefined;
+  bucketEdges?: number[] | undefined;
+  histograms?: HistogramSamples | undefined;
+  histogramUnit?: string | undefined;
   refId?: string;
+  alias?: string;
   allowsGaps?: boolean;
   key: string;
   name: string;
   unit?: string | undefined;
+  sampleSemantics?: 'cumulative' | 'increase' | 'rate' | 'delta' | undefined;
   labels: Record<string, string>;
   points: unknown[][];
 };
@@ -52,4 +64,20 @@ export function metricNumber(value: unknown) {
   if (typeof value !== 'string' || value.trim() === '') return undefined;
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+export function metricLabelIdentity(series: MetricSeries) {
+  return JSON.stringify(
+    Object.entries(series.labels)
+      .filter(([key]) => key !== '__name__')
+      .sort(([a], [b]) => a.localeCompare(b))
+  );
+}
+
+export function commonBucketEdges(inputs: Array<MetricSeries | undefined>) {
+  const calendars = inputs.flatMap(input => (input?.bucketEdges ? [input.bucketEdges] : []));
+  const edges = calendars[0];
+  if (!edges || calendars.some(other => other.length !== edges.length || other.some((edge, i) => edge !== edges[i])))
+    return undefined;
+  return edges;
 }

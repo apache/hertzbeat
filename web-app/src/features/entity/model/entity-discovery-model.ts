@@ -15,8 +15,8 @@
  * limitations under the License.
  */
 
-import type { Monitor } from '@/features/monitor';
-import { entityRoutePaths } from '@/shared/navigation/app-paths';
+import type { EntityMonitor } from './entity-contract';
+import { entityRoutePaths, parseInternalRouteUrl } from '@/shared/navigation/app-paths';
 import { safeEntityListPath } from './entity-query';
 
 export const defaultEntityDiscoveryQuery: EntityDiscoveryQuery = { search: '', pageIndex: 0, pageSize: 8 };
@@ -29,7 +29,7 @@ export class EntityDiscoveryContractError extends Error {
 }
 
 export type EntityDiscoveryQuery = { search: string; pageIndex: number; pageSize: number };
-export type EntityDiscoveryMonitor = Pick<Monitor, 'id' | 'name' | 'app' | 'instance' | 'status'>;
+export type EntityDiscoveryMonitor = Required<Pick<EntityMonitor, 'id' | 'name' | 'app' | 'instance' | 'status'>>;
 export type EntityDiscoveryCreateSource = { monitorId: number; monitorName: string };
 type EntityDiscoveryMatch = 'already_bound' | 'direct' | 'suggested';
 export type EntityDiscoveryCandidate = {
@@ -99,9 +99,8 @@ export function normalizeEntityDiscoveryQuery(query: EntityDiscoveryQuery): Enti
 }
 
 export function safeEntityDiscoveryPath(value?: string | null) {
-  if (!value?.startsWith('/')) return entityRoutePaths.discovery;
-  const url = new URL(value, 'https://hertzbeat.local');
-  if (url.pathname !== entityRoutePaths.discovery) return entityRoutePaths.discovery;
+  const url = parseInternalRouteUrl(value);
+  if (!url || url.pathname !== entityRoutePaths.discovery) return entityRoutePaths.discovery;
   const query = writeEntityDiscoveryQuery(readEntityDiscoveryQuery(url.searchParams));
   const returnTo = url.searchParams.get('returnTo');
   if (returnTo !== null) query.set('returnTo', safeEntityListPath(returnTo));

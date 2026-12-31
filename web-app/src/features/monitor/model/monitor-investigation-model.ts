@@ -24,6 +24,7 @@ import {
 } from '@/shared/query-context';
 import { buildEntityDetailPath } from '@/shared/navigation/app-paths';
 
+import { monitorHistoryDuration } from './monitor-history-model';
 import type { Monitor } from './monitor-contract';
 
 export type MonitorSignalState = 'ready' | 'empty' | 'unavailable';
@@ -99,15 +100,6 @@ export type MonitorInvestigation = {
 };
 
 const signalOrder: SignalKind[] = ['metrics', 'logs', 'traces'];
-const historyDuration = {
-  '30m': 30 * 60_000,
-  '1h': 60 * 60_000,
-  '6h': 6 * 60 * 60_000,
-  '24h': 24 * 60 * 60_000,
-  '1W': 7 * 24 * 60 * 60_000,
-  '4W': 28 * 24 * 60 * 60_000,
-  '12W': 84 * 24 * 60 * 60_000
-} as const;
 
 export function createMonitorInvestigation(
   monitor: Monitor,
@@ -151,11 +143,11 @@ export function buildMonitorInvestigationEntityPath(entityId: number, window: In
 }
 
 export function monitorInvestigationWindow(
-  history: keyof typeof historyDuration,
+  history: keyof typeof monitorHistoryDuration,
   to: number,
   timeZone: string
 ): InvestigationTimeWindow {
-  const from = to - Math.min(historyDuration[history], historyDuration['24h']);
+  const from = to - Math.min(monitorHistoryDuration[history], monitorHistoryDuration['24h']);
   const normalizedTimeZone = normalizeInvestigationTimeZone(timeZone);
   if (!Number.isSafeInteger(to) || to <= 0 || !Number.isSafeInteger(from) || from <= 0 || !normalizedTimeZone) {
     throw new Error('Monitor investigation time evidence is invalid');

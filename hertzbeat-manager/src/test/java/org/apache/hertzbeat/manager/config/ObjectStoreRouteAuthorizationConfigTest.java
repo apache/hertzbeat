@@ -32,7 +32,7 @@ import org.junit.jupiter.api.function.Executable;
 class ObjectStoreRouteAuthorizationConfigTest {
 
     private static final List<String> OBJECT_STORE_RULES = List.of(
-            "  - /api/config/oss===get===[admin,user,guest]",
+            "  - /api/config/oss===get===[admin]",
             "  - /api/config/oss===post===[admin]");
     private static final List<String> SURENESS_CONFIGS = List.of(
             "hertzbeat-startup/src/main/resources/sureness.yml",
@@ -46,7 +46,7 @@ class ObjectStoreRouteAuthorizationConfigTest {
             "script/docker-compose/hertzbeat-postgresql-victoria-metrics/conf/sureness.yml");
 
     @Test
-    void shippedConfigsExposeRedactedReadsAndRestrictWritesToAdmin() {
+    void shippedConfigsRequireAdminForObjectStoreReadsAndWrites() {
         List<Executable> checks = new ArrayList<>();
         for (String config : SURENESS_CONFIGS) {
             checks.add(() -> assertObjectStoreRules(config));
@@ -59,7 +59,7 @@ class ObjectStoreRouteAuthorizationConfigTest {
                 .filter(line -> line.contains("/api/config/oss"))
                 .toList();
         assertEquals(OBJECT_STORE_RULES, matchingRules,
-                () -> config + " must restrict object-store credential writes to admin");
+                () -> config + " must restrict object-store reads and writes to admin");
     }
 
     private static Path repoRoot() {

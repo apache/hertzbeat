@@ -35,7 +35,7 @@ export function ExploreTraceGroups({
     result = ['permission', 'idle'].includes(load.state) ? undefined : load.data,
     data = result?.state === 'ready' ? result.data : null;
   return (
-    <div className={styles.result}>
+    <div className={styles.result} data-trace-groups>
       <TraceAnalyticsState load={load} retry={retry} />
       {result && <TraceCoverage coverage={result.coverage} />}
       {data && (

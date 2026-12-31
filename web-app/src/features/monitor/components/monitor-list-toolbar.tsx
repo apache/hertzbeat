@@ -15,25 +15,31 @@
  * limitations under the License.
  */
 
-import { Alert, Button, Input, Select, Spin } from 'antd';
+import { ClearOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons';
+import { Alert, Button, Input, Select, Spin, Tooltip } from 'antd';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { OperationalCommandBar } from '@/shared/operational-page';
 
 import { monitorStatusFilters, type MonitorQuery } from '../model/monitor-contract';
-import type { MonitorAppsEvidence } from '../model/monitor-list-model';
+import { hasMonitorFilters } from '../model/monitor-query';
+import type { MonitorAppsEvidence, MonitorListViewActions } from '../model/monitor-list-model';
 
 import styles from './monitor-list.module.css';
 
-type MonitorListToolbarActions = {
-  setSearch: (value: string) => void;
-  setLabels: (value: string) => void;
-  submitSearch: () => void;
-  submitFilters: () => void;
-  changeApp: (value: string) => void;
-  changeStatus: (value: string) => void;
-  refresh: () => Promise<boolean>;
-};
+type MonitorListToolbarActions = Pick<
+  MonitorListViewActions,
+  | 'setSearch'
+  | 'setLabels'
+  | 'clearFilter'
+  | 'clearFilters'
+  | 'submitSearch'
+  | 'submitFilters'
+  | 'changeApp'
+  | 'changeStatus'
+  | 'refresh'
+>;
 
 type MonitorListToolbarProps = {
   query: MonitorQuery;
@@ -45,16 +51,15 @@ type MonitorListToolbarProps = {
 };
 
 export function MonitorListToolbar(props: MonitorListToolbarProps) {
-  const { query, draft, apps, disabled, refreshing, actions } = props;
   return (
     <OperationalCommandBar
       role="search"
       primary={
         <div className={styles.filterFields}>
-          <MonitorFilterFields query={query} draft={draft} apps={apps} disabled={disabled} actions={actions} />
+          <MonitorFilterFields {...props} />
         </div>
       }
-      secondary={<MonitorFilterActions disabled={disabled} refreshing={refreshing} actions={actions} />}
+      secondary={<MonitorFilterActions {...props} />}
     />
   );
 }
@@ -64,12 +69,14 @@ function MonitorFilterFields({ query, draft, apps, disabled, actions }: Omit<Mon
   return (
     <>
       <Input
+        prefix={<SearchOutlined aria-hidden />}
         value={draft.search}
         allowClear
         disabled={disabled}
         aria-label={t('monitor.search')}
         placeholder={t('monitor.search')}
         onChange={event => actions.setSearch(event.target.value)}
+        onClear={() => actions.clearFilter('search')}
         onPressEnter={actions.submitSearch}
       />
       <AppFilter evidence={apps} value={query.app} change={actions.changeApp} disabled={disabled} />
@@ -93,31 +100,47 @@ function MonitorFilterFields({ query, draft, apps, disabled, actions }: Omit<Mon
         aria-label={t('labels.filter')}
         placeholder={t('labels.filter')}
         onChange={event => actions.setLabels(event.target.value)}
+        onClear={() => actions.clearFilter('labels')}
         onPressEnter={actions.submitFilters}
       />
     </>
   );
 }
 
-function MonitorFilterActions({
-  disabled,
-  refreshing,
-  actions
-}: Pick<MonitorListToolbarProps, 'disabled' | 'refreshing' | 'actions'>) {
+function MonitorFilterActions({ disabled, refreshing, query, draft, actions }: MonitorListToolbarProps) {
   const { t } = useTranslation();
+  const canClear = !disabled && Boolean(hasMonitorFilters(query) || draft.search || draft.labels);
+  const [clearHintOpen, setClearHintOpen] = useState(false);
   return (
     <div className={styles.filterActions}>
-      <Button type="primary" disabled={disabled} onClick={actions.submitFilters}>
+      <Button color="primary" variant="outlined" disabled={disabled} onClick={actions.submitFilters}>
         {t('common.query')}
       </Button>
-      <Button
-        disabled={disabled || refreshing}
-        onClick={() => {
-          void actions.refresh();
-        }}
+      <Tooltip
+        title={t('monitor.clearFilters')}
+        trigger={['hover', 'focus']}
+        open={canClear && clearHintOpen}
+        onOpenChange={setClearHintOpen}
       >
-        {t('common.refresh')}
-      </Button>
+        <Button
+          icon={<ClearOutlined aria-hidden />}
+          aria-label={t('monitor.clearFilters')}
+          disabled={!canClear}
+          onClick={() => {
+            setClearHintOpen(false);
+            actions.clearFilters();
+          }}
+        />
+      </Tooltip>
+      <Tooltip title={t('common.refresh')} trigger={['hover', 'focus']}>
+        <Button
+          icon={<ReloadOutlined aria-hidden spin={refreshing} />}
+          aria-label={t('common.refresh')}
+          aria-busy={refreshing}
+          disabled={disabled || refreshing}
+          onClick={() => void actions.refresh()}
+        />
+      </Tooltip>
     </div>
   );
 }

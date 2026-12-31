@@ -25,6 +25,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class SignalSavedViewRevisionTest {
+    private static final String PAYLOAD = """
+            {"version":1,"query":{"signal":"logs","timeRange":"last-30m"}}
+            """;
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void overlappingTransactionsCannotOverwriteOrDeleteNewerContent(boolean delete) {
@@ -37,7 +41,7 @@ class SignalSavedViewRevisionTest {
             try (var seed = factory.openSession()) {
                 var transaction = seed.beginTransaction();
                 var entity = SignalSavedViewEntity.builder().creator("operator").signal("logs").viewKey("shared")
-                        .label("Original").route("/log/manage").payload("{\"opaque\":true}").build();
+                        .label("Original").route("/explore?signal=logs").payload(PAYLOAD).build();
                 seed.persist(entity);
                 transaction.commit();
                 id = entity.getId();
@@ -61,7 +65,7 @@ class SignalSavedViewRevisionTest {
             try (var verify = factory.openSession()) {
                 var entity = verify.find(SignalSavedViewEntity.class, id);
                 assertEquals("Newer", entity.getLabel());
-                assertEquals("{\"opaque\":true}", entity.getPayload());
+                assertEquals(PAYLOAD, entity.getPayload());
                 assertEquals(1L, entity.getRevision());
             }
         }

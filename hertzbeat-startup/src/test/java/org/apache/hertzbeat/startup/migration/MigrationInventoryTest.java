@@ -36,7 +36,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Guards the shape of the Flyway migration chain shipped by the startup module.
- * The chain is part of the release contract: 1.9.1 ended at V190. For 2.0.0, V200 upgrades released databases and
+ * HertzBeat 1.9.1 (191) shipped V190 as its last SQL migration. V200 upgrades that release and
  * B200 provisions fresh installations.
  */
 class MigrationInventoryTest {
@@ -47,9 +47,9 @@ class MigrationInventoryTest {
 
     private static final Pattern BASELINE_SCRIPT = Pattern.compile("^B(\\d+)__.+\\.sql$");
 
-    private static final int LAST_RELEASED_VERSION = 190;
+    private static final int LAST_RELEASED_MIGRATION = 190;
 
-    private static final int CURRENT_VERSION = 200;
+    static final int LATEST_VERSION = 200;
 
     private static final List<Integer> WITHDRAWN_VERSIONS = List.of(181, 182, 183);
 
@@ -60,7 +60,7 @@ class MigrationInventoryTest {
             List<Integer> versions = versionsOf(vendor);
 
             assertTrue(versions.size() >= 2, () -> vendor + " must ship the released and current upgrade chain");
-            assertEquals(List.of(LAST_RELEASED_VERSION, CURRENT_VERSION),
+            assertEquals(List.of(LAST_RELEASED_MIGRATION, LATEST_VERSION),
                     versions.subList(versions.size() - 2, versions.size()),
                     () -> vendor + " must end at V190, V200 but has " + versions);
         }

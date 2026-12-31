@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query';
 import { act, render, renderHook, waitFor } from '@testing-library/react';
 import type { PropsWithChildren } from 'react';
 import { createMemoryRouter, MemoryRouter, Route, Routes, RouterProvider } from 'react-router-dom';
@@ -30,6 +30,7 @@ import {
   periodicLogStarterExpression,
   type AlertRuleQuery
 } from '../model/alert-rule-model';
+import { alertRuleQueryKeys } from './alert-rule-query-keys';
 import { useAlertRuleEditorController } from './use-alert-rule-editor-controller';
 
 const api = vi.hoisted(() => ({
@@ -390,6 +391,50 @@ describe('Alert Rule editor controller', () => {
     expect(api.loadAlertRuleDatasourceStatus).toHaveBeenCalledTimes(2);
   });
 
+  it('retains a graph rule and avoids writes to a different configured metric provider', async () => {
+    const status = { hasPromqlExecutor: true, hasSqlExecutor: true };
+    api.loadAlertRuleDatasourceStatus.mockResolvedValueOnce({
+      ...status,
+      availableExecutors: ['Greptime-promql', 'VictoriaMetrics'],
+      promqlExecutors: ['VictoriaMetrics']
+    });
+    const annotations = { hertzbeat_metric_datasource: 'Greptime-promql', hertzbeat_metric_unit: 's' };
+    api.loadAlertRule.mockResolvedValue({ ...persisted, type: 'periodic_metric', annotations, period: 60, times: 1 });
+    const { result } = renderController('edit', '/alerts/rules/7/edit');
+    await waitFor(() => expect(result.current.state.draft?.annotations).toEqual(annotations));
+    await waitFor(() => expect(result.current.state.datasource.kind).toBe('ready'));
+    expect(result.current.state.canSave).toBe(false);
+    await act(async () => result.current.preview());
+    await act(async () => result.current.save());
+    expect(api.previewAlertRule).not.toHaveBeenCalled();
+    expect(api.saveAlertRule).not.toHaveBeenCalled();
+    api.loadAlertRuleDatasourceStatus.mockResolvedValue({ ...status, promqlExecutors: ['Greptime-promql'] });
+    await act(async () => result.current.retryDatasource());
+    await waitFor(() => expect(result.current.state.canSave).toBe(true));
+    expect(result.current.state.draft).toMatchObject({ dataType: 'metric', expr: persisted.expr, annotations });
+  });
+
+  it('keeps a named graph provider pending through failed and incomplete capability reads', async () => {
+    const read = deferred<never>();
+    api.loadAlertRuleDatasourceStatus.mockReturnValueOnce(read.promise);
+    const annotations = { hertzbeat_metric_datasource: 'Greptime-promql' };
+    api.loadAlertRule.mockResolvedValue({ ...persisted, type: 'periodic_metric', annotations });
+    const { result } = renderController('edit');
+    await waitFor(() => expect(result.current.state.draft?.annotations).toEqual(annotations));
+    expect(result.current.state.canSave).toBe(false);
+    act(() => read.reject(new AlertRuleRequestFailure('unavailable', 'uncertain')));
+    await waitFor(() => expect(result.current.state.datasource.kind).toBe('unavailable'));
+    expect(result.current.state.canSave).toBe(false);
+    api.loadAlertRuleDatasourceStatus.mockResolvedValue({ hasPromqlExecutor: true, hasSqlExecutor: true });
+    await act(async () => result.current.retryDatasource());
+    await waitFor(() => expect(result.current.state.datasource.kind).toBe('ready'));
+    expect(result.current.state.canSave).toBe(false);
+    await act(async () => result.current.preview());
+    await act(async () => result.current.save());
+    expect(api.previewAlertRule).not.toHaveBeenCalled();
+    expect(api.saveAlertRule).not.toHaveBeenCalled();
+  });
+
   it('does not rewrite a persisted periodic strategy when its executor is currently unavailable', async () => {
     api.loadAlertRuleDatasourceStatus.mockResolvedValue({
       hasPromqlExecutor: false,
@@ -613,6 +658,34 @@ describe('Alert Rule editor controller', () => {
     await act(async () => second.result.current.save());
     expect(second.result.current.state.draft).not.toBeNull();
     expect(notify.error).toHaveBeenCalledWith('common.routeError.description');
+  });
+
+  it('refreshes the mounted rule list and reopens the updated detail after a proven save', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    const query = { search: '', pageIndex: 0, pageSize: 10 };
+    const key = alertRuleQueryKeys.list(query);
+    const other = alertRuleQueryKeys.detail(8);
+    const renamed = { ...persisted, name: 'Updated CPU' };
+    client.setQueryData(key, page(query, [persisted]));
+    client.setQueryData(other, { ...persisted, id: 8 });
+    const list = new QueryObserver(client, { queryKey: key, queryFn: () => Promise.resolve(page(query, [renamed])) });
+    const unsubscribe = list.subscribe(() => {});
+    try {
+      const routed = renderRouted(['/alerts/rules/7/edit'], client);
+      await waitFor(() => expect(routed.current().state.detail.kind).toBe('ready'));
+      act(() => routed.current().updateDraft({ name: renamed.name }));
+      api.loadAlertRule.mockResolvedValue(renamed);
+      await act(async () => routed.current().save());
+      expect(routed.router.state.location.pathname).toBe('/alerts/rules');
+      await waitFor(() => expect(list.getCurrentResult().data?.content[0]?.name).toBe(renamed.name));
+      await act(async () => routed.router.navigate('/alerts/rules/7/edit'));
+      await waitFor(() => expect(routed.current().state.draft?.name).toBe(renamed.name));
+      expect(client.getQueryData(other)).toEqual({ ...persisted, id: 8 });
+      expect(client.getQueryState(other)?.isInvalidated).toBe(false);
+      expect(api.saveAlertRule).toHaveBeenCalledOnce();
+    } finally {
+      unsubscribe();
+    }
   });
 
   it('proves POST by traversing pages for one exact normalized name and convergence', async () => {
@@ -984,8 +1057,10 @@ function renderController(mode: 'new' | 'edit', entry = '/alerts/rules/7/edit') 
   return renderHook(() => useAlertRuleEditorController(mode), { wrapper });
 }
 
-function renderRouted(entries: string[]) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+function renderRouted(
+  entries: string[],
+  client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
+) {
   let controller: ReturnType<typeof useAlertRuleEditorController> | undefined;
   function Probe({ mode }: { mode: 'new' | 'edit' }) {
     controller = useAlertRuleEditorController(mode);
@@ -1042,8 +1117,10 @@ function page(query: AlertRuleQuery, content: AlertRule[]) {
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>(done => {
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((done, fail) => {
     resolve = done;
+    reject = fail;
   });
-  return { promise, resolve };
+  return { promise, resolve, reject };
 }

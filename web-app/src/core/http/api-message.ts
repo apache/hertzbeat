@@ -18,6 +18,7 @@
 import { z } from 'zod';
 
 import { apiFetch } from './http-client';
+import { bodyCancellation } from './request-cancellation';
 
 export type PageResult<T> = {
   content: T[];
@@ -58,13 +59,15 @@ export class ApiMessageError extends Error {
   }
 }
 
+type ResponseSource = { onResponseText?: (source: string) => void };
+
 export async function apiMessageGet(
   path: string,
-  options?: Pick<RequestInit, 'signal'> & { preserveErrorEnvelope?: boolean }
+  options?: Pick<RequestInit, 'signal'> & ResponseSource & { preserveErrorEnvelope?: boolean }
 ): Promise<unknown> {
-  if (!options?.preserveErrorEnvelope) return apiMessageRequest(path, options);
-  const { preserveErrorEnvelope, ...request } = options;
-  return apiMessageRequest(path, request, preserveErrorEnvelope);
+  if (!options?.preserveErrorEnvelope && !options?.onResponseText) return apiMessageRequest(path, options);
+  const { preserveErrorEnvelope, onResponseText, ...request } = options;
+  return apiMessageRequest(path, request, preserveErrorEnvelope, onResponseText);
 }
 
 export function apiMessagePost(path: string, data: unknown, options?: Pick<RequestInit, 'signal'>): Promise<unknown> {
@@ -75,9 +78,10 @@ export function apiMessagePost(path: string, data: unknown, options?: Pick<Reque
 export function apiMessagePostWithErrorEnvelope(
   path: string,
   data: unknown,
-  options?: Pick<RequestInit, 'signal'>
+  options?: Pick<RequestInit, 'signal'> & ResponseSource
 ): Promise<unknown> {
-  return apiMessageRequest(path, jsonRequest('POST', data, options), true);
+  const { onResponseText, ...request } = options ?? {};
+  return apiMessageRequest(path, jsonRequest('POST', data, request), true, onResponseText);
 }
 
 export function apiMessagePostForm(
@@ -91,9 +95,10 @@ export function apiMessagePostForm(
 export function apiMessagePut(
   path: string,
   data: unknown,
-  options?: Pick<RequestInit, 'signal' | 'headers'>
+  options?: Pick<RequestInit, 'signal' | 'headers'> & ResponseSource & { preserveErrorEnvelope?: boolean }
 ): Promise<unknown> {
-  return apiMessageRequest(path, jsonRequest('PUT', data, options));
+  const { preserveErrorEnvelope, onResponseText, ...request } = options ?? {};
+  return apiMessageRequest(path, jsonRequest('PUT', data, request), preserveErrorEnvelope, onResponseText);
 }
 
 export function apiMessagePatch(
@@ -108,17 +113,28 @@ export function apiMessageDelete(path: string, options?: Pick<RequestInit, 'sign
   return apiMessageRequest(path, { ...options, method: 'DELETE' });
 }
 
-async function apiMessageRequest(path: string, init?: RequestInit, preserveErrorEnvelope = false): Promise<unknown> {
+function jsonResponseRequest(init?: RequestInit): RequestInit {
+  const headers = new Headers(init?.headers);
+  if (!headers.has('Accept')) headers.set('Accept', 'application/json');
+  return { ...init, headers };
+}
+
+async function apiMessageRequest(
+  path: string,
+  init?: RequestInit,
+  preserveErrorEnvelope = false,
+  onResponseText?: ResponseSource['onResponseText']
+): Promise<unknown> {
   let response: Response;
   try {
-    response = await apiFetch(path, init);
+    response = await apiFetch(path, jsonResponseRequest(init));
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : 'Request failed';
     throw new ApiMessageError(message, { cause });
   }
   if (!response.ok) {
     if (preserveErrorEnvelope) {
-      const message = await parseApiEnvelope(response);
+      const { message } = await parseApiEnvelope(response);
       throw new ApiMessageError(message.msg ?? `Request failed with status ${response.status}`, {
         code: message.code,
         data: message.data,
@@ -127,19 +143,24 @@ async function apiMessageRequest(path: string, init?: RequestInit, preserveError
     }
     throw new ApiMessageError(`Request failed with status ${response.status}`, { status: response.status });
   }
-  const message = await parseApiEnvelope(response);
+  const { message, source } = await parseApiEnvelope(response, Boolean(onResponseText));
   if (message.code !== 0) {
     throw new ApiMessageError(message.msg ?? 'Request failed', { code: message.code, status: response.status });
   }
+  if (source !== undefined) onResponseText?.(source);
   return message.data;
 }
 
-async function parseApiEnvelope(response: Response) {
+async function parseApiEnvelope(response: Response, readSource = false) {
   try {
-    const result = apiEnvelopeSchema.safeParse(await response.json());
-    if (result.success) return result.data;
-  } catch {
-    // Invalid JSON and invalid envelopes share one redacted public failure.
+    const source = readSource ? await response.text() : undefined;
+    const result = apiEnvelopeSchema.safeParse(source === undefined ? await response.json() : JSON.parse(source));
+    if (result.success) return { message: result.data, source };
+  } catch (error) {
+    throw new ApiMessageError('Invalid API response', {
+      status: response.status,
+      cause: bodyCancellation(response, error)
+    });
   }
   throw new ApiMessageError('Invalid API response', { status: response.status });
 }

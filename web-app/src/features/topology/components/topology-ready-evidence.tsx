@@ -32,7 +32,16 @@ type Props = {
 export function TopologyReadyEvidence({ refreshFailure, presentation, runtimeState }: Props) {
   const { t } = useTranslation();
   const partialDescription = presentation.summary.partialReasons
-    .map(reason => t(reason === 'entity_seed_limit' ? 'topology.partial.entitySeedLimit' : 'topology.partial.edgePage'))
+    .map(reason =>
+      t(
+        {
+          entity_seed_limit: 'topology.partial.entitySeedLimit',
+          edge_page: 'topology.partial.edgePage',
+          relation_batch: 'serviceMap.relationBatch',
+          service_profiles: 'serviceMap.missingProfiles'
+        }[reason]
+      )
+    )
     .join(' · ');
   return (
     <>

@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { PlusOutlined } from '@ant-design/icons';
 import { Button } from 'antd';
 import { useTranslation } from 'react-i18next';
 
@@ -49,17 +50,17 @@ export function MonitorListManagementActions({
     >
       <MonitorHelpLink />
       {canWrite ? (
-        <>
-          <Button type="primary" disabled={disabled} onClick={create}>
-            {t('monitor.editor.newTitle')}
-          </Button>
-          <Button disabled={disabled} onClick={openImport}>
-            {t('monitor.import.action')}
-          </Button>
-        </>
+        <Button disabled={disabled} onClick={openImport}>
+          {t('monitor.import.action')}
+        </Button>
       ) : null}
       {canExport ? (
         <MonitorExportButton label={t('monitor.export.all')} disabled={disabled} onExport={exportAll} />
+      ) : null}
+      {canWrite ? (
+        <Button type="primary" icon={<PlusOutlined aria-hidden />} disabled={disabled} onClick={create}>
+          {t('monitor.editor.newTitle')}
+        </Button>
       ) : null}
     </div>
   );

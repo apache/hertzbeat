@@ -61,11 +61,7 @@ class OtelRuntimeSourceStatusesTest {
     @Test
     void marksRemovedSourceIntentUntilTheNewRevisionActivates() {
         ManagedOtelRuntimeConfig active = config(3, "payments", "payments-logs");
-        ManagedOtelRuntimeConfig desired = new ManagedOtelRuntimeConfig(
-                ManagedOtelRuntimeConfig.CURRENT_SCHEMA_VERSION,
-                4,
-                true,
-                Duration.ofSeconds(30));
+        ManagedOtelRuntimeConfig desired = ManagedOtelRuntimeConfig.hostMetrics(4, Duration.ofSeconds(30));
 
         List<ManagedOtelRuntimeStatus.ManagedOtelSourceStatus> pending =
                 OtelRuntimeSourceStatuses.build(active, desired, 3, 0, "");
@@ -83,7 +79,10 @@ class OtelRuntimeSourceStatusesTest {
                 Duration.ofSeconds(30),
                 List.of(ManagedOtelRuntimeConfig.PrometheusTarget.basic(
                         prometheus, URI.create("http://127.0.0.1:9464/metrics"), Duration.ofSeconds(30))),
-                List.of(new ManagedOtelRuntimeConfig.FileLogSource(fileLog, fileLog))
-        );
+                List.of(new ManagedOtelRuntimeConfig.FileLogSource(fileLog, fileLog)),
+                "",
+                null,
+                null,
+                null);
     }
 }

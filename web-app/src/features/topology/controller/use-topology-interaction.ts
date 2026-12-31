@@ -39,7 +39,7 @@ export function useTopologyInteraction(
   scope: string,
   presentation: TopologyPresentation | undefined,
   routeSelection: TopologyRouteSelection,
-  onSelectionChange: (selection: TopologyRouteSelection) => void
+  onSelectionChange: (selection: TopologyRouteSelection, origin: 'gesture' | 'reconcile') => void
 ) {
   const [stored, setStored] = useState<ScopedHover>(() => ({
     scope,
@@ -59,14 +59,14 @@ export function useTopologyInteraction(
   }, [interaction.hover, scope, stored.scope, stored.value]);
   useEffect(() => {
     if (!presentation || sameTopologyTarget(routeSelection, interaction.selected)) return;
-    onSelectionChange(interaction.selected);
+    onSelectionChange(interaction.selected, 'reconcile');
   }, [interaction.selected, onSelectionChange, presentation, routeSelection]);
 
   const update = (change: (current: TopologyInteraction) => TopologyInteraction) => {
     if (!presentation) return;
     const next = reconcileTopologyInteraction(change(interaction), presentation);
     setStored({ scope, value: next.hover });
-    if (!sameTopologyTarget(next.selected, interaction.selected)) onSelectionChange(next.selected);
+    if (!sameTopologyTarget(next.selected, interaction.selected)) onSelectionChange(next.selected, 'gesture');
   };
   return {
     interaction,
@@ -88,8 +88,9 @@ function visibleInteraction(
   presentation: TopologyPresentation | undefined,
   routeSelection: TopologyRouteSelection
 ) {
-  if (stored.scope !== scope || !presentation) return emptyTopologyInteraction();
-  return reconcileTopologyInteraction({ selected: routeSelection, hover: stored.value }, presentation);
+  if (!presentation) return emptyTopologyInteraction();
+  const hover = stored.scope === scope ? stored.value : emptyTopologyInteraction().hover;
+  return reconcileTopologyInteraction({ selected: routeSelection, hover }, presentation);
 }
 
 function selectionFromIdentity(kind: TopologyRouteSelection['kind'], id: string): TopologyRouteSelection {

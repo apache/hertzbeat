@@ -51,6 +51,14 @@ const detail: EntityDetail = {
 };
 
 describe('entity signal view model', () => {
+  it('uses the originally reported service when opening a reassigned historic deployment', () => {
+    const scoped = { serviceName: 'original', serviceNamespace: 'Shop', environment: 'stage' };
+    const plan = createEntitySignalPlan(detail, window, 'Asia/Shanghai', undefined, undefined, undefined, scoped);
+    expect(plan.logsQuery.context).toEqual(scoped);
+    expect(plan.tracesQuery.context).toEqual(scoped);
+    expect(plan.anchor.context).toEqual(scoped);
+  });
+
   it('creates one exact entity anchor and bounded signal queries without duplicating inferred identity', () => {
     const plan = createEntitySignalPlan(detail, window, 'Asia/Shanghai');
 
@@ -77,6 +85,28 @@ describe('entity signal view model', () => {
       hideInternal: true,
       limit: 25
     });
+  });
+
+  it('keeps list filters when exploring bound rows without widening the query to earlier unbound spans', () => {
+    const plan = createEntitySignalPlan(detail, window, 'Asia/Shanghai');
+    const path = (signal: 'logs' | 'traces' | 'metrics') =>
+      new URL(buildEntitySignalHandoffPath(plan, signal), 'https://hertzbeat.local').searchParams;
+    for (const signal of ['logs', 'traces'] as const) {
+      expect(path(signal).get('resourceFilter')).toBe('hertzbeat.entity_type="service"');
+      expect(path(signal).get('hideInternal')).toBe('true');
+      expect(path(signal).get('entityId')).toBe('7');
+    }
+    expect(path('traces').get('spanScope')).toBe('entrypoint');
+    expect(path('logs').get('hideNoise')).toBe('true');
+    expect(path('metrics').has('resourceFilter')).toBe(false);
+    const scoped = createEntitySignalPlan(detail, window, 'UTC', undefined, undefined, undefined, {
+      serviceName: 'original',
+      serviceNamespace: 'shop',
+      environment: 'prod'
+    });
+    const deployment = new URL(buildEntitySignalHandoffPath(scoped, 'traces'), 'https://hertzbeat.local').searchParams;
+    expect(deployment.has('resourceFilter')).toBe(false);
+    expect(deployment.get('environment')).toBe('prod');
   });
 
   it('plans independent signal queries from a trustworthy base entity when composite detail is unavailable', () => {
@@ -117,6 +147,19 @@ describe('entity signal view model', () => {
       createEntitySignalPlan(detail, { from: window.from, to: window.from + 24 * 60 * 60 * 1_000 + 1 }, 'UTC')
     ).toThrow();
     expect(() => createEntitySignalPlan(detail, window, 'not/a-zone')).toThrow();
+  });
+
+  it('carries the selected source from a self entity through its exact signal handoffs', () => {
+    const trace = '0123456789abcdef0123456789abcdef';
+    const span = 'fedcba9876543210';
+    const plan = createEntitySignalPlan(detail, window, 'UTC', trace, span, 'self');
+    expect(plan.logsQuery.hideInternal).toBe(false);
+    for (const signal of ['logs', 'traces', 'metrics'] as const) {
+      const params = new URL(buildEntitySignalHandoffPath(plan, signal), 'https://hertzbeat.local').searchParams;
+      expect(params.get('source')).toBe('self');
+      expect(params.get('traceId')).toBe(signal === 'metrics' ? null : trace);
+      expect(params.get('spanId')).toBe(signal === 'metrics' ? null : span);
+    }
   });
 
   it('derives capabilities from exact query outcomes and never treats monitor binding as OTLP metric evidence', () => {
@@ -271,11 +314,12 @@ describe('entity signal view model', () => {
   });
 
   it('maps ready RED points into independent Perses metric outcomes with Flow provenance', () => {
+    const bucketWindow = { from: 180_000, to: 240_000 };
     const outcomes = redMetricOutcomes({
       state: 'ready',
       source: 'greptime_flow',
       resolutionSeconds: 60,
-      window: { start: window.from, end: window.to },
+      window: { start: 120_500, end: 180_500 },
       identity: {
         workspaceId: 'default',
         entityId: '7',
@@ -294,7 +338,7 @@ describe('entity signal view model', () => {
       },
       series: [
         {
-          timestamp: window.from,
+          timestamp: bucketWindow.from,
           requestCount: 3,
           errorCount: 1,
           requestRatePerSecond: 0.05,
@@ -307,10 +351,16 @@ describe('entity signal view model', () => {
 
     expect(outcomes.requestRate).toMatchObject({
       state: 'ready',
-      data: { source: 'greptime_flow', series: [{ points: [{ value: 0.05 }] }] }
+      data: { source: 'greptime_flow', timeWindow: bucketWindow, series: [{ points: [{ value: 0.05 }] }] }
     });
-    expect(outcomes.errorRate).toMatchObject({ state: 'ready', data: { series: [{ points: [{ value: 1 / 3 }] }] } });
-    expect(outcomes.latencyP95).toMatchObject({ state: 'ready', data: { series: [{ points: [{ value: 20 }] }] } });
+    expect(outcomes.errorRate).toMatchObject({
+      state: 'ready',
+      data: { timeWindow: bucketWindow, series: [{ unit: 'percent', points: [{ value: expect.closeTo(100 / 3) }] }] }
+    });
+    expect(outcomes.latencyP95).toMatchObject({
+      state: 'ready',
+      data: { timeWindow: bucketWindow, series: [{ points: [{ value: 20 }] }] }
+    });
   });
 });
 

@@ -104,7 +104,7 @@ public final class LogAnalysis {
             }
             if (additionalMeasures != null) {
                 additionalMeasures = List.copyOf(additionalMeasures);
-                if (!"groups".equals(view) || additionalMeasures.isEmpty() || additionalMeasures.size() > 3
+                if ("timeseries".equals(view) || additionalMeasures.isEmpty() || additionalMeasures.size() > 3
                         || new HashSet<>(additionalMeasures).size() != additionalMeasures.size()
                         || (measure != null && additionalMeasures.contains(measure))) {
                     throw new IllegalArgumentException("Invalid additional measures");
@@ -118,7 +118,7 @@ public final class LogAnalysis {
             }
             if (field != null) { field = LogFacets.Field.parse(field.id()); }
             var orders = measure == null ? List.of("count-asc", "count-desc") : List.of("measure-asc", "measure-desc");
-            if (!List.of("groups", "timeseries").contains(view) || limit < 1 || limit > 100
+            if (("hierarchy".equals(view) && grouping == null) || !List.of("groups", "timeseries", "hierarchy").contains(view) || limit < 1 || limit > 100
                     || !orders.contains(order) || minCount < 1 || minCount > 1_000_000) {
                 throw new IllegalArgumentException("Invalid log analysis controls");
             }
@@ -216,18 +216,21 @@ public final class LogAnalysis {
 
         public Result {
             additionalMeasures = new Request(field, view, limit, order, minCount, measure, grouping, null, additionalMeasures, transform).additionalMeasures();
-            if (matchingTotal < 0 || groups.size() > limit || ("timeseries".equals(view) != (intervalMs != null))) {
+            boolean hierarchy = "hierarchy".equals(view);
+            int bound = hierarchy ? LogAnalysisHierarchy.maxGroups(grouping) : limit;
+            if (matchingTotal < 0 || groups.size() > bound || ("timeseries".equals(view) != (intervalMs != null))) {
                 throw new IllegalArgumentException("Invalid log analysis result");
             }
             groups = List.copyOf(groups);
             if (intervalMs != null) { new LogTrend(window.start(), window.end(), intervalMs, List.of()); }
+            if (hierarchy) { LogAnalysisHierarchy.validate(groups, grouping, matchingTotal); }
             long shown = 0;
             var identities = new HashSet<Object>();
             for (var group : groups) {
-                validateKeys(group, grouping);
+                if (!hierarchy) { validateKeys(group, grouping); }
                 Object identity = group.keys() == null ? java.util.Arrays.asList(group.kind(), group.value()) : group.keys();
                 if (!identities.add(identity)) { throw new IllegalArgumentException("Duplicate analysis group"); }
-                shown = Math.addExact(shown, group.count());
+                if (!hierarchy) { shown = Math.addExact(shown, group.count()); }
                 validateMeasurement(measure, group.measurement());
                 validateAdditionalMeasurements(additionalMeasures, group.additionalMeasurements());
                 if (intervalMs != null) {

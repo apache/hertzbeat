@@ -36,3 +36,18 @@ Please follow these steps if you want to run the E2E tests locally.
 
 * If your environment uses the standalone Compose binary, use `docker-compose` instead of `docker compose`
 * After the run, check `e2e/report/report.md` and `e2e/logs/` for the test result and runtime logs
+
+## Trace operation queries
+
+From the repository root, use JDK 25, Python 3 and the standard web app dependencies.
+The wire test sends the Explore client's serialized requests to the Spring controller
+and checks the returned receipts in the TypeScript client. It needs no running server.
+The public API test uses Docker to verify inclusion and exclusion for the same service
+in different environments against GreptimeDB.
+
+```bash
+script/ci/verify-trace-operation-wire.sh
+./mvnw -pl hertzbeat-e2e/hertzbeat-observability-e2e -am \
+  -Dtest=AuthenticatedGreptimeThreeSignalPublicApiE2eTest \
+  -Dsurefire.failIfNoSpecifiedTests=false -Dmaven.test.skip=false test
+```

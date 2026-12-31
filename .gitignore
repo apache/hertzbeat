@@ -72,3 +72,7 @@ application-pg.yml
 
 # legacy frontend build output
 /web-app/dist/
+
+# Local deployment secrets
+/.env
+/script/docker-compose/*/.env

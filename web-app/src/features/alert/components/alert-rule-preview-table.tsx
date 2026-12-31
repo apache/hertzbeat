@@ -18,6 +18,7 @@
 import { Alert, Table } from 'antd';
 import { useTranslation } from 'react-i18next';
 
+import { formatShortLocalTime } from '@/shared/time';
 import styles from '../shared/alert-rule-editor.module.css';
 import {
   alertRulePreviewColumns,
@@ -30,7 +31,13 @@ import {
 
 type PreviewTableRow = { key: string; values: AlertRulePreviewRow };
 
-export function AlertRulePreviewTable({ evidence }: { evidence: AlertRulePreview }) {
+export function AlertRulePreviewTable({
+  evidence,
+  logWindow = false
+}: {
+  evidence: AlertRulePreview;
+  logWindow?: boolean;
+}) {
   const { t } = useTranslation();
   const rows = evidence.rows.map((values, index) => ({ key: String(index), values }));
   const columns = alertRulePreviewColumns(evidence.rows);
@@ -51,10 +58,34 @@ export function AlertRulePreviewTable({ evidence }: { evidence: AlertRulePreview
         scroll={{ x: 'max-content' }}
         columns={columns.map(column => ({
           key: column,
-          title: column,
-          render: (_value, row) => formatAlertRulePreviewValue(row.values[column])
+          title: logWindow && windowColumns.has(column) ? t(`alertRules.windowPreview.${column}`) : column,
+          render: (_value, row) =>
+            logWindow
+              ? formatWindowCell(t, column, row.values[column])
+              : formatAlertRulePreviewValue(row.values[column])
         }))}
       />
     </div>
   );
+}
+
+const windowColumns = new Set(['start', 'end', 'state', 'value', 'matched']);
+
+function formatWindowCell(t: (key: string) => string, column: string, value: AlertRulePreviewRow[string] | undefined) {
+  if (
+    (column === 'start' || column === 'end') &&
+    typeof value === 'number' &&
+    Number.isFinite(new Date(value).getTime())
+  ) {
+    return (
+      <time title={String(value)} dateTime={new Date(value).toISOString()}>
+        {formatShortLocalTime(value, { date: true, year: true, milliseconds: true })}
+      </time>
+    );
+  }
+  if (column === 'matched' && typeof value === 'boolean') {
+    return t(value ? 'alertRules.windowPreview.yes' : 'alertRules.windowPreview.no');
+  }
+  if (column === 'state' && value === 'ready') return t('alertRules.windowPreview.ready');
+  return formatAlertRulePreviewValue(value);
 }

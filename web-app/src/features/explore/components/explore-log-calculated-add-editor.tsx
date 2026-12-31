@@ -18,7 +18,7 @@
 import type { TFunction } from 'i18next';
 import type { ValidateCalculatedFields } from '../model/explore-calculated-validation-contract';
 import type { LogFacetField } from '../model/explore-log-facets';
-import type { LogRow } from '../model/explore-signal-contract';
+import type { CalculatedFieldOrigin } from '../model/explore-log-calculated-field-expression';
 import { ExploreLogCalculatedV2Editor } from './explore-log-calculated-v2-editor';
 
 export function CalculatedAddEditor({
@@ -30,8 +30,7 @@ export function CalculatedAddEditor({
   onChange,
   onSyntaxChange,
   sources,
-  initialExpression,
-  contextRow
+  origin
 }: {
   open: boolean;
   raw: string | undefined;
@@ -41,15 +40,13 @@ export function CalculatedAddEditor({
   onChange: ((raw: string) => void) | undefined;
   onSyntaxChange: ((syntax: string) => void) | undefined;
   sources: LogFacetField[];
-  initialExpression?: string | undefined;
-  contextRow?: LogRow | undefined;
+  origin?: CalculatedFieldOrigin | undefined;
 }) {
   if (!open || !validate || !onChange) return null;
   return (
     <ExploreLogCalculatedV2Editor
       raw={raw}
-      {...(initialExpression ? { initialExpression } : {})}
-      {...(contextRow ? { contextRow } : {})}
+      origin={origin}
       sources={sources}
       validate={validate}
       t={t}

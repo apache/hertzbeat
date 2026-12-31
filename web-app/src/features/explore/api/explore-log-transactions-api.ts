@@ -25,9 +25,11 @@ import { buildSignalApiPath } from './explore-api';
 import {
   logTransactionsResultSchema,
   logTransactionDetailSchema,
-  transactionIdentitySchema
+  transactionIdentitySchema,
+  transactionInstanceId
 } from './explore-log-transactions-schema';
 export type LogTransactionDetailQuery = {
+  instanceId?: string | undefined;
   identity: string;
   search: string;
   searchSyntax?: 'structured-v1' | undefined;
@@ -44,6 +46,8 @@ export function buildLogTransactionsPath(query: LogExploreQuery, window: ExactTi
   params.set('transactionField', state.field);
   params.set('transactionLimit', String(state.limit));
   params.set('transactionOrder', state.order);
+  if (state.startQuery) params.set('transactionStartQuery', state.startQuery);
+  if (state.endQuery) params.set('transactionEndQuery', state.endQuery);
   return `/api/logs/transactions?${params}`;
 }
 export function buildLogTransactionDetailPath(
@@ -56,6 +60,9 @@ export function buildLogTransactionDetailPath(
   if (!Number.isSafeInteger(detail.pageIndex) || detail.pageIndex < 0 || detail.pageIndex * 20 + 20 > 2147483647)
     throw new ExploreSignalContractError();
   const params = new URLSearchParams(buildLogTransactionsPath(query, window, state).split('?')[1]);
+  if ((state.version === 2) !== (detail.instanceId !== undefined)) throw new ExploreSignalContractError();
+  if (detail.instanceId !== undefined)
+    params.set('transactionInstanceId', transactionInstanceId.parse(detail.instanceId));
   params.set('transactionId', detail.identity);
   params.set('localSearch', detail.search);
   if (detail.searchSyntax) params.set('localSearchSyntax', detail.searchSyntax);
@@ -78,6 +85,9 @@ export async function loadLogTransactions(
     !matchesWindow(result.window, window) ||
     result.request.field.id !== state.field ||
     result.request.limit !== state.limit ||
+    result.request.version !== state.version ||
+    result.request.startQuery !== state.startQuery ||
+    result.request.endQuery !== state.endQuery ||
     result.request.order !== state.order
   )
     throw new ExploreSignalContractError();
@@ -98,6 +108,7 @@ export async function loadLogTransactionDetail(
     !matchesWindow(result.window, window) ||
     result.field.id !== state.field ||
     result.identity !== detail.identity ||
+    result.instanceId !== detail.instanceId ||
     result.offset !== detail.pageIndex * 20 ||
     result.limit !== 20 ||
     result.sort !== detail.sort

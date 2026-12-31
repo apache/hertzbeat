@@ -24,6 +24,61 @@ import type { EntityDetailEvidence } from '../model/entity-view-model';
 import { buildEntityInspectionActions } from './entity-detail-inspection-actions';
 
 describe('entity detail inspection actions', () => {
+  it('keeps an observed deployment and its clock when opening the service map or an empty signal', () => {
+    const navigate = vi.fn<(path: string) => void>();
+    const signals = unknownMetricSignals();
+    signals.plan.anchor.context = { serviceName: 'payment', serviceNamespace: 'shop', environment: 'stage' };
+    const actions = buildEntityInspectionActions(evidence(), signals, null, navigate);
+    actions.topology();
+    const map = new URL(navigate.mock.calls[0]![0], 'https://hertzbeat.local');
+    expect(Object.fromEntries(map.searchParams)).toMatchObject({
+      centerService: 'payment',
+      centerNamespace: 'shop',
+      environment: 'stage',
+      sourceKind: 'otlp-trace-call',
+      start: '1750000000000',
+      end: '1750000060000',
+      timeZone: 'UTC'
+    });
+    actions.explore('metrics');
+    const metrics = new URL(navigate.mock.calls[1]![0], 'https://hertzbeat.local');
+    expect(Object.fromEntries(metrics.searchParams)).toMatchObject({
+      serviceName: 'payment',
+      environment: 'stage',
+      start: '1750000000000',
+      end: '1750000060000'
+    });
+  });
+
+  it('keeps the explicitly selected source on Explore when the entity has no signal samples', () => {
+    const navigate = vi.fn<(path: string) => void>();
+    const signals = unknownMetricSignals();
+    signals.plan.telemetrySource = 'self';
+    buildEntityInspectionActions(evidence(), signals, null, navigate).explore('logs');
+    const { searchParams } = new URL(navigate.mock.calls[0]![0], 'https://hertzbeat.local');
+    expect(Object.fromEntries(searchParams)).toMatchObject({
+      entityId: '7',
+      signal: 'logs',
+      source: 'self',
+      start: '1750000000000',
+      end: '1750000060000'
+    });
+  });
+
+  it('uses the same clock for the log recommendation and toolbar without granting write actions', () => {
+    const navigate = vi.fn<(path: string) => void>();
+    const detail = evidence();
+    if (detail.kind !== 'ready') throw new Error('Expected a ready entity');
+    detail.detail.responseHandoffs = { logs: { serviceName: 'checkout', start: 100, end: 200 } };
+    const actions = buildEntityInspectionActions(detail, unknownMetricSignals(), null, navigate, false);
+    actions.explore('logs');
+    actions.nextAction('inspect_logs');
+    actions.nextAction('complete_owner');
+    expect(navigate).toHaveBeenCalledTimes(2);
+    expect(navigate.mock.calls[0]).toEqual(navigate.mock.calls[1]);
+    expect(navigate.mock.calls[0]![0]).toContain('start=1750000000000&end=1750000060000&timeZone=UTC');
+  });
+
   it('opens a bounded AI investigation with the exact entity signal window', () => {
     const navigate = vi.fn();
     buildEntityInspectionActions(evidence(), unknownMetricSignals(), null, navigate).investigate();

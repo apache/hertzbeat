@@ -81,15 +81,40 @@ describe('public access config model', () => {
     ).toBe(false);
   });
 
-  it('derives standard OTLP intake ports from the public host', () => {
+  it('suggests the actual HTTP receiver behind the public origin and optional proxy path', () => {
     expect(derivePublicAccessEndpoints('https://hertzbeat.example.test/ops/')).toEqual({
-      http: 'https://hertzbeat.example.test:4318',
-      grpc: 'https://hertzbeat.example.test:4317'
+      http: 'https://hertzbeat.example.test/ops/api/otlp'
     });
     expect(derivePublicAccessEndpoints('http://127.0.0.1:1157')).toEqual({
-      http: 'http://127.0.0.1:4318',
-      grpc: 'http://127.0.0.1:4317'
+      http: 'http://127.0.0.1:1157/api/otlp'
     });
+    expect(derivePublicAccessEndpoints('https://[::1]:1157/ops//')?.http).toBe('https://[::1]:1157/ops/api/otlp');
+  });
+
+  it.each([
+    'http://user:pass@example.test',
+    'http://app:0',
+    'https://app/new path',
+    'https://app/api/otlp/v1/metrics',
+    'https://app/otlp/v1/traces/',
+    'http://app/otlp/v1/logs',
+    'https://app/path?'
+  ])('rejects unsafe or signal-specific OTLP bases before saving %s', serverOtlpHttpEndpoint => {
+    expect(
+      publicAccessConfigDraftValid({ publicBaseUrl: '', serverOtlpHttpEndpoint, serverOtlpGrpcEndpoint: '' })
+    ).toBe(false);
+  });
+
+  it.each([
+    ['http://grpc.receiver', true],
+    ['https://[::1]:4317/', true],
+    ['https://grpc.receiver/api/otlp', false],
+    ['http://grpc.receiver:4317/v1/traces', false],
+    ['http://grpc.receiver:4317/..', false]
+  ] as const)('checks the gRPC authority before publishing %s', (serverOtlpGrpcEndpoint, valid) => {
+    expect(
+      publicAccessConfigDraftValid({ publicBaseUrl: '', serverOtlpHttpEndpoint: '', serverOtlpGrpcEndpoint })
+    ).toBe(valid);
   });
 
   it('does not advertise derived OTLP defaults from an empty or invalid public base', () => {

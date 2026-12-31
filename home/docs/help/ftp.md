@@ -23,7 +23,7 @@ keywords: [ open source monitoring tool, open source ftp server monitoring tool,
 | SFTP                 | Use SFTP instead of FTP. SFTP requires a username and password.                                                           |
 | Host key fingerprints | Trusted SFTP server SHA-256 fingerprints, one per line or separated by commas. Required unless verification is explicitly skipped. |
 | Skip host key verification | **Dangerous option.** Use only for a controlled diagnostic; it does not authenticate the SFTP server.                         |
-| Collection interval | Interval time of monitor periodic data collection, unit: second, and the minimum interval that can be set is 30 seconds. |
+| Collection interval | Interval time of monitor periodic data collection, unit: second, and the minimum interval that can be set is 10 seconds. |
 | Bind Tags           | Used to classify and manage monitoring resources.                                                                        |
 | Description remarks | For more information about identifying and describing this monitoring, users can note information here.                  |
 

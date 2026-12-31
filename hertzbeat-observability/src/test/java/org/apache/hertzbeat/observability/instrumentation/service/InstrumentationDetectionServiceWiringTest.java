@@ -23,24 +23,30 @@ import static org.mockito.Mockito.mock;
 import org.apache.hertzbeat.observability.instrumentation.store.InstrumentationCollectorReadinessStore;
 import org.apache.hertzbeat.observability.instrumentation.store.InstrumentationSignalDetectionStore;
 import org.apache.hertzbeat.observability.instrumentation.store.UnknownInstrumentationCollectorReadinessStore;
+import org.apache.hertzbeat.observability.instrumentation.v2.service.InstrumentationCatalogV2Service;
+import org.apache.hertzbeat.observability.instrumentation.v2.service.InstrumentationDetectionV2Service;
+import org.apache.hertzbeat.observability.instrumentation.v2.service.InstrumentationIntakeProfileV2Service;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 class InstrumentationDetectionServiceWiringTest {
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
-            .withBean(InstrumentationCatalogService.class)
+            .withBean(InstrumentationCatalogV2Service.class,
+                    () -> new InstrumentationCatalogV2Service(new InstrumentationCatalogService()))
+            .withBean(InstrumentationIntakeProfileV2Service.class,
+                    () -> new InstrumentationIntakeProfileV2Service(java.util.List::of))
             .withBean(InstrumentationSignalDetectionStore.class,
                     () -> mock(InstrumentationSignalDetectionStore.class))
             .withBean(InstrumentationCollectorReadinessStore.class,
                     UnknownInstrumentationCollectorReadinessStore::new)
-            .withBean(InstrumentationDetectionService.class);
+            .withBean(InstrumentationDetectionV2Service.class);
 
     @Test
     void injectsProductionConstructorWithTheDetectionStore() {
         contextRunner.run(context -> {
             assertThat(context).hasNotFailed();
-            assertThat(context).hasSingleBean(InstrumentationDetectionService.class);
+            assertThat(context).hasSingleBean(InstrumentationDetectionV2Service.class);
         });
     }
 }

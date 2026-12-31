@@ -20,12 +20,18 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { HertzBeatTraceGanttQueryOutcome } from '@/platform/perses';
 import type { SpanFilterControls, SpanFilterTarget } from '../model/explore-span-filter';
+import { SpanCopyButton } from './explore-span-attribute-details';
 import styles from './explore-span-fields.module.css';
 type Span = NonNullable<Extract<HertzBeatTraceGanttQueryOutcome, { state: 'ready' }>['data']['spans']>[number];
-export function SpanSearchFields({ span, ...controls }: SpanFilterControls & { span: Span }) {
+export function SpanSearchFields({
+  span,
+  evidenceCurrent,
+  ...controls
+}: SpanFilterControls & { span: Span; evidenceCurrent: boolean }) {
   const { t } = useTranslation();
   const [search, setSearch] = useState('');
   const [json, setJson] = useState(false);
+  const serialized = JSON.stringify(span, null, 2);
   const fields = spanFields(span);
   const matched = fields.filter(field =>
     `${field.key} ${JSON.stringify(field.value)}`.toLocaleLowerCase().includes(search.toLocaleLowerCase())
@@ -34,6 +40,7 @@ export function SpanSearchFields({ span, ...controls }: SpanFilterControls & { s
     <div className={styles.fields}>
       <div className={styles.tools}>
         <Input
+          disabled={json}
           aria-label={t('exploreInvestigation.trace.searchFields')}
           placeholder={t('exploreInvestigation.trace.searchFields')}
           value={search}
@@ -42,6 +49,7 @@ export function SpanSearchFields({ span, ...controls }: SpanFilterControls & { s
         <Button aria-pressed={json} onClick={() => setJson(!json)}>
           JSON
         </Button>
+        <SpanCopyButton serialized={serialized} disabled={!evidenceCurrent} />
       </div>
       {controls.spanFilterPending && (
         <div role="status">
@@ -50,7 +58,7 @@ export function SpanSearchFields({ span, ...controls }: SpanFilterControls & { s
         </div>
       )}
       {json ? (
-        <pre>{JSON.stringify(span, null, 2)}</pre>
+        <pre>{serialized}</pre>
       ) : (
         <dl>
           {matched.map(field => (

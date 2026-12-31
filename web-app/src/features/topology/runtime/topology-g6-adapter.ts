@@ -20,6 +20,7 @@ import type { GraphOptions } from '@/platform/topology';
 import type { TopologyInteraction, TopologyPresentation } from '../model/topology-view-model';
 import { topologyG6Data } from './topology-g6-data';
 import { topologyG6ElementOptions, topologyG6VisualGeometry, type TopologyG6Palette } from './topology-g6-options';
+import { topologyZoomRange } from './topology-g6-viewport';
 
 export type { TopologyG6Palette } from './topology-g6-options';
 
@@ -39,6 +40,6 @@ export function topologyG6Options(
       linkDistance: topologyG6VisualGeometry.linkDistance,
       nodeStrength: -260
     },
-    zoomRange: [0.35, 2]
+    zoomRange: [...topologyZoomRange]
   };
 }

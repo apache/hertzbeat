@@ -59,7 +59,10 @@ public class AgentAlertRuleReadToolService {
         if (rule.getExpr() == null || rule.getExpr().isBlank() || rule.getExpr().length() > 8192) {
             throw new IllegalArgumentException("Saved expression is empty or exceeds preview input budget");
         }
-        List<Map<String, Object>> rows = rules.getDefinePreview(rule.getDatasource(), rule.getType(), rule.getExpr());
+        String provider = CommonConstants.METRIC_ALERT_THRESHOLD_TYPE_PERIODIC.equals(rule.getType())
+                ? DataSourceService.metricProvider(rule) : null;
+        List<Map<String, Object>> rows = provider == null ? rules.getDefinePreview(rule.getDatasource(), rule.getType(), rule.getExpr())
+                : rules.getDefinePreview(rule.getDatasource(), rule.getType(), rule.getExpr(), provider);
         Map<String, Object> result = new LinkedHashMap<>(AgentManagementOutputSupport.view(rows));
         boolean limitReached = rows != null && rows.size() >= CommonConstants.ALERT_PREVIEW_RESULT_LIMIT;
         result.put("nativeResultLimit", CommonConstants.ALERT_PREVIEW_RESULT_LIMIT);

@@ -25,7 +25,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.apache.hertzbeat.common.entity.dto.ManagedOtelRuntimeStatus.FailureCode;
 
@@ -40,26 +44,90 @@ public class OtelRuntimeDiagnosticsReader {
     private static final Pattern BEARER = Pattern.compile("(?i)bearer\\s+[^\\s,;}]+");
     private static final Pattern CERTIFICATE = Pattern.compile(
             "-----BEGIN [^-]+-----.*?-----END [^-]+-----", Pattern.DOTALL);
+    private static final Pattern SIGNAL = Pattern.compile("\"otelcol\\.signal\"\\s*:\\s*\"(metrics|logs|traces)\"");
+    private static final int CHECK_BYTES = 64;
     private final OtelRuntimeFailureClassifier classifier;
 
     public OtelRuntimeDiagnosticsReader(OtelRuntimeFailureClassifier classifier) {
         this.classifier = classifier;
     }
 
-    public FailureCode latestFailure(OtelRuntimeProperties properties) {
-        Path logFile = OtelRuntimeConfigRenderer.resolve(properties.getHome(), properties.getLog());
-        String tail = tail(logFile);
-        if (tail.isBlank()) {
-            return FailureCode.NONE;
+    // A short checksum, not log text, lets us detect copy/truncate even if the file has already grown back.
+    record Cursor(long offset, int checksum) {
+        static final Cursor START = new Cursor(0, 0);
+    }
+
+    record Diagnostics(Cursor end, FailureCode latest, Map<String, FailureCode> signals, boolean storageFull) {
+        FailureCode failureFor(String signal) {
+            return signals.getOrDefault(signal, signals.getOrDefault("", FailureCode.NONE));
         }
-        String[] lines = tail.split("\\R");
-        for (int index = lines.length - 1; index >= 0; index--) {
-            FailureCode code = classifier.classify(lines[index]);
-            if (code != FailureCode.NONE && code != FailureCode.UNKNOWN) {
-                return code;
+    }
+
+    static Cursor mark(Path file) {
+        try (FileChannel channel = FileChannel.open(file, StandardOpenOption.READ)) {
+            return cursor(channel, channel.size());
+        } catch (IOException error) {
+            return Cursor.START;
+        }
+    }
+
+    Diagnostics read(OtelRuntimeProperties properties, Cursor start) {
+        Path file = OtelRuntimeConfigRenderer.resolve(properties.getHome(), properties.getLog());
+        if (!Files.isRegularFile(file)) {
+            return new Diagnostics(start, FailureCode.NONE, Map.of(), false);
+        }
+        try (FileChannel channel = FileChannel.open(file, StandardOpenOption.READ)) {
+            long size = channel.size();
+            long offset = size >= start.offset() && cursor(channel, start.offset()).equals(start) ? start.offset() : 0;
+            long from = Math.max(offset, size - MAXIMUM_TAIL_BYTES);
+            byte[] bytes = readBytes(channel, from, size);
+            int end = bytes.length;
+            while (end > 0 && bytes[end - 1] != '\n') {
+                end--;
+            }
+            // A writer may be in the middle of an exporter diagnostic. Consume complete lines only.
+            return classify(new String(bytes, 0, end, StandardCharsets.UTF_8), cursor(channel, from + end));
+        } catch (IOException error) {
+            return new Diagnostics(start, FailureCode.NONE, Map.of(), false);
+        }
+    }
+
+    private Diagnostics classify(String tail, Cursor end) {
+        Map<String, FailureCode> signals = new HashMap<>();
+        FailureCode latest = FailureCode.NONE;
+        boolean storageFull = false;
+        for (String line : tail.split("\\R")) {
+            FailureCode code = classifier.classify(line);
+            if (code == FailureCode.NONE || code == FailureCode.UNKNOWN) {
+                continue;
+            }
+            latest = code;
+            // Export retries in the same batch must not hide a failed persistent queue write.
+            storageFull |= code == FailureCode.STORAGE_FULL;
+            if (code == FailureCode.BACKEND_UNAVAILABLE || code == FailureCode.AUTHENTICATION_FAILED) {
+                Matcher signal = SIGNAL.matcher(line);
+                signals.put(signal.find() ? signal.group(1) : "", code);
             }
         }
-        return FailureCode.NONE;
+        return new Diagnostics(end, latest, Map.copyOf(signals), storageFull);
+    }
+
+    private static Cursor cursor(FileChannel channel, long end) throws IOException {
+        if (end == 0) {
+            return Cursor.START;
+        }
+        return new Cursor(end, Arrays.hashCode(readBytes(channel, Math.max(0, end - CHECK_BYTES), end)));
+    }
+
+    private static byte[] readBytes(FileChannel channel, long start, long end) throws IOException {
+        ByteBuffer buffer = ByteBuffer.allocate(Math.toIntExact(end - start));
+        channel.position(start);
+        while (buffer.hasRemaining()) {
+            if (channel.read(buffer) < 0) {
+                throw new IOException("Runtime log changed while reading");
+            }
+        }
+        return buffer.array();
     }
 
     public String sanitize(String diagnostic, OtelRuntimeProperties properties) {
@@ -91,24 +159,6 @@ public class OtelRuntimeDiagnosticsReader {
     private void addSecret(List<String> secrets, String secret) {
         if (secret != null && secret.length() >= 4) {
             secrets.add(secret);
-        }
-    }
-
-    private String tail(Path logFile) {
-        if (!Files.isRegularFile(logFile)) {
-            return "";
-        }
-        try (FileChannel channel = FileChannel.open(logFile, StandardOpenOption.READ)) {
-            long size = channel.size();
-            int length = (int) Math.min(size, MAXIMUM_TAIL_BYTES);
-            ByteBuffer buffer = ByteBuffer.allocate(length);
-            channel.position(size - length);
-            while (buffer.hasRemaining() && channel.read(buffer) >= 0) {
-                // Continue until the bounded tail is filled or EOF is reached.
-            }
-            return new String(buffer.array(), 0, buffer.position(), StandardCharsets.UTF_8);
-        } catch (IOException error) {
-            return "";
         }
     }
 }

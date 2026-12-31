@@ -15,7 +15,24 @@
  * limitations under the License.
  */
 
-import { resolveLogRowHeight, validLogColumns, type LogColumn } from '@/platform/perses';
+import { z } from 'zod';
+import {
+  MAX_LOG_COLUMNS,
+  MAX_LOG_COLUMN_WIDTH,
+  MIN_LOG_COLUMN_WIDTH,
+  resolveLogRowHeight,
+  validLogColumns,
+  type LogColumn
+} from '@/platform/perses';
+
+const hiddenTimeColumn = z.object({
+  index: z
+    .number()
+    .int()
+    .min(0)
+    .max(MAX_LOG_COLUMNS - 1),
+  width: z.number().int().min(MIN_LOG_COLUMN_WIDTH).max(MAX_LOG_COLUMN_WIDTH).optional()
+});
 
 export type ExploreLogDisplayPreferences = {
   density: 'compact' | 'comfortable';
@@ -27,6 +44,7 @@ export type ExploreLogDisplayPreferences = {
   standardizeHeaders?: boolean;
   showTimeline?: boolean;
   columnOrder?: LogColumn[];
+  hiddenTime?: z.infer<typeof hiddenTimeColumn>;
 };
 
 export const DEFAULT_LOG_DISPLAY_PREFERENCES: ExploreLogDisplayPreferences = {
@@ -64,6 +82,7 @@ function normalizePreferences(value: unknown): ExploreLogDisplayPreferences | un
   const parsed = value as Partial<ExploreLogDisplayPreferences>;
   if ((parsed.density !== 'compact' && parsed.density !== 'comfortable') || typeof parsed.wrap !== 'boolean')
     return undefined;
+  const hidden = hiddenTimeColumn.safeParse(parsed.hiddenTime);
   return {
     density: parsed.density,
     wrap: parsed.wrap,
@@ -73,7 +92,8 @@ function normalizePreferences(value: unknown): ExploreLogDisplayPreferences | un
     showContent: parsed.showContent !== false,
     standardizeHeaders: parsed.standardizeHeaders !== false,
     showTimeline: parsed.showTimeline !== false,
-    ...(validLogColumns(parsed.columnOrder) ? { columnOrder: parsed.columnOrder } : {})
+    ...(validLogColumns(parsed.columnOrder) ? { columnOrder: parsed.columnOrder } : {}),
+    ...(parsed.showTime === false && hidden.success ? { hiddenTime: hidden.data } : {})
   };
 }
 

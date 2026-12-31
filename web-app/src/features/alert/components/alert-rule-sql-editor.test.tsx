@@ -33,7 +33,7 @@ describe('Alert rule SQL editor', () => {
         ariaLabel="SQL expression"
         disabled={false}
         invalid={false}
-        value="SELECT * FROM hertzbeat_logs"
+        value="SELECT * FROM hertzbeat_otlp_logs"
         onChange={change}
       />
     );
@@ -45,18 +45,18 @@ describe('Alert rule SQL editor', () => {
         changes: {
           from: 0,
           to: view.state.doc.length,
-          insert: 'SELECT body FROM hertzbeat_logs'
+          insert: 'SELECT body FROM hertzbeat_otlp_logs'
         }
       });
     });
-    expect(change).toHaveBeenLastCalledWith('SELECT body FROM hertzbeat_logs');
+    expect(change).toHaveBeenLastCalledWith('SELECT body FROM hertzbeat_otlp_logs');
 
     rerender(
       <AlertRuleSqlEditor
         ariaLabel="SQL expression"
         disabled
         invalid
-        value="SELECT body FROM hertzbeat_logs"
+        value="SELECT body FROM hertzbeat_otlp_logs"
         onChange={change}
       />
     );
@@ -64,7 +64,7 @@ describe('Alert rule SQL editor', () => {
     const updatedTextbox = screen.getByRole('textbox', { name: 'SQL expression' });
     expect(updatedTextbox).toBe(textbox);
     expect(EditorView.findFromDOM(updatedTextbox)).toBe(view);
-    expect(view.state.doc.toString()).toBe('SELECT body FROM hertzbeat_logs');
+    expect(view.state.doc.toString()).toBe('SELECT body FROM hertzbeat_otlp_logs');
     expect(updatedTextbox).toHaveAttribute('aria-invalid', 'true');
     expect(updatedTextbox).toHaveAttribute('contenteditable', 'false');
   });

@@ -1,0 +1,19 @@
+diff --git a/lib/hooks/useZoom.js b/lib/hooks/useZoom.js
+--- a/lib/hooks/useZoom.js
++++ b/lib/hooks/useZoom.js
+@@ -336,6 +336,15 @@
+             transform,
+             isPanning,
+             fitView,
++            restoreView: ({ x, y, k }) => {
++                if (!nodeRef.current || !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(k) || k <= 0) return;
++                const [min, max] = zoomBehavior.scaleExtent();
++                if (k < min) {
++                    zoomBehavior.scaleExtent([k, max]);
++                    setScaleExtent([k, max]);
++                }
++                select(nodeRef.current).call(zoomBehavior.transform, zoomIdentity.translate(x, y).scale(Math.min(k, max)));
++            },
+             toCanvasPoint,
+             resetPan,
+             zoomIn,

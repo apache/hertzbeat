@@ -74,9 +74,12 @@ describe('InstrumentationPage immersive onboarding shell', () => {
     );
 
     expect(screen.getByRole('img', { name: 'HertzBeat' })).toHaveAttribute('src', '/assets/logo.svg');
+    expect(screen.getByRole('heading', { level: 1, name: 'instrumentation.v2.title' })).toBeInTheDocument();
     expect(screen.getByText('HertzBeat')).toBeVisible();
-    expect(screen.getAllByText(/^instrumentation\.v2\.guided\.stage\./)).toHaveLength(4);
+    expect(screen.getAllByText(/^instrumentation\.v2\.guided\.shortStage\./)).toHaveLength(4);
     expect(styles).toMatch(/\.onboardingHeader\s*\{[^}]*position:\s*(?!fixed)/);
+    expect(styles).toMatch(/\.onboardingHeader\s*\{[^}]*background:\s*var\(--hb-bg-shell\)/);
+    expect(styles).toMatch(/\.flowRail\s*\{[^}]*background:\s*var\(--hb-bg-shell\)/);
 
     fireEvent.click(screen.getByRole('button', { name: 'instrumentation.action.exit' }));
     expect(screen.getByText('dashboard destination')).toBeVisible();
@@ -127,6 +130,7 @@ describe('InstrumentationPage immersive onboarding shell', () => {
     controller.catalogState = 'ready';
     controller.profilesState = 'error';
     controller.catalog = {};
+    controller.draft = { sourceId: 'java' };
     renderPage();
 
     expect(screen.getByText('source directory')).toBeVisible();
@@ -148,6 +152,7 @@ describe('InstrumentationPage immersive onboarding shell', () => {
     controller.catalogState = 'ready';
     controller.profilesState = 'stale';
     controller.catalog = {};
+    controller.draft = { sourceId: 'java' };
     controller.canContinueSource = true;
     renderPage();
 

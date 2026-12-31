@@ -15,46 +15,69 @@
  * limitations under the License.
  */
 
-import { logSeverityLabel } from '@/shared/log-severity';
-import { Descriptions, Tag } from 'antd';
+import { CopyOutlined } from '@ant-design/icons';
+import { Button, Tag } from 'antd';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { InvestigationLogRecord } from '../model/explore-investigation-contract';
-import { investigationUnixNanoToEpochMillis } from '../model/explore-investigation-model';
+import { investigationLogRow } from '../model/explore-investigation-perses-model';
+import { InspectorContent, type InspectorMode } from './explore-log-inspector-content';
+import { logInspectorFields } from './explore-log-inspector-model';
+import { useLogRecordCopy } from './explore-evidence-copy';
+import { LogCopyStatus } from './explore-log-record-copy';
+import { InspectorRecordSummary } from './explore-log-record-summary';
+import { InvestigationLogPreviewNotice } from './investigation-log-preview-notice';
 import styles from './explore-investigation-log.module.css';
-import { OtlpAttributeSection } from './otlp-attribute-list';
 
-export function InvestigationSelectedLog({ row, timeZone }: { row: InvestigationLogRecord; timeZone: string }) {
+type Props = {
+  row: InvestigationLogRecord;
+  timeZone: string;
+  evidenceCurrent: boolean;
+  onFocusTrace: (() => void) | undefined;
+};
+
+export function InvestigationSelectedLog({ row, timeZone, evidenceCurrent, onFocusTrace }: Props) {
   const { t } = useTranslation();
+  const [mode, setMode] = useState<InspectorMode>('fields');
+  const displayed = useMemo(() => investigationLogRow(row), [row]);
+  const fields = useMemo(() => logInspectorFields(displayed), [displayed]);
+  // Field paths, JSON and clipboard must refer to the received record, including identity and resourceAttributes.
+  const json = useMemo(() => JSON.stringify(row, null, 2), [row]);
+  const { copy, onCopyKey, status, sequence } = useLogRecordCopy(json, evidenceCurrent);
   return (
     <aside className={styles.selectedLog} aria-label={t('exploreInvestigation.sections.selectedLog')}>
-      <header>
-        <h3>{t('exploreInvestigation.sections.selectedLog')}</h3>
-        <Tag color="blue">{t('exploreInvestigation.logs.anchor')}</Tag>
-      </header>
-      <p className={styles.logBody}>{row.body ?? '—'}</p>
-      <Descriptions
-        size="small"
-        column={1}
-        items={[
-          { key: 'time', label: t('explore.time'), children: formatInvestigationLogTime(row.timeUnixNano, timeZone) },
-          { key: 'severity', label: t('explore.severity'), children: logSeverityLabel(row) ?? '—' },
-          { key: 'trace', label: t('explore.traceId'), children: row.traceId ?? '—' },
-          { key: 'span', label: t('explore.spanId'), children: row.spanId ?? '—' }
-        ]}
-      />
-      <OtlpAttributeSection title={t('exploreLog.resourceAttributes')} value={row.resourceAttributes} />
-      <OtlpAttributeSection title={t('exploreLog.logAttributes')} value={row.attributes} />
+      <section className={styles.inspector} aria-label={t('explore.perses.logInspector')} onKeyDown={onCopyKey}>
+        <header>
+          <h3>{t('exploreInvestigation.sections.selectedLog')}</h3>
+          <Tag color="blue">{t('exploreInvestigation.logs.anchor')}</Tag>
+          <Button
+            aria-label={t('explore.perses.copyLog')}
+            icon={<CopyOutlined aria-hidden="true" />}
+            disabled={!evidenceCurrent}
+            onClick={() => void copy()}
+          />
+          {onFocusTrace && (
+            <Button disabled={!evidenceCurrent} onClick={onFocusTrace}>
+              {t('exploreInvestigation.actions.focusTrace')}
+            </Button>
+          )}
+        </header>
+        <LogCopyStatus status={status} sequence={sequence} />
+        <InspectorRecordSummary row={displayed} timeZone={timeZone} evidenceCurrent={evidenceCurrent} />
+        <InvestigationLogPreviewNotice rows={[row]} />
+        <div className={styles.inspectorBody}>
+          <InspectorContent
+            mode={mode}
+            onModeChange={setMode}
+            json={json}
+            recordSource={json}
+            row={displayed}
+            fields={fields}
+            allowCalculatedField={false}
+          />
+        </div>
+      </section>
     </aside>
   );
-}
-
-function formatInvestigationLogTime(timeUnixNano: string, timeZone: string) {
-  const epochMillis = investigationUnixNanoToEpochMillis(timeUnixNano);
-  if (epochMillis == null) return '—';
-  return new Intl.DateTimeFormat(undefined, {
-    dateStyle: 'short',
-    timeStyle: 'medium',
-    timeZone
-  }).format(epochMillis);
 }

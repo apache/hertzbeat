@@ -1,4 +1,8 @@
 {
+  "quickGraph": {
+    "name": "快速繪圖",
+    "graphTitle": "圖表標題"
+  },
   "shell": {
     "navigation": {
       "basicMonitoring": "基礎監控",

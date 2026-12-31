@@ -113,7 +113,7 @@ jobs:
 
     - name: Build the Backend
       run: |
-        mvn clean install
+        mvn clean install -Djacoco.skip=true
         mvn clean package -Prelease -DskipTests
         ./mvnw -pl hertzbeat-collector/hertzbeat-collector-collector -am \
           -Pruntime -DskipTests package

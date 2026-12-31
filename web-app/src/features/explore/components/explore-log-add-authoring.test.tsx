@@ -97,6 +97,30 @@ it('adds one subquery draft and explains why structured-v2 cannot add it', () =>
   );
 });
 
+it('adds an incomplete reference filter as a draft and requires a real inventory selection', () => {
+  const change = vi.fn();
+  render(
+    <ExploreLogAddMenu
+      raw={undefined}
+      searchSyntax="structured-v1"
+      t={t}
+      onChange={vi.fn()}
+      subqueryAvailable
+      onSubqueryChange={change}
+    />
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'explore.logAdd.add' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'explore.referenceTables.join' }));
+  const raw = String(change.mock.calls[0]![0]);
+  expect(JSON.parse(raw)).toEqual({
+    version: 2,
+    mainField: 'builtin:serviceName',
+    operator: 'in',
+    reference: { table: '', column: '' }
+  });
+  expect(validLogSubqueryQuery({ searchSyntax: 'structured-v1', logSubquery: raw })).toBe(false);
+});
+
 it('enables subquery authoring after the final calculated field is removed from a draft', () => {
   const onSubqueryChange = vi.fn();
   const query = {

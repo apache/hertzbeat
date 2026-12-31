@@ -24,13 +24,73 @@ import {
   buildLogInvestigationMetricsPath,
   buildLogInvestigationTopologyPath,
   buildTraceInvestigationMetricsPath,
+  buildTraceInvestigationSpanLogsPath,
   buildTraceInvestigationTopologyPath
 } from './explore-investigation-handoff-model';
-import { parseExploreQuery } from './explore-url-model';
+import { buildExplorePath, parseExploreQuery } from './explore-url-model';
+import { buildExploreSharePath } from './explore-share-link';
+import { savedQueryConditions } from './explore-saved-query-model';
 import { buildCrossSignalPath, exploreHandoffState, exploreUsesExactWindow } from './explore-model';
+import { validatedTraceReturn } from './explore-trace-log-return';
 import { buildSignalApiPath } from '../api/explore-api';
 
 describe('focused investigation handoffs', () => {
+  it('returns from edited metrics to the selected trace span without sharing the navigation chain', () => {
+    const trace = traceQuery(
+      'signal=traces&traceId=0123456789abcdef0123456789abcdef&spanId=0123456789abcdef&start=1000&end=2000&timeZone=UTC&serviceName=checkout'
+    );
+    const selectedSpanId = '9876543210abcdef';
+    const snapshot = { ...traceSnapshot(identity('45', 'checkout', 'store', 'prod')), selectedSpanId };
+    const path = buildTraceInvestigationMetricsPath(trace, snapshot)!;
+    const metrics = parseExploreQuery(new URL(path, 'https://hertzbeat.local').searchParams);
+    if (metrics.signal !== 'metrics') throw new Error('Expected metrics');
+    const updated = { ...metrics, query: 'checkout_duration', step: '1' };
+    const back = validatedTraceReturn(updated);
+    expect(back).toBe(buildExplorePath({ ...trace, spanId: selectedSpanId }));
+    expect(savedQueryConditions(updated)).not.toHaveProperty('traceReturnTo');
+    const link = buildExploreSharePath(updated, 'exact', { from: 1000, to: 2000 }, 'UTC');
+    expect(link).toBeDefined();
+    expect(link).not.toContain('traceReturnTo');
+    expect(link).not.toContain(trace.traceId);
+    for (const change of [
+      { timeZone: 'Asia/Seoul' },
+      { start: 1001 },
+      { end: 2001 },
+      { traceReturnTo: 'https://other.invalid/' },
+      { traceReturnTo: back + '&traceReturnTo=bad' },
+      { traceReturnTo: back + '&spanId=' + selectedSpanId },
+      { traceReturnTo: buildExplorePath({ ...trace, traceId: '0'.repeat(32) }) }
+    ])
+      expect(validatedTraceReturn({ ...updated, ...change })).toBeUndefined();
+  });
+
+  it('returns from Metrics to the selected span and original trace list after a direct-entry round trip', () => {
+    const list = traceQuery('signal=traces&query=checkout&page=3&sort=duration_desc&start=1000&end=2000&timeZone=UTC');
+    const query = {
+      ...list,
+      traceId: 'a'.repeat(32),
+      spanId: 'b'.repeat(16),
+      returnTo: buildExplorePath(list)
+    };
+    const snapshot = {
+      ...traceSnapshot(identity('7', 'checkout', 'commerce', 'prod')),
+      selectedSpanId: 'c'.repeat(16)
+    };
+    const path = buildTraceInvestigationMetricsPath(query, snapshot)!;
+    const metrics = parseExploreQuery(new URL(path, 'https://hertzbeat.local').searchParams);
+    const returnPath = validatedTraceReturn(metrics);
+    expect(returnPath).toBeDefined();
+    const returned = parseExploreQuery(new URL(returnPath!, 'https://hertzbeat.local').searchParams);
+    expect(returned).toMatchObject({ ...query, spanId: snapshot.selectedSpanId });
+    expect(savedQueryConditions(metrics)).not.toHaveProperty('traceReturnTo');
+    const shared = buildExploreSharePath(metrics, 'exact', { from: 1000, to: 2000 }, 'UTC');
+    expect(shared).toBeDefined();
+    expect(new URL(shared!, 'https://hertzbeat.local').searchParams.has('traceReturnTo')).toBe(false);
+    for (const patch of [{ end: 2001 }, { timeZone: 'Asia/Shanghai' }, { source: 'self' }]) {
+      expect(validatedTraceReturn({ ...metrics, ...patch })).toBeUndefined();
+    }
+  });
+
   it('keeps unresolved-service Metrics and same-trace Logs handoffs requestable with the exact intake scope', () => {
     const trace = traceQuery(
       'signal=traces&traceId=0123456789abcdef0123456789abcdef&spanId=0123456789abcdef&start=1000&end=2000&timeZone=Asia%2FShanghai&intakeProfileId=server-direct&serviceName=checkout&serviceNamespace=commerce&environment=prod&instance=checkout-1'
@@ -169,6 +229,105 @@ describe('focused investigation handoffs', () => {
     expect(buildTraceInvestigationTopologyPath(snapshot)).toBeUndefined();
   });
 
+  it('uses the selected child service for span logs and restores the checkout trace selection', () => {
+    const query = traceQuery(
+      'signal=traces&traceId=0123456789abcdef0123456789abcdef&spanId=0123456789abcdef&start=1000&end=2000&timeZone=UTC&entityId=7&serviceName=checkout&serviceNamespace=commerce&environment=prod'
+    );
+    const detail = traceDetail(identity('7', 'checkout', 'commerce', 'prod'));
+    const child = childSpan(detail, identity('8', 'inventory', 'shop', 'staging'), '1111111111111111');
+    const snapshot = {
+      ...traceSnapshot(null),
+      traceId: query.traceId!,
+      selectedSpanId: child.spanId,
+      gantt: { state: 'ready', reason: 'observed', source: 'greptime_traces', detail: { ...detail, spans: [child] } }
+    } as TraceInvestigationSnapshot;
+
+    const logs = parseExploreQuery(
+      new URL(buildTraceInvestigationSpanLogsPath(query, snapshot), 'https://hertzbeat.local').searchParams
+    );
+    expect(logs).toMatchObject({
+      signal: 'logs',
+      traceId: query.traceId,
+      spanId: child.spanId,
+      start: query.start,
+      end: query.end,
+      timeZone: 'UTC',
+      entityId: '8',
+      serviceName: 'inventory',
+      serviceNamespace: 'shop',
+      environment: 'staging'
+    });
+
+    const restored = parseExploreQuery(new URL(validatedTraceReturn(logs)!, 'https://hertzbeat.local').searchParams);
+    expect(restored).toMatchObject({
+      signal: 'traces',
+      traceId: query.traceId,
+      spanId: child.spanId,
+      start: query.start,
+      end: query.end,
+      timeZone: 'UTC',
+      entityId: '7',
+      serviceName: 'checkout',
+      serviceNamespace: 'commerce',
+      environment: 'prod'
+    });
+  });
+
+  it('falls back to the query scope when the selected child has no service label', () => {
+    const query = traceQuery(
+      'signal=traces&traceId=0123456789abcdef0123456789abcdef&start=1000&end=2000&timeZone=UTC&serviceName=checkout&serviceNamespace=commerce&environment=prod'
+    );
+    const detail = traceDetail(identity('7', 'checkout', 'commerce', 'prod'));
+    const child = childSpan(detail, identity('8', '', 'shop', 'staging'), '1111111111111111');
+    const snapshot = {
+      ...traceSnapshot(null),
+      traceId: query.traceId!,
+      selectedSpanId: child.spanId,
+      gantt: { state: 'ready', reason: 'observed', source: 'greptime_traces', detail: { ...detail, spans: [child] } }
+    } as TraceInvestigationSnapshot;
+
+    const logs = parseExploreQuery(
+      new URL(buildTraceInvestigationSpanLogsPath(query, snapshot), 'https://hertzbeat.local').searchParams
+    );
+    expect(logs).toMatchObject({
+      signal: 'logs',
+      traceId: query.traceId,
+      spanId: child.spanId,
+      serviceName: 'checkout',
+      serviceNamespace: 'commerce',
+      environment: 'prod'
+    });
+  });
+
+  it('queries child span logs independently of the collector and route used to find the trace', () => {
+    const query = traceQuery(
+      'signal=traces&traceId=0123456789abcdef0123456789abcdef&start=1000&end=2000&timeZone=UTC' +
+        '&serviceName=checkout&serviceNamespace=shop&environment=production&intakeProfileId=front' +
+        '&collectorId=front-collector&instance=front-1&endpoint=%2Fcheckout'
+    );
+    const detail = traceDetail(identity('', 'checkout', 'shop', 'production'));
+    const child = childSpan(detail, identity('', 'inventory', 'shop', 'production'), '1111111111111111');
+    const snapshot: TraceInvestigationSnapshot = {
+      ...traceSnapshot(null),
+      traceId: query.traceId!,
+      selectedSpanId: child.spanId,
+      gantt: { state: 'ready', reason: 'observed', source: 'greptime_traces', detail: { ...detail, spans: [child] } }
+    };
+    const path = new URL(buildTraceInvestigationSpanLogsPath(query, snapshot), 'https://hertzbeat.local');
+    const logs = parseExploreQuery(path.searchParams);
+    const api = new URL(buildSignalApiPath(logs), path.origin);
+    expect(api.searchParams.get('serviceName')).toBe('inventory');
+    expect(api.searchParams.get('spanId')).toBe(child.spanId);
+    for (const key of ['collectorId', 'intakeProfileId', 'instance', 'endpoint']) {
+      expect(path.searchParams.has(key), key).toBe(false);
+      expect(api.searchParams.has(key), key).toBe(false);
+    }
+    const restored = new URL(validatedTraceReturn(logs)!, path.origin);
+    expect(restored.searchParams.get('collectorId')).toBe('front-collector');
+    expect(restored.searchParams.get('endpoint')).toBe('/checkout');
+    expect(restored.searchParams.get('spanId')).toBe(child.spanId);
+  });
+
   it('replaces stale URL scope with authoritative Trace RED identity and preserves the exact window', () => {
     const query = traceQuery(
       'signal=traces&traceId=0123456789abcdef0123456789abcdef&start=1000&end=2000&timeZone=UTC&entityId=999&serviceName=stale'
@@ -208,6 +367,69 @@ describe('focused investigation handoffs', () => {
     expect(metrics.searchParams.has('serviceNamespace')).toBe(false);
   });
 
+  it('keeps log metrics on the emitting service when a different service started the trace', () => {
+    const query = logQuery(
+      'signal=logs&serviceName=caller&serviceNamespace=default&environment=prod&entityId=7&logRecordUid=event-1&start=1000&end=2000&timeZone=UTC'
+    );
+    const root = traceDetail(identity('7', 'load-generator', 'shop', 'demo'));
+    const childId = '1111111111111111';
+    const snapshot: LogInvestigationSnapshot = {
+      ...logSnapshot(null),
+      selectedLog: {
+        state: 'ready',
+        source: 'greptime_logs',
+        reason: 'observed',
+        log: {
+          logRecordUid: 'event-1',
+          timeUnixNano: '1500000000',
+          observedTimeUnixNano: null,
+          severityNumber: 9,
+          severityText: 'INFO',
+          body: 'Charge request received.',
+          identity: null,
+          traceId: 'a'.repeat(32),
+          spanId: childId,
+          attributes: {},
+          resourceAttributes: {
+            'service.name': 'payment',
+            'service.namespace': 'shop',
+            'deployment.environment.name': 'demo'
+          }
+        }
+      },
+      trace: {
+        state: 'ready',
+        source: 'greptime_traces',
+        reason: 'observed',
+        detail: {
+          ...root,
+          spans: [childSpan(root, identity('8', 'processor', 'shop', 'demo'), childId)]
+        }
+      }
+    };
+    const params = () =>
+      new URL(buildLogInvestigationMetricsPath(query, snapshot)!, 'https://hertzbeat.local').searchParams;
+    expect(Object.fromEntries(params())).toMatchObject({
+      serviceName: 'payment',
+      serviceNamespace: 'shop',
+      environment: 'demo',
+      start: '1000',
+      end: '2000'
+    });
+    expect(params().has('entityId')).toBe(false);
+    const record = snapshot.selectedLog.log!;
+    record.truncatedFields = { resourceAttributes: ['service.namespace'] };
+    expect(buildLogInvestigationMetricsPath(query, snapshot)).toBeUndefined();
+    record.truncatedFields = { resourceAttributes: ['deployment.environment.name'] };
+    expect(buildLogInvestigationMetricsPath(query, snapshot)).toBeUndefined();
+    record.truncatedFields = { resourceAttributes: ['service.name'] };
+    expect(params().get('serviceName')).toBe('processor');
+    record.resourceAttributes = {};
+    expect(params().get('serviceName')).toBe('processor');
+    snapshot.selectedLog.log!.spanId = '2222222222222222';
+    expect(buildLogInvestigationMetricsPath(query, snapshot)).toBeUndefined();
+  });
+
   it('suppresses unscopeable handoffs and binds topology to a safe authoritative entity', () => {
     const query = traceQuery('signal=traces&traceId=0123456789abcdef0123456789abcdef&start=1000&end=2000&timeZone=UTC');
     expect(buildTraceInvestigationMetricsPath(query, traceSnapshot(null))).toBeUndefined();
@@ -216,13 +438,14 @@ describe('focused investigation handoffs', () => {
     ).toBeUndefined();
 
     const topology = new URL(
-      buildTraceInvestigationTopologyPath(traceSnapshot(identity('7', 'checkout', null, 'prod')))!,
+      buildTraceInvestigationTopologyPath(traceSnapshot(identity('7', 'checkout', null, 'prod')), 'Asia/Seoul')!,
       'https://hertzbeat.local'
     );
     expect(parseTopologyQuery(topology.searchParams)).toMatchObject({
       focusEntityId: 7,
       environment: 'prod',
       sourceKind: 'otel',
+      timeZone: 'Asia/Seoul',
       depth: 1,
       window: { from: 1_000, to: 2_000 }
     });
@@ -251,13 +474,14 @@ describe('focused investigation handoffs', () => {
   it('binds Log Topology only to selected-log identity and never to a correlated Trace fallback', () => {
     const selectedIdentity = identity('8', 'payments', null, 'stage');
     const topology = new URL(
-      buildLogInvestigationTopologyPath(logSnapshot(selectedIdentity))!,
+      buildLogInvestigationTopologyPath(logSnapshot(selectedIdentity), 'Asia/Seoul')!,
       'https://hertzbeat.local'
     );
     expect(parseTopologyQuery(topology.searchParams)).toMatchObject({
       focusEntityId: 8,
       environment: 'stage',
       sourceKind: 'otel',
+      timeZone: 'Asia/Seoul',
       window: { from: 1_000, to: 2_000 }
     });
 
@@ -347,5 +571,26 @@ function traceDetail(serviceIdentity: ReturnType<typeof identity>) {
     errorSpanCount: 0,
     resourceAttributes: {},
     spans: []
+  };
+}
+
+function childSpan(detail: ReturnType<typeof traceDetail>, service: ReturnType<typeof identity>, spanId: string) {
+  return {
+    ...detail,
+    ...service,
+    spanId,
+    parentSpanId: detail.rootSpanId,
+    spanName: 'child',
+    startTimeUnixNano: '1000000000',
+    highlighted: false,
+    statusMessage: null,
+    spanKind: null,
+    traceState: null,
+    scopeName: null,
+    scopeVersion: null,
+    spanAttributes: {},
+    events: [],
+    links: [],
+    codeNavigationHint: null
   };
 }

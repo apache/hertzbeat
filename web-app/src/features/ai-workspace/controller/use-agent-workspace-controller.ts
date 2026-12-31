@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import type { AgentLogFinding } from '@/shared/investigation/agent-log-findings';
 import { useEffect, useMemo, useRef } from 'react';
 
 import type { AgentChatRequest, AgentSourceTarget } from '../model/agent-workspace-contract';
@@ -26,30 +27,41 @@ import { useAgentWorkspaceActions } from './use-agent-workspace-actions';
 import { useAgentWorkspaceHistory } from './use-agent-workspace-history';
 import { useAgentWorkspaceRuntime, type AgentWorkspaceRefs } from './use-agent-workspace-runtime';
 
-export function useAgentWorkspaceController({
-  target,
-  contextKey,
-  invalidTarget = false,
-  language
-}: {
+type ConversationInput = {
   target?: AgentSourceTarget | undefined;
   contextKey?: string | undefined;
   invalidTarget?: boolean | undefined;
   language?: string | undefined;
-} = {}): AgentWorkspaceViewModel {
+  initialFindings?: AgentLogFinding[] | undefined;
+};
+
+export function useAgentWorkspaceController(options: ConversationInput = {}) {
+  return useVisibleAgentWorkspace(useAgentConversation(options));
+}
+
+export function useVisibleAgentWorkspace(conversation: AgentWorkspaceViewModel): AgentWorkspaceViewModel {
+  const permission = useAgentPermissionMode(conversation.selectedSessionUid);
+  return { ...conversation, permission };
+}
+
+export function useAgentConversation({
+  initialFindings,
+  target,
+  contextKey,
+  invalidTarget = false,
+  language
+}: ConversationInput): AgentWorkspaceViewModel {
   const refs = useWorkspaceRefs();
   const history = useAgentWorkspaceHistory(refs.isMounted);
-  const runtime = useAgentWorkspaceRuntime(history, refs, language);
+  const runtime = useAgentWorkspaceRuntime(history, refs, language, initialFindings);
   const actions = useAgentWorkspaceActions(history, runtime, refs, target, invalidTarget);
   const batch = useAgentBatch(runtime.run.runUid, runtime.executeBatch);
-  const permission = useAgentPermissionMode(history.selectedSessionUid);
   const deletion = useAgentSessionDeletion(history, refs, actions.newInvestigation);
   useWorkspaceLifecycle(history.refreshSessions, history.cancelSessionLoad, refs);
   useSourceTargetLifecycle(contextKey ?? (target ? JSON.stringify(target) : 'none'), actions.newInvestigation);
   const displayedTarget = runtime.target ?? (runtime.run.status === 'idle' ? target : undefined);
   return {
     batch,
-    permission,
     sessions: history.sessions,
     sessionDeletion: deletion.state,
     ...(history.selectedSessionUid ? { selectedSessionUid: history.selectedSessionUid } : {}),
@@ -59,6 +71,7 @@ export function useAgentWorkspaceController({
     ...(displayedTarget ? { target: displayedTarget } : {}),
     invalidTarget,
     composer: runtime.composer,
+    ...findingContext(runtime),
     streaming: runtime.streaming,
     stopping: runtime.stopping || batch.stopping,
     ...(runtime.failure ? { failure: runtime.failure } : {}),
@@ -73,6 +86,11 @@ export function useAgentWorkspaceController({
       confirmSessionDeletion: deletion.confirmSessionDeletion
     }
   };
+}
+
+function findingContext(runtime: ReturnType<typeof useAgentWorkspaceRuntime>) {
+  if (!runtime.findings) return {};
+  return { findingContext: { items: runtime.findings, clear: () => runtime.setFindings(undefined) } };
 }
 
 function useSourceTargetLifecycle(key: string, reset: () => void) {

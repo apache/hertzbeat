@@ -26,12 +26,46 @@ import java.time.Duration;
 import org.apache.hertzbeat.collector.dispatch.CollectorRuntimeStatusProvider;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
+import org.springframework.core.io.FileSystemResourceLoader;
+import org.springframework.mock.web.MockServletContext;
 
 class OtelRuntimeConfigurationTest {
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
             .withConfiguration(AutoConfigurations.of(OtelRuntimeConfiguration.class));
+
+    private WebApplicationContextRunner packagedCollector() {
+        return new WebApplicationContextRunner()
+                .withInitializer(new ConfigDataApplicationContextInitializer())
+                .withInitializer(context -> context.setServletContext(
+                        new MockServletContext("src/main/resources", new FileSystemResourceLoader())))
+                .withConfiguration(AutoConfigurations.of(OtelRuntimeConfiguration.class));
+    }
+
+    @Test
+    void packagedCollectorResolvesRuntimeAndQueueFromWorkingDirectory() {
+        packagedCollector().run(context -> {
+            OtelRuntimeProperties properties = context.getBean(OtelRuntimeProperties.class);
+            Path home = Path.of("").toAbsolutePath();
+            assertEquals(home, properties.getHome().toAbsolutePath().normalize());
+            assertEquals(home.resolve("data/otel-runtime"),
+                    OtelRuntimeConfigRenderer.resolve(properties.getHome(), properties.getFileStorageDirectory()));
+        });
+    }
+
+    @Test
+    void explicitCollectorHomeTakesPrecedenceOverWorkingDirectory() {
+        Path home = Path.of("target", "custom-home").toAbsolutePath();
+        packagedCollector().withPropertyValues("HERTZBEAT_HOME=" + home).run(context -> {
+            OtelRuntimeProperties properties = context.getBean(OtelRuntimeProperties.class);
+            assertEquals(home, properties.getHome());
+            assertEquals(home.resolve("data/otel-runtime"),
+                    OtelRuntimeConfigRenderer.resolve(properties.getHome(), properties.getFileStorageDirectory()));
+        });
+    }
 
     @Test
     void remainsStoppedByDefaultWhileKeepingRuntimeEnablementAvailable() {

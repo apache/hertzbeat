@@ -26,6 +26,10 @@
   min-width: 0;
 }
 
+.page[data-mode='data']:has(> .commandBar) {
+  gap: var(--hb-space-4);
+}
+
 .page[data-mode='workspace'] {
   gap: var(--hb-space-3);
 }
@@ -85,8 +89,21 @@
   grid-template-columns: minmax(0, 1fr) max-content;
   align-items: start;
   gap: var(--hb-space-2);
-  padding-block: var(--hb-space-3);
+  padding-block: 0;
   border-block: 0;
+}
+
+.commandBar[data-wrap] {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.commandBar[data-wrap] .commandPrimary {
+  flex: 1 1 240px;
+}
+
+.commandBar[data-wrap] .commandSecondary {
+  max-width: 100%;
 }
 
 .commandPrimary,
@@ -121,6 +138,11 @@
 
 .resultRegion > * {
   min-width: 0;
+}
+
+.page[data-mode='form']:has(.formActions) :is(input, textarea, button, select, [tabindex]) {
+  scroll-margin-block: calc(var(--hb-shell-header-height, 0px) + var(--hb-space-2))
+    calc(var(--hb-control-height-touch) + 2 * var(--hb-space-3) + var(--hb-space-2));
 }
 
 .formActions {
@@ -171,6 +193,12 @@
   gap: var(--hb-space-2);
 }
 
+.sectionBody:has(> .commandBar) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--hb-toolbar-gap);
+}
+
 .sectionBody {
   min-width: 0;
   padding-top: var(--hb-space-3);
@@ -187,12 +215,18 @@
   background: var(--hb-bg-raised);
 }
 
+.statePanel[data-presentation='embedded'],
 .statePanel[data-presentation='quiet'] {
   grid-template-columns: minmax(0, 1fr) max-content;
   min-height: 52px;
   padding: var(--hb-space-3) 0;
   border: 0;
   background: transparent;
+}
+
+.statePanel[data-presentation='embedded'] {
+  min-height: 44px;
+  padding: var(--hb-space-2) var(--hb-space-3);
 }
 
 .stateCopy {
@@ -204,6 +238,19 @@
 .stateAction {
   display: flex;
   align-items: center;
+}
+
+@media (max-width: 700px), (pointer: coarse) {
+  :is(.commandBar, .actions, .formActions)
+    :global(:is(.ant-btn, .ant-select-single, .ant-picker, .ant-input-affix-wrapper, .ant-input-number)),
+  :is(.commandBar, .actions, .formActions) :global(input.ant-input:not(.ant-input-affix-wrapper input)) {
+    min-height: var(--hb-control-height-touch);
+    align-items: center;
+  }
+  :is(.commandBar, .actions, .formActions) :global(.ant-btn.ant-btn-icon-only) {
+    min-width: var(--hb-control-height-touch);
+    padding-inline: 0;
+  }
 }
 
 @media (max-width: 700px) {
@@ -225,4 +272,16 @@
   .commandSecondary {
     justify-content: flex-start;
   }
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
 }

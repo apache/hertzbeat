@@ -82,13 +82,76 @@ describe('Collector management API', () => {
     );
   });
 
+  it.each([
+    { schemaVersion: 3, otlpGateway: { state: 'DISABLED', supportedTransports: [] } },
+    { schemaVersion: 3, otlpGateway: { state: 'UNAVAILABLE', supportedTransports: [] } },
+    { schemaVersion: 3, otlpGateway: { state: 'AVAILABLE', supportedTransports: ['HTTP_PROTOBUF'] } },
+    { schemaVersion: 3, otlpGateway: { state: 'AVAILABLE', supportedTransports: ['GRPC'] } },
+    { schemaVersion: 3, otlpGateway: { state: 'AVAILABLE', supportedTransports: ['HTTP_PROTOBUF', 'GRPC'] } }
+  ])('loads schema $schemaVersion heartbeats with $otlpGateway.state alongside Java collectors %#', async heartbeat => {
+    get.mockResolvedValueOnce(
+      page([
+        summary('embedded'),
+        {
+          ...summary('edge'),
+          runtimeStatus: { ...runtimeStatus(1, 1), ...heartbeat, changedAt: '2026-12-15T16:21:35.663526525Z' },
+          runtimeStatusReportedAt: '2026-12-15T16:21:41.177353990Z'
+        }
+      ])
+    );
+
+    const { content } = await loadCollectorManagementPage({ name: '', pageIndex: 2, pageSize: 15 });
+    expect(content).toHaveLength(2);
+    expect(content[0]?.runtimeReport).toBeNull();
+    expect(content[1]?.runtimeReport).toMatchObject({
+      enabled: true,
+      schemaVersion: heartbeat.schemaVersion,
+      state: 'RUNNING',
+      activeRevision: 1
+    });
+    expect(content[1]?.runtimeReport).not.toHaveProperty('otlpGateway');
+    expect(content[1]?.runtimeReport).not.toHaveProperty('pid');
+  });
+
+  it.each([
+    { schemaVersion: 1, otlpGateway: undefined },
+    { schemaVersion: 2, otlpGateway: undefined },
+    { schemaVersion: 2, otlpGateway: { state: 'NOT_REPORTED', supportedTransports: [] } },
+    { schemaVersion: 3, otlpGateway: undefined },
+    { schemaVersion: 3, otlpGateway: { state: 'NOT_REPORTED', supportedTransports: [] } },
+    { schemaVersion: 3, pid: 0 },
+    { schemaVersion: 3, otlpGateway: { state: 'DISABLED' } },
+    { schemaVersion: 3, otlpGateway: { state: 'DISABLED', supportedTransports: null } },
+    { schemaVersion: 3, otlpGateway: { state: 'AVAILABLE', supportedTransports: [null] } },
+    { schemaVersion: 3, otlpGateway: { state: 'UNAVAILABLE', supportedTransports: ['HTTP_PROTOBUF'] } },
+    { schemaVersion: 3, otlpGateway: { state: 'AVAILABLE', supportedTransports: [] } },
+    { schemaVersion: 3, otlpGateway: { state: 'DISABLED', supportedTransports: ['GRPC'] } },
+    { schemaVersion: 3, otlpGateway: { state: 'AVAILABLE', supportedTransports: ['GRPC', 'GRPC'] } },
+    { schemaVersion: 3, otlpGateway: { state: 'AVAILABLE', supportedTransports: ['OTHER'] } },
+    { schemaVersion: 3, otlpGateway: { state: 'DISABLED', supportedTransports: [], extra: true } },
+    { schemaVersion: 4, otlpGateway: { state: 'DISABLED', supportedTransports: [] } }
+  ])('rejects malformed or unsupported gateway report %#', async heartbeat => {
+    get.mockResolvedValueOnce(
+      page([
+        {
+          ...summary('edge'),
+          runtimeStatus: { ...runtimeStatus(1, 1), ...heartbeat },
+          runtimeStatusReportedAt: '2026-12-15T16:21:41Z'
+        }
+      ])
+    );
+    await expect(loadCollectorManagementPage({ name: '', pageIndex: 2, pageSize: 15 })).rejects.toBeInstanceOf(
+      CollectorContractError
+    );
+  });
+
   it('projects only safe runtime convergence evidence without retaining diagnostics', async () => {
     get.mockResolvedValue(
       page([
         {
           ...summary('edge'),
           runtimeStatus: {
-            schemaVersion: 2,
+            schemaVersion: 3,
             enabled: true,
             state: 'RUNNING',
             desiredRevision: 8,
@@ -99,6 +162,7 @@ describe('Collector management API', () => {
             changedAt: '2026-07-22T10:01:00Z',
             lastError: 'authorization=must-not-enter-query-data',
             failureCode: 'CONFIGURATION_ERROR',
+            otlpGateway: { state: 'DISABLED', supportedTransports: [] },
             telemetry: { privateDiagnostic: 'must-not-enter-query-data' },
             sources: []
           },
@@ -112,7 +176,7 @@ describe('Collector management API', () => {
     expect(result.content[0]).not.toHaveProperty('runtimeStatus');
     expect(result.content[0]).toMatchObject({
       runtimeReport: {
-        schemaVersion: 2,
+        schemaVersion: 3,
         enabled: true,
         state: 'RUNNING',
         desiredRevision: 8,
@@ -201,7 +265,7 @@ describe('Collector management API', () => {
     remove.mockResolvedValueOnce(unavailable);
     const request = {
       schemaVersion: 1 as const,
-      gateway: 'server' as const,
+      gateway: 'collector' as const,
       capabilities: ['otlp_grpc'] as const,
       otlpHttpEndpoint: null,
       otlpGrpcEndpoint: 'https://telemetry.example.test:4317'
@@ -211,7 +275,7 @@ describe('Collector management API', () => {
       status: 'available',
       schemaVersion: 1,
       collectorId: 'edge/west',
-      gateway: 'server',
+      gateway: 'collector',
       capabilities: ['otlp_grpc'],
       otlpHttpEndpoint: null,
       otlpGrpcEndpoint: 'https://telemetry.example.test:4317',
@@ -226,10 +290,30 @@ describe('Collector management API', () => {
     expect(remove).toHaveBeenCalledWith('/api/collector/edge%2Fwest/instrumentation-intake');
   });
 
+  it('refuses Server endpoints in the Collector editor and in the Collector list', async () => {
+    await expect(
+      saveCollectorInstrumentationIntake('edge', {
+        schemaVersion: 1,
+        gateway: 'server',
+        capabilities: ['otlp_grpc'],
+        otlpHttpEndpoint: null,
+        otlpGrpcEndpoint: 'https://telemetry.example.test:4317'
+      })
+    ).rejects.toBeInstanceOf(CollectorContractError);
+    expect(put).not.toHaveBeenCalled();
+
+    get.mockResolvedValueOnce(
+      page([{ ...summary('edge'), instrumentationIntake: { ...intakeAvailable('edge'), gateway: 'server' } }])
+    );
+    await expect(loadCollectorManagementPage({ name: '', pageIndex: 2, pageSize: 15 })).rejects.toBeInstanceOf(
+      CollectorContractError
+    );
+  });
+
   it('rejects unsafe intake requests and mismatched response identities without publishing raw values', async () => {
     const unsafe = {
       schemaVersion: 1,
-      gateway: 'server',
+      gateway: 'collector',
       capabilities: ['otlp_grpc'],
       otlpHttpEndpoint: null,
       otlpGrpcEndpoint: 'https://telemetry.example.test:4317?token=must-not-enter-request'
@@ -241,7 +325,7 @@ describe('Collector management API', () => {
     await expect(
       saveCollectorInstrumentationIntake('edge', {
         schemaVersion: 1,
-        gateway: 'server',
+        gateway: 'collector',
         capabilities: ['otlp_grpc'],
         otlpHttpEndpoint: null,
         otlpGrpcEndpoint: 'https://telemetry.example.test:4317'
@@ -260,7 +344,7 @@ describe('Collector management API', () => {
 });
 
 function page(content: unknown[]) {
-  return { content, totalElements: 31, totalPages: 3, number: 2, size: 15 };
+  return { content, totalElements: 30 + content.length, totalPages: 3, number: 2, size: 15 };
 }
 
 function summary(name: string) {
@@ -297,7 +381,7 @@ function summary(name: string) {
 
 function runtimeStatus(desiredRevision: number, activeRevision: number) {
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
     enabled: true,
     state: 'RUNNING',
     desiredRevision,
@@ -308,6 +392,7 @@ function runtimeStatus(desiredRevision: number, activeRevision: number) {
     changedAt: '2026-07-22T10:01:00Z',
     lastError: '',
     failureCode: 'NONE',
+    otlpGateway: { state: 'DISABLED', supportedTransports: [] },
     telemetry: {},
     sources: []
   };
@@ -318,7 +403,7 @@ function intakeAvailable(collectorId: string) {
     schemaVersion: 1,
     collectorId,
     state: 'available',
-    gateway: 'server',
+    gateway: 'collector',
     capabilities: ['otlp_grpc'],
     otlpHttpEndpoint: null,
     otlpGrpcEndpoint: 'https://telemetry.example.test:4317',

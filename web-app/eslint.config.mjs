@@ -58,6 +58,10 @@ export default tseslint.config(
     }
   },
   {
+    files: ['packages/service-map-canvas/index.js'],
+    ...tseslint.configs.disableTypeChecked
+  },
+  {
     files: ['scripts/**/*.mjs', '*.config.{cjs,mjs}', '.*rc.{cjs,mjs}'],
     ...tseslint.configs.disableTypeChecked,
     languageOptions: {

@@ -24,3 +24,10 @@ export function useLogPreferenceScope(): ExploreLogPreferenceScope | undefined {
     ? { workspaceId: session.workspaceId, username: session.username }
     : undefined;
 }
+
+export function useLogAdministratorIdentity() {
+  const { session } = useSession();
+  return session?.authenticated && session.roles.includes('ADMIN')
+    ? JSON.stringify([session.username, session.workspaceId, session.roles])
+    : undefined;
+}

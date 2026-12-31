@@ -76,7 +76,7 @@ class OldMonitorCatalogWriteModelSourceOwnershipTest {
         assertTrue(Files.exists(OLD_MONITOR_CATALOG_WRITE_MODEL_SERVICE));
         String writeModelSource = Files.readString(OLD_MONITOR_CATALOG_WRITE_MODEL_SERVICE);
         assertTrue(writeModelSource.contains("public List<Monitor> deleteMonitorsByIds(Set<Long> monitorIds)"));
-        assertTrue(writeModelSource.contains("monitorDao.findMonitorsByIdIn(monitorIds)"));
+        assertTrue(writeModelSource.contains("MonitorWorkspace.requireAll(monitorDao, monitorIds)"));
         assertTrue(writeModelSource.contains("monitorDao.deleteAll(monitors)"));
     }
 

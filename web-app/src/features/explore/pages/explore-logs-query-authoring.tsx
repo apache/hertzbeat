@@ -18,6 +18,9 @@
 import type { TFunction } from 'i18next';
 import type { ReactNode } from 'react';
 
+import { LogAsk } from '../components/log-ask';
+import { useLogAskContext } from '../controller/use-log-ask-context';
+import { useLogScopeDisclosure } from '../components/explore-log-scope-disclosure';
 import { ExploreLogsQueryForm } from '../components/explore-logs-forms';
 import { ExploreActiveFilters } from '../components/explore-active-filters';
 import type { useExploreQueryCommand } from '../components/use-explore-query-command';
@@ -52,6 +55,8 @@ type QueryAuthoringProps = {
 export function LogsQueryAuthoring(props: QueryAuthoringProps) {
   const { controller, t, editor, history, searchSuggestions, suggestions, command } = props;
   const { query, submission } = controller;
+  const scope = useLogScopeDisclosure(query, submission, t);
+  const ask = useLogAskContext(query, submission, controller.time?.window);
   const { queryRef } = command;
   const sourceCatalog = useLogFacetCatalog(
     calculatedCatalogQuery(query),
@@ -70,6 +75,8 @@ export function LogsQueryAuthoring(props: QueryAuthoringProps) {
     <>
       <div ref={queryRef} className={styles.searchRegion} data-explore-region="query" data-explore-logs-region="search">
         <ExploreLogsQueryForm
+          scope={scope}
+          askAction={ask && <LogAsk context={ask} />}
           {...{ query, submission, editor, history, searchSuggestions, t }}
           suggestedService={suggestions?.serviceName.values[0]}
           {...command}
@@ -80,6 +87,7 @@ export function LogsQueryAuthoring(props: QueryAuthoringProps) {
       </div>
       {query.signal === 'logs' && (
         <ExploreActiveFilters
+          editingScope={scope?.editingScope}
           query={query}
           t={t}
           updateQuery={controller.updateManualQuery}
@@ -112,7 +120,7 @@ function LogsAnalysisAuthoring({
       <ExploreLogAuthoring
         controller={controller}
         t={t}
-        onAddComparison={openComparison}
+        onAddComparison={() => openComparison()}
         onAddCalculated={() => setCalculatedOpen(true)}
         focusIntent={inspectorAnalysis.focusIntent}
         onAnalysisFocused={inspectorAnalysis.onFocused}

@@ -24,6 +24,24 @@ import type { TFunction } from 'i18next';
 import type { LogColumn } from '../model/explore-log-columns';
 afterEach(cleanup);
 const t = ((key: string) => key) as TFunction;
+it('retains a complete tooltip and sorting action when a long field label is abbreviated', async () => {
+  const label = 'resource["telemetry.distro.version"]';
+  const change = vi.fn();
+  render(
+    <ExploreLogOrderHeader
+      column={{ kind: 'field', scope: 'resource', path: ['telemetry.distro.version'] }}
+      controls={{ draft: {}, change }}
+      t={t}
+    />
+  );
+  expect(screen.getByText(label)).toHaveAttribute('title', label);
+  fireEvent.click(screen.getByRole('button', { name: 'explore.logSort.menu' }));
+  fireEvent.click(await screen.findByText('explore.logSort.textAsc'));
+  expect(change).toHaveBeenCalledWith(
+    JSON.stringify({ version: 1, field: 'resource:telemetry.distro.version', type: 'text', direction: 'asc' }),
+    'newest'
+  );
+});
 it('offers explicit types without changing the applied ordering', async () => {
   const change = vi.fn();
   render(

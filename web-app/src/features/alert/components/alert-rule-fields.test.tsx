@@ -18,6 +18,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import alignmentStyles from '@/shared/horizontal-field/horizontal-field-alignment.module.css';
 import { createAlertRuleDraft, periodicLogStarterExpression } from '../model/alert-rule-model';
 import editorStyles from '../shared/alert-rule-editor.module.css?raw';
 import { AlertRuleFields } from './alert-rule-fields';
@@ -61,7 +62,19 @@ describe('Alert Rule strategy fields', () => {
     expect(actions.changeDataType).toHaveBeenCalledWith('log');
   });
 
-  it('reproduces the 1.8.0 periodic PromQL editor and delegates inline preview', () => {
+  it('applies the shared alignment classes to the rule name label and its input container', () => {
+    renderFields(
+      { kind: 'ready', status: { hasPromqlExecutor: true, hasSqlExecutor: true } },
+      { kind: 'realtime', dataType: 'log' }
+    );
+    const label = screen.getByText('alertRules.name').closest('[data-alert-rule-label]');
+    expect(label).toHaveClass(alignmentStyles.label!);
+    const control = label?.nextElementSibling;
+    expect(control).toHaveClass(alignmentStyles.control!);
+    expect(control).toContainElement(screen.getByLabelText('alertRules.name'));
+  });
+
+  it('supports scoped periodic PromQL expressions and delegates inline preview', () => {
     const actions = renderFields(
       {
         kind: 'ready',
@@ -76,7 +89,7 @@ describe('Alert Rule strategy fields', () => {
     expect(screen.getByRole('radio', { name: 'alertRules.query.promql' })).toBeChecked();
     expect(screen.getByRole('radio', { name: 'alertRules.query.sql' })).toBeDisabled();
     expect(screen.getByLabelText('alertRules.expression')).toHaveAttribute('rows', '3');
-    expect(screen.getByLabelText('alertRules.expression')).toHaveAttribute('maxlength', '100');
+    expect(screen.getByLabelText('alertRules.expression')).toHaveAttribute('maxlength', '8192');
     expect(screen.getByLabelText('alertRules.expression')).toHaveAttribute(
       'placeholder',
       'alertRules.query.promqlPlaceholder'
@@ -88,7 +101,7 @@ describe('Alert Rule strategy fields', () => {
     expect(screen.getByText('cpu_usage{instance="server1"} > 80')).toBeInTheDocument();
     expect(screen.getByText('rate(http_requests_total[5m]) > 100')).toBeInTheDocument();
     expect(screen.getByText('cpu > 80 and memory > 70')).toBeInTheDocument();
-    expect(screen.getByText('0/100')).toBeInTheDocument();
+    expect(screen.getByText('0/8192')).toBeInTheDocument();
     expect(screen.getByLabelText('alertRules.period')).toBeInTheDocument();
     expect(screen.getByLabelText('alertRules.period')).toHaveAttribute('placeholder', 'alertRules.periodPlaceholder');
     expect(screen.getByLabelText('alertRules.help.queryMetric')).toBeInTheDocument();
@@ -119,12 +132,14 @@ describe('Alert Rule strategy fields', () => {
     expect(screen.getByRole('textbox', { name: 'alertRules.expression' })).toHaveTextContent('SELECT count(*)');
     expect(screen.getByText('alertRules.query.sqlDescription')).toBeInTheDocument();
     expect(screen.getByText('alertRules.query.examples')).toBeInTheDocument();
-    expect(screen.getByText("SELECT COUNT(*) FROM hertzbeat_logs WHERE severity_text = 'ERROR'")).toBeInTheDocument();
     expect(
-      screen.getByText('SELECT service_name, COUNT(*) FROM hertzbeat_logs GROUP BY service_name')
+      screen.getByText("SELECT COUNT(*) FROM hertzbeat_otlp_logs WHERE severity_text = 'ERROR'")
     ).toBeInTheDocument();
     expect(
-      screen.getByText("SELECT * FROM hertzbeat_logs WHERE time_unix_nano >= NOW() - INTERVAL '5 minute'")
+      screen.getByText('SELECT service_name, COUNT(*) FROM hertzbeat_otlp_logs GROUP BY service_name')
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("SELECT * FROM hertzbeat_otlp_logs WHERE timestamp >= NOW() - INTERVAL '5 minute'")
     ).toBeInTheDocument();
   });
 

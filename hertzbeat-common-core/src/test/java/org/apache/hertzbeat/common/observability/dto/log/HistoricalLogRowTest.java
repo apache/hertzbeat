@@ -58,7 +58,7 @@ class HistoricalLogRowTest {
 
         assertFalse(row.attributes().containsKey("late"));
         assertThrows(IllegalArgumentException.class, () -> new HistoricalLogRow(null, "0", null, null, null,
-                null, null, null, null, null, null, null, null, null, null));
+                null, null, null, null, null, null, null, null, null, null, null));
     }
 
     @Test

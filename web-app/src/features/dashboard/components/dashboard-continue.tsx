@@ -21,17 +21,16 @@ import { Link } from 'react-router-dom';
 import type { DashboardOverview } from '../model/dashboard-overview';
 import styles from './dashboard-overview.module.css';
 
-type Props = { overview: DashboardOverview; directoryTarget: string };
-export function DashboardContinue({ overview, directoryTarget }: Props) {
+type Props = { overview: DashboardOverview; directoryTarget: string; preview?: boolean };
+export function DashboardContinue({ overview, directoryTarget, preview = false }: Props) {
   const { t } = useTranslation();
+  const titleId = preview ? 'start-continue-title' : 'start-recent-title';
+  const items = preview ? overview.continueItems.slice(0, 3) : overview.continueItems;
   const empty = overview.savedState === 'ready' && !overview.continueItems.length;
   return (
-    <section
-      className={`${styles.historySection} ${empty ? styles.emptyHistory : ''}`}
-      aria-labelledby="start-continue-title"
-    >
+    <section className={`${styles.historySection} ${empty ? styles.emptyHistory : ''}`} aria-labelledby={titleId}>
       <div className={styles.historyHeading}>
-        <h3 id="start-continue-title">
+        <h3 id={titleId}>
           <HistoryOutlined aria-hidden="true" />
           {t('dashboard.v2.continue')}
         </h3>
@@ -45,7 +44,7 @@ export function DashboardContinue({ overview, directoryTarget }: Props) {
       ) : (
         !empty && (
           <div className={styles.continueList}>
-            {overview.continueItems.slice(0, 3).map(item => (
+            {items.map(item => (
               <Link
                 key={item.record.viewKey}
                 to={item.target}

@@ -37,7 +37,7 @@ describe('dashboard source timestamps', () => {
   );
   it('shows unknown for missing metadata', () => {
     render(<SignalDashboardUpdatedTime value={null} timeZone="Asia/Shanghai" />);
-    expect(screen.getByText('common.unknown')).toBeVisible();
+    expect(screen.getByText('signalDashboard.unknownValue')).toBeVisible();
   });
 });
 

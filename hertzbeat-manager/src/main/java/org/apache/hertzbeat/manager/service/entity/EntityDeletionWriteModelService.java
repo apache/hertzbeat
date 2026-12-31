@@ -30,22 +30,29 @@ public class EntityDeletionWriteModelService {
     private final EntityMonitorBindService entityMonitorBindService;
     private final EntityRelationService entityRelationService;
     private final EntityCoreWriteModelService entityCoreWriteModelService;
+    private final ServiceAssignmentService assignments;
 
     public EntityDeletionWriteModelService(EntityWorkspaceAccessService entityWorkspaceAccessService,
                                            EntityIdentityWriteModelService entityIdentityWriteModelService,
                                            EntityMonitorBindService entityMonitorBindService,
                                            EntityRelationService entityRelationService,
-                                           EntityCoreWriteModelService entityCoreWriteModelService) {
+                                           EntityCoreWriteModelService entityCoreWriteModelService,
+                                           ServiceAssignmentService assignments) {
         this.entityWorkspaceAccessService = entityWorkspaceAccessService;
         this.entityIdentityWriteModelService = entityIdentityWriteModelService;
         this.entityMonitorBindService = entityMonitorBindService;
         this.entityRelationService = entityRelationService;
         this.entityCoreWriteModelService = entityCoreWriteModelService;
+        this.assignments = assignments;
     }
 
     public boolean deleteEntity(long entityId) {
-        if (entityWorkspaceAccessService.findAccessibleEntityForRequestWorkspace(entityId).isEmpty()) {
+        var target = entityWorkspaceAccessService.findAccessibleEntityForRequestWorkspace(entityId).orElse(null);
+        if (target == null) {
             return false;
+        }
+        if ("service".equals(target.getType())) {
+            assignments.removeTarget(target.getWorkspaceId(), entityId);
         }
         entityIdentityWriteModelService.deleteIdentities(entityId);
         entityMonitorBindService.deleteMonitorBinds(entityId);

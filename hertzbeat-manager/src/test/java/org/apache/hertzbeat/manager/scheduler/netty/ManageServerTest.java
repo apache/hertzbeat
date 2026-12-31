@@ -20,6 +20,7 @@ package org.apache.hertzbeat.manager.scheduler.netty;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.clearInvocations;
@@ -30,7 +31,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.netty.channel.Channel;
-import io.netty.channel.ChannelFuture;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -120,10 +120,45 @@ class ManageServerTest {
     }
 
     @Test
+    void dispatchToDisconnectedCollectorFailsWithoutLosingOfflineTransition() {
+        Channel disconnected = mock(Channel.class);
+        clientChannelTable().put("edge", disconnected);
+        ClusterMsg.Message message = ClusterMsg.Message.getDefaultInstance();
+        clearInvocations(collectorJobScheduler, runtimeStatusRegistry);
+
+        assertFalse(manageServer.sendMsg("edge", message));
+        assertNull(manageServer.sendMsgSync("edge", message));
+        verifyNoInteractions(ReflectionTestUtils.getField(manageServer, "remotingServer"));
+
+        ReflectionTestUtils.invokeMethod(manageServer, "runChannelHealthCheck");
+        ReflectionTestUtils.invokeMethod(manageServer, "runChannelHealthCheck");
+        verify(collectorJobScheduler).collectorGoOffline("edge");
+        verify(collectorAlertHandler).offline("edge");
+        verify(runtimeStatusRegistry).remove("edge");
+        assertFalse(clientChannelTable().containsKey("edge"));
+    }
+
+    @Test
+    void healthCheckPreservesReconnectedCollector() {
+        Channel stale = mock(Channel.class);
+        Channel replacement = mock(Channel.class);
+        clientChannelTable().put("edge", stale);
+        when(stale.isActive()).thenAnswer(ignored -> {
+            clientChannelTable().put("edge", replacement);
+            return false;
+        });
+        clearInvocations(collectorJobScheduler, runtimeStatusRegistry);
+
+        ReflectionTestUtils.invokeMethod(manageServer, "runChannelHealthCheck");
+
+        assertSame(replacement, clientChannelTable().get("edge"));
+        verifyNoInteractions(collectorJobScheduler, collectorAlertHandler, runtimeStatusRegistry);
+    }
+
+    @Test
     void dispatchChannelHealthCheckRunsOnVirtualThread() throws Exception {
         Channel channel = mock(Channel.class);
         when(channel.isActive()).thenReturn(false);
-        when(channel.closeFuture()).thenReturn(mock(ChannelFuture.class));
         clientChannelTable().put("collector-1", channel);
 
         CountDownLatch latch = new CountDownLatch(1);

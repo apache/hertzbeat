@@ -21,7 +21,7 @@ import { useState, type ReactNode } from 'react';
 import { ExploreLogsFacetRail } from '../components/explore-logs-forms';
 import { ExploreLogsComparisonDrawer } from '../components/explore-logs-comparison-drawer';
 import { ExploreLogsRecoveryContext } from '../components/explore-logs-recovery-context';
-import { LogFacetVisibilityButton } from '../components/explore-log-facet-visibility';
+import { LogGroupToolbar } from '../components/log-group-toolbar';
 import { LogFacetVisibilityContext } from '../components/explore-log-facet-visibility-context';
 import { useLogFacetWorkspace } from '../controller/use-log-facet-workspace';
 import type { LogSyntaxDiagnostic } from '../model/explore-log-filter-failure';
@@ -55,13 +55,21 @@ export function ExploreLogsPanel(props: Props) {
   const { controller, t, results } = props;
   const { query, submission } = controller;
   const live = query.signal === 'logs' && query.live;
-  const [comparisonOpen, setComparisonOpen] = useState(false);
-  const [comparisonDiagnostic, setComparisonDiagnostic] = useState<LogSyntaxDiagnostic | undefined>();
+  const [comparison, setComparison] = useState<{
+    diagnostic: LogSyntaxDiagnostic | undefined;
+    trigger: HTMLElement | null;
+  }>();
   const [calculatedOpen, setCalculatedOpen] = useState(false);
   const facetVisibility = useLogFacetWorkspace();
-  const openComparison = (diagnostic?: LogSyntaxDiagnostic) => {
-    setComparisonDiagnostic(diagnostic);
-    setComparisonOpen(true);
+  const openComparison = (diagnostic?: LogSyntaxDiagnostic, trigger: Element | null = document.activeElement) => {
+    setComparison({ diagnostic, trigger: trigger instanceof HTMLElement ? trigger : null });
+  };
+  const closeComparison = () => {
+    const trigger = comparison?.trigger;
+    setComparison(undefined);
+    queueMicrotask(() => {
+      if (trigger?.isConnected) trigger.focus({ preventScroll: true });
+    });
   };
   return (
     <ExploreLogsRecoveryContext.Provider value={{ reviewSourceB: openComparison }}>
@@ -74,13 +82,17 @@ export function ExploreLogsPanel(props: Props) {
           data-layout="continuous"
         >
           <LogsQueryAuthoring {...props} {...{ openComparison, calculatedOpen, setCalculatedOpen }} />
-          <LogsTrendAndResults {...{ controller, t, results }} facetsVisible={facetVisibility.visible} />
-          {comparisonOpen && query.signal === 'logs' && submission.draft.signal === 'logs' && (
+          {controller.savedViewContext.referenceError ? (
+            results
+          ) : (
+            <LogsTrendAndResults {...{ controller, t, results }} facetsVisible={facetVisibility.visible} />
+          )}
+          {comparison && query.signal === 'logs' && submission.draft.signal === 'logs' && (
             <ExploreLogsComparisonDrawer
               draft={submission.draft}
               updateField={submission.updateField}
-              close={() => setComparisonOpen(false)}
-              diagnostic={comparisonDiagnostic}
+              close={closeComparison}
+              diagnostic={comparison.diagnostic}
               t={t}
             />
           )}
@@ -113,12 +125,8 @@ function LogsTrendAndResults({
             hidden={!showFacets}
           />
         )}
-        <div className={styles.resultPane}>
-          {!live && !hasLogResultHeader(controller) && (
-            <div className={styles.resultFallbackTools}>
-              <LogFacetVisibilityButton />
-            </div>
-          )}
+        <div className={styles.resultPane} data-explore-logs-region="result">
+          {!live && !hasLogResultHeader(controller) && <LogGroupToolbar />}
           {results}
         </div>
       </div>

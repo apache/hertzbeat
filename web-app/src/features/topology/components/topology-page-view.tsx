@@ -19,13 +19,14 @@ import { Button, Space } from 'antd';
 import type { RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { OperationalPage, OperationalPageHeader, OperationalStatePanel } from '@/shared/operational-page';
+import { OperationalPage, OperationalStatePanel } from '@/shared/operational-page';
 
 import type { TopologyPageActions, TopologyPageState } from '../model/topology-page-contract';
 import { entityRelationTopologySource } from '../model/topology-model';
 import type { TopologyPresentation } from '../model/topology-view-model';
 import type { TopologyCanvasHandle, TopologyCanvasRuntimeState } from './topology-canvas';
 import { TopologyContextBand } from './topology-context-band';
+import type { CallEvidence } from './topology-inspector-elements';
 import { TopologyInspector } from './topology-detail-rail';
 import { TopologyEmptyEvidence } from './topology-empty-evidence';
 import { TopologyGraphColumn } from './topology-graph-column';
@@ -34,6 +35,7 @@ import { useCompactTopologyInspector } from './use-compact-topology-inspector';
 import styles from './topology-page.module.css';
 
 export type TopologyPageViewProps = {
+  renderCalls?: CallEvidence | undefined;
   state: Omit<TopologyPageState, 'interaction'>;
   actions: TopologyPageActions;
   interaction: TopologyPageState['interaction'];
@@ -48,43 +50,12 @@ export type TopologyPageViewProps = {
   onZoomOut: () => void;
 };
 
-export function TopologyPageView({
-  state,
-  actions,
-  interaction,
-  canvasRef,
-  runtimeState = { kind: 'loading' },
-  onRuntimeStateChange = () => undefined,
-  scale,
-  onFit,
-  onRefresh,
-  onScaleChange = () => undefined,
-  onZoomIn,
-  onZoomOut
-}: TopologyPageViewProps) {
-  const { t } = useTranslation();
-  const evidence = state.evidence;
+export function TopologyPageView(props: TopologyPageViewProps) {
+  const { state, actions, interaction } = props;
   return (
     <OperationalPage mode="workspace">
-      {evidence.kind === 'ready' ? (
-        <TopologyContextBand presentation={evidence.presentation} query={state.query} />
-      ) : (
-        <OperationalPageHeader title={t('topology.title')} description={t('topology.context.subtitle')} />
-      )}
-      <TopologyEvidence
-        state={state}
-        actions={actions}
-        interaction={interaction}
-        {...(canvasRef ? { canvasRef } : {})}
-        runtimeState={runtimeState}
-        onRuntimeStateChange={onRuntimeStateChange}
-        scale={scale}
-        onFit={onFit}
-        onRefresh={onRefresh}
-        onScaleChange={onScaleChange}
-        onZoomIn={onZoomIn}
-        onZoomOut={onZoomOut}
-      />
+      <TopologyContextBand state={state} selected={interaction.selected} changeScope={actions.changeScope} />
+      <TopologyEvidence {...props} />
     </OperationalPage>
   );
 }
@@ -96,7 +67,7 @@ function TopologyEvidence(props: TopologyPageViewProps) {
     return <OperationalStatePanel kind="loading" title={t('topology.evidence.loading')} />;
   }
   if (state.evidence.kind === 'empty') {
-    return <TopologyEmptyEvidence {...props} scope={state.evidence.scope} />;
+    return <TopologyEmptyEvidence {...props} scope={state.evidence.scope} query={state.query} />;
   }
   if (state.evidence.kind !== 'ready') {
     const recoverable = state.evidence.kind === 'unavailable' || state.evidence.kind === 'error';
@@ -144,6 +115,7 @@ function ReadyTopology({
   onFit,
   onRefresh,
   onScaleChange = () => undefined,
+  renderCalls,
   onZoomIn,
   onZoomOut,
   presentation
@@ -177,6 +149,7 @@ function ReadyTopology({
           onZoomOut={onZoomOut}
         />
         <TopologyInspector
+          renderCalls={renderCalls}
           compact={compactInspector}
           presentation={presentation}
           interaction={interaction}

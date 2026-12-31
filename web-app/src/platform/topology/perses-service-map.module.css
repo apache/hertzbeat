@@ -1,0 +1,159 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+.host,
+.surface {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+.surface svg {
+  display: block;
+  user-select: none;
+  cursor: grab;
+}
+.surface svg:active {
+  cursor: grabbing;
+}
+.target {
+  cursor: pointer;
+}
+.target:focus-visible {
+  outline: none;
+}
+.target text {
+  fill: var(--ant-color-text);
+  paint-order: stroke;
+  stroke: var(--ant-color-bg-container);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  font: inherit;
+  font-size: inherit;
+}
+
+.nodeHalo {
+  pointer-events: none;
+}
+.target[aria-pressed='true'] .nodeHalo,
+.target[data-hovered='true'] .nodeHalo {
+  stroke: var(--ant-color-primary);
+  stroke-width: 2px;
+}
+.target[data-selected='true'] .edgeFeedback,
+.target[data-hovered='true'] .edgeFeedback {
+  stroke: var(--ant-color-primary);
+  stroke-opacity: 0.22;
+  stroke-width: 8px;
+}
+
+.target:focus-visible .nodeHalo {
+  stroke: var(--ant-color-primary);
+  stroke-width: 3px;
+  stroke-dasharray: 4 2;
+}
+.target[data-keyboard-focus='true'] .edgeFeedback {
+  stroke: var(--ant-color-primary);
+  stroke-opacity: 0.8;
+  stroke-width: 7px;
+  stroke-dasharray: 4 3;
+}
+@media (forced-colors: active) {
+  .target:focus-visible .nodeHalo,
+  .target[data-keyboard-focus='true'] .edgeFeedback {
+    stroke: Highlight;
+  }
+}
+
+.target {
+  transition: opacity 140ms ease;
+}
+.target[data-muted='true'] {
+  opacity: 0.32;
+}
+.target .disc {
+  filter: drop-shadow(0 1px 2px var(--ant-color-border));
+}
+.edgeControl {
+  cursor: pointer;
+}
+.edgeControl[data-offset='true'] {
+  fill: var(--ant-color-bg-container);
+  stroke: currentColor;
+  vector-effect: non-scaling-stroke;
+}
+.target:focus,
+.target:focus-visible,
+.edgeControl:focus {
+  outline: none !important;
+}
+.target text {
+  font-weight: var(--hb-font-weight-medium);
+}
+.groups rect {
+  fill: var(--ant-color-fill-quaternary);
+  stroke: var(--ant-color-border-secondary);
+}
+.groups text {
+  fill: var(--ant-color-text-secondary);
+  font-size: var(--hb-font-size-secondary);
+}
+.target:where(:not([data-keyboard-focus='true']))[data-call-path][data-flow='true'] .edgeFeedback {
+  stroke: var(--ant-color-primary);
+  stroke-opacity: 0.35;
+  stroke-width: 3px;
+  stroke-dasharray: 4 9;
+  animation: callDirection 0.8s linear infinite;
+}
+@keyframes callDirection {
+  to {
+    stroke-dashoffset: -13;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .target {
+    transition: none;
+  }
+  .target:where(:not([data-keyboard-focus='true']))[data-call-path][data-flow='true'] .edgeFeedback {
+    animation: none;
+  }
+}
+
+.host {
+  position: relative;
+}
+.clusterToggle {
+  position: absolute;
+  inset-block-end: 3px;
+  inset-inline-start: 6px;
+}
+.target .errorCount {
+  font-weight: var(--hb-font-weight-strong);
+  stroke-width: 4px;
+}
+.memberCount circle {
+  fill: var(--ant-color-primary);
+}
+.memberCount text {
+  fill: var(--ant-color-white);
+  stroke: none;
+  font-size: 11px;
+}
+
+.centerRings circle {
+  fill: var(--ant-color-fill-quaternary);
+}

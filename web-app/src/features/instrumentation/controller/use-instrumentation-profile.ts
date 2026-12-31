@@ -16,7 +16,7 @@
  */
 
 import type { IntakeProfilesResponse } from '../model/instrumentation-v2-contract';
-import { profileRequiresToken } from '../model/intake-profile';
+import { intakeIssue, profileRequiresToken } from '../model/intake-profile';
 import type { useInstrumentationControllerState } from './instrumentation-controller-state';
 import { useInstrumentationTokenActions } from './instrumentation-token-actions';
 
@@ -24,18 +24,12 @@ export function useInstrumentationProfile(
   state: ReturnType<typeof useInstrumentationControllerState>,
   generationRef: React.MutableRefObject<number>,
   profiles: IntakeProfilesResponse['profiles'] | undefined,
-  workspaceId: string | undefined,
   tokenCapable: boolean
 ) {
   const selected = profiles?.find(profile => profile.id === state.draft.intakeProfileId);
-  const requiresToken = profileRequiresToken(selected);
-  const tokenActions = useInstrumentationTokenActions(
-    state,
-    generationRef,
-    tokenCapable,
-    requiresToken,
-    selected,
-    workspaceId
-  );
-  return { canGenerateToken: tokenCapable && requiresToken, requiresToken, selected, tokenActions };
+  const requiresToken = profileRequiresToken(selected) && !intakeIssue(state.draft.recipeId, selected);
+  // Forwarding credentials issued by the server do not authenticate clients to a Collector gateway.
+  const canGenerateToken = tokenCapable && requiresToken && selected?.kind === 'server';
+  const tokenActions = useInstrumentationTokenActions(state, generationRef, canGenerateToken, requiresToken);
+  return { canGenerateToken, requiresToken, selected, tokenActions };
 }

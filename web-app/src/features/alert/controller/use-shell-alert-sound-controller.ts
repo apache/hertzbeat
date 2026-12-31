@@ -15,9 +15,11 @@
  * limitations under the License.
  */
 
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { useSession } from '@/core/auth/session-context';
+import { openShellMuteRereads, shellNotificationScope } from '@/core/http/event-stream-notifications';
 import type {
   BrowserAlertNotificationRuntime,
   BrowserAlertPermission
@@ -51,10 +53,12 @@ export function useShellAlertSoundController(options: SoundControllerOptions) {
     retry: false
   });
   const [permission, setPermission] = useState(() => runtime.readPermission());
+  const mutePeers = useMutePeers(runtime, setPermission);
   const canToggle = shellAlertSoundCanToggle(options.roles);
   const update = useShellAlertMuteOperation({
     canToggle,
     currentMuted: muteQuery.data?.muted,
+    mutePeers,
     runtime,
     setPermission
   });
@@ -63,8 +67,8 @@ export function useShellAlertSoundController(options: SoundControllerOptions) {
   const delivery = useRef({ locale, notificationBody, notificationTitle, onOpenAlerts, runtime });
 
   useEffect(() => {
-    soundSnapshot.current = { muted: muteQuery.data?.muted ?? true, permission };
-  }, [muteQuery.data?.muted, permission]);
+    soundSnapshot.current = { muted: muteQuery.isError || (muteQuery.data?.muted ?? true), permission };
+  }, [muteQuery.data?.muted, muteQuery.isError, permission]);
 
   useEffect(() => {
     delivery.current = { locale, notificationBody, notificationTitle, onOpenAlerts, runtime };
@@ -98,6 +102,27 @@ export function useShellAlertSoundController(options: SoundControllerOptions) {
     toggleSound: update.toggle,
     onAlert
   };
+}
+
+function useMutePeers(
+  runtime: BrowserAlertNotificationRuntime,
+  setPermission: (permission: BrowserAlertPermission) => void
+) {
+  const client = useQueryClient();
+  const scope = shellNotificationScope(useSession().session);
+  const mutePeers = useRef<ReturnType<typeof openShellMuteRereads>>(undefined);
+  useEffect(() => {
+    const peers = openShellMuteRereads(scope, () => {
+      setPermission(runtime.readPermission());
+      void client.invalidateQueries({ queryKey: shellAlertNotificationQueryKeys.mute(), exact: true });
+    });
+    mutePeers.current = peers;
+    return () => {
+      mutePeers.current = undefined;
+      peers?.close();
+    };
+  }, [client, runtime, scope, setPermission]);
+  return mutePeers;
 }
 
 function readSoundState(

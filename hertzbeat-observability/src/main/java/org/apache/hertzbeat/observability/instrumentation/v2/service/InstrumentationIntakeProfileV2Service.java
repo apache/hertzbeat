@@ -17,12 +17,17 @@
 package org.apache.hertzbeat.observability.instrumentation.v2.service;
 
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
+import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationIntakeProfileV2;
 import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationIntakeProfileV2.Availability;
 import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationIntakeProfileV2.DiscoveryStatus;
+import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationIntakeProfileV2.IntakeEndpoint;
 import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationIntakeProfileV2.IntakeKind;
 import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationIntakeProfileV2.IntakeProfile;
 import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationIntakeProfileV2.IntakeProfilesResponse;
+import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationIntakeProfileV2.OtlpTransport;
 import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationV2RequestException;
 import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationV2RequestException.ErrorCode;
 import org.apache.hertzbeat.observability.instrumentation.v2.store.InstrumentationIntakeProfileStore;
@@ -41,7 +46,7 @@ public class InstrumentationIntakeProfileV2Service {
     public IntakeProfilesResponse profiles() {
         List<IntakeProfile> profiles;
         try {
-            profiles = store.profiles().stream().sorted(Comparator
+            profiles = store.profiles().stream().map(this::usableEndpoints).sorted(Comparator
                     .comparing((IntakeProfile profile) -> profile.availability() != Availability.AVAILABLE)
                     .thenComparing(profile -> profile.kind() != IntakeKind.SERVER)
                     .thenComparing(IntakeProfile::id)).toList();
@@ -49,8 +54,7 @@ public class InstrumentationIntakeProfileV2Service {
             return new IntakeProfilesResponse(
                     2,
                     DiscoveryStatus.UNAVAILABLE,
-                    org.apache.hertzbeat.observability.instrumentation.v2.api
-                            .InstrumentationIntakeProfileV2.ErrorCode.DISCOVERY_UNAVAILABLE,
+                    InstrumentationIntakeProfileV2.ErrorCode.DISCOVERY_UNAVAILABLE,
                     null,
                     List.of());
         }
@@ -61,6 +65,28 @@ public class InstrumentationIntakeProfileV2Service {
                 .orElse(null);
         DiscoveryStatus status = profiles.isEmpty() ? DiscoveryStatus.UNCONFIGURED : DiscoveryStatus.AVAILABLE;
         return new IntakeProfilesResponse(2, status, null, defaultId, profiles);
+    }
+
+    private IntakeProfile usableEndpoints(IntakeProfile profile) {
+        if (profile.availability() != Availability.AVAILABLE) {
+            return profile;
+        }
+        Map<OtlpTransport, IntakeEndpoint> endpoints = new EnumMap<>(OtlpTransport.class);
+        profile.endpoints().forEach((transport, endpoint) -> {
+            if (endpoint.supports(transport)) {
+                endpoints.put(transport, endpoint);
+            }
+        });
+        if (endpoints.size() == profile.endpoints().size()) {
+            return profile;
+        }
+        if (endpoints.isEmpty()) {
+            return new IntakeProfile(profile.id(), profile.kind(), Availability.UNAVAILABLE, null, List.of(),
+                    Map.of(), null, profile.collectorId(), InstrumentationIntakeProfileV2.ErrorCode.ADVERTISEMENT_INVALID);
+        }
+        return new IntakeProfile(profile.id(), profile.kind(), profile.availability(), profile.gateway(),
+                List.copyOf(endpoints.keySet()), endpoints, profile.authentication(), profile.authorizationHeader(),
+                profile.collectorId(), null);
     }
 
     public IntakeProfile requireAvailable(String profileId) {

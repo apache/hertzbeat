@@ -26,6 +26,7 @@ import { buildExploreDashboardHandoff } from '../model/explore-dashboard-handoff
 import type { ExploreQuery } from '../model/explore-query';
 
 type Props = {
+  panelTitle?: string | undefined;
   query: ExploreQuery;
   timeWindow: ExactTimeWindow | undefined;
   timeZone: string;
@@ -34,10 +35,10 @@ type Props = {
   dirty: boolean;
 };
 
-export function ExploreDashboardAction({ query, timeWindow, timeZone, canWrite, blocked, dirty }: Props) {
+export function ExploreDashboardAction({ query, timeWindow, timeZone, canWrite, blocked, dirty, panelTitle }: Props) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const title = t(`explore.signals.${query.signal}`);
+  const title = panelTitle || t(`explore.signals.${query.signal}`);
   const options = timeWindow ? { timeWindow, timeZone, title, dashboardKey: 'explore-panel' } : undefined;
   const preview = options ? buildExploreDashboardHandoff(query, options) : { state: 'unsupported' as const };
   if (!canWrite) return null;

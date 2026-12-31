@@ -15,9 +15,11 @@
  * limitations under the License.
  */
 
-import { MetricNumberSettings } from './metric-number-result';
+import { metricOutputLabels, MetricNumberSettings } from '@/platform/perses';
 import { MetricChartSettings } from './metric-chart-settings';
-import { Button, Checkbox, Select } from 'antd';
+import { Button, Checkbox, Flex } from 'antd';
+import type { ReactNode } from 'react';
+import { MetricViewTabs } from './metric-view-tabs';
 import { useTranslation } from 'react-i18next';
 import type { MetricView, MetricAxisDomain } from '@/platform/perses';
 import type { MetricComposition } from '@/platform/perses';
@@ -34,25 +36,33 @@ export function MetricCompositionControls({
 }) {
   const { t } = useTranslation();
   const failures = explorePersesMessages(t).failures;
+  const labels = metricOutputLabels(composition.plan);
   return (
     <div className={styles.actions}>
-      {composition.sources.map(source => (
-        <Checkbox
-          key={source.refId}
-          checked={!view.hidden.includes(source.refId)}
-          onChange={() => onChange(toggleOutput(view, source.refId))}
-        >
-          {source.refId} ·{' '}
-          {source.failure ? failures[source.failure.messageKey] : t(`explore.metricComposition.states.${source.state}`)}
-        </Checkbox>
-      ))}
+      {composition.sources.map(source => {
+        const name = labels.get(source.refId) ?? source.refId;
+        const ready = source.state === 'ready' && !source.failure;
+        const status = t(`explore.metricComposition.states.${source.state}`);
+        return (
+          <Checkbox
+            key={source.refId}
+            aria-label={ready ? `${name} · ${status}` : undefined}
+            checked={!view.hidden.includes(source.refId)}
+            onChange={() => onChange(toggleOutput(view, source.refId))}
+          >
+            {ready && name === source.refId ? name.toUpperCase() : name}
+            {!ready && <> · {source.failure ? failures[source.failure.messageKey] : status}</>}
+          </Checkbox>
+        );
+      })}
       {composition.formulas.map(formula => (
         <Checkbox
           key={formula.id}
           checked={!view.hidden.includes(formula.id)}
           onChange={() => onChange(toggleOutput(view, formula.id))}
         >
-          {formula.id} · {formula.expression} · {t(`explore.metricComposition.states.${formula.state}`)}
+          {labels.get(formula.id) ?? formula.id} · {formula.expression} ·{' '}
+          {t(`explore.metricComposition.states.${formula.state}`)}
           {formula.reason && ` (${t(`explore.metricComposition.reasons.${formula.reason}`)})`}
         </Checkbox>
       ))}
@@ -68,26 +78,26 @@ function toggleOutput(view: MetricView, ref: string): MetricView {
 export function MetricViewSelector({
   view,
   onChange,
-  dataExtent
+  units,
+  dataExtent,
+  panelId,
+  children
 }: {
+  children: ReactNode;
+  panelId?: string | undefined;
   view: MetricView;
   onChange: (view: MetricView) => void;
+  units?: readonly (string | undefined)[] | undefined;
   dataExtent?: MetricAxisDomain | undefined;
 }) {
-  const { t } = useTranslation();
   return (
     <>
-      <Select
-        aria-label={t('explore.metricComposition.display')}
-        value={view.mode}
-        options={(['chart', 'split', 'table', 'number'] as const).map(value => ({
-          value,
-          label: t(`explore.metricComposition.views.${value}`)
-        }))}
-        onChange={mode => onChange({ ...view, mode })}
-      />
-      <MetricNumberSettings view={view} onChange={onChange} />
-      <MetricChartSettings view={view} onChange={onChange} dataExtent={dataExtent} />
+      <MetricViewTabs panelId={panelId} mode={view.mode} onChange={mode => onChange({ ...view, mode })} />
+      <Flex wrap align="center" gap="var(--hb-toolbar-gap)">
+        <MetricNumberSettings view={view} onChange={onChange} />
+        <MetricChartSettings units={units} view={view} onChange={onChange} dataExtent={dataExtent} />
+        {children}
+      </Flex>
     </>
   );
 }

@@ -16,20 +16,69 @@
  */
 
 import type { Location, NavigateFunction, SetURLSearchParams } from 'react-router-dom';
-import type { ExploreQuery } from '../model/explore-model';
+import type { LogAskTimePatch } from '../model/log-ask-window';
+import type { ExactTimeWindow, QueryContext } from '@/shared/query-context';
+import {
+  buildExplorePath,
+  mergeExploreContextChanges,
+  mergeExploreQuery,
+  mergeManualExploreQuery,
+  querySubmissionTimePatch,
+  type ExploreQuery,
+  type ExploreQueryPatch
+} from '../model/explore-model';
+
+import { metricSessionFromLocation } from '../model/metric-session-entry';
+
+export function exploreQueryNavigation(
+  query: ExploreQuery,
+  context: QueryContext,
+  window: ExactTimeWindow | undefined,
+  update: (path: string, immediate?: boolean) => void
+) {
+  return {
+    updateQuery: (changes: ExploreQueryPatch) => {
+      const timePatch =
+        changes.signal && changes.signal !== query.signal ? querySubmissionTimePatch(query, window) : {};
+      const next = mergeExploreQuery(query, mergeExploreContextChanges(context, { ...changes, ...timePatch }));
+      update(buildExplorePath(next));
+    },
+    updateManualQuery: (changes: ExploreQueryPatch, proposedTime?: LogAskTimePatch) => {
+      const manual = mergeManualExploreQuery(query, context, changes);
+      const next = proposedTime
+        ? mergeExploreQuery(manual, {
+            ...proposedTime,
+            ...(proposedTime.start == null
+              ? {}
+              : { windowMode: undefined, timeZone: query.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone })
+          })
+        : manual;
+      // Retire the previous result and its export in the same click that selects the new view.
+      const analysisChanged =
+        query.signal === 'logs' && next.signal === 'logs' && query.logAnalysis !== next.logAnalysis;
+      update(buildExplorePath(next), analysisChanged);
+    }
+  };
+}
 
 export function updateExploreSearch(
   path: string,
   signal: ExploreQuery['signal'],
   location: Location,
   navigate: NavigateFunction,
-  setSearchParams: SetURLSearchParams
+  setSearchParams: SetURLSearchParams,
+  immediate = false
 ) {
   const marker = path.indexOf('?');
   const nextSearch = new URLSearchParams(marker < 0 ? '' : path.slice(marker + 1));
+  const options = immediate ? { flushSync: true } : undefined;
   if (signal === 'logs' && location.hash === '#saved-queries') {
-    void navigate({ pathname: location.pathname, search: `?${nextSearch.toString()}`, hash: location.hash });
+    void navigate({ pathname: location.pathname, search: `?${nextSearch.toString()}`, hash: location.hash }, options);
   } else {
-    setSearchParams(nextSearch);
+    const metricSession =
+      signal === 'metrics' && nextSearch.get('signal') === 'metrics' && !nextSearch.has('savedView')
+        ? metricSessionFromLocation(location.state)
+        : undefined;
+    setSearchParams(nextSearch, metricSession ? { state: { metricSession } } : options);
   }
 }

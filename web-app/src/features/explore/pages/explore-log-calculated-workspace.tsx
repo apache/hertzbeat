@@ -15,14 +15,23 @@
  * limitations under the License.
  */
 
+import { LogGroupToolbar } from '../components/log-group-toolbar';
 import { Button } from 'antd';
 import type { TFunction } from 'i18next';
 import type { ExactTimeWindow } from '@/shared/query-context';
 import { useLogPatternSample } from '../controller/use-log-pattern-sample';
 import { LogTransactionRows } from '../components/explore-log-transaction-rows';
 import styles from '../components/explore-log-transactions.module.css';
-import { calculateLogField, parseLogCalculated } from '../model/explore-log-calculated';
+import { LogGroupExport } from '../components/explore-log-group-export';
+import {
+  calculateLogField,
+  calculatedSampleRows,
+  calculatedSampleCsv,
+  parseLogCalculated,
+  type LogCalculatedField
+} from '../model/explore-log-calculated';
 import type { LogExploreQuery } from '../model/explore-query';
+import type { LogRow } from '../model/explore-signal-contract';
 
 export function ExploreLogCalculatedWorkspace({
   query,
@@ -39,41 +48,93 @@ export function ExploreLogCalculatedWorkspace({
   const { path, load } = useLogPatternSample(query, window, revision, 'calculated', Boolean(field));
   if (!field)
     return (
-      <section className={styles.status} role="alert">
-        {t('explore.logCalculated.invalid')}
-      </section>
+      <>
+        <LogGroupToolbar />
+        <section className={styles.status} role="alert">
+          {t('explore.logCalculated.invalid')}
+        </section>
+      </>
     );
   if (load.isPending || load.isFetching)
     return (
-      <section className={styles.status} role="status">
-        {t('explore.logCalculated.loading')}
-      </section>
+      <>
+        <LogGroupToolbar />
+        <section className={styles.status} role="status">
+          {t('explore.logCalculated.loading')}
+        </section>
+      </>
     );
   if (load.isError)
     return (
-      <section className={styles.status} role="alert">
-        <p>{t('explore.logCalculated.error')}</p>
-        <Button onClick={() => void load.refetch()}>{t('common.retry')}</Button>
-      </section>
+      <>
+        <LogGroupToolbar />
+        <section className={styles.status} role="alert">
+          <p>{t('explore.logCalculated.error')}</p>
+          <Button onClick={() => void load.refetch()}>{t('common.retry')}</Button>
+        </section>
+      </>
     );
-  const rows = load.data.content;
+  return (
+    <CalculatedSampleResult
+      key={`${path}:${revision}:${load.dataUpdatedAt}`}
+      data={load.data}
+      field={field}
+      window={window}
+      timeZone={query.timeZone}
+      t={t}
+    />
+  );
+}
+
+function CalculatedSampleResult({
+  data,
+  field,
+  window,
+  timeZone,
+  t
+}: {
+  data: { content: LogRow[]; totalElements: number };
+  field: LogCalculatedField;
+  window: ExactTimeWindow;
+  timeZone: string | undefined;
+  t: TFunction;
+}) {
+  const { content: rows, totalElements: total } = data;
   const values = rows.map(row => calculateLogField(row, field));
   const missing = values.filter(value => value === null).length;
+  const derived = { name: field.name, values };
   return (
-    <section className={styles.result} key={`${path}:${revision}:${load.dataUpdatedAt}`}>
-      <header>
+    <section className={styles.result}>
+      <LogGroupToolbar
+        actions={
+          rows.length > 0 && (
+            <LogGroupExport
+              current="returnedSample"
+              data={data}
+              kind="calculated-sample"
+              t={t}
+              csv={() => calculatedSampleCsv(calculatedSampleRows(rows, values), field.name)}
+              source={sample => ({
+                window,
+                field,
+                matchingTotal: sample.totalElements,
+                sampled: rows.length,
+                rows: calculatedSampleRows(rows, values)
+              })}
+            />
+          )
+        }
+      >
         <h2>{t('explore.logCalculated.title')}</h2>
-        <span>{t('explore.logCalculated.summary', { sampled: rows.length, total: load.data.totalElements })}</span>
-      </header>
+        <span>{t('explore.logCalculated.summary', { sampled: rows.length, total })}</span>
+      </LogGroupToolbar>
       <p>{t('explore.logCalculated.method')}</p>
-      {load.data.totalElements > rows.length && (
-        <p role="status">
-          {t('explore.logCalculated.truncated', { sampled: rows.length, total: load.data.totalElements })}
-        </p>
+      {total > rows.length && (
+        <p role="status">{t('explore.logCalculated.truncated', { sampled: rows.length, total })}</p>
       )}
       {missing > 0 && <p>{t('explore.logCalculated.missing', { count: missing })}</p>}
       {rows.length ? (
-        <LogTransactionRows rows={rows} timeZone={query.timeZone} t={t} derived={{ name: field.name, values }} />
+        <LogTransactionRows rows={rows} timeZone={timeZone} t={t} derived={derived} />
       ) : (
         <p role="status">{t('explore.logCalculated.empty')}</p>
       )}

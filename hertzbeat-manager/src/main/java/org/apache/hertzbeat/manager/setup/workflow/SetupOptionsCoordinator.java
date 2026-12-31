@@ -26,6 +26,7 @@ import org.apache.hertzbeat.manager.setup.config.ManagedConfigurationTransaction
 import org.apache.hertzbeat.manager.setup.config.ManagedOptionalConfiguration;
 import org.apache.hertzbeat.manager.setup.config.SecretValue;
 import org.apache.hertzbeat.manager.setup.config.SetupPublicAddress;
+import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationIntakeProfileV2.OtlpTransport;
 import org.springframework.http.HttpStatus;
 
 /** Maps and atomically persists optional setup settings through the existing two-file transaction. */
@@ -42,9 +43,11 @@ public final class SetupOptionsCoordinator {
                     Optional<String> publicBaseUrl = SetupPublicAddress.publicBaseUrl(value.publicBaseUrl())
                             .map(SetupPublicAddress::value);
                     Optional<String> httpEndpoint = SetupPublicAddress
-                            .serverOtlpEndpoint(value.serverOtlpHttpEndpoint()).map(SetupPublicAddress::value);
+                            .serverOtlpEndpoint(value.serverOtlpHttpEndpoint(), OtlpTransport.HTTP_PROTOBUF)
+                            .map(SetupPublicAddress::value);
                     Optional<String> grpcEndpoint = SetupPublicAddress
-                            .serverOtlpEndpoint(value.serverOtlpGrpcEndpoint()).map(SetupPublicAddress::value);
+                            .serverOtlpEndpoint(value.serverOtlpGrpcEndpoint(), OtlpTransport.GRPC)
+                            .map(SetupPublicAddress::value);
                     return publicBaseUrl.isEmpty() && httpEndpoint.isEmpty() && grpcEndpoint.isEmpty()
                             ? Optional.empty() : Optional.of(new ManagedOptionalConfiguration.PublicAccessSettings(
                                     publicBaseUrl, httpEndpoint, grpcEndpoint));

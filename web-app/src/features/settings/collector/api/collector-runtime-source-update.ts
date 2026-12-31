@@ -33,7 +33,6 @@ function replaceRuntimeSources(current: ManagedOtelRuntimeConfig | null, sources
   return parseManagedOtelRuntimeConfig({
     ...current,
     ...sources,
-    schemaVersion: 3,
     revision: current.revision + 1
   });
 }

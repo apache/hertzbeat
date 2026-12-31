@@ -34,6 +34,8 @@ const nonblankSchema = z
   .string()
   .min(1)
   .refine(value => value.trim().length > 0);
+// Relation endpoints encode a missing deployment coordinate as the empty string.
+const coordinateSchema = z.union([nonblankSchema, z.literal(''), z.null()]).transform(value => value ?? '');
 const nullableTextSchema = nonblankSchema.nullable();
 const nullableMetricSchema = z.number().finite().nonnegative().nullable();
 const nullableCountSchema = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).nullable();
@@ -51,6 +53,17 @@ const edgePageSchema: z.ZodType<TopologyEdgePage> = z
   })
   .strict();
 
+export const callMeasurementsSchema = z
+  .object({
+    senderP95Ms: nullableMetricSchema,
+    senderSamples: countSchema,
+    receiverP95Ms: nullableMetricSchema,
+    receiverSamples: countSchema,
+    deliveries: countSchema,
+    publishes: countSchema
+  })
+  .strict();
+
 const redMetricsSchema: z.ZodType<TopologyRedMetrics> = z
   .object({
     requestRatePerSecond: nullableMetricSchema,
@@ -58,18 +71,19 @@ const redMetricsSchema: z.ZodType<TopologyRedMetrics> = z
     errorRate: nullableMetricSchema,
     errorCount: nullableCountSchema,
     latencyP95Ms: nullableMetricSchema,
-    latencyAvgMs: nullableMetricSchema
+    latencyAvgMs: nullableMetricSchema,
+    measurements: callMeasurementsSchema.nullish()
   })
   .strict();
 
 const nodeSchema: z.ZodType<TopologyNode> = z
   .object({
     id: nonblankSchema,
-    entityId: positiveIdSchema,
+    entityId: nullableIdSchema,
     entityName: nonblankSchema,
     entityType: nonblankSchema,
-    namespace: nonblankSchema,
-    environment: nonblankSchema,
+    namespace: coordinateSchema,
+    environment: coordinateSchema,
     health: nonblankSchema,
     focus: z.boolean(),
     evidenceBadges: z.array(nonblankSchema),
@@ -83,7 +97,7 @@ const edgeSchema: z.ZodType<TopologyEdge> = z
     relationId: nullableIdSchema,
     sourceNodeId: nonblankSchema,
     targetNodeId: nullableTextSchema,
-    sourceEntityId: positiveIdSchema,
+    sourceEntityId: nullableIdSchema,
     targetEntityId: nullableIdSchema,
     targetRef: nullableTextSchema,
     sampleTraceId: nullableTextSchema,

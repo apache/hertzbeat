@@ -30,6 +30,14 @@ class LogTransactionsTest {
             LogFacets.Field.parse("attribute:order.id"), 20, "related-count-desc");
 
     @Test
+    void boundsRankedExportsAtFiveHundredAndDetailPagesAtOneHundred() {
+        assertEquals(500, new LogTransactions.Request(1, REQUEST.field(), 500, REQUEST.order()).limit());
+        assertThrows(IllegalArgumentException.class, () -> new LogTransactions.Request(1, REQUEST.field(), 501, REQUEST.order()));
+        assertThrows(IllegalArgumentException.class, () -> new LogTransactions.Detail("id", null,
+                new LogSearchExpression.And(List.of()), 0, 101, "oldest"));
+    }
+
+    @Test
     void preservesExactStringIdentityAndRejectsInvalidBounds() {
         assertEquals("  id  ", new LogTransactions.Detail("  id  ", null,
                 new LogSearchExpression.And(List.of()), 0, 20, "oldest").identity());
@@ -63,6 +71,18 @@ class LogTransactionsTest {
         assertEquals(0L, new LogTransactions.DetailResult(window, REQUEST.field(), "id", true, 0L, List.of(), 0, 20, "oldest").total());
         assertThrows(IllegalArgumentException.class, () -> new LogTransactions.DetailResult(window, REQUEST.field(), "id", false, 0L, List.of(), 0, 20, "oldest"));
         assertThrows(IllegalArgumentException.class, () -> new LogTransactions.Result(window, REQUEST, 9, 4, 2, 2, 0, 0, false, List.of()));
+    }
+
+    @Test
+    void accountsForBoundaryFreeSeedsAndDistinctInstancesWithTheSameBusinessKey() {
+        var condition = new LogTransactions.Condition("open", new LogSearchExpression.And(List.of()));
+        var request = new LogTransactions.Request(2, REQUEST.field(), 20, REQUEST.order(), condition, null);
+        var window = new LogFacets.Window(1000, 2000);
+        var first = new LogTransactions.Item("order", 1, 1, "1000000001", "1000000001", "0", null, new LogTransactions.Instance("a".repeat(64), true, false));
+        var second = new LogTransactions.Item("order", 1, 1, "1000000002", "1000000002", "0", null, new LogTransactions.Instance("b".repeat(64), true, false));
+        assertEquals(2, new LogTransactions.Result(window, request, 3, 3, 0, 0, 2, 2, false, List.of(first, second), 1L).transactionCount());
+        assertThrows(IllegalArgumentException.class, () -> new LogTransactions.Result(window, request, 3, 3, 0, 0, 2, 2, false, List.of(first, first), 1L));
+        assertThrows(IllegalArgumentException.class, () -> new LogTransactions.Result(window, request, 3, 3, 0, 0, 2, 2, false, List.of(first, second), 0L));
     }
 
     private static LogFacets.Scope scope(String workspace, String literal, Map<String, String> resources) {

@@ -131,10 +131,7 @@ public class SystemGeneralConfigServiceImpl extends AbstractGeneralConfigService
     }
 
     private void validate(SystemConfig systemConfig) {
-        if (systemConfig == null
-                || !ZoneId.getAvailableZoneIds().contains(systemConfig.getTimeZoneId())
-                || !SUPPORTED_LOCALES.contains(systemConfig.getLocale())
-                || !SUPPORTED_THEMES.contains(systemConfig.getTheme())) {
+        if (systemConfig == null || !isCanonical(systemConfig)) {
             throw new IllegalArgumentException("Unsupported system config");
         }
     }
@@ -170,11 +167,13 @@ public class SystemGeneralConfigServiceImpl extends AbstractGeneralConfigService
     }
 
     private SystemConfig canonicalize(SystemConfig config) {
-        String timeZoneId = ZoneId.getAvailableZoneIds().contains(config.getTimeZoneId())
+        String timeZoneId = config.getTimeZoneId() != null && ZoneId.getAvailableZoneIds().contains(config.getTimeZoneId())
                 ? config.getTimeZoneId()
                 : DEFAULT_TIME_ZONE;
-        String locale = SUPPORTED_LOCALES.contains(config.getLocale()) ? config.getLocale() : DEFAULT_LOCALE;
-        String theme = SUPPORTED_THEMES.contains(config.getTheme()) ? config.getTheme() : DEFAULT_THEME;
+        String locale = config.getLocale() != null && SUPPORTED_LOCALES.contains(config.getLocale())
+                ? config.getLocale() : DEFAULT_LOCALE;
+        String theme = config.getTheme() != null && SUPPORTED_THEMES.contains(config.getTheme())
+                ? config.getTheme() : DEFAULT_THEME;
         return new SystemConfig(timeZoneId, locale, theme);
     }
 

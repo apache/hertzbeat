@@ -1,0 +1,60 @@
+diff --git a/es/OptionList.js b/es/OptionList.js
+--- a/es/OptionList.js
++++ b/es/OptionList.js
+@@ -136,1 +136,3 @@
++  // A deferred scroll must not undo a newer arrow-key selection.
++  var keyboardMoves = React.useRef(0);
+   // Auto scroll to item position in single mode
+@@ -142,3 +144,5 @@
+      */
++    var movesAtOpen = keyboardMoves.current;
+     var timeoutId = setTimeout(function () {
++      if (movesAtOpen !== keyboardMoves.current) return;
+       if (!multiple && open && rawValues.size === 1) {
+@@ -208,2 +212,3 @@
+                 var nextActiveIndex = getEnabledActiveIndex(activeIndex + offset, offset);
++                keyboardMoves.current += 1;
+                 scrollIntoView(nextActiveIndex);
+diff --git a/lib/OptionList.js b/lib/OptionList.js
+--- a/lib/OptionList.js
++++ b/lib/OptionList.js
+@@ -145,1 +145,3 @@
++  // A deferred scroll must not undo a newer arrow-key selection.
++  var keyboardMoves = React.useRef(0);
+   // Auto scroll to item position in single mode
+@@ -151,3 +153,5 @@
+      */
++    var movesAtOpen = keyboardMoves.current;
+     var timeoutId = setTimeout(function () {
++      if (movesAtOpen !== keyboardMoves.current) return;
+       if (!multiple && open && rawValues.size === 1) {
+@@ -217,2 +221,3 @@
+                 var nextActiveIndex = getEnabledActiveIndex(activeIndex + offset, offset);
++                keyboardMoves.current += 1;
+                 scrollIntoView(nextActiveIndex);
+diff --git a/es/BaseSelect/index.js b/es/BaseSelect/index.js
+--- a/es/BaseSelect/index.js
++++ b/es/BaseSelect/index.js
+@@ -414,2 +414,3 @@
+     if (popupElement && popupElement.contains(target)) {
++      var previousFocus = document.activeElement;
+       var timeoutId = setTimeout(function () {
+@@ -419,2 +420,5 @@
+         }
++        // A later action outside the dropdown owns focus, even before this timer runs.
++        var currentFocus = document.activeElement;
++        if (currentFocus && currentFocus !== previousFocus && currentFocus !== document.body && !popupElement.contains(currentFocus)) return;
+         cancelSetMockFocused();
+diff --git a/lib/BaseSelect/index.js b/lib/BaseSelect/index.js
+--- a/lib/BaseSelect/index.js
++++ b/lib/BaseSelect/index.js
+@@ -424,2 +424,3 @@
+     if (popupElement && popupElement.contains(target)) {
++      var previousFocus = document.activeElement;
+       var timeoutId = setTimeout(function () {
+@@ -429,2 +430,5 @@
+         }
++        // A later action outside the dropdown owns focus, even before this timer runs.
++        var currentFocus = document.activeElement;
++        if (currentFocus && currentFocus !== previousFocus && currentFocus !== document.body && !popupElement.contains(currentFocus)) return;
+         cancelSetMockFocused();

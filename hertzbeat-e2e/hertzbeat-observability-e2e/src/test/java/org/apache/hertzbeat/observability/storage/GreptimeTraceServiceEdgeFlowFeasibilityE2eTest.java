@@ -39,19 +39,13 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
 /**
- * Reproduces the Greptime v1.1.4 blockers that prevent a production service-edge Flow.
- *
- * <p>This is deliberately a capability proof, not production materialization SQL. It establishes
- * that simple-column scheduled self-joins can emit rows, while the same scheduled join over the
- * physical dotted columns written by {@code greptime_trace_v1} is accepted at CREATE time but
- * fails during runtime planning. It also proves that a streaming projection into simple staging
- * columns does not backfill source rows that existed before the Flow, so that workaround cannot
- * provide honest outage recovery or coverage.</p>
+ * Verifies scheduled service-edge joins on simple and quoted dotted columns. A separate streaming
+ * projection checks which source rows reach its sink when the Flow starts after ingestion.
  */
 @Testcontainers
 class GreptimeTraceServiceEdgeFlowFeasibilityE2eTest {
 
-    private static final String GREPTIME_IMAGE = "greptime/greptimedb:v1.1.4";
+    private static final String GREPTIME_IMAGE = "greptime/greptimedb:v1.3.1";
     private static final int GREPTIME_HTTP_PORT = 4000;
     private static final int GREPTIME_GRPC_PORT = 4001;
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
@@ -118,19 +112,11 @@ class GreptimeTraceServiceEdgeFlowFeasibilityE2eTest {
                   (now() - '2 minutes'::INTERVAL, 'workspace-a', 'trace-a', 'child-a', 'parent-a', 'payment-api')
                 """);
 
-        await().atMost(Duration.ofSeconds(30)).pollInterval(Duration.ofSeconds(1)).untilAsserted(() -> {
-            Map<String, Object> row = querySingleRow("SELECT workspace_id, source_service_name, "
-                    + "target_service_name, calls FROM m3_probe_simple_edges");
-            assertThat(row)
-                    .containsEntry("workspace_id", "workspace-a")
-                    .containsEntry("source_service_name", "checkout-api")
-                    .containsEntry("target_service_name", "payment-api");
-            assertThat(number(row.get("calls"))).isEqualTo(1L);
-        });
+        awaitServiceEdge("m3_probe_simple_edges", "workspace-a");
     }
 
     @Test
-    void dottedScheduledSelfJoinCreatesButFailsRuntimePlanningWithoutSinkRows() throws Exception {
+    void scheduledSelfJoinOverDottedWorkspaceColumnProducesAnAggregatedSinkRow() throws Exception {
         executeSql("""
                 CREATE TABLE m3_probe_dotted_traces (
                   ts TIMESTAMP(9) NOT NULL TIME INDEX,
@@ -153,7 +139,7 @@ class GreptimeTraceServiceEdgeFlowFeasibilityE2eTest {
                 )
                 """);
 
-        HttpResponse<String> createResponse = executeSql("""
+        executeSql("""
                 CREATE FLOW m3_probe_dotted_self_join_flow
                 SINK TO m3_probe_dotted_edges
                 EVAL INTERVAL '1s'
@@ -172,7 +158,6 @@ class GreptimeTraceServiceEdgeFlowFeasibilityE2eTest {
                  AND child.parent_span_id = parent.span_id
                 GROUP BY time_window, workspace_id, source_service_name, target_service_name
                 """);
-        assertThat(createResponse.statusCode()).isBetween(200, 299);
 
         executeSql("""
                 INSERT INTO m3_probe_dotted_traces
@@ -183,12 +168,7 @@ class GreptimeTraceServiceEdgeFlowFeasibilityE2eTest {
                   (now() - '2 minutes'::INTERVAL, 'trace-b', 'child-b', 'parent-b', 'payment-api', 'workspace-b')
                 """);
 
-        await().atMost(Duration.ofSeconds(30)).pollInterval(Duration.ofSeconds(1)).untilAsserted(() -> {
-            String logs = GREPTIME.getLogs();
-            assertThat(logs).contains("Failed to execute Flow");
-            assertThat(logs).contains("resource_attributes.hertzbeat");
-        });
-        assertThat(queryCount("m3_probe_dotted_edges")).isZero();
+        awaitServiceEdge("m3_probe_dotted_edges", "workspace-b");
     }
 
     @Test
@@ -238,7 +218,20 @@ class GreptimeTraceServiceEdgeFlowFeasibilityE2eTest {
         });
     }
 
-    private HttpResponse<String> executeSql(String sql) throws Exception {
+    private void awaitServiceEdge(String table, String workspace) {
+        await().atMost(Duration.ofSeconds(30)).pollInterval(Duration.ofSeconds(1)).untilAsserted(() -> {
+            assertThat(queryCount(table)).isOne();
+            Map<String, Object> row = querySingleRow("SELECT workspace_id, source_service_name, "
+                    + "target_service_name, calls FROM " + table);
+            assertThat(row)
+                    .containsEntry("workspace_id", workspace)
+                    .containsEntry("source_service_name", "checkout-api")
+                    .containsEntry("target_service_name", "payment-api");
+            assertThat(number(row.get("calls"))).isEqualTo(1L);
+        });
+    }
+
+    private void executeSql(String sql) throws Exception {
         HttpResponse<String> response = executeSqlRaw(sql);
         assertThat(response.statusCode()).as(response.body()).isBetween(200, 299);
         JsonNode body = OBJECT_MAPPER.readTree(response.body());
@@ -246,7 +239,6 @@ class GreptimeTraceServiceEdgeFlowFeasibilityE2eTest {
             assertThat(body.path("code").asInt()).as(response.body()).isZero();
         }
         assertThat(body.path("output")).as(response.body()).isNotEmpty();
-        return response;
     }
 
     private long queryCount(String table) throws Exception {

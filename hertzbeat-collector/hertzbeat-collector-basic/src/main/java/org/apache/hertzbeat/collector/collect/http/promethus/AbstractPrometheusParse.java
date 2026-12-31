@@ -23,7 +23,7 @@ import org.apache.hertzbeat.common.entity.message.CollectRep;
 
 /**
  * prometheus parse abstract class
- * todo: parse response formats for string and scalar types
+ * todo: parse response formats for string type
  */
 public abstract class AbstractPrometheusParse {
 
@@ -42,7 +42,7 @@ public abstract class AbstractPrometheusParse {
 
     /**
      * checks the Prometheus response type: string, matrix, vector, scalar
-     * todo：implementation for string and scalar types is missing
+     * todo：implementation for string type is missing
      * @param responseStr The returned string
      * @return boolean indicating the result
      */

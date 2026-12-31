@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDateTime;
@@ -31,6 +32,8 @@ import org.apache.hertzbeat.common.entity.manager.SignalDashboardPanelDraftEntit
 import org.apache.hertzbeat.manager.dao.SignalDashboardPanelDraftDao;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -58,7 +61,7 @@ class SignalDashboardPanelDraftServiceImplTest {
                 .title("Slow checkout traces")
                 .description("Trace latency panel")
                 .visualization("time-series")
-                .route("/trace/manage?serviceName=checkout&view=time-series")
+                .route("/explore?signal=traces&serviceName=checkout&view=time-series")
                 .querySnapshot("{\"serviceName\":\"checkout\"}")
                 .payload("{\"source\":\"explorer\"}")
                 .createTime(LocalDateTime.now().minusMinutes(1))
@@ -84,7 +87,7 @@ class SignalDashboardPanelDraftServiceImplTest {
                 .title("Checkout p95")
                 .description("Latency panel")
                 .visualization("graph")
-                .route("/ingestion/otlp/metrics?query=http.server.duration")
+                .route("/explore?signal=metrics&query=http.server.duration")
                 .querySnapshot("{\"query\":\"http.server.duration\"}")
                 .payload("{\"scope\":\"service\"}")
                 .build();
@@ -118,7 +121,7 @@ class SignalDashboardPanelDraftServiceImplTest {
                 .draftKey("error-logs-panel")
                 .title("Old")
                 .visualization("list")
-                .route("/log/manage")
+                .route("/explore?signal=logs")
                 .createTime(LocalDateTime.now().minusDays(1))
                 .updateTime(LocalDateTime.now().minusDays(1))
                 .build();
@@ -134,13 +137,13 @@ class SignalDashboardPanelDraftServiceImplTest {
                         .draftKey("error-logs-panel")
                         .title("Error logs")
                         .visualization("table")
-                        .route("/log/manage?severityText=ERROR&view=table")
+                        .route("/explore?signal=logs&severityText=ERROR&view=table")
                         .build());
 
         assertEquals(3L, saved.getId());
         assertEquals("Error logs", saved.getTitle());
         assertEquals("table", saved.getVisualization());
-        assertEquals("/log/manage?severityText=ERROR&view=table", saved.getRoute());
+        assertEquals("/explore?signal=logs&severityText=ERROR&view=table", saved.getRoute());
     }
 
     @Test
@@ -150,11 +153,23 @@ class SignalDashboardPanelDraftServiceImplTest {
                 .draftKey("wrong-route")
                 .title("Wrong")
                 .visualization("graph")
-                .route("/trace/manage?serviceName=checkout")
+                .route("/explore?signal=traces&serviceName=checkout")
                 .build();
 
         assertThrows(IllegalArgumentException.class,
                 () -> signalDashboardPanelDraftService.upsertSignalDashboardPanelDraft("operator", request));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"logs,/log/manage", "traces,/trace/manage", "metrics,/ingestion/otlp/metrics",
+            "metrics,/explore?signal=metrics&signal=traces", "metrics,/explore?signal=metrics#extra",
+            "metrics,https://example.com/explore?signal=metrics", "alerts,/alert", "alerts,/explore?signal=alerts"})
+    void rejectsPageAliasesOrInvalidRoutes(String signal, String route) {
+        SignalDashboardPanelDraft request = SignalDashboardPanelDraft.builder().signal(signal).draftKey("alias")
+                .title("Alias").visualization("table").route(route).build();
+        assertThrows(IllegalArgumentException.class,
+                () -> signalDashboardPanelDraftService.upsertSignalDashboardPanelDraft("operator", request));
+        verifyNoInteractions(signalDashboardPanelDraftDao);
     }
 
     @Test
@@ -165,8 +180,8 @@ class SignalDashboardPanelDraftServiceImplTest {
                 .title("Checkout firing alerts")
                 .description("Alert group panel")
                 .visualization("list")
-                .route("/alert?search=checkout&status=firing")
-                .querySnapshot("/alert?search=checkout&status=firing")
+                .route("/alerts?search=checkout&status=firing")
+                .querySnapshot("/alerts?search=checkout&status=firing")
                 .payload("{\"scope\":\"service\"}")
                 .build();
         when(signalDashboardPanelDraftDao.findByCreatorAndSignalAndDraftKey("operator", "alerts",
@@ -183,7 +198,7 @@ class SignalDashboardPanelDraftServiceImplTest {
         assertEquals(8L, saved.getId());
         assertEquals("alerts", saved.getSignal());
         assertEquals("list", saved.getVisualization());
-        assertEquals("/alert?search=checkout&status=firing", saved.getRoute());
+        assertEquals("/alerts?search=checkout&status=firing", saved.getRoute());
     }
 
     @Test
@@ -193,7 +208,7 @@ class SignalDashboardPanelDraftServiceImplTest {
                 .draftKey("bad-visualization")
                 .title("Bad")
                 .visualization("trace")
-                .route("/log/manage")
+                .route("/explore?signal=logs")
                 .build();
 
         assertThrows(IllegalArgumentException.class,
@@ -207,8 +222,8 @@ class SignalDashboardPanelDraftServiceImplTest {
                 .draftKey("bad-payload")
                 .title("Bad payload")
                 .visualization("list")
-                .route("/log/manage?search=timeout")
-                .querySnapshot("/log/manage?search=timeout")
+                .route("/explore?signal=logs&query=timeout")
+                .querySnapshot("/explore?signal=logs&query=timeout")
                 .payload("{\"source\":\"explorer\"")
                 .build();
 

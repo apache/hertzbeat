@@ -29,9 +29,12 @@ export const alertRuleTypes = [
 export type AlertRuleKind = 'realtime' | 'periodic';
 export type AlertRuleDataType = 'metric' | 'log' | 'trace';
 export type AlertRuleType = (typeof alertRuleTypes)[number];
-export type AlertRuleDatasource = 'promql' | 'sql';
+export type AlertRuleDatasource = 'promql' | 'sql' | 'metric_window' | 'log_window';
 export type AlertRuleDatasourceStatus = {
   hasPromqlExecutor: boolean;
+  availableExecutors?: string[] | undefined;
+  promqlExecutors?: string[] | undefined;
+  metricWindowProviders?: string[] | undefined;
   hasSqlExecutor: boolean;
 };
 export type AlertRuleDatasourceState =

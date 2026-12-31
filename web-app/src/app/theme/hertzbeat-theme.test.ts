@@ -18,9 +18,28 @@
 import { theme } from 'antd';
 import { describe, expect, it } from 'vitest';
 
-import { createHertzBeatTheme } from '@/shared/theme/hertzbeat-theme';
+import appStyles from '../styles.css?raw';
+import { createHertzBeatTheme, getHertzBeatVisualTokens } from '@/shared/theme/hertzbeat-theme';
 
 describe('HertzBeat semantic theme', () => {
+  it('uses the same fonts in Ant Design, charts and native text with regional CJK fallbacks', () => {
+    const token = theme.getDesignToken(createHertzBeatTheme('default'));
+    const { sans, mono } = getHertzBeatVisualTokens('default').font;
+    expect(token.fontFamily).toBe(sans);
+    expect(sans).toContain('var(--hb-font-cjk, system-ui)');
+    const styles = appStyles.replace(/\s+/g, ' ');
+    expect(styles).toContain(`--hb-font-family-sans: ${sans}`);
+    expect(styles).toContain(`--hb-font-family-mono: ${mono}`);
+    for (const [locale, region] of [
+      ['zh-CN', 'SC'],
+      ['zh-TW', 'TC'],
+      ['ja-JP', 'JP']
+    ]) {
+      const rule = appStyles.split(`:lang(${locale})`)[1]?.split('}')[0];
+      expect(rule, locale).toContain(`Noto Sans CJK ${region}`);
+    }
+  });
+
   it('maps the dense purple operator tokens into Ant Design', () => {
     const theme = createHertzBeatTheme('dark');
 

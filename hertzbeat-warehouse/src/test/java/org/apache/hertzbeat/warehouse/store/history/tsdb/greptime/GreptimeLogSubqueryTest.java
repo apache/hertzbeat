@@ -19,6 +19,7 @@
 
 package org.apache.hertzbeat.warehouse.store.history.tsdb.greptime;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
@@ -27,6 +28,7 @@ import java.util.Map;
 import java.util.Set;
 import org.apache.hertzbeat.common.observability.dto.log.LogCalculated;
 import org.apache.hertzbeat.common.observability.dto.log.LogFacets;
+import org.apache.hertzbeat.common.observability.dto.log.LogGroupSelection;
 import org.apache.hertzbeat.common.observability.dto.log.LogSearchExpression;
 import org.apache.hertzbeat.common.observability.dto.log.LogSubquery;
 import org.junit.jupiter.api.Test;
@@ -55,6 +57,22 @@ class GreptimeLogSubqueryTest {
     }
 
     @Test
+    void appliesReferenceMembershipBeforePagingAndNeverEmbedsUnescapedCells() {
+        var reference = new LogSubquery.Reference("shipment_assets", "service");
+        var descriptor = new LogSubquery.Descriptor(2, "attribute:asset.service", "not_in", null, null, reference);
+        var base = query(new LogCalculated.Page(1, 20, new LogCalculated.Sort("timestamp", "desc")), descriptor);
+        var keys = new LogSubquery.Membership(java.util.UUID.randomUUID(), "dock's-api\0Dock");
+        var request = new LogCalculated.Query(base.scope(), base.search(), base.definitions(), base.operation(), null,
+                new LogSubquery.Filter(descriptor, null, keys));
+        String sql = GreptimeLogCalculatedPage.sql(request, " WHERE hertzbeat_workspace_id = 'home'", "fixture");
+        assertTrue(sql.contains("WHERE hertzbeat_workspace_id = 'home'"));
+        assertTrue(sql.contains("NOT COALESCE(json_get_string(log_attributes, '$[\"asset.service\"]') IN (SELECT unnest("));
+        assertTrue(sql.contains("page_ordinal > 20"));
+        assertFalse(sql.contains("dock's-api"));
+        assertFalse(sql.contains("subquery_ranked"));
+    }
+
+    @Test
     void fourOperationsShareRankedFullPopulationAndTrustedScope() {
         String where = " WHERE hertzbeat_workspace_id = 'trusted'";
         var page = query(new LogCalculated.Page(0, 20, new LogCalculated.Sort("timestamp", "desc")));
@@ -75,6 +93,21 @@ class GreptimeLogSubqueryTest {
             assertTrue(sql.contains("'api'"));
         }
         assertTrue(pageSql.contains("FROM total LEFT JOIN page ON true"));
+    }
+
+    @Test
+    void selectingMainGroupPreservesIndependentChildPopulation() {
+        var base = query(new LogCalculated.Page(0, 20, new LogCalculated.Sort("timestamp", "desc")));
+        var selection = new LogGroupSelection(1, List.of(new LogGroupSelection.Key(
+                LogFacets.Field.parse("attribute:aisle"), "value", "A")));
+        var narrow = new LogCalculated.Query(base.scope(), base.search(), base.definitions(), base.operation(), selection, base.subquery());
+
+        var original = GreptimeLogSubquery.ctes(base, "scoped", "");
+        var selected = GreptimeLogSubquery.ctes(narrow, "scoped", "");
+
+        assertEquals(original.getFirst(), selected.getFirst());
+        assertTrue(selected.stream().anyMatch(cte -> cte.startsWith("subquery_main AS")
+                && cte.contains(GreptimeLogGroupProjection.selection(selection))));
     }
 
     @Test

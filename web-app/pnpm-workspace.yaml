@@ -14,9 +14,21 @@
 # limitations under the License.
 
 patchedDependencies:
+  # Do not let delayed selection or focus callbacks override the next user action.
+  'rc-select@14.16.8': patches/rc-select@14.16.8.patch
+  '@perses-dev/gauge-chart-plugin@0.13.0': patches/@perses-dev__gauge-chart-plugin@0.13.0.patch
+  '@perses-dev/table-plugin@0.13.0': patches/@perses-dev__table-plugin@0.13.0.patch
+  '@perses-dev/heatmap-chart-plugin@0.5.0': patches/@perses-dev__heatmap-chart-plugin@0.5.0.patch
+  '@perses-dev/pie-chart-plugin@0.14.0': patches/@perses-dev__pie-chart-plugin@0.14.0.patch
+  # Import the original helper directly so G6's edge transform does not load all plugins.
+  '@antv/g6@5.1.1': patches/@antv__g6@5.1.1.patch
+  '@perses-dev/canvas-plugin@0.2.0-beta.3': patches/@perses-dev__canvas-plugin@0.2.0-beta.3.patch
   '@perses-dev/logs-table-plugin@0.3.0': patches/@perses-dev__logs-table-plugin@0.3.0.patch
   '@perses-dev/trace-table-plugin@0.11.0': patches/@perses-dev__trace-table-plugin@0.11.0.patch
   '@perses-dev/tracing-gantt-chart-plugin@0.13.0': patches/@perses-dev__tracing-gantt-chart-plugin@0.13.0.patch
   '@perses-dev/components@0.54.0': patches/@perses-dev__components@0.54.0.patch
   '@perses-dev/timeseries-chart-plugin@0.13.0': patches/@perses-dev__timeseries-chart-plugin@0.13.0.patch
   '@perses-dev/plugin-system@0.54.0': patches/@perses-dev__plugin-system@0.54.0.patch
+
+packages:
+  - packages/service-map-canvas

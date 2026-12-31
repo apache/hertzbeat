@@ -16,7 +16,7 @@
  */
 
 import { draftReady, selectedRecipePlatforms } from '../model/instrumentation-flow';
-import { profileCanRender } from '../model/intake-profile';
+import { intakeIssue, profileCanRender } from '../model/intake-profile';
 import {
   metadataAllowsConfiguration,
   type InstrumentationMetadataState
@@ -36,6 +36,9 @@ export function buildFlowReadiness(
     hasFlowBack: state.stage !== 'source' || Boolean(state.draft.sourceId),
     canContinueSource: Boolean(state.draft.recipeId) && metadataAllowsConfiguration(profilesState),
     platformOptions: catalog ? selectedRecipePlatforms(catalog, state.draft) : [],
-    canRender: draftReady(state.draft) && profileCanRender(selectedProfile, state.token)
+    canRender:
+      draftReady(state.draft) &&
+      !intakeIssue(state.draft.recipeId, selectedProfile) &&
+      profileCanRender(selectedProfile, state.token)
   };
 }

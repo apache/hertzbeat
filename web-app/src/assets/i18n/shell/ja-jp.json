@@ -1,4 +1,8 @@
 {
+  "quickGraph": {
+    "name": "クイックグラフ",
+    "graphTitle": "グラフのタイトル"
+  },
   "shell": {
     "navigation": {
       "basicMonitoring": "基本監視",

@@ -20,6 +20,7 @@ import type { HertzBeatPersesPrimitiveMessages } from '@/platform/perses';
 import type { DashboardPanelQueryInput } from './dashboard-panel-query';
 export type DashboardPanelRuntimeProps = DashboardPanelQueryInput & {
   panelId: string;
+  rowAccess?: { key: string; revision: number | null | undefined; editing: boolean; canWrite: boolean };
   actions?: { retry: () => void; cancel: () => void; cancelled: boolean } | undefined;
   timeZone?: string | undefined;
   refreshRevision: number;

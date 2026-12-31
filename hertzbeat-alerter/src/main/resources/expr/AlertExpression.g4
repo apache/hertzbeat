@@ -86,6 +86,7 @@ selectSql
     : SELECT selectFieldList FROM relList (WHERE conditionList)?
       (GROUP BY groupByList)? (HAVING conditionList)?
       (ORDER BY orderByList)? (LIMIT limitClause)?
+    | SELECT string AS IDENTIFIER
     ;
 
 selectFieldList
@@ -94,6 +95,7 @@ selectFieldList
 
 selectField
     : functionCall (AS? IDENTIFIER)?
+    | STDDEV LPAREN IDENTIFIER RPAREN (AS? IDENTIFIER)?
     | IDENTIFIER (AS? IDENTIFIER)?
     | STAR (AS? IDENTIFIER)?
     | IDENTIFIER DOT IDENTIFIER (AS? IDENTIFIER)?
@@ -269,9 +271,9 @@ COLON   : ':' ;
 SEMICOLON: ';' ;
 
 // number formats
-SCIENTIFIC_NUMBER: [0-9]+ ('.' [0-9]+)? [eE] [+-]? [0-9]+ ;
-FLOAT           : [0-9]+ '.' [0-9]+ ;
-NUMBER          : [0-9]+ ;
+SCIENTIFIC_NUMBER: [+-]? [0-9]+ ('.' [0-9]+)? [eE] [+-]? [0-9]+ ;
+FLOAT           : [+-]? [0-9]+ '.' [0-9]+ ;
+NUMBER          : [+-]? [0-9]+ ;
 
 // Duration literals for PromQL (e.g., 5m, 1h, 30s)
 DURATION        : [0-9]+ [a-zA-Z]+ ;

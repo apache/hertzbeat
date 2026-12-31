@@ -58,7 +58,7 @@ class OldMonitorCatalogQuerySourceOwnershipTest {
         assertTrue(normalizedSource.contains("oldMonitorCatalogQueryService.findMonitorByName(monitor.getName())"));
         assertTrue(normalizedSource.contains("oldMonitorCatalogQueryService.findAppStatusCounts()"));
         assertTrue(normalizedSource.contains("oldMonitorCatalogQueryService.findMonitorsByApp(app)"));
-        assertTrue(normalizedSource.contains("oldMonitorCatalogQueryService.findMonitorsByApp(job.getApp())"));
+        assertTrue(normalizedSource.contains("oldMonitorCatalogQueryService.findMonitorsForTemplateRefresh(job.getApp())"));
         assertTrue(normalizedSource.contains("oldMonitorCatalogQueryService.findAllMonitorIds()"));
 
         assertTrue(Files.exists(OLD_MONITOR_CATALOG_QUERY_SERVICE));
@@ -69,10 +69,11 @@ class OldMonitorCatalogQuerySourceOwnershipTest {
         assertTrue(querySource.contains("public List<Monitor> findMonitorsByApp(String app)"));
         assertTrue(querySource.contains("public List<Long> findAllMonitorIds()"));
         assertTrue(querySource.contains("public List<AppCount> findAppStatusCounts()"));
-        assertTrue(querySource.contains("monitorDao.findById(monitorId)"));
-        assertTrue(querySource.contains("monitorDao.findMonitorByNameEquals(name)"));
-        assertTrue(querySource.contains("monitorDao.findAll()"));
-        assertTrue(querySource.contains("monitorDao.findAppsStatusCount()"));
+        assertTrue(querySource.contains("monitorDao.findByWorkspaceIdAndId(MonitorWorkspace.current(), monitorId)"));
+        assertTrue(querySource.contains("monitorDao.findByWorkspaceIdAndName(MonitorWorkspace.current(), name)"));
+        assertTrue(querySource.contains("monitorDao.findIdsByWorkspaceId(MonitorWorkspace.current())"));
+        assertTrue(querySource.contains("monitorDao.findAppsStatusCount(MonitorWorkspace.current())"));
+        assertTrue(querySource.contains("monitorDao.findByWorkspaceIdAndApp(MonitorWorkspace.current(), app)"));
         assertTrue(querySource.contains("monitorDao.findMonitorsByAppEquals(app)"));
     }
 }

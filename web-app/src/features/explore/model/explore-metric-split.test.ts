@@ -16,7 +16,7 @@
  */
 
 import { expect, it } from 'vitest';
-import { metricSplitDomain, splitMetricSeries } from '@/platform/perses';
+import { encodeMetricView, metricSplitDomain, parseMetricView, splitMetricSeries } from '@/platform/perses';
 import type { MetricSeries } from './explore-signal-model';
 const row = (key: string, host: string, points: unknown[][]): MetricSeries => ({
   key,
@@ -92,4 +92,58 @@ it('preserves hidden rank data and resolves removed rank to the same effective s
   const removed = splitMetricSeries(visible, { mode: 'split', hidden: [], splitBy: 'host', splitRankBy: 'z' }, all);
   expect(removed.rankBy).toBe('b');
   expect(removed.groups.map(group => group.value)).toEqual(['second', 'first']);
+});
+
+it('groups by the ordered tuple of reported label values, including missing and empty values', () => {
+  const series = [
+    { ...row('1', '', [[1000, 1]]), labels: { zone: 'a,b', rack: 'c' } },
+    { ...row('2', '', [[1000, 2]]), labels: { zone: 'a', rack: 'b,c' } },
+    { ...row('3', '', [[1000, 3]]), labels: { zone: 'a', rack: '' } },
+    { ...row('4', '', [[1000, 4]]), labels: { zone: 'a' } },
+    { ...row('5', '', [[1000, 9]]), labels: { zone: 'a,b', rack: 'c' } }
+  ] as MetricSeries[];
+  const view = parseMetricView('{"mode":"split","hidden":[],"splitBy":["zone","rack"]}');
+  expect(parseMetricView(encodeMetricView(view))).toEqual(view);
+  const result = splitMetricSeries(series, view);
+  expect(result.groups.map(group => [group.values, group.series.map(item => item.key)])).toEqual([
+    [
+      ['a,b', 'c'],
+      ['1', '5']
+    ],
+    [['a', undefined], ['4']],
+    [['a', ''], ['3']],
+    [['a', 'b,c'], ['2']]
+  ]);
+  expect(new Set(result.groups.map(group => group.key)).size).toBe(4);
+});
+
+it('keeps literal single labels containing commas and rejects ambiguous lists', () => {
+  const read = (splitBy: unknown) => parseMetricView(JSON.stringify({ mode: 'split', hidden: [], splitBy }));
+  expect(read('legacy,label').splitBy).toBe('legacy,label');
+  for (const invalid of [[], ['zone', 'zone'], ['rack', ''], ['rack', ' zone'], [42]]) {
+    expect(() => read(invalid)).toThrow();
+  }
+});
+
+it('keeps prototype names as data and orders extreme finite averages without overflow', () => {
+  const series = [
+    {
+      ...row('1', 'x', [
+        [1, Number.MAX_VALUE],
+        [2, Number.MAX_VALUE]
+      ]),
+      labels: { constructor: 'west', zone: 'a' }
+    },
+    { ...row('2', 'y', [[1, 0]]), labels: { zone: 'b' } }
+  ] as MetricSeries[];
+  const result = splitMetricSeries(series, { mode: 'split', hidden: [], splitBy: ['constructor', 'zone'] });
+  expect(result.groups.map(g => [g.values, g.average])).toEqual([
+    [['west', 'a'], Number.MAX_VALUE],
+    [[undefined, 'b'], 0]
+  ]);
+});
+
+it('rejects a view that cannot be round tripped within the URL contract', () => {
+  const splitBy = Array.from({ length: 17 }, (_, i) => String(i).padEnd(128, 'z'));
+  expect(() => encodeMetricView({ mode: 'split', hidden: [], splitBy })).toThrow();
 });

@@ -303,6 +303,25 @@ describe('Explore investigation composite schema', () => {
     }
   });
 
+  it('preserves absent and partial truncation metadata on the selected log without weakening validation', () => {
+    const snapshot = logSnapshot();
+    const selected = snapshot.selectedLog.log;
+    expect(parseLogInvestigation(snapshot, 'event-7', window).selectedLog.log).toEqual(selected);
+    const marker = { attributes: ['arguments'] };
+    const withMarker = (value: string) => ({
+      ...snapshot,
+      selectedLog: {
+        ...snapshot.selectedLog,
+        log: { ...selected, attributes: { arguments: value }, truncatedFields: marker }
+      }
+    });
+    const marked = withMarker('a'.repeat(4095));
+    expect(parseLogInvestigation(marked, 'event-7', window).selectedLog.log).toEqual(marked.selectedLog.log);
+    expect(() => parseLogInvestigation(withMarker('short'), 'event-7', window)).toThrow(
+      ExploreInvestigationContractError
+    );
+  });
+
   it('parses selected and nearby Logs with lossless decimal times', () => {
     const parsed = parseLogInvestigation(logSnapshot(), 'event-7', window);
 

@@ -21,11 +21,15 @@ import { ExploreMetricResult } from './explore-metric-result';
 import { parseExploreQuery } from '../model/explore-model';
 
 vi.mock('../components/metric-result', () => ({
-  MetricResult: ({ onOpenLogs }: { onOpenLogs?: () => void }) => (
-    <button disabled={!onOpenLogs} onClick={onOpenLogs}>
+  MetricResult: ({ onOpenLogs, chartPath }: { onOpenLogs?: () => void; chartPath?: string }) => (
+    <button data-chart-path={chartPath} disabled={!onOpenLogs} onClick={onOpenLogs}>
       Logs
     </button>
   )
+}));
+vi.mock('react-i18next', async original => ({
+  ...(await original<typeof import('react-i18next')>()),
+  useTranslation: () => ({ t: (key: string) => key })
 }));
 afterEach(cleanup);
 
@@ -73,4 +77,32 @@ describe('Metric evidence continuation', () => {
     );
     expect(screen.getByRole('button', { name: 'Logs' })).toBeDisabled();
   });
+});
+
+it.each([true, false])('only produces an exact chart link for current evidence (%s)', evidenceCurrent => {
+  render(
+    <ExploreMetricResult
+      query={{ signal: 'metrics', query: 'cpu', timeRange: 'last-30m', timeZone: 'Asia/Seoul', serviceName: 'shop' }}
+      result={{
+        kind: 'metric',
+        state: { kind: 'ready', series: [] },
+        window: { from: 1750000000000, to: 1750000060000 },
+        revision: 1
+      }}
+      evidenceCurrent={evidenceCurrent}
+      openPath={vi.fn()}
+      retry={vi.fn()}
+    />
+  );
+  const path = screen.getByRole('button').getAttribute('data-chart-path');
+  if (!evidenceCurrent) expect(path).toBeNull();
+  else
+    expect(parseExploreQuery(new URL(path!, 'http://localhost').searchParams)).toMatchObject({
+      signal: 'metrics',
+      query: 'cpu',
+      serviceName: 'shop',
+      start: 1750000000000,
+      end: 1750000060000,
+      timeZone: 'Asia/Seoul'
+    });
 });

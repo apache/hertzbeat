@@ -91,9 +91,9 @@ class GreptimeApmFlowInitializerTest {
         List<String> sqlStatements = entityCaptor.getAllValues().stream()
                 .map(this::decodeSql)
                 .toList();
-        assertTrue(sqlStatements.get(0).contains("CREATE TABLE IF NOT EXISTS hertzbeat_apm_red_1m"));
-        assertTrue(sqlStatements.get(1).contains("CREATE FLOW IF NOT EXISTS hertzbeat_apm_red_1m_flow"));
-        assertTrue(sqlStatements.get(1).contains("SINK TO hertzbeat_apm_red_1m"));
+        assertTrue(sqlStatements.get(0).contains("CREATE TABLE IF NOT EXISTS hertzbeat_apm_red_v2_1m"));
+        assertTrue(sqlStatements.get(1).contains("CREATE FLOW IF NOT EXISTS \"hertzbeat_apm_red_v2_1m_flow_"));
+        assertTrue(sqlStatements.get(1).contains("SINK TO hertzbeat_apm_red_v2_1m"));
         assertTrue(sqlStatements.get(1).contains("EXPIRE AFTER '6 hours'::INTERVAL"));
         for (HttpEntity<String> entity : entityCaptor.getAllValues()) {
             assertEquals(MediaType.APPLICATION_FORM_URLENCODED, entity.getHeaders().getContentType());
@@ -255,8 +255,8 @@ class GreptimeApmFlowInitializerTest {
         List<String> sqlStatements = entityCaptor.getAllValues().stream()
                 .map(this::decodeSql)
                 .toList();
-        assertTrue(sqlStatements.get(1).contains("CREATE FLOW IF NOT EXISTS hertzbeat_apm_red_1m_flow"));
-        assertFalse(sqlStatements.stream().anyMatch(sql -> sql.startsWith("DESC hzb_traces")));
+        assertTrue(sqlStatements.get(1).contains("CREATE FLOW IF NOT EXISTS \"hertzbeat_apm_red_v2_1m_flow_"));
+        assertFalse(sqlStatements.stream().anyMatch(sql -> sql.startsWith("DESC hertzbeat_otlp_traces")));
     }
 
     @Test
@@ -302,17 +302,16 @@ class GreptimeApmFlowInitializerTest {
         String sql = bundledFlowSql();
         String lowerSql = sql.toLowerCase();
 
-        assertTrue(sql.contains("CREATE TABLE IF NOT EXISTS hertzbeat_apm_red_1m"));
-        assertTrue(sql.contains("CREATE FLOW IF NOT EXISTS hertzbeat_apm_red_1m_flow"));
+        assertTrue(sql.contains("CREATE TABLE IF NOT EXISTS hertzbeat_apm_red_v2_1m"));
+        assertTrue(sql.contains("CREATE FLOW IF NOT EXISTS hertzbeat_apm_red_v2_1m_flow"));
         assertTrue(sql.contains("date_bin('1 minute'::INTERVAL, \"timestamp\") AS time_window"));
         assertTrue(sql.contains("COALESCE(NULLIF(service_name, ''), 'unknown_service') AS service_name"));
         assertTrue(sql.contains("COALESCE(NULLIF(span_name, ''), 'unknown_operation') AS operation"));
-        assertTrue(sql.contains("\"resource_attributes.hertzbeat.workspace_id\" AS workspace_id"));
-        assertTrue(sql.contains("\"resource_attributes.hertzbeat.entity_id\" AS entity_id"));
-        assertTrue(sql.contains("\"resource_attributes.hertzbeat.entity_type\" AS entity_type"));
-        assertTrue(sql.contains("\"resource_attributes.deployment.environment.name\" AS deployment_environment"));
-        assertTrue(sql.contains("\"resource_attributes.service.namespace\" AS service_namespace"));
-        assertFalse(sql.contains("json_get_string("));
+        assertTrue(sql.contains("json_get_string(resource_attributes, '$[\"hertzbeat.workspace_id\"]') AS workspace_id"));
+        assertTrue(sql.contains("json_get_string(resource_attributes, '$[\"hertzbeat.entity_id\"]') AS entity_id"));
+        assertTrue(sql.contains("json_get_string(resource_attributes, '$[\"hertzbeat.entity_type\"]') AS entity_type"));
+        assertTrue(sql.contains("json_get_string(resource_attributes, '$[\"deployment.environment.name\"]') AS deployment_environment"));
+        assertTrue(sql.contains("json_get_string(resource_attributes, '$[\"service.namespace\"]') AS service_namespace"));
         assertTrue(sql.contains("span_status_code IN ('STATUS_CODE_ERROR', 'ERROR')"));
         assertTrue(sql.contains("CASE\n"
                 + "    WHEN span_kind IN ('SPAN_KIND_SERVER', 'SERVER') THEN 'SERVER'\n"

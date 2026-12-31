@@ -21,6 +21,8 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { i18n, initializeI18n, loadLocale } from '@/core/i18n/i18n';
 
+import { formatShortLocalTime } from '@/shared/time';
+
 import type { MetricConsole } from '../model/explore-signal-contract';
 import { metricSeries, type MetricResultState } from '../model/explore-signal-model';
 import { MetricResult } from './metric-result';
@@ -64,6 +66,69 @@ describe('MetricResult', () => {
     Object.defineProperty(globalThis, 'ResizeObserver', { value: ResizeObserverStub, configurable: true });
     await initializeI18n();
     await loadLocale('en-US');
+  });
+
+  it.each(['Asia/Seoul', 'UTC'])(
+    'renders samples in the shared query time zone %s without changing the instant',
+    timeZone => {
+      render(
+        <I18nextProvider i18n={i18n}>
+          <Subject data={metricData} timeZone={timeZone} state={{ kind: 'ready', series: metricSeries(metricData) }} />
+        </I18nextProvider>
+      );
+      fireEvent.click(screen.getByRole('button', { name: i18n.t('exploreMetric.table') }));
+      const table = screen.getByRole('table', { name: i18n.t('explore.samples') });
+      const timestamp = 1_750_000_060_000;
+      const instant = new Date(timestamp).toISOString();
+      const cell = within(table).getByLabelText(instant);
+      expect(cell).toHaveAttribute('datetime', instant);
+      expect(cell).toHaveTextContent(formatShortLocalTime(timestamp, { milliseconds: true, timeZone }));
+    }
+  );
+
+  it('resizes and reorders both metric tables without detaching values from their header', () => {
+    render(
+      <I18nextProvider i18n={i18n}>
+        <Subject data={metricData} state={{ kind: 'ready', series: metricSeries(metricData) }} />
+      </I18nextProvider>
+    );
+    const summary = screen.getByRole('table', { name: i18n.t('exploreMetric.summary.title') });
+    const identity = within(summary).getByRole('rowheader');
+    const series = within(summary).getByRole('columnheader', { name: i18n.t('exploreMetric.series') });
+    fireEvent.keyDown(series.querySelector('[data-column-drag]')!, { key: 'ArrowRight' });
+    expect(summary.querySelector('thead tr')?.children[1]).toBe(series);
+    expect(summary.querySelector('tbody tr')?.children[1]).toBe(identity);
+    fireEvent.keyDown(series.querySelector('[data-column-resize]')!, { key: 'Home' });
+    expect(summary.querySelectorAll('col')[1]).toHaveStyle({ width: '64px' });
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('exploreMetric.table') }));
+    const samples = screen.getByRole('table', { name: i18n.t('explore.samples') });
+    const value = within(samples).getByRole('columnheader', { name: i18n.t('exploreMetric.value') });
+    const target = within(samples).getByRole('columnheader', { name: i18n.t('explore.time') });
+    const grip = value.querySelector<HTMLButtonElement>('[data-column-drag]')!;
+    const edge = value.querySelector<HTMLButtonElement>('[data-column-resize]')!;
+    vi.spyOn(value, 'getBoundingClientRect').mockReturnValue({ width: 140 } as DOMRect);
+    edge.setPointerCapture = vi.fn();
+    edge.releasePointerCapture = vi.fn();
+    fireEvent.pointerDown(edge, { pointerId: 1, button: 0, clientX: 140 });
+    fireEvent.pointerMove(edge, { pointerId: 1, clientX: 200 });
+    fireEvent.pointerUp(edge, { pointerId: 1, clientX: 200 });
+    expect(samples.querySelectorAll('col')[2]).toHaveStyle({ width: '200px' });
+    const point = Object.getOwnPropertyDescriptor(document, 'elementFromPoint');
+    Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: () => target });
+    try {
+      vi.spyOn(target, 'getBoundingClientRect').mockReturnValue({ left: 0, width: 150 } as DOMRect);
+      grip.setPointerCapture = vi.fn();
+      grip.releasePointerCapture = vi.fn();
+      fireEvent.pointerDown(grip, { pointerId: 2, button: 0, clientX: 400 });
+      fireEvent.pointerMove(grip, { pointerId: 2, clientX: 10, clientY: 12 });
+      fireEvent.pointerUp(grip, { pointerId: 2, clientX: 10 });
+    } finally {
+      if (point) Object.defineProperty(document, 'elementFromPoint', point);
+      else Reflect.deleteProperty(document, 'elementFromPoint');
+    }
+    expect(samples.querySelector('thead tr')?.firstElementChild).toBe(value);
+    expect(within(samples).getByText('125').closest('tr')?.firstElementChild).toHaveTextContent('125 ms');
+    expect(samples.querySelector('col')).toHaveStyle({ width: '200px' });
   });
 
   it('shows a populated series as a trend and inspectable samples', () => {
@@ -225,11 +290,13 @@ function Subject({
   data,
   state,
   retry = vi.fn(),
+  timeZone,
   metricName = 'http.server.duration'
 }: {
   data: MetricConsole;
   state: MetricResultState;
   retry?: () => Promise<void>;
+  timeZone?: string;
   metricName?: string;
 }) {
   const { t } = useTranslation();
@@ -239,7 +306,7 @@ function Subject({
       state={state}
       retry={retry}
       t={t}
-      query={{ signal: 'metrics', timeRange: 'last-30m', query: metricName }}
+      query={{ signal: 'metrics', timeRange: 'last-30m', timeZone, query: metricName }}
       timeWindow={{ from: 1_750_000_000_000, to: 1_750_000_060_000 }}
       revision={0}
     />

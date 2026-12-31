@@ -105,8 +105,7 @@ export function buildShellNavigation(resources: readonly IResourceItem[], roles:
     if (parent) parent.children.push(item);
     else roots.push(item);
   });
-  sortNavigation(roots);
-  return roots;
+  return visibleNavigation(roots);
 }
 
 export function hasShellRoleAccess(shell: ShellResourceMeta | undefined, roles: readonly string[]) {
@@ -154,7 +153,9 @@ function pathMatches(route: string, pathname: string) {
   return matchPath({ path: route, end: false }, pathname) !== null;
 }
 
-function sortNavigation(items: ShellNavigationItem[]) {
-  items.sort((left, right) => left.order - right.order || left.name.localeCompare(right.name));
-  items.forEach(item => sortNavigation(item.children));
+function visibleNavigation(items: ShellNavigationItem[]): ShellNavigationItem[] {
+  for (const item of items) item.children = visibleNavigation(item.children);
+  return items
+    .filter(item => item.route || item.children.length > 0)
+    .sort((left, right) => left.order - right.order || left.name.localeCompare(right.name));
 }

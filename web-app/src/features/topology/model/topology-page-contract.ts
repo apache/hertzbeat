@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import type { ExactTimeWindow } from '@/shared/query-context';
+import type { ExactTimeWindow, SignalKind } from '@/shared/query-context';
 
 import type { TopologyNode } from './topology-contract';
 import type { TopologyFailure, TopologyQuery, TopologyScopePatch } from './topology-model';
@@ -27,6 +27,9 @@ export type TopologyPageEvidence =
   | { kind: 'ready'; presentation: TopologyPresentation };
 
 export type TopologyPageState = {
+  canSaveDashboard?: boolean;
+  fixedMapWindow?: boolean;
+  directory?: { to: string; state: { serviceMapSearch: string } } | undefined;
   query?: TopologyQuery;
   evidence: TopologyPageEvidence;
   interaction: TopologyInteraction;
@@ -45,7 +48,7 @@ export type TopologyPageActions = {
   hoverEdge: (edgeId: string) => void;
   hoverNode: (nodeId: string) => void;
   openEntity: (entityId: number) => void;
-  querySignals: (node: TopologyNode, window: ExactTimeWindow) => void;
+  querySignals: (node: TopologyNode, window: ExactTimeWindow, signal?: SignalKind) => void;
   refresh: () => void;
   selectEdge: (edgeId: string) => void;
   selectNode: (nodeId: string) => void;

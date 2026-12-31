@@ -44,7 +44,7 @@ kubectl create token --duration=1000h cluster-admin
 | APiServer port              | K8s APiServer port, default 6443                                                                                                                    |
 | token                       | Authorize the Access Token                                                                                                                          |
 | URL                         | The database connection URL is optional, if configured, the database name, user name and password parameters in the URL will override the parameter configured above                              |
-| Collection interval         | Monitor the periodic data acquisition interval, in seconds, and the minimum interval that can be set is 30 seconds                                  |
+| Collection interval         | Monitor the periodic data acquisition interval, in seconds, and the minimum interval that can be set is 10 seconds                                  |
 | Whether to probe            | Whether to check the availability of the monitoring before adding a monitoring is successful, and the new modification operation                    |
 | Description Comment         | For more information identifying and describing the remarks for this monitoring, users can remark the information here                              |
 

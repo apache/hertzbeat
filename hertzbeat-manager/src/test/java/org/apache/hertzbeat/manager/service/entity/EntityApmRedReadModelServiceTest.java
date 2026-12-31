@@ -62,10 +62,39 @@ class EntityApmRedReadModelServiceTest {
 
     private EntityApmRedReadModelService service;
 
+    @org.mockito.Mock
+    private ObservedServiceRegistry registry;
+
     @BeforeEach
     void setUp() {
         service = new EntityApmRedReadModelService(
-                entityWorkspaceAccessService, entityIdentityQueryService, repositoryProvider);
+                entityWorkspaceAccessService, entityIdentityQueryService, repositoryProvider, registry);
+    }
+
+    @Test
+    void neverFallsBackToTheEntityTotalsForAnUnassignedDeployment() {
+        var entity = entity();
+        when(entityWorkspaceAccessService.findAccessibleEntityForRequestWorkspace(901L)).thenReturn(Optional.of(entity));
+        var key = new ObservedService("workspace-a", "stage", null, "reported");
+        when(registry.resolve("workspace-a", List.of(key))).thenReturn(java.util.Map.of());
+        var deployment = new EntityApmRedReadModelService.Deployment("reported", null, "stage");
+        assertThrows(EntityApmRedReadModelService.DeploymentConflictException.class, () -> service.query(901L, START, END, deployment));
+        verify(repositoryProvider, never()).getIfAvailable();
+    }
+
+    @Test
+    void constrainsTheRollupToTheSelectedObservedDeployment() {
+        var entity = entity();
+        when(entityWorkspaceAccessService.findAccessibleEntityForRequestWorkspace(901L)).thenReturn(Optional.of(entity));
+        var key = new ObservedService("workspace-a", "stage", null, "reported");
+        when(registry.resolve("workspace-a", List.of(key))).thenReturn(java.util.Map.of(key, entity));
+        when(repositoryProvider.getIfAvailable()).thenReturn(repository);
+        var query = new ApmRedQuery(START, END, "workspace-a", "901", "service", "reported", null, "stage", true);
+        when(repository.query(query)).thenReturn(ApmRedQueryResult.available(List.of(), null));
+        var result = service.query(901L, START, END, new EntityApmRedReadModelService.Deployment("reported", null, "stage"));
+        assertEquals(EntityApmRedView.State.EMPTY, result.state());
+        assertEquals("stage", result.identity().deploymentEnvironment());
+        verify(repository).query(query);
     }
 
     @Test

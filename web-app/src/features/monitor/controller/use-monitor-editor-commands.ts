@@ -116,6 +116,9 @@ async function executeMonitorCommand(
   const { active, payload } = prepared;
 
   try {
+    if (action === 'save' && input.catalog) {
+      if (!(await input.catalog.recheck()) || active.controller.signal.aborted) return;
+    }
     await runMonitorCommand(action, input, payload, active.controller.signal);
     if (completeMonitorCommand(action, input, operation.current, active) && action === 'detect') {
       publishMonitorCommandFeedback(input.source, 'detect-success', setState);

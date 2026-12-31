@@ -1,4 +1,8 @@
 {
+  "quickGraph": {
+    "name": "Gráficos rápidos",
+    "graphTitle": "Título do gráfico"
+  },
   "shell": {
     "navigation": {
       "basicMonitoring": "Monitoramento básico",

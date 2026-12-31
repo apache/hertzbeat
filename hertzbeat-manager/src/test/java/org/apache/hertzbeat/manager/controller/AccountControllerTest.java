@@ -28,6 +28,7 @@ import org.apache.hertzbeat.common.util.JsonUtil;
 import org.apache.hertzbeat.manager.pojo.dto.LoginDto;
 import org.apache.hertzbeat.manager.pojo.dto.TokenDto;
 import org.apache.hertzbeat.manager.service.AccountService;
+import org.apache.hertzbeat.manager.support.GlobalExceptionHandler;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -55,7 +56,16 @@ class AccountControllerTest {
 
     @BeforeEach
     void setUp() {
-        this.mockMvc = MockMvcBuilders.standaloneSetup(accountController).build();
+        this.mockMvc = MockMvcBuilders.standaloneSetup(accountController)
+                .setControllerAdvice(new GlobalExceptionHandler()).build();
+    }
+
+    @Test
+    void loginWithoutContentTypeIsRejectedBeforeAuthentication() throws Exception {
+        mockMvc.perform(MockMvcRequestBuilders.post("/api/account/auth/form").content("{}"))
+                .andExpect(status().isUnsupportedMediaType())
+                .andExpect(jsonPath("$.code").value((int) CommonConstants.PARAM_INVALID_CODE));
+        Mockito.verifyNoInteractions(accountService);
     }
 
     @Test
@@ -87,6 +97,8 @@ class AccountControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(JsonUtil.toJson(loginDto)))
                 .andExpect(jsonPath("$.code").value((int) CommonConstants.LOGIN_FAILED_CODE))
+                .andExpect(jsonPath("$.msg").value(
+                        "Sign-in failed. Check your credentials or contact your deployment administrator."))
                 .andReturn();
     }
 
@@ -98,6 +110,8 @@ class AccountControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(JsonUtil.toJson(new TokenDto(refreshToken))))
                 .andExpect(jsonPath("$.code").value((int) CommonConstants.LOGIN_FAILED_CODE))
+                .andExpect(jsonPath("$.msg").value(
+                        "Sign-in failed. Check your credentials or contact your deployment administrator."))
                 .andReturn();
     }
 }

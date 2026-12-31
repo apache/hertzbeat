@@ -23,6 +23,8 @@ import {
   RightOutlined,
   SearchOutlined
 } from '@ant-design/icons';
+import type { LogRow } from '../model/explore-signal-contract';
+import { LogTapToParse } from './explore-log-tap-to-parse';
 import { useId } from 'react';
 import type { traceActionReason } from './log-trace-action';
 import { Button } from 'antd';
@@ -30,6 +32,7 @@ import { useTranslation } from 'react-i18next';
 import styles from './explore-log-inspector.module.css';
 
 type Props = {
+  row: LogRow;
   traceReason?: ReturnType<typeof traceActionReason>;
   selectedIndex: number | undefined;
   rowCount: number;
@@ -106,6 +109,7 @@ function InspectorNavigation({
 }
 
 function InspectorActions({
+  row,
   evidenceCurrent,
   onCopy,
   onInvestigate,
@@ -117,6 +121,7 @@ function InspectorActions({
   const { t } = useTranslation();
   return (
     <div className={styles.actions}>
+      <LogTapToParse row={row} current={evidenceCurrent} />
       <Button
         size="small"
         icon={<CopyOutlined aria-hidden="true" />}

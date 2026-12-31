@@ -36,22 +36,12 @@ public class OtelRuntimeStatusProvider implements CollectorRuntimeStatusProvider
     private final OtelRuntimeTelemetryClient telemetryClient;
     private final OtelRuntimeDiagnosticsReader diagnosticsReader;
     private final OtelRuntimeFailureClassifier failureClassifier;
-    private long telemetryPid = -1;
-    private long enqueueFailedMetrics;
-    private long enqueueFailedLogs;
-    private long enqueueFailedTraces;
-    // A permanent 401/403 dequeues the batch immediately, while Runtime counters and log lines are cumulative.
-    // Correlate new send failures with a later successful send so the stable status can both appear and recover.
-    private long authenticationPid = -1;
-    private long authenticationFailedMetrics;
-    private long authenticationFailedLogs;
-    private long authenticationFailedTraces;
-    private long authenticationSentMetrics;
-    private long authenticationSentLogs;
-    private long authenticationSentTraces;
-    private boolean authenticationFailureActive;
-    private boolean authenticationRequiresSuccessfulSend;
-    private boolean authenticationDiagnosticConsumed;
+    private OtelRuntimeSnapshot observed;
+    private OtelRuntimeDiagnosticsReader.Cursor cursor;
+    private OtelRuntimeExporterHealth metrics;
+    private OtelRuntimeExporterHealth logs;
+    private OtelRuntimeExporterHealth traces;
+    private boolean unmatchedEnqueueFailure;
 
     public OtelRuntimeStatusProvider(
             OtelRuntimeProperties properties,
@@ -67,12 +57,26 @@ public class OtelRuntimeStatusProvider implements CollectorRuntimeStatusProvider
     }
 
     @Override
-    public ManagedOtelRuntimeStatus status() {
+    public synchronized ManagedOtelRuntimeStatus status() {
         OtelRuntimeSnapshot snapshot = supervisor.snapshot();
         List<ManagedOtelRuntimeStatus.ManagedOtelSourceStatus> sources =
                 properties.isEnabled() ? sanitize(supervisor.sourceStatuses()) : List.of();
+        if (observed == null || observed.pid() != snapshot.pid() || observed.restartCount() != snapshot.restartCount()
+                || !observed.logStart().equals(snapshot.logStart())) {
+            cursor = snapshot.logStart();
+            metrics = new OtelRuntimeExporterHealth();
+            logs = new OtelRuntimeExporterHealth();
+            traces = new OtelRuntimeExporterHealth();
+            unmatchedEnqueueFailure = false;
+        }
+        observed = snapshot;
+        // The child writes independently. A queue sample must never acknowledge diagnostics logged after that sample.
+        var diagnostics = diagnosticsReader.read(properties, cursor);
         RuntimeTelemetry telemetry = telemetry(snapshot, sources);
-        FailureCode failureCode = failureCode(snapshot, telemetry);
+        FailureCode failureCode = failureCode(snapshot, telemetry, diagnostics);
+        if (snapshot.state() == OtelRuntimeState.RUNNING && available(telemetry.queueSize())) {
+            cursor = diagnostics.end();
+        }
         return new ManagedOtelRuntimeStatus(
                 ManagedOtelRuntimeStatus.CURRENT_SCHEMA_VERSION,
                 properties.isEnabled(),
@@ -126,111 +130,43 @@ public class OtelRuntimeStatusProvider implements CollectorRuntimeStatusProvider
         return telemetryClient.scrape(properties, fileConsumerConfigured);
     }
 
-    private FailureCode failureCode(OtelRuntimeSnapshot snapshot, RuntimeTelemetry telemetry) {
+    private FailureCode failureCode(OtelRuntimeSnapshot snapshot, RuntimeTelemetry telemetry,
+                                    OtelRuntimeDiagnosticsReader.Diagnostics diagnostics) {
         FailureCode supervisorFailure = failureClassifier.classify(snapshot.lastError());
-        FailureCode diagnosticFailure = diagnosticsReader.latestFailure(properties);
-        boolean enqueueFailureAdvanced = enqueueFailureAdvanced(snapshot.pid(), telemetry.enqueueFailed());
-        if (diagnosticFailure == FailureCode.STORAGE_CORRUPTED
-                && snapshot.state() != OtelRuntimeState.RUNNING) {
-            return diagnosticFailure;
+        FailureCode diagnosticFailure = diagnostics.latest();
+        if (snapshot.state() != OtelRuntimeState.RUNNING) {
+            return diagnosticFailure == FailureCode.STORAGE_CORRUPTED || diagnosticFailure == FailureCode.PORT_CONFLICT
+                    ? diagnosticFailure : supervisorFailure;
         }
-        if (diagnosticFailure == FailureCode.PORT_CONFLICT
-                && snapshot.state() != OtelRuntimeState.RUNNING) {
-            return diagnosticFailure;
-        }
+        var sizes = telemetry.queueSizeBySignal();
+        boolean labelled = available(sizes.metrics()) || available(sizes.logs()) || available(sizes.traces());
+        metrics.observe(diagnostics, "metrics", labelled ? sizes.metrics() : telemetry.queueSize(),
+                telemetry.sendFailed().metrics(), telemetry.sent().metrics(), telemetry.enqueueFailed().metrics());
+        logs.observe(diagnostics, "logs", labelled ? sizes.logs() : telemetry.queueSize(),
+                telemetry.sendFailed().logs(), telemetry.sent().logs(), telemetry.enqueueFailed().logs());
+        traces.observe(diagnostics, "traces", labelled ? sizes.traces() : telemetry.queueSize(),
+                telemetry.sendFailed().traces(), telemetry.sent().traces(), telemetry.enqueueFailed().traces());
+        // Read the log first, then scrape. A rejection between those reads can appear in
+        // counters one sample before its log line. Consume it once, within this process.
+        boolean enqueueFailure = metrics.enqueueFailed() || logs.enqueueFailed() || traces.enqueueFailed();
+        boolean storageFull = diagnostics.storageFull() && (enqueueFailure || unmatchedEnqueueFailure);
+        unmatchedEnqueueFailure = enqueueFailure && !diagnostics.storageFull();
         if (supervisorFailure != FailureCode.NONE && supervisorFailure != FailureCode.UNKNOWN) {
             return supervisorFailure;
         }
-        if (authenticationFailure(snapshot.pid(), diagnosticFailure, telemetry)) {
+        if (metrics.authenticationFailed() || logs.authenticationFailed() || traces.authenticationFailed()) {
             return FailureCode.AUTHENTICATION_FAILED;
         }
         if (queueFull(telemetry)) {
             return FailureCode.QUEUE_FULL;
         }
-        if (diagnosticFailure == FailureCode.STORAGE_FULL && enqueueFailureAdvanced) {
+        if (storageFull) {
             return FailureCode.STORAGE_FULL;
         }
-        if (positive(telemetry.queueSize())
-                && (failed(telemetry) || diagnosticFailure == FailureCode.BACKEND_UNAVAILABLE)) {
+        if (metrics.backendUnavailable() || logs.backendUnavailable() || traces.backendUnavailable()) {
             return FailureCode.BACKEND_UNAVAILABLE;
         }
-        // Historical startup failures can remain in the bounded log tail after recovery. Only
-        // current lifecycle diagnostics or exporter failures corroborated by live telemetry apply.
         return supervisorFailure;
-    }
-
-    private synchronized boolean authenticationFailure(
-            long pid, FailureCode diagnosticFailure, RuntimeTelemetry telemetry) {
-        if (pid != authenticationPid) {
-            authenticationPid = pid;
-            authenticationFailedMetrics = 0;
-            authenticationFailedLogs = 0;
-            authenticationFailedTraces = 0;
-            authenticationFailureActive = false;
-            authenticationDiagnosticConsumed = false;
-        }
-        boolean sendFailureAdvanced = advanced(telemetry.sendFailed().metrics(), authenticationFailedMetrics)
-                || advanced(telemetry.sendFailed().logs(), authenticationFailedLogs)
-                || advanced(telemetry.sendFailed().traces(), authenticationFailedTraces);
-        authenticationFailedMetrics = observedOrPrevious(
-                telemetry.sendFailed().metrics(), authenticationFailedMetrics);
-        authenticationFailedLogs = observedOrPrevious(
-                telemetry.sendFailed().logs(), authenticationFailedLogs);
-        authenticationFailedTraces = observedOrPrevious(
-                telemetry.sendFailed().traces(), authenticationFailedTraces);
-        boolean queued = positive(telemetry.queueSize());
-        if (!authenticationFailureActive
-                && diagnosticFailure == FailureCode.AUTHENTICATION_FAILED
-                && (sendFailureAdvanced || queued && !authenticationDiagnosticConsumed)) {
-            authenticationFailureActive = true;
-            authenticationRequiresSuccessfulSend = sendFailureAdvanced;
-            authenticationDiagnosticConsumed = true;
-            authenticationSentMetrics = observedOrZero(telemetry.sent().metrics());
-            authenticationSentLogs = observedOrZero(telemetry.sent().logs());
-            authenticationSentTraces = observedOrZero(telemetry.sent().traces());
-        }
-        if (!authenticationFailureActive) {
-            if (diagnosticFailure != FailureCode.AUTHENTICATION_FAILED) {
-                authenticationDiagnosticConsumed = false;
-            }
-            return false;
-        }
-        boolean successfulSendAdvanced = advanced(telemetry.sent().metrics(), authenticationSentMetrics)
-                || advanced(telemetry.sent().logs(), authenticationSentLogs)
-                || advanced(telemetry.sent().traces(), authenticationSentTraces);
-        if (!queued && (!authenticationRequiresSuccessfulSend || successfulSendAdvanced)) {
-            authenticationFailureActive = false;
-        }
-        return authenticationFailureActive;
-    }
-
-    private synchronized boolean enqueueFailureAdvanced(
-            long pid, ManagedOtelRuntimeStatus.SignalCounters current) {
-        if (pid != telemetryPid) {
-            telemetryPid = pid;
-            enqueueFailedMetrics = 0;
-            enqueueFailedLogs = 0;
-            enqueueFailedTraces = 0;
-        }
-        boolean advanced = advanced(current.metrics(), enqueueFailedMetrics)
-                || advanced(current.logs(), enqueueFailedLogs)
-                || advanced(current.traces(), enqueueFailedTraces);
-        enqueueFailedMetrics = observedOrPrevious(current.metrics(), enqueueFailedMetrics);
-        enqueueFailedLogs = observedOrPrevious(current.logs(), enqueueFailedLogs);
-        enqueueFailedTraces = observedOrPrevious(current.traces(), enqueueFailedTraces);
-        return advanced;
-    }
-
-    private boolean advanced(ObservedLong current, long previous) {
-        return available(current) && current.value() > previous;
-    }
-
-    private long observedOrPrevious(ObservedLong current, long previous) {
-        return available(current) ? current.value() : previous;
-    }
-
-    private long observedOrZero(ObservedLong current) {
-        return available(current) ? current.value() : 0;
     }
 
     private boolean queueFull(RuntimeTelemetry telemetry) {
@@ -260,17 +196,7 @@ public class OtelRuntimeStatusProvider implements CollectorRuntimeStatusProvider
                 && size.value() >= capacity.value();
     }
 
-    private boolean failed(RuntimeTelemetry telemetry) {
-        return positive(telemetry.sendFailed().metrics())
-                || positive(telemetry.sendFailed().logs())
-                || positive(telemetry.sendFailed().traces());
-    }
-
-    private boolean positive(ObservedLong value) {
-        return available(value) && value.value() > 0;
-    }
-
-    private boolean available(ObservedLong value) {
+    private static boolean available(ObservedLong value) {
         return value.state() == ManagedOtelRuntimeStatus.ValueState.AVAILABLE;
     }
 

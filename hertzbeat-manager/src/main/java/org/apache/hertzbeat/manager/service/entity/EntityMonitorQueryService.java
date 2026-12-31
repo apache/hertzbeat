@@ -26,6 +26,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.apache.hertzbeat.common.entity.manager.Monitor;
+import org.apache.hertzbeat.common.observability.gateway.MonitorAccessGateway;
 import org.apache.hertzbeat.manager.dao.MonitorDao;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
@@ -34,7 +35,7 @@ import org.springframework.util.CollectionUtils;
  * Anti-corruption query boundary for old monitor records used by entity workflows.
  */
 @Service
-public class EntityMonitorQueryService {
+public class EntityMonitorQueryService implements MonitorAccessGateway {
 
     private final MonitorDao monitorDao;
 
@@ -43,11 +44,12 @@ public class EntityMonitorQueryService {
     }
 
     public Optional<Monitor> findMonitor(long monitorId) {
-        return monitorDao.findById(monitorId);
+        return monitorDao.findByWorkspaceIdAndId(MonitorWorkspace.current(), monitorId);
     }
 
+    @Override
     public boolean monitorExists(Long monitorId) {
-        return monitorId != null && monitorDao.existsById(monitorId);
+        return monitorId != null && monitorDao.existsByWorkspaceIdAndId(MonitorWorkspace.current(), monitorId);
     }
 
     public List<Monitor> findMonitorsByIds(Collection<Long> monitorIds) {
@@ -60,6 +62,6 @@ public class EntityMonitorQueryService {
         if (acceptedMonitorIds.isEmpty()) {
             return Collections.emptyList();
         }
-        return monitorDao.findMonitorsByIdIn(acceptedMonitorIds);
+        return monitorDao.findByWorkspaceIdAndIdIn(MonitorWorkspace.current(), acceptedMonitorIds);
     }
 }

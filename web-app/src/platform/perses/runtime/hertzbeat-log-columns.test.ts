@@ -16,7 +16,7 @@
  */
 
 import { expect, it } from 'vitest';
-import { decorateLogColumns, logColumnGrid } from './hertzbeat-log-columns';
+import { decorateLogColumns, logColumnGrid, logColumnMinimumWidth } from './hertzbeat-log-columns';
 it('gives service and resource fields flexible tracks while keeping the time minimum stable', () => {
   const grid = logColumnGrid([
     { id: 'time', label: 'Time', kind: 'time' },
@@ -29,6 +29,16 @@ it('gives service and resource fields flexible tracks while keeping the time min
   expect(grid).toContain('minmax(106px,');
   expect(grid).toContain('minmax(200px,');
 });
+it('keeps metadata flexible when the message is hidden and respects resized fields', () => {
+  const columns = [
+    { id: 'service', label: 'Service', kind: 'service' },
+    { id: 'pod', label: 'Pod', kind: 'field', width: 240 },
+    { id: 'host', label: 'Host', kind: 'field' }
+  ] as const;
+  expect(logColumnGrid([...columns])).toBe('minmax(106px, 0.7fr) 240px minmax(138px, 1fr)');
+  expect(logColumnMinimumWidth([...columns])).toBe(106 + 240 + 138 + 24 + 2 * 12);
+});
+
 it('distinguishes empty custom fields from missing values without changing the supplied value', () => {
   const row = document.createElement('div');
   row.append(document.createElement('div'));
@@ -65,4 +75,13 @@ it('keeps repeated column decoration stable when a native cell is hidden', () =>
   expect(observer.takeRecords()).toHaveLength(0);
   observer.disconnect();
   expect(severity.hidden).toBe(true);
+});
+
+it('honors explicit track widths and includes them in the scrollable width', () => {
+  const columns = [
+    { id: 'time', kind: 'time' as const, label: 'Time', width: 210 },
+    { id: 'message', kind: 'message' as const, label: 'Message', width: 680 }
+  ];
+  expect(logColumnGrid(columns)).toBe('210px 680px');
+  expect(logColumnMinimumWidth(columns)).toBe(210 + 680 + 24 + 12);
 });

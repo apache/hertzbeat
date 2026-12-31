@@ -16,6 +16,8 @@
  */
 
 export type ExploreTimeRange = 'last-15m' | 'last-30m' | 'last-1h' | 'last-6h' | 'last-24h';
+export const EXPLORE_TIME_RANGES: ExploreTimeRange[] = ['last-15m', 'last-30m', 'last-1h', 'last-6h', 'last-24h'];
+
 export function timeRangeMilliseconds(timeRange: ExploreTimeRange) {
   const minutes: Record<ExploreTimeRange, number> = {
     'last-15m': 15,

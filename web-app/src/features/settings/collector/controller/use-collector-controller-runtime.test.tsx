@@ -41,11 +41,11 @@ describe('useCollectorController runtime configuration', () => {
   beforeEach(resetCollectorControllerFixture);
   afterEach(clearCollectorControllerFixture);
 
-  it('upgrades a legacy runtime config and proves its preserved schema-3 update by authoritative GET', async () => {
-    const legacy = runtimeConfig({ schemaVersion: 1, revision: 4, environment: '' });
+  it('reads back the exact runtime revision after an update', async () => {
+    const initial = runtimeConfig({ schemaVersion: 3, revision: 4, environment: '' });
     const update = runtimeConfig({ revision: 5, environment: 'staging', hostMetricsInterval: 'PT45S' });
     load.mockResolvedValue(page(0, [collector('edge')], 1));
-    loadRuntime.mockResolvedValueOnce(legacy).mockResolvedValueOnce(update);
+    loadRuntime.mockResolvedValueOnce(initial).mockResolvedValueOnce(update);
     saveRuntime.mockResolvedValue(update);
     const { result } = renderHook(useCollectorControllerTestHook, { wrapper: wrapper('/settings/collectors') });
     await waitFor(() => expect(result.current.listState.kind).toBe('ready'));
@@ -53,7 +53,7 @@ describe('useCollectorController runtime configuration', () => {
     await act(async () => result.current.actions.openRuntimeConfig('edge'));
     await waitFor(() =>
       expect(result.current.runtimeEditor?.config).toMatchObject({
-        schemaVersion: 1,
+        schemaVersion: 3,
         revision: 4,
         environment: '',
         prometheusTargetCount: 1,
@@ -78,8 +78,8 @@ describe('useCollectorController runtime configuration', () => {
     expect(saveRuntime.mock.calls[0]?.[1]).toMatchObject({
       schemaVersion: 3,
       revision: 5,
-      prometheusTargets: legacy.prometheusTargets,
-      fileLogSources: legacy.fileLogSources
+      prometheusTargets: initial.prometheusTargets,
+      fileLogSources: initial.fileLogSources
     });
     expect(result.current.runtimeEditor).toBeNull();
     expect(result.current.runtimeFailure).toBeNull();

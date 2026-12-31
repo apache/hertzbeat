@@ -80,7 +80,7 @@ class SignalDashboardPanelDraftControllerTest {
                 .draftKey("checkout-errors-panel")
                 .title("Checkout errors")
                 .visualization("table")
-                .route("/log/manage?search=timeout&view=table")
+                .route("/explore?signal=logs&query=timeout&view=table")
                 .build();
         when(signalDashboardPanelDraftService.listSignalDashboardPanelDrafts(USER, "logs"))
                 .thenReturn(List.of(draft));
@@ -104,7 +104,7 @@ class SignalDashboardPanelDraftControllerTest {
                 .draftKey("checkout-p95-panel")
                 .title("Checkout p95")
                 .visualization("graph")
-                .route("/ingestion/otlp/metrics?query=http.server.duration")
+                .route("/explore?signal=metrics&query=http.server.duration")
                 .build();
         when(signalDashboardPanelDraftService.upsertSignalDashboardPanelDraft(
                 any(String.class), any(SignalDashboardPanelDraft.class))).thenReturn(saved);
@@ -118,7 +118,7 @@ class SignalDashboardPanelDraftControllerTest {
                                       "draftKey": "checkout-p95-panel",
                                       "title": "Checkout p95",
                                       "visualization": "graph",
-                                      "route": "/ingestion/otlp/metrics?query=http.server.duration"
+                                      "route": "/explore?signal=metrics&query=http.server.duration"
                                     }
                                     """))
                     .andExpect(status().isOk())

@@ -57,6 +57,19 @@ describe('entity RED signal API', () => {
     await expect(loadEntityRedSignal(7, window)).resolves.toMatchObject(override);
   });
 
+  it('sends the selected RED source with the original window and rejects an unknown source before transport', async () => {
+    request.mockResolvedValue(redResponse());
+    await loadEntityRedSignal(7, window, undefined, 'self');
+    const url = new URL(request.mock.calls[0]![0], 'https://hertzbeat.local');
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      start: String(window.from),
+      end: String(window.to),
+      source: 'self'
+    });
+    await expect(loadEntityRedSignal(7, window, undefined, 'unknown')).rejects.toThrow();
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
     { window: { start: window.from + 1, end: window.to } },
     { identity: { ...redResponse().identity, entityId: '8' } },

@@ -23,7 +23,10 @@ import { parseLogCalculatedV2 } from '../model/explore-log-calculated-v2';
 import { ExploreLogCalculatedExtractionEditor } from './explore-log-calculated-extraction-editor';
 import { FormulaEditor } from './explore-log-calculated-formula-editor';
 import type { ValidateCalculatedFields } from '../model/explore-calculated-validation-contract';
-import type { LogRow } from '../model/explore-signal-contract';
+import {
+  calculatedSourceExpression,
+  type CalculatedFieldOrigin
+} from '../model/explore-log-calculated-field-expression';
 
 export function ExploreLogCalculatedV2Editor({
   raw,
@@ -36,8 +39,7 @@ export function ExploreLogCalculatedV2Editor({
   onClose,
   onApply,
   sources = [],
-  initialExpression,
-  contextRow
+  origin
 }: {
   raw: string | undefined;
   editingId?: string;
@@ -49,13 +51,11 @@ export function ExploreLogCalculatedV2Editor({
   onClose: () => void;
   onApply: (raw: string) => void;
   sources?: LogFacetField[];
-  initialExpression?: string;
-  contextRow?: LogRow;
+  origin?: CalculatedFieldOrigin | undefined;
 }) {
   const editing = parseLogCalculatedV2(raw)?.fields.find(field => field.id === editingId);
-  const [kind, setKind] = useState<'formula' | 'extraction'>(
-    editing?.kind ?? (initialExpression ? 'formula' : 'extraction')
-  );
+  const initialExpression = origin && calculatedSourceExpression(origin.field);
+  const [kind, setKind] = useState<'formula' | 'extraction'>(initialMode(origin, initialExpression));
   const mode = editing?.kind ?? kind;
   const modeControl = editingId ? null : (
     <Segmented
@@ -68,17 +68,25 @@ export function ExploreLogCalculatedV2Editor({
       ]}
     />
   );
-  if (mode === 'extraction')
+  if (mode === 'extraction') {
+    const options =
+      origin && !sources.some(field => field.id === origin.field.id) ? [...sources, origin.field] : sources;
     return (
       <ExploreLogCalculatedExtractionEditor
-        {...{ raw, editingId, search, sort, analysis, validate, t, onClose, onApply, sources, modeControl }}
+        {...{ raw, editingId, search, sort, analysis, validate, t, onClose, onApply, origin, modeControl }}
+        sources={options}
       />
     );
+  }
   return (
     <FormulaEditor
       {...{ raw, editingId, search, sort, analysis, validate, t, onClose, onApply, modeControl }}
-      {...(initialExpression ? { initialExpression } : {})}
-      {...(contextRow ? { contextRow } : {})}
+      initialExpression={initialExpression}
+      origin={origin}
     />
   );
+}
+
+function initialMode(origin: CalculatedFieldOrigin | undefined, expression: string | undefined) {
+  return expression && origin?.extractionSelection === undefined ? 'formula' : 'extraction';
 }

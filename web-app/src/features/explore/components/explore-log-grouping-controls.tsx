@@ -38,6 +38,7 @@ export function ExploreLogGroupingControls({ value, fields, extraFields = [], on
     ...new Set([...fields.map(field => field.id), ...extraFields, ...dimensions.map(item => item.field)])
   ];
   const apply = (next: Dimensions) => onChange(withDimensions(value, next));
+  const singleFieldOnly = value.representation === 'toplist' && dimensions.length > 0;
   const unused = options.find(field => !dimensions.some(item => item.field === field));
   return (
     <>
@@ -68,8 +69,8 @@ export function ExploreLogGroupingControls({ value, fields, extraFields = [], on
       )}
       <button
         type="button"
-        disabled={!unused || dimensions.length >= 4}
-        title={t('explore.logAnalysis.groupingBudget')}
+        disabled={!unused || singleFieldOnly || dimensions.length >= 4}
+        title={t(singleFieldOnly ? 'explore.logAnalysis.toplistGrouping' : 'explore.logAnalysis.groupingBudget')}
         onClick={() => {
           if (unused) apply([...dimensions, { field: unused, limit: dimensions.length ? 1 : value.limit }]);
         }}

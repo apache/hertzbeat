@@ -18,7 +18,7 @@
 import { LogComparisonBucketDetails } from './log-comparison-bucket-details';
 import controlStyles from './log-analysis.module.css';
 import type { TFunction } from 'i18next';
-import { HertzBeatMetricTimeSeriesResult } from '../hertzbeat-perses-primitives';
+import { LogBucketChart } from './log-bucket-chart';
 import { type LogComparisonResult } from '../../logs/log-comparison-result';
 import { comparisonValues, type ComparisonSource } from '../../logs/log-comparison-values';
 import type { ExactTimeWindow } from '@/shared/query-context';
@@ -59,7 +59,8 @@ function ComparisonChart({
     );
   const result = comparisonTimeseries(data, visible, t);
   return (
-    <HertzBeatMetricTimeSeriesResult
+    <LogBucketChart
+      intervalMs={data.intervalMs!}
       className={styles.chart}
       timeSeriesCompact={false}
       timeSeriesTimestamp={

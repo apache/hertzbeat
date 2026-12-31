@@ -162,6 +162,27 @@ class DbAlertStoreHandlerImplTest {
     }
 
     @Test
+    void partialNativeRecoveryKeepsTheLabelGroupFiringUntilItsLastMemberRecovers() {
+        String tagged = "mw/7/" + "a".repeat(64);
+        String missing = "mw/7/" + "b".repeat(64);
+        var members = List.of(tagged, missing);
+        var persisted = GroupAlert.builder().workspaceId("owner").groupKey("team:ops").alertFingerprints(members).build();
+        when(groupAlertDao.findByWorkspaceIdAndGroupKey("owner", "team:ops")).thenReturn(persisted);
+        when(singleAlertDao.save(any(SingleAlert.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(groupAlertDao.save(any(GroupAlert.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(singleAlertDao.existsByWorkspaceIdAndStatusAndFingerprintIn("owner", "firing", List.of(tagged))).thenReturn(true);
+        for (String recovering : List.of(missing, tagged)) {
+            var recovery = group("owner", "team:ops", recovering);
+            recovery.setStatus("resolved");
+            recovery.getAlerts().getFirst().setStatus("resolved");
+            var result = dbAlertStoreHandler.store(recovery);
+            assertEquals(recovering.equals(missing) ? "firing" : "resolved", result.getStatus());
+            assertEquals("resolved", result.getAlerts().getFirst().getStatus());
+            assertEquals(java.util.Set.copyOf(members), java.util.Set.copyOf(result.getAlertFingerprints()));
+        }
+    }
+
+    @Test
     void sameFingerprintAndGroupKeyAreIndependentAcrossWorkspaces() {
         GroupAlert teamA = group("team-a", "same-group", "same-fingerprint");
         GroupAlert teamB = group("team-b", "same-group", "same-fingerprint");

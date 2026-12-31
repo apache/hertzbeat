@@ -15,9 +15,22 @@
  * limitations under the License.
  */
 
+import { useEntityCatalogObservations } from '../controller/use-entity-catalog-observations';
 import { EntityListView } from '../components';
 import { useEntityListController } from '../controller';
 
 export function EntityListPage() {
-  return <EntityListView {...useEntityListController()} />;
+  const { state, actions } = useEntityListController();
+  const observed = useEntityCatalogObservations(state.query);
+  const refresh = () => {
+    actions.refresh();
+    observed.refresh();
+  };
+  return (
+    <EntityListView
+      state={{ ...state, refreshing: state.refreshing || observed.refreshing }}
+      actions={{ ...actions, refresh }}
+      observations={observed.view}
+    />
+  );
 }

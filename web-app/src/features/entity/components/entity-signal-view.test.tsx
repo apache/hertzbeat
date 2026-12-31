@@ -31,7 +31,16 @@ import { EntitySignalView } from './entity-signal-view';
 
 vi.mock('@/platform/perses', async importOriginal => ({
   ...(await importOriginal<typeof import('@/platform/perses')>()),
-  HertzBeatMetricTimeSeriesResult: ({ ariaLabel }: { ariaLabel: string }) => <div data-testid={ariaLabel} />,
+  HertzBeatMetricTimeSeriesResult: ({
+    ariaLabel,
+    timeSeriesDisplay
+  }: {
+    ariaLabel: string;
+    timeSeriesDisplay?: string;
+  }) => <div data-testid={ariaLabel} data-display={timeSeriesDisplay} />,
+  HertzBeatTimeZoneProvider: ({ timeZone, children }: { timeZone: string; children: React.ReactNode }) => (
+    <div data-zone={timeZone}>{children}</div>
+  ),
   HertzBeatLogsTableResult: ({ ariaLabel }: { ariaLabel: string }) => <div data-testid={ariaLabel} />,
   HertzBeatTraceTableResult: ({ ariaLabel }: { ariaLabel: string }) => <div data-testid={ariaLabel} />,
   HertzBeatTracingGanttChartResult: ({ ariaLabel }: { ariaLabel: string }) => <div data-testid={ariaLabel} />
@@ -64,6 +73,48 @@ describe('EntitySignalView', () => {
     expect(within(evidence).getByText('Greptime Flow · 60s')).toBeInTheDocument();
     expect(screen.getByTestId('Request rate visualization')).toBeInTheDocument();
     expect(screen.getByTestId('Log evidence visualization')).toBeInTheDocument();
+  });
+
+  it('pairs each trend with its window value and keeps missing latency distinct from a zero error rate', () => {
+    const state = readyState();
+    if (state.red?.state !== 'ready' || !state.redMetrics) throw new Error('Expected RED fixture');
+    state.red.window = { start: 174_000, end: 186_000 };
+    state.red.summary.errorRate = 0;
+    state.red.summary.latencyP95Ms = null;
+    state.redMetrics.latencyP95 = { state: 'empty', truncated: false };
+    state.plan.anchor.window = { from: 174_000, to: 186_000, timeZone: 'Asia/Seoul' };
+    renderView(state);
+    const figures = screen.getAllByRole('figure');
+    expect(figures).toHaveLength(3);
+    expect(within(figures[0]!).getByText('2/s')).toBeInTheDocument();
+    expect(within(figures[1]!).getByText('0%')).toBeInTheDocument();
+    expect(within(figures[2]!).getByText('—')).toBeInTheDocument();
+    expect(within(figures[2]!).queryByTestId('P95 latency visualization')).not.toBeInTheDocument();
+    const plot = within(figures[0]!).getByTestId('Request rate visualization');
+    expect(plot).toHaveAttribute('data-display', 'bar');
+    expect(plot.closest('[data-zone]')).toHaveAttribute('data-zone', 'Asia/Seoul');
+  });
+
+  it.each([
+    ['denied', 'You do not have permission to inspect this signal.'],
+    ['loading', 'Loading signal evidence…'],
+    ['unknown', 'RED metric availability is unknown']
+  ] as const)('distinguishes %s RED evidence without implying the status of other sources', (kind, message) => {
+    const state = readyState();
+    state.red = kind === 'denied' ? { state: 'unavailable', reason: 'permission' } : undefined;
+    state.redMetrics = undefined;
+    state.refreshing = true;
+    state.redLoading = kind === 'loading';
+    state.capabilities = {
+      ...state.capabilities,
+      metrics: 'unknown',
+      redMetrics: kind === 'denied' ? 'unavailable' : 'unknown'
+    };
+    renderView(state);
+    const metrics = within(screen.getByRole('group', { name: 'Metrics' }));
+    expect(metrics.getByText('Unknown')).toBeInTheDocument();
+    expect(metrics.getByText(message)).toBeInTheDocument();
+    expect(screen.queryByTestId('Request rate visualization')).not.toBeInTheDocument();
   });
 
   it('uses compact, distinct empty and unavailable states without fake zeros or empty Perses canvases', () => {

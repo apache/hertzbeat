@@ -52,8 +52,8 @@ const alertRuleSchema = z.object({
   id: positiveIntegerSchema,
   name: z.string().max(100),
   type: z.enum(alertRuleTypes).nullable(),
-  datasource: z.enum(['promql', 'sql']).nullable(),
-  expr: z.string().max(2048).nullable(),
+  datasource: z.enum(['promql', 'sql', 'metric_window', 'log_window']).nullable(),
+  expr: z.string().max(65_535).nullable(),
   period: positiveJavaIntegerSchema.nullable(),
   times: positiveJavaIntegerSchema.nullable(),
   labels: nullableMapSchema,
@@ -88,6 +88,9 @@ const alertRulePreviewSchema = boundedPreviewArrayInput(alertRulePreviewMaxRows)
 );
 const alertRuleDatasourceStatusSchema = z.object({
   hasPromqlExecutor: z.boolean(),
+  availableExecutors: z.array(z.string()).optional(),
+  promqlExecutors: z.array(z.string()).optional(),
+  metricWindowProviders: z.array(z.string()).optional(),
   hasSqlExecutor: z.boolean()
 });
 

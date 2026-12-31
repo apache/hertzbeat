@@ -73,9 +73,7 @@ export function ReadyMonitorEditorForm({
         toggle={() => setMetadataVisible(value => !value)}
       />
       <MonitorEditorCommandResult feedback={controller.state.feedback} />
-      <div className={`${styles.formRail} ${styles.formActions}`}>
-        <MonitorEditorActions controller={controller} />
-      </div>
+      <MonitorEditorActions controller={controller} />
       <MonitorEditorApplicationPicker
         mode={mode}
         controller={controller}
@@ -129,25 +127,29 @@ function MonitorEditorActions({ controller }: { controller: MonitorEditorFormCon
   const { busy, command } = controller.state;
   return (
     <OperationalFormActions>
-      <Button onClick={controller.actions.cancel}>{t('common.cancel')}</Button>
-      <Button
-        aria-label={t('monitor.editor.detect')}
-        title={t('monitor.editor.detectHelp')}
-        loading={command === 'detecting'}
-        disabled={busy}
-        onClick={() => void controller.actions.detect()}
-      >
-        {t('monitor.editor.detect')}
-      </Button>
-      <Button
-        aria-label={t('common.save')}
-        type="primary"
-        loading={command === 'saving'}
-        disabled={busy}
-        onClick={() => void controller.actions.save()}
-      >
-        {t('common.save')}
-      </Button>
+      <div className={styles.formRail}>
+        <div className={styles.formActions}>
+          <Button onClick={controller.actions.cancel}>{t('common.cancel')}</Button>
+          <Button
+            aria-label={t('monitor.editor.detect')}
+            title={t('monitor.editor.detectHelp')}
+            loading={command === 'detecting'}
+            disabled={busy}
+            onClick={() => void controller.actions.detect()}
+          >
+            {t('monitor.editor.detect')}
+          </Button>
+          <Button
+            aria-label={t('common.save')}
+            type="primary"
+            loading={command === 'saving'}
+            disabled={busy}
+            onClick={() => void controller.actions.save()}
+          >
+            {t('common.save')}
+          </Button>
+        </div>
+      </div>
     </OperationalFormActions>
   );
 }

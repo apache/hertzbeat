@@ -22,7 +22,7 @@ import { ApiMessageError } from '@/core/http/api-message';
 import { waitForCollectorRuntimeApplication } from './collector-runtime-report-convergence';
 
 const report = {
-  schemaVersion: 2 as const,
+  schemaVersion: 3 as const,
   enabled: true,
   state: 'RUNNING' as const,
   desiredRevision: 8,

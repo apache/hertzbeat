@@ -90,6 +90,51 @@ describe('notice receiver model', () => {
     });
   });
 
+  it('requires a fresh bot token when an operator changes the saved Telegram chat', () => {
+    const draft = noticeReceiverDraftFromDetail({
+      id: 7,
+      name: 'On call',
+      type: 7,
+      typeKey: 'telegram-bot',
+      options: { tgUserId: 'old' },
+      configuredSecrets: ['tgBotToken']
+    });
+    const changed = { ...draft, tgUserId: 'new' };
+    expect(validateNoticeReceiverDraft(changed)).toContain('tgBotToken');
+    expect(validateNoticeReceiverDraft({ ...changed, tgBotToken: 'replacement' })).toEqual([]);
+    expect(validateNoticeReceiverDraft(draft)).toEqual([]);
+  });
+
+  it('keeps Teams and the unchanged destination when editing public fields', () => {
+    const draft = noticeReceiverDraftFromDetail({
+      id: 10,
+      name: 'Operations',
+      type: 17,
+      typeKey: 'microsoft-teams',
+      options: {},
+      configuredSecrets: ['teamsWebHookUrl']
+    });
+    expect(buildNoticeReceiverPayload({ ...draft, name: 'Updated' })).toEqual({
+      id: 10,
+      name: 'Updated',
+      type: 17,
+      options: {}
+    });
+    const topic = noticeReceiverDraftFromDetail({
+      id: 11,
+      name: 'Operations',
+      type: 15,
+      typeKey: 'ntfy',
+      options: { ntfyTopic: 'builds' },
+      configuredSecrets: ['ntfyToken']
+    });
+    expect(validateNoticeReceiverDraft(topic)).toEqual([]);
+    expect(validateNoticeReceiverDraft({ ...topic, ntfyTopic: 'deploy' })).toContain('ntfyToken');
+    expect(validateNoticeReceiverDraft({ ...topic, ntfyServerUrl: 'https://new.example.test' })).toContain('ntfyToken');
+    expect(validateNoticeReceiverDraft({ ...topic, ntfyTopic: 'deploy', ntfyToken: '******' })).toContain('ntfyToken');
+    expect(validateNoticeReceiverDraft({ ...topic, ntfyTopic: 'deploy', ntfyToken: 'replacement' })).toEqual([]);
+  });
+
   it('clears secret ownership and stale options when the receiver type changes', () => {
     const draft = {
       ...createNoticeReceiverDraft(),
@@ -239,15 +284,27 @@ describe('notice receiver model', () => {
       options: { hookAuthType: 'Bearer' },
       configuredSecrets: ['hookUrl', 'hookAuthToken']
     });
-    const changed = {
+    expect(validateNoticeReceiverDraft({ ...draft, hookUrl: 'https://new.example.test/' })).toContain('hookAuthToken');
+    expect(validateNoticeReceiverDraft({ ...draft, hookAuthType: 'Basic' })).toContain('hookAuthToken');
+    expect(validateNoticeReceiverDraft({ ...draft, hookAuthType: 'None' })).toContain('hookAuthToken');
+    const replacements = {
       ...draft,
-      hookUrl: 'replacement-url',
+      hookUrl: 'https://hooks.example.test/replacement',
+      hookAuthToken: 'replacement-token'
+    };
+    expect(expectedNoticeReceiverEvidence(replacements)).toEqual({
+      options: { hookAuthType: 'Bearer' },
+      configuredSecrets: ['hookUrl', 'hookAuthToken']
+    });
+    const cleared = {
+      ...draft,
       hookAuthType: 'None' as const,
       clearSecrets: ['hookAuthToken'] as const
     };
-    const expected = expectedNoticeReceiverEvidence(changed);
-    expect(expected).toEqual({ options: { hookAuthType: 'None' }, configuredSecrets: ['hookUrl'] });
-    expect(JSON.stringify(expected)).not.toContain('replacement-url');
+    expect(expectedNoticeReceiverEvidence(cleared)).toEqual({
+      options: { hookAuthType: 'None' },
+      configuredSecrets: ['hookUrl']
+    });
   });
 
   it('does not expose secret-bearing channel settings in list summaries', () => {

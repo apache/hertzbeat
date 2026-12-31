@@ -17,6 +17,7 @@
 
 /* Filter workbench */
 .toolbar {
+  container: alert-filters / inline-size;
   display: grid;
   gap: 8px;
 }
@@ -464,13 +465,16 @@
 }
 
 /* Responsive layouts */
-@media (max-width: 900px) {
+@container alert-filters (max-width: 740px) {
   .primaryFilters {
-    grid-template-columns: minmax(220px, 1fr) repeat(2, minmax(140px, 1fr));
+    grid-template-columns: minmax(0, 1.4fr) repeat(2, minmax(0, 1fr));
   }
   .disclosure {
     grid-column: 1 / -1;
   }
+}
+
+@media (max-width: 900px) {
   .alertRecordHeader,
   .alertRecordMap {
     display: grid;
@@ -487,7 +491,7 @@
   }
 }
 
-@media (max-width: 600px) {
+@container alert-filters (max-width: 460px) {
   .primaryFilters,
   .advancedInner {
     grid-template-columns: 1fr;

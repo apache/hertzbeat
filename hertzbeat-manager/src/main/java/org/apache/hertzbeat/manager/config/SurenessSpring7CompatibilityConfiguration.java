@@ -18,6 +18,7 @@
 package org.apache.hertzbeat.manager.config;
 
 import com.usthe.sureness.mgt.SecurityManager;
+import com.usthe.sureness.provider.SurenessAccountProvider;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.context.annotation.Bean;
@@ -31,7 +32,8 @@ public class SurenessSpring7CompatibilityConfiguration {
 
     @Bean
     static BeanPostProcessor surenessSpring7FilterRegistrationPostProcessor(
-            ObjectProvider<SecurityManager> securityManagerProvider) {
-        return new SurenessSpring7FilterRegistrationPostProcessor(securityManagerProvider);
+            ObjectProvider<SecurityManager> securityManagerProvider,
+            ObjectProvider<SurenessAccountProvider> accounts) {
+        return new SurenessSpring7FilterRegistrationPostProcessor(securityManagerProvider, accounts);
     }
 }

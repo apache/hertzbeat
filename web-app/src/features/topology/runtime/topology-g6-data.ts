@@ -17,6 +17,7 @@
 
 import type { GraphData } from '@/platform/topology';
 
+import { mapHealthState, topologyNodeLabel } from '../model/topology-map-display';
 import type { TopologyEdge, TopologyNode } from '../model/topology-contract';
 import type { TopologyInteraction, TopologyPresentation } from '../model/topology-view-model';
 import { topologyG6VisualGeometry, type TopologyG6Palette } from './topology-g6-options';
@@ -34,7 +35,7 @@ const externalTargetsCache = new WeakMap<TopologyPresentation, ExternalTargets>(
 export function topologyG6Data(
   presentation: TopologyPresentation,
   interaction: TopologyInteraction,
-  palette: Pick<TopologyG6Palette, 'critical' | 'neutral' | 'selected' | 'success' | 'warning'>
+  palette: Pick<TopologyG6Palette, 'critical' | 'neutral' | 'paused' | 'selected' | 'success' | 'warning'>
 ): GraphData {
   const externalTargets = topologyG6ExternalTargets(presentation).targets;
   const externalTargetByEdge = new Map(externalTargets.map(target => [target.edgeId, target]));
@@ -73,7 +74,7 @@ function topologyG6Node(
   interaction: TopologyInteraction,
   emphasis: Emphasis,
   labelVisible: boolean,
-  palette: Pick<TopologyG6Palette, 'critical' | 'neutral' | 'selected' | 'success' | 'warning'>
+  palette: Pick<TopologyG6Palette, 'critical' | 'neutral' | 'paused' | 'selected' | 'success' | 'warning'>
 ) {
   const candidateIcon = resolveTopologyNodeIcon(node.entityType, palette.selected);
   const icon =
@@ -96,7 +97,7 @@ function topologyG6Node(
       iconSrc: icon.iconSrc,
       iconWidth: topologyG6VisualGeometry.iconSize,
       labelOpacity: labelVisible ? 1 : 0,
-      labelText: compactTopologyLabel(node.entityName),
+      labelText: compactTopologyLabel(topologyNodeLabel(node)),
       size: topologyG6VisualGeometry.nodeSize,
       stroke: healthStroke(node.health, palette)
     }
@@ -315,11 +316,12 @@ function compactNumber(value: number) {
 
 function healthStroke(
   health: string,
-  palette: Pick<TopologyG6Palette, 'critical' | 'neutral' | 'success' | 'warning'>
+  palette: Pick<TopologyG6Palette, 'critical' | 'neutral' | 'paused' | 'success' | 'warning'>
 ) {
-  const normalized = health.trim().toLowerCase();
+  const normalized = mapHealthState(health);
   if (normalized === 'healthy') return palette.success;
-  if (normalized === 'warning') return palette.warning;
+  if (normalized === 'paused') return palette.paused;
+  if (normalized === 'warning' || normalized === 'degraded') return palette.warning;
   if (normalized === 'critical') return palette.critical;
   return palette.neutral;
 }

@@ -47,6 +47,7 @@ import java.util.stream.IntStream;
 import org.apache.hertzbeat.common.entity.manager.EntityIdentity;
 import org.apache.hertzbeat.common.entity.manager.ObserveEntity;
 import org.apache.hertzbeat.common.observability.gateway.ObservabilityWorkspaceQueryGateway;
+import org.apache.hertzbeat.common.observability.gateway.ObservabilityWorkspaceQueryGateway.ServiceKey;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -331,6 +332,10 @@ class OtlpEntityIdentityResolverTest {
 
         assertEquals("1", metricResourceAttributes(enriched, 0).get("hertzbeat.entity_id"));
         assertEquals("1200", metricResourceAttributes(enriched, 1_199).get("hertzbeat.entity_id"));
+        ArgumentCaptor<Set<ServiceKey>> serviceKeys = ArgumentCaptor.forClass(Set.class);
+        verify(workspaceQueryGateway, times(3)).findRegisteredServices(eq("prod-west"), serviceKeys.capture());
+        assertEquals(List.of(512, 512, 176), serviceKeys.getAllValues().stream().map(Set::size).toList());
+        assertEquals(1_200, serviceKeys.getAllValues().stream().flatMap(Set::stream).distinct().count());
         ArgumentCaptor<Set<String>> identityValues = ArgumentCaptor.forClass(Set.class);
         verify(workspaceQueryGateway, times(3)).findIdentitiesByKeysAndNormalizedValues(
                 eq("prod-west"), eq(Set.of("service.name")), identityValues.capture());
@@ -450,6 +455,21 @@ class OtlpEntityIdentityResolverTest {
                 .thenReturn(Map.of(42L, entity(42L, "prod-west")));
 
         assertEquals(Optional.of("42"), resolver.resolveEntityId(Map.of("service.instance.id", "checkout-1"), "prod-west"));
+    }
+
+    @Test
+    void rejectsUnnamedInstanceWithContradictoryScope() {
+        var service = entity(42L, "prod-west");
+        service.setNamespace("orders");
+        service.setEnvironment("prod");
+        when(workspaceQueryGateway.findIdentitiesByKeysAndNormalizedValues(eq("prod-west"), anySet(), anySet()))
+                .thenReturn(List.of(identity(42L, "service.instance.id", "checkout-1", "checkout-1", 140, true)));
+        when(workspaceQueryGateway.findEntitiesByIds("prod-west", Set.of(42L))).thenReturn(Map.of(42L, service));
+
+        assertTrue(resolver.resolveEntityId(Map.of("service.instance.id", "checkout-1",
+                "service.namespace", "payments"), "prod-west").isEmpty());
+        assertTrue(resolver.resolveEntityId(Map.of("service.instance.id", "checkout-1",
+                "deployment.environment.name", "dev"), "prod-west").isEmpty());
     }
 
     @Test

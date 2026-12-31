@@ -25,7 +25,7 @@ export function SignalDashboardUpdatedTime({
   timeZone: string;
 }) {
   const { t, i18n } = useTranslation();
-  if (!value) return t('common.unknown');
+  if (!value) return t('signalDashboard.unknownValue');
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?$/i.test(value))
     return <code>{value}</code>;
   const civil = new Date(`${value.replace(/(?:Z|[+-]\d{2}:\d{2})$/i, '')}Z`);

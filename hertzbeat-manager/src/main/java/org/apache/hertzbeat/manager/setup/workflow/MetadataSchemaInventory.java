@@ -63,7 +63,8 @@ final class MetadataSchemaInventory {
         Set<String> normalizedExpected = expectedTables.stream()
                 .map(MetadataSchemaInventory::normalize)
                 .collect(Collectors.toUnmodifiableSet());
-        Set<String> actualObjects = readObjects(metadata, catalog, schema);
+        Map<String, String> databaseNames = readObjectNames(metadata, catalog, schema);
+        Set<String> actualObjects = databaseNames.keySet();
         if (!actualObjects.containsAll(normalizedExpected)
                 || !normalizedExpected.containsAll(withoutHousekeeping(actualObjects))) {
             throw new SQLException("Application schema inventory differs", "55000");
@@ -71,7 +72,7 @@ final class MetadataSchemaInventory {
         Map<String, MetadataTableDescriptor> descriptors = new TreeMap<>();
         for (String table : normalizedExpected.stream().sorted().toList()) {
             deadline.check();
-            descriptors.put(table, descriptor(metadata, catalog, schema, table));
+            descriptors.put(table, descriptor(metadata, catalog, schema, databaseNames.get(table)));
         }
         return new MetadataSchemaInventory(descriptors, kind);
     }
@@ -128,15 +129,18 @@ final class MetadataSchemaInventory {
         return tables.get(name);
     }
 
-    private static Set<String> readObjects(DatabaseMetaData metadata, String catalog, String schema)
+    private static Map<String, String> readObjectNames(DatabaseMetaData metadata, String catalog, String schema)
             throws SQLException {
-        HashSet<String> objects = new HashSet<>();
+        Map<String, String> objects = new HashMap<>();
         try (ResultSet rows = metadata.getTables(catalog, schema, "%", OBJECT_TYPES)) {
             while (rows.next()) {
-                objects.add(normalize(rows.getString("TABLE_NAME")));
+                String name = rows.getString("TABLE_NAME");
+                if (objects.putIfAbsent(normalize(name), name) != null) {
+                    throw new SQLException("Ambiguous application table name", "55000");
+                }
             }
         }
-        return Set.copyOf(objects);
+        return Map.copyOf(objects);
     }
 
     private static Set<String> withoutHousekeeping(Set<String> names) {
@@ -167,6 +171,9 @@ final class MetadataSchemaInventory {
         Map<Integer, MetadataTableDescriptor.Column> columns = new TreeMap<>();
         try (ResultSet rows = metadata.getColumns(catalog, schema, table, null)) {
             while (rows.next()) {
+                if (!table.equals(rows.getString("TABLE_NAME"))) {
+                    continue;
+                }
                 String autoIncrement = rows.getString("IS_AUTOINCREMENT");
                 columns.put(rows.getInt("ORDINAL_POSITION"), new MetadataTableDescriptor.Column(
                         rows.getString("COLUMN_NAME"),

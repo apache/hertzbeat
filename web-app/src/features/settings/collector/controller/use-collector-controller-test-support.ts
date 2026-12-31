@@ -155,7 +155,7 @@ export function collector(name: string, instrumentationIntake: CollectorInstrume
 export function intakeRequest() {
   return {
     schemaVersion: 1 as const,
-    gateway: 'server' as const,
+    gateway: 'collector' as const,
     capabilities: ['otlp_grpc'] as const,
     otlpHttpEndpoint: null,
     otlpGrpcEndpoint: 'https://telemetry.example.test:4317'
@@ -167,7 +167,7 @@ export function intakeAvailable() {
     status: 'available' as const,
     schemaVersion: 1 as const,
     collectorId: 'edge',
-    gateway: 'server' as const,
+    gateway: 'collector' as const,
     capabilities: ['otlp_grpc'] as const,
     otlpHttpEndpoint: null,
     otlpGrpcEndpoint: 'https://telemetry.example.test:4317',

@@ -76,8 +76,20 @@ export function buildAlertRuleNewPath(kind: 'realtime' | 'periodic') {
   return `${alertRoutePaths.ruleNew}?${new URLSearchParams({ kind }).toString()}`;
 }
 
+const internalOrigin = 'https://hertzbeat.local';
 const alertReturnStatuses = ['firing', 'acknowledged', 'resolved'];
 const alertReturnSeverities = ['info', 'warning', 'critical', 'emergency'];
+
+/** Parses a same-origin internal route path, returning undefined for malformed or cross-origin inputs. */
+export function parseInternalRouteUrl(value: string | null | undefined) {
+  if (!value?.startsWith('/') || value.startsWith('//')) return undefined;
+  try {
+    const url = new URL(value, internalOrigin);
+    return url.origin === internalOrigin ? url : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /** Returns undefined unless the target is the exact same-origin Alert Center route. */
 export function normalizeAlertCenterReturnTo(value: string | null | undefined) {
@@ -155,8 +167,8 @@ export function buildMonitorListPath(context: MonitorListRouteContext = {}) {
   return search ? `${monitorRoutePaths.list}?${search}` : monitorRoutePaths.list;
 }
 
-export function buildMonitorDetailPath(monitorId: number) {
-  return monitorRoutePaths.detail.replace(':monitorId', String(monitorId));
+export function buildMonitorDetailPath(monitorId: number | string) {
+  return monitorRoutePaths.detail.replace(':monitorId', encodeURIComponent(String(monitorId)));
 }
 
 export function buildMonitorEditPath(monitorId: number) {

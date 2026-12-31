@@ -15,15 +15,16 @@
  * limitations under the License.
  */
 
-import { Checkbox, Input, InputNumber, Select } from 'antd';
+import { MetricSplitLabelField, useMetricViewChange } from '@/platform/perses';
+import { Checkbox, InputNumber, Select } from 'antd';
 import { useTranslation } from 'react-i18next';
-import type { MetricPlan } from '@/platform/perses';
+import { metricOutputLabels, MetricGraphOptions, MetricNumberSettings, type MetricPlan } from '@/platform/perses';
 import type { MetricView } from '@/platform/perses';
 import styles from './signal-dashboard.module.css';
 export function DashboardMetricViewEditor({
   view,
   plan,
-  onChange,
+  onChange: apply,
   disabled
 }: {
   view: MetricView;
@@ -32,23 +33,27 @@ export function DashboardMetricViewEditor({
   disabled: boolean;
 }) {
   const { t } = useTranslation();
-  const refs = [...plan.queries.map(row => row.refId), ...plan.formulas.map(row => row.id)];
+  const outputs = metricOutputLabels(plan);
+  const { change: onChange, overLimit } = useMetricViewChange(view, apply);
   return (
     <div className={styles.fields}>
+      {overLimit && <span role="alert">{t('explore.metricComposition.splitLabelLimit')}</span>}
       <label>
         {t('explore.metricComposition.display')}
         <Select
           disabled={disabled}
           aria-label={t('explore.metricComposition.display')}
           value={view.mode}
-          options={(['chart', 'table', 'split'] as const).map(value => ({
+          options={(['chart', 'table', 'split', 'number'] as const).map(value => ({
             value,
             label: t(`explore.metricComposition.views.${value}`)
           }))}
           onChange={mode => onChange({ ...view, mode })}
         />
       </label>
-      {refs.map(ref => (
+      <MetricGraphOptions view={view} onChange={onChange} disabled={disabled} />
+      <MetricNumberSettings view={view} onChange={onChange} disabled={disabled} />
+      {[...outputs].map(([ref, label]) => (
         <Checkbox
           key={ref}
           disabled={disabled}
@@ -60,10 +65,10 @@ export function DashboardMetricViewEditor({
             })
           }
         >
-          {ref}
+          {label}
         </Checkbox>
       ))}
-      <SplitSettings view={view} refs={refs} onChange={onChange} disabled={disabled} />
+      <SplitSettings view={view} refs={[...outputs.keys()]} onChange={onChange} disabled={disabled} />
     </div>
   );
 }
@@ -74,16 +79,7 @@ function SplitSettings({ view, refs, onChange, disabled }: SplitProps) {
   if (view.mode !== 'split') return null;
   return (
     <>
-      <label>
-        {t('explore.metricComposition.splitBy')}
-        <Input
-          disabled={disabled}
-          maxLength={128}
-          aria-label={t('explore.metricComposition.splitBy')}
-          value={view.splitBy ?? ''}
-          onChange={event => onChange({ ...view, splitBy: event.target.value })}
-        />
-      </label>
+      <MetricSplitLabelField view={view} disabled={disabled} onChange={splitBy => onChange({ ...view, splitBy })} />
       <label>
         {t('explore.metricComposition.rankOutput')}
         <Select

@@ -25,7 +25,7 @@ final class PersesMetricFormulaValidator {
     private PersesMetricFormulaValidator() { }
 
     static void validate(String source, Set<String> references) {
-        try { ArithmeticFormulaValidator.validate(source, references); }
+        try { ArithmeticFormulaValidator.validateMetric(source, references); }
         catch (IllegalArgumentException invalid) { throw new IllegalArgumentException("signal_dashboard_document_invalid"); }
     }
 }

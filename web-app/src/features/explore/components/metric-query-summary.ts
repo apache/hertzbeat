@@ -19,12 +19,25 @@ import type { TFunction } from 'i18next';
 import type { MetricQueryRow } from '@/platform/perses';
 
 export function metricAdvancedSummary(row: MetricQueryRow, t: TFunction) {
-  const values: string[] = [];
+  const values: string[] = row.alias?.trim() ? [row.alias.trim()] : [];
+  if (row.semantic_mode === 'combined') values.push(t('explore.metricComposition.telemetryModes.combined'));
   if (row.temporalAggregation && row.temporalAggregation !== 'raw')
     values.push(t(`exploreMetric.temporalAggregationValues.${row.temporalAggregation}`));
   if (row.step) values.push(t('explore.metricComposition.stepSummary', { value: row.step }));
   if (row.timeShiftSeconds) values.push(t('explore.metricComposition.shiftSummary', { value: row.timeShiftSeconds }));
   if (row.rollup) values.push(`${row.rollup.aggregation}(${row.rollup.intervalSeconds} s)`);
   if (row.nestedRollup) values.push(`→ ${row.nestedRollup.aggregation}(${row.nestedRollup.intervalSeconds} s)`);
+  if (row.rollupPlan) values.push(...windowSummary(row.rollupPlan, t));
   return values.join(' · ');
+}
+
+function windowSummary(window: NonNullable<MetricQueryRow['rollupPlan']>, t: TFunction) {
+  const interval =
+    window.mode === 'calendar'
+      ? [t('exploreMetric.calendarUnits.' + window.unit), window.alignment, window.timeZone].join(' ')
+      : window.intervalSeconds + ' s';
+  const layers = (window.layers ?? []).map(
+    layer => `→ ${layer.aggregation}(${layer.kind === 'time' ? layer.intervalSeconds + ' s' : layer.groupBy})`
+  );
+  return [`${t('exploreMetric.windowModes.' + window.mode)} ${window.aggregation}(${interval})`, ...layers];
 }

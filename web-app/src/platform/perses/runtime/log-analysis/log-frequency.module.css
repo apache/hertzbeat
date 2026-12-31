@@ -1,0 +1,86 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+.chart {
+  width: 100%;
+  min-width: 0;
+  height: clamp(200px, 32vh, 340px);
+}
+.scroll {
+  container-type: inline-size;
+  width: 100%;
+  max-height: min(55vh, 560px);
+  overflow: auto;
+}
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--hb-font-size-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.table th,
+.table td {
+  text-align: end;
+  padding: var(--hb-space-1) var(--hb-space-2);
+  border-bottom: 1px solid var(--hb-border-subtle);
+}
+.table th:first-child {
+  min-inline-size: 7.5rem;
+  text-align: start;
+}
+.table thead th:not(:first-child) {
+  min-inline-size: 6rem;
+  overflow-wrap: anywhere;
+}
+.table thead th:nth-child(2) {
+  min-inline-size: 4rem;
+}
+.table thead th:nth-child(3) {
+  min-inline-size: 5.5rem;
+}
+.table td {
+  white-space: nowrap;
+}
+/* Keep the first three columns in view when optional measures scroll horizontally. */
+@container (max-width: 26rem) {
+  .table th:first-child {
+    min-inline-size: max(7.5rem, 100cqi - 9.5rem);
+  }
+}
+.scroll:focus-visible {
+  outline: 2px solid var(--hb-focus-ring);
+  outline-offset: -2px;
+}
+.table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--hb-bg-raised);
+}
+.name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--hb-space-1);
+  padding-inline-start: calc(var(--log-depth, 0) * 1rem);
+  overflow-wrap: anywhere;
+}
+.name .groupName {
+  height: auto;
+  text-align: start;
+  font: inherit;
+  white-space: normal;
+}

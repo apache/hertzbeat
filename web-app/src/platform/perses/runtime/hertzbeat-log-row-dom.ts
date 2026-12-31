@@ -45,6 +45,31 @@ function setAttribute(element: HTMLElement, name: string, value: string | null) 
   if (element.getAttribute(name) !== value) element.setAttribute(name, value);
 }
 
+// Perses still renders a panel and figure when its header is hidden. Keep the virtual rows
+// in the grid's accessibility tree without a second, unnamed region or a duplicate tab stop.
+export function decorateLogRowGroup(root: HTMLElement) {
+  const scroller = root.querySelector<HTMLElement>('[data-virtuoso-scroller]');
+  const figure = scroller?.closest('figure');
+  const panel = figure?.parentElement;
+  if (!scroller || !figure || !panel || !root.contains(panel) || panel.tagName !== 'SECTION') return;
+  if (hasPanelHeading(panel)) return;
+  setAttribute(panel, 'aria-labelledby', null);
+  setAttribute(panel, 'aria-describedby', null);
+  setAttribute(panel, 'role', 'presentation');
+  setAttribute(figure, 'role', 'presentation');
+  setAttribute(scroller, 'role', 'rowgroup');
+  if (scroller.querySelector('[data-log-index][tabindex="0"]')) setAttribute(scroller, 'tabindex', '-1');
+}
+
+function hasPanelHeading(panel: HTMLElement) {
+  const header = panel.getAttribute('aria-labelledby');
+  return (
+    panel.hasAttribute('aria-label') ||
+    panel.querySelector('header, figcaption') ||
+    header?.split(/\s+/u).some(id => panel.ownerDocument.getElementById(id))
+  );
+}
+
 export function decorateRow(
   row: HTMLElement,
   index: number,
@@ -52,6 +77,7 @@ export function decorateRow(
   selected: boolean,
   details: {
     controlsId: string;
+    inspectionDisabled?: boolean | undefined;
     ariaLabel: string;
     severityLabel: string | undefined;
     serviceLabel?: string | undefined;
@@ -63,10 +89,9 @@ export function decorateRow(
   setAttribute(row, 'tabindex', roving ? '0' : '-1');
   setAttribute(row, 'aria-label', details.ariaLabel);
   setAttribute(row, 'aria-selected', String(selected));
-  setAttribute(row, 'aria-expanded', String(selected));
-  setAttribute(row, 'aria-haspopup', 'dialog');
+  setAttribute(row, 'aria-haspopup', details.inspectionDisabled ? null : 'dialog');
   setAttribute(row, 'aria-controls', selected ? details.controlsId : null);
-  setAttribute(row, 'data-hertzbeat-log-trigger', 'true');
+  setAttribute(row, 'data-hertzbeat-log-trigger', details.inspectionDisabled ? null : 'true');
   setAttribute(row, 'data-hertzbeat-selected', selected ? 'true' : null);
   const content = row.firstElementChild;
   if (content instanceof HTMLElement) {

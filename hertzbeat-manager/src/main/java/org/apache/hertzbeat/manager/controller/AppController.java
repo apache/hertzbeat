@@ -28,6 +28,7 @@ import java.util.Map;
 import org.apache.hertzbeat.common.entity.dto.Message;
 import org.apache.hertzbeat.common.entity.job.Job;
 import org.apache.hertzbeat.common.util.ResponseUtil;
+import org.apache.hertzbeat.manager.monitor.definition.MonitorDefinitionIdentity;
 import org.apache.hertzbeat.manager.pojo.dto.Hierarchy;
 import org.apache.hertzbeat.manager.pojo.dto.MonitorDefineDto;
 import org.apache.hertzbeat.manager.pojo.dto.ParamDefineInfo;
@@ -60,7 +61,7 @@ public class AppController {
             description = "The structure of the input parameters required to specify the monitoring type according to the app query")
     public ResponseEntity<Message<List<ParamDefineInfo>>> queryAppParamDefines(
             @Parameter(description = "en: Monitoring type name", example = "api") @PathVariable("app") final String app) {
-        return ResponseUtil.handle(() -> appService.getAppParamDefines(app.toLowerCase()));
+        return ResponseUtil.handle(() -> appService.getAppParamDefines(MonitorDefinitionIdentity.normalize(app)));
     }
 
     @GetMapping(path = "/{monitorId}/define/dynamic")
@@ -76,7 +77,7 @@ public class AppController {
             description = "The definition structure of the specified monitoring type according to the app query")
     public ResponseEntity<Message<Job>> queryAppDefine(
             @Parameter(description = "en: Monitoring type name", example = "api") @PathVariable("app") final String app) {
-        return ResponseUtil.handle(() -> appService.getAppDefine(app.toLowerCase()));
+        return ResponseUtil.handle(() -> appService.getAppDefine(MonitorDefinitionIdentity.normalize(app)));
     }
 
     @GetMapping(path = "/{app}/define/yml")

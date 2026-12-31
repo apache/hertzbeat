@@ -14,7 +14,7 @@
 -- limitations under the License.
 
 -- Current V200 baseline; shared MySQL compatibility-mode schema.
--- Shared MySQL baseline SHA-256: 083e033d0b025e45785d425193dcfd4c05fbf58cbf73d56d899a9eec83d71c2d
+-- Shared MySQL baseline SHA-256: 537802625623195d2ca40244e5a03d9c4effe6228464a51ad4daa4a159000507
 
 RUNSCRIPT FROM 'classpath:db/migration/mysql/B200__current_schema.sql';
 

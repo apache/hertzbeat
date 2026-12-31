@@ -39,10 +39,10 @@ import {
 import { monitorQueryKeys } from './monitor-query-keys';
 import { useMonitorMetricLayoutCommandOwner } from './use-monitor-metric-layout-command-owner';
 
-export function useMonitorMetricLayoutController(application: string | undefined, groups: string[]) {
+export function useMonitorMetricLayoutController(application: string | undefined, groups: string[], canWrite: boolean) {
   const resource = useLayoutResource(application);
   const [draft, setDraft] = useState<MonitorMetricLayoutDocument | null>(null);
-  const ownership = useMonitorMetricLayoutCommandOwner(application);
+  const ownership = useMonitorMetricLayoutCommandOwner(canWrite ? application : undefined);
   const canonical = useMemo(() => mergeMonitorMetricLayout(resource.data, groups), [groups, resource.data]);
   const layout = ownership.editing && draft ? draft : canonical;
   const commandInput = { resource, ownership, setDraft };

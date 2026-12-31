@@ -88,6 +88,7 @@ describe('Alert investigation handoffs', () => {
       focusEntityId: 7,
       environment: 'prod',
       sourceKind: 'otel',
+      timeZone: 'UTC',
       window: { from: 1_000, to: 2_000 }
     });
 

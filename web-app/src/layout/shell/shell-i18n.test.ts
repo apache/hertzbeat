@@ -24,6 +24,26 @@ import zhCn from '@/assets/i18n/shell/zh-cn.json';
 import zhTw from '@/assets/i18n/shell/zh-tw.json';
 
 describe('shell locale contract', () => {
+  it('keeps the visible navigation groups and keyboard actions translated in every locale', () => {
+    const expected = flatten(en.shell.navigation);
+    expect(expected).toEqual(
+      expect.arrayContaining([
+        'basicMonitoring',
+        'applicationObservability',
+        'resources',
+        'alerting',
+        'administration',
+        'collapse',
+        'expand',
+        'toggleGroup'
+      ])
+    );
+    for (const locale of [en, ja, pt, zhCn, zhTw]) {
+      expect(flatten(locale.shell.navigation)).toEqual(expected);
+      expect(Object.values(locale.shell.navigation).every(label => label.trim().length > 0)).toBe(true);
+    }
+  });
+
   it('keeps runtime status copy aligned across all five locales', () => {
     const expected = flatten(en.shell.status);
     for (const locale of [ja, pt, zhCn, zhTw]) {

@@ -189,7 +189,11 @@ public final class AgentMonitorBatch {
     }
 
     void initialize(AgentTaskAssessment.Goal goal) {
-        if (!requiresPlan(goal) || !goal.valid() || goal.expectedCount() > 50) {
+        boolean singleNativeCreate = nativeBulk && goal != null
+                && goal.changesResources() && "monitor".equals(goal.resourceType())
+                && goal.operation() == AgentTaskAssessment.Operation.CREATE
+                && Integer.valueOf(1).equals(goal.expectedCount());
+        if ((!requiresPlan(goal) && !singleNativeCreate) || !goal.valid() || goal.expectedCount() > 50) {
             throw new IllegalArgumentException("A complete bounded monitor item plan is required");
         }
         operation(goal.operation());

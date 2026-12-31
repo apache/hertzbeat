@@ -62,9 +62,18 @@ class DashboardReadFailureContractTest {
 
     @BeforeEach
     void setUp() {
-        mockMvc = MockMvcBuilders.standaloneSetup(summaryController, alertSummaryController)
+        mockMvc = MockMvcBuilders.standaloneSetup(summaryController, alertSummaryController,
+                        new DashboardActionController(null, null), new DashboardAlertEventController(null))
                 .setControllerAdvice(new DashboardReadControllerAdvice(), new GlobalExceptionHandler())
                 .build();
+    }
+
+    @Test
+    void dashboardActionsAndAnnotationsPreserveTheirHttpStatus() throws Exception {
+        mockMvc.perform(MockMvcRequestBuilders.get("/api/signal/dashboard-actions/targets"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(MockMvcRequestBuilders.get("/api/signal/dashboard-alert-events").param("start", "3").param("end", "1"))
+                .andExpect(status().isBadRequest());
     }
 
     @Test

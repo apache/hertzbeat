@@ -1,0 +1,15 @@
+0fc9705adb08d90784c202c4d85c7cdba196342d62634012f1515a83e4449689  google-protobuf-4.37.0-aarch64-linux-gnu.gem
+3eac7998e9e52f506d5a68d944284b8d2f6d65d744ab92a0cdd269198a009d15  googleapis-common-protos-types-1.25.0.gem
+44f8cffd8a1020105c1bcccd58ad2cbb02c88a9c233b8a52df158d7ae612a071  opentelemetry-api-1.12.0.gem
+c035d44987789356fe8feeeb870708b44fe7564ffc032dec7200c39da92a911d  opentelemetry-common-0.25.2.gem
+30c54552d062afff9b5a2819cacf02ee574dfa7b3a6533268ea695b81379153c  opentelemetry-exporter-otlp-0.37.1.gem
+13d6872f2f404a7055f9d8455092583af3be2e307e7949101d93a48a20aeb103  opentelemetry-exporter-otlp-common-0.5.0.gem
+800849ca48665caf46a9a2ffca17b1c1a40db986e3949c0aa7684d27befef0ac  opentelemetry-exporter-otlp-logs-0.7.1.gem
+02376644cf4e19ba4ba49a677ad74da51a4a8cd5bd14aa859ac34f411a4dbb34  opentelemetry-exporter-otlp-metrics-0.15.1.gem
+53ea80e36b830bf068d6e44ec3776da7bf42f62ccc1d5a5944cc221999febe5d  opentelemetry-logs-api-0.7.0.gem
+cb02f3b325ebbced9eb07f56057c93b1ee2d8cb44144b77d0ecf59684747d3a3  opentelemetry-logs-sdk-0.8.1.gem
+bbeeba7606886d7a918b3e4edeb96ac51eb8d3308630d610eee12be53836c755  opentelemetry-metrics-api-0.10.0.gem
+c25f521878c4e4f0169620e95ac574c4487e0df06c583cbd8828eff3be6b68d6  opentelemetry-metrics-sdk-0.23.0.gem
+568fa8eaea94394f29f4fce3f0339ab10c3bf6d6c8beed6b3cfee6fd37fcc608  opentelemetry-registry-0.6.3.gem
+a061a280a5a2f787e6832ce202a8e6d12c20711aecc84fa0d7f1093a905c6c8e  opentelemetry-sdk-1.14.0.gem
+f6a5b5187d3421e125576692be2a1cfd510d07a9abff81a1e71c67dc1a835cb5  opentelemetry-semantic_conventions-1.45.0.gem

@@ -17,10 +17,16 @@
 
 package org.apache.hertzbeat.observability.instrumentation.guide;
 
-import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.GuideRenderRequest;
+import static org.apache.hertzbeat.observability.instrumentation.guide.ApplicationGuideStep.CONTAINER;
+import static org.apache.hertzbeat.observability.instrumentation.guide.ApplicationGuideStep.DISABLE;
+import static org.apache.hertzbeat.observability.instrumentation.guide.ApplicationGuideStep.INSTALL;
+import static org.apache.hertzbeat.observability.instrumentation.guide.ApplicationGuideStep.START;
+
+import java.util.List;
 import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.Language;
-import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.MethodOption;
-import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.Platform;
+import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationCatalogV2.RecipeOption;
+import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationGuideV2.GuideBlock;
+import org.apache.hertzbeat.observability.instrumentation.v2.guide.InstrumentationSourceGuideV2Registry.GuideContext;
 import org.springframework.stereotype.Component;
 
 /** Official OpenTelemetry .NET Automatic Instrumentation guidance. */
@@ -33,44 +39,47 @@ public class DotnetInstrumentationGuideAdapter implements InstrumentationGuideAd
     }
 
     @Override
-    public LanguageGuideSteps render(GuideRenderRequest request, MethodOption method) {
-        String version = method.component().version();
-        boolean windows = request.platform() == Platform.WINDOWS_AMD64;
-        String install;
-        String start;
-        String disable;
-        String scriptLanguage;
-        if (windows) {
-            scriptLanguage = "powershell";
-            install = "$moduleUrl = 'https://github.com/open-telemetry/"
-                    + "opentelemetry-dotnet-instrumentation/releases/download/v" + version
-                    + "/OpenTelemetry.DotNet.Auto.psm1'\n"
-                    + "$modulePath = Join-Path $env:TEMP 'OpenTelemetry.DotNet.Auto.psm1'\n"
-                    + "Invoke-WebRequest -Uri $moduleUrl -OutFile $modulePath -UseBasicParsing\n"
-                    + "Import-Module $modulePath\nInstall-OpenTelemetryCore";
-            start = "Import-Module 'C:\\Program Files\\OpenTelemetry .NET AutoInstrumentation\\"
-                    + "OpenTelemetry.DotNet.Auto.psm1'\n"
-                    + "Register-OpenTelemetryForCurrentSession -OTelServiceName $env:OTEL_SERVICE_NAME\n"
-                    + ".\\Application.exe";
-            disable = "# Start a new session without Register-OpenTelemetryForCurrentSession, then restart";
-        } else {
-            scriptLanguage = "bash";
-            install = "curl -sSfL https://github.com/open-telemetry/"
-                    + "opentelemetry-dotnet-instrumentation/releases/download/v" + version
-                    + "/otel-dotnet-auto-install.sh -O\nsh ./otel-dotnet-auto-install.sh";
-            start = ". $HOME/.otel-dotnet-auto/instrument.sh\ndotnet Application.dll";
-            disable = "# Restart the application without sourcing $HOME/.otel-dotnet-auto/instrument.sh";
-        }
-        return new LanguageGuideSteps(
-                GuideAdapterSupport.install(
-                        GuideAdapterSupport.snippet("install-command", scriptLanguage, install)),
-                GuideAdapterSupport.start(
-                        GuideAdapterSupport.snippet("start-command", scriptLanguage, start)),
-                GuideAdapterSupport.container(GuideAdapterSupport.snippet(
-                        "container-config",
-                        "dockerfile",
-                        "# Run the same pinned upstream install script during the application image build")),
-                GuideAdapterSupport.disable(
-                        GuideAdapterSupport.snippet("disable-command", scriptLanguage, disable)));
+    public List<GuideBlock> render(RecipeOption recipe, GuideContext context, GuideBlock exporter) {
+        String version = recipe.components().getFirst().version();
+        String instrument = ". \"$HOME/.otel-dotnet-auto/instrument.sh\"";
+        String start = instrument + "\ndotnet " + context.entrypoint("Application.dll");
+        return List.of(
+                INSTALL.command("install_command", install(version)),
+                exporter,
+                START.command("start_command", start),
+                START.startup(context.settingsDirectory(exporter), instrument),
+                CONTAINER.note(recipe, "container_config"),
+                DISABLE.note(recipe, "disable_command"));
+    }
+
+    private String install(String version) {
+        return """
+                (
+                  set -eu
+                  getconf GNU_LIBC_VERSION
+                  case "$(uname -m)" in
+                    aarch64)
+                      cpu=arm64
+                      hash=31086426122fb3dfb91a221d8e7037f6553c4b0f98d8fd977064dabf31704b23 ;;
+                    x86_64)
+                      cpu=x64
+                      hash=95870d686a49da43bee01ec5981d5e608957b1a49bf479e40b257705fcbd301d ;;
+                    *) uname -m >&2; exit 1 ;;
+                  esac
+                  dest="$HOME/.otel-dotnet-auto"
+                  if test -e "$dest"; then
+                    echo "Check the existing installation at $dest" >&2
+                    test -r "$dest/instrument.sh" && test "$(head -n 1 "$dest/VERSION")" = '%1$s' || exit 1
+                    exit 0
+                  fi
+                  work=$(mktemp -d "$HOME/.otel-install.XXXXXXXX")
+                  trap 'rm -rf -- "$work"' EXIT
+                  curl -fsSL "https://github.com/open-telemetry/opentelemetry-dotnet-instrumentation/releases/download/v%1$s/opentelemetry-dotnet-instrumentation-linux-glibc-$cpu.zip" -o "$work/agent.zip"
+                  echo "$hash  $work/agent.zip" | sha256sum -c -
+                  python3 -m zipfile -e "$work/agent.zip" "$work/agent"
+                  test -r "$work/agent/instrument.sh"
+                  test "$(head -n 1 "$work/agent/VERSION")" = '%1$s'
+                  mv -T "$work/agent" "$dest"
+                )""".formatted(version);
     }
 }

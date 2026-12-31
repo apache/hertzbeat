@@ -16,7 +16,7 @@
  */
 
 import { ApiMessageError, apiMessageGet, apiMessagePost, apiMessagePut } from '@/core/http/api-message';
-import type { EditableEntityDto } from '../model/entity-editor-contract';
+import type { EditableEntityDto, EntityManagementUpdate } from '../model/entity-editor-contract';
 import { parseCreatedEntityId, parseEditableEntityDto, parseEntityCatalogSuggestions } from './entity-editor-schema';
 
 const entityEndpoint = '/api/entities';
@@ -33,12 +33,15 @@ export async function loadEntityCatalogSuggestions(signal?: AbortSignal) {
   return parseEntityCatalogSuggestions(value);
 }
 
-export async function saveEditableEntity(mode: 'new' | 'edit', payload: EditableEntityDto, signal?: AbortSignal) {
+export async function createEditableEntity(payload: EditableEntityDto, signal?: AbortSignal) {
   const options = signal ? { signal } : undefined;
-  if (mode === 'new') return parseCreatedEntityId(await apiMessagePost(entityEndpoint, payload, options));
-  if (!payload.entity.id) throw new Error('Edited entity id is missing');
-  await apiMessagePut(entityEndpoint, payload, options);
-  return payload.entity.id;
+  return parseCreatedEntityId(await apiMessagePost(entityEndpoint, payload, options));
+}
+
+export async function saveEntityManagement(update: EntityManagementUpdate, signal?: AbortSignal) {
+  const options = signal ? { signal } : undefined;
+  await apiMessagePut(`${entityEndpoint}/${update.entityId}/management`, update.patch, options);
+  return update.entityId;
 }
 
 export function classifyEntityWriteError(error: unknown): 'permission' | 'validation' | 'unavailable' | 'error' {

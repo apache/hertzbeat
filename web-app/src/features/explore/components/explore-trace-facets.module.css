@@ -1,0 +1,132 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements. See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License. You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+.facets {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--hb-space-1);
+  font-size: var(--hb-font-size-body);
+  line-height: var(--hb-line-height-body);
+}
+.facets .facetHeading {
+  margin: 0;
+  font-size: var(--hb-font-size-body);
+  font-weight: var(--hb-font-weight-strong);
+}
+.field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--hb-space-1);
+  align-items: center;
+}
+.details {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.field > button {
+  min-height: var(--hb-control-height-regular);
+}
+.shortcut:global(.ant-btn) {
+  justify-content: flex-start;
+  padding-inline: var(--hb-space-1);
+  min-width: 0;
+  height: auto;
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.fieldBody {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--hb-space-2);
+  padding-block-end: var(--hb-space-2);
+}
+.fieldBody p,
+.countRow {
+  margin: 0;
+  color: var(--hb-text-secondary);
+  font-size: var(--hb-font-size-secondary);
+  line-height: var(--hb-line-height-secondary);
+}
+.countRow {
+  display: flex;
+  align-items: center;
+  gap: var(--hb-space-1);
+  flex-wrap: wrap;
+}
+.values {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.values li > span {
+  display: block;
+}
+.row {
+  display: grid;
+  grid-template-columns: var(--hb-space-3) minmax(0, 1fr) max-content;
+  align-items: center;
+  gap: var(--hb-space-1);
+  width: 100%;
+  min-height: var(--hb-control-height-sm);
+  padding: var(--hb-space-1);
+  border: 0;
+  border-radius: var(--hb-radius-control);
+  font: inherit;
+  text-align: start;
+  background: transparent;
+  color: var(--hb-text-primary);
+  cursor: pointer;
+}
+.mark {
+  display: inline-flex;
+  align-items: center;
+}
+.value {
+  overflow-wrap: anywhere;
+}
+.count {
+  font-variant-numeric: tabular-nums;
+  color: var(--hb-text-secondary);
+  font-size: var(--hb-font-size-secondary);
+}
+.row:enabled:hover,
+.row[aria-pressed='true'] {
+  background: var(--hb-bg-hover);
+}
+.row[aria-pressed='true'] {
+  color: var(--hb-brand-accent);
+  font-weight: var(--hb-font-weight-strong);
+}
+.row:disabled {
+  color: var(--hb-text-disabled);
+  cursor: default;
+}
+.row:focus-visible,
+.values li > span:focus-visible {
+  outline: 2px solid var(--hb-focus-ring);
+  outline-offset: -2px;
+}
+@media (width <= 700px), (pointer: coarse) {
+  .field > button,
+  .fieldBody :global(.ant-input-affix-wrapper),
+  .facets > :global(.ant-input-affix-wrapper),
+  .row {
+    min-height: var(--hb-control-height-touch);
+  }
+}

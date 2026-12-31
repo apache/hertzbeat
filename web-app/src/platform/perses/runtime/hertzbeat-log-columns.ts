@@ -19,6 +19,7 @@ import type { ReactNode } from 'react';
 export type HertzBeatLogColumn = {
   id: string;
   label: string;
+  width?: number | undefined;
   header?: ReactNode;
   ariaSort?: 'ascending' | 'descending' | 'none' | undefined;
   reorderable?: boolean | undefined;
@@ -52,6 +53,7 @@ const COLUMN_WIDTH = { time: 144, severity: 70, service: 106, message: 200, fiel
 export function logColumnGrid(columns: HertzBeatLogColumn[]) {
   return columns
     .map(column => {
+      if (column.width !== undefined) return `${column.width}px`;
       const width = COLUMN_WIDTH[column.kind];
       if (column.kind === 'message') return `minmax(${width}px, 1.6fr)`;
       if (column.kind === 'field') return `minmax(${width}px, 1fr)`;
@@ -134,7 +136,10 @@ function resolveColumnCell(
 }
 
 export function logColumnMinimumWidth(columns: HertzBeatLogColumn[]) {
-  return columns.reduce((width, column) => width + COLUMN_WIDTH[column.kind], 24 + 12 * (columns.length - 1));
+  return columns.reduce(
+    (width, column) => width + (column.width ?? COLUMN_WIDTH[column.kind]),
+    24 + 12 * (columns.length - 1)
+  );
 }
 export function resetLogColumns(row: HTMLElement) {
   const content = row.firstElementChild;

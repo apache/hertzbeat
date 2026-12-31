@@ -60,11 +60,11 @@ import org.testcontainers.utility.DockerImageName;
 @Testcontainers
 class GreptimeTraceApmFlowProofE2eTest {
 
-    private static final String GREPTIME_IMAGE = "greptime/greptimedb:v1.1.4";
+    private static final String GREPTIME_IMAGE = "greptime/greptimedb:v1.3.1";
     private static final int GREPTIME_HTTP_PORT = 4000;
     private static final int GREPTIME_GRPC_PORT = 4001;
-    private static final String TRACE_TABLE = "hzb_traces";
-    private static final String APM_TABLE = "hertzbeat_apm_red_1m";
+    private static final String TRACE_TABLE = "hertzbeat_otlp_traces";
+    private static final String APM_TABLE = "hertzbeat_apm_red_v2_1m";
     private static final String SERVICE_NAME = "checkout";
     private static final String OPERATION = "GET /checkout";
     private static final String ROLLUP_SPAN_KIND = "SERVER";
@@ -96,8 +96,8 @@ class GreptimeTraceApmFlowProofE2eTest {
     private final long windowNanos = Instant.now().truncatedTo(ChronoUnit.MINUTES).toEpochMilli() * 1_000_000L;
 
     @Test
-    void greptimeOtlpPipelinePopulatesFlattenedTraceColumnsAndRedFlow() throws Exception {
-        executeSqlScript("greptime/tables/hzb_traces.sql");
+    void nativeTracesPopulateJsonAttributesAndRedFlow() throws Exception {
+        executeSqlScript("greptime/tables/hertzbeat_otlp_traces.sql");
         executeSqlScript("greptime/flows/hertzbeat_apm_red_1m.sql");
         ExportTraceServiceResponse response = exportTrace();
 
@@ -106,15 +106,15 @@ class GreptimeTraceApmFlowProofE2eTest {
         await().atMost(Duration.ofSeconds(45)).pollInterval(Duration.ofSeconds(1)).untilAsserted(() -> {
             Map<String, Object> row = querySingleRow("SELECT service_name, trace_id, span_id, span_kind, "
                     + "span_status_code, duration_nano, "
-                    + "\"resource_attributes.hertzbeat.workspace_id\" AS workspace_id, "
-                    + "\"resource_attributes.hertzbeat.entity_id\" AS entity_id, "
-                    + "\"resource_attributes.hertzbeat.entity_type\" AS entity_type, "
-                    + "\"resource_attributes.service.namespace\" AS service_namespace, "
-                    + "\"resource_attributes.service.instance.id\" AS service_instance_id, "
-                    + "\"resource_attributes.deployment.environment.name\" AS deployment_environment, "
-                    + "\"resource_attributes.hertzbeat.collector.id\" AS collector_id, "
-                    + "\"resource_attributes.service.version\" AS resource_long_tail, "
-                    + "\"span_attributes.db.system\" AS span_long_tail "
+                    + "json_get_string(resource_attributes, '$[\"hertzbeat.workspace_id\"]') AS workspace_id, "
+                    + "json_get_string(resource_attributes, '$[\"hertzbeat.entity_id\"]') AS entity_id, "
+                    + "json_get_string(resource_attributes, '$[\"hertzbeat.entity_type\"]') AS entity_type, "
+                    + "json_get_string(resource_attributes, '$[\"service.namespace\"]') AS service_namespace, "
+                    + "json_get_string(resource_attributes, '$[\"service.instance.id\"]') AS service_instance_id, "
+                    + "json_get_string(resource_attributes, '$[\"deployment.environment.name\"]') AS deployment_environment, "
+                    + "json_get_string(resource_attributes, '$[\"hertzbeat.collector.id\"]') AS collector_id, "
+                    + "json_get_string(resource_attributes, '$[\"service.version\"]') AS resource_long_tail, "
+                    + "json_get_string(span_attributes, '$[\"db.system\"]') AS span_long_tail "
                     + "FROM " + TRACE_TABLE + " WHERE trace_id = '" + TRACE_ID + "'");
 
             assertThat(row)
@@ -199,7 +199,7 @@ class GreptimeTraceApmFlowProofE2eTest {
                 .header("Content-Type", "application/x-protobuf")
                 .header("X-Greptime-DB-Name", "public")
                 .header("X-Greptime-Trace-Table-Name", TRACE_TABLE)
-                .header("X-Greptime-Pipeline-Name", "greptime_trace_v1")
+                .header("X-Greptime-Pipeline-Name", "greptime_trace_v2")
                 .POST(HttpRequest.BodyPublishers.ofByteArray(request.toByteArray()))
                 .build(), HttpResponse.BodyHandlers.ofByteArray());
 

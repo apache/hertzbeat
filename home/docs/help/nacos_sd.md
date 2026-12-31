@@ -27,7 +27,7 @@ Nacos Service Discovery allows HertzBeat to connect to your Nacos server and aut
 | Target Name         | Identify the name of this monitoring. The name needs to be unique.                                                       |
 | Nacos Service Discovery Host | Nacos server IP address or domain name. Note⚠️Without protocol header (eg: https://, http://). Example: `nacos-server` or `192.168.1.100` |
 | Nacos Service Discovery Port | Port provided by the Nacos server. The default is 8848                                                                    |
-| Collection interval | Interval time of monitor periodic data collection, unit: second, and the minimum interval that can be set is 30 seconds. |
+| Collection interval | Interval time of monitor periodic data collection, unit: second, and the minimum interval that can be set is 10 seconds. |
 | Description remarks | For more information about identifying and describing this monitoring, users can note information here.                  |
 
 ### Usage Steps

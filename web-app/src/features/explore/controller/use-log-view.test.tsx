@@ -16,6 +16,7 @@
  */
 
 import { act, cleanup, renderHook } from '@testing-library/react';
+import { Grid } from 'antd';
 import { MemoryRouter, useNavigate, useSearchParams } from 'react-router-dom';
 import type { ReactNode } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -26,7 +27,7 @@ import { parseLogView } from '@/platform/perses';
 import { SessionContext } from '@/core/auth/session-context';
 import type { UiSession } from '@/core/auth/session-api';
 import type { LogColumn } from '../model/explore-log-columns';
-import { exploreLogPreferenceKey } from '../model/explore-log-display-preferences';
+import { exploreLogPreferenceKey, readLogDisplayPreferences } from '../model/explore-log-display-preferences';
 const scope = { username: 'alice', workspaceId: 'workspace-one' };
 const session: UiSession = {
   authenticated: true,
@@ -53,6 +54,72 @@ function useHarness(availableColumns: LogColumn[] = []) {
   return { submit, display, query };
 }
 afterEach(cleanup);
+function matchViewportWidth(width: number) {
+  const original = window.matchMedia.bind(window);
+  vi.spyOn(window, 'matchMedia').mockImplementation(query => {
+    const match = /^\((min|max)-width:\s*([\d.]+)px\)$/.exec(query);
+    const media = original(query);
+    if (!match) return media;
+    return { ...media, matches: match[1] === 'max' ? width <= Number(match[2]) : width >= Number(match[2]) };
+  });
+}
+
+it.each([undefined, 390, 760, 991, 992, 1440])(
+  'chooses the fresh order at width %s as host evidence arrives',
+  width => {
+    if (width === undefined) vi.spyOn(Grid, 'useBreakpoint').mockReturnValue({});
+    else matchViewportWidth(width);
+    const compact = width !== undefined && width < 992;
+    const query = parseExploreQuery(new URLSearchParams({ signal: 'logs' }));
+    if (query.signal !== 'logs') throw new Error('wrong fixture');
+    const onChange = vi.fn();
+    const host: LogColumn = { kind: 'field', scope: 'resource', path: ['host.name'] };
+    const view = renderHook(({ columns }: { columns: LogColumn[] }) => useLogView(query, onChange, columns), {
+      initialProps: { columns: [] as LogColumn[] },
+      wrapper: authWrapper
+    });
+    const kinds = () => view.result.current.logColumns.columns.map(column => column.kind);
+    expect(kinds()).toEqual(
+      compact ? ['time', 'message', 'severity', 'service'] : ['time', 'severity', 'service', 'message']
+    );
+    view.rerender({ columns: [host] });
+    expect(kinds()).toEqual(
+      compact ? ['time', 'message', 'field', 'service'] : ['time', 'field', 'service', 'message']
+    );
+    expect(view.result.current.logColumns.columns).toContainEqual(host);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(localStorage.getItem(exploreLogPreferenceKey('display', scope))).toBeNull();
+  }
+);
+
+it.each([390, 760, 1440])('keeps saved and linked orders, widths and hidden content at %ipx', width => {
+  matchViewportWidth(width);
+  const key = exploreLogPreferenceKey('display', scope);
+  const columns: LogColumn[] = [
+    { kind: 'time', width: 180 },
+    { kind: 'severity' },
+    { kind: 'service' },
+    { kind: 'message', width: 260 }
+  ];
+  const saved = { density: 'compact', wrap: false, showTime: true, showContent: false, columnOrder: columns };
+  localStorage.setItem(key, JSON.stringify(saved));
+  const query = parseExploreQuery(new URLSearchParams({ signal: 'logs' }));
+  if (query.signal !== 'logs') throw new Error('wrong fixture');
+  const onChange = vi.fn();
+  const view = renderHook(({ logView }: { logView?: string }) => useLogView({ ...query, logView }, onChange), {
+    initialProps: {},
+    wrapper: authWrapper
+  });
+  expect(view.result.current.logColumns.columns).toEqual(columns);
+  expect(view.result.current.preferences.showContent).toBe(false);
+  const linked = [{ kind: 'service', width: 110 }, { kind: 'message', width: 240 }, { kind: 'time' }];
+  view.rerender({ logView: JSON.stringify({ version: 1, density: 'compact', wrap: false, columns: linked }) });
+  expect(view.result.current.logColumns.columns).toEqual(linked);
+  expect(onChange).not.toHaveBeenCalled();
+  expect(JSON.parse(localStorage.getItem(key)!)).toEqual(saved);
+  localStorage.removeItem(key);
+});
+
 it('shows an observed host field in new log views without inventing it when unavailable', () => {
   const wrapper = ({ children }: { children: ReactNode }) => (
     <MemoryRouter initialEntries={['/explore?signal=logs&timeRange=last-30m']}>{children}</MemoryRouter>
@@ -149,6 +216,38 @@ it('keeps old non-wrapping URLs on one line and persists explicit display prefer
   });
 });
 
+it('reopens the saved date width and position after hiding it, editing the other columns and reloading', () => {
+  localStorage.clear();
+  const date: LogColumn = { kind: 'time', width: 128 };
+  const visible: LogColumn[] = [{ kind: 'severity' }, date, { kind: 'message' }];
+  const base = { signal: 'logs' as const, timeRange: 'last-30m' as const };
+  const onChange = vi.fn<(encoded: string) => void>();
+  const setup = (columns: LogColumn[]) =>
+    renderHook(
+      () =>
+        useLogView(
+          { ...base, logView: JSON.stringify({ version: 1, density: 'compact', wrap: false, columns }) },
+          onChange
+        ),
+      { wrapper: authWrapper }
+    );
+  const first = setup(visible);
+  act(() => first.result.current.onPreferencesChange({ ...first.result.current.preferences, showTime: false }));
+  const hidden = parseLogView(onChange.mock.lastCall![0]).columns;
+  expect(hidden).toEqual([{ kind: 'severity' }, { kind: 'message' }]);
+  expect(readLogDisplayPreferences(scope).hiddenTime).toEqual({ index: 1, width: 128 });
+  expect(readLogDisplayPreferences({ ...scope, workspaceId: 'workspace-two' }).hiddenTime).toBeUndefined();
+  first.unmount();
+  const second = setup(hidden);
+  const edited: LogColumn[] = [...hidden, { kind: 'spanId' }];
+  act(() => second.result.current.logColumns.onColumnsChange(edited));
+  second.unmount();
+  const reopened = setup(edited);
+  expect(reopened.result.current.preferences.showTime).toBe(false);
+  act(() => reopened.result.current.onPreferencesChange({ ...reopened.result.current.preferences, showTime: true }));
+  expect(parseLogView(onChange.mock.lastCall![0]).columns).toEqual([...visible, { kind: 'spanId' }]);
+});
+
 it('restores and updates ordered columns through the authenticated preference key', () => {
   const key = exploreLogPreferenceKey('display', scope);
   localStorage.setItem(
@@ -175,6 +274,7 @@ it('restores and updates ordered columns through the authenticated preference ke
 });
 
 it('switches display defaults with the authenticated identity while the URL view keeps precedence', () => {
+  matchViewportWidth(1440);
   const aliceKey = exploreLogPreferenceKey('display', scope);
   localStorage.setItem(
     aliceKey,

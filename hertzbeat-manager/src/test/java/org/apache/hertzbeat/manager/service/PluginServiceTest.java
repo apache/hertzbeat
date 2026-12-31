@@ -39,12 +39,14 @@ import static org.mockito.Mockito.when;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
@@ -667,10 +669,10 @@ class PluginServiceTest {
         BlockingClassLoader blockingLoader = new BlockingClassLoader(
                 new URL[]{providerJar.toURI().toURL()});
         loaders.add(blockingLoader);
-        Field statusesField = PluginServiceImpl.class.getDeclaredField("PLUGIN_ENABLE_STATUS");
-        statusesField.setAccessible(true);
-        Map<String, Boolean> statuses = (Map<String, Boolean>) statusesField.get(null);
-        statuses.put(CallbackPlugin.class.getName(), true);
+        Field snapshotField = PluginServiceImpl.class.getDeclaredField("pluginStatusSnapshot");
+        snapshotField.setAccessible(true);
+        Object previousSnapshot = snapshotField.get(null);
+        setPluginStatusSnapshot(snapshotField, Map.of(CallbackPlugin.class.getName(), true), Map.of());
         when(metadataDao.findPluginMetadataByEnableStatusTrue()).thenReturn(List.of());
         Method reload = PluginServiceImpl.class.getDeclaredMethod("loadJarToClassLoader");
         reload.setAccessible(true);
@@ -706,9 +708,51 @@ class PluginServiceTest {
         } finally {
             allowCallback.countDown();
             blockingLoader.allowClose.countDown();
-            statuses.remove(CallbackPlugin.class.getName());
+            snapshotField.set(null, previousSnapshot);
             executor.shutdownNow();
         }
+    }
+
+    @Test
+    void syncingPluginStatusKeepsEnabledStateVisibleDuringReplacement() throws Exception {
+        PluginItem item = new PluginItem(RollbackMarker.class.getName(), PluginType.POST_ALERT);
+        PluginMetadata enabled = PluginMetadata.builder()
+                .id(80L).enableStatus(true).items(List.of(item)).build();
+        when(metadataDao.findAll()).thenReturn(List.of(enabled));
+        Field snapshotField = PluginServiceImpl.class.getDeclaredField("pluginStatusSnapshot");
+        snapshotField.setAccessible(true);
+        Object previousSnapshot = snapshotField.get(null);
+        Method sync = PluginServiceImpl.class.getDeclaredMethod("syncPluginStatus");
+        sync.setAccessible(true);
+        sync.invoke(pluginService);
+        ExecutorService executor = Executors.newFixedThreadPool(4);
+        try {
+            List<Future<?>> readers = new ArrayList<>();
+            for (int index = 0; index < 4; index++) {
+                readers.add(executor.submit(() -> {
+                    for (int iteration = 0; iteration < 2000; iteration++) {
+                        assertTrue(pluginService.pluginIsEnable(RollbackMarker.class));
+                    }
+                }));
+            }
+            for (int iteration = 0; iteration < 500; iteration++) {
+                sync.invoke(pluginService);
+            }
+            for (Future<?> reader : readers) {
+                reader.get(5, TimeUnit.SECONDS);
+            }
+        } finally {
+            snapshotField.set(null, previousSnapshot);
+            executor.shutdownNow();
+        }
+    }
+
+    private static void setPluginStatusSnapshot(Field snapshotField, Map<String, Boolean> enableStatus,
+                                                Map<String, Long> itemToPluginMetadataId)
+            throws ReflectiveOperationException {
+        Constructor<?> constructor = snapshotField.getType().getDeclaredConstructor(Map.class, Map.class);
+        constructor.setAccessible(true);
+        snapshotField.set(null, constructor.newInstance(enableStatus, itemToPluginMetadataId));
     }
 
     @Test

@@ -40,3 +40,21 @@ describe('current-page trace CSV', () => {
     expect(csv.split('\r\n')[2]).toContain('"missing","","1","0"');
   });
 });
+
+it('retains numeric trace identities and exact fractional milliseconds at the safe nanosecond boundary', () => {
+  const csv = tracePageCsv([
+    traceEvidenceFixture({
+      traceId: '00000000000000000000000000000001',
+      serviceName: '\rsvc',
+      rootSpanName: '@root,"op"\nnext',
+      durationNanos: Number.MAX_SAFE_INTEGER
+    })
+  ]);
+  expect(csv).toContain(`"'00000000000000000000000000000001","'\rsvc","'@root,""op""\nnext"`);
+  expect(csv).toContain(`"'9007199254.740991"`);
+});
+
+it.each(['=', '+', '-', '@', '\t', '\r'])('guards leading %j in an exported text field', prefix => {
+  const name = prefix + 'text';
+  expect(tracePageCsv([traceEvidenceFixture({ rootSpanName: name })])).toContain(`"'${name}"`);
+});

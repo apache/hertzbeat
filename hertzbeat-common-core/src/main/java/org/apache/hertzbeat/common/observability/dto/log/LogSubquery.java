@@ -21,6 +21,7 @@ package org.apache.hertzbeat.common.observability.dto.log;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.Map;
+import java.util.UUID;
 
 /** One bounded set filter whose child inherits only the trusted hard scope. */
 public final class LogSubquery {
@@ -35,14 +36,34 @@ public final class LogSubquery {
     /** Bounded child rank. */
     public record Rank(String direction, int limit, Measure measure) { }
 
-    /** Persistable filter descriptor without trusted scope. */
-    public record Descriptor(int version, String mainField, String operator, Child child, Rank rank) { }
+    /** Current workspace table and selected key column. */
+    public record Reference(String table, String column) { }
 
-    /** Parsed child predicate used only during execution. */
-    public record Filter(Descriptor descriptor, LogSearchExpression childSearch) { }
+    /** Values from one committed import. Imports disallow NUL within a cell and omit empty cells. */
+    public record Membership(UUID revision, String delimitedKeys) { }
+
+    /** Persistable filter descriptor without trusted scope. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Descriptor(int version, String mainField, String operator, Child child, Rank rank, Reference reference) {
+        public Descriptor(int version, String mainField, String operator, Child child, Rank rank) {
+            this(version, mainField, operator, child, rank, null);
+        }
+    }
+
+    /** Parsed child predicate or resolved inventory used only during execution. */
+    public record Filter(Descriptor descriptor, LogSearchExpression childSearch, Membership membership) {
+        public Filter(Descriptor descriptor, LogSearchExpression childSearch) {
+            this(descriptor, childSearch, null);
+        }
+    }
 
     /** Accepted request echoed with the effective operation. */
-    public record Executed(Map<String, String> parameters, Descriptor subquery, Map<String, Object> operation) { }
+    public record Executed(Map<String, String> parameters, Descriptor subquery, Map<String, Object> operation,
+                           @JsonInclude(JsonInclude.Include.NON_NULL) UUID referenceRevision) {
+        public Executed(Map<String, String> parameters, Descriptor subquery, Map<String, Object> operation) {
+            this(parameters, subquery, operation, null);
+        }
+    }
 
     /** Subquery result with one of the shared terminal result shapes. */
     public record Result(int version, LogFacets.Window window, Executed executed, Map<String, Object> result) { }

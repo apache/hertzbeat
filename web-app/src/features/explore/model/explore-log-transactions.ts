@@ -18,14 +18,32 @@
 import { z } from 'zod';
 import { logFacetFieldSchema } from '@/shared/log-field';
 import { validLogCalculatedMode } from './explore-log-calculated';
+export const MAX_RANKED_TRANSACTIONS = 500;
+const condition = z
+  .string()
+  .max(512)
+  .refine(text => text.trim().length > 0);
+export const transactionConditions = {
+  version: z.union([z.literal(1), z.literal(2)]),
+  startQuery: condition.optional(),
+  endQuery: condition.optional()
+};
+export function validTransactionVersion(value: {
+  version: number;
+  startQuery?: string | undefined;
+  endQuery?: string | undefined;
+}) {
+  return value.version === (value.startQuery !== undefined || value.endQuery !== undefined ? 2 : 1);
+}
 export const logTransactionStateSchema = z
   .object({
-    version: z.literal(1),
+    ...transactionConditions,
     field: z.string().max(266).refine(validTransactionField),
-    limit: z.number().int().min(1).max(100),
+    limit: z.number().int().min(1).max(MAX_RANKED_TRANSACTIONS),
     order: z.literal('related-count-desc')
   })
-  .strict();
+  .strict()
+  .refine(validTransactionVersion);
 export type LogTransactionState = z.infer<typeof logTransactionStateSchema>;
 export function validTransactionField(field: string) {
   const separator = field.indexOf(':');
@@ -38,11 +56,12 @@ export function validTransactionField(field: string) {
   );
 }
 export function parseLogTransactions(raw: string | undefined): LogTransactionState | undefined {
-  if (raw === undefined || raw.length > 2048) return undefined;
+  if (raw === undefined || raw.length > 8192) return undefined;
   try {
     const value = logTransactionStateSchema.parse(JSON.parse(raw));
-    const keys = [...raw.matchAll(/("(?:\\.|[^"\\])*")\s*:/gu)].map(match => JSON.parse(match[1]!) as unknown);
-    return keys.length === 4 && new Set(keys).size === 4 ? value : undefined;
+    const tokens = [...raw.matchAll(/("(?:\\.|[^"\\])*")\s*(:)?/gu)];
+    const keys = tokens.filter(token => token[2]).map(token => JSON.parse(token[1]!) as string);
+    return keys.length === Object.keys(value).length && new Set(keys).size === keys.length ? value : undefined;
   } catch {
     return undefined;
   }

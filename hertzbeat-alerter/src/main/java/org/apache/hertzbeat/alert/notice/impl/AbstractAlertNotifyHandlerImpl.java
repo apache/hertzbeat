@@ -23,11 +23,13 @@ import java.util.ResourceBundle;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.hertzbeat.alert.AlerterProperties;
 import org.apache.hertzbeat.common.entity.alerter.GroupAlert;
+import org.apache.hertzbeat.common.entity.alerter.NoticeReceiver;
 import org.apache.hertzbeat.common.entity.alerter.NoticeTemplate;
 import org.apache.hertzbeat.common.support.event.SystemConfigChangeEvent;
 import org.apache.hertzbeat.common.util.ResourceBundleUtil;
 import org.apache.hertzbeat.alert.notice.AlertNotifyHandler;
 import org.apache.hertzbeat.alert.notice.NoticeTemplateRenderer;
+import org.apache.hertzbeat.alert.util.NoticeReceiverMaskUtil;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.event.EventListener;
 import org.springframework.web.client.RestTemplate;
@@ -49,6 +51,17 @@ abstract class AbstractAlertNotifyHandlerImpl implements AlertNotifyHandler {
     protected String renderContent(NoticeTemplate noticeTemplate, GroupAlert alert) throws TemplateException, IOException {
         String consoleUrl = alerterProperties != null ? alerterProperties.getConsoleUrl() : null;
         return NoticeTemplateRenderer.renderContent(noticeTemplate, alert, consoleUrl, bundle);
+    }
+
+    /**
+     * Remove the receiver's secrets from provider text before a handler logs it. The dispatcher redacts the
+     * error a handler throws, but a line logged inside the handler is written before that.
+     * @param text provider response text or object to log, may be null
+     * @param receiver receiver whose secrets must not appear
+     * @return the text with each configured secret masked
+     */
+    protected static String redactSecrets(Object text, NoticeReceiver receiver) {
+        return NoticeReceiverMaskUtil.redactSecrets(String.valueOf(text), receiver);
     }
 
     protected String escapeJsonStr(String jsonStr){

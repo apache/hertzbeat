@@ -16,7 +16,12 @@
  */
 
 import { expect, it } from 'vitest';
-import { calculateLogField, parseLogCalculated } from './explore-log-calculated';
+import {
+  calculateLogField,
+  parseLogCalculated,
+  calculatedSampleCsv,
+  calculatedSampleRows
+} from './explore-log-calculated';
 import type { LogRow } from './explore-signal-contract';
 import { buildExplorePath, parseExploreQuery } from './explore-model';
 import { parseSavedExploreQuery } from './explore-saved-query-schema';
@@ -123,4 +128,29 @@ it('preserves an applied calculated field across URL, submission and saved query
   });
   expect(parseSavedExploreQuery({ ...query, logCalculated: 'broken' })).toBeUndefined();
   expect(buildSubmissionPatch(draftFromQuery({ ...query, logCalculated: 'broken' }))).toMatchObject({ valid: false });
+});
+
+it('exports only the computed sample with stable identifiers, explicit nulls and protected CSV fields', () => {
+  const exact = '1797750306018000011';
+  const rows = calculatedSampleRows(
+    [
+      { ...row, logRecordUid: 'log-1', timeUnixNano: exact, severityNumber: 9, body: '=SUM(1,2)' },
+      { ...row, body: { count: 1 } }
+    ],
+    [0, null]
+  );
+  expect(rows).toHaveLength(2);
+  expect(rows[0]).toEqual({
+    logRecordUid: 'log-1',
+    timeUnixNano: exact,
+    severity: 'INFO',
+    message: '=SUM(1,2)',
+    value: 0
+  });
+  expect(rows[1]).toMatchObject({ value: null, message: '{"count":1}' });
+  const csv = calculatedSampleCsv(rows, 'message');
+  expect(csv.split('\r\n')[0]).toBe('"logRecordUid","timeUnixNano","severity","message","message(1)"');
+  expect(csv).toContain("'" + exact);
+  expect(csv).toContain("'=SUM(1,2)");
+  expect(csv.split('\r\n')[1]).toMatch(/,"0"$/);
 });

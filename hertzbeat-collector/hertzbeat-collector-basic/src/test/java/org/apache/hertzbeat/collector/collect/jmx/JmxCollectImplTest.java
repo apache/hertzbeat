@@ -26,6 +26,9 @@ import org.apache.hertzbeat.common.entity.job.protocol.JmxProtocol;
 import org.apache.hertzbeat.common.entity.message.CollectRep;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Test case for {@link JmxCollectImpl}
@@ -67,6 +70,25 @@ class JmxCollectImplTest {
     @Test
     void supportProtocol() {
         assert DispatchConstants.PROTOCOL_JMX.equals(jmxCollect.supportProtocol());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"localhost", "jmx-server", "a", "jmx.example.com", "127.0.0.1", "::1"})
+    void preCheckShouldAcceptHostAndPort(String host) {
+        JmxProtocol jmx = JmxProtocol.builder().host(host).port("9999").build();
+        Metrics metrics = Metrics.builder().jmx(jmx).build();
+
+        assertDoesNotThrow(() -> jmxCollect.preCheck(metrics));
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"bad host", "host/path", "host:9999", "ldap://localhost", "${host}", "-host", ".host"})
+    void preCheckShouldRejectInvalidHost(String host) {
+        JmxProtocol jmx = JmxProtocol.builder().host(host).port("9999").build();
+        Metrics metrics = Metrics.builder().jmx(jmx).build();
+
+        assertThrows(IllegalArgumentException.class, () -> jmxCollect.preCheck(metrics));
     }
 
     @Test

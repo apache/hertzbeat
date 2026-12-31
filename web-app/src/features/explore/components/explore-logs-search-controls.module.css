@@ -16,6 +16,7 @@
  */
 
 .searchControls {
+  container: log-command / inline-size;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
@@ -28,14 +29,17 @@
   grid-template-columns: minmax(0, 1fr) auto;
 }
 .searchControls :global([data-log-add-actions]) {
-  min-width: calc(var(--hb-log-mode-width, 112px) - 32px - var(--hb-log-command-gap, 8px));
+  min-width: 0;
+  flex-wrap: wrap;
   justify-content: flex-end;
+  gap: var(--hb-toolbar-gap);
 }
 .searchControls > * {
   min-width: 0;
 }
 .searchInput {
   display: flex;
+  column-gap: var(--hb-toolbar-gap);
   align-items: center;
   min-width: 0;
 }
@@ -45,7 +49,6 @@
 }
 .queryRef {
   flex: 0 0 auto;
-  margin-right: 8px;
   font-weight: 600;
 }
 .queryError {
@@ -100,14 +103,14 @@
   gap: 4px;
 }
 .searchControls :global([data-log-query-actions] .ant-btn[aria-label]) {
-  width: 32px;
-  height: 32px;
+  width: var(--hb-workbench-control-height);
+  height: var(--hb-workbench-control-height);
   padding: 0;
 }
 .searchControls :global(.ant-btn),
 .searchControls :global(.ant-input-affix-wrapper),
 .searchControls :global(.ant-select-selector) {
-  height: 32px;
+  height: var(--hb-workbench-control-height);
   font-size: 13px;
 }
 .searchControls :global(.ant-input-affix-wrapper) {
@@ -125,7 +128,7 @@
 @media (max-width: 700px) {
   .searchControls {
     grid-template-columns: minmax(0, 1fr) auto;
-    row-gap: 6px;
+    row-gap: var(--hb-toolbar-gap);
   }
 
   .searchInput {

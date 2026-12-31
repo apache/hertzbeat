@@ -58,7 +58,7 @@ export function useMonitorInvestigation(monitor: Monitor | undefined, history: M
         // Invalid local time or stale identity must not create a partial handoff.
       }
     },
-    refetch: () => (monitor ? query.refetch() : Promise.resolve())
+    refetch: () => (monitor && exactWindow ? query.refetch({ cancelRefetch: false }) : Promise.resolve())
   };
 }
 

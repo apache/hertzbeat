@@ -54,6 +54,24 @@ class LogSubqueryParserTest {
     }
 
     @Test
+    void acceptsOnlyNamedReferenceMembershipWithoutClientKeysOrAuthority() {
+        String source = """
+                {"version":1,"parameters":{"start":"1000","end":"2000","searchSyntax":"structured-v1"},
+                "subquery":{"version":2,"mainField":"builtin:serviceName","operator":"in",
+                "reference":{"table":"shipment_assets","column":"service"}},
+                "operation":{"kind":"page","pageIndex":0,"pageSize":20,"sort":{"field":"timestamp","direction":"desc"}}}
+                """;
+        assertEquals(2, LogSubqueryParser.parse(source).filter().descriptor().version());
+        for (String extra : java.util.List.of("workspaceId", "keys", "revision")) {
+            assertThrows(IllegalArgumentException.class, () -> LogSubqueryParser.parse(
+                    source.replace("\"column\":", "\"" + extra + "\":\"other\",\"column\":")));
+        }
+        assertThrows(IllegalArgumentException.class, () -> LogSubqueryParser.parse(source.replace("serviceName", "body")));
+        assertThrows(IllegalArgumentException.class, () -> LogSubqueryParser.parse(source.replace("builtin:serviceName", "resource:workspace.id")));
+        assertThrows(IllegalArgumentException.class, () -> LogSubqueryParser.parse(source.replace("shipment_assets", "other.assets")));
+    }
+
+    @Test
     void acceptsDistinctCountSortByField() {
         String distinct = VALID.replace("\"measure\":{\"function\":\"count_all\"}",
                 "\"measure\":{\"function\":\"count_distinct\",\"field\":\"resource:host.name\"}");

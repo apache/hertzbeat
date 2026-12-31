@@ -99,7 +99,7 @@ class GreptimeStructuredLogStorageTest {
                 int limit = sql.indexOf(" LIMIT ");
                 assertTrue(limit < 0 || sql.indexOf(tree) < limit);
             }
-            assertTrue(captured.getFirst().endsWith("ORDER BY timestamp ASC, log_record_uid ASC LIMIT 10 OFFSET 10"));
+            assertTrue(captured.getFirst().endsWith("ORDER BY timestamp ASC, log_record_uid ASC" + GreptimeNativeLogs.DELIVERY_TIES + " LIMIT 10 OFFSET 10"));
         }
     }
 

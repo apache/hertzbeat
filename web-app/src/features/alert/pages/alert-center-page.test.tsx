@@ -156,7 +156,10 @@ describe('AlertCenterPage', () => {
     expect(document.querySelector('.ant-tag')).not.toBeInTheDocument();
   });
 
-  it('prioritizes alert meaning and scope over raw label syntax in each result row', () => {
+  it.each([
+    ['service.name', 'deployment.environment.name'],
+    ['service_name', 'deployment_environment_name']
+  ])('shows the service and deployment from %s in each result row', (serviceKey, environmentKey) => {
     controller.state = buildState({
       list: {
         kind: 'ready',
@@ -165,8 +168,8 @@ describe('AlertCenterPage', () => {
             ...record,
             commonLabels: {
               severity: 'info',
-              'service.name': 'checkout-api',
-              'deployment.environment.name': 'prod'
+              [serviceKey]: 'checkout-api',
+              [environmentKey]: 'prod'
             },
             commonAnnotations: { summary: 'Checkout latency exceeded the threshold.' }
           }

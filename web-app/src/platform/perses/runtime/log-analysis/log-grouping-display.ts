@@ -16,7 +16,14 @@
  */
 
 import type { TFunction } from 'i18next';
+import type { LogAnalysisGroup } from '../../logs/log-analysis';
 import type { LogGroupKey } from '../../logs/log-grouping';
+
+export type GroupActions = {
+  onGroup?: ((group: LogAnalysisGroup) => void) | undefined;
+  canOpenGroup?: ((group: LogAnalysisGroup) => boolean) | undefined;
+};
+
 export function logAnalysisGroupLabel(
   group: { keys?: LogGroupKey[] | undefined; kind: string | null; value: string | null },
   t: TFunction

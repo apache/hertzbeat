@@ -22,6 +22,7 @@ import type { QueryContext } from '@/shared/query-context';
 import type { ExploreQuery } from '../model/explore-model';
 import { exploreQueryKeys } from './explore-query-keys';
 
+const reader = { username: 'operator', workspaceId: 'default' };
 const context: QueryContext = {
   collectorId: 'collector-east',
   serviceName: 'checkout',
@@ -51,6 +52,14 @@ const metricQuery: ExploreQuery = {
 };
 
 describe('Explore Query Key factory', () => {
+  it('reloads trace results when only the exact Span ID changes', () => {
+    const query = { ...sharedQuery, signal: 'traces' } as const;
+    const keys = [undefined, '0123456789abcdef', '123456789abcdef0'].map(spanId =>
+      exploreQueryKeys.history({ ...query, spanId }, window, 0)
+    );
+    expect(new Set(keys.map(key => JSON.stringify(key))).size).toBe(3);
+  });
+
   it('owns investigation caches by context, exact window, identity, and refresh revision', () => {
     expect(exploreQueryKeys.traceInvestigation(context, window, 'trace-1', 'span-1', 4)).toEqual([
       'explore-investigation',
@@ -62,7 +71,7 @@ describe('Explore Query Key factory', () => {
       },
       { traceId: 'trace-1', spanId: 'span-1', source: 'external' }
     ]);
-    expect(exploreQueryKeys.logInvestigation(context, window, 'record-1', 5)).toEqual([
+    expect(exploreQueryKeys.logInvestigation(reader, context, window, 'record-1', 5)).toEqual([
       'explore-investigation',
       'log',
       {
@@ -70,7 +79,7 @@ describe('Explore Query Key factory', () => {
         window: '1000:2000',
         refreshRevision: 5
       },
-      { logRecordUid: 'record-1', source: 'external' }
+      { reader, logRecordUid: 'record-1', source: 'external' }
     ]);
   });
 
@@ -114,11 +123,11 @@ describe('Explore Query Key factory', () => {
     expect(exploreQueryKeys.traceInvestigation(context, window, 'trace-1', 'span-1', 4, 'self')).not.toEqual(
       exploreQueryKeys.traceInvestigation(context, window, 'trace-1', 'span-1', 4)
     );
-    expect(exploreQueryKeys.logInvestigation(context, window, 'record-1', 5, 'external')).toEqual(
-      exploreQueryKeys.logInvestigation(context, window, 'record-1', 5)
+    expect(exploreQueryKeys.logInvestigation(reader, context, window, 'record-1', 5, 'external')).toEqual(
+      exploreQueryKeys.logInvestigation(reader, context, window, 'record-1', 5)
     );
-    expect(exploreQueryKeys.logInvestigation(context, window, 'record-1', 5, 'self')).not.toEqual(
-      exploreQueryKeys.logInvestigation(context, window, 'record-1', 5)
+    expect(exploreQueryKeys.logInvestigation(reader, context, window, 'record-1', 5, 'self')).not.toEqual(
+      exploreQueryKeys.logInvestigation(reader, context, window, 'record-1', 5)
     );
   });
 

@@ -91,10 +91,16 @@ function TraceDetails({
   const { t } = useTranslation();
   return (
     <div className={styles.traceItems}>
-      <DashboardTraceSamples
-        signals={signals}
-        verifiedZero={data.errorCount === 0 && evidence.coverage?.mode === 'window'}
-      />
+      {data.totalCount === 0 && evidence.coverage?.mode === 'window' ? (
+        <p className={styles.traceEmpty} role="status">
+          {t('explore.empty.traces')}
+        </p>
+      ) : (
+        <DashboardTraceSamples
+          signals={signals}
+          verifiedZero={data.errorCount === 0 && evidence.coverage?.mode === 'window'}
+        />
+      )}
       {evidence.coverage?.mode === 'window' && data.totalCount > 0 && (
         <div className={styles.traceRatio}>
           {t('dashboard.v2.errorRatio')} <strong>{((data.errorCount / data.totalCount) * 100).toFixed(1)}%</strong>

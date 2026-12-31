@@ -27,13 +27,12 @@ type DetectionLifetime = {
 };
 
 export function useInstrumentationDetection(state: InstrumentationControllerState, lifetime: DetectionLifetime) {
-  const { draft, setDetection, setDetecting, setDetectionError } = state;
+  const { draft, guide, setDetection, setDetecting, setDetectionError, tokenAcknowledgementRequiredRef } = state;
   const { startedAtRef, timerRef, generationRef } = lifetime;
   const detect = useCallback(
     async function runDetection() {
       const currentGeneration = generationRef.current;
-      const start = startedAtRef.current;
-      if (start === undefined) {
+      if (!guide || tokenAcknowledgementRequiredRef.current) {
         setDetecting(false);
         setDetectionError(true);
         setDetection(undefined);
@@ -42,15 +41,15 @@ export function useInstrumentationDetection(state: InstrumentationControllerStat
       setDetecting(true);
       setDetectionError(false);
       try {
-        const response = await detectInstrumentationSignals(buildDetectionRequest(draft, start));
+        const response = await detectInstrumentationSignals(buildDetectionRequest(draft, startedAtRef.current));
         if (generationRef.current !== currentGeneration) return;
+        // Only a validated receipt for the current guide can establish the server's window.
+        startedAtRef.current = response.context.startedAt;
         setDetection(response);
-        if (response.polling.decision === 'continue_polling' && Date.now() < response.polling.deadlineAt) {
-          const remaining = response.polling.deadlineAt - Date.now();
-          const delay = response.polling.pollAfterMs;
-          if (delay && delay <= remaining) {
-            timerRef.current = window.setTimeout(() => void runDetection(), delay);
-          } else setDetecting(false);
+        const { decision, deadlineAt, pollAfterMs } = response.polling;
+        const remaining = deadlineAt - response.detectedAt;
+        if (decision === 'continue_polling' && pollAfterMs && remaining > 0) {
+          timerRef.current = window.setTimeout(() => void runDetection(), Math.min(remaining, pollAfterMs));
         } else {
           setDetecting(false);
         }
@@ -61,7 +60,17 @@ export function useInstrumentationDetection(state: InstrumentationControllerStat
         setDetection(undefined);
       }
     },
-    [draft, generationRef, setDetection, setDetecting, setDetectionError, startedAtRef, timerRef]
+    [
+      draft,
+      generationRef,
+      guide,
+      setDetection,
+      setDetecting,
+      setDetectionError,
+      startedAtRef,
+      timerRef,
+      tokenAcknowledgementRequiredRef
+    ]
   );
   return { detect, startNewDetection: () => restartDetection(state, lifetime, detect) };
 }
@@ -76,7 +85,7 @@ async function restartDetection(
   generationRef.current += 1;
   if (timerRef.current) window.clearTimeout(timerRef.current);
   timerRef.current = undefined;
-  startedAtRef.current = Date.now();
+  startedAtRef.current = undefined;
   state.setDetection(undefined);
   await detect();
 }

@@ -348,6 +348,26 @@ describe('alert center wire schemas', () => {
     expect(() => parseAlertGroupPage(pageResponse([group]), query)).toThrow(AlertContractError);
   });
 
+  it('accepts scoped groups from a Prometheus metric', () => {
+    const row = {
+      ...group,
+      commonLabels: { service_name: 'checkout', service_namespace: 'shop', deployment_environment_name: 'prod' }
+    };
+    const query = { ...firstPageQuery, serviceName: 'checkout', serviceNamespace: 'shop', environment: 'prod' };
+    expect(parseAlertGroupPage(pageResponse([row]), query).content).toHaveLength(1);
+  });
+
+  it.each(['prod', 'stage'])('rejects conflicting deployment labels on a group filtered to %s', environment => {
+    const row = {
+      ...group,
+      commonLabels: { 'deployment.environment.name': 'prod' },
+      groupLabels: { deployment_environment_name: 'stage' }
+    };
+    expect(() => parseAlertGroupPage(pageResponse([row]), { ...firstPageQuery, environment })).toThrow(
+      AlertContractError
+    );
+  });
+
   it('accepts rows whose backend-compatible labels satisfy the complete requested scope', () => {
     const scopedGroup = {
       ...group,

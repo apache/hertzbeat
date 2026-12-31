@@ -22,10 +22,10 @@ import { buildManagedOtelFileLogSourcesUpdate } from './collector-file-log-sourc
 import { buildManagedOtelPrometheusTargetsUpdate } from './collector-prometheus-source-schema';
 
 describe('managed Collector runtime config schema', () => {
-  it('reads a complete normalized legacy response and upgrades only editable core fields', () => {
-    const legacy = runtimeConfig({ schemaVersion: 1, revision: 7, environment: '' });
+  it('updates only editable core fields in the current runtime contract', () => {
+    const initial = runtimeConfig({ schemaVersion: 3, revision: 7, environment: '' });
 
-    const parsed = parseManagedOtelRuntimeConfig(legacy);
+    const parsed = parseManagedOtelRuntimeConfig(initial);
     const update = buildManagedOtelRuntimeConfigUpdate(parsed, {
       environment: 'staging',
       hostMetricsEnabled: true,
@@ -36,7 +36,7 @@ describe('managed Collector runtime config schema', () => {
     });
 
     expect(update).toEqual({
-      ...legacy,
+      ...initial,
       schemaVersion: 3,
       revision: 8,
       environment: 'staging',
@@ -45,8 +45,8 @@ describe('managed Collector runtime config schema', () => {
       resourceDetectors: ['SYSTEM', 'DOCKER'],
       telemetryFilterPresets: ['HEALTH_CHECK_TRACES']
     });
-    expect(update?.prometheusTargets).toEqual(legacy.prometheusTargets);
-    expect(update?.fileLogSources).toEqual(legacy.fileLogSources);
+    expect(update?.prometheusTargets).toEqual(initial.prometheusTargets);
+    expect(update?.fileLogSources).toEqual(initial.fileLogSources);
   });
 
   it('preserves schema-3 source policy fields including secret reference names without exposing values', () => {
@@ -126,25 +126,18 @@ describe('managed Collector runtime config schema', () => {
     expect(parseManagedOtelRuntimeConfig(runtimeConfig({ prometheusTargets: [target(change)] }))).toBeNull();
   });
 
-  it('rejects advanced source policy on schema 1 and 2 reads', () => {
-    expect(
-      parseManagedOtelRuntimeConfig(
-        runtimeConfig({ schemaVersion: 2, prometheusTargets: [target({ timeout: 'PT5S' })] })
-      )
-    ).toBeNull();
-    expect(parseManagedOtelRuntimeConfig(runtimeConfig({ schemaVersion: 1, hostMetricsScrapers: ['CPU'] }))).toBeNull();
+  it.each([1, 2, 4])('rejects unsupported configuration schema %i even with default settings', schemaVersion => {
+    expect(parseManagedOtelRuntimeConfig({ ...runtimeConfig({ environment: '' }), schemaVersion })).toBeNull();
   });
 
-  it.each([
-    { environment: 'staging' },
-    { resourceDetectors: ['SYSTEM'] },
-    { telemetryFilterPresets: ['HEALTH_CHECK_TRACES'] }
-  ])('rejects schema-1 governance beyond normalized Java defaults %#', change => {
-    expect(parseManagedOtelRuntimeConfig(runtimeConfig({ schemaVersion: 1, environment: '', ...change }))).toBeNull();
-  });
+  it.each([1, 2, 4])('refuses to rewrite a stale cached schema %i during edits', schemaVersion => {
+    const cached = parseManagedOtelRuntimeConfig(runtimeConfig());
+    if (!cached) throw new Error('Expected a valid starting configuration');
+    Object.assign(cached, { schemaVersion });
 
-  it('accepts schema-1 Java-normalized governance and scraper defaults', () => {
-    expect(parseManagedOtelRuntimeConfig(runtimeConfig({ schemaVersion: 1, environment: '' }))).not.toBeNull();
+    expect.soft(buildManagedOtelRuntimeConfigUpdate(cached, coreDraft())).toBeNull();
+    expect.soft(buildManagedOtelPrometheusTargetsUpdate(cached, [prometheusDraft()])).toBeNull();
+    expect.soft(buildManagedOtelFileLogSourcesUpdate(cached, [{ name: 'checkout', pathProfile: 'logs' }])).toBeNull();
   });
 
   it('rejects an invalid editable draft instead of dropping preserved fields', () => {

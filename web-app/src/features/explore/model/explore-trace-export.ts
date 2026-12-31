@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import { serializeCsv } from '@/shared/browser-download';
+import { serializeResultCsv } from './explore-result-csv';
 import type { TraceEvidence } from '@/shared/trace-evidence';
 
 export function tracePageCsv(rows: TraceEvidence[]) {
@@ -40,10 +40,16 @@ export function tracePageCsv(rows: TraceEvidence[]) {
       span.spanName,
       new Date(row.observedStartTime).toISOString(),
       row.rootState,
-      row.rootState === 'unique' && row.durationNanos != null ? row.durationNanos / 1_000_000 : null,
+      row.rootState === 'unique' && row.durationNanos != null ? exactMillis(row.durationNanos) : null,
       row.spanCount,
       row.errorSpanCount
     ];
   });
-  return serializeCsv([headers, ...values]);
+  return serializeResultCsv([headers, ...values]);
+}
+
+function exactMillis(nanos: number) {
+  const digits = String(nanos).padStart(7, '0');
+  const fractional = digits.slice(-6).replace(/0+$/u, '');
+  return digits.slice(0, -6) + (fractional ? '.' + fractional : '');
 }

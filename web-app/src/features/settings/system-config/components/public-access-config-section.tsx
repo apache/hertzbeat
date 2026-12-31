@@ -15,14 +15,16 @@
  * limitations under the License.
  */
 
-import { Button, Input, Typography } from 'antd';
-import { RightOutlined } from '@ant-design/icons';
+import { Button, Form, Input, Typography } from 'antd';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { OperationalFormActions, OperationalStatePanel } from '@/shared/operational-page';
+import { OperationalFormDetails, OperationalStatePanel } from '@/shared/operational-page';
+import formLayout from '@/shared/operational-page/operational-form.module.css';
 
-import { derivePublicAccessEndpoints, type PublicAccessConfigDraft } from '../model/public-access-config-model';
+import type { PublicAccessConfigDraft } from '../model/public-access-config-model';
+import { SystemConfigActions } from './system-config-editor';
+import { ServerOtlpFields } from './server-otlp-fields';
 import styles from './system-config-editor.module.css';
 
 type PublicAccessConfigSectionState =
@@ -45,23 +47,26 @@ type PublicAccessConfigSectionActions = {
 
 export function PublicAccessConfigSection({
   canConfigure,
+  intakeOnly = false,
   state,
   actions
 }: {
   canConfigure: boolean;
+  intakeOnly?: boolean;
   state: PublicAccessConfigSectionState;
   actions: PublicAccessConfigSectionActions;
 }) {
   const { t } = useTranslation();
 
   return (
-    <section className={styles.section} aria-labelledby="public-access-config-title">
-      <header className={styles.sectionHeading}>
-        <Typography.Title id="public-access-config-title" level={3}>
-          {t('systemConfig.publicAccess.title')}
-        </Typography.Title>
-        <Typography.Paragraph type="secondary">{t('systemConfig.publicAccess.description')}</Typography.Paragraph>
-      </header>
+    <section className={styles.section} aria-labelledby={intakeOnly ? undefined : 'public-access-config-title'}>
+      {!intakeOnly && (
+        <header className={styles.sectionHeading}>
+          <Typography.Title id="public-access-config-title" level={3}>
+            {t('systemConfig.publicAccess.title')}
+          </Typography.Title>
+        </header>
+      )}
       {state.kind === 'loading' && (
         <OperationalStatePanel kind="loading" title={t('systemConfig.publicAccess.loading')} presentation="quiet" />
       )}
@@ -78,7 +83,7 @@ export function PublicAccessConfigSection({
         />
       )}
       {state.kind === 'ready' && (
-        <PublicAccessReadySection canConfigure={canConfigure} state={state} actions={actions} />
+        <PublicAccessReadySection intakeOnly={intakeOnly} canConfigure={canConfigure} state={state} actions={actions} />
       )}
     </section>
   );
@@ -86,123 +91,72 @@ export function PublicAccessConfigSection({
 
 function PublicAccessReadySection({
   canConfigure,
+  intakeOnly = false,
   state,
   actions
 }: {
   canConfigure: boolean;
+  intakeOnly?: boolean;
   state: Extract<PublicAccessConfigSectionState, { kind: 'ready' }>;
   actions: PublicAccessConfigSectionActions;
 }) {
   const { t } = useTranslation();
-  const disabled = !canConfigure || state.saving;
+  const { current } = state;
   return (
-    <>
-      <div className={styles.form}>
-        <PublicAddressField
-          field="publicBaseUrl"
-          label={t('systemConfig.publicAccess.publicBaseUrl')}
-          help={t('systemConfig.publicAccess.publicBaseUrlHelp')}
-          value={state.current.publicBaseUrl}
-          disabled={disabled}
-          update={actions.update}
-        />
-        <OtlpOverrideFields draft={state.current} disabled={disabled} update={actions.update} />
-      </div>
-      {canConfigure && state.dirty && (
-        <OperationalFormActions>
-          <Button type="primary" loading={state.saving} disabled={!state.valid} onClick={actions.save}>
-            {t('common.save')}
-          </Button>
-          <Button disabled={state.saving} onClick={actions.discard}>
-            {t('systemConfig.discard')}
-          </Button>
-        </OperationalFormActions>
-      )}
-    </>
-  );
-}
-
-function OtlpOverrideFields({
-  draft,
-  disabled,
-  update
-}: {
-  draft: PublicAccessConfigDraft;
-  disabled: boolean;
-  update: (field: keyof PublicAccessConfigDraft, value: string) => void;
-}) {
-  const { t } = useTranslation();
-  const defaults = derivePublicAccessEndpoints(draft.publicBaseUrl);
-  const [advancedOpen, setAdvancedOpen] = useState(() =>
-    Boolean(draft.serverOtlpHttpEndpoint || draft.serverOtlpGrpcEndpoint)
-  );
-
-  return (
-    <details
-      className={styles.advanced}
-      open={advancedOpen}
-      onToggle={event => setAdvancedOpen(event.currentTarget.open)}
+    <Form<PublicAccessConfigDraft>
+      component="div"
+      layout="vertical"
+      name="public-access"
+      className={formLayout.form}
+      disabled={!canConfigure || state.saving}
+      fields={Object.entries(current).map(([name, value]) => ({ name, value }))}
+      onValuesChange={(changed: Partial<PublicAccessConfigDraft>) => {
+        for (const field of Object.keys(changed) as (keyof PublicAccessConfigDraft)[]) {
+          actions.update(field, changed[field] ?? '');
+        }
+      }}
     >
-      <summary className={styles.advancedSummary}>
-        <RightOutlined className={styles.advancedChevron} aria-hidden />
-        <span className={styles.advancedCopy}>
-          <span className={styles.advancedTitle}>{t('systemConfig.publicAccess.advancedTitle')}</span>
-          <Typography.Text type="secondary">{t('systemConfig.publicAccess.advancedHelp')}</Typography.Text>
-        </span>
-      </summary>
-      <div className={styles.advancedFields}>
-        <PublicAddressField
-          field="serverOtlpHttpEndpoint"
-          label={t('systemConfig.publicAccess.otlpHttp')}
-          help={t('systemConfig.publicAccess.otlpHttpHelp')}
-          value={draft.serverOtlpHttpEndpoint}
-          {...(defaults?.http ? { placeholder: defaults.http } : {})}
-          disabled={disabled}
-          update={update}
-        />
-        <PublicAddressField
-          field="serverOtlpGrpcEndpoint"
-          label={t('systemConfig.publicAccess.otlpGrpc')}
-          help={t('systemConfig.publicAccess.otlpGrpcHelp')}
-          value={draft.serverOtlpGrpcEndpoint}
-          {...(defaults?.grpc ? { placeholder: defaults.grpc } : {})}
-          disabled={disabled}
-          update={update}
-        />
-      </div>
-    </details>
+      {!intakeOnly && (
+        <Form.Item
+          name="publicBaseUrl"
+          label={t('systemConfig.publicAccess.publicBaseUrl')}
+          extra={t('systemConfig.publicAccess.publicBaseUrlHelp')}
+        >
+          <Input />
+        </Form.Item>
+      )}
+      {intakeOnly ? (
+        <ServerOtlpFields current={current} onUpdate={actions.update} />
+      ) : (
+        <OtlpOverrideFields current={current} onUpdate={actions.update} />
+      )}
+      <SystemConfigActions
+        {...state}
+        valid={
+          state.valid &&
+          (!intakeOnly || Boolean(current.serverOtlpHttpEndpoint.trim() || current.serverOtlpGrpcEndpoint.trim()))
+        }
+        canConfigure={canConfigure}
+        locked={state.saving}
+        onSave={actions.save}
+        onDiscard={actions.discard}
+      />
+    </Form>
   );
 }
 
-function PublicAddressField({
-  field,
-  label,
-  help,
-  value,
-  placeholder,
-  disabled,
-  update
-}: {
-  field: keyof PublicAccessConfigDraft;
-  label: string;
-  help: string;
-  value: string;
-  placeholder?: string;
-  disabled: boolean;
-  update: (field: keyof PublicAccessConfigDraft, value: string) => void;
-}) {
+function OtlpOverrideFields({ current, onUpdate }: React.ComponentProps<typeof ServerOtlpFields>) {
+  const { t } = useTranslation();
+  const [showOverrides, setShowOverrides] = useState(() =>
+    Boolean(current.serverOtlpHttpEndpoint || current.serverOtlpGrpcEndpoint)
+  );
   return (
-    <label className={styles.field}>
-      <span className={styles.label}>{label}</span>
-      <span className={styles.control}>
-        <Input
-          value={value}
-          placeholder={placeholder}
-          disabled={disabled}
-          onChange={event => update(field, event.target.value)}
-        />
-        <Typography.Text type="secondary">{help}</Typography.Text>
-      </span>
-    </label>
+    <OperationalFormDetails
+      label={t('systemConfig.publicAccess.advancedTitle')}
+      open={showOverrides}
+      onOpenChange={setShowOverrides}
+    >
+      <ServerOtlpFields current={current} onUpdate={onUpdate} />
+    </OperationalFormDetails>
   );
 }

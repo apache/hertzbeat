@@ -20,21 +20,17 @@ import { describe, expect, it } from 'vitest';
 import shellStyles from './hertzbeat-shell.module.css?raw';
 
 describe('shell content layout contract', () => {
-  it('contains narrow Explore header actions in the shared scroll spine without shrinking the status', () => {
+  it('reserves a complete action row below the full brand and status on narrow screens', () => {
     const narrow = shellStyles.match(/@media \(max-width:\s*700px\)(?<body>[\s\S]*?)(?=@media|$)/)?.groups?.body;
-    expect(narrow).toContain(".shell:has([data-explore-workspace='true'], [data-explore-investigation='true'])");
-    expect(narrow).toMatch(/\.headerSpine\s*>\s*:first-child\s*\{[^}]*flex:\s*0 0 auto/s);
-    // Native keyboard proof verifies this shared spine, including reverse traversal.
-    expect(narrow).toMatch(/\.headerSpine\s*\{[^}]*overflow-x:\s*auto[^}]*overflow-y:\s*hidden/s);
-    expect(narrow).toMatch(/\.headerActions\s*\{[^}]*flex:\s*none[^}]*min-width:\s*0/s);
-    expect(narrow).toMatch(/\.headerActions\s*\{[^}]*scroll-padding-inline:\s*8px[^}]*touch-action:\s*pan-x/s);
+    expect(narrow).toMatch(/\.brandSlot\s*\{\s*grid-area:\s*1 \/ 1;\s*\}/);
+    expect(narrow).toMatch(/\.headerSpine\s*>\s*:first-child\s*\{[^}]*grid-area:\s*1 \/ 2/);
+    expect(narrow).toMatch(/\.headerActions\s*\{[^}]*grid-area:\s*3 \/ 1 \/ 4 \/ -1/);
     expect(narrow).toMatch(
-      /\.headerActions\s*:is\(button, a\[href\], \[tabindex\]\)\s*\{[^}]*scroll-margin-inline:\s*8px/s
+      /\.headerActions\s*:is\(button, a\[href\], \[tabindex\]\)\s*\{[^}]*scroll-margin-inline:\s*8px/
     );
-    expect(narrow).toMatch(/\.headerActions\s*>\s*\*\s*\{[^}]*flex:\s*0 0 auto/s);
-    expect(narrow).toMatch(/\.headerAction,[\s\S]*\.accountButton\s*\{[^}]*height:\s*36px[^}]*min-width:\s*36px/s);
+    expect(narrow).toMatch(/\.headerActions\s*>\s*\*\s*\{[^}]*flex:\s*0 0 auto/);
+    expect(narrow).toMatch(/\.headerAction,[\s\S]*\.accountButton\s*\{[^}]*height:\s*36px[^}]*min-width:\s*36px/);
     expect(narrow).not.toContain('display: none');
-    expect(narrow).not.toContain('.brandSlot');
   });
 
   it('keeps the complete narrow header spine reachable for ordinary operational routes', () => {

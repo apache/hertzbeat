@@ -84,4 +84,46 @@ public class ScriptResponseParserTest {
         assertEquals("ok", row.getColumns(0));
         assertEquals(CommonConstants.NULL_VALUE, row.getColumns(1));
     }
+
+    @Test
+    void fillsMissingResponseTimeInAliasOrder() {
+        ScriptResponseParser.parseResponseDataByNetcat(
+                "control=ok\ntoken=abc==", List.of("control", "responseTime", "token"), builder, 100L);
+        assertEquals(List.of("ok", "100", "abc=="), builder.getValues(0).getColumnsList());
+    }
+
+    @Test
+    void fillsMissingResponseTimeForTabSeparatedOutput() {
+        ScriptResponseParser.parseResponseDataByNetcat(
+                "control\tok", List.of("ResponseTime", "control"), builder, 100L);
+        assertEquals(List.of("100", "ok"), builder.getValues(0).getColumnsList());
+    }
+
+    @Test
+    void keepsReportedResponseTime() {
+        ScriptResponseParser.parseResponseDataByNetcat(
+                "responseTime=42", List.of("responseTime"), builder, 100L);
+        assertEquals("42", builder.getValues(0).getColumns(0));
+    }
+
+    @Test
+    void keepsPlaceholderWhenDurationIsUnavailable() {
+        ScriptResponseParser.parseResponseDataByNetcat(
+                "control=ok", List.of("responseTime", "control"), builder, null);
+        assertEquals(List.of(CommonConstants.NULL_VALUE, "ok"), builder.getValues(0).getColumnsList());
+    }
+
+    @Test
+    void keepsExplicitlyEmptyDuration() {
+        ScriptResponseParser.parseResponseDataByNetcat(
+                "responseTime=", List.of("responseTime"), builder, 100L);
+        assertEquals("", builder.getValues(0).getColumns(0));
+    }
+
+    @Test
+    void keepsZeroDuration() {
+        ScriptResponseParser.parseResponseDataByNetcat(
+                "control=ok", List.of("control", "responseTime"), builder, 0L);
+        assertEquals(List.of("ok", "0"), builder.getValues(0).getColumnsList());
+    }
 }

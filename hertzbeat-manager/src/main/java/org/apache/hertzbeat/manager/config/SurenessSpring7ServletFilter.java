@@ -25,17 +25,27 @@ import com.usthe.sureness.processor.exception.IncorrectCredentialsException;
 import com.usthe.sureness.processor.exception.NeedDigestInfoException;
 import com.usthe.sureness.processor.exception.UnauthorizedException;
 import com.usthe.sureness.processor.exception.UnknownAccountException;
+import com.usthe.sureness.provider.SurenessAccount;
+import com.usthe.sureness.provider.SurenessAccountProvider;
+import com.usthe.sureness.subject.PrincipalMap;
 import com.usthe.sureness.subject.SubjectSum;
 import com.usthe.sureness.util.SurenessContextHolder;
+import io.jsonwebtoken.Claims;
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.FilterConfig;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.ServletRequest;
 import jakarta.servlet.ServletResponse;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Collection;
+import org.apache.hertzbeat.common.observability.gateway.AuthTokenScopes;
+import org.apache.hertzbeat.common.observability.gateway.ObservabilityAccessTokenGateway;
+import org.apache.hertzbeat.manager.setup.identity.AccountCredentialVerifier;
+import org.apache.hertzbeat.manager.setup.identity.VersionedAccount;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
@@ -59,9 +69,11 @@ public final class SurenessSpring7ServletFilter implements Filter {
     private static final String UNAUTHORIZED_BODY = "This account has no permission to access this resource";
 
     private final SecurityManager securityManager;
+    private final SurenessAccountProvider accounts;
 
-    public SurenessSpring7ServletFilter(SecurityManager securityManager) {
+    public SurenessSpring7ServletFilter(SecurityManager securityManager, SurenessAccountProvider accounts) {
         this.securityManager = securityManager;
+        this.accounts = accounts;
     }
 
     @Override
@@ -81,6 +93,10 @@ public final class SurenessSpring7ServletFilter implements Filter {
         SurenessContextHolder.clear();
         try {
             SubjectSum subject = securityManager.checkIn(servletRequest);
+            HttpServletRequest request = (HttpServletRequest) servletRequest;
+            if (ManagementRoutes.requiresAdministrator(request)) {
+                requireAdministrator(subject, request);
+            }
             if (subject != null) {
                 SurenessContextHolder.bindSubject(subject);
             }
@@ -114,6 +130,35 @@ public final class SurenessSpring7ServletFilter implements Filter {
                     || !WEBSOCKET.equals(response.getHeader(HttpHeaders.UPGRADE))) {
                 SurenessContextHolder.clear();
             }
+        }
+    }
+
+    private void requireAdministrator(SubjectSum subject, HttpServletRequest request) {
+        if (subject == null) {
+            throw new UnknownAccountException("A management identity is required");
+        }
+        Object roles = subject.getRoles();
+        if (subject.getPrincipal() == null || !(roles instanceof Collection<?> roleSet)
+                || !roleSet.contains("admin")) {
+            throw new UnauthorizedException("Administrator access required");
+        }
+        SurenessAccount account = accounts.loadAccount(subject.getPrincipal().toString());
+        if (!AccountCredentialVerifier.isAdministrator(account)) {
+            throw new UnauthorizedException("Administrator access required");
+        }
+        PrincipalMap claims = subject.getPrincipalMap();
+        if (claims == null) {
+            return;
+        }
+        if (ManagementRoutes.isDatabaseConsole(request)
+                && Boolean.TRUE.equals(claims.getPrincipal(ObservabilityAccessTokenGateway.CLAIM_MANAGED))) {
+            throw new UnauthorizedException("A managed token cannot access the database console");
+        }
+        if (claims.getPrincipal(Claims.SUBJECT) != null
+                && claims.getPrincipal(AuthTokenScopes.CLAIM_TOKEN_SCOPE) == null
+                && !VersionedAccount.matchesCredentialVersion(account,
+                        claims.getPrincipal(ObservabilityAccessTokenGateway.CLAIM_CREDENTIAL_VERSION))) {
+            throw new ExpiredCredentialsException("Management credentials are outdated");
         }
     }
 

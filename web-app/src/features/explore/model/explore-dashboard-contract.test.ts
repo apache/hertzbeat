@@ -107,7 +107,7 @@ it('rejects invalid typed sorting documents and malformed Explore handoff source
   expect(result.state).toBe('ready');
   if (result.state !== 'ready') throw new Error('Expected a typed log panel');
   const document = structuredClone(parseHertzBeatDashboardDocument(result.handoff.document));
-  const query = Object.values(document.spec.panels)[0]!.spec.queries[0].spec.plugin.spec.query;
+  const query = Object.values(document.spec.panels)[0]!.spec.queries[0]!.spec.plugin.spec.query;
   Object.assign(query, { logSort: { version: 1, field: 'attribute:duration', type: 'boolean', direction: 'desc' } });
   expect(() => parseHertzBeatDashboardDocument(document)).toThrow();
   expect(buildExploreDashboardHandoff({ signal: 'logs', timeRange: 'last-30m', logSort: '{}' }, options)).toMatchObject(
@@ -124,7 +124,7 @@ it('rejects invalid numeric-range documents and malformed Explore handoffs', asy
   );
   if (result.state !== 'ready') throw new Error('Expected numeric-range panel');
   const document = structuredClone(parseHertzBeatDashboardDocument(result.handoff.document));
-  const query = Object.values(document.spec.panels)[0]!.spec.queries[0].spec.plugin.spec.query;
+  const query = Object.values(document.spec.panels)[0]!.spec.queries[0]!.spec.plugin.spec.query;
   Object.assign(query, { logNumericRange: { ...range, min: 7 } });
   expect(() => parseHertzBeatDashboardDocument(document)).toThrow();
   expect(

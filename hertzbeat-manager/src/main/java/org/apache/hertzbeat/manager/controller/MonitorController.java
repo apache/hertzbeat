@@ -163,7 +163,7 @@ public class MonitorController {
     private ResponseEntity<Message<Void>> deleteMonitorById(final long id) {
         Monitor monitor = monitorService.getMonitor(id);
         if (monitor == null) {
-            return ResponseEntity.ok(Message.success("The specified monitoring was not queried, please check whether the parameters are correct"));
+            return ResponseEntity.ok(Message.fail(MONITOR_NOT_EXIST_CODE, "Monitor not exist."));
         }
         monitorService.deleteMonitor(id);
         return ResponseEntity.ok(Message.success("Delete success"));

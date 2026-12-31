@@ -95,6 +95,7 @@ describe('Explore signal contracts', () => {
           observedTimeUnixNano: null,
           severityNumber: 9,
           severityText: 'INFO',
+          eventName: 'invoice.paid',
           body: { event: ['paid', 1, true, null] },
           attributes: { nested: { ok: true } },
           droppedAttributesCount: 0,
@@ -111,6 +112,13 @@ describe('Explore signal contracts', () => {
       20
     );
     expect(page.content[0]?.body).toEqual({ event: ['paid', 1, true, null] });
+    expect(page.content[0]?.eventName).toBe('invoice.paid');
+    const check = (eventName: unknown) => parseLogPage(stableLogPage([{ ...page.content[0], eventName }]), 0, 20);
+    expect(check(null).content[0]?.eventName).toBeNull();
+    expect(() => check(123)).toThrow(ExploreSignalContractError);
+    expect(() => parseLogPage(stableLogPage([{ ...page.content[0], unexpected: true }]), 0, 20)).toThrow(
+      ExploreSignalContractError
+    );
   });
 
   it('rejects a numeric historical epoch timestamp instead of accepting rounded nanoseconds', () => {

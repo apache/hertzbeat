@@ -22,7 +22,11 @@ import { getTheme } from '@perses-dev/components';
 import type { RuntimeTheme } from '@/core/runtime-preferences';
 import { getHertzBeatVisualTokens, type HertzBeatVisualTokens } from '@/shared/theme/hertzbeat-theme';
 
-export function createHertzBeatPersesTheme(runtimeTheme: RuntimeTheme, contentSurface = false): Theme {
+export function createHertzBeatPersesTheme(
+  runtimeTheme: RuntimeTheme,
+  contentSurface = false,
+  appearance?: 'workbench'
+): Theme {
   const visual = getHertzBeatVisualTokens(runtimeTheme);
   const baseTheme = getTheme(visual.mode, {}, true);
   const shadows = [...baseTheme.shadows] as Theme['shadows'];
@@ -35,7 +39,7 @@ export function createHertzBeatPersesTheme(runtimeTheme: RuntimeTheme, contentSu
     shape: { borderRadius: visual.radius.control },
     palette,
     shadows,
-    typography: persesTypography(baseTheme, visual),
+    typography: persesTypography(baseTheme, visual, appearance),
     components: persesComponents(baseTheme, visual)
   });
 }
@@ -68,7 +72,11 @@ function persesPalette(baseTheme: Theme, visual: HertzBeatVisualTokens): NonNull
   };
 }
 
-function persesTypography(baseTheme: Theme, visual: HertzBeatVisualTokens): NonNullable<ThemeOptions['typography']> {
+function persesTypography(
+  baseTheme: Theme,
+  visual: HertzBeatVisualTokens,
+  appearance?: 'workbench'
+): NonNullable<ThemeOptions['typography']> {
   return {
     ...baseTheme.typography,
     fontFamily: visual.font.sans,
@@ -78,7 +86,11 @@ function persesTypography(baseTheme: Theme, visual: HertzBeatVisualTokens): NonN
     h3: { fontSize: '16px', fontWeight: 600, lineHeight: 1.35 },
     h4: { fontSize: '14px', fontWeight: 600, lineHeight: '20px' },
     body1: { fontSize: '13px', fontWeight: 400, lineHeight: '20px' },
-    body2: { fontSize: '12px', fontWeight: 400, lineHeight: '18px' },
+    body2: {
+      fontSize: appearance === 'workbench' ? `${visual.font.supportingSize / 16}rem` : '12px',
+      fontWeight: 400,
+      lineHeight: appearance === 'workbench' ? '1.125rem' : '18px'
+    },
     subtitle1: { fontSize: '13px', fontWeight: 600, lineHeight: '20px' },
     subtitle2: { fontSize: '12px', fontWeight: 600, lineHeight: '18px', textTransform: 'none' },
     button: { fontSize: '13px', fontWeight: 600, lineHeight: '16px', letterSpacing: 0, textTransform: 'none' },

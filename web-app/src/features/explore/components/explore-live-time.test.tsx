@@ -64,6 +64,7 @@ it('omits redundant incoming scope in the real Logs header without changing the 
   view.rerender(<ExploreLogsHeader controller={{ ...controller, query: { ...query, live: false } }} t={i18n.t} />);
   expect(screen.queryByText(i18n.t('explore.liveFlow.incoming'))).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: i18n.t('common.refresh') })).toBeEnabled();
+  fireEvent.click(screen.getByRole('button', { name: i18n.t('explore.timeRange') }));
   expect(
     screen
       .getAllByRole('textbox', { name: i18n.t('explore.timeRange') })

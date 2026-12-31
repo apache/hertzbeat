@@ -72,6 +72,10 @@ public class EntityWorkspaceAccessService {
         return findAccessibleEntitiesByIds(entityIds, currentRequestWorkspaceId());
     }
 
+    public List<ObserveEntity> findServiceNameCandidates(String workspaceId, Collection<String> normalizedNames) {
+        return entityWorkspaceQueryService.findServiceNameCandidates(normalizeWorkspaceId(workspaceId), normalizedNames);
+    }
+
     public List<ObserveEntity> findAccessibleEntities(String requestWorkspaceId, Sort sort) {
         String normalizedWorkspaceId = normalizeWorkspaceId(requestWorkspaceId);
         List<ObserveEntity> entities = entityWorkspaceQueryService.findEntities(normalizedWorkspaceId, sort);

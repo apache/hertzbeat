@@ -15,7 +15,10 @@
  * limitations under the License.
  */
 
-import { Button, Space } from 'antd';
+import type { ReactNode } from 'react';
+import styles from './explore-trace-population.module.css';
+import { Button } from 'antd';
+import { DownloadOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { saveBrowserDownload } from '@/shared/browser-download';
 import type { TracePageResult } from '../model/explore-signal-contract';
@@ -23,16 +26,20 @@ import { tracePageCsv } from '../model/explore-trace-export';
 
 export function ExploreTraceResultActions({
   data,
-  evidenceCurrent
+  evidenceCurrent,
+  children
 }: {
+  children?: ReactNode;
   data: TracePageResult;
   evidenceCurrent: boolean;
 }) {
   const { t } = useTranslation();
   return (
-    <Space wrap>
-      <small>{t(traceCoverageMessage(data.query), { count: data.query?.rowLimit ?? undefined })}</small>
+    <div className={styles.traceActions}>
       <Button
+        aria-label={t('exploreTrace.exportCurrentPage')}
+        title={t('exploreTrace.exportCurrentPage')}
+        icon={<DownloadOutlined aria-hidden />}
         disabled={!evidenceCurrent || data.content.length === 0}
         onClick={() =>
           saveBrowserDownload({
@@ -41,9 +48,17 @@ export function ExploreTraceResultActions({
           })
         }
       >
-        {t('exploreTrace.exportCurrentPage')}
+        <span data-result-export-label>{t('exploreTrace.resultTools.export')}</span>
       </Button>
-    </Space>
+      {children}
+    </div>
+  );
+}
+
+export function TraceCoverage({ query }: Pick<TracePageResult, 'query'>) {
+  const { t } = useTranslation();
+  return (
+    <small className={styles.coverage}>{t(traceCoverageMessage(query), { count: query?.rowLimit ?? undefined })}</small>
   );
 }
 

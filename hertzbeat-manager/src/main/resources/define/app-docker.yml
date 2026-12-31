@@ -249,7 +249,7 @@ metrics:
       - Status
     calculates:
       - id = Id
-      - name=$.Names[0]
+      - name=removePrefix($.'Names[0]', '/')
       - image = Image
       - command = Command
       - state = State
@@ -335,7 +335,7 @@ metrics:
       - $.cpu_stats.system_cpu_usage
       - $.precpu_stats.system_cpu_usage
     calculates:
-      - name=$.name
+      - name=removePrefix($.name, '/')
       - available_memory = $.memory_stats.limit
       - used_memory=$.memory_stats.usage
       - memory_usage=($.memory_stats.usage / $.memory_stats.limit) * 100

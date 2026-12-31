@@ -25,6 +25,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.hertzbeat.common.entity.dto.Message;
+import org.apache.hertzbeat.common.observability.gateway.MonitorAccessGateway;
 import org.apache.hertzbeat.manager.service.MetricsFavoriteService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -37,6 +38,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.Set;
 
 import static org.apache.hertzbeat.common.constants.CommonConstants.LOGIN_FAILED_CODE;
+import static org.apache.hertzbeat.common.constants.CommonConstants.MONITOR_NOT_EXIST_CODE;
 
 /**
  * Metrics Favorite Controller
@@ -49,6 +51,7 @@ import static org.apache.hertzbeat.common.constants.CommonConstants.LOGIN_FAILED
 public class MetricsFavoriteController {
 
     private final MetricsFavoriteService metricsFavoriteService;
+    private final MonitorAccessGateway monitorAccess;
 
     @PostMapping("/{monitorId}/{metricsName}")
     @Operation(summary = "Add metrics to favorites", description = "Add specific metrics to user's favorites")
@@ -58,6 +61,9 @@ public class MetricsFavoriteController {
         String user = getCurrentUser();
         if (user == null) {
             return ResponseEntity.ok(Message.fail(LOGIN_FAILED_CODE, "User not authenticated"));
+        }
+        if (!monitorAccess.monitorExists(monitorId)) {
+            return ResponseEntity.ok(Message.fail(MONITOR_NOT_EXIST_CODE, "Monitor not exist."));
         }
         metricsFavoriteService.addMetricsFavorite(user, monitorId, metricsName);
         return ResponseEntity.ok(Message.success("Metrics added to favorites successfully"));
@@ -73,6 +79,9 @@ public class MetricsFavoriteController {
         if (user == null) {
             return ResponseEntity.ok(Message.fail(LOGIN_FAILED_CODE, "User not authenticated"));
         }
+        if (!monitorAccess.monitorExists(monitorId)) {
+            return ResponseEntity.ok(Message.fail(MONITOR_NOT_EXIST_CODE, "Monitor not exist."));
+        }
         metricsFavoriteService.removeMetricsFavorite(user, monitorId, metricsName);
         return ResponseEntity.ok(Message.success("Metrics removed from favorites successfully"));
     }
@@ -83,6 +92,9 @@ public class MetricsFavoriteController {
         String user = getCurrentUser();
         if (user == null) {
             return ResponseEntity.ok(Message.fail(LOGIN_FAILED_CODE, "User not authenticated"));
+        }
+        if (!monitorAccess.monitorExists(monitorId)) {
+            return ResponseEntity.ok(Message.fail(MONITOR_NOT_EXIST_CODE, "Monitor not exist."));
         }
         Set<String> favoritedMetrics = metricsFavoriteService.getUserFavoritedMetrics(user, monitorId);
         return ResponseEntity.ok(Message.success(favoritedMetrics));

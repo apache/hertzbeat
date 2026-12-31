@@ -25,7 +25,11 @@ import type { TFunction } from 'i18next';
 import type { useExplorePageController } from '../controller/use-explore-page-controller';
 import { traceBackgroundPath, traceSiblingPaths } from '../model/explore-detail-workspace-model';
 import styles from '../components/explore-trace-drawer.module.css';
-import { ExploreFocusedTracePage } from './explore-focused-investigation';
+import { lazy, Suspense } from 'react';
+
+const ExploreFocusedTracePage = lazy(async () => ({
+  default: (await import('./explore-focused-investigation')).ExploreFocusedTracePage
+}));
 
 export function ExploreTraceDrawer({
   controller,
@@ -66,15 +70,17 @@ export function ExploreTraceDrawer({
         </div>
       }
     >
-      <ExploreFocusedTracePage
-        embedded
-        {...spanFilters}
-        query={query}
-        t={t}
-        updateQuery={controller.updateQuery}
-        time={controller.time}
-        openPath={controller.openPath}
-      />
+      <Suspense fallback={<span role="status">{t('common.loading')}</span>}>
+        <ExploreFocusedTracePage
+          embedded
+          {...spanFilters}
+          query={query}
+          t={t}
+          updateQuery={controller.updateQuery}
+          time={controller.time}
+          openPath={controller.openPath}
+        />
+      </Suspense>
     </Drawer>
   );
 }

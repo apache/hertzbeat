@@ -24,6 +24,7 @@ import { monitorHistoryLabel } from '../model/monitor-metric-labels';
 import { HistoryAvailabilityBoundary, HistoryChartEvidence, type HistoryChartImage } from './monitor-history-chart';
 import styles from './monitor-history-results.module.css';
 import { formatMetricTime, historyStatistics, selectedCurrentValue } from './monitor-history-values';
+import { MonitorDashboardAction } from './monitor-dashboard-action';
 import { SelectedHistoryControls } from './monitor-selected-history-controls';
 
 export function MonitorSelectedHistoryTray({
@@ -96,20 +97,32 @@ function SelectedHistoryHeader({
   image: HistoryChartImage | undefined;
 }) {
   const { t } = useTranslation();
-  const current = selectedCurrentValue(state, chart.metric.field);
+  const current = selectedCurrentValue(state, chart.metric);
   return (
     <header className={styles.selectedHistoryHeader}>
       <div className={styles.selectedHistoryIdentity}>
         <strong>{t('monitorMetrics.historyTrend')}:</strong>
         <span title={chart.metric.key}>{monitorHistoryLabel(state.metricLabels, chart.metric)}</span>
-        <span className={styles.currentMetricValue}>
-          {t('monitorMetrics.currentValue')}: {current.value}
-          {chart.metric.unit ? ` ${chart.metric.unit}` : ''}
-        </span>
-        <time>{formatMetricTime(current.time)}</time>
+        {current && (
+          <span className={styles.currentMetricValue}>
+            {t('monitorMetrics.currentValue')}: {current.value}
+            {chart.metric.unit ? ` ${chart.metric.unit}` : ''}
+          </span>
+        )}
+        {current && <time>{formatMetricTime(current.collectedAt ?? current.time)}</time>}
       </div>
+      {state.dashboardMonitor && 'window' in state.investigation && chart.metric.historySupported !== false && (
+        <MonitorDashboardAction
+          monitor={state.dashboardMonitor}
+          window={state.investigation.window}
+          chart={chart}
+          options={state.catalog.options}
+          labels={state.metricLabels}
+        />
+      )}
       <SelectedHistoryControls
         chart={chart}
+        title={monitorHistoryLabel(state.metricLabels, chart.metric)}
         actions={actions}
         investigationSignals={state.investigationSignals}
         image={image}

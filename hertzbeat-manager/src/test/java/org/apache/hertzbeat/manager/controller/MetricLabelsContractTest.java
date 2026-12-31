@@ -32,6 +32,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import org.apache.hertzbeat.common.observability.gateway.AuthTokenRequestContext;
 import org.apache.hertzbeat.manager.support.GlobalExceptionHandler;
@@ -89,7 +90,7 @@ class MetricLabelsContractTest {
 
     @Test
     void preservesCanonicalTupleAndOtherFiltersThroughTheActualController() throws Exception {
-        when(repository.findLabels(anyString(), any(), anyLong(), anyLong(), any(), anyInt()))
+        when(repository.findLabelsMatchingAny(anyString(), any(), anyLong(), anyLong(), any(), anyInt()))
                 .thenReturn(new MetricInventoryRepository.Labels("ready", false, List.of("http_route")));
         mvc.perform(get("/api/ingestion/otlp/metrics/labels").param("start", "1000").param("end", "2000")
                         .param("query", "duration_bucket").param("serviceName", "checkout")
@@ -97,16 +98,33 @@ class MetricLabelsContractTest {
                         .param("filter", "service_name=checkout,http_route!=/private"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.items[0]").value("http_route"));
         @SuppressWarnings("unchecked")
-        ArgumentCaptor<List<String>> matchers = ArgumentCaptor.forClass(List.class);
-        verify(repository).findLabels(org.mockito.ArgumentMatchers.eq("duration_bucket"), matchers.capture(),
+        ArgumentCaptor<List<List<String>>> alternatives = ArgumentCaptor.forClass(List.class);
+        verify(repository).findLabelsMatchingAny(org.mockito.ArgumentMatchers.eq("duration_bucket"), alternatives.capture(),
                 org.mockito.ArgumentMatchers.eq(1000L), org.mockito.ArgumentMatchers.eq(2000L),
                 org.mockito.ArgumentMatchers.isNull(), org.mockito.ArgumentMatchers.eq(100));
-        assertTrue(matchers.getValue().contains("hertzbeat_workspace_id=\"team-a\""));
-        assertTrue(matchers.getValue().contains("service_namespace=\"commerce\""));
-        assertTrue(matchers.getValue().contains("deployment_environment_name=\"prod\""));
-        assertTrue(matchers.getValue().contains("http_route!=\"/private\""));
-        assertTrue(matchers.getValue().contains("service_name=\"checkout\""));
-        assertEquals(1, matchers.getValue().stream().filter(value -> value.startsWith("service_name=")).count());
+        assertEquals(1, alternatives.getValue().size());
+        var matchers = alternatives.getValue().getFirst();
+        assertTrue(matchers.contains("hertzbeat_workspace_id=\"team-a\""));
+        assertTrue(matchers.contains("service_namespace=\"commerce\""));
+        assertTrue(matchers.contains("deployment_environment_name=\"prod\""));
+        assertTrue(matchers.contains("http_route!=\"/private\""));
+        assertTrue(matchers.contains("service_name=\"checkout\""));
+        assertEquals(1, matchers.stream().filter(value -> value.startsWith("service_name=")).count());
+    }
+
+    @Test
+    void labelDiscoveryAcceptsTheSameDisjunctionAsTheConsole() throws Exception {
+        var common = List.of("hertzbeat_workspace_id=\"team-a\"", "__name__=\"jobs\"", "service_name=\"checkout\"");
+        var web = new ArrayList<>(common);
+        web.add("pod=\"web\"");
+        var canary = new ArrayList<>(common);
+        canary.add("tier=\"canary\"");
+        when(repository.findLabelsMatchingAny("jobs", List.of(web, canary), 1000, 2000, null, 100))
+                .thenReturn(new MetricInventoryRepository.Labels("ready", false, List.of("pod")));
+        mvc.perform(get("/api/ingestion/otlp/metrics/labels")
+                        .param("start", "1000").param("end", "2000").param("query", "jobs")
+                        .param("serviceName", "checkout").param("filter", "pod=web OR tier=canary"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.items[0]").value("pod"));
     }
 
     @Test
@@ -126,6 +144,7 @@ class MetricLabelsContractTest {
     void invalidParametersRemain400WithTheActualGlobalAdvice() throws Exception {
         for (String[] invalid : List.of(new String[]{"start", "no-number"}, new String[]{"end", "500"},
                 new String[]{"query", "sum(metric)"}, new String[]{"filter", "not a valid clause"},
+                new String[]{"filter", "tier=main OR "},
                 new String[]{"filter", "hertzbeat_workspace_id=other"}, new String[]{"label", "x';drop"},
                 new String[]{"entityId", "not-id"}, new String[]{"limit", "101"})) {
             var request = get("/api/ingestion/otlp/metrics/labels")

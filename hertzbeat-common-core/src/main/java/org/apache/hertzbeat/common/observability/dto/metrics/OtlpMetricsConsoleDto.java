@@ -18,6 +18,10 @@
 package org.apache.hertzbeat.common.observability.dto.metrics;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonInclude;
+import java.util.List;
+import java.util.UUID;
+import org.apache.hertzbeat.common.observability.query.MetricReferenceJoin;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -30,6 +34,12 @@ import org.apache.hertzbeat.common.entity.dto.query.DatasourceQueryData;
 @AllArgsConstructor
 @NoArgsConstructor
 public class OtlpMetricsConsoleDto {
+
+    /** Frame metadata for a scalar gauge rollup whose missing unit was filled without changing its values. */
+    public static final String GAUGE_ROLLUP_UNIT = "gaugeRollupUnit";
+
+    /** Frame metadata for a previously untyped rollup of scalar percentile readings. */
+    public static final String PERCENTILE_ROLLUP_UNIT = "percentileRollupUnit";
 
     private Context context;
 
@@ -56,6 +66,21 @@ public class OtlpMetricsConsoleDto {
 
         @JsonIgnore
         private String workspaceId;
+
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        private String semanticMode;
+
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        private String semanticMetric;
+
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        private List<String> equivalentMetrics;
+
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        private MetricReferenceJoin referenceJoin;
+
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        private UUID referenceRevision;
 
         private Long entityId;
 

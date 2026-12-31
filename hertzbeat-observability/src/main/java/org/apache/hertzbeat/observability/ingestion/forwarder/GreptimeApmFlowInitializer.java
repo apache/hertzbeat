@@ -80,7 +80,7 @@ public class GreptimeApmFlowInitializer {
             return;
         }
         try {
-            List<String> statements = readFlowStatements();
+            List<String> statements = readFlowStatements(database(greptimeProperties.database()));
             for (String statement : statements) {
                 if (!executeStatement(greptimeProperties, statement)) {
                     return;
@@ -132,10 +132,13 @@ public class GreptimeApmFlowInitializer {
         return new HttpEntity<>("sql=" + UriUtils.encodeQueryParam(sql, StandardCharsets.UTF_8), headers);
     }
 
-    private List<String> readFlowStatements() throws IOException {
+    private List<String> readFlowStatements(String database) throws IOException {
         ClassPathResource resource = new ClassPathResource(APM_FLOW_RESOURCE);
         String sql = resource.getContentAsString(StandardCharsets.UTF_8);
-        return GreptimeSqlScript.statements(sql);
+        // Flow names are catalog-wide even when source and sink belong to a single database.
+        String name = "hertzbeat_apm_red_v2_1m_flow_" + database;
+        return GreptimeSqlScript.statements(sql.replace("hertzbeat_apm_red_v2_1m_flow_public",
+                "\"" + name.replace("\"", "\"\"") + "\""));
     }
 
     private void addAuthenticationHeader(HttpHeaders headers, GreptimeProperties greptimeProperties) {

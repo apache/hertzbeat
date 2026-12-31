@@ -17,10 +17,14 @@
 
 package org.apache.hertzbeat.manager.service.entity;
 
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.apache.hertzbeat.common.entity.manager.EntityIdentity;
+import org.apache.hertzbeat.common.entity.manager.ObserveEntity;
 import org.springframework.stereotype.Service;
 
 /**
@@ -30,9 +34,19 @@ import org.springframework.stereotype.Service;
 public class EntityIdentityReadModelService {
 
     private final EntityIdentityQueryService entityIdentityQueryService;
+    private final ObservedServiceRegistry observedServiceRegistry;
 
-    public EntityIdentityReadModelService(EntityIdentityQueryService entityIdentityQueryService) {
+    public EntityIdentityReadModelService(EntityIdentityQueryService entityIdentityQueryService,
+                                          ObservedServiceRegistry observedServiceRegistry) {
         this.entityIdentityQueryService = entityIdentityQueryService;
+        this.observedServiceRegistry = observedServiceRegistry;
+    }
+
+    Map<ObservedService, ObserveEntity> resolveObservedServices(Collection<ObservedService> services) {
+        Map<ObservedService, ObserveEntity> owners = new HashMap<>();
+        services.stream().collect(Collectors.groupingBy(ObservedService::workspace, Collectors.toSet()))
+                .forEach((workspace, group) -> owners.putAll(observedServiceRegistry.resolve(workspace, group)));
+        return owners;
     }
 
     public List<EntityIdentity> findIdentities(long entityId) {

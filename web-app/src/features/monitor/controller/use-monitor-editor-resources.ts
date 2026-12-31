@@ -18,6 +18,7 @@
 import type { UseQueryResult } from '@tanstack/react-query';
 import { useMemo } from 'react';
 
+import { catalogMonitorLabels, type CatalogMonitorContext } from '@/shared/navigation/catalog-monitor';
 import { classifyMonitorDetailReadError, classifyMonitorReadError } from '../api/monitor-api';
 import type { MonitorScrape } from '../model/monitor-contract';
 import { MonitorParamDraftError, type MonitorEditorDraft } from '../model/monitor-editor-model';
@@ -30,25 +31,17 @@ import {
 export type MonitorEditorEvidence =
   { kind: 'loading' } | { kind: 'missing' | 'invalid' | 'unavailable' | 'error' } | { kind: 'ready' };
 
-export function useMonitorEditorResources(input: ResourceInput) {
-  const {
-    app,
-    appDefines,
-    appGuidance,
-    apps,
-    collectors,
-    defines,
-    detail,
-    labelSuggestions,
-    scrape,
-    sdDefines,
-    source
-  } = useMonitorEditorResourceQueries(input);
+export function useMonitorEditorResources(input: ResourceInput, catalog: CatalogMonitorContext | undefined) {
+  const { app, appDefines, appGuidance, apps, collectors, defines, detail, labelSuggestions, scrape, sdDefines } =
+    useMonitorEditorResourceQueries(input);
+  const scope = catalog ? JSON.stringify(catalog) : `${input.mode}:${input.id ?? 'new'}`;
+  const sourceFor = (next: MonitorScrape, targetApp = app) => `${scope}:${targetApp}:${next}`;
   const canonical = useMemo(
     () =>
       createMonitorEditorCanonicalDraft({
         mode: input.mode,
         id: input.id,
+        initialLabels: catalogMonitorLabels(catalog?.identity),
         app,
         apps: apps.data,
         collectors: collectors.data,
@@ -62,6 +55,7 @@ export function useMonitorEditorResources(input: ResourceInput) {
       app,
       appDefines.data,
       apps.data,
+      catalog,
       collectors.data,
       defines,
       detail.data,
@@ -89,7 +83,8 @@ export function useMonitorEditorResources(input: ResourceInput) {
     labelSuggestions: labelSuggestions.data,
     retry,
     scrape,
-    source
+    source: sourceFor(scrape),
+    sourceFor
   };
 }
 
@@ -124,17 +119,13 @@ function resolveEvidence(
   scrape: MonitorScrape,
   canonical: MonitorEditorDraft | MonitorParamDraftError | undefined
 ): MonitorEditorEvidence {
-  if (isMissingEditRoute(input)) return { kind: 'missing' };
+  if (input.mode === 'edit' && (input.id === undefined || (queries.detail.data && !app))) return { kind: 'missing' };
   const readErrorKind = resolveReadErrorKind(queries);
   if (readErrorKind) return { kind: readErrorKind };
   if (canonical instanceof MonitorParamDraftError) return { kind: 'invalid' };
   if (isActiveResourcePending(input, queries, app, scrape)) return { kind: 'loading' };
   if (!canonical) return missingCanonicalEvidence(input, app);
   return { kind: 'ready' };
-}
-
-function isMissingEditRoute(input: ResourceInput) {
-  return input.mode === 'edit' && input.id === undefined;
 }
 
 function resolveReadErrorKind(queries: ResourceQueries): MonitorEditorEvidence['kind'] | undefined {

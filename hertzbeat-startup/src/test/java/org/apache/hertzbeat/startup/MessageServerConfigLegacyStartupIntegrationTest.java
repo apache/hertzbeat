@@ -125,6 +125,18 @@ class MessageServerConfigLegacyStartupIntegrationTest {
                 )
                 """);
         statement.execute("""
+                CREATE TABLE hzb_monitor (
+                    id BIGINT PRIMARY KEY,
+                    app VARCHAR(100)
+                )
+                """);
+        statement.execute("""
+                CREATE TABLE hzb_alert_define (
+                    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                    type VARCHAR(255)
+                )
+                """);
+        statement.execute("""
                 CREATE TABLE hzb_alert_single (
                     id BIGINT PRIMARY KEY,
                     fingerprint VARCHAR(255) NOT NULL

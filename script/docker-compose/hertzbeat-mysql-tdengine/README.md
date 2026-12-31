@@ -23,11 +23,27 @@
    If you want HertzBeat to prefer JDBC after restart, place `mysql-connector-j` in `ext-lib`.
    Oracle and DB2 still require external JDBC jars in `ext-lib`.
 
-3. Enter the deployment script docker-compose directory, execute
+3. In the directory containing the Compose file, create two independent, private install-specific secrets. `COMMON_SECRET`
+   is a 32-byte AES key that must be identical on Manager and every standalone
+   Collector. `CLUSTER_AUTH_ACTIVE_SECRET` is a separate message
+   authentication secret. Preserve both across upgrades and do not commit
+   `.env`.
+
+   ```shell
+   (
+     set -eC
+     umask 077
+     common=$(openssl rand -hex 16)
+     cluster=$(openssl rand -hex 32)
+     printf 'COMMON_SECRET=%s\nCLUSTER_AUTH_ACTIVE_SECRET=%s\n' "$common" "$cluster" > .env
+   )
+   ```
+
+4. Start the services from the same directory.
 
    `docker compose up -d`
 
-4. Enter tdengine to create hertzbeat database
+5. Enter tdengine to create hertzbeat database
 
    ```shell
    $ docker exec -it tdengine /bin/bash

@@ -51,6 +51,7 @@ vi.mock('@refinedev/core', () => ({
 }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('react-router-dom', () => ({
+  useLocation: () => ({ key: 'list' }),
   useSearchParams: () => [new URLSearchParams(refine.params), refine.setParams]
 }));
 vi.mock('../api/notice-receiver-api', async importOriginal => ({

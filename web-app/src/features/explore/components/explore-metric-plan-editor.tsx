@@ -15,11 +15,17 @@
  * limitations under the License.
  */
 
-import { useRef, useState } from 'react';
-import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
-import { Button, Dropdown, Input, type InputRef } from 'antd';
+import { useState } from 'react';
+import { PlusOutlined } from '@ant-design/icons';
+import { MetricFormulaRows } from './metric-formula-rows';
 import { useTranslation } from 'react-i18next';
-import { encodeMetricPlan, nextMetricReference, validateMetricPlan, type MetricPlan } from '@/platform/perses';
+import {
+  MetricAddRowButton,
+  encodeMetricPlan,
+  nextMetricReference,
+  validateMetricPlan,
+  type MetricPlan
+} from '@/platform/perses';
 import { MetricPlanIssues } from './metric-plan-issues';
 import { MetricPlanQueryRows } from './metric-plan-query-rows';
 import styles from './explore-metric-plan-editor.module.css';
@@ -59,26 +65,27 @@ function MetricPlanEditor(props: MetricPlanEditorProps) {
   const issues = validateMetricPlan(plan).filter(issue => !(pristineEmpty && issue.reason === 'metric'));
   return (
     <div className={styles.editor}>
-      <MetricPlanQueryRows {...props} />
+      <MetricPlanQueryRows {...props} issues={issues} />
       <MetricFormulaRows plan={plan} onChange={onChange} />
       <MetricPlanIssues issues={issues} />
       <div className={styles.actions} data-metric-authoring-footer>
-        <Button
+        <MetricAddRowButton
           type="text"
           icon={<PlusOutlined aria-hidden />}
-          disabled={plan.queries.length >= 4 || !nextRef}
+          kind="query"
+          count={plan.queries.length}
+          disabled={!nextRef}
           onClick={() => {
             if (!nextRef) return;
             onChange({ ...plan, queries: [...plan.queries, { refId: nextRef, metric: '' }] });
             props.onActiveRefChange(nextRef);
           }}
-        >
-          {t('explore.metricComposition.addQuery')}
-        </Button>
-        <Button
+        />
+        <MetricAddRowButton
           type="text"
           icon={<PlusOutlined aria-hidden />}
-          disabled={plan.formulas.length >= 4}
+          kind="formula"
+          count={plan.formulas.length}
           onClick={() => {
             const id = ['f1', 'f2', 'f3', 'f4'].find(
               candidate => !plan.formulas.some(formula => formula.id === candidate)
@@ -96,112 +103,12 @@ function MetricPlanEditor(props: MetricPlanEditorProps) {
                 ]
               });
           }}
-        >
-          {t('explore.metricComposition.addFormula')}
-        </Button>
+        />
         <details className={styles.syntaxHelp}>
           <summary>{t('explore.metricComposition.formulaHelp')}</summary>
           <p className={styles.hint}>{t('explore.metricComposition.formulaHint')}</p>
         </details>
       </div>
     </div>
-  );
-}
-
-function MetricFormulaRows({ plan, onChange }: Pick<MetricPlanEditorProps, 'plan' | 'onChange'>) {
-  return (
-    <>
-      {plan.formulas.map(formula => (
-        <MetricFormulaRow
-          key={formula.id}
-          formula={formula}
-          source={plan.queries[0]?.refId ?? 'a'}
-          onChange={expression =>
-            onChange({
-              ...plan,
-              formulas: plan.formulas.map(item => (item.id === formula.id ? { ...item, expression } : item))
-            })
-          }
-          onRemove={() => onChange({ ...plan, formulas: plan.formulas.filter(item => item.id !== formula.id) })}
-        />
-      ))}
-    </>
-  );
-}
-
-function MetricFormulaRow({
-  formula,
-  source,
-  onChange,
-  onRemove
-}: {
-  formula: MetricPlan['formulas'][number];
-  source: string;
-  onChange: (expression: string) => void;
-  onRemove: () => void;
-}) {
-  const { t } = useTranslation();
-  const input = useRef<InputRef>(null);
-  const functions = ['abs', 'log2', 'log10', 'pow', 'minimum', 'maximum'] as const;
-  const wrapped = (name: string) => wrapMetricFunction(name, formula.expression.trim() || source);
-  return (
-    <div className={styles.formula}>
-      <span className={styles.reference}>{formula.id}</span>
-      <Input
-        ref={input}
-        data-metric-plan-ref={formula.id}
-        aria-label={t('explore.metricComposition.formula', { ref: formula.id })}
-        maxLength={256}
-        value={formula.expression}
-        placeholder="a / b * 100"
-        onChange={event => onChange(event.target.value)}
-      />
-      <Dropdown
-        autoFocus
-        trigger={['click']}
-        menu={{
-          items: functions.map(name => ({
-            key: name,
-            disabled: wrapped(name).length > 256,
-            label: (
-              <span className={styles.functionOption}>
-                <code>{name}</code>
-                <span>{t(`explore.metricComposition.functions.${name}`)}</span>
-              </span>
-            )
-          })),
-          onClick: ({ key }) => {
-            onChange(wrapped(key));
-            input.current?.focus({ cursor: 'end' });
-          }
-        }}
-      >
-        <Button
-          aria-label={t('explore.metricComposition.addFunction', { ref: formula.id })}
-          title={t('explore.metricComposition.functionHelp')}
-        >
-          Σ {t('explore.metricComposition.functionLabel')}
-        </Button>
-      </Dropdown>
-      <RemoveFormulaButton formula={formula} onRemove={onRemove} />
-    </div>
-  );
-}
-
-function wrapMetricFunction(name: string, expression: string) {
-  const argumentsByName: Record<string, string> = { pow: ', 2', minimum: ', 0', maximum: ', 0' };
-  return `${name}(${expression}${argumentsByName[name] ?? ''})`;
-}
-
-function RemoveFormulaButton({ formula, onRemove }: { formula: MetricPlan['formulas'][number]; onRemove: () => void }) {
-  const { t } = useTranslation();
-  return (
-    <Button
-      type="text"
-      icon={<DeleteOutlined />}
-      onClick={onRemove}
-      aria-label={t('explore.metricComposition.removeFormula', { ref: formula.id })}
-      title={t('explore.metricComposition.removeFormula', { ref: formula.id })}
-    />
   );
 }

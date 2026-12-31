@@ -15,30 +15,35 @@
  * limitations under the License.
  */
 
-import {
-  buildExplorePath,
-  mergeExploreQuery,
-  parseExploreQuery,
-  signalSelectionPatch,
-  exploreHandoffState
-} from './explore-model';
-import type { ExploreQuery, TraceExploreQuery, LogExploreQuery } from './explore-query';
-export function buildTraceLogsPath(query: TraceExploreQuery, traceId: string, spanId: string | undefined) {
+import type { QueryContext } from '@/shared/query-context';
+
+import { buildExplorePath, parseExploreQuery, exploreQueryContext, exploreHandoffState } from './explore-model';
+import type { ExploreQuery, TraceExploreQuery, LogExploreQuery, MetricExploreQuery } from './explore-query';
+export function buildTraceLogsPath(
+  query: TraceExploreQuery,
+  traceId: string,
+  spanId: string | undefined,
+  scope?: QueryContext
+) {
   // The selected span belongs to the return context; only span-scoped log actions filter by it.
   const source = buildExplorePath({ ...query, traceId, spanId: spanId ?? query.spanId });
-  return buildExplorePath(
-    mergeExploreQuery(query, {
-      ...signalSelectionPatch('logs'),
-      traceId,
-      spanId,
-      resourceFilter: undefined,
-      attributeFilter: undefined,
-      traceReturnTo: source
-    })
-  );
+  return buildExplorePath({
+    ...(spanId ? (scope ?? exploreQueryContext(query)) : {}),
+    signal: 'logs',
+    timeRange: query.timeRange,
+    start: query.start,
+    end: query.end,
+    timeZone: query.timeZone,
+    source: query.source,
+    servicesReturnTo: query.servicesReturnTo,
+    dashboardReturnTo: query.dashboardReturnTo,
+    traceId,
+    spanId,
+    traceReturnTo: source
+  });
 }
 export function validatedTraceReturn(query: ExploreQuery): string | undefined {
-  if (query.signal !== 'logs') return undefined;
+  if (query.signal === 'traces') return undefined;
   const value = query.traceReturnTo;
   if (!value || value.length > 16384 || !value.startsWith('/explore?') || /[#\\\r\n]/u.test(value)) return undefined;
   const params = new URLSearchParams(value.slice('/explore?'.length));
@@ -48,12 +53,18 @@ export function validatedTraceReturn(query: ExploreQuery): string | undefined {
   return buildExplorePath(source) === value ? value : undefined;
 }
 
-function sameFocusedEvidence(source: ExploreQuery, query: LogExploreQuery) {
+function sameFocusedEvidence(source: ExploreQuery, query: LogExploreQuery | MetricExploreQuery) {
   if ((source.source ?? 'external') !== (query.source ?? 'external')) return false;
   if (source.signal !== 'traces' || exploreHandoffState(source) !== 'scoped') return false;
-  if (!source.traceId || /^0+$/u.test(source.traceId) || (source.spanId && /^0+$/u.test(source.spanId))) return false;
-  if (query.spanId != null && source.spanId !== query.spanId) return false;
-  return ['traceId', 'start', 'end', 'timeZone'].every(
-    key => source[key as keyof TraceExploreQuery] === query[key as keyof LogExploreQuery]
-  );
+  if (!hasTraceIdentity(source)) return false;
+  if (query.signal === 'logs' && !sameLogIdentity(source, query)) return false;
+  return source.start === query.start && source.end === query.end && source.timeZone === query.timeZone;
+}
+
+function hasTraceIdentity(source: TraceExploreQuery) {
+  return !!source.traceId && !/^0+$/u.test(source.traceId) && !(source.spanId && /^0+$/u.test(source.spanId));
+}
+
+function sameLogIdentity(source: TraceExploreQuery, query: LogExploreQuery) {
+  return source.traceId === query.traceId && (query.spanId == null || source.spanId === query.spanId);
 }

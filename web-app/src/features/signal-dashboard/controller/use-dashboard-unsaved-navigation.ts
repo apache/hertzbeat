@@ -83,7 +83,7 @@ export function useDashboardUnsavedNavigation(draft: DashboardEditor | undefined
 
 function isDirty(draft: DashboardEditor | undefined) {
   if (!draft) return false;
-  if (draft.mode !== 'edit' || !draft.original) return true;
+  if (draft.invalidPanelJson || draft.mode !== 'edit' || !draft.original) return true;
   const original = readSignalDashboard(draft.original);
   return original.kind !== 'document' || !isEqual(original.document, draft.document);
 }

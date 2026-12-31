@@ -17,10 +17,10 @@
 
 package org.apache.hertzbeat.alert.expr;
 
-import org.antlr.v4.runtime.CommonTokenStream;
+import org.antlr.v4.runtime.ParserRuleContext;
+import org.antlr.v4.runtime.misc.Interval;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.hertzbeat.common.support.exception.ExpressionVisitorException;
-import org.apache.hertzbeat.warehouse.db.QueryExecutor;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -41,15 +41,9 @@ public class AlertExpressionEvalVisitor extends AlertExpressionBaseVisitor<List<
     private static final String TIMESTAMP = "__timestamp__";
 
     private final Function<String, List<Map<String, Object>>> executeQuery;
-    private final CommonTokenStream tokens;
 
-    public AlertExpressionEvalVisitor(QueryExecutor executor, CommonTokenStream tokens) {
-        this(executor, tokens, false);
-    }
-
-    public AlertExpressionEvalVisitor(QueryExecutor executor, CommonTokenStream tokens, boolean preview) {
-        this.executeQuery = preview ? executor::executePreview : executor::execute;
-        this.tokens = tokens;
+    public AlertExpressionEvalVisitor(Function<String, List<Map<String, Object>>> executeQuery) {
+        this.executeQuery = executeQuery;
     }
 
     @Override
@@ -94,7 +88,7 @@ public class AlertExpressionEvalVisitor extends AlertExpressionBaseVisitor<List<
             Object leftVal = leftResult.get(0).get(SCALAR);
             for (Map<String, Object> rightItem : rightResult) {
                 Object rightVal = rightItem.getOrDefault(VALUE, null);
-                if (isValidValue(rightVal)) {
+                if (isMissingSample(rightVal)) {
                     continue;
                 }
                 Boolean match = compareOp(leftVal, type, rightVal);
@@ -115,7 +109,7 @@ public class AlertExpressionEvalVisitor extends AlertExpressionBaseVisitor<List<
             Object rightVal = rightResult.get(0).get(SCALAR);
             for (Map<String, Object> leftItem : leftResult) {
                 Object leftVal = leftItem.getOrDefault(VALUE, null);
-                if (isValidValue(leftVal)) {
+                if (isMissingSample(leftVal)) {
                     continue;
                 }
                 Boolean match = compareOp(leftVal, type, rightVal);
@@ -138,7 +132,7 @@ public class AlertExpressionEvalVisitor extends AlertExpressionBaseVisitor<List<
 
         for (Map<String, Object> leftItem : leftResult) {
             Object leftVal = leftItem.getOrDefault(VALUE, null);
-            if (isValidValue(leftVal)) {
+            if (isMissingSample(leftVal)) {
                 continue;
             }
             Map<String, Object> rightItem = rightMap.get(labelKey(leftItem));
@@ -146,7 +140,7 @@ public class AlertExpressionEvalVisitor extends AlertExpressionBaseVisitor<List<
                 continue;
             }
             Object rightVal = rightItem.get(VALUE);
-            if (isValidValue(rightVal)) {
+            if (isMissingSample(rightVal)) {
                 continue;
             }
             Boolean match = compareOp(leftVal, type, rightVal);
@@ -252,24 +246,28 @@ public class AlertExpressionEvalVisitor extends AlertExpressionBaseVisitor<List<
 
     @Override
     public List<Map<String, Object>> visitPromqlExpr(AlertExpressionParser.PromqlExprContext ctx) {
-        String rawPromql = tokens.getText(ctx.promql());
+        String rawPromql = sourceText(ctx.promql());
         return executeQuery.apply(rawPromql);
     }
 
     @Override
     public List<Map<String, Object>> visitSqlExpr(AlertExpressionParser.SqlExprContext ctx) {
-        String rawSql = tokens.getText(ctx.selectSql());
+        String rawSql = sourceText(ctx.selectSql());
         return executeQuery.apply(rawSql);
     }
 
     @Override
     public List<Map<String, Object>> visitSqlCallExpr(AlertExpressionParser.SqlCallExprContext ctx) {
-        return callSqlOrPromql(tokens.getText(ctx.string()));
+        return callSqlOrPromql(ctx.string().getText());
     }
 
     @Override
     public List<Map<String, Object>> visitPromqlCallExpr(AlertExpressionParser.PromqlCallExprContext ctx) {
-        return callSqlOrPromql(tokens.getText(ctx.string()));
+        return callSqlOrPromql(ctx.string().getText());
+    }
+
+    private static String sourceText(ParserRuleContext ctx) {
+        return ctx.start.getInputStream().getText(Interval.of(ctx.start.getStartIndex(), ctx.stop.getStopIndex()));
     }
 
     private List<Map<String, Object>> callSqlOrPromql(String text) {
@@ -278,14 +276,15 @@ public class AlertExpressionEvalVisitor extends AlertExpressionBaseVisitor<List<
     }
 
     /**
-     * Generate tag key (excluding `__name__` and `__value__` and `__timestamp__`)
+     * Match series by labels, independent of sample value, time and metric name.
      */
     private String labelKey(Map<String, Object> labelsMap) {
         if (null == labelsMap || labelsMap.isEmpty()) {
             return "-";
         }
         String key = labelsMap.entrySet().stream()
-                .filter(e -> !e.getKey().equals(VALUE) && !e.getKey().equals(NAME) && !e.getKey().equals(TIMESTAMP))
+                .filter(e -> !e.getKey().equals(VALUE) && !e.getKey().equals(NAME) && !e.getKey().equals(TIMESTAMP)
+                        && !e.getKey().equals("__ts__"))
                 .sorted(Map.Entry.comparingByKey())
                 .map(e -> e.getKey() + "=" + (e.getValue() == null ? "" : e.getValue()))
                 .collect(Collectors.joining(","));
@@ -307,8 +306,13 @@ public class AlertExpressionEvalVisitor extends AlertExpressionBaseVisitor<List<
         }
     }
 
-    private boolean isValidValue(Object val) {
-        return val == null || val instanceof List<?>;
+    private boolean isMissingSample(Object val) {
+        if (val == null || val instanceof List<?>) {
+            return true;
+        }
+        String text = val.toString();
+        return "Inf".equals(text) || "+Inf".equals(text) || "-Inf".equals(text)
+                || !Double.isFinite(parseStrToDouble(text));
     }
 
     private Boolean compareOp(Object leftVal, int opType, Object rightVal) {

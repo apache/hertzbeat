@@ -17,7 +17,13 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { persistSystemPreferences, readRuntimeLocale, readRuntimeTheme } from './runtime-preferences';
+import {
+  readNavigationCollapsed,
+  persistNavigationCollapsed,
+  persistSystemPreferences,
+  readRuntimeLocale,
+  readRuntimeTheme
+} from './runtime-preferences';
 
 describe('runtime preferences', () => {
   it('uses stable dark defaults and persists only supported values', () => {
@@ -33,6 +39,19 @@ describe('runtime preferences', () => {
     expect(readRuntimeTheme(storage)).toBe('compact');
   });
 
+  it('defaults to expanded navigation and preserves both manual choices across reads', () => {
+    const values = new Map<string, string>([['hertzbeat.navigation.collapsed', 'invalid']]);
+    const storage = {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => values.set(key, value)
+    };
+    expect(readNavigationCollapsed(storage)).toBe(false);
+    persistNavigationCollapsed(true, storage);
+    expect(readNavigationCollapsed(storage)).toBe(true);
+    persistNavigationCollapsed(false, storage);
+    expect(readNavigationCollapsed(storage)).toBe(false);
+  });
+
   it('treats unavailable browser storage as a non-fatal preference miss', () => {
     const blockedStorage = {
       getItem: () => {
@@ -43,6 +62,8 @@ describe('runtime preferences', () => {
       }
     };
 
+    expect(readNavigationCollapsed(blockedStorage)).toBe(false);
+    expect(() => persistNavigationCollapsed(true, blockedStorage)).not.toThrow();
     expect(readRuntimeLocale(blockedStorage)).toBeNull();
     expect(readRuntimeTheme(blockedStorage)).toBe('dark');
     expect(() => persistSystemPreferences({ locale: 'en_US', theme: 'compact' }, blockedStorage)).not.toThrow();

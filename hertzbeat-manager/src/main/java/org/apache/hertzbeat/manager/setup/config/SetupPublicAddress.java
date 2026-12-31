@@ -23,6 +23,7 @@ import java.net.URI;
 import java.util.Locale;
 import java.util.Optional;
 import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationIntakeProfileV2.IntakeEndpoint;
+import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationIntakeProfileV2.OtlpTransport;
 
 /** A validated operator-advertised address; validation is purely syntactic and never resolves DNS. */
 public record SetupPublicAddress(String value, Kind kind) {
@@ -59,6 +60,16 @@ public record SetupPublicAddress(String value, Kind kind) {
 
     public static Optional<SetupPublicAddress> serverOtlpEndpoint(String value) {
         return parse(value, Kind.SERVER_OTLP_ENDPOINT);
+    }
+
+    /** Validate new advertisements. Existing settings remain readable so operators can correct them. */
+    public static Optional<SetupPublicAddress> serverOtlpEndpoint(String value, OtlpTransport transport) {
+        return serverOtlpEndpoint(value).map(address -> {
+            if (!IntakeEndpoint.fromUrl(address.value()).supports(transport)) {
+                throw new IllegalArgumentException("Intake path is incompatible with the selected OTLP transport");
+            }
+            return address;
+        });
     }
 
     public static Optional<SetupPublicAddress> tryPublicBaseUrl(String value) {

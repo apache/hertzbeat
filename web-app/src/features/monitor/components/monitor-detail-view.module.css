@@ -17,6 +17,8 @@
 
 .identityContext {
   display: flex;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
   min-width: 0;
   align-items: center;
   gap: var(--hb-space-2);

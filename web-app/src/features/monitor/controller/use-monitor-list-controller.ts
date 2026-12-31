@@ -20,6 +20,7 @@ import { useSearchParams } from 'react-router-dom';
 
 import { useStringQueryDraft } from '@/shared/query-context';
 
+import { monitorStatusFilters } from '../model/monitor-contract';
 import { classifyMonitorReadError, loadMonitorApps, loadMonitors } from '../api/monitor-api';
 import {
   monitorAppOptions,
@@ -33,7 +34,7 @@ import { buildMonitorAppPickerGroups } from '../model/monitor-app-picker-model';
 import { useMonitorExport } from './use-monitor-export';
 import { useMonitorCapabilities } from './use-monitor-capabilities';
 import { useMonitorImport } from './use-monitor-import';
-import { useMonitorListCommands } from './use-monitor-list-commands';
+import { useMonitorListCommands, useMonitorRowCommands } from './use-monitor-list-commands';
 import { useMonitorListNavigation } from './use-monitor-list-navigation';
 import { useMonitorListResources } from './use-monitor-list-resources';
 import { useMonitorListSnapshot } from './use-monitor-list-snapshot';
@@ -54,6 +55,11 @@ export function useMonitorListController() {
   const selection = useMonitorSelection(monitorSelectionScope(query), source, records);
   const commands = useMonitorListCommands(source, reread, selection, capabilities);
   const navigation = useMonitorListNavigation(query, capabilities);
+  const rowCommands = useMonitorRowCommands(source, records, {
+    run: commands.run,
+    runBulk: commands.runBulk,
+    open: navigation.open
+  });
   const monitorExport = useMonitorExport(selection.selectedIds, capabilities);
   const monitorImport = useMonitorImport(reread, capabilities, () => selection.selectIds([]));
   const selectionActions = monitorSelectionActions(capabilities.canSelect, selection.selectIds);
@@ -72,7 +78,7 @@ export function useMonitorListController() {
       createPicker
     },
     actions: {
-      ...queryState.actions,
+      ...queryState.actions(commands.refresh),
       refresh: commands.refresh,
       openCreatePicker: () => {
         if (capabilities.canWrite) setCreatePicker({ open: true, search: '' });
@@ -83,9 +89,7 @@ export function useMonitorListController() {
         setCreatePicker({ open: false, search: '' });
         navigation.create(app);
       },
-      open: navigation.open,
-      run: commands.run,
-      runBulk: commands.runBulk,
+      ...rowCommands,
       exportSelected: monitorExport.exportSelected,
       exportAll: monitorExport.exportAll,
       copyInstance: commands.copyInstance,
@@ -106,33 +110,48 @@ function useMonitorListQueryState() {
   // Immediate filters change the result scope without committing text drafts.
   const searchDraft = useStringQueryDraft(query.search, query.search);
   const labelsDraft = useStringQueryDraft(query.labels, query.labels);
-  const updateQuery = (patch: Partial<MonitorQuery>) => setParams(writeMonitorQuery({ ...query, ...patch }));
+  const updateQuery = (patch: Partial<MonitorQuery>, refresh?: () => Promise<boolean>) => {
+    const next = writeMonitorQuery({ ...query, ...patch });
+    if (refresh && next.toString() === source) {
+      void refresh();
+      return;
+    }
+    setParams(next);
+  };
   return {
     query,
     source,
     draft: { search: searchDraft.value, labels: labelsDraft.value },
     setParams,
-    actions: {
+    actions: (refresh: () => Promise<boolean>) => ({
       setSearch: searchDraft.setValue,
       setLabels: labelsDraft.setValue,
+      clearFilter: (field: 'search' | 'labels') => {
+        if (query[field]) updateQuery({ [field]: '', pageIndex: 0 });
+      },
+      clearFilters: () => {
+        searchDraft.setValue('');
+        labelsDraft.setValue('');
+        updateQuery({ search: '', labels: '', app: '', status: monitorStatusFilters.all, pageIndex: 0 });
+      },
       submitSearch: () => {
         const search = searchDraft.value.trim();
         searchDraft.setValue(search);
-        updateQuery({ search, pageIndex: 0 });
+        updateQuery({ search, pageIndex: 0 }, refresh);
       },
       submitFilters: () => {
         const search = searchDraft.value.trim();
         const labels = labelsDraft.value.trim();
         searchDraft.setValue(search);
         labelsDraft.setValue(labels);
-        updateQuery({ search, labels, pageIndex: 0 });
+        updateQuery({ search, labels, pageIndex: 0 }, refresh);
       },
       changeApp: (app: string) => updateQuery({ app, pageIndex: 0 }),
       changeStatus: (status: string) => updateQuery({ status, pageIndex: 0 }),
       changeSort: (sort: MonitorQuery['sort'], order: MonitorQuery['order']) =>
         updateQuery({ sort, order, pageIndex: 0 }),
       changePage: (page: number, pageSize: number) => updateQuery({ pageIndex: page - 1, pageSize })
-    }
+    })
   };
 }
 

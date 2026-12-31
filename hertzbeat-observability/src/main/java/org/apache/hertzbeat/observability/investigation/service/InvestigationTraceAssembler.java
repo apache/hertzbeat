@@ -30,13 +30,23 @@ import org.apache.hertzbeat.common.observability.dto.investigation.TraceInvestig
 import org.apache.hertzbeat.common.observability.dto.investigation.TraceInvestigationView.Span;
 import org.apache.hertzbeat.common.observability.dto.investigation.TraceInvestigationView.TraceDetail;
 import org.apache.hertzbeat.observability.shared.query.ObservabilityQueryRequestException;
+import org.apache.hertzbeat.warehouse.repository.GreptimeLogResourceContext.TraceAdmission;
 import org.apache.hertzbeat.warehouse.repository.InvestigationQueryRepository.TraceSpanRow;
+import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
 /** Strictly validates and assembles a complete selected trace. */
-final class InvestigationTraceAssembler {
+@Component
+final class InvestigationTraceAssembler implements TraceAdmission {
 
-    private InvestigationTraceAssembler() {
+    @Override
+    public boolean accepts(String traceId, List<TraceSpanRow> rows) {
+        try {
+            assemble(traceId, null, rows);
+            return true;
+        } catch (MalformedTraceException | IllegalArgumentException malformed) {
+            return false;
+        }
     }
 
     static AssembledTrace assemble(String traceId, String selectedSpanId, List<TraceSpanRow> rows) {

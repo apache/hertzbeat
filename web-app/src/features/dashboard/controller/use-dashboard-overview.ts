@@ -71,9 +71,11 @@ export function useDashboardOverview(): DashboardOverview {
   const visibleAlerts = visiblePage(alerts);
   const visibleDown = visiblePage(monitors[3]!);
   const visibleSaved = visiblePage(saved);
+  const recent = monitors[0]!;
   return {
     distribution,
     monitorState,
+    recentMonitors: recentMonitorRows(recent),
     downMonitors: visibleDown?.content.slice(0, 2) ?? [],
     downState: dashboardReadState(monitors[3]!),
     alerts: visibleAlerts?.content.slice(0, 4) ?? [],
@@ -113,6 +115,12 @@ function useDashboardSavedDirectory(session: ReturnType<typeof useSession>['sess
 
 function visiblePage<T>(query: { isSuccess: boolean; isFetching: boolean; data: T | undefined }) {
   return query.isSuccess && !query.isFetching ? query.data : undefined;
+}
+
+function recentMonitorRows(
+  read: UseQueryResult<Awaited<ReturnType<typeof loadMonitors>>>
+): DashboardOverview['recentMonitors'] {
+  return visiblePage(read)?.content.slice(0, 5) ?? (read.isError ? 'error' : 'loading');
 }
 
 function monitorDistributionRead(monitors: UseQueryResult<Awaited<ReturnType<typeof loadMonitors>>>[]) {

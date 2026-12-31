@@ -33,18 +33,18 @@ const query = {
     order: 'measure-desc'
   })
 };
-it('migrates saved toplist to Logs while retaining its measure and group scope', () => {
-  const migratedAnalysis = encodeLogAnalysis({
-    ...parseLogAnalysis(query.logAnalysis),
-    representation: 'logs'
-  });
+it('restores the toplist, measure, sort and group scope on return from Logs', () => {
   const saved = readSavedQuery(buildSavedQueryPayload(query, 'measure-proof', 'Measure proof', ''));
   expect(saved).toMatchObject({
     kind: 'ready',
-    query: { ...query, query: '"a OR b"', searchSyntax: 'structured-v1', logAnalysis: migratedAnalysis }
+    query: { ...query, query: '"a OR b"', searchSyntax: 'structured-v1' }
   });
   if (saved.kind !== 'ready' || saved.query.signal !== 'logs') throw new Error('Expected saved Logs query');
-  expect(parseLogAnalysis(saved.query.logAnalysis!)).toMatchObject({ measure, representation: 'logs' });
+  expect(parseLogAnalysis(saved.query.logAnalysis!)).toMatchObject({
+    measure,
+    representation: 'toplist',
+    order: 'measure-desc'
+  });
   const path = logAnalysisDrilldownPath(
     query,
     { from: 1000, to: 2000 },
@@ -57,7 +57,9 @@ it('migrates saved toplist to Logs while retaining its measure and group scope',
   expect(JSON.parse(target.logGroupSelection!).groups).toEqual([
     { field: 'attribute:status', kind: 'value', value: 'ok' }
   ]);
-  expect(target.returnTo).toBeUndefined();
+  expect(target.returnTo).toBeDefined();
+  const back = parseExploreQuery(new URLSearchParams(target.returnTo!.split('?')[1]));
+  expect(back).toMatchObject({ ...saved.query, start: 1000, end: 2000 });
   expect(parseLogAnalysis(target.logAnalysis!)).toEqual(DEFAULT_LOG_ANALYSIS);
 });
 it('preserves SUM throughput through saved queries and exact drilldown return', () => {

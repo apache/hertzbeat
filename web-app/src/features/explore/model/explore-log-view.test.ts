@@ -61,6 +61,16 @@ it('keeps display outside query and evidence identity', () => {
   );
   expect(exploreEvidenceScopeKey(display)).toBe(exploreEvidenceScopeKey(query));
 });
+it('round-trips explicit column widths through the route and saved view without changing evidence identity', () => {
+  const resized = { ...view, columns: view.columns.map((column, index) => ({ ...column, width: 120 + index * 200 })) };
+  const saved = { ...query, logView: encodeLogView(resized) };
+  expect(parseLogView(saved.logView)).toEqual(resized);
+  expect(parseSavedExploreQuery(saved)).toMatchObject(saved);
+  expect(exploreEvidenceScopeKey(saved)).toBe(exploreEvidenceScopeKey(query));
+  expect(parseExploreQuery(new URL(buildExplorePath(saved), 'http://local').searchParams)).toMatchObject(saved);
+  for (const width of [0, 63, 2001, 120.5, '120'])
+    expect(() => parseLogView(JSON.stringify({ ...view, columns: [{ kind: 'message', width }] }))).toThrow();
+});
 it('rejects corrupt views without overwriting the saved record', () => {
   expect(() => parseLogView('{broken')).toThrow();
   expect(parseSavedExploreQuery({ ...query, logView: '{broken' })).toBeUndefined();

@@ -1,0 +1,104 @@
+diff --git a/lib/GaugeChartBase.js b/lib/GaugeChartBase.js
+--- a/lib/GaugeChartBase.js
++++ b/lib/GaugeChartBase.js
+@@ -74,7 +74,7 @@
+                         show: true,
+                         width: progressWidth,
+                         itemStyle: {
+-                            color: 'auto'
++                            color: data.color ?? 'auto'
+                         }
+                     },
+                     axisLine: {
+@@ -116,7 +116,7 @@
+                             '-49%'
+                         ],
+                         itemStyle: {
+-                            color: 'auto'
++                            color: data.color ?? 'auto'
+                         }
+                     },
+                     axisLine: axisLine,
+@@ -129,7 +129,7 @@
+                             0,
+                             '-9%'
+                         ],
+-                        color: 'inherit',
++                        color: data.color ?? 'inherit',
+                         fontSize: valueFontSize,
+                         formatter: data.value === null ? // at this level because the `formatter` function argument is `NaN`
+                         // when the value is `null`, making it difficult to differentiate
+diff --git a/lib/GaugeChartPanel.js b/lib/GaugeChartPanel.js
+--- a/lib/GaugeChartPanel.js
++++ b/lib/GaugeChartPanel.js
+@@ -142,12 +142,17 @@
+             overflowX: gaugeData.length > 1 ? 'scroll' : 'auto'
+         },
+         children: gaugeData.map((series, seriesIndex)=>{
++            // Compare unrounded values. ECharts assigns exact segment ends to the previous color.
++            const stepIndex = typeof series.value === 'number' ? (thresholds.steps ?? []).reduce((match, step, index) =>
++                series.value >= (thresholds.mode === 'percent' ? step.value * thresholdMax / 100 : step.value) ? index : match, -1) : -1;
++            const color = stepIndex < 0 ? (thresholds.defaultColor ?? thresholdsColors.defaultColor)
++                : (thresholds.steps[stepIndex].color ?? thresholdsColors.palette[stepIndex] ?? thresholdsColors.defaultColor);
+             const fontSize = getResponsiveValueFontSize(series.value ?? null, format, chartWidth, contentDimensions.height);
+             return /*#__PURE__*/ _jsx(Box, {
+                 children: /*#__PURE__*/ _jsx(GaugeChartBase, {
+                     width: chartWidth,
+                     height: contentDimensions.height,
+-                    data: series,
++                    data: { ...series, color },
+                     format: format,
+                     axisLine: axisLine,
+                     max: thresholdMax,
+diff --git a/lib/cjs/GaugeChartBase.js b/lib/cjs/GaugeChartBase.js
+--- a/lib/cjs/GaugeChartBase.js
++++ b/lib/cjs/GaugeChartBase.js
+@@ -84,7 +84,7 @@
+                         show: true,
+                         width: progressWidth,
+                         itemStyle: {
+-                            color: 'auto'
++                            color: data.color ?? 'auto'
+                         }
+                     },
+                     axisLine: {
+@@ -126,7 +126,7 @@
+                             '-49%'
+                         ],
+                         itemStyle: {
+-                            color: 'auto'
++                            color: data.color ?? 'auto'
+                         }
+                     },
+                     axisLine: axisLine,
+@@ -139,7 +139,7 @@
+                             0,
+                             '-9%'
+                         ],
+-                        color: 'inherit',
++                        color: data.color ?? 'inherit',
+                         fontSize: valueFontSize,
+                         formatter: data.value === null ? // at this level because the `formatter` function argument is `NaN`
+                         // when the value is `null`, making it difficult to differentiate
+diff --git a/lib/cjs/GaugeChartPanel.js b/lib/cjs/GaugeChartPanel.js
+--- a/lib/cjs/GaugeChartPanel.js
++++ b/lib/cjs/GaugeChartPanel.js
+@@ -165,12 +165,17 @@
+             overflowX: gaugeData.length > 1 ? 'scroll' : 'auto'
+         },
+         children: gaugeData.map((series, seriesIndex)=>{
++            // Compare unrounded values. ECharts assigns exact segment ends to the previous color.
++            const stepIndex = typeof series.value === 'number' ? (thresholds.steps ?? []).reduce((match, step, index) =>
++                series.value >= (thresholds.mode === 'percent' ? step.value * thresholdMax / 100 : step.value) ? index : match, -1) : -1;
++            const color = stepIndex < 0 ? (thresholds.defaultColor ?? thresholdsColors.defaultColor)
++                : (thresholds.steps[stepIndex].color ?? thresholdsColors.palette[stepIndex] ?? thresholdsColors.defaultColor);
+             const fontSize = getResponsiveValueFontSize(series.value ?? null, format, chartWidth, contentDimensions.height);
+             return /*#__PURE__*/ (0, _jsxruntime.jsx)(_material.Box, {
+                 children: /*#__PURE__*/ (0, _jsxruntime.jsx)(_GaugeChartBase.GaugeChartBase, {
+                     width: chartWidth,
+                     height: contentDimensions.height,
+-                    data: series,
++                    data: { ...series, color },
+                     format: format,
+                     axisLine: axisLine,
+                     max: thresholdMax,

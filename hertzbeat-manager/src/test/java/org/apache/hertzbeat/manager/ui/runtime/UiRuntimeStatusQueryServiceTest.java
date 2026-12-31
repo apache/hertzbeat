@@ -234,7 +234,8 @@ class UiRuntimeStatusQueryServiceTest {
                 "private runtime detail",
                 failureCode,
                 ManagedOtelRuntimeStatus.RuntimeTelemetry.unavailable(false),
-                List.of());
+                List.of(),
+                ManagedOtelRuntimeStatus.OtlpGatewayStatus.disabled());
     }
 
     private void assertCollectors(RuntimeStatusResponse response, State state, int total, int online,

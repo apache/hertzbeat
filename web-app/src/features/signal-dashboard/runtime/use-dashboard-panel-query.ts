@@ -30,8 +30,12 @@ export function useDashboardPanelQuery(
     timeZone?: string | undefined;
   }
 ) {
-  const resolution = resolveDashboardPanelQuery(input);
-  const queryIdentity = JSON.stringify([resolution, input.timeZone]);
+  const resolutions = input.panel.spec.queries.map((_, queryIndex) =>
+    resolveDashboardPanelQuery({ ...input, queryIndex })
+  );
+  const resolution = resolutions.find(item => item.state !== 'ready') ??
+    resolutions[0] ?? { state: 'invalid' as const };
+  const queryIdentity = JSON.stringify([resolutions, input.timeZone]);
   const instanceId = useId();
   const { panelId, refreshRevision } = input;
   const queryKey = useMemo(
@@ -42,9 +46,16 @@ export function useDashboardPanelQuery(
   const enabled = input.enabled && resolution.state === 'ready';
   const result = useQuery({
     queryKey,
-    queryFn: ({ signal }) => {
+    queryFn: async ({ signal }) => {
       if (resolution.state !== 'ready') throw new Error('Invalid dashboard query');
-      return executePanelQuery(resolution.query, signal, input.timeZone);
+      const [first, ...additional] = await Promise.all(
+        resolutions.map(item => {
+          if (item.state !== 'ready') throw new Error('Invalid dashboard query');
+          return executePanelQuery(item.query, signal, input.timeZone);
+        })
+      );
+      if (!first) throw new Error('Missing dashboard query');
+      return { ...first, additional };
     },
     enabled,
     retry: false,

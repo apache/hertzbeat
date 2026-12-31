@@ -15,7 +15,8 @@
  * limitations under the License.
  */
 
-import { Alert, Button, Typography } from 'antd';
+import { Button, Space, Typography } from 'antd';
+import { useRef, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { InstrumentationDraft } from '../model/instrumentation-flow';
@@ -24,12 +25,17 @@ import type {
   CatalogResponse,
   DetectionResponse,
   GuideBlock,
-  RenderResponse,
-  Signal
+  RenderResponse
 } from '../model/instrumentation-v2-contract';
+import type { ReceiptCatalogActionsView } from '../model/receipt-catalog-actions-model';
 import { InstrumentationDetectionPanel } from './instrumentation-detection-panel';
+import { selectedTransport } from '../model/instrumentation-setup';
+import { launchAdvice } from '../model/instrumentation-launch';
+import { instructionKey } from '../model/instrumentation-instructions';
+import { InstrumentationTroubleshooting } from './instrumentation-troubleshooting';
 import { InstrumentationGuideBlocks } from './instrumentation-guide-blocks';
-import { translateBackend } from './instrumentation-i18n';
+import { InstrumentationSelection } from './instrumentation-selection';
+import { CopyIssuedToken } from './issued-token';
 import styles from './instrumentation-guide.module.css';
 
 export function InstrumentationGuideWorkspace(props: {
@@ -41,95 +47,79 @@ export function InstrumentationGuideWorkspace(props: {
   detection?: DetectionResponse;
   detecting: boolean;
   detectionError: boolean;
+  receiptActions?: ReceiptCatalogActionsView;
   onCopy: (block: GuideBlock) => Promise<void>;
   onEdit: () => void;
   onDetect: () => void;
   onNewCheck: () => void;
-  onOpen: (signal: Signal) => void;
+  metric?: { name?: string | undefined; loading: boolean } | undefined;
   onAcknowledgeToken?: () => void;
 }) {
+  const check = useRef<HTMLElement>(null);
+  const showCheck = () => {
+    check.current?.scrollIntoView({ block: 'start' });
+    check.current?.focus({ preventScroll: true });
+  };
   return (
     <div className={styles.workspace}>
-      {props.tokenAcknowledgementRequired && <TokenAcknowledgement onAcknowledge={props.onAcknowledgeToken} />}
-      <SelectionSummary
+      <InstrumentationSelection
         catalog={props.catalog}
         draft={props.draft}
-        editingDisabled={Boolean(props.tokenAcknowledgementRequired)}
-        onEdit={props.onEdit}
+        edit={{ disabled: Boolean(props.tokenAcknowledgementRequired), onClick: props.onEdit }}
       />
       <div className={styles.workspaceBody}>
-        <InstrumentationGuideBlocks guide={props.guide} token={props.token} onCopy={props.onCopy} />
-        <DestinationRail {...props} />
+        <InstrumentationGuideBlocks
+          guide={props.guide}
+          token={props.token}
+          onCopy={props.onCopy}
+          parameters={props.draft.parameters}
+          transport={selectedTransport(props.guide.recipeId, props.guide.intakeProfile, props.draft.transport)}
+          hostPlatform={props.draft.environment === 'vm' ? props.draft.platform : undefined}
+          onCheck={showCheck}
+          onBegin={props.onDetect}
+          environment={props.draft.environment}
+          locked={props.tokenAcknowledgementRequired}
+          active={props.detecting}
+          failed={props.detectionError}
+          response={props.detection}
+        />
+        <DestinationRail
+          {...props}
+          focusRef={check}
+          onAcknowledgeToken={() => {
+            props.onAcknowledgeToken?.();
+            showCheck();
+          }}
+        />
       </div>
     </div>
   );
 }
 
-function TokenAcknowledgement(props: { onAcknowledge: (() => void) | undefined }) {
+function TokenAcknowledgement(props: { token: string; onAcknowledge: (() => void) | undefined }) {
   const { t } = useTranslation();
   return (
-    <Alert
-      type="warning"
-      showIcon
-      message={t('instrumentation.token.guideAcknowledgementRequired')}
-      action={
-        <Button size="small" onClick={() => props.onAcknowledge?.()}>
-          {t('instrumentation.token.acknowledge')}
-        </Button>
-      }
-    />
-  );
-}
-
-function SelectionSummary(props: {
-  catalog: CatalogResponse;
-  draft: InstrumentationDraft;
-  editingDisabled: boolean;
-  onEdit: () => void;
-}) {
-  const { t } = useTranslation();
-  const source = props.catalog.sources.find(item => item.id === props.draft.sourceId);
-  const dimensions = ['framework', 'method', 'environment', 'platform'] as const;
-  return (
-    <aside className={styles.summary}>
-      <div className={styles.railHeading}>
-        <Typography.Text strong>{t('instrumentation.v2.selection')}</Typography.Text>
-        <Button size="small" type="link" disabled={props.editingDisabled} onClick={props.onEdit}>
-          {t('common.edit')}
-        </Button>
-      </div>
-      {source && (
-        <SummaryRow label={t('instrumentation.v2.sourceLabel')} value={translateBackend(t, source.labelKey)} />
-      )}
-      {dimensions.map(field =>
-        props.draft[field] ? (
-          <SummaryRow
-            key={field}
-            label={t(`instrumentation.field.${field === 'environment' ? 'deploymentEnvironment' : field}`)}
-            value={t(`instrumentation.${field}.${props.draft[field]}`, { defaultValue: props.draft[field] })}
-          />
-        ) : null
-      )}
-      <SummaryRow label={t('instrumentation.field.serviceName')} value={props.draft.service.name} />
-    </aside>
-  );
-}
-
-function SummaryRow({ label, value }: { label: string; value: string }) {
-  return (
-    <div className={styles.summaryRow}>
-      <Typography.Text type="secondary">{label}</Typography.Text>
-      <Typography.Text>{value}</Typography.Text>
+    <div role="note" className={styles.saveToken}>
+      <Typography.Text>{t('instrumentation.token.guideAcknowledgementRequired')}</Typography.Text>
+      <Space size="small" wrap>
+        <CopyIssuedToken token={props.token} />
+        <Button onClick={() => props.onAcknowledge?.()}>{t('instrumentation.token.acknowledge')}</Button>
+      </Space>
     </div>
   );
 }
 
-function DestinationRail(props: Parameters<typeof InstrumentationGuideWorkspace>[0]) {
+function DestinationRail({
+  focusRef,
+  ...props
+}: Parameters<typeof InstrumentationGuideWorkspace>[0] & { focusRef: Ref<HTMLElement> }) {
   const { t } = useTranslation();
-  const endpoints = intakeEndpointEntries(props.guide.intakeProfile);
+  const profile = props.guide.intakeProfile;
+  const chosen = selectedTransport(props.guide.recipeId, profile, props.draft.transport);
+  const endpoints = intakeEndpointEntries(profile).filter(([id]) => id === chosen);
   return (
-    <aside className={styles.statusRail}>
-      <Typography.Text strong>{t('instrumentation.v2.destination')}</Typography.Text>
+    <aside ref={focusRef} tabIndex={-1} className={styles.statusRail} aria-label={t('instrumentation.v2.destination')}>
+      <Typography.Title level={3}>{t('instrumentation.v2.destination')}</Typography.Title>
       <Typography.Text>{t(`instrumentation.v2.profileKind.${props.guide.intakeProfile.kind}`)}</Typography.Text>
       {endpoints.map(([transport, endpoint]) => (
         <div key={transport} className={styles.endpoint}>
@@ -145,13 +135,31 @@ function DestinationRail(props: Parameters<typeof InstrumentationGuideWorkspace>
           {t(props.token ? 'instrumentation.token.ready' : 'instrumentation.token.notGenerated')}
         </Typography.Text>
       )}
+      {props.tokenAcknowledgementRequired && (
+        <TokenAcknowledgement token={props.token} onAcknowledge={props.onAcknowledgeToken} />
+      )}
       <InstrumentationDetectionPanel
+        parameters={props.draft.parameters}
+        signals={props.guide.signals}
+        navigationDisabled={Boolean(props.tokenAcknowledgementRequired)}
         {...(props.detection ? { response: props.detection } : {})}
+        {...(props.receiptActions ? { receiptActions: props.receiptActions } : {})}
         detecting={props.detecting}
         error={props.detectionError}
         onRetry={props.onDetect}
         onNewCheck={props.onNewCheck}
-        onOpen={props.onOpen}
+        metric={props.metric}
+      />
+      <InstrumentationTroubleshooting
+        launch={launchAdvice(
+          props.guide.recipeId,
+          instructionKey(props.guide),
+          props.draft.parameters,
+          props.draft.environment
+        )}
+        guide={props.guide}
+        response={props.detection}
+        error={props.detectionError}
       />
     </aside>
   );

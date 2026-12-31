@@ -108,3 +108,25 @@ it('allows a personal metric favorite without changing or opening its saved quer
   expect(reopen).not.toHaveBeenCalled();
   expect(model.remove).not.toHaveBeenCalled();
 });
+
+it('keeps ready signals available when another directory fails and can refresh all groups', () => {
+  const model = {
+    query: { signal: 'traces', timeRange: 'last-30m' },
+    open: true,
+    groups: [
+      { signal: 'traces', state: 'ready', records: [] },
+      { signal: 'metrics', state: 'transport_error', records: [] }
+    ],
+    refresh: vi.fn(),
+    setOpen: vi.fn()
+  } as unknown as SavedQueriesViewModel;
+  render(
+    <I18nextProvider i18n={i18n}>
+      <ExploreSavedQueryDrawer model={model} />
+    </I18nextProvider>
+  );
+  expect(screen.getByText(i18n.t('exploreSaved.empty'))).toBeVisible();
+  expect(screen.getByText(i18n.t('exploreSaved.states.transport_error'))).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: i18n.t('common.refresh') }));
+  expect(model.refresh).toHaveBeenCalledOnce();
+});

@@ -44,8 +44,10 @@ class GreptimeLogSortTest {
             var sql = GreptimeLogSort.suffix(new LogSort(1, "attribute:duration", "number", direction), 20, 10);
             assertTrue(GreptimeLogSort.projection(new LogSort(1, "attribute:duration", "number", direction)).contains("TRY_CAST("));
             assertTrue(GreptimeLogSort.projection(new LogSort(1, "attribute:duration", "number", direction)).contains("1.7976931348623157e308"));
+            assertTrue(sql.contains("COALESCE(raw_sort_integer, TRY_CAST(raw_sort_value AS DECIMAL(20,0)))"));
+            assertTrue(GreptimeLogSort.projection(new LogSort(1, "attribute:duration", "number", direction)).contains(" AS raw_sort_integer"));
             assertTrue(sql.endsWith(direction.toUpperCase(java.util.Locale.ROOT)
-                    + " NULLS LAST, timestamp DESC, log_record_uid DESC LIMIT 10 OFFSET 20"));
+                    + " NULLS LAST, timestamp DESC, log_record_uid DESC" + GreptimeNativeLogs.DELIVERY_TIES + " LIMIT 10 OFFSET 20"));
             var text = GreptimeLogSort.projection(new LogSort(1, "resource:version", "text", direction));
             assertTrue(text.contains("CASE WHEN COALESCE("));
             assertTrue(text.contains("resource_attributes"));
@@ -83,10 +85,10 @@ class GreptimeLogSortTest {
             assertEquals(java.util.List.of(), storage.querySortedLogs(source, 10, 10, new LogSort(1, "attribute:v", "number", "desc")));
             assertEquals(7L, storage.countSortedLogs(source));
         }
-        assertTrue(captured.get(0).contains(" AS raw_sort_value FROM hertzbeat_logs"));
+        assertTrue(captured.get(0).contains(" AS raw_sort_value FROM " + GreptimeNativeLogs.SOURCE));
         assertTrue(captured.get(0).contains(" ORDER BY raw_sort_value DESC NULLS LAST"));
-        String rowsWhere = captured.get(0).split(" FROM hertzbeat_logs", 2)[1].split(" ORDER BY ", 2)[0];
-        assertEquals(rowsWhere, captured.get(1).split(" FROM hertzbeat_logs", 2)[1]);
+        String rowsWhere = captured.get(0).split(java.util.regex.Pattern.quote(" FROM " + GreptimeNativeLogs.SOURCE), 2)[1].split(" ORDER BY ", 2)[0];
+        assertEquals(rowsWhere, captured.get(1).split(java.util.regex.Pattern.quote(" FROM " + GreptimeNativeLogs.SOURCE), 2)[1]);
         assertTrue(rowsWhere.contains("bound") && rowsWhere.contains("a OR b") && rowsWhere.contains("2.0"));
     }
 

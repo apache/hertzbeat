@@ -24,7 +24,7 @@ export function useTraceFacetSelection(query: ExploreQuery, draft: ExploreSubmis
   const scope = Object.fromEntries(Object.entries(query).filter(([key]) => !['pageIndex', 'traceView'].includes(key)));
   const owner = JSON.stringify([
     scope,
-    draft.signal === 'traces' ? [draft.resourceFilter, draft.attributeFilter] : null
+    draft.signal === 'traces' ? [draft.resourceFilter, draft.attributeFilter, draft.traceOperation] : null
   ]);
   const [selection, setSelection] = useState<{
     owner: string;

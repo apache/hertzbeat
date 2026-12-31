@@ -1,0 +1,90 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+.block {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.blockHeader {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+  justify-content: space-between;
+}
+
+.blockHeader strong {
+  color: var(--hb-text-primary);
+  font-size: 16px;
+}
+
+.blockHeader > div:first-child {
+  font-size: var(--guide-label);
+  line-height: 1.6;
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.block > a {
+  display: block;
+  padding: 8px 12px;
+}
+
+.block pre:focus-visible {
+  outline: 2px solid var(--hb-focus-ring);
+  outline-offset: -2px;
+}
+
+.block pre {
+  margin: 0;
+  max-width: 100%;
+  max-height: min(440px, 60dvh);
+  font-family: var(--hb-font-family-mono);
+  font-size: var(--guide-label);
+  line-height: 1.7;
+  border: 1px solid var(--hb-border);
+  border-radius: var(--hb-radius-surface);
+  overflow: auto;
+  padding: 16px 18px;
+  background: var(--guide-code-bg);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.block pre code {
+  font: inherit;
+}
+
+@media (max-width: 760px) {
+  .block pre {
+    padding: 12px;
+    font-size: var(--hb-font-size-body);
+    white-space: pre;
+    overflow-wrap: normal;
+    overscroll-behavior-x: contain;
+  }
+  .blockHeader {
+    align-items: flex-start;
+  }
+}

@@ -16,5 +16,6 @@
  */
 
 export { SystemConfigPage } from './pages/system-config-page';
+export { ServerIntakeSetup } from './pages/server-intake-setup';
 export { loadPublicAccessConfig, publicAccessConfigQueryKey } from './api/public-access-config-api';
 export type { PublicAccessConfig } from './model/public-access-config-model';

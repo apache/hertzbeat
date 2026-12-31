@@ -15,10 +15,30 @@
  * limitations under the License.
  */
 
+import { useTimeZone } from '@perses-dev/components';
+import { formatShortLocalTime } from '@/shared/time';
+import { useGridApiContext } from '@mui/x-data-grid';
+import { ColumnDragHandle } from './hertzbeat-log-column-drag';
+import { ColumnResizeHandle } from './hertzbeat-log-column-controls';
+import type { HertzBeatTraceColumn, HertzBeatTraceDisplay } from './perses-trace-display';
 import type { TFunction } from 'i18next';
 import type { TraceEvidence } from '@/shared/trace-evidence';
 import { traceName, type TraceTableHost } from './perses-trace-table-model';
 import styles from './perses-trace-table.module.css';
+
+export function TraceObservedTime({ timestamp }: { timestamp: number }) {
+  const { timeZone } = useTimeZone();
+  const iso = new Date(timestamp).toISOString();
+  return (
+    <time dateTime={iso} title={iso}>
+      {formatShortLocalTime(timestamp, {
+        milliseconds: true,
+        date: true,
+        timeZone: timeZone === 'local' ? undefined : timeZone
+      })}
+    </time>
+  );
+}
 
 export function TraceNameCell({
   row,
@@ -86,12 +106,73 @@ function traceMetadata(row: TraceEvidence, t: TFunction) {
 }
 
 export function TraceCounts({ row, t }: { row: TraceEvidence; t: TFunction }) {
+  const errors = row.errorSpanCount > 0 ? t('exploreTrace.analytics.errorCount', { count: row.errorSpanCount }) : null;
   return (
     <div className={styles.name}>
-      <span>{row.spanCount}</span>
-      {row.errorSpanCount > 0 && (
-        <span className={styles.error}>{t('explore.perses.traceTable.errors', { count: row.errorSpanCount })}</span>
+      <span title={String(row.spanCount)}>{row.spanCount}</span>
+      {errors && (
+        <span className={styles.error} title={errors}>
+          {errors}
+        </span>
       )}
     </div>
+  );
+}
+
+export function TraceColumnHeader({
+  column,
+  field,
+  columns,
+  label,
+  controls,
+  onPreview,
+  t
+}: {
+  column: HertzBeatTraceColumn;
+  field: string;
+  columns: HertzBeatTraceColumn[];
+  label: string;
+  controls: NonNullable<HertzBeatTraceDisplay['columnControls']>;
+  onPreview: (width: number | undefined) => void;
+  t: TFunction;
+}) {
+  const api = useGridApiContext();
+  const index = columns.indexOf(column);
+  const move = (target: number, after: boolean) => {
+    if (target < 0 || target >= columns.length || target === index) return;
+    const insertion = target + Number(after) - Number(index < target);
+    if (insertion === index) return;
+    const next = columns.filter(key => key !== column);
+    next.splice(insertion, 0, column);
+    controls.onReorder(next);
+  };
+  const autoSize = async () => {
+    await api.current.autosizeColumns({ columns: [field], disableColumnVirtualization: false });
+    return api.current.getColumn(field).computedWidth;
+  };
+  return (
+    <>
+      <ColumnDragHandle
+        id={column}
+        label={label}
+        hint={t('explore.logColumns.reorderHint')}
+        onMove={(_, direction) => move(index + (direction === 'left' ? -1 : 1), direction === 'right')}
+        onDrop={(_, target, after) =>
+          move(
+            columns.findIndex(key => key === target),
+            after
+          )
+        }
+      />
+      <span className={styles.label} title={label}>
+        {label}
+      </span>
+      <ColumnResizeHandle
+        label={t('explore.logColumns.resize', { field: label })}
+        onPreview={onPreview}
+        onCommit={width => controls.onResize(column, width)}
+        onAutoSize={autoSize}
+      />
+    </>
   );
 }

@@ -35,14 +35,14 @@ final class GreptimeLogCalculatedAggregate {
     private GreptimeLogCalculatedAggregate() { }
 
     static LogCalculated.TrendResult trend(GreptimeSqlQueryExecutor executor, LogCalculated.Query query, String where) {
-        String statement = trendSql(query, where, "hertzbeat_logs");
+        String statement = trendSql(query, where, GreptimeNativeLogs.SOURCE);
         try { return trend(executor.executeStrict(statement), query); }
         catch (LogCalculatedFormula.ValidationException budget) { throw budget; }
         catch (RuntimeException failure) { throw unavailableOrPattern(failure); }
     }
 
     static LogCalculated.FacetResult facet(GreptimeSqlQueryExecutor executor, LogCalculated.Query query, String where) {
-        String statement = facetSql(query, where, "hertzbeat_logs");
+        String statement = facetSql(query, where, GreptimeNativeLogs.SOURCE);
         try { return facet(executor.executeStrict(statement), query); }
         catch (LogCalculatedFormula.ValidationException budget) { throw budget; }
         catch (RuntimeException failure) { throw unavailableOrPattern(failure); }

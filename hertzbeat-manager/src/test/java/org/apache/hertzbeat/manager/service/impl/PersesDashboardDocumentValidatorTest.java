@@ -17,6 +17,7 @@
 
 package org.apache.hertzbeat.manager.service.impl;
 
+import org.apache.hertzbeat.manager.service.metric.NativeDashboardMetricService;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -37,6 +38,129 @@ import tools.jackson.databind.node.ObjectNode;
 
 class PersesDashboardDocumentValidatorTest {
     private final PersesDashboardDocumentValidator validator = new PersesDashboardDocumentValidator();
+
+    @Test
+    void authorizesSecondMonitorQueryInTheAuthenticatedWorkspace() throws IOException {
+        var document = fixture();
+        var queries = (ArrayNode) document.at("/spec/panels/jvm/spec/queries");
+        var second = (ObjectNode) queries.get(0).deepCopy();
+        queries.add(second);
+        var metric = (ObjectNode) second.at("/spec/plugin/spec/query/metric");
+        metric.putObject("monitor").put("app", "website").put("group", "summary").put("mode", "fixed").putArray("ids").add(42);
+        var monitors = org.mockito.Mockito.mock(org.apache.hertzbeat.manager.dao.MonitorDao.class);
+        var foreign = new org.apache.hertzbeat.common.entity.manager.Monitor();
+        foreign.setWorkspaceId("other");
+        org.mockito.Mockito.when(monitors.findById(42L)).thenReturn(java.util.Optional.of(foreign));
+        var metrics = new NativeDashboardMetricService(monitors, null, null);
+        org.apache.hertzbeat.common.observability.gateway.AuthTokenRequestContext.bindAuthenticatedWorkspaceId("local");
+        try {
+            var error = assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                    () -> metrics.authorizeDocument(document, true));
+            assertEquals(403, error.getStatusCode().value());
+        } finally {
+            org.apache.hertzbeat.common.observability.gateway.AuthTokenRequestContext.clear();
+        }
+    }
+
+    @Test
+    void acceptsLiveMapScopeAndRejectsStoredNodesAndForeignWorkspaceOverrides() throws IOException {
+        var document = fixture();
+        var spec = (ObjectNode) document.at("/spec/panels/jvm/spec");
+        spec.putArray("queries");
+        var scope = spec.putObject("plugin").put("kind", "HertzBeatServiceMap").putObject("spec")
+                .put("version", 1).put("sourceKind", "otlp-trace-call").put("environment", "prod");
+        assertDoesNotThrow(() -> validator.validate("alpha-service-diagnostics", document));
+        scope.putArray("nodes");
+        assertThrows(IllegalArgumentException.class, () -> validator.validate("alpha-service-diagnostics", document));
+        scope.remove("nodes");
+        scope.put("workspaceId", "another");
+        assertThrows(IllegalArgumentException.class, () -> validator.validate("alpha-service-diagnostics", document));
+    }
+
+    @Test
+    void keepsTheEndpointResourceAndGraphOptionsInTheSavedPanel() throws IOException {
+        var document = fixture();
+        var spec = (ObjectNode) document.at("/spec/panels/jvm/spec");
+        spec.putArray("queries");
+        var scope = spec.putObject("plugin").put("kind", "HertzBeatEndpointChart").putObject("spec")
+                .put("version", 1).put("serviceName", "payment").put("resource", "POST /charge");
+        var view = scope.putObject("view").put("kind", "latency");
+        assertDoesNotThrow(() -> validator.validate("alpha-service-diagnostics", document));
+        view.put("kind", "request-time").put("mode", "share").put("group", "resource");
+        assertDoesNotThrow(() -> validator.validate("alpha-service-diagnostics", document));
+        scope.put("spanId", "temporary-sample");
+        assertThrows(IllegalArgumentException.class, () -> validator.validate("alpha-service-diagnostics", document));
+        scope.remove("spanId");
+        scope.remove("resource");
+        assertThrows(IllegalArgumentException.class, () -> validator.validate("alpha-service-diagnostics", document));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"jvm,HistogramChart", "traces,ScatterChart", "traces,TraceTable", "logs,LogsTable"})
+    void acceptsMultipleRawQueriesForSupportingPlugins(String panelId, String kind) throws IOException {
+        var document = fixture();
+        var panel = (ObjectNode) document.at("/spec/panels/" + panelId + "/spec");
+        panel.putObject("plugin").put("kind", kind).putObject("spec");
+        var queries = (ArrayNode) panel.get("queries");
+        queries.add(queries.get(0).deepCopy());
+        assertDoesNotThrow(() -> validator.validate("alpha-service-diagnostics", document));
+    }
+
+    @Test
+    void rejectsTableTransformsUnavailableInThePinnedRenderer() throws IOException {
+        var document = fixture();
+        var panel = (ObjectNode) document.at("/spec/panels/jvm/spec");
+        var transform = panel.putObject("plugin").put("kind", "Table").putObject("spec").putArray("transforms").addObject();
+        transform.put("kind", "ExtractColumnFields").putObject("spec").put("column", "payload").put("format", "JSON");
+        assertThrows(IllegalArgumentException.class, () -> validator.validate("alpha-service-diagnostics", document));
+    }
+
+    @Test
+    void validatesConfiguredGaugeAndAllQueryReferences() throws IOException {
+        var document = fixture();
+        var panel = (ObjectNode) document.at("/spec/panels/jvm/spec");
+        panel.set("plugin", JsonUtil.fromJson("""
+                {"kind":"GaugeChart","spec":{"calculation":"mean","max":100,
+                 "format":{"unit":"percent","decimalPlaces":1},
+                 "thresholds":{"defaultColor":"green","steps":[{"value":85,"color":"orange"},{"value":95,"color":"red"}]}}}
+                """, JsonNode.class));
+        var queries = (ArrayNode) panel.get("queries");
+        queries.add(queries.get(0).deepCopy());
+        assertDoesNotThrow(() -> validator.validate("alpha-service-diagnostics", document));
+        ((ObjectNode) queries.get(1).at("/spec/plugin/spec/query/context")).put("serviceName", "${missing}");
+        assertThrows(IllegalArgumentException.class, () -> validator.validate("alpha-service-diagnostics", document));
+    }
+
+    @Test
+    void validatesPanelIdentityAcrossCollapsibleGrids() throws IOException {
+        JsonNode document = fixture();
+        ArrayNode layouts = (ArrayNode) document.at("/spec/layouts");
+        ArrayNode source = (ArrayNode) document.at("/spec/layouts/0/spec/items");
+        ObjectNode grid = layouts.addObject().put("kind", "Grid").putObject("spec");
+        grid.putObject("display").put("title", "Checkout").putObject("collapse").put("open", false);
+        ArrayNode moved = grid.putArray("items");
+        moved.add(source.remove(0));
+        assertDoesNotThrow(() -> validator.validate("alpha-service-diagnostics", document));
+        moved.add(source.get(0));
+        assertThrows(IllegalArgumentException.class, () -> validator.validate("alpha-service-diagnostics", document));
+    }
+
+    @Test
+    void acceptsNativeMonitorFieldsWithoutAllowingUnscopedFilters() throws IOException {
+        JsonNode document = fixture();
+        var query = (ObjectNode) document.at("/spec/panels/jvm/spec/queries/0/spec/plugin/spec/query");
+        query.removeAll();
+        query.put("signal", "metrics").put("queryKind", "time-series");
+        var metric = query.putObject("metric").put("name", "responseTime");
+        var nativeMetric = metric.putObject("monitor").put("mode", "fixed")
+                .put("app", "website").put("group", "summary");
+        nativeMetric.putArray("ids").add(123L);
+        assertDoesNotThrow(() -> validator.validate("alpha-service-diagnostics", document));
+        metric.put("name", "$sensor/rate");
+        assertDoesNotThrow(() -> validator.validate("alpha-service-diagnostics", document));
+        metric.put("metricFilter", "instance=another");
+        assertThrows(IllegalArgumentException.class, () -> validator.validate("alpha-service-diagnostics", document));
+    }
 
     @Test
     void savesOnlyVersionedCalculatedLogPanelsWithExecutableDependencies() throws IOException {
@@ -319,6 +443,9 @@ class PersesDashboardDocumentValidatorTest {
         "{\"version\":1,\"queries\":[{\"refId\":\"a\",\"metric\":\"cpu\"},{\"refId\":\"a\",\"metric\":\"memory\"}],\"formulas\":[]}",
         "{\"version\":1,\"queries\":[{\"refId\":\"a\",\"metric\":\"cpu\",\"step\":\"86401\"}],\"formulas\":[]}",
         "{\"version\":1,\"queries\":[{\"refId\":\"a\",\"metric\":\"cpu\",\"aggregation\":\"median\"}],\"formulas\":[]}",
+        "{\"version\":1,\"queries\":[{\"refId\":\"a\",\"metric\":\"cpu\","
+                + "\"alias\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}],\"formulas\":[{\"id\":\"f1\",\"expression\":\"a\"}]}",
+        "{\"version\":1,\"queries\":[{\"refId\":\"a\",\"metric\":\"cpu\"}],\"formulas\":[{\"id\":\"f1\",\"expression\":\"a\",\"alias\":123}]}",
         "{\"version\":1,\"queries\":[{\"refId\":\"a\",\"metric\":\"cpu\",\"timeShiftSeconds\":-1}],\"formulas\":[]}",
         "{\"version\":1,\"queries\":[{\"refId\":\"a\",\"metric\":\"cpu\",\"timeShiftSeconds\":31536001}],\"formulas\":[]}",
         "{\"version\":1,\"queries\":[{\"refId\":\"a\",\"metric\":\"cpu\",\"timeShiftSeconds\":\"3600\"}],\"formulas\":[]}",
@@ -356,11 +483,11 @@ class PersesDashboardDocumentValidatorTest {
         JsonNode document = fixture();
         set(document, "/spec/panels/jvm/spec/queries/0/spec/plugin/spec/query", JsonUtil.fromJsonQuietly("""
                 {"signal":"metrics","queryKind":"composition","operationName":"GET /checkout","plan":{"version":1,
-                 "queries":[{"refId":"a","metric":"http_request_count","aggregation":" SUM ","step":"1800","timeShiftSeconds":3600,
+                 "queries":[{"refId":"a","metric":"http_request_count","alias":"Checkout traffic","aggregation":" SUM ","step":"1800","timeShiftSeconds":3600,
                              "rollup":{"aggregation":"avg","intervalSeconds":300},
                              "nestedRollup":{"aggregation":"max","intervalSeconds":1800}},
                             {"refId":"b","metric":"http_request_error","temporalAggregation":"rate"}],
-                 "formulas":[{"id":"f1","expression":"maximum(a, b) / (a + 1)"}]},"limit":32}
+                 "formulas":[{"id":"f1","alias":"Peak ratio","expression":"maximum(a, b) / (a + 1)"}]},"limit":32}
                 """));
         set(document, "/spec/panels/jvm/spec/plugin/spec/metricView", JsonUtil.fromJsonQuietly("""
                 {"mode":"split","hidden":["b"],"splitBy":"service_name","splitRankBy":"f1",
@@ -371,6 +498,48 @@ class PersesDashboardDocumentValidatorTest {
         String before = document.toString();
         assertDoesNotThrow(() -> validator.validate("alpha-service-diagnostics", document));
         assertEquals(before, document.toString());
+    }
+
+    @Test
+    void retainsOrderedMetricSplitLabelsOnDashboardSave() throws IOException {
+        JsonNode document = fixture();
+        var view = JsonUtil.fromJsonQuietly("{\"mode\":\"split\",\"hidden\":[],\"splitBy\":[\"zone\",\"rack\"]}");
+        set(document, "/spec/panels/jvm/spec/plugin/spec/metricView", view);
+        String before = document.toString();
+        assertDoesNotThrow(() -> validator.validate("alpha-service-diagnostics", document));
+        assertEquals(before, document.toString());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"[]", "[\"zone\",\"zone\"]", "[\"zone\",\"\"]", "[\"zone\",\" rack\"]", "[3]"})
+    void rejectsInvalidMetricSplitLabels(String labels) throws IOException {
+        JsonNode document = fixture();
+        set(document, "/spec/panels/jvm/spec/plugin/spec/metricView", JsonUtil.fromJsonQuietly(
+                "{\"mode\":\"split\",\"hidden\":[],\"splitBy\":" + labels + "}"));
+        assertThrows(IllegalArgumentException.class, () -> validator.validate("alpha-service-diagnostics", document));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"chart", "split", "number"})
+    void retainsExplorePresentationOnDashboardSave(String mode) throws IOException {
+        JsonNode document = fixture();
+        set(document, "/spec/panels/jvm/spec/plugin/spec/metricView", JsonUtil.fromJsonQuietly("""
+                {"mode":"%s","hidden":[],"numberCalculation":"count","chart":{"display":"line","legend":false,
+                 "lineWidth":3,"lineStyle":"dashed","min":0,"max":120,"palette":"consistent","displayUnit":"ms"}}
+                """.formatted(mode)));
+        String before = document.toString();
+        assertDoesNotThrow(() -> validator.validate("alpha-service-diagnostics", document));
+        assertEquals(before, document.toString());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{\"lineStyle\":\"broken\"}", "{\"lineWidth\":0}", "{\"legend\":2}", "{\"min\":10,\"max\":1}",
+            "{\"min\":1,\"max\":1}", "{\"min\":-1e308,\"max\":1e308}", "{\"max\":\"10\"}", "{\"palette\":\"invalid\"}", "{\"displayUnit\":\"furlong\"}", "{\"unexpected\":true}"})
+    void rejectsInvalidExploreChartOptions(String chart) throws IOException {
+        JsonNode document = fixture();
+        set(document, "/spec/panels/jvm/spec/plugin/spec/metricView", JsonUtil.fromJsonQuietly(
+                "{\"mode\":\"chart\",\"hidden\":[],\"chart\":" + chart + "}"));
+        assertThrows(IllegalArgumentException.class, () -> validator.validate("alpha-service-diagnostics", document));
     }
 
     @Test
@@ -386,7 +555,9 @@ class PersesDashboardDocumentValidatorTest {
         JsonNode document = withPanelId("__proto__");
         assertThrows(IllegalArgumentException.class, () -> validator.validate("alpha-service-diagnostics", document));
         SignalDashboardDao repository = org.mockito.Mockito.mock(SignalDashboardDao.class);
-        SignalDashboardServiceImpl service = new SignalDashboardServiceImpl(repository, validator);
+        SignalDashboardServiceImpl service = new SignalDashboardServiceImpl(repository, validator, org.mockito.Mockito.mock(NativeDashboardMetricService.class),
+                org.mockito.Mockito.mock(org.apache.hertzbeat.manager.service.dashboard.DashboardHttpActions.class),
+                org.mockito.Mockito.mock(org.apache.hertzbeat.manager.service.entity.EntityWorkspaceAccessService.class));
         SignalDashboard request = SignalDashboard.builder().dashboardKey("alpha-service-diagnostics")
                 .version(PersesDashboardDocumentValidator.VERSION).document(document).build();
         assertThrows(IllegalArgumentException.class, () -> service.upsertSignalDashboard("operator", request));
@@ -417,7 +588,7 @@ class PersesDashboardDocumentValidatorTest {
         "/spec/variables/0/spec/value|\" checkout\"",
         "/spec/variables/0/spec/value|\"   \"",
         "/spec/variables/0/spec/name|\"unsupported\"",
-        "/spec/variables/2/spec/allowMultiple|true",
+        "/spec/variables/2/spec/allowMultiple|1",
         "/spec/variables/2/spec/defaultValue|\"absent\"",
         "/spec/variables/2/spec/plugin/kind|\"HertzBeatStaticListVariable\"",
         "/spec/variables/2/spec/plugin/spec/version|1",

@@ -17,7 +17,7 @@
 
 import type { LogSortControls } from '../model/explore-log-order';
 import type { LogColumn, LogColumnControls } from '../model/explore-log-columns';
-import { Popover } from 'antd';
+import { Button, Popover } from 'antd';
 import { InfoCircleOutlined } from '@ant-design/icons';
 import type { TFunction } from 'i18next';
 
@@ -106,9 +106,7 @@ function ResultStatus({
           </dl>
         }
       >
-        <button type="button" className={styles.detailsButton} aria-label={t('explore.perses.queryDetails')}>
-          <InfoCircleOutlined aria-hidden />
-        </button>
+        <Button type="text" icon={<InfoCircleOutlined aria-hidden />} aria-label={t('explore.perses.queryDetails')} />
       </Popover>
       <dl className={styles.status}>
         <Status

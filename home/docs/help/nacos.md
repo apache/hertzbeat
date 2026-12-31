@@ -29,7 +29,7 @@ More information see [Nacos monitor guide](https://nacos.io/en-us/docs/monitor-g
 | Target Host         | Monitored IPV4, IPV6 or domain name. Note⚠️Without protocol header (eg: https://, http://)                              |
 | Target name         | Identify the name of this monitoring. The name needs to be unique                                                       |
 | Nacos Port          | Port provided by the Nacos Server. The default is 8848                                                                  |
-| Collection interval | Interval time of monitor periodic data collection, unit: second, and the minimum interval that can be set is 30 seconds |
+| Collection interval | Interval time of monitor periodic data collection, unit: second, and the minimum interval that can be set is 10 seconds |
 | Description remarks | For more information about identifying and describing this monitoring, users can note information here                  |
 
 ### Collection Metric

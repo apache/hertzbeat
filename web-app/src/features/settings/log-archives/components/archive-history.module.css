@@ -1,0 +1,102 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements. See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License. You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+.criteria,
+.retain {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--hb-space-3);
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  border: 0;
+}
+.criteria label,
+.retain label,
+.find {
+  display: grid;
+  gap: var(--hb-space-1);
+  min-width: 10rem;
+  flex: 1 1 auto;
+}
+.criteria label:nth-of-type(2) {
+  flex-grow: 3;
+}
+.retain {
+  margin-block: var(--hb-space-3);
+}
+.retain label {
+  flex: 0 1 16rem;
+}
+.find {
+  max-width: 26rem;
+  margin-bottom: var(--hb-space-2);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-block: 10px;
+}
+.section {
+  margin-top: var(--hb-space-4);
+  border-top: 1px solid var(--ant-color-border-secondary);
+  padding-top: var(--hb-space-3);
+}
+.section h2 {
+  margin: 0 0 var(--hb-space-2);
+  font-size: 1rem;
+}
+.scroll {
+  overflow: auto;
+}
+.table {
+  width: 100%;
+  min-width: 38rem;
+  border-collapse: collapse;
+}
+.table td,
+.table th {
+  padding: 6px var(--hb-space-2);
+  text-align: start;
+  vertical-align: top;
+  border-bottom: 1px solid var(--ant-color-border-secondary);
+}
+.table summary {
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.table details code,
+.table pre {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.table details {
+  max-width: 48rem;
+}
+.metadata {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--hb-space-1) var(--hb-space-3);
+  margin-block: var(--hb-space-2);
+}
+.metadata dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

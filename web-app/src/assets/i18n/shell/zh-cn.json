@@ -1,4 +1,8 @@
 {
+  "quickGraph": {
+    "name": "快捷作图",
+    "graphTitle": "图表标题"
+  },
   "shell": {
     "navigation": {
       "basicMonitoring": "基础监控",

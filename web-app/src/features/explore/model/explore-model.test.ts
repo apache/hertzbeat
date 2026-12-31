@@ -65,7 +65,7 @@ describe('explore query state', () => {
   });
 
   it.each(['table', 'toplist'] as const)(
-    'falls back from legacy Logs %s URLs while retaining applied scope',
+    'keeps the Logs %s view and its applied scope on direct entry and reload',
     representation => {
       const analysis = encodeLogAnalysis({
         ...DEFAULT_LOG_ANALYSIS,
@@ -93,12 +93,12 @@ describe('explore query state', () => {
         logGroupSelection: '{"version":1,"groups":[{"field":"attribute:thread.name","kind":"value","value":"worker"}]}'
       });
       if (query.signal !== 'logs') throw new Error('Expected Logs query');
-      expect(query.logAnalysis).toContain('"representation":"logs"');
+      expect(query.logAnalysis).toBe(analysis);
       const built = buildExplorePath(query);
       expect(built).toContain('logGroupSelection=');
       const roundTrip = parseExploreQuery(new URLSearchParams(built.split('?')[1]));
       if (roundTrip.signal !== 'logs') throw new Error('Expected Logs query');
-      expect(roundTrip.logAnalysis).toContain('"representation":"logs"');
+      expect(roundTrip.logAnalysis).toBe(analysis);
     }
   );
 
@@ -304,6 +304,23 @@ describe('explore query state', () => {
     expect(buildExploreSignalNavigationPath(current, 'traces')).toBe(
       '/explore?signal=traces&timeRange=last-30m&start=1723454400000&end=1723456200000&serviceName=checkout'
     );
+  });
+
+  it('keeps both instants of a repeated local hour and the service identity through a full signal cycle', () => {
+    const context = {
+      start: String(Date.parse('2026-11-01T08:25:04.123Z')),
+      end: String(Date.parse('2026-11-01T09:25:04.789Z')),
+      timeZone: 'America/Los_Angeles',
+      serviceName: 'checkout',
+      serviceNamespace: 'commerce',
+      environment: 'staging'
+    };
+    let search = new URLSearchParams({ signal: 'metrics', timeRange: 'last-30m', ...context });
+    for (const signal of ['logs', 'traces', 'metrics'] as const) {
+      const path = buildExploreSignalNavigationPath('?' + search.toString(), signal);
+      search = new URL(path, 'http://localhost').searchParams;
+      expect(Object.fromEntries(search)).toMatchObject({ signal, ...context });
+    }
   });
 
   it('preserves trace context when moving from logs to traces', () => {

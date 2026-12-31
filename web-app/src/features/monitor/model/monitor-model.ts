@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { entityMonitorReturnTo } from '@/features/entity/navigation';
 import {
   applicationRoutePaths,
   buildMonitorListPath,
@@ -100,7 +101,7 @@ export function isSelectableMonitorApp(item: MonitorAppItem) {
   return Boolean(item.value) && item.category !== '__system__';
 }
 
-export function monitorStatusKey(status: number) {
+export function monitorStatusKey(status?: number | null) {
   if (status === monitorStatusCodes.paused) return 'monitor.status.paused';
   if (status === monitorStatusCodes.available) return 'monitor.status.available';
   if (status === monitorStatusCodes.unavailable) return 'monitor.status.unavailable';
@@ -108,7 +109,7 @@ export function monitorStatusKey(status: number) {
   return 'monitor.status.unknown';
 }
 
-export function monitorStatusColor(status: number) {
+export function monitorStatusColor(status?: number | null) {
   if (status === monitorStatusCodes.available) return 'green';
   if (status === monitorStatusCodes.unavailable) return 'red';
   if (status === monitorStatusCodes.pending) return 'gold';
@@ -127,12 +128,11 @@ export function parseMonitorTimestamp(value?: number | string | null) {
 
 export function safeMonitorReturnTo(value?: string | null) {
   if (!value) return monitorRoutePaths.list;
-  // Dashboard is the only non-list origin allowed to resume monitor creation.
-  // Exact matching prevents arbitrary query data from crossing this boundary.
   if (value === applicationRoutePaths.dashboard) return applicationRoutePaths.dashboard;
-  const alertReturnTo = normalizeAlertCenterReturnTo(value);
-  if (alertReturnTo) return alertReturnTo;
+  return entityMonitorReturnTo(value) ?? normalizeAlertCenterReturnTo(value) ?? safeMonitorListReturnTo(value);
+}
 
+function safeMonitorListReturnTo(value: string) {
   const withoutHash = value.split('#', 1)[0] ?? '';
   const querySeparator = withoutHash.indexOf('?');
   const pathname = querySeparator < 0 ? withoutHash : withoutHash.slice(0, querySeparator);
@@ -156,6 +156,7 @@ export function safeMonitorReturnTo(value?: string | null) {
 
 /** Uses the loaded canonical app only when a direct editor URL has no explicit origin. */
 export function monitorEditorReturnTo(value: string | null, app?: string) {
+  if (value === applicationRoutePaths.instrumentation) return value;
   if (value !== null) return safeMonitorReturnTo(value);
   const normalizedApp = app?.trim();
   return normalizedApp ? buildMonitorListPath({ app: normalizedApp }) : monitorRoutePaths.list;

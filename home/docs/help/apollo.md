@@ -26,7 +26,7 @@ keywords: [ Open Source Monitoring System, Open Source Middleware Monitoring, Ap
 | Port              | Pulsar's webServicePort value, defaulting to 8080.                                                                    |
 | Task Name         | The name identifying this monitoring task. The name must be unique.                                                   |
 | Query Timeout     | Set the connection timeout in milliseconds (ms). Default is 3000 ms.                                                  |
-| Monitoring Cycle  | The interval time for periodic data collection, measured in seconds. The minimum configurable interval is 30 seconds. |
+| Monitoring Cycle  | The interval time for periodic data collection, measured in seconds. The minimum configurable interval is 10 seconds. |
 | Binding Tags      | Used for classifying and managing monitored resources                                                                 |
 | Description Notes | Additional identifiers and descriptive notes for this monitoring task. Users can add notes here.                      |
 

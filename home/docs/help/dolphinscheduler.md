@@ -29,7 +29,7 @@ Please refer to [Open API](https://dolphinscheduler.apache.org/zh-cn/docs/3.2.2/
 | SSL                 | Whether SSL is enabled for connecting to DolphinScheduler.                                                      |
 | Token               | Apache DolphinScheduler token string.                                                                           |
 | Query Timeout       | Set the timeout for unresponsive queries, in milliseconds (ms), default 6000 ms.                                |
-| Collection Interval | The interval time for periodic data collection, in seconds; the minimum interval that can be set is 30 seconds. |
+| Collection Interval | The interval time for periodic data collection, in seconds; the minimum interval that can be set is 10 seconds. |
 | Binding Tags        | Used for categorizing and managing monitoring resources.                                                        |
 | Description Notes   | Additional identification and description notes for this monitoring; users can add notes here.                  |
 

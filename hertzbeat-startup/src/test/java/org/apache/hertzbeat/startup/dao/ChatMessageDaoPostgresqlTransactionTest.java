@@ -44,8 +44,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.DockerClientFactory;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.wait.strategy.Wait;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
 /**
@@ -57,9 +56,7 @@ class ChatMessageDaoPostgresqlTransactionTest {
 
     private static final String PASSWORD = "postgres123";
 
-    private static final int POSTGRESQL_PORT = 5432;
-
-    private static GenericContainer<?> container;
+    private static PostgreSQLContainer container;
 
     private static AnnotationConfigApplicationContext context;
 
@@ -67,10 +64,12 @@ class ChatMessageDaoPostgresqlTransactionTest {
     static void startContext() {
         assumeTrue(DockerClientFactory.instance().isDockerAvailable(),
                 "a Docker daemon is required to verify PostgreSQL large-object reads");
-        container = new GenericContainer<>(IMAGE)
-                .withExposedPorts(POSTGRESQL_PORT)
-                .withEnv("POSTGRES_PASSWORD", PASSWORD)
-                .waitingFor(Wait.forListeningPort().withStartupTimeout(Duration.ofMinutes(5)));
+        // The port opens before PostgreSQL can serve Hibernate's metadata query.
+        container = new PostgreSQLContainer(IMAGE)
+                .withDatabaseName("postgres")
+                .withUsername("postgres")
+                .withPassword(PASSWORD)
+                .withStartupTimeout(Duration.ofMinutes(5));
         container.start();
         context = new AnnotationConfigApplicationContext(PostgresqlJpaConfiguration.class);
     }
@@ -117,9 +116,7 @@ class ChatMessageDaoPostgresqlTransactionTest {
         @Bean
         DataSource dataSource() {
             DriverManagerDataSource dataSource = new DriverManagerDataSource(
-                    "jdbc:postgresql://" + container.getHost() + ":" + container.getMappedPort(POSTGRESQL_PORT)
-                            + "/postgres",
-                    "postgres", PASSWORD);
+                    container.getJdbcUrl(), container.getUsername(), container.getPassword());
             dataSource.setDriverClassName("org.postgresql.Driver");
             return dataSource;
         }

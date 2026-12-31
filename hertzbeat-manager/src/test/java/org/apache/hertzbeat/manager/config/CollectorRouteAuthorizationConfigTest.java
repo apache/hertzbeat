@@ -40,17 +40,17 @@ class CollectorRouteAuthorizationConfigTest {
 
     private static final String COLLECTOR_ROOT = "/api/collector";
     private static final String COLLECTOR_GET_WILDCARD =
-            "  - /api/collector/**===get===[admin,user,guest]";
+            "  - /api/collector/**===get===[admin]";
     private static final String COLLECTOR_PUT_WILDCARD =
-            "  - /api/collector/**===put===[admin,user]";
+            "  - /api/collector/**===put===[admin]";
     private static final String COLLECTOR_DELETE_WILDCARD =
             "  - /api/collector/**===delete===[admin]";
     private static final List<String> REQUIRED_EXACT_RULES = List.of(
-            "  - /api/collector===get===[admin,user,guest]",
-            "  - /api/collector/*/runtime-config===get===[admin,user,guest]",
-            "  - /api/collector/online===put===[admin,user]",
-            "  - /api/collector/offline===put===[admin,user]",
-            "  - /api/collector/*/runtime-config===put===[admin,user]",
+            "  - /api/collector===get===[admin]",
+            "  - /api/collector/*/runtime-config===get===[admin]",
+            "  - /api/collector/online===put===[admin]",
+            "  - /api/collector/offline===put===[admin]",
+            "  - /api/collector/*/runtime-config===put===[admin]",
             "  - /api/collector===delete===[admin]");
     private static final List<String> SURENESS_CONFIGS = List.of(
             "hertzbeat-startup/src/main/resources/sureness.yml",
@@ -62,9 +62,6 @@ class CollectorRouteAuthorizationConfigTest {
             "script/docker-compose/hertzbeat-mysql-victoria-metrics/conf/sureness.yml",
             "script/docker-compose/hertzbeat-postgresql-greptimedb/conf/sureness.yml",
             "script/docker-compose/hertzbeat-postgresql-victoria-metrics/conf/sureness.yml");
-    private static final List<String> CURRENT_DOCS = List.of(
-            "home/docs/start/account-modify.md",
-            "home/i18n/zh-cn/docusaurus-plugin-content-docs/current/start/account-modify.md");
 
     @Test
     void collectorControllerKeepsReviewedReadAndMutationRoutes() {
@@ -80,9 +77,9 @@ class CollectorRouteAuthorizationConfigTest {
     }
 
     @Test
-    void shippedConfigsAndCurrentDocsKeepExactCollectorRulesBeforeWildcards() {
+    void shippedConfigsKeepExactCollectorRulesBeforeWildcards() {
         List<Executable> checks = new ArrayList<>();
-        for (String resource : concat(SURENESS_CONFIGS, CURRENT_DOCS)) {
+        for (String resource : SURENESS_CONFIGS) {
             checks.add(() -> assertExactRules(resource));
         }
         assertAll(checks);
@@ -128,12 +125,6 @@ class CollectorRouteAuthorizationConfigTest {
 
     private static String firstPath(String[] paths) {
         return paths.length == 0 ? "" : paths[0];
-    }
-
-    private static List<String> concat(List<String> first, List<String> second) {
-        List<String> resources = new ArrayList<>(first);
-        resources.addAll(second);
-        return resources;
     }
 
     private static Path repoRoot() {

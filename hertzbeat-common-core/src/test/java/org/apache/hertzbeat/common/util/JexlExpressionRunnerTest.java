@@ -35,6 +35,8 @@ import org.apache.commons.jexl3.JexlEngine;
 import org.apache.commons.jexl3.JexlExpression;
 import org.apache.commons.jexl3.internal.Script;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * Test case for {@link JexlExpressionRunner}
@@ -98,6 +100,37 @@ public class JexlExpressionRunnerTest {
         assertEquals(true, JexlExpressionRunner.evaluate("contains(null, null)"));
         assertEquals(false, JexlExpressionRunner.evaluate("contains(null, 'abc')"));
         assertEquals(false, JexlExpressionRunner.evaluate("contains('abc', null)"));
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {
+            "/mysql, /, mysql",
+            "mysql, /, mysql",
+            "/parent/child, /, parent/child",
+            "//mysql, /, /mysql",
+            "mysql/, /, mysql/",
+            "'', /, ''",
+            "/, /, ''",
+            "NULL, /, NULL",
+            "/mysql, NULL, /mysql",
+            "/mysql, '', /mysql",
+            "/mysql, /my, sql",
+            "/MYSQL, /my, /MYSQL"
+    }, nullValues = "NULL")
+    void removePrefixShouldOnlyRemoveOneMatchingPrefix(String value, String prefix, String expected) {
+        Map<String, Object> context = new HashMap<>();
+        context.put("value", value);
+        context.put("prefix", prefix);
+
+        assertEquals(expected, JexlExpressionRunner.evaluate("removePrefix(value, prefix)", context));
+    }
+
+    @Test
+    void removePrefixShouldResolveJsonPathAliases() {
+        Map<String, Object> context = Map.of("$.Names[0]", "/mysql", "$.name", "/mysql");
+
+        assertEquals("mysql", JexlExpressionRunner.evaluate("removePrefix($.'Names[0]', '/')", context));
+        assertEquals("mysql", JexlExpressionRunner.evaluate("removePrefix($.name, '/')", context));
     }
 
     @Test

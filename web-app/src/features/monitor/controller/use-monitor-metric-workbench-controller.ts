@@ -38,6 +38,7 @@ import { useMonitorMetricData } from './use-monitor-metric-data';
 import { useMonitorMetricLayoutController } from './use-monitor-metric-layout-controller';
 import { useMonitorMetricSources } from './use-monitor-metric-sources';
 import { useMonitorInvestigation } from './use-monitor-investigation';
+import { useMonitorCapabilities } from './use-monitor-capabilities';
 import { useMonitorMetricLabels } from './use-monitor-metric-labels';
 
 type MonitorMetricWorkbenchOptions = {
@@ -51,41 +52,42 @@ export function useMonitorMetricWorkbenchController(
   embedded: MonitorDetailMetric[],
   options: MonitorMetricWorkbenchOptions
 ): MonitorMetricWorkbenchController {
-  return composeMonitorMetricWorkbench(useMonitorMetricContext(monitor, embedded, options), options.refreshControl);
+  const { canWrite } = useMonitorCapabilities();
+  const context = useMonitorMetricContext(monitor, embedded, options, canWrite);
+  const workbench = composeMonitorMetricWorkbench(context, options.refreshControl);
+  const dashboardMonitor = canWrite && monitor ? { id: monitor.id, app: monitor.app } : undefined;
+  return { ...workbench, state: { ...workbench.state, dashboardMonitor }, historyOverview: context.historyOverview };
 }
 
 function useMonitorMetricContext(
   monitor: Monitor | undefined,
   embedded: MonitorDetailMetric[],
-  options: MonitorMetricWorkbenchOptions
+  options: MonitorMetricWorkbenchOptions,
+  canWrite: boolean
 ) {
   const { t } = useTranslation();
   const { message: appMessage } = App.useApp();
   const queryClient = useQueryClient();
-  const { catalog, history, metric, metricKey, urlActions, realtimeSelection, historySelection, queries } =
-    useMonitorMetricSources({ monitor, embedded, refreshSeconds: options.refreshControl.refreshSeconds });
-  const { favorite, favoriteCollection, historical, historySupported, realtime } = monitorMetricWorkbenchEvidence(
-    queries,
-    metric,
-    catalog
-  );
+  const sources = useMonitorMetricSources({ monitor, embedded, refreshSeconds: options.refreshControl.refreshSeconds });
+  const { catalog, history, metric, realtimeSelection, historySelection, queries } = sources;
+  const evidence = monitorMetricWorkbenchEvidence(queries, metric, catalog);
   const favoriteMutation = useMonitorFavoriteMutation({
-    monitorId: monitor?.id,
+    monitorId: canWrite ? monitor?.id : undefined,
     canonicalFavorites: queries.favorites.data,
     message: options.notifications ?? appMessage,
     queryClient,
     t
   });
   const realtimeGroups = buildRealtimeGroupEvidence(queries, queries.favorites, favoriteMutation.busyMetricKey);
-  const layout = useMonitorMetricLayoutController(monitorLayoutApplication(monitor), realtimeSelection.names);
+  const layout = useMonitorMetricLayoutController(monitorLayoutApplication(monitor), realtimeSelection.names, canWrite);
   const historyCharts = buildHistoryChartEvidence(historySelection, queries);
   const selectedHistoryChart = buildSelectedHistoryChart(metric, historySelection, queries);
-  const investigation = useMonitorInvestigation(monitor, history);
+  const investigation = useMonitorInvestigation(monitor, selectedHistoryChart?.history ?? history);
   const metricLabels = useMonitorMetricLabels(monitorLayoutApplication(monitor));
   const actions = buildWorkbenchActions({
     monitor,
     metric,
-    favorite,
+    favorite: evidence.favorite,
     realtimeGroups,
     queries,
     favoriteMutation,
@@ -94,10 +96,9 @@ function useMonitorMetricContext(
     refreshDetail: options.refreshDetail,
     investigation
   });
-  const sources = { catalog, history, metric, metricKey, urlActions, queries, realtimeSelection, historySelection };
-  const evidence = { favorite, favoriteCollection, historical, historySupported, realtime };
   return {
     ...sources,
+    readOnly: !canWrite,
     ...evidence,
     monitor,
     favoriteMutation,
@@ -116,6 +117,7 @@ function composeMonitorMetricWorkbench(
   refreshControl: MonitorDetailRefreshControl
 ) {
   return buildMonitorMetricWorkbenchResult({
+    readOnly: context.readOnly,
     metricLabels: context.metricLabels,
     catalog: context.catalog,
     metricKey: context.metricKey,
@@ -139,6 +141,7 @@ function composeMonitorMetricWorkbench(
     layoutActions: context.layout.actions,
     refreshControl,
     urlActions: context.urlActions,
+    retryCatalog: context.retryCatalog,
     openInvestigationSignal: context.investigation.open,
     ...context.actions
   });

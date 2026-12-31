@@ -18,7 +18,7 @@ keywords: [open source monitoring system, open source database monitoring, Click
 | Database Name       | Name of the database instance, optional.                                                                                       |
 | Username            | Username for database connection, optional.                                                                                    |
 | Password            | Password for database connection, optional.                                                                                    |
-| Collection Interval | Interval for periodic data collection during monitoring, in seconds, with a minimum interval of 30 seconds.                    |
+| Collection Interval | Interval for periodic data collection during monitoring, in seconds, with a minimum interval of 10 seconds.                    |
 | Tag Binding         | Used for categorizing and managing monitored resources.                                                                        |
 | Description         | Additional information to identify and describe this monitoring, where users can add remarks.                                  |
 

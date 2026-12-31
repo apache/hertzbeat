@@ -17,6 +17,9 @@
 
 import { useTranslation } from 'react-i18next';
 import type { ExactTimeWindow } from '@/shared/query-context';
+import { LogExportMenu } from '../components/explore-log-export-menu';
+import { ExploreLogInsights } from './explore-log-insights';
+import { ExploreErrorIssues } from './explore-error-issues';
 import { ExploreLogContext } from './explore-log-context';
 import { ExploreLogResultToolbar } from '../components/explore-log-result-toolbar';
 import { SelectablePersesLogTable } from '../components/explore-selectable-log-table';
@@ -44,6 +47,32 @@ export function LogResults(props: LogResultsProps) {
       title={t('explore.signals.logs')}
       count={data.totalElements}
       leadingAction={<LogFacetVisibilityButton />}
+      exportAction={
+        data.content.length > 0 && (
+          <LogExportMenu
+            t={t}
+            owner={data}
+            enabled={evidenceCurrent}
+            current="page"
+            download={async (scope, format, signal) => {
+              const { recordDownload } = await import('../controller/log-record-download');
+              return recordDownload(
+                {
+                  page: data,
+                  query,
+                  window: timeWindow,
+                  columns: display.logColumns.columns,
+                  standardize: display.preferences.standardizeHeaders ?? true,
+                  t
+                },
+                scope,
+                format,
+                signal
+              );
+            }}
+          />
+        )
+      }
       actions={
         <ExploreLogResultToolbar
           page={data}
@@ -61,8 +90,18 @@ export function LogResults(props: LogResultsProps) {
       }
     >
       <LogViewNotice display={display} />
+      {evidenceCurrent && !query.live && <HistoricalLogAnalysis {...props} />}
       <LogResultRows {...props} copyLabels={copyLabels} />
     </SignalResultFrame>
+  );
+}
+
+function HistoricalLogAnalysis({ data, query, timeWindow, revision }: LogResultsProps) {
+  return (
+    <>
+      <ExploreLogInsights page={data} query={query} window={timeWindow} revision={revision} />
+      <ExploreErrorIssues query={query} window={timeWindow} revision={revision} />
+    </>
   );
 }
 
@@ -92,7 +131,7 @@ function LogResultRows(props: LogResultsProps & { copyLabels: ReturnType<typeof 
     />
   ) : (
     <SelectablePersesLogTable
-      renderLogContext={row => <ExploreLogContext {...{ row, query, timeWindow, evidenceCurrent }} />}
+      renderLogContext={row => <ExploreLogContext {...{ row, query, timeWindow, evidenceCurrent, openPath }} />}
       logOrder={props.logOrder}
       rows={data.content}
       page={data}

@@ -217,7 +217,7 @@ describe('CollectorPage', () => {
           kind: 'ready',
           records: [
             collector('edge', false, intakeUnavailable(), {
-              schemaVersion: 2,
+              schemaVersion: 3,
               enabled: true,
               state: 'DEGRADED',
               desiredRevision: 8,
@@ -245,25 +245,17 @@ describe('CollectorPage', () => {
     expect(within(inspector).getByText('DEGRADED')).toBeInTheDocument();
   });
 
-  it('keeps a Server-owned intake read-only because it is not a capability of this Collector', () => {
-    const controller = buildController({ intakeEditor: { record: collector('edge', false, serverIntake()) } });
+  it('allows an invalid advertisement to be corrected without inferring a Hybrid runtime', () => {
+    const record = collector('edge', false, intakeUnavailable('intake_advertisement_invalid'));
+    const controller = buildController({ listState: { kind: 'ready', records: [record], total: 1 } });
     resource.useCollectorController.mockReturnValue(controller);
     renderPage();
-
-    const dialog = screen.getByRole('dialog', { name: 'HertzBeat Server OTLP endpoint' });
-    expect(within(dialog).getByText('This endpoint belongs to HertzBeat Server, not to edge.')).toBeInTheDocument();
-    expect(within(dialog).getByText('https://telemetry.example.test:4317')).toBeInTheDocument();
-    expect(within(dialog).getByRole('link', { name: 'Open telemetry intake' })).toHaveAttribute(
-      'href',
-      '/observability/integration'
-    );
-    expect(within(dialog).queryByLabelText('Gateway')).not.toBeInTheDocument();
-    expect(within(dialog).queryByRole('checkbox', { name: 'OTLP gRPC' })).not.toBeInTheDocument();
-    expect(within(dialog).queryByRole('button', { name: 'Save advertisement' })).not.toBeInTheDocument();
-    expect(within(dialog).queryByRole('button', { name: 'Clear advertisement' })).not.toBeInTheDocument();
-    expect(within(dialog).queryByLabelText(/token/i)).not.toBeInTheDocument();
-    expect(controller.actions.saveIntake).not.toHaveBeenCalled();
-    expect(controller.actions.clearIntake).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'View edge details' }));
+    const details = screen.getByRole('dialog', { name: 'Collector details: edge' });
+    expect(within(details).getByText('Stored advertisement is invalid.')).toBeInTheDocument();
+    expect(within(details).queryByRole('button', { name: 'Configure edge Hybrid runtime' })).toBeNull();
+    fireEvent.click(within(details).getByRole('button', { name: 'Configure edge OTLP intake address' }));
+    expect(controller.actions.openIntake).toHaveBeenCalledWith('edge');
   });
 
   it('edits or clears only an explicit Collector gateway advertisement and exposes no Token field', async () => {
@@ -352,7 +344,6 @@ describe('CollectorPage', () => {
     const invalidRecord = collector('invalid', false, intakeUnavailable('intake_advertisement_invalid'));
     const records = [
       collector('available', false, { ...collectorIntake(), collectorId: 'available' }),
-      collector('server', false, { ...serverIntake(), collectorId: 'server' }),
       collector('absent'),
       invalidRecord,
       collector('unavailable', false, intakeUnavailable('intake_advertisement_unavailable'))
@@ -367,7 +358,6 @@ describe('CollectorPage', () => {
 
     for (const [name, evidence] of [
       ['available', 'Advertised by Collector'],
-      ['server', 'Server endpoint — not Collector'],
       ['absent', 'Not advertised'],
       ['unavailable', 'Advertisement is currently unavailable.']
     ] as const) {
@@ -655,17 +645,7 @@ describe('CollectorPage', () => {
     expect(reopened.actions.saveRuntimeConfig).not.toHaveBeenCalled();
   });
 
-  it('makes legacy upgrade intent explicit and keeps a failed GET distinct from loading', () => {
-    const legacy = runtimeConfig({ schemaVersion: 1, environment: '' });
-    resource.useCollectorController.mockReturnValue(
-      buildController({ runtimeEditor: { record: collector('edge'), config: legacy } })
-    );
-    renderPage();
-    let dialog = screen.getByRole('dialog', { name: 'Managed runtime for edge' });
-    expect(within(dialog).getByText('Schema 1 · revision 7')).toBeInTheDocument();
-    expect(within(dialog).getByText('Saving upgrades this configuration to schema 3.')).toBeInTheDocument();
-
-    cleanup();
+  it('keeps a failed runtime configuration request distinct from loading', () => {
     resource.useCollectorController.mockReturnValue(
       buildController({
         runtimeEditor: { record: collector('edge'), config: null },
@@ -674,7 +654,7 @@ describe('CollectorPage', () => {
       })
     );
     renderPage();
-    dialog = screen.getByRole('dialog', { name: 'Managed runtime for edge' });
+    const dialog = screen.getByRole('dialog', { name: 'Managed runtime for edge' });
     expect(
       within(dialog).getByText('Runtime config could not be loaded. Close and reopen to retry.')
     ).toBeInTheDocument();
@@ -866,21 +846,17 @@ function collector(
   };
 }
 
-function serverIntake() {
+function collectorIntake() {
   return {
     status: 'available' as const,
     schemaVersion: 1 as const,
     collectorId: 'edge',
-    gateway: 'server' as const,
+    gateway: 'collector' as const,
     capabilities: ['otlp_grpc'] as const,
     otlpHttpEndpoint: null,
     otlpGrpcEndpoint: 'https://telemetry.example.test:4317',
     authorizationHeader: 'Authorization' as const
   };
-}
-
-function collectorIntake() {
-  return { ...serverIntake(), gateway: 'collector' as const };
 }
 
 function intakeUnavailable(

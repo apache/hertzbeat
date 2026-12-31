@@ -21,6 +21,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 
 import { i18n, initializeI18n, loadLocale } from '@/core/i18n/i18n';
 
+import { saveBrowserDownload } from '@/shared/browser-download';
+import * as logExportApi from '../api/explore-log-export-api';
 import resultFrameStyles from '../components/signal-result-frame.module.css?raw';
 import toolbarStyles from '../components/explore-log-result-toolbar.module.css?raw';
 import inspectorStyles from '../components/explore-log-inspector.module.css?raw';
@@ -41,6 +43,11 @@ const persesContract = vi.hoisted<{
   rowSelection: undefined,
   rowCount: 1,
   preserveLogOrder: false
+}));
+
+vi.mock('@/shared/browser-download', async original => ({
+  ...(await original<typeof import('@/shared/browser-download')>()),
+  saveBrowserDownload: vi.fn()
 }));
 
 vi.mock('@/platform/perses', async importOriginal => ({
@@ -104,6 +111,55 @@ import { ExplorePersesLogPanel } from './explore-perses-log-panel';
 const evidenceWindow = { from: 1_750_000_000_000, to: 1_750_003_600_000 } as const;
 
 describe('ExplorePersesLogPanel trend ownership', () => {
+  it('holds the original token in the open record even when an equal numeric projection is refreshed', () => {
+    const captured = { ...page, recordSources: ['{"id":9007199254740993}'] };
+    const next = { ...page, recordSources: ['{"id":9007199254740992}'] };
+    const view = renderPanel(query, true, vi.fn(), captured);
+    const open = () => fireEvent.click(document.querySelector('[data-log-index="0"]')!);
+    open();
+    fireEvent.click(screen.getByRole('tab', { name: 'JSON' }));
+    const json = () => screen.getByRole('dialog').querySelector('pre')!.textContent;
+    expect(json()).toContain('9007199254740993');
+    view.rerender(panelView(query, true, vi.fn(), next, 2, evidenceWindow));
+    expect(json()).toContain('9007199254740993');
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    open();
+    fireEvent.click(screen.getByRole('tab', { name: 'JSON' }));
+    expect(json()).toContain('9007199254740992');
+  });
+
+  it('exports the selected page, preserving its record identity and spreadsheet timestamp', async () => {
+    const lastPage = { ...page, totalElements: 41 };
+    const read = vi.spyOn(logExportApi, 'readLogExportPage').mockResolvedValue({
+      ...lastPage,
+      source: ''
+    });
+    try {
+      const view = renderPanel(query, true, vi.fn(), lastPage);
+      const action = () => screen.getByRole('button', { name: i18n.t('explore.logExport.action') });
+      fireEvent.click(action());
+      fireEvent.click(await screen.findByRole('menuitem', { name: i18n.t('explore.logExport.page') + ' · CSV' }));
+      await waitFor(() => expect(saveBrowserDownload).toHaveBeenCalled());
+      expect(read).toHaveBeenCalledWith(
+        expect.objectContaining({ start: evidenceWindow.from, end: evidenceWindow.to }),
+        2,
+        20,
+        'csv',
+        expect.any(AbortSignal)
+      );
+      const [download] = vi.mocked(saveBrowserDownload).mock.calls.at(-1)!;
+      expect(download.filename).toBe('hertzbeat-logs-page-3.csv');
+      expect(await download.data.text()).toContain(`"record-1","'1750000000000000000"`);
+      view.rerender(panelView(query, false, vi.fn(), lastPage, 2, evidenceWindow));
+      expect(action()).toBeDisabled();
+      fireEvent.click(action());
+      expect(read).toHaveBeenCalledTimes(1);
+      expect(saveBrowserDownload).toHaveBeenCalledTimes(1);
+    } finally {
+      read.mockRestore();
+    }
+  });
+
   it('hides the timeline from a saved display choice without hiding log rows', () => {
     renderPanel(
       {
@@ -174,8 +230,9 @@ describe('ExplorePersesLogPanel trend ownership', () => {
   });
 
   it('keeps the result identity stable while stretching toolbar actions to the right boundary', () => {
-    expect(resultFrameStyles).toMatch(/\.identity\s*\{[^}]*flex:\s*none[^}]*white-space:\s*nowrap/s);
-    expect(resultFrameStyles).toMatch(/\.headerTools\s*\{[^}]*flex:\s*1 1 auto/s);
+    expect(resultFrameStyles).toMatch(/\.identity\s*\{[^}]*flex:\s*none/s);
+    expect(resultFrameStyles).toMatch(/\.identity\s*\{[^}]*white-space:\s*nowrap/s);
+    expect(resultFrameStyles).toMatch(/\.headerTools\s*\{[^}]*flex:\s*1 1 0/s);
     expect(toolbarStyles).toMatch(/\.toolbar\s*\{[^}]*width:\s*100%[^}]*flex:\s*1 1 auto/s);
   });
   afterEach(cleanup);
@@ -188,7 +245,7 @@ describe('ExplorePersesLogPanel trend ownership', () => {
     const result = view.container.querySelector('[data-explore-log-region="result"]');
     expect(result).not.toBeNull();
     expect(result?.querySelectorAll('header')).toHaveLength(1);
-    expect(screen.queryByRole('button', { name: 'Export page' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: i18n.t('explore.logExport.action') })).toBeInTheDocument();
     expect(screen.queryByText('1 / 57')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Page: 3 / 3')).toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: /^Historical result pages/u })).toBeInTheDocument();

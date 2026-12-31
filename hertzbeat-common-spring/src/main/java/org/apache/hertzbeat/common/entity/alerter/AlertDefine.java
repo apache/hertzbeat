@@ -27,6 +27,7 @@ import jakarta.persistence.EntityListeners;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -36,6 +37,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.apache.hertzbeat.common.observability.gateway.AuthTokenRequestContext;
 import org.springframework.data.annotation.CreatedBy;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.LastModifiedBy;
@@ -59,6 +61,15 @@ public class AlertDefine {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Schema(title = "Threshold Id", example = "87584674384", accessMode = READ_ONLY)
     private Long id;
+
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @Column(name = "workspace_id", length = 64, updatable = false)
+    private String workspaceId;
+
+    @PrePersist
+    void recordCreationWorkspace() {
+        workspaceId = AuthTokenRequestContext.currentAuthenticatedWorkspaceId();
+    }
 
     @Schema(title = "Alert Rule Name", example = "high_cpu_usage", accessMode = READ_WRITE)
     @Size(max = 100)

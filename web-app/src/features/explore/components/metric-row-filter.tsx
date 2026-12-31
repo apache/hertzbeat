@@ -16,28 +16,33 @@
  */
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Button, Input, Popover } from 'antd';
+import { Button, Popover } from 'antd';
 import { TagsOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import type { MetricQueryRow } from '@/platform/perses';
+import { MetricFilterExpression } from './metric-filter-expression';
 import styles from './explore-metric-plan-editor.module.css';
 
-export function MetricRowFilter({
-  row,
-  update,
-  activeRef,
-  discoveryControls
-}: {
+type Props = {
   row: MetricQueryRow;
   update: (patch: Partial<MetricQueryRow>) => void;
   activeRef: string;
+  lockedLabels?: readonly string[] | undefined;
   discoveryControls?: ReactNode;
-}) {
+};
+
+export function MetricRowFilter({ row, update, activeRef, lockedLabels, discoveryControls }: Props) {
   const { t } = useTranslation();
   const { trigger, content, open, setOpen, close } = useMetricFilterPopup(activeRef, row.refId);
   return (
     <div className={styles.from}>
-      <MetricFilterInput row={row} update={update} />
+      <span>{t('explore.metricComposition.fromLabel')}</span>
+      <MetricFilterExpression
+        raw={row.metricFilter ?? ''}
+        label={`${row.refId} ${t('exploreMetric.filter')}`}
+        locked={lockedLabels}
+        change={metricFilter => update({ metricFilter })}
+      />
       <Popover
         fresh
         trigger="click"
@@ -78,21 +83,6 @@ export function MetricRowFilter({
   );
 }
 
-function MetricFilterInput({ row, update }: { row: MetricQueryRow; update: (patch: Partial<MetricQueryRow>) => void }) {
-  const { t } = useTranslation();
-  return (
-    <>
-      <span>{t('explore.metricComposition.fromLabel')}</span>
-      <Input
-        aria-label={`${row.refId} ${t('exploreMetric.filter')}`}
-        value={row.metricFilter ?? ''}
-        placeholder={t('explore.metricComposition.filterPlaceholder')}
-        onChange={event => update({ metricFilter: event.target.value })}
-      />
-    </>
-  );
-}
-
 function useMetricFilterPopup(activeRef: string, rowRef: string) {
   const trigger = useRef<HTMLButtonElement>(null);
   const content = useRef<HTMLDivElement>(null);
@@ -101,9 +91,11 @@ function useMetricFilterPopup(activeRef: string, rowRef: string) {
   const open = popup.open && popup.owner === activeRef && activeRef === rowRef;
   useEffect(() => {
     if (!open) return;
-    const frame = requestAnimationFrame(() =>
-      content.current?.querySelector<HTMLInputElement>('input:not([disabled])')?.focus()
-    );
+    const frame = requestAnimationFrame(() => {
+      // The operator may have already tabbed into help or moved on to another field.
+      if (document.activeElement !== trigger.current && document.activeElement !== document.body) return;
+      content.current?.querySelector<HTMLInputElement>('input:not([disabled])')?.focus();
+    });
     return () => cancelAnimationFrame(frame);
   }, [open]);
   return {

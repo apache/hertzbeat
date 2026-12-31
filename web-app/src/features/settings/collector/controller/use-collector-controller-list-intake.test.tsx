@@ -202,7 +202,7 @@ describe('useCollectorController list mutation and intake', () => {
     expect(result.current.intakeFailure).toBeNull();
     expect(result.current.listState).toMatchObject({
       kind: 'ready',
-      records: [{ name: 'edge', instrumentationIntake: { status: 'available', gateway: 'server' } }]
+      records: [{ name: 'edge', instrumentationIntake: { status: 'available', gateway: 'collector' } }]
     });
   });
 

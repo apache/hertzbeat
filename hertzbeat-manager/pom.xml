@@ -29,6 +29,11 @@
 
 
     <dependencies>
+        <dependency>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-csv</artifactId>
+            <version>1.11.0</version>
+        </dependency>
         <!-- common-spring (includes common-core) -->
         <dependency>
             <groupId>org.apache.hertzbeat</groupId>
@@ -46,6 +51,11 @@
             <artifactId>hertzbeat-base</artifactId>
         </dependency>
         <!-- data warehouse -->
+        <dependency>
+            <groupId>com.networknt</groupId>
+            <artifactId>json-schema-validator</artifactId>
+            <version>3.0.1</version>
+        </dependency>
         <dependency>
             <groupId>org.apache.hertzbeat</groupId>
             <artifactId>hertzbeat-warehouse</artifactId>

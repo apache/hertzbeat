@@ -15,7 +15,8 @@
  * limitations under the License.
  */
 
-import { agentMessageTooLarge } from '../model/agent-input-limits';
+import { agentMessageTooLarge } from '@/shared/investigation/agent-input-limits';
+import { messageWithLogFindings } from '@/shared/investigation/agent-log-findings';
 import { AgentPermissionMode } from './agent-permission-mode';
 import { batchSessionStatus } from '../model/agent-batch-presentation';
 import { ArrowDownOutlined, ArrowUpOutlined, MenuOutlined, ProfileOutlined } from '@ant-design/icons';
@@ -108,10 +109,12 @@ export function ConversationComposer({ controller }: { controller: AgentWorkspac
   const composing = useRef(false);
   const busy = controller.streaming || controller.run.status === 'running';
   const deleting = controller.sessionDeletion?.phase === 'deleting';
-  const tooLarge = agentMessageTooLarge(controller.composer);
+  const findings = controller.findingContext;
+  const tooLarge = agentMessageTooLarge(messageWithLogFindings(controller.composer.trim(), findings?.items));
   const canSend = Boolean(controller.composer.trim()) && !busy && !controller.invalidTarget && !deleting && !tooLarge;
   return (
     <div className={styles.composer}>
+      <ComposerFindings findings={findings} />
       <Input.TextArea
         aria-label={t('aiWorkspace.composer.label')}
         aria-invalid={tooLarge}
@@ -146,6 +149,29 @@ export function ConversationComposer({ controller }: { controller: AgentWorkspac
         }}
       />
     </div>
+  );
+}
+
+function ComposerFindings({ findings }: { findings: AgentWorkspaceViewModel['findingContext'] }) {
+  const { t } = useTranslation();
+  if (!findings) return null;
+  return (
+    <section className={styles.findings} data-agent-log-findings>
+      <details>
+        <summary>{t('exploreFinding.attached', { count: findings.items.length })}</summary>
+        <ul>
+          {findings.items.map((item, i) => (
+            <li key={i}>
+              <strong>{item.title}</strong>
+              <pre>{item.snapshot}</pre>
+            </li>
+          ))}
+        </ul>
+      </details>
+      <Button size="small" type="link" onClick={findings.clear}>
+        {t('exploreFinding.detach')}
+      </Button>
+    </section>
   );
 }
 

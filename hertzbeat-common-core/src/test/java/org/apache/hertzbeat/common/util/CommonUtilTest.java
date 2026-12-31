@@ -82,6 +82,14 @@ class CommonUtilTest {
     }
 
     @Test
+    void validateEmailRequiresOneCompleteAddress() {
+        assertTrue(CommonUtil.validateEmail("ops+alerts@east.example.com"));
+        assertFalse(CommonUtil.validateEmail("send to ops@example.com"));
+        assertFalse(CommonUtil.validateEmail("ops@example.com,other@example.com"));
+        assertFalse(CommonUtil.validateEmail("ops@example.com trailing text"));
+    }
+
+    @Test
     void validatePhoneNum() {
         assertTrue(CommonUtil.validatePhoneNum("19234554432"));
         assertTrue(CommonUtil.validatePhoneNum("13234554432"));

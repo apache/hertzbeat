@@ -31,6 +31,14 @@ describe('topology display model', () => {
     expect(english).not.toBe(japanese);
   });
 
+  it('uses the selected deployment time zone and shows both ends of a short investigation', () => {
+    const window = { from: Date.UTC(2026, 5, 2, 17, 31, 2), to: Date.UTC(2026, 5, 2, 17, 31, 9) };
+    const label = formatTopologyWindow(window, 'en-GB', 'Asia/Seoul');
+    expect(label).toContain('02:31:02');
+    expect(label).toContain('02:31:09');
+    expect(label).not.toBe(formatTopologyWindow(window, 'en-GB', 'UTC'));
+  });
+
   it.each([
     undefined,
     { from: 0, to: 1000 },

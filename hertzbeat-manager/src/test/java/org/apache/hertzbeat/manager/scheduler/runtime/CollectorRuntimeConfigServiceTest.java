@@ -79,26 +79,31 @@ class CollectorRuntimeConfigServiceTest {
     }
 
     @Test
-    void readsLegacySchemaButOnlyPersistsCurrentSchema() {
+    void rejectsObsoleteStoredConfigurationInsteadOfPromotingIt() {
         CollectorDao collectorDao = mock(CollectorDao.class);
-        ManagedOtelRuntimeConfig schemaOne = new ManagedOtelRuntimeConfig(
-                1, 2, true, Duration.ofSeconds(30));
-        String schemaOneJson = JsonUtil.toJson(schemaOne);
-        String legacyJson = schemaOneJson.substring(0, schemaOneJson.indexOf(",\"environment\"")) + "}";
-        Collector collector = Collector.builder()
-                .name("edge-upgrade")
-                .runtimeConfig(legacyJson)
-                .build();
-        when(collectorDao.findCollectorByName("edge-upgrade")).thenReturn(Optional.of(collector));
+        Collector collector = Collector.builder().name("edge-invalid").build();
+        when(collectorDao.findCollectorByName("edge-invalid")).thenReturn(Optional.of(collector));
         CollectorRuntimeConfigService service = new CollectorRuntimeConfigService(collectorDao);
 
-        assertEquals(1, service.current("edge-upgrade").orElseThrow().schemaVersion());
-        assertThrows(CommonException.class, () -> service.update(
-                "edge-upgrade", new ManagedOtelRuntimeConfig(1, 3, true, Duration.ofSeconds(30))));
+        for (int version : new int[]{1, 2}) {
+            String payload = """
+                    {
+                      "schemaVersion": %d,
+                      "revision": 2,
+                      "hostMetricsEnabled": true,
+                      "hostMetricsInterval": "PT30S",
+                      "prometheusTargets": [],
+                      "fileLogSources": []
+                    }
+                    """.formatted(version);
+            collector.setRuntimeConfig(payload);
+            assertThrows(CommonException.class, () -> service.current("edge-invalid"));
+            assertThrows(CommonException.class, () -> service.update("edge-invalid", config(3)));
+            assertEquals(payload, collector.getRuntimeConfig());
+        }
     }
 
     private ManagedOtelRuntimeConfig config(long revision) {
-        return new ManagedOtelRuntimeConfig(
-                ManagedOtelRuntimeConfig.CURRENT_SCHEMA_VERSION, revision, true, Duration.ofSeconds(30));
+        return ManagedOtelRuntimeConfig.hostMetrics(revision, Duration.ofSeconds(30));
     }
 }

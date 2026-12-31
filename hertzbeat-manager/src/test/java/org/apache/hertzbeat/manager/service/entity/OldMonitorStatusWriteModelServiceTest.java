@@ -36,7 +36,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 /**
  * Contract for old monitor status persistence.
  */
-@ExtendWith(MockitoExtension.class)
+@ExtendWith({MockitoExtension.class, MonitorWorkspaceExtension.class})
 class OldMonitorStatusWriteModelServiceTest {
 
     @InjectMocks
@@ -47,9 +47,10 @@ class OldMonitorStatusWriteModelServiceTest {
 
     @Test
     void updateMonitorStatusDelegatesPersistedStatusMutation() {
+        when(monitorDao.updateMonitorStatus("owner", 42L, CommonConstants.MONITOR_UP_CODE)).thenReturn(1);
         oldMonitorStatusWriteModelService.updateMonitorStatus(42L, CommonConstants.MONITOR_UP_CODE);
 
-        verify(monitorDao).updateMonitorStatus(42L, CommonConstants.MONITOR_UP_CODE);
+        verify(monitorDao).updateMonitorStatus("owner", 42L, CommonConstants.MONITOR_UP_CODE);
     }
 
     @Test
@@ -58,7 +59,7 @@ class OldMonitorStatusWriteModelServiceTest {
         Monitor upMonitor = Monitor.builder().id(1L).status(CommonConstants.MONITOR_UP_CODE).build();
         Monitor pausedMonitor = Monitor.builder().id(2L).status(CommonConstants.MONITOR_PAUSED_CODE).build();
         Monitor downMonitor = Monitor.builder().id(3L).status(CommonConstants.MONITOR_DOWN_CODE).build();
-        when(monitorDao.findMonitorsByIdIn(monitorIds)).thenReturn(List.of(upMonitor, pausedMonitor, downMonitor));
+        when(monitorDao.findByWorkspaceIdAndIdIn("owner", monitorIds)).thenReturn(List.of(upMonitor, pausedMonitor, downMonitor));
 
         List<Monitor> monitors = oldMonitorStatusWriteModelService.findAndMarkManagedMonitorsPaused(monitorIds);
 
@@ -74,7 +75,7 @@ class OldMonitorStatusWriteModelServiceTest {
         Monitor upMonitor = Monitor.builder().id(1L).status(CommonConstants.MONITOR_UP_CODE).build();
         Monitor pausedMonitor = Monitor.builder().id(2L).status(CommonConstants.MONITOR_PAUSED_CODE).build();
         Monitor downMonitor = Monitor.builder().id(3L).status(CommonConstants.MONITOR_DOWN_CODE).build();
-        when(monitorDao.findMonitorsByIdIn(monitorIds)).thenReturn(List.of(upMonitor, pausedMonitor, downMonitor));
+        when(monitorDao.findByWorkspaceIdAndIdIn("owner", monitorIds)).thenReturn(List.of(upMonitor, pausedMonitor, downMonitor));
 
         List<Monitor> monitors = oldMonitorStatusWriteModelService.findAndMarkPausedMonitorsPending(monitorIds);
 

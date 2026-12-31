@@ -86,7 +86,7 @@ class AgentWebsiteExclusionToolServiceTest {
         inputs.put("https://127.0.0.1:8443/", List.of());
         inputs.put("https://[::1]/", List.of());
         for (var input : inputs.entrySet()) {
-            when(params.findWebsiteHostProjection(List.of(1L)))
+            when(params.findWebsiteHostProjection(List.of(1L), "isolated"))
                     .thenReturn(
                             java.util.Collections.singletonList(new Object[] {1L, input.getKey()}));
             var result =
@@ -105,7 +105,7 @@ class AgentWebsiteExclusionToolServiceTest {
                         "https://owner:never-copy@example.org/",
                         "example.org/path",
                         "example.org:99999")) {
-            when(params.findWebsiteHostProjection(List.of(1L)))
+            when(params.findWebsiteHostProjection(List.of(1L), "isolated"))
                     .thenReturn(java.util.Collections.singletonList(new Object[] {1L, invalid}));
             var result =
                     invoke(
@@ -138,7 +138,7 @@ class AgentWebsiteExclusionToolServiceTest {
         assertEquals(1, shape.get("legacyUrlHostCount"));
         assertEquals(false, shape.get("complete"));
         assertEquals(true, shape.get("sampleHostIsSynthetic"));
-        when(params.findWebsiteHostProjection(List.of(1L)))
+        when(params.findWebsiteHostProjection(List.of(1L), "isolated"))
                 .thenReturn(
                         java.util.Collections.singletonList(
                                 new Object[] {1L, shape.get("sampleHost")}));
@@ -160,7 +160,7 @@ class AgentWebsiteExclusionToolServiceTest {
         when(monitors.getMonitors(null, "website", null, null, "id", "asc", 0, 100, null))
                 .thenReturn(
                         new PageImpl<>(List.of(row(1), row(3), row(4)), PageRequest.of(0, 100), 3));
-        when(params.findWebsiteHostProjection(List.of(1L, 3L, 4L)))
+        when(params.findWebsiteHostProjection(List.of(1L, 3L, 4L), "isolated"))
                 .thenReturn(
                         List.of(
                                 new Object[] {1L, "VISIBLE.Example.COM."},
@@ -176,7 +176,7 @@ class AgentWebsiteExclusionToolServiceTest {
         assertEquals(3, result.get("visibleMonitorCount"));
         assertFalse(result.containsKey("parameters"));
         assertFalse(result.containsKey("monitorIds"));
-        verify(params).findWebsiteHostProjection(List.of(1L, 3L, 4L));
+        verify(params).findWebsiteHostProjection(List.of(1L, 3L, 4L), "isolated");
         verifyNoMoreInteractions(params);
     }
 
@@ -194,7 +194,7 @@ class AgentWebsiteExclusionToolServiceTest {
         verifyNoInteractions(params);
         when(monitors.getMonitors(null, "website", null, null, "id", "asc", 0, 100, null))
                 .thenReturn(new PageImpl<>(List.of(row(1)), PageRequest.of(0, 100), 1));
-        when(params.findWebsiteHostProjection(List.of(1L)))
+        when(params.findWebsiteHostProjection(List.of(1L), "isolated"))
                 .thenReturn(
                         java.util.Collections.singletonList(new Object[] {2L, "not-visible.com"}));
         var denied = invoke(service, List.of("user"), true);

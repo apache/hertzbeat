@@ -32,7 +32,7 @@ If Milvus is deployed via Helm on Kubernetes, the metrics port is exposed by def
 | Port                | Milvus metrics port. Default: `9091`                                                                                                                                     |
 | HTTPS               | Whether to connect over HTTPS. Default: false                                                                                                                            |
 | Timeout             | Connection and read timeout in milliseconds. Default: `6000`                                                                                                             |
-| Collection Interval | Interval for periodic data collection, unit: second. Minimum: 30 seconds                                                                                                |
+| Collection Interval | Interval for periodic data collection, unit: second. Minimum: 10 seconds                                                                                                |
 | Whether to Detect   | Whether to test availability before saving. The monitor is only saved if the availability check passes.                                                                  |
 | Description         | Additional notes or remarks for this monitoring instance.                                                                                                                |
 

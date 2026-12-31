@@ -20,6 +20,7 @@ package org.apache.hertzbeat.common.observability.query;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class LogCalculatedExtractionTest {
@@ -33,5 +34,25 @@ class LogCalculatedExtractionTest {
                 () -> LogCalculatedExtraction.compile("grok", "^%{notSpace:9audit_token}$"));
         assertThrows(LogCalculatedFormula.ValidationException.class,
                 () -> LogCalculatedExtraction.compile("grok", "^%{notSpace:a" + "x".repeat(64) + "}$"));
+    }
+
+    @Test
+    void acceptsAnOrdinaryGrokRuleAndPreservesExplicitAnchors() {
+        String rule = "country=%{word:country} duration=%{integer:duration}ms status=%{data:status}";
+        var plain = LogCalculatedExtraction.compile("grok", rule);
+        assertEquals(LogCalculatedExtraction.compile("grok", "^" + rule + "$"), plain);
+        assertEquals("number", plain.groups().get(1).type());
+        assertEquals("status", plain.groups().getLast().name());
+    }
+
+    @Test
+    void keepsMultilineFlagsInCapturedOutput() {
+        for (String flags : List.of("(?s)", "(?m)", "(?ms)", "(?s)(?m)")) {
+            var compiled = LogCalculatedExtraction.compile("regex", flags + "^(?<line>first).*(?<ending>last)$");
+            assertEquals(flags + "^(?:first).*(?P<ending>last)$",
+                    LogCalculatedExtraction.capturePattern(compiled, compiled.groups().getLast()));
+        }
+        assertThrows(LogCalculatedFormula.ValidationException.class,
+                () -> LogCalculatedExtraction.compile("regex", "unflagged(?s)(?<ending>last)"));
     }
 }

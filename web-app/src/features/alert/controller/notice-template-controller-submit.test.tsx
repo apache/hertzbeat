@@ -43,6 +43,7 @@ vi.mock('./use-notice-template-action-capabilities', () => ({
 }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('react-router-dom', () => ({
+  useLocation: () => ({ key: 'list' }),
   useSearchParams: () => [new URLSearchParams(refine.params), refine.setParams]
 }));
 

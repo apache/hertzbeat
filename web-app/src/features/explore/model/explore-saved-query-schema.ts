@@ -15,10 +15,12 @@
  * limitations under the License.
  */
 
+import { parseTraceOperation } from './explore-trace-operation';
 import { validLogNumericRange } from '@/shared/log-numeric-range';
 import { validLogSort } from './explore-log-order';
 import { z } from 'zod';
 import { parseLogTransactions } from './explore-log-transactions';
+import { exploreWindowLimit } from './explore-window-limit';
 import { parseLogCalculated } from './explore-log-calculated';
 import { validLogCalculatedV2, validLogExploreModes } from './explore-log-calculated-v2';
 import { parseLogSubquery } from './explore-log-subquery';
@@ -131,6 +133,11 @@ const savedQuerySchema = z.discriminatedUnion('signal', [
       ...shared,
       ...correlated,
       signal: z.literal('traces'),
+      traceSearchId: optionalText,
+      traceOperation: z
+        .string()
+        .refine(value => parseTraceOperation(value) !== undefined)
+        .optional(),
       traceView: optionalText.refine(validTraceView),
       traceStructure: optionalText.refine(value => value === undefined || parseTraceStructure(value) !== undefined),
       traceStructureView: z.enum(['patterns', 'flow']).optional(),
@@ -163,7 +170,7 @@ function validSavedTime(query: ExploreQuery) {
     query.start != null &&
     query.end != null &&
     query.start < query.end &&
-    query.end - query.start <= 86_400_000 &&
+    query.end - query.start <= exploreWindowLimit(query) &&
     query.timeZone != null &&
     query.windowMode !== 'preset' &&
     query.autoRefreshMs == null &&

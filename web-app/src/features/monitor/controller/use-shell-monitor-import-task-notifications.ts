@@ -21,6 +21,8 @@ import type { TFunction } from 'i18next';
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { useSession } from '@/core/auth/session-context';
+import { shellNotificationScope } from '@/core/http/event-stream-notifications';
 import { loadMonitorImportTasks } from '../api/monitor-import-api';
 import { openMonitorImportTaskStream } from '../api/monitor-import-task-stream';
 import type { MonitorImportTask } from '../model/monitor-import-model';
@@ -30,6 +32,7 @@ type Notification = ReturnType<typeof App.useApp>['notification'];
 type Delivery = { notification: Notification; t: TFunction };
 
 export function useShellMonitorImportTaskNotifications() {
+  const scope = shellNotificationScope(useSession().session);
   const queryClient = useQueryClient();
   const { notification } = App.useApp();
   const { t } = useTranslation();
@@ -76,7 +79,7 @@ export function useShellMonitorImportTaskNotifications() {
     };
     let stream: ReturnType<typeof openMonitorImportTaskStream> | undefined;
     try {
-      stream = openMonitorImportTaskStream({ onCanonicalReread: () => void reread() });
+      stream = openMonitorImportTaskStream({ scope, onCanonicalReread: () => void reread() });
     } catch {
       // Import submission and explicit task reads remain available without SSE.
     }
@@ -86,7 +89,7 @@ export function useShellMonitorImportTaskNotifications() {
       active?.abort();
       stream?.close();
     };
-  }, [queryClient]);
+  }, [queryClient, scope]);
 }
 
 function publishChangedTasks(

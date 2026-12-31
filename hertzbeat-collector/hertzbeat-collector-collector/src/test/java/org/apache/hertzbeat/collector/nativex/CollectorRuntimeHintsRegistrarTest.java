@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.List;
 import org.apache.hertzbeat.common.entity.dto.ManagedOtelRuntimeConfig;
 import org.apache.hertzbeat.common.entity.dto.ManagedOtelRuntimeStatus;
+import org.apache.hertzbeat.common.util.JexlCommonFunction;
 import org.junit.jupiter.api.Test;
 import org.springframework.aot.hint.MemberCategory;
 import org.springframework.aot.hint.RuntimeHints;
@@ -59,6 +60,15 @@ class CollectorRuntimeHintsRegistrarTest {
 
         CONFIG_BINDING_TYPES.forEach(type -> assertBindingType(hints, type));
         STATUS_BINDING_TYPES.forEach(type -> assertBindingType(hints, type));
+    }
+
+    @Test
+    void registersJexlCommonFunctionInvocation() {
+        RuntimeHints hints = new RuntimeHints();
+        new CollectorRuntimeHintsRegistrar().registerHints(hints, getClass().getClassLoader());
+
+        assertTrue(RuntimeHintsPredicates.reflection().onType(JexlCommonFunction.class)
+                .withMemberCategories(MemberCategory.INVOKE_PUBLIC_METHODS).test(hints));
     }
 
     private void assertBindingType(RuntimeHints hints, Class<?> type) {

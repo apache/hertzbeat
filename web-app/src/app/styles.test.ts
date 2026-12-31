@@ -39,6 +39,20 @@ describe('application interaction styles', () => {
     expect(reducedMotion).toMatch(/transition-duration:\s*0\.01ms !important/);
   });
 
+  it('does not animate temporary Ant popup coordinates under reduced motion', () => {
+    const reduced = appStyles.split('@media (prefers-reduced-motion: reduce)')[1];
+    const group = reduced?.match(/([^{}]*)\{\s*transition-property:\s*opacity,\s*transform;/u)?.[1];
+    for (const popup of [
+      '.ant-dropdown',
+      '.ant-popover',
+      '.ant-select-dropdown',
+      '.ant-tooltip',
+      '.ant-picker-dropdown'
+    ]) {
+      expect(group).toContain(popup);
+    }
+  });
+
   it('uses one theme-aware thin scrollbar contract for every scroll container', () => {
     expect(appStyles).toMatch(/--hb-scrollbar-thumb:/);
     expect(appStyles).toMatch(/--hb-scrollbar-thumb-hover:/);
@@ -50,6 +64,12 @@ describe('application interaction styles', () => {
 
   it('reserves the root scrollbar gutter so route content does not shift when its height changes', () => {
     expect(appStyles).toMatch(/html\s*\{[^}]*scrollbar-gutter:\s*stable/s);
+  });
+
+  it('wraps complete Select and AutoComplete option labels, including unbroken identifiers', () => {
+    const option = appStyles.match(/\.ant-select-item-option-content[^{]*\{([^}]*)\}/)?.[1];
+    expect(option).toMatch(/white-space:\s*normal/);
+    expect(option).toMatch(/overflow-wrap:\s*anywhere/);
   });
 
   it('keeps every Ant table empty row text-only and low chrome', () => {

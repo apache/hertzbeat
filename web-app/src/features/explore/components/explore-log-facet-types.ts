@@ -16,6 +16,7 @@
  */
 
 import type { LogFacetFieldsResult, LogFacetValuesResult } from '../model/explore-log-facets';
+import type { FacetDefinition } from '../model/log-facet-catalog';
 import type { FacetRead } from './explore-log-facet-state';
 import type { ReactNode } from 'react';
 
@@ -24,6 +25,8 @@ export type { FacetValueAction } from '../model/explore-log-facet-action';
 
 export type ExploreLogFacetsProps = {
   fields: FacetRead<LogFacetFieldsResult>;
+  definitions?: FacetDefinition[] | undefined;
+  catalogAction?: ReactNode;
   onCatalogRetry: () => void;
   renderValues: (fieldId: string, fieldLabel: string) => ReactNode;
   extraFields?: Array<{ id: string; label: string }> | undefined;

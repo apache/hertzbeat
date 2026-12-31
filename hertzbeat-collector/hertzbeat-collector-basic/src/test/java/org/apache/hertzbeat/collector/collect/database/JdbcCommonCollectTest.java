@@ -20,6 +20,7 @@ package org.apache.hertzbeat.collector.collect.database;
 import org.apache.hertzbeat.collector.collect.common.cache.CacheIdentifier;
 import org.apache.hertzbeat.collector.collect.common.cache.GlobalConnectionCache;
 import org.apache.hertzbeat.collector.dispatch.DispatchConstants;
+import org.apache.hertzbeat.common.util.JdbcUrlSafetyUtil;
 import org.apache.hertzbeat.common.entity.job.Metrics;
 import org.apache.hertzbeat.common.entity.job.protocol.JdbcProtocol;
 import org.apache.hertzbeat.common.entity.message.CollectRep;
@@ -48,6 +49,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
@@ -301,6 +303,34 @@ class JdbcCommonCollectTest {
             assertThrows(Exception.class, () -> {
                 constructDatabaseUrl(jdbcCollect, jdbcProtocol, "localhost", "3306");
             }, "Malicious URL should be blocked: " + maliciousUrl);
+        }
+    }
+
+    @Test
+    void validatesTheFinalCustomJdbcUrl() throws Exception {
+        String url = "jdbc:postgresql://example.invalid/metrics?sslmode=require";
+        JdbcProtocol protocol = JdbcProtocol.builder().platform("postgresql").url(url).build();
+        try (var validator = mockStatic(JdbcUrlSafetyUtil.class, CALLS_REAL_METHODS)) {
+            assertEquals(url, constructDatabaseUrl(jdbcCommonCollect, protocol, "example.invalid", "5432"));
+            validator.verify(() -> JdbcUrlSafetyUtil.requireSafeJdbcUrl(url));
+        }
+    }
+
+    @Test
+    void testCustomJdbcUrlPreservesExistingTlsAndConnectionOptions() throws Exception {
+        String[] urls = {
+                "jdbc:postgresql://example.invalid/test?ssl=true&sslmode=verify-full&sslrootcert=/etc/postgresql/root.crt",
+                "jdbc:postgresql://example.invalid/test?sslfactory=org.postgresql.ssl.LibPQFactory",
+                "jdbc:postgresql://example.invalid/test?sslfactory=org.postgresql.ssl.jdbc4.LibPQFactory",
+                "jdbc:postgresql://example.invalid/test?sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory",
+                "jdbc:postgresql://example.invalid/test?sslfactory=org.postgresql.ssl.NonValidatingFactory",
+                "jdbc:postgresql://example.invalid:5432,example.test:5433/test?targetServerType=primary",
+                "jdbc:postgresql://example.invalid/test?connectTimeout=10&socketTimeout=30&ApplicationName=hertzbeat",
+                "jdbc:mysql://example.invalid/test?allowPublicKeyRetrieval=true&useSSL=true"
+        };
+        for (String url : urls) {
+            JdbcProtocol protocol = JdbcProtocol.builder().platform("postgresql").url(url).build();
+            assertEquals(url, constructDatabaseUrl(jdbcCommonCollect, protocol, "example.invalid", "5432"));
         }
     }
 

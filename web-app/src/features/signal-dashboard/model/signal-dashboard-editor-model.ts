@@ -18,8 +18,10 @@
 import type { HertzBeatDashboardDocument } from '@/platform/perses';
 import type { SignalDashboardRecord } from './signal-dashboard-record';
 
+export type PanelJsonChange = { id: string; invalidText: string | undefined };
 export type DashboardEditor = {
-  mode: 'new' | 'edit' | 'copy' | 'import' | 'upgrade' | 'append';
+  invalidPanelJson?: Record<string, string> | undefined;
+  mode: 'new' | 'edit' | 'copy' | 'import' | 'append';
   document: HertzBeatDashboardDocument;
   original?: SignalDashboardRecord | undefined;
 };

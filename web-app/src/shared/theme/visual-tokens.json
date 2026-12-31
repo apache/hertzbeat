@@ -1,0 +1,28 @@
+{
+  "length": {
+    "control-height-regular": 32,
+    "control-height-sm": 28,
+    "control-height-lg": 40,
+    "control-height-passport": 42,
+    "radius-control": 5,
+    "font-size-body": 13,
+    "font-size-secondary": 12,
+    "line-height-body": 20,
+    "line-height-secondary": 18,
+    "space-1": 4,
+    "space-2": 8,
+    "space-3": 12,
+    "space-4": 16,
+    "control-height-touch": 36
+  },
+  "light": {
+    "text-muted": "#697180",
+    "bg-hover": "#f1f2f5",
+    "text-secondary": "#4d5563"
+  },
+  "dark": {
+    "text-muted": "#929aaa",
+    "bg-hover": "#181b22",
+    "text-secondary": "#b8bec9"
+  }
+}

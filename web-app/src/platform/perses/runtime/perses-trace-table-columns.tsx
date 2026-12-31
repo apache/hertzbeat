@@ -26,22 +26,25 @@ import {
   traceName,
   type TraceTableHost
 } from './perses-trace-table-model';
-import { TraceNameCell, TraceCounts } from './perses-trace-table-cells';
+import { TraceNameCell, TraceCounts, TraceObservedTime } from './perses-trace-table-cells';
 
 export function traceTableColumns(host: TraceTableHost, t: TFunction): TraceTableColumnOverrides {
+  // In compact rows, share the same width between the name and both inline counts.
+  // Keeping their combined minimum stable leaves room for the root duration.
+  const compactCounts = host.display?.density === 'compact' && host.display.columns.includes('spanCount');
   const rows = traceLookup(host.rows);
   const evidence = (row: TraceTableRow) => requireTraceRow(rows, row);
   return {
     name: {
       headerName: t('explore.perses.traceTable.trace'),
-      minWidth: 180,
+      minWidth: compactCounts ? 164 : 180,
       flex: 4,
       valueGetter: (_, row) => traceName(evidence(row), t),
       renderCell: params => <TraceNameCell row={evidence(params.row)} host={host} focused={params.hasFocus} t={t} />
     },
     spanCount: {
       headerName: t('explore.perses.traceTable.spans'),
-      minWidth: 76,
+      minWidth: compactCounts ? 92 : 76,
       flex: 1,
       valueGetter: (_, row) => evidence(row).spanCount,
       renderCell: params => <TraceCounts row={evidence(params.row)} t={t} />
@@ -64,19 +67,7 @@ export function traceTableColumns(host: TraceTableHost, t: TFunction): TraceTabl
       flex: 2,
       valueGetter: (_, row) => evidence(row).observedStartTime,
       valueFormatter: value => new Date(Number(value)).toISOString(),
-      renderCell: params => (
-        <time
-          dateTime={new Date(evidence(params.row).observedStartTime).toISOString()}
-          title={new Date(evidence(params.row).observedStartTime).toISOString()}
-        >
-          {new Date(evidence(params.row).observedStartTime).toLocaleTimeString(undefined, {
-            hour: '2-digit',
-            minute: '2-digit',
-            second: '2-digit',
-            timeZoneName: 'short'
-          })}
-        </time>
-      )
+      renderCell: params => <TraceObservedTime timestamp={evidence(params.row).observedStartTime} />
     }
   };
 }

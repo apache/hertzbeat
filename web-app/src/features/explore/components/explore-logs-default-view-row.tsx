@@ -22,8 +22,10 @@ import { useSavedViewConfirmation } from './use-saved-view-confirmation';
 import styles from './explore-logs-saved-views.module.css';
 export function DefaultViewRow({
   model,
-  pendingChanges
+  pendingChanges,
+  showSave = true
 }: {
+  showSave?: boolean;
   model: SavedQueriesViewModel;
   pendingChanges: boolean | undefined;
 }) {
@@ -40,6 +42,7 @@ export function DefaultViewRow({
       >
         <Button
           ref={triggerRef}
+          aria-current={!model.active || undefined}
           type="text"
           className={styles.entryButton ?? ''}
           onClick={() => !pendingChanges && model.reopenDefault?.()}
@@ -48,7 +51,7 @@ export function DefaultViewRow({
         </Button>
       </Popconfirm>
       <span className={styles.description}>{t('exploreSaved.defaultView')}</span>
-      {!model.active && model.canWrite && (
+      {showSave && !model.active && model.canWrite && (
         <Button
           type="link"
           size="small"

@@ -18,6 +18,7 @@
 package org.apache.hertzbeat.collector.util;
 
 import com.jayway.jsonpath.Configuration;
+import com.jayway.jsonpath.DocumentContext;
 import com.jayway.jsonpath.JsonPath;
 import com.jayway.jsonpath.Option;
 import com.jayway.jsonpath.ParseContext;
@@ -62,6 +63,19 @@ public final class JsonPathParser {
             return Collections.emptyList();
         }
         return PARSER.parse(content).read(jsonPath);
+    }
+
+    /**
+     * parse json content once so that multiple json paths can be read from the same document
+     * with the same semantics as {@link #parseContentWithJsonPath(String, String)}
+     * @param content json content
+     * @return parsed document context, null when content is empty
+     */
+    public static DocumentContext parseDocument(String content) {
+        if (StringUtils.isEmpty(content)) {
+            return null;
+        }
+        return PARSER.parse(content);
     }
 
     /**

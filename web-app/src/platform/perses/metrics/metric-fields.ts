@@ -15,7 +15,18 @@
  * limitations under the License.
  */
 
-export const EXPLORE_METRIC_AGGREGATIONS = ['avg', 'sum', 'min', 'max', 'count'] as const;
+export const EXPLORE_METRIC_AGGREGATIONS = [
+  'avg',
+  'sum',
+  'min',
+  'max',
+  'count',
+  'histogram_p50',
+  'histogram_p75',
+  'histogram_p90',
+  'histogram_p95',
+  'histogram_p99'
+] as const;
 
 export type ExploreMetricAggregation = (typeof EXPLORE_METRIC_AGGREGATIONS)[number];
 export type OptionalExploreField<T> = { valid: true; value: T | undefined } | { valid: false };

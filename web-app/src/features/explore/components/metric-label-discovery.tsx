@@ -80,7 +80,22 @@ export function MetricLabelDiscovery({
         lockedLabels={lockedLabels}
       />
       <MetricMatcherRows filter={filter} locked={lockedLabels} onFilter={onFilter} />
+      <MetricFilterHelp />
     </div>
+  );
+}
+
+function MetricFilterHelp() {
+  const { t } = useTranslation();
+  return (
+    <details className={styles.syntaxHelp}>
+      <summary>{t('explore.metricComposition.filterSyntax')}</summary>
+      <p>{t('explore.metricComposition.filterSets')}</p>
+      <p>{t('explore.metricComposition.filterPatterns')}</p>
+      <p>{t('explore.metricComposition.filterAbsent')}</p>
+      <p>{t('exploreMetric.identityGroupingHint')}</p>
+      <p>{t('explore.metricComposition.scopeHint')}</p>
+    </details>
   );
 }
 

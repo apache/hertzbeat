@@ -97,3 +97,13 @@ export function logQueryFields(query: ExploreQueryPatch) {
     hideNoise: enabledFilterValue(query.hideNoise)
   };
 }
+
+export function readTraceRepresentationParams(params: URLSearchParams) {
+  return {
+    traceOperation: readOpaqueRouteValue(params, 'traceOperation'),
+    traceSearchId: readOpaqueRouteValue(params, 'traceSearchId'),
+    traceView: readValue(params.get('traceView')),
+    traceStructure: readOpaqueRouteValue(params, 'traceStructure'),
+    traceStructureView: (params.get('traceStructureView') ?? undefined) as 'patterns' | 'flow' | undefined
+  };
+}

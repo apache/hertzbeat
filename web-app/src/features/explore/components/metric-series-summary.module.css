@@ -17,7 +17,7 @@
 
 .summary {
   flex: none;
-
+  min-width: 0;
   padding-bottom: var(--hb-space-2);
   font-size: 12px;
 }
@@ -42,9 +42,6 @@
   min-width: 560px;
   table-layout: fixed;
 }
-.summary th:first-child {
-  width: 220px;
-}
 .summary th,
 .summary td {
   height: 36px;
@@ -56,7 +53,8 @@
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
-.summary th:first-child {
+.summary th[data-column-id='series'],
+.summary th[scope='row'] {
   text-align: left;
   overflow-wrap: anywhere;
 }
@@ -69,26 +67,28 @@
 }
 
 .labels {
-  display: block;
-  font-size: 12px;
-  line-height: 20px;
+  font-size: var(--hb-font-size-secondary);
   color: var(--hb-text-secondary);
 }
-.summary th:not(:first-child),
-.summary td {
-  white-space: nowrap;
+.labels:not(:empty) {
+  padding-inline-start: var(--hb-space-2);
 }
-
-.group th {
-  text-align: left;
-  background: var(--hb-bg-hover);
+.group {
   font-weight: 600;
 }
 .group .labels {
-  display: inline;
-  margin-left: var(--hb-space-3);
   font-weight: normal;
 }
-.summary th span:focus-visible {
+.reference {
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+}
+.summary tbody tr:hover {
+  background: var(--hb-bg-hover);
+}
+.summary td {
+  white-space: nowrap;
+}
+.reference:focus-visible {
   outline: 2px solid var(--hb-focus-ring);
 }

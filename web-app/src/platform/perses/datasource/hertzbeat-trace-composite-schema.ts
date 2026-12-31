@@ -98,6 +98,7 @@ export const compositeDetail = z
     errorSpanCount: nonNegativeInteger,
     resourceAttributes: boundedStringMap.nullable(),
     ...traceStructureShape,
+    partial: z.boolean().optional(),
     missingParentCount: nonNegativeInteger,
     spans: z.array(compositeSpan).min(1).max(10_000)
   })

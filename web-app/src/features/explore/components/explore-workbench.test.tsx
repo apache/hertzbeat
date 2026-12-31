@@ -17,6 +17,7 @@ import { useRecentLogSearches } from '../controller/use-recent-log-searches';
  */
 
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { I18nextProvider, useTranslation } from 'react-i18next';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -51,6 +52,46 @@ describe('Explore workbench', () => {
     vi.useRealTimers();
   });
 
+  it.each(['metrics', 'logs', 'traces'] as const)(
+    'shows the onboarding demo origin only for a marked %s link',
+    signal => {
+      for (const hash of ['#onboarding-demo', '#saved-queries', '']) {
+        const page = render(
+          <MemoryRouter initialEntries={['/explore?signal=' + signal + hash]}>
+            <ExploreWorkbench query={{ signal, timeRange: 'last-30m' }} t={i18n.t} updateQuery={vi.fn()} />
+          </MemoryRouter>
+        );
+        expect(Boolean(screen.queryByText('From onboarding demo'))).toBe(hash === '#onboarding-demo');
+        page.unmount();
+      }
+    }
+  );
+
+  it.each(['metrics', 'logs', 'traces'] as const)(
+    'groups the %s view, source and time actions by visible heading',
+    signal => {
+      render(
+        <I18nextProvider i18n={i18n}>
+          <ExploreWorkbench
+            query={{ signal, timeRange: 'last-30m' }}
+            t={i18n.t}
+            updateQuery={vi.fn()}
+            actions={<button>Saved queries</button>}
+            sourceControl={<button>Telemetry source</button>}
+            timeToolbar={<button>Time range</button>}
+          />
+        </I18nextProvider>
+      );
+      const group = screen.getByRole('group', { name: i18n.t(`explore.signals.${signal}`) });
+      expect(
+        within(group)
+          .getAllByRole('button')
+          .map(item => item.textContent)
+      ).toEqual(['Saved queries', 'Telemetry source', 'Time range']);
+      expect(screen.queryByRole('tablist', { name: i18n.t('explore.signalsNavigation') })).not.toBeInTheDocument();
+    }
+  );
+
   it('keeps one accessible query command region with query, time, refresh, and Run controls', () => {
     const updateQuery = vi.fn();
     render(
@@ -61,6 +102,7 @@ describe('Explore workbench', () => {
 
     const command = screen.getByRole('form', { name: 'Explore query controls' });
     expect(within(command).getByRole('textbox', { name: i18n.t('explore.queryLabels.metrics') })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('explore.timeRange') }));
     expect(screen.getAllByRole('textbox', { name: 'Time range' })).toHaveLength(2);
     expect(screen.getByRole('combobox', { name: /Auto refresh/u })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Refresh' })).toBeInTheDocument();
@@ -148,6 +190,7 @@ describe('Explore workbench', () => {
       </I18nextProvider>
     );
 
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('explore.timeRange') }));
     fireEvent.mouseDown(
       screen.getByRole('combobox', {
         name: /Auto refresh/u
@@ -469,6 +512,7 @@ describe('Explore workbench', () => {
       </I18nextProvider>
     );
 
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('explore.timeRange') }));
     expect(screen.getAllByRole<HTMLInputElement>('textbox', { name: 'Time range' })[0]?.value).toMatch(/^2024-/u);
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
     expect(refresh).toHaveBeenCalledOnce();

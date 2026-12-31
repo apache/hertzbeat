@@ -1,0 +1,68 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+.formula {
+  container-type: inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+  gap: var(--hb-space-2);
+}
+.reference {
+  composes: reference from './explore-metric-plan-editor.module.css';
+}
+.formula > input {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.formula > .formulaAlias {
+  flex: 0 1 168px;
+}
+@container (width < 560px) {
+  .formula > input:first-of-type {
+    flex-basis: calc(100% - var(--hb-control-height) - var(--hb-space-2));
+  }
+  .formula > .formulaAlias {
+    flex: 1 1 0;
+  }
+}
+
+.functionMenu {
+  max-height: min(420px, 44dvh);
+  width: min(480px, calc(100dvw - 2 * var(--hb-space-4)));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.functionOption {
+  display: grid;
+  grid-template-columns: minmax(10em, auto) 1fr;
+  align-items: baseline;
+  gap: var(--hb-space-2);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.functionOption > span {
+  color: var(--hb-text-secondary);
+  font-size: var(--ant-font-size-sm);
+}
+@media (max-width: 575px) {
+  .functionOption {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--hb-space-1);
+  }
+}

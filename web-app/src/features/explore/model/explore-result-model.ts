@@ -22,6 +22,7 @@ import type {
   MetricConsole,
   MetricSignalEvidence
 } from './explore-signal-contract';
+import type { TraceGroups, TraceSpanPage, TraceLoad } from './explore-trace-analytics';
 import type { MetricResultState } from './explore-signal-model';
 import type { ExactTimeWindow } from '@/shared/query-context';
 
@@ -36,6 +37,7 @@ export type ExploreFailureKind =
   | 'permission'
   | 'transport_error'
   | 'contract_error'
+  | 'trace_operation_incompatible'
   | 'invalid_query'
   | 'invalid_filter'
   | 'calculated_budget_exceeded'
@@ -78,6 +80,32 @@ export type ExplorePageResultState =
       evidence: ExploreCurrentResultState;
     };
 
+export function isRejectedEvidence(result: ExplorePageResultState) {
+  return result.kind === 'stale_error' && result.errorKind === 'permission';
+}
+
+export function visibleTraceTable(
+  result: ExplorePageResultState,
+  mode: 'list' | 'groups',
+  groups: TraceLoad<TraceGroups>,
+  spans: TraceLoad<TraceSpanPage>
+) {
+  const table = mode === 'groups' ? groups : spans;
+  return showTracePrimaryQueryState(result, table) ? undefined : table;
+}
+
+function showTracePrimaryQueryState(result: ExplorePageResultState, load: TraceLoad<unknown>) {
+  if (load.state === 'idle' || result.kind === 'permission' || result.kind === 'invalid') return true;
+  if (result.kind === 'empty' && result.signal === 'traces' && result.data.query?.outsideRetention) return true;
+  if (hasTraceQueryEvidence(result)) return false;
+  return load.state === 'error' && !load.data;
+}
+
+export function hasTraceQueryEvidence(result: ExplorePageResultState) {
+  const evidence = result.kind === 'refreshing' || result.kind === 'stale_error' ? result.evidence : result;
+  return (evidence.kind === 'ready' || evidence.kind === 'empty') && evidence.signal === 'traces';
+}
+
 export function hasMetricQueryEvidence(result: ExplorePageResultState) {
   const evidence = result.kind === 'refreshing' || result.kind === 'stale_error' ? result.evidence : result;
   return (
@@ -85,4 +113,9 @@ export function hasMetricQueryEvidence(result: ExplorePageResultState) {
     Boolean(evidence.data) &&
     (evidence.state.kind === 'ready' || evidence.state.kind === 'empty')
   );
+}
+
+export function logQueryEvidence(result: ExplorePageResultState) {
+  const evidence = result.kind === 'refreshing' || result.kind === 'stale_error' ? result.evidence : result;
+  return (evidence.kind === 'ready' || evidence.kind === 'empty') && evidence.signal === 'logs' ? evidence : undefined;
 }

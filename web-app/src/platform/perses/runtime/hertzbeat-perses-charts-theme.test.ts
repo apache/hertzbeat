@@ -42,3 +42,37 @@ it('keeps the short count histogram grid sparse at a non-round peak', () => {
   const regular = createHertzBeatChartsTheme(theme).echartsTheme;
   expect(regular.valueAxis).not.toHaveProperty('interval');
 });
+
+it.each(['default', 'dark'] as const)('distinguishes at least six simultaneous %s series', mode => {
+  const theme = createHertzBeatPersesTheme(mode);
+  const colors = createHertzBeatChartsTheme(theme, false, false, undefined, 'workbench').echartsTheme.color as string[];
+  expect(new Set(colors.slice(0, 6)).size).toBe(6);
+  expect(colors[0]).toBe(theme.palette.primary.main);
+});
+
+it('keeps both observed window bounds on the workbench time axis', () => {
+  const theme = createHertzBeatPersesTheme('default');
+  const plot = createHertzBeatChartsTheme(theme, false, false, undefined, 'workbench').echartsTheme;
+  expect(plot.timeAxis).toMatchObject({
+    axisLabel: { showMinLabel: true, showMaxLabel: true, alignMinLabel: 'left', alignMaxLabel: 'right' }
+  });
+  expect(createHertzBeatChartsTheme(theme).echartsTheme.timeAxis).not.toHaveProperty('axisLabel.showMaxLabel');
+});
+
+it('resolves CSS font variables for canvas without changing the DOM font stack', () => {
+  const root = document.documentElement;
+  const style = root.style;
+  const previous = style.getPropertyValue('--hb-font-family-sans');
+  try {
+    const theme = createHertzBeatPersesTheme('default');
+    const fonts = "Geist, 'Noto Sans CJK SC', system-ui, sans-serif";
+    style.setProperty('--hb-font-family-sans', fonts);
+    expect(createHertzBeatChartsTheme(theme).echartsTheme.textStyle).toMatchObject({ fontFamily: fonts });
+    style.removeProperty('--hb-font-family-sans');
+    expect(createHertzBeatChartsTheme(theme).echartsTheme.textStyle?.fontFamily).not.toContain('var(');
+    expect(theme.typography.fontFamily).toContain('var(--hb-font-cjk');
+  } finally {
+    if (previous) style.setProperty('--hb-font-family-sans', previous);
+    else style.removeProperty('--hb-font-family-sans');
+  }
+});

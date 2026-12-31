@@ -17,16 +17,30 @@
 
 package org.apache.hertzbeat.alert.reduce;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.apache.hertzbeat.alert.dao.AlertSilenceDao;
 import org.apache.hertzbeat.alert.notice.AlertNoticeDispatch;
@@ -73,6 +87,7 @@ class AlarmSilenceReduceTest {
 
         // Create silence rule
         AlertSilence silenceRule = AlertSilence.builder()
+                .id(1L)
                 .enable(true)
                 .matchAll(false)
                 .type((byte) 0) // once
@@ -83,40 +98,46 @@ class AlarmSilenceReduceTest {
                 .build();
 
         when(alertSilenceDao.findAlertSilencesByEnableTrue()).thenReturn(Collections.singletonList(silenceRule));
-        when(alertSilenceDao.save(any(AlertSilence.class))).thenReturn(silenceRule);
+        when(alertSilenceDao.incrementTimesById(1L)).thenReturn(1);
 
         GroupAlert alert = createGroupAlert("firing", createLabels("service", "web"));
 
-        alarmSilenceReduce.silenceAlarm(alert);
+        assertTrue(alarmSilenceReduce.silenceAlarm(alert));
 
         verify(alertNoticeDispatch, never()).dispatchAlarm(alert);
-        verify(alertSilenceDao).save(silenceRule);
+        verify(alertSilenceDao).incrementTimesById(1L);
+        verify(alertSilenceDao, never()).save(any());
     }
 
     @Test
     void whenMatchingCyclicSilenceRuleShouldNotForwardAlert() {
-        LocalDateTime now = LocalDateTime.now();
+        ZoneId zone = ZoneId.of("UTC");
+        ZonedDateTime now = ZonedDateTime.of(2026, 12, 7, 14, 0, 0, 0, zone);
+        AlarmSilenceReduce fixedReduce = new AlarmSilenceReduce(
+                alertSilenceDao, alertNoticeDispatch, Clock.fixed(now.toInstant(), zone));
         // Create cyclic silence rule
         AlertSilence silenceRule = AlertSilence.builder()
+                .id(2L)
                 .enable(true)
                 .matchAll(false)
                 .type((byte) 1) // cyclic
                 .labels(createLabels("service", "web"))
-                .periodStart(now.minusMinutes(30).atZone(ZoneId.systemDefault()))
-                .periodEnd(now.plusMinutes(30).atZone(ZoneId.systemDefault()))
+                .periodStart(now.minusMinutes(30))
+                .periodEnd(now.plusMinutes(30))
                 .days(Collections.singletonList((byte) now.getDayOfWeek().getValue()))
                 .times(0)
                 .build();
 
         when(alertSilenceDao.findAlertSilencesByEnableTrue()).thenReturn(Collections.singletonList(silenceRule));
-        when(alertSilenceDao.save(any(AlertSilence.class))).thenReturn(silenceRule);
+        when(alertSilenceDao.incrementTimesById(2L)).thenReturn(1);
 
         GroupAlert alert = createGroupAlert("firing", createLabels("service", "web"));
 
-        alarmSilenceReduce.silenceAlarm(alert);
+        assertTrue(fixedReduce.silenceAlarm(alert));
 
         verify(alertNoticeDispatch, never()).dispatchAlarm(alert);
-        verify(alertSilenceDao).save(silenceRule);
+        verify(alertSilenceDao).incrementTimesById(2L);
+        verify(alertSilenceDao, never()).save(any());
     }
 
     @Test
@@ -133,6 +154,7 @@ class AlarmSilenceReduceTest {
                 .withNano(0);
 
         AlertSilence silenceRule = AlertSilence.builder()
+                .id(3L)
                 .enable(true)
                 .matchAll(false)
                 .type((byte) 1)
@@ -144,50 +166,62 @@ class AlarmSilenceReduceTest {
                 .build();
 
         when(alertSilenceDao.findAlertSilencesByEnableTrue()).thenReturn(Collections.singletonList(silenceRule));
-        when(alertSilenceDao.save(any(AlertSilence.class))).thenReturn(silenceRule);
+        when(alertSilenceDao.incrementTimesById(3L)).thenReturn(1);
 
         GroupAlert alert = createGroupAlert("firing", createLabels("service", "web"));
-        alarmSilenceReduce.silenceAlarm(alert);
+        assertTrue(alarmSilenceReduce.silenceAlarm(alert));
 
         verify(alertNoticeDispatch, never()).dispatchAlarm(alert);
-        verify(alertSilenceDao).save(silenceRule);
+        verify(alertSilenceDao).incrementTimesById(3L);
+        verify(alertSilenceDao, never()).save(any());
     }
 
     @Test
     void whenMatchingCrossMidnightCyclicSilenceRule_shouldNotForwardAlert() {
-        LocalDateTime now = LocalDateTime.now();
+        ZoneId zone = ZoneId.of("UTC");
+        // Monday 23:30 is in the pre-midnight half of Monday's 22:30-02:00 window
+        ZonedDateTime now = ZonedDateTime.of(2026, 12, 7, 23, 30, 0, 0, zone);
+        AlarmSilenceReduce fixedReduce = new AlarmSilenceReduce(
+                alertSilenceDao, alertNoticeDispatch, Clock.fixed(now.toInstant(), zone));
         AlertSilence silenceRule = AlertSilence.builder()
+                .id(4L)
                 .enable(true)
                 .matchAll(false)
                 .type((byte) 1)
                 .labels(createLabels("service", "web"))
-                .periodStart(now.minusHours(1).atZone(ZoneId.systemDefault()))
-                .periodEnd(now.minusHours(2).atZone(ZoneId.systemDefault()))
+                .periodStart(ZonedDateTime.of(2026, 12, 7, 22, 30, 0, 0, zone))
+                .periodEnd(ZonedDateTime.of(2026, 12, 7, 2, 0, 0, 0, zone))
                 .days(Collections.singletonList((byte) now.getDayOfWeek().getValue()))
                 .times(0)
                 .build();
 
         when(alertSilenceDao.findAlertSilencesByEnableTrue()).thenReturn(Collections.singletonList(silenceRule));
-        when(alertSilenceDao.save(any(AlertSilence.class))).thenReturn(silenceRule);
+        when(alertSilenceDao.incrementTimesById(4L)).thenReturn(1);
 
         GroupAlert alert = createGroupAlert("firing", createLabels("service", "web"));
-        alarmSilenceReduce.silenceAlarm(alert);
+        assertTrue(fixedReduce.silenceAlarm(alert));
 
         verify(alertNoticeDispatch, never()).dispatchAlarm(alert);
-        verify(alertSilenceDao).save(silenceRule);
+        verify(alertSilenceDao).incrementTimesById(4L);
+        verify(alertSilenceDao, never()).save(any());
     }
 
     @Test
     void whenCrossMidnightCyclicSilenceRuleDoesNotIncludeCurrentDay_shouldForwardAlert() {
-        LocalDateTime now = LocalDateTime.now();
+        ZoneId zone = ZoneId.of("UTC");
+        // Monday 23:30 is in the pre-midnight half, so Sunday-only (7) must not silence it
+        ZonedDateTime now = ZonedDateTime.of(2026, 12, 7, 23, 30, 0, 0, zone);
+        AlarmSilenceReduce fixedReduce = new AlarmSilenceReduce(
+                alertSilenceDao, alertNoticeDispatch, Clock.fixed(now.toInstant(), zone));
         byte previousDay = (byte) now.minusDays(1).getDayOfWeek().getValue();
         AlertSilence silenceRule = AlertSilence.builder()
+                .id(5L)
                 .enable(true)
                 .matchAll(false)
                 .type((byte) 1)
                 .labels(createLabels("service", "web"))
-                .periodStart(now.minusHours(1).atZone(ZoneId.systemDefault()))
-                .periodEnd(now.minusHours(2).atZone(ZoneId.systemDefault()))
+                .periodStart(ZonedDateTime.of(2026, 12, 7, 22, 30, 0, 0, zone))
+                .periodEnd(ZonedDateTime.of(2026, 12, 7, 2, 0, 0, 0, zone))
                 .days(Collections.singletonList(previousDay))
                 .times(0)
                 .build();
@@ -195,15 +229,109 @@ class AlarmSilenceReduceTest {
         when(alertSilenceDao.findAlertSilencesByEnableTrue()).thenReturn(Collections.singletonList(silenceRule));
 
         GroupAlert alert = createGroupAlert("firing", createLabels("service", "web"));
-        alarmSilenceReduce.silenceAlarm(alert);
+        fixedReduce.silenceAlarm(alert);
 
         verify(alertNoticeDispatch).dispatchAlarm(alert);
+        verify(alertSilenceDao, never()).incrementTimesById(any());
+        verify(alertSilenceDao, never()).save(any());
+    }
+
+    @Test
+    void whenCrossMidnightCyclicSilenceRuleMatchesPostMidnightOfPreviousDay_shouldSilenceAlert() {
+        ZoneId zone = ZoneId.of("UTC");
+        // Tuesday 01:00 is in the post-midnight tail of Monday's 22:00-06:00 window
+        ZonedDateTime tuesdayEarlyMorning = ZonedDateTime.of(2026, 12, 8, 1, 0, 0, 0, zone);
+        AlarmSilenceReduce fixedReduce = new AlarmSilenceReduce(
+                alertSilenceDao, alertNoticeDispatch, Clock.fixed(tuesdayEarlyMorning.toInstant(), zone));
+
+        AlertSilence silenceRule = AlertSilence.builder()
+                .id(7L)
+                .enable(true)
+                .matchAll(false)
+                .type((byte) 1)
+                .labels(createLabels("service", "web"))
+                .periodStart(ZonedDateTime.of(2026, 12, 7, 22, 0, 0, 0, zone))
+                .periodEnd(ZonedDateTime.of(2026, 12, 7, 6, 0, 0, 0, zone))
+                .days(Collections.singletonList((byte) 1)) // Monday
+                .times(0)
+                .build();
+
+        when(alertSilenceDao.findAlertSilencesByEnableTrue()).thenReturn(Collections.singletonList(silenceRule));
+        when(alertSilenceDao.incrementTimesById(7L)).thenReturn(1);
+
+        GroupAlert alert = createGroupAlert("firing", createLabels("service", "web"));
+        assertTrue(fixedReduce.silenceAlarm(alert));
+
+        verify(alertNoticeDispatch, never()).dispatchAlarm(alert);
+        verify(alertSilenceDao).incrementTimesById(7L);
+        verify(alertSilenceDao, never()).save(any());
+    }
+
+    @Test
+    void whenCrossMidnightCyclicSilenceRulePostMidnightPreviousDayExcluded_shouldForwardAlert() {
+        ZoneId zone = ZoneId.of("UTC");
+        // Monday 01:00 belongs to Sunday's overnight window, not Monday's 22:00-06:00 window
+        ZonedDateTime mondayEarlyMorning = ZonedDateTime.of(2026, 12, 7, 1, 0, 0, 0, zone);
+        AlarmSilenceReduce fixedReduce = new AlarmSilenceReduce(
+                alertSilenceDao, alertNoticeDispatch, Clock.fixed(mondayEarlyMorning.toInstant(), zone));
+
+        AlertSilence silenceRule = AlertSilence.builder()
+                .id(8L)
+                .enable(true)
+                .matchAll(false)
+                .type((byte) 1)
+                .labels(createLabels("service", "web"))
+                .periodStart(ZonedDateTime.of(2026, 12, 7, 22, 0, 0, 0, zone))
+                .periodEnd(ZonedDateTime.of(2026, 12, 7, 6, 0, 0, 0, zone))
+                .days(Collections.singletonList((byte) 1)) // Monday only
+                .times(0)
+                .build();
+
+        when(alertSilenceDao.findAlertSilencesByEnableTrue()).thenReturn(Collections.singletonList(silenceRule));
+
+        GroupAlert alert = createGroupAlert("firing", createLabels("service", "web"));
+        fixedReduce.silenceAlarm(alert);
+
+        verify(alertNoticeDispatch).dispatchAlarm(alert);
+        verify(alertSilenceDao, never()).incrementTimesById(any());
+        verify(alertSilenceDao, never()).save(any());
+    }
+
+    @Test
+    void whenCrossMidnightCyclicSilenceRuleWrapsSundayToMonday_shouldSilenceAlert() {
+        ZoneId zone = ZoneId.of("UTC");
+        // Monday 01:00 is in the post-midnight tail of Sunday's (7) 23:00-02:00 window
+        ZonedDateTime mondayEarlyMorning = ZonedDateTime.of(2026, 12, 7, 1, 0, 0, 0, zone);
+        AlarmSilenceReduce fixedReduce = new AlarmSilenceReduce(
+                alertSilenceDao, alertNoticeDispatch, Clock.fixed(mondayEarlyMorning.toInstant(), zone));
+
+        AlertSilence silenceRule = AlertSilence.builder()
+                .id(9L)
+                .enable(true)
+                .matchAll(false)
+                .type((byte) 1)
+                .labels(createLabels("service", "web"))
+                .periodStart(ZonedDateTime.of(2026, 12, 6, 23, 0, 0, 0, zone))
+                .periodEnd(ZonedDateTime.of(2026, 12, 6, 2, 0, 0, 0, zone))
+                .days(Collections.singletonList((byte) 7)) // Sunday
+                .times(0)
+                .build();
+
+        when(alertSilenceDao.findAlertSilencesByEnableTrue()).thenReturn(Collections.singletonList(silenceRule));
+        when(alertSilenceDao.incrementTimesById(9L)).thenReturn(1);
+
+        GroupAlert alert = createGroupAlert("firing", createLabels("service", "web"));
+        assertTrue(fixedReduce.silenceAlarm(alert));
+
+        verify(alertNoticeDispatch, never()).dispatchAlarm(alert);
+        verify(alertSilenceDao).incrementTimesById(9L);
         verify(alertSilenceDao, never()).save(any());
     }
 
     @Test
     void whenSilenceRuleExpired_shouldForwardAlert() {
         AlertSilence silenceRule = AlertSilence.builder()
+                .id(6L)
                 .enable(true)
                 .matchAll(false)
                 .type((byte) 0)
@@ -220,7 +348,63 @@ class AlarmSilenceReduceTest {
         alarmSilenceReduce.silenceAlarm(alert);
 
         verify(alertNoticeDispatch).dispatchAlarm(alert);
+        verify(alertSilenceDao, never()).incrementTimesById(any());
         verify(alertSilenceDao, never()).save(any());
+    }
+
+    @Test
+    void concurrentCacheMissesWithSeparateEntityCopiesIncrementPersistedCounterByTwo() throws Exception {
+        long silenceId = 42L;
+        int initialTimes = 5;
+        LocalDateTime now = LocalDateTime.now();
+        AtomicInteger persistedTimes = new AtomicInteger(initialTimes);
+        List<AlertSilence> loadedCopies = new CopyOnWriteArrayList<>();
+        CyclicBarrier cacheMissBarrier = new CyclicBarrier(2);
+
+        when(alertSilenceDao.findAlertSilencesByEnableTrue()).thenAnswer(invocation -> {
+            AlertSilence copy = AlertSilence.builder()
+                    .id(silenceId)
+                    .name("silence-concurrent")
+                    .enable(true)
+                    .matchAll(false)
+                    .type((byte) 0)
+                    .labels(createLabels("service", "web"))
+                    .periodStart(now.minusHours(1).atZone(ZoneId.systemDefault()))
+                    .periodEnd(now.plusHours(1).atZone(ZoneId.systemDefault()))
+                    .times(persistedTimes.get())
+                    .build();
+            loadedCopies.add(copy);
+            cacheMissBarrier.await(5, TimeUnit.SECONDS);
+            return Collections.singletonList(copy);
+        });
+        when(alertSilenceDao.incrementTimesById(silenceId)).thenAnswer(invocation -> {
+            persistedTimes.incrementAndGet();
+            return 1;
+        });
+        when(alertSilenceDao.save(any(AlertSilence.class))).thenAnswer(invocation -> {
+            AlertSilence entity = invocation.getArgument(0);
+            persistedTimes.set(entity.getTimes());
+            return entity;
+        });
+
+        GroupAlert alert = createGroupAlert("firing", createLabels("service", "web"));
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            Future<Boolean> first = executor.submit(() -> alarmSilenceReduce.silenceAlarm(alert));
+            Future<Boolean> second = executor.submit(() -> alarmSilenceReduce.silenceAlarm(alert));
+
+            assertTrue(first.get(5, TimeUnit.SECONDS));
+            assertTrue(second.get(5, TimeUnit.SECONDS));
+        } finally {
+            executor.shutdownNow();
+        }
+
+        assertEquals(2, loadedCopies.size());
+        assertNotSame(loadedCopies.get(0), loadedCopies.get(1));
+        assertEquals(initialTimes + 2, persistedTimes.get());
+        verify(alertSilenceDao, times(2)).incrementTimesById(silenceId);
+        verify(alertSilenceDao, never()).save(any());
+        verify(alertNoticeDispatch, never()).dispatchAlarm(alert);
     }
 
     private GroupAlert createGroupAlert(String status, Map<String, String> labels) {

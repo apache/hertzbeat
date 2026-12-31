@@ -21,6 +21,7 @@ import {
   entityRelationTopologySource,
   parseTopologyQuery,
   parseTopologySelection,
+  topologyDefaultHideInternal,
   withTopologyPageDefaults
 } from './topology-model';
 
@@ -89,7 +90,7 @@ function buildTopologyRef(
     rootEntityId,
     depth: query.depth,
     sourceKind,
-    hideInternal: query.hideInternal ?? false,
+    hideInternal: query.hideInternal ?? topologyDefaultHideInternal(sourceKind),
     pageIndex: query.pageIndex ?? 0,
     pageSize: query.pageSize ?? 25
   };

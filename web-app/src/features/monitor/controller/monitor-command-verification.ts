@@ -51,8 +51,15 @@ async function proveMonitorDetail(
   try {
     const detail = await loadMonitorDetail(id, signal);
     if (action === 'delete') return invalidMonitorWriteEvidence({ kind: 'detail', detail });
-    const expectedStatus = action === 'enable' ? monitorStatusCodes.available : monitorStatusCodes.paused;
-    return detail.monitor.status === expectedStatus
+    const { status } = detail.monitor;
+    // A resumed monitor is pending until its first collection, which may finish before this reread.
+    const matches =
+      action === 'enable'
+        ? status === monitorStatusCodes.pending ||
+          status === monitorStatusCodes.available ||
+          status === monitorStatusCodes.unavailable
+        : status === monitorStatusCodes.paused;
+    return matches
       ? verifiedMonitorWrite({ kind: 'detail', detail })
       : invalidMonitorWriteEvidence({ kind: 'detail', detail });
   } catch (error) {

@@ -16,6 +16,7 @@
  */
 
 import { Button, Input, Tree } from 'antd';
+import { indexJsonSources } from '@/core/json-source';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { LogColumnControls } from '../model/explore-log-columns';
@@ -33,6 +34,7 @@ type Props = LogInspectorFilterControls &
     logColumns?: LogColumnControls | undefined;
     fields: InspectorField[];
     row: LogRow;
+    recordSource?: string | undefined;
     search: string;
     setSearch: (value: string) => void;
     matchIndex: number;
@@ -92,6 +94,7 @@ function FieldSearch({
 export function InspectorFields({
   fields,
   row,
+  recordSource,
   logColumns,
   search,
   setSearch,
@@ -101,18 +104,11 @@ export function InspectorFields({
   ...controls
 }: Props) {
   const { t } = useTranslation();
-  const nodes = useMemo(() => makeNodes(row as unknown as JsonValue), [row]);
+  const nodes = useMemo(() => recordNodes(row, recordSource), [row, recordSource]);
   const all = useMemo(() => walk(nodes), [nodes]);
   const [expandedKeys, setExpandedKeys] = useState<React.Key[] | null>(null);
   const treeRef = useRef<HTMLDivElement>(null);
-  const matches = search
-    ? all.filter(node =>
-        [node.path.at(-1), node.value !== null && typeof node.value === 'object' ? '' : String(node.value)]
-          .join(' ')
-          .toLocaleLowerCase()
-          .includes(search.toLocaleLowerCase())
-      )
-    : [];
+  const matches = matchingNodes(all, search);
   const currentIndex = matches.length ? matchIndex % matches.length : 0;
   const active = matches[currentIndex];
   useEffect(() => {
@@ -148,4 +144,24 @@ export function InspectorFields({
       </div>
     </>
   );
+}
+
+function recordNodes(row: LogRow, source: string | undefined) {
+  return source
+    ? makeNodes(JSON.parse(source) as JsonValue, indexJsonSources(source))
+    : makeNodes(row as unknown as JsonValue);
+}
+
+function matchingNodes(all: ReturnType<typeof walk>, search: string) {
+  return search
+    ? all.filter(node =>
+        [
+          node.path.at(-1),
+          node.value !== null && typeof node.value === 'object' ? '' : (node.source ?? String(node.value))
+        ]
+          .join(' ')
+          .toLocaleLowerCase()
+          .includes(search.toLocaleLowerCase())
+      )
+    : [];
 }

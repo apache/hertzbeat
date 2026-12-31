@@ -149,6 +149,15 @@ describe('monitor list model', () => {
       '/monitors/7/edit?returnTo=%2Fmonitors%3Fstatus%3D2'
     );
     expect(safeMonitorReturnTo('/dashboard')).toBe('/dashboard');
+    expect(
+      safeMonitorReturnTo('/entities/7?monitorApp=website&monitorStatus=3&monitorPage=2&secret=drop#entity-monitors')
+    ).toBe('/entities/7?monitorApp=website&monitorStatus=3&monitorPage=2#entity-monitors');
+    expect(
+      safeMonitorReturnTo('/entities/7?monitorPage=-1&monitorStatus=91&returnTo=%2F%2Fexample.invalid#entity-monitors')
+    ).toBe('/entities/7#entity-monitors');
+    expect(safeMonitorReturnTo('/entities/7#other')).toBe('/monitors');
+    expect(safeMonitorReturnTo('//example.invalid/entities/7#entity-monitors')).toBe('/monitors');
+
     expect(safeMonitorReturnTo('/monitors?app=website')).toBe('/monitors?app=website');
     expect(safeMonitorReturnTo('/alerts?status=firing&pageIndex=0&pageSize=8&password=private#selection')).toBe(
       '/alerts?status=firing&pageIndex=0&pageSize=8'

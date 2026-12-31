@@ -46,8 +46,8 @@ class CollectorIntakeAdvertisementContractTest {
     @Test
     void rejectsUnknownCredentialAndResponseFields() {
         String unsafe = """
-                {"schemaVersion":1,"gateway":"server","capabilities":["otlp_grpc"],
-                 "otlpHttpEndpoint":null,"otlpGrpcEndpoint":"https://server.example.test:4317",
+                {"schemaVersion":1,"gateway":"collector","capabilities":["otlp_grpc"],
+                 "otlpHttpEndpoint":null,"otlpGrpcEndpoint":"https://collector.example.test:4317",
                  "collectorId":"edge-west","state":"available","errorCode":null,
                  "authorizationHeader":"Bearer leaked-token","token":"leaked-token"}
                 """;
@@ -83,12 +83,12 @@ class CollectorIntakeAdvertisementContractTest {
     @Test
     void acceptsExplicitHttpAndHttpsButRejectsUnsafeEndpoints() {
         assertThrows(IllegalArgumentException.class, () -> request(
-                2, List.of(Capability.OTLP_GRPC), null, "https://server.example.test:4317"));
+                2, List.of(Capability.OTLP_GRPC), null, "https://collector.example.test:4317"));
         assertThrows(IllegalArgumentException.class, () -> request(
                 1,
                 List.of(Capability.OTLP_GRPC, Capability.OTLP_GRPC),
                 null,
-                "https://server.example.test:4317"));
+                "https://collector.example.test:4317"));
         assertEquals(
                 "http://10.0.0.8:4318",
                 request(
@@ -97,12 +97,12 @@ class CollectorIntakeAdvertisementContractTest {
                         "http://10.0.0.8:4318",
                         null).otlpHttpEndpoint());
         assertEquals(
-                "https://server.example.test:4317",
+                "https://collector.example.test:4317",
                 request(
                         1,
                         List.of(Capability.OTLP_GRPC),
                         null,
-                        "https://server.example.test:4317").otlpGrpcEndpoint());
+                        "https://collector.example.test:4317").otlpGrpcEndpoint());
         assertThrows(IllegalArgumentException.class, () -> request(
                 1, List.of(Capability.OTLP_HTTP_PROTOBUF), "ftp://10.0.0.8:4318", null));
         assertThrows(IllegalArgumentException.class, () -> request(
@@ -111,12 +111,12 @@ class CollectorIntakeAdvertisementContractTest {
                 1,
                 List.of(Capability.OTLP_GRPC),
                 null,
-                "https://user:secret@server.example.test:4317?token=secret"));
+                "https://user:secret@collector.example.test:4317?token=secret"));
     }
 
     private CollectorIntakeAdvertisementRequest request(int schemaVersion, List<Capability> capabilities,
                                                         String httpEndpoint, String grpcEndpoint) {
         return new CollectorIntakeAdvertisementRequest(
-                schemaVersion, Gateway.SERVER, capabilities, httpEndpoint, grpcEndpoint);
+                schemaVersion, Gateway.COLLECTOR, capabilities, httpEndpoint, grpcEndpoint);
     }
 }

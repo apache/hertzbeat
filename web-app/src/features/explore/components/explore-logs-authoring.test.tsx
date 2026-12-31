@@ -16,7 +16,8 @@
  */
 
 import { DEFAULT_LOG_ANALYSIS, encodeLogAnalysis } from '@/platform/perses';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { EditorView } from '@codemirror/view';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { TFunction } from 'i18next';
 
@@ -31,13 +32,14 @@ const draft = draftFromQuery({ signal: 'logs', timeRange: 'last-30m' }) as LogEx
 afterEach(cleanup);
 
 describe('Logs advanced authoring drawers', () => {
-  it('offers only the Logs and Timeseries result views', () => {
+  it('keeps the calculated field editor on the Logs and Timeseries views', () => {
     const value = { ...DEFAULT_LOG_ANALYSIS, representation: 'timeseries' as const };
     const encoded = encodeLogAnalysis(value);
     render(
       <ExploreLogAuthoringRepresentation
         current={value}
         raw={encoded}
+        groupedViews={false}
         draftRaw={encoded}
         fields={[{ id: 'attribute:status', source: 'attribute', key: 'status' }]}
         onRepresentationChange={vi.fn()}
@@ -90,6 +92,23 @@ describe('Logs advanced authoring drawers', () => {
     expect(close).toHaveBeenCalledOnce();
     fireEvent.click(within(dialog).getByRole('button', { name: 'explore.logAnalysis.reset' }));
     expect(within(dialog).getByRole('button', { name: 'common.confirm' })).toBeEnabled();
+  });
+
+  it('focuses the source B editor and selects the server diagnostic in the comparison drawer', async () => {
+    const diagnostic = { issue: 'unexpected_token', start: 0, end: 7, expression: 'service:' } as const;
+    render(
+      <ExploreLogsComparisonDrawer
+        draft={{ ...draft, query: diagnostic.expression, searchSyntax: 'structured-v1' }}
+        diagnostic={diagnostic}
+        updateField={vi.fn()}
+        close={vi.fn()}
+        t={t}
+      />
+    );
+    const input = await screen.findByRole('combobox', { name: 'explore.queryLabels.logs' });
+    await waitFor(() => expect(input).toHaveFocus());
+    const view = EditorView.findFromDOM(input);
+    expect(view?.state.selection.main).toMatchObject({ from: 0, to: 7 });
   });
 
   it('rejects an invalid comparison formula before it reaches the query draft', () => {

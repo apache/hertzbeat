@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { referenceFilter, type LogReferenceFilter } from './explore-log-reference-filter';
 import { logFacetFieldSchema } from '@/shared/log-field';
 import { parseLogAnalysis } from '@/platform/perses';
 
@@ -29,12 +30,14 @@ export type LogSubquery = {
     measure: { function: 'count_all' } | { function: 'count_distinct'; field: string };
   };
 };
+export type LogSetFilter = LogSubquery | LogReferenceFilter;
 export type LogSubqueryContext = { logSubquery?: string | undefined };
 
-export function parseLogSubquery(raw: string | undefined): LogSubquery | undefined {
+export function parseLogSubquery(raw: string | undefined): LogSetFilter | undefined {
   if (raw === undefined || new TextEncoder().encode(raw).byteLength > 32768) return undefined;
   try {
-    const value = JSON.parse(raw) as LogSubquery;
+    const value = JSON.parse(raw) as LogSetFilter;
+    if (value?.version === 2) return referenceFilter.safeParse(value).data;
     return validDescriptor(value) ? value : undefined;
   } catch {
     return undefined;

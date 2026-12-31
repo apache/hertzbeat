@@ -74,7 +74,7 @@ public class WpushAlertNotifyHandlerImpl extends AbstractAlertNotifyHandlerImpl 
                 } else {
                     String msg = body == null ? "empty response body"
                             : (body.getMsg() != null ? body.getMsg() : "code=" + body.getCode());
-                    log.warn("Send WPUSH notification Failed: {}", msg);
+                    log.warn("Send WPUSH notification Failed: {}", redactSecrets(msg, receiver));
                     throw new AlertNoticeException("WPUSH response code not 0: " + msg);
                 }
             } else {

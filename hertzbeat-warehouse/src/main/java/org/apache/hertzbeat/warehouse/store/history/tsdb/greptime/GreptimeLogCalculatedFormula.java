@@ -85,15 +85,7 @@ final class GreptimeLogCalculatedFormula {
     private static String floating(String value) { return "CAST(" + value + " AS DOUBLE)"; }
 
     private static String integer(LogCalculatedFormula.Node node) {
-        String value;
-        if (node instanceof LogCalculatedFormula.Number number) { value = number.value(); }
-        else if (node instanceof LogCalculatedFormula.Unary unary
-                && unary.operand() instanceof LogCalculatedFormula.Number number
-                && (unary.operator() == '+' || unary.operator() == '-')) {
-            value = unary.operator() + number.value();
-        } else { throw new IllegalArgumentException("Invalid calculated integer literal"); }
-        Integer.parseInt(value);
-        return value;
+        return Integer.toString(LogCalculatedFormula.integerLiteral(node));
     }
 
     private static String binary(LogCalculatedFormula.Binary binary, Map<String, String> columns,
@@ -151,7 +143,7 @@ final class GreptimeLogCalculatedFormula {
                                Map<String, String> types) {
         var args = call.arguments();
         return switch (call.name()) {
-            case "abs", "floor", "ceiling" -> call.name() + "(" + number(args.getFirst(), columns, types) + ")";
+            case "abs", "floor", "ceil", "ceiling" -> call.name() + "(" + number(args.getFirst(), columns, types) + ")";
             case "round" -> "round(" + number(args.getFirst(), columns, types)
                     + (args.size() == 2 ? ", " + integer(args.get(1)) : "") + ")";
             case "min", "max" -> minMax(call.name(), args, columns, types);
@@ -166,11 +158,10 @@ final class GreptimeLogCalculatedFormula {
             case "substring_count" -> substringCount(args, columns, types);
             case "regexp_like" -> "COALESCE(regexp_like(" + string(args.getFirst(), columns, types)
                     + ", " + sql(args.get(1), columns, types) + "), FALSE)";
-            case "regexp_replace" -> "regexp_replace(" + string(args.getFirst(), columns, types)
-                    + ", " + sql(args.get(1), columns, types) + ", " + sql(args.get(2), columns, types) + ")";
+            case "regexp_replace" -> GreptimeLogCalculatedReplace.sql(args, string(args.getFirst(), columns, types));
             case "levenshtein_distance" -> "levenshtein(" + string(args.getFirst(), columns, types)
                     + ", " + string(args.get(1), columns, types) + ")";
-            case "is_null" -> "(" + sql(args.getFirst(), columns, types) + " IS NULL)";
+            case "is_null" -> isNull(args.getFirst(), columns, types);
             case "if" -> conditional(args, columns, types);
             default -> throw new IllegalArgumentException("Unsupported calculated function");
         };
@@ -178,6 +169,9 @@ final class GreptimeLogCalculatedFormula {
 
     private static String minMax(String name, List<LogCalculatedFormula.Node> args,
                                  Map<String, String> columns, Map<String, String> types) {
+        if (args.size() == 1 && GreptimeLogCalculatedArray.document(args.getFirst()) != null) {
+            return GreptimeLogCalculatedArray.reduce(name, args.getFirst(), number(args.getFirst(), columns, types));
+        }
         var values = args.stream().map(arg -> number(arg, columns, types)).toList();
         if (values.size() == 1) { return values.getFirst(); }
         String missing = values.stream().map(value -> value + " IS NULL").collect(Collectors.joining(" OR "));
@@ -188,19 +182,34 @@ final class GreptimeLogCalculatedFormula {
 
     private static String concat(List<LogCalculatedFormula.Node> args, Map<String, String> columns,
                                  Map<String, String> types) {
-        String values = args.stream().map(arg -> "COALESCE(" + string(arg, columns, types) + ", '')")
+        String values = args.stream().map(arg -> textPart(arg, columns, types))
                 .collect(Collectors.joining(", "));
         return "concat(" + values + ")";
     }
 
+    private static String textPart(LogCalculatedFormula.Node node, Map<String, String> columns, Map<String, String> types) {
+        String value = sql(node, columns, types);
+        if ("number".equals(LogCalculatedFormula.type(node, types))) {
+            value = "regexp_replace(CAST(" + finite(value) + " AS STRING), '[.]0$', '')";
+        }
+        return "COALESCE(CAST(" + value + " AS STRING), '')";
+    }
+
     private static String textjoin(List<LogCalculatedFormula.Node> args, Map<String, String> columns,
                                    Map<String, String> types) {
-        boolean ignoreEmpty = Boolean.parseBoolean(((LogCalculatedFormula.Text) args.get(1)).value());
+        var flag = args.get(1);
         String separator = string(args.getFirst(), columns, types);
-        String values = args.subList(2, args.size()).stream().map(arg -> {
-            String value = "COALESCE(" + string(arg, columns, types) + ", '')";
-            return ignoreEmpty ? "NULLIF(" + value + ", '')" : value;
-        }).collect(Collectors.joining(", "));
+        var parts = args.subList(2, args.size()).stream().map(arg -> textPart(arg, columns, types)).toList();
+        if (flag instanceof LogCalculatedFormula.Bool bool) { return joined(separator, parts, bool.value()); }
+        if (flag instanceof LogCalculatedFormula.Text text) { return joined(separator, parts, Boolean.parseBoolean(text.value())); }
+        String ignore = condition(flag, columns, types);
+        return "(CASE " + ignore + " WHEN TRUE THEN " + joined(separator, parts, true)
+                + " WHEN FALSE THEN " + joined(separator, parts, false) + " END)";
+    }
+
+    private static String joined(String separator, List<String> parts, boolean ignoreEmpty) {
+        String values = parts.stream().map(value -> ignoreEmpty ? "NULLIF(" + value + ", '')" : value)
+                .collect(Collectors.joining(", "));
         return "concat_ws(" + separator + ", " + values + ")";
     }
 
@@ -238,25 +247,43 @@ final class GreptimeLogCalculatedFormula {
 
     static String raw(String name) { return "json_get_string(log_attributes, '$[\"" + name + "\"]')"; }
 
-    private static String resource(String name) {
+    static String resource(String name) {
         return "json_get_string(resource_attributes, " + quote("$[\"" + name + "\"]") + ")";
     }
 
     static String reserved(String name) {
         return switch (name) {
             case "service" -> "service_name";
+            case "message" -> "body";
             case "status" -> "lower(" + GreptimeLogFacets.expression(
                     LogFacets.Field.parse("builtin:severityCategory")) + ")";
             default -> throw new LogCalculatedFormula.ValidationException("unsupported_function", "calculatedFields");
         };
     }
 
+    private static String isNull(LogCalculatedFormula.Node input, Map<String, String> columns, Map<String, String> types) {
+        String document = GreptimeLogCalculatedArray.document(input);
+        if (document == null) { return "(" + sql(input, columns, types) + " IS NULL)"; }
+        String path = GreptimeLogCalculatedArray.path(input);
+        // Greptime JSONPath predicates also visit array members. An array containing JSON null is present.
+        return "COALESCE((NOT json_path_exists(" + document + ", " + quote(path) + ") OR (NOT json_path_exists("
+                + document + ", " + quote(path + "[0]") + ") AND json_path_exists(" + document + ", "
+                + quote(path + " ? (@ == null)") + "))), TRUE)";
+    }
+
+    private static String condition(LogCalculatedFormula.Node input, Map<String, String> columns, Map<String, String> types) {
+        String document = GreptimeLogCalculatedArray.document(input);
+        if (document == null) { return sql(input, columns, types); }
+        String path = GreptimeLogCalculatedArray.path(input) + " ? (@ == true || @ == false)";
+        return "json_get_bool(" + document + ", " + quote(path) + ")";
+    }
+
     private static String conditional(List<LogCalculatedFormula.Node> args, Map<String, String> columns,
                                       Map<String, String> types) {
-        String condition = sql(args.getFirst(), columns, types);
+        String condition = condition(args.getFirst(), columns, types);
         return "(CASE WHEN " + condition + " IS NULL THEN NULL WHEN " + condition + " THEN "
                 + sql(args.get(1), columns, types) + " ELSE " + sql(args.get(2), columns, types) + " END)";
     }
 
-    private static String quote(String value) { return "'" + value.replace("'", "''") + "'"; }
+    static String quote(String value) { return "'" + value.replace("'", "''") + "'"; }
 }

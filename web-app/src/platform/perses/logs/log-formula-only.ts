@@ -35,16 +35,14 @@ export function formulaOnlyValues(data: LogAnalysisResult, formula: string) {
         group,
         a,
         value: evaluate(a),
-        buckets: group.buckets.map(bucket => ({
-          start: bucket.start,
-          value: evaluate(
-            normalizeLogBucketValue(
-              data.measure ? (bucket.measurement?.value ?? null) : bucket.count,
-              data.intervalMs!,
-              data.transform
-            )
-          )
-        }))
+        buckets: group.buckets.map(bucket => {
+          const a = normalizeLogBucketValue(
+            data.measure ? (bucket.measurement?.value ?? null) : bucket.count,
+            data.intervalMs!,
+            data.transform
+          );
+          return { start: bucket.start, a, value: evaluate(a) };
+        })
       };
     })
   };

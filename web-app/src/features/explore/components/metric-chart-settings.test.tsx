@@ -45,3 +45,26 @@ it('validates axis drafts before applying and preserves hidden outputs', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Apply axis range' }));
   expect(onChange).toHaveBeenLastCalledWith({ mode: 'chart', hidden: ['b'], chart: { min: 0 } });
 });
+
+it('edits a line and stable color option without losing hidden outputs, bounds or units', () => {
+  const onChange = vi.fn();
+  const chart = { min: 0, max: 900, displayUnit: 'ms' as const };
+  const view = { mode: 'chart' as const, hidden: ['b'], chart };
+  render(
+    <I18nextProvider i18n={i18n}>
+      <MetricChartSettings view={view} onChange={onChange} units={['ms']} />
+    </I18nextProvider>
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Display settings' }));
+  const select = (name: string, option: string) => {
+    const combo = screen.getByRole('combobox', { name });
+    fireEvent.mouseDown(combo);
+    fireEvent.click(screen.getByRole('option', { name: option }));
+  };
+  select('Line style', 'Dashed');
+  expect(onChange).toHaveBeenLastCalledWith({ ...view, chart: { ...chart, lineStyle: 'dashed' } });
+  select('Stroke', 'Thick');
+  expect(onChange).toHaveBeenLastCalledWith({ ...view, chart: { ...chart, lineWidth: 3 } });
+  select('Color palette', 'Consistent by tag');
+  expect(onChange).toHaveBeenLastCalledWith({ ...view, chart: { ...chart, palette: 'consistent' } });
+});

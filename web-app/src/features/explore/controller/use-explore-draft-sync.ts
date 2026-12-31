@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import { useEffect, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
+import { useLayoutEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import { NavigationType, useLocation, useNavigationType } from 'react-router-dom';
 import type { ExploreQuery } from '../model/explore-model';
 import {
@@ -34,8 +34,10 @@ export function useExploreDraftSync(
   const navigationType = useNavigationType();
   const committedDraft = useRef(draftFromQuery(query));
   const previousLocationKey = useRef(location.key);
+  const [criteriaKey, setCriteriaKey] = useState(location.key);
   const preserveSearchRef = useRef<('query' | 'searchSyntax')[]>([]);
-  useEffect(() => {
+  // A replacement route must not accept input against the previous draft or prompt to discard it.
+  useLayoutEffect(() => {
     const nextCommitted = draftFromQuery(query);
     const locationChanged = previousLocationKey.current !== location.key;
     const reset =
@@ -45,10 +47,14 @@ export function useExploreDraftSync(
     if (reset) {
       publishDraft(nextCommitted);
       setErrors({});
+      setCriteriaKey(location.key);
     } else {
       const changedFields = changedDraftFields(committedDraft.current, nextCommitted).filter(
         field => !preserveSearchRef.current.includes(field as 'query' | 'searchSyntax')
       );
+      if (locationChanged && currentDraft.current.signal === 'logs' && currentDraft.current.logAskWindow) {
+        changedFields.push('logAskWindow');
+      }
       if (changedFields.length) {
         publishDraft(mergeCommittedFields(currentDraft.current, nextCommitted, changedFields));
         setErrors(current => withoutErrors(current, changedFields));
@@ -58,7 +64,7 @@ export function useExploreDraftSync(
     committedDraft.current = nextCommitted;
     previousLocationKey.current = location.key;
   }, [location.key, location.state, navigationType, query, publishDraft, currentDraft, setErrors]);
-  return { committedDraft, preserveSearchRef };
+  return { committedDraft, preserveSearchRef, criteriaKey };
 }
 
 function isQueryReplacement(state: unknown) {

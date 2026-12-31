@@ -56,8 +56,18 @@
   width: 112px;
 }
 
+.relationLink {
+  max-width: 100%;
+  height: auto;
+  padding: 0;
+  white-space: normal;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
 .metricGrid {
   display: grid;
+  margin: 0;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   overflow: hidden;
   border: 1px solid var(--ant-color-border-secondary);
@@ -69,12 +79,26 @@
   flex-direction: column;
   gap: 4px;
   min-width: 0;
-  padding: 10px;
-  border-right: 1px solid var(--ant-color-border-secondary);
+  padding: var(--hb-space-2);
+  overflow-wrap: anywhere;
 }
 
-.metricCell:last-child {
-  border-right: 0;
+.metricCell:not(:nth-child(3n)) {
+  border-inline-end: 1px solid var(--ant-color-border-secondary);
+}
+
+.metricCell:nth-child(n + 4) {
+  border-block-start: 1px solid var(--ant-color-border-secondary);
+}
+
+.metricCell dt {
+  color: var(--ant-color-text-secondary);
+}
+
+.metricCell dd {
+  margin: 0;
+  font-weight: var(--hb-font-weight-strong);
+  font-variant-numeric: tabular-nums;
 }
 
 .inspectorActions {

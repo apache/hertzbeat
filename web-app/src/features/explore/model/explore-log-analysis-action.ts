@@ -23,7 +23,7 @@ export function logAnalysisGroupAction(
   draft: LogExploreSubmissionDraft,
   field: LogFacetField | null,
   group: LogAnalysisGroup
-): { available: boolean; update?: ExploreDraftFieldUpdate } {
+): { available: boolean; update?: Extract<ExploreDraftFieldUpdate, { field: 'logGroupSelection' }> } {
   if (!validLogGroupSelection(draft.logGroupSelection)) return { available: false };
   if (group.kind === 'all') return { available: field === null };
   const additions = readLogGroupSelection(

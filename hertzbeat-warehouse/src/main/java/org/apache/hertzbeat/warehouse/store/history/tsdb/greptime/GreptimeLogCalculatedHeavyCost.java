@@ -27,6 +27,7 @@ import org.apache.hertzbeat.common.observability.query.LogCalculatedFormula;
 /** Conservative work admission for native regex, edit distance, and byte entropy calls. */
 final class GreptimeLogCalculatedHeavyCost {
     private final List<String> regex = new ArrayList<>();
+    private final List<String> replacementWork = new ArrayList<>();
     private final List<String> distance = new ArrayList<>();
     private final List<String> entropy = new ArrayList<>();
     private int calls;
@@ -35,7 +36,15 @@ final class GreptimeLogCalculatedHeavyCost {
         switch (node) {
             case LogCalculatedFormula.Call call -> {
                 if ("regexp_like".equals(call.name()) || "regexp_replace".equals(call.name())) {
-                    regex.add(bytes(call.arguments().getFirst(), dependencies));
+                    String input = bytes(call.arguments().getFirst(), dependencies);
+                    regex.add(input);
+                    if ("regexp_replace".equals(call.name()) && call.arguments().size() == 5
+                            && LogCalculatedFormula.integerLiteral(call.arguments().get(4)) > 1) {
+                        var replacement = LogCalculatedFormula.replacement(call.arguments());
+                        // Two global passes mark each match (including the terminal empty match) with at most four bytes.
+                        int perMatch = 8 + replacement.literalBytes();
+                        replacementWork.add("(" + input + " * " + (2 + replacement.captures() + perMatch) + " + " + perMatch + ")");
+                    }
                     count();
                 } else if ("levenshtein_distance".equals(call.name())) {
                     distance.add("(" + bytes(call.arguments().getFirst(), dependencies) + " * "
@@ -59,6 +68,8 @@ final class GreptimeLogCalculatedHeavyCost {
     boolean required() { return calls > 0; }
 
     String regex() { return terms(regex); }
+
+    String replacementWork() { return terms(replacementWork); }
 
     String distance() { return terms(distance); }
 

@@ -96,6 +96,10 @@ final class TraceAnalyticsAggregator {
         return new TraceAnalytics.SpanPage(selected.stream().skip((long) page * size).limit(size).toList(), selected.size(), page, size, sort);
     }
 
+    static java.util.Set<String> matchedTraceIds(List<SpanRow> rows, boolean errorOnly) {
+        return java.util.Set.copyOf(units(rows, "matched_traces", errorOnly).keySet());
+    }
+
     private static Map<String, List<SpanRow>> units(List<SpanRow> rows, String population, boolean errorOnly) {
         TraceAnalytics.population(population);
         Map<String, List<SpanRow>> units = new LinkedHashMap<>();

@@ -18,7 +18,7 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
 import type { TFunction } from 'i18next';
-import { LogMeasureValue } from './explore-log-measure-value';
+import { LogMeasureValue } from '@/platform/perses';
 const t = ((key: string) => key) as TFunction;
 afterEach(cleanup);
 it('does not claim that an extreme-population percentile is infinite', () => {

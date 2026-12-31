@@ -18,7 +18,7 @@
 import { useLocation, useNavigate } from 'react-router-dom';
 
 import type { useSession } from '@/core/auth/session-context';
-import { useSavedQueryActiveContext, useSavedViewReference } from './use-saved-query-active-context';
+import type { useSavedQueryActiveContext } from './use-saved-query-active-context';
 
 import { buildExplorePath, type ExploreQuery } from '../model/explore-model';
 import {
@@ -29,7 +29,6 @@ import {
 } from '../model/explore-saved-query-model';
 import { hasUnappliedExploreDraft, type SavedQueriesViewModel } from '../model/explore-saved-query-view-model';
 import type { ExploreSubmissionDraft } from '../model/explore-submission-model';
-import { hasUnsupportedLegacyLogAnalysis } from '../model/explore-log-analysis';
 import type { useSavedQueryCatalog } from './use-saved-query-catalog';
 import { useSavedQueryEditor } from './use-saved-query-editor';
 import type { useSavedViewDirectoryPreferences } from './use-saved-view-directory-preferences';
@@ -38,18 +37,17 @@ import { switchSavedQuery, switchDefaultView, selectSavedView, setSavedQueriesOp
 export function useExploreSavedQueries(
   query: ExploreQuery,
   draft: ExploreSubmissionDraft,
+  context: ReturnType<typeof useSavedQueryActiveContext>,
   sourceReady = true
 ): SavedQueriesViewModel {
   const location = useLocation();
   const navigate = useNavigate();
-  const open = location.hash === '#saved-queries';
-  const { session, canWrite, catalog, group, active, directory } = useSavedQueryActiveContext(query, open);
-  useSavedViewReference(active, location.search, navigate);
+  const { open, session, canWrite, catalog, group, active, directory } = context;
   const activeUnavailable = Boolean(query.savedView) && (!active || readSavedQuery(active).kind !== 'ready');
   const activeLoading = Boolean(query.savedView) && group.state === 'loading';
   const dirty = hasUnappliedExploreDraft(query, draft);
   const activeChanged = savedViewChanged(active, query);
-  const saveBlocked = cannotSave(query, draft, sourceReady, dirty, activeUnavailable);
+  const saveBlocked = cannotSave(query, sourceReady, dirty, activeUnavailable);
   const selected = (savedView: string | undefined) => selectSavedView(savedView, query, open, navigate);
   const editor = useSavedQueryEditor({
     source: `${location.pathname}${location.search}`,
@@ -74,6 +72,7 @@ export function useExploreSavedQueries(
     reopenSavedView(record, discard, switchContext, directory);
   const reopenDefault = (discard = false) => switchDefaultView({ ...switchContext, discard });
   return savedQueriesViewModel({
+    setQuickOpen: context.setQuickOpen,
     catalog,
     editor,
     open,
@@ -124,17 +123,8 @@ function savedViewChanged(active: SavedQueryRecord | undefined, query: ExploreQu
   );
 }
 
-function cannotSave(
-  query: ExploreQuery,
-  draft: ExploreSubmissionDraft,
-  sourceReady: boolean,
-  dirty: boolean,
-  activeUnavailable: boolean
-) {
-  const unsupportedLegacy =
-    query.signal === 'logs' &&
-    [query.logAnalysis, draft.signal === 'logs' ? draft.logAnalysis : undefined].some(hasUnsupportedLegacyLogAnalysis);
-  return !sourceReady || dirty || activeUnavailable || unsupportedLegacy || !savable(query);
+function cannotSave(query: ExploreQuery, sourceReady: boolean, dirty: boolean, activeUnavailable: boolean) {
+  return !sourceReady || dirty || activeUnavailable || !savable(query);
 }
 
 function savable(query: ExploreQuery) {
@@ -150,6 +140,7 @@ type SavedQueriesViewModelOptions = {
   catalog: ReturnType<typeof useSavedQueryCatalog>;
   editor: ReturnType<typeof useSavedQueryEditor>;
   open: boolean;
+  setQuickOpen: (open: boolean) => void;
   active: SavedQueryRecord | undefined;
   activeUnavailable: boolean;
   activeLoading: boolean;
@@ -168,6 +159,7 @@ type SavedQueriesViewModelOptions = {
 };
 
 function savedQueriesViewModel({
+  setQuickOpen,
   catalog,
   editor,
   open,
@@ -190,6 +182,7 @@ function savedQueriesViewModel({
   return {
     ...catalog,
     ...editor,
+    setQuickOpen,
     open,
     active,
     activeUnavailable,

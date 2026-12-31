@@ -44,6 +44,32 @@ import java.util.function.Consumer;
  */
 class AgentMonitorClosedLoopTest {
     @Test
+    void singleWebsiteUsesNativePreflightAndApprovalBeforeCreation() throws Exception {
+        for (boolean reject : List.of(false, true)) {
+            try (var tools = new ControlledMonitorTools()) {
+                tools.enableNativeBulk();
+                var client = new Client(new AgentTaskAssessment.Goal(
+                        AgentTaskAssessment.Type.CHANGE, AgentTaskAssessment.Operation.CREATE, "monitor", 1),
+                        call("single-website", "monitor.plan_websites", Map.of("domains", List.of("www.baidu.com"))));
+                var proof = run(operationContext("Create one website monitor for www.baidu.com", ControlledMonitorTools.USER),
+                        tools, client, false, reject);
+                assertEquals(reject ? 0 : 1, tools.effects,
+                        () -> proof.transcript().getLast().text());
+                assertEquals(0, tools.probes);
+                if (!reject) {
+                    assertEquals(AgentRuntimeEventType.RUN_COMPLETED, proof.events().getLast().getType(),
+                            () -> proof.transcript().getLast().text());
+                }
+                assertEquals(1, proof.events().stream()
+                        .filter(event -> event.getType() == AgentRuntimeEventType.REQUESTED_ACTION).count());
+                assertTrue(proof.transcript().stream().anyMatch(message -> message.getTaskCheckpoint() != null
+                        && message.getTaskCheckpoint().manifestReference() != null
+                        && message.getTaskCheckpoint().manifestReference().preflightComplete()));
+            }
+        }
+    }
+
+    @Test
     void canonicalLegacyUrlExclusionStillBlocksAnIgnoredDomainBeforeApproval() throws Exception {
         try (var tools = new ControlledMonitorTools()) {
             tools.existingWebsiteHosts.add("https://www.example.org/");

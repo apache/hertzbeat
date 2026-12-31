@@ -47,15 +47,17 @@ function MonitorDetailWorkspace() {
   return (
     <MonitorDetailView
       {...detail}
-      metricWorkbench={ready ? <MonitorMetricWorkbench {...metrics} /> : undefined}
       signalView={
         ready ? (
           <MonitorSignalView
             state={metrics.state.investigation}
             nativeMetrics={metrics.state.catalog}
+            retry={metrics.actions.retryInvestigation}
             openSignal={metrics.actions.openInvestigationSignal}
             openEntity={(entityId, window) => void navigate(buildMonitorInvestigationEntityPath(entityId, window))}
-          />
+          >
+            <MonitorMetricWorkbench {...metrics} />
+          </MonitorSignalView>
         ) : undefined
       }
     />

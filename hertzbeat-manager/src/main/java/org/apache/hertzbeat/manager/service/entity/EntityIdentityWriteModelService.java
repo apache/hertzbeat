@@ -20,6 +20,7 @@ package org.apache.hertzbeat.manager.service.entity;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.apache.hertzbeat.common.entity.manager.EntityIdentity;
 import org.apache.hertzbeat.common.entity.manager.ObserveEntity;
@@ -93,6 +94,28 @@ public class EntityIdentityWriteModelService {
         entityIdentityDao.saveAll(rows);
     }
 
+    public void refreshDerivedIdentities(ObserveEntity entity) {
+        List<EntityIdentity> existing = entityIdentityDao.findAllByEntityIdOrderByPriorityDescIdAsc(entity.getId());
+        List<EntityIdentity> derived = existing.stream()
+                .filter(row -> SOURCE_DERIVED.equals(row.getIdentityType())).toList();
+        if (derived.isEmpty()) {
+            return;
+        }
+        Set<String> retained = new LinkedHashSet<>();
+        for (EntityIdentity row : existing) {
+            if (!SOURCE_DERIVED.equals(row.getIdentityType())) {
+                retained.add(row.getIdentityKey() + "\u0000" + row.getNormalizedValue());
+            }
+        }
+        List<EntityIdentity> replacements = buildDefaultIdentities(entity).stream()
+                .filter(row -> !retained.contains(row.getIdentityKey() + "\u0000" + row.getNormalizedValue()))
+                .toList();
+        rejectPrimaryIdentityCollisions(entity, replacements);
+        entityIdentityDao.deleteAll(derived);
+        entityIdentityDao.flush();
+        entityIdentityDao.saveAll(replacements);
+    }
+
     public void deleteIdentities(long entityId) {
         entityIdentityDao.deleteAllByEntityId(entityId);
     }
@@ -100,14 +123,7 @@ public class EntityIdentityWriteModelService {
     private List<EntityIdentity> buildDefaultIdentities(ObserveEntity entity) {
         List<EntityIdentity> identities = new ArrayList<>();
         String name = StringUtils.hasText(entity.getName()) ? entity.getName() : entity.getDisplayName();
-        String primaryKey = switch (entity.getType()) {
-            case "host", "device" -> "host.name";
-            case "endpoint" -> "endpoint.url";
-            case TYPE_QUEUE -> "messaging.destination.name";
-            case TYPE_API -> "service.name";
-            case "k8s_workload" -> "k8s.workload.name";
-            default -> "service.name";
-        };
+        String primaryKey = primaryIdentityKey(entity);
         if (StringUtils.hasText(name)) {
             identities.add(EntityIdentity.builder()
                     .entityId(entity.getId())
@@ -178,8 +194,10 @@ public class EntityIdentityWriteModelService {
     }
 
     private void rejectPrimaryIdentityCollisions(ObserveEntity entity, List<EntityIdentity> rows) {
+        String primaryIdentityKey = primaryIdentityKey(entity);
         List<EntityIdentity> primaryRows = rows.stream()
-                .filter(EntityIdentity::isPrimaryIdentity)
+                .filter(identity -> identity.isPrimaryIdentity()
+                        || primaryIdentityKey.equals(identity.getIdentityKey()))
                 .filter(identity -> StringUtils.hasText(identity.getIdentityKey())
                         && StringUtils.hasText(identity.getNormalizedValue()))
                 .toList();
@@ -204,27 +222,39 @@ public class EntityIdentityWriteModelService {
         if (matchingEntityIds.isEmpty()) {
             return;
         }
-        Set<Long> accessibleEntityIds = entityWorkspaceAccessService
+        Map<Long, ObserveEntity> accessibleEntityById = entityWorkspaceAccessService
                 .findAccessibleEntitiesByIdsForRequestWorkspace(matchingEntityIds)
                 .stream()
-                .map(ObserveEntity::getId)
-                .collect(java.util.stream.Collectors.toSet());
-        if (accessibleEntityIds.isEmpty()) {
+                .collect(java.util.stream.Collectors.toMap(ObserveEntity::getId, value -> value));
+        if (accessibleEntityById.isEmpty()) {
             return;
         }
         for (EntityIdentity primaryRow : primaryRows) {
             for (EntityIdentity matchingIdentity : matchingIdentities) {
-                if (!accessibleEntityIds.contains(matchingIdentity.getEntityId())) {
+                ObserveEntity matchingEntity = accessibleEntityById.get(matchingIdentity.getEntityId());
+                if (matchingEntity == null) {
                     continue;
                 }
                 if (primaryRow.getIdentityKey().equals(matchingIdentity.getIdentityKey())
                         && primaryRow.getNormalizedValue().equals(matchingIdentity.getNormalizedValue())
-                        && matchingIdentity.isPrimaryIdentity()) {
+                        && normalizeReferencePart(entity.getNamespace())
+                                .equals(normalizeReferencePart(matchingEntity.getNamespace()))) {
                     throw new IllegalArgumentException("Entity primary identity already exists for key: "
                             + primaryRow.getIdentityKey() + ".");
                 }
             }
         }
+    }
+
+    private String primaryIdentityKey(ObserveEntity entity) {
+        return switch (entity.getType()) {
+            case "host", "device" -> "host.name";
+            case "endpoint" -> "endpoint.url";
+            case TYPE_QUEUE -> "messaging.destination.name";
+            case TYPE_API -> "service.name";
+            case "k8s_workload" -> "k8s.workload.name";
+            default -> "service.name";
+        };
     }
 
     private String defaultText(String... values) {
@@ -234,5 +264,9 @@ public class EntityIdentityWriteModelService {
             }
         }
         return null;
+    }
+
+    private String normalizeReferencePart(String value) {
+        return StringUtils.hasText(value) ? value.trim().toLowerCase(java.util.Locale.ROOT) : "";
     }
 }

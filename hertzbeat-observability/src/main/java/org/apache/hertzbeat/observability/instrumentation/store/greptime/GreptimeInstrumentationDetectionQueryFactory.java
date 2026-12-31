@@ -19,51 +19,71 @@ package org.apache.hertzbeat.observability.instrumentation.store.greptime;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import org.apache.hertzbeat.observability.ingestion.semantic.OtlpMetricSemanticLabels;
 import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.Signal;
 import org.apache.hertzbeat.observability.instrumentation.store.InstrumentationSignalDetectionStore.DetectionCriteria;
+import org.apache.hertzbeat.warehouse.constants.WarehouseConstants;
+import org.apache.hertzbeat.warehouse.store.history.tsdb.greptime.GreptimeNativeLogs;
+import org.apache.hertzbeat.warehouse.store.history.tsdb.greptime.GreptimeNativeTraces;
 
 /** Builds storage-specific last-received-time queries without exposing Greptime details to the port. */
 final class GreptimeInstrumentationDetectionQueryFactory {
 
+    static final String SERVICE_NAMESPACE = "service_namespace";
+    static final String ENVIRONMENT = "deployment_environment_name";
+
     private static final String METRICS_TABLE = "greptime_physical_table";
-    private static final String LOGS_TABLE = "hertzbeat_logs";
-    private static final String TRACES_TABLE = "hzb_traces";
+    private static final String LOGS_TABLE = WarehouseConstants.LOG_TABLE_NAME;
+    private static final String TRACES_TABLE = WarehouseConstants.TRACE_TABLE_NAME;
+
+    private final String workspaceId;
+
+    GreptimeInstrumentationDetectionQueryFactory(String workspaceId) {
+        this.workspaceId = workspaceId;
+    }
 
     String latestReceivedAt(Signal signal, DetectionCriteria criteria) {
         return switch (signal) {
-            case METRICS -> metricsQuery(criteria, true);
+            case METRICS -> metricsQuery(criteria, Set.of());
             case LOGS -> logsQuery(criteria);
-            case TRACES -> flattenedTraceResourceQuery(criteria);
+            case TRACES -> nativeTraceResourceQuery(criteria);
             default -> throw new IllegalArgumentException("Unsupported signal");
         };
     }
 
-    String directMetricsWithoutCollectorColumn(DetectionCriteria criteria) {
-        if (criteria.collectorId() != null) {
-            throw new IllegalArgumentException("Collector-scoped detection requires the collector column");
-        }
-        return metricsQuery(criteria, false);
-    }
-
-    private String metricsQuery(DetectionCriteria criteria, boolean includeCollectorColumn) {
+    String metricsQuery(DetectionCriteria criteria, Set<String> missingColumns) {
         List<String> filters = new ArrayList<>();
+        filters.add(equalsColumn(OtlpMetricSemanticLabels.HERTZBEAT_WORKSPACE_ID, workspaceId));
         filters.add(equalsColumn("service_name", criteria.serviceName()));
-        filters.add(equalsColumn("service_namespace", criteria.serviceNamespace()));
-        filters.add(equalsColumn("deployment_environment_name", criteria.environment()));
-        if (includeCollectorColumn) {
+        if (criteria.serviceNamespace() != null || !missingColumns.contains(SERVICE_NAMESPACE)) {
+            filters.add(equalsColumn(SERVICE_NAMESPACE, criteria.serviceNamespace()));
+        }
+        if (criteria.environment() != null || !missingColumns.contains(ENVIRONMENT)) {
+            filters.add(equalsColumn(ENVIRONMENT, criteria.environment()));
+        }
+        if (criteria.collectorId() != null || !missingColumns.contains(OtlpMetricSemanticLabels.HERTZBEAT_COLLECTOR_ID)) {
             filters.add(collectorColumnPredicate(
                     OtlpMetricSemanticLabels.HERTZBEAT_COLLECTOR_ID, criteria.collectorId()));
         }
         addOptionalColumn(filters, OtlpMetricSemanticLabels.SERVICE_INSTANCE_ID, criteria.serviceInstanceId());
         addOptionalColumn(filters, OtlpMetricSemanticLabels.HTTP_ROUTE, criteria.endpoint());
         addTimeWindow(filters, "greptime_timestamp", criteria);
+        if (criteria.excludePrometheusScrapeMetrics()) {
+            // Prometheus emits scrape statistics even for a failed or empty scrape. Only target samples count.
+            filters.add("__table_id NOT IN (SELECT table_id FROM information_schema.tables"
+                    + " WHERE table_catalog = 'greptime' AND table_schema = current_schema()"
+                    + " AND table_name IN ('up', 'scrape_duration_seconds', 'scrape_samples_scraped',"
+                    + " 'scrape_samples_post_metric_relabeling', 'scrape_series_added',"
+                    + " 'scrape_timeout_seconds', 'scrape_sample_limit', 'scrape_body_size_bytes'))");
+        }
         return "SELECT MAX(greptime_timestamp) AS last_received_at FROM " + METRICS_TABLE
                 + " WHERE " + String.join(" AND ", filters);
     }
 
     private String logsQuery(DetectionCriteria criteria) {
         List<String> filters = new ArrayList<>();
+        filters.add(equalsColumn(GreptimeNativeLogs.WORKSPACE, workspaceId));
         filters.add(equalsColumn("service_name", criteria.serviceName()));
         filters.add(equalsResourceAttribute("service.namespace", criteria.serviceNamespace()));
         filters.add(equalsResourceAttribute("deployment.environment.name", criteria.environment()));
@@ -75,23 +95,24 @@ final class GreptimeInstrumentationDetectionQueryFactory {
                 + " WHERE " + String.join(" AND ", filters);
     }
 
-    private String flattenedTraceResourceQuery(DetectionCriteria criteria) {
+    private String nativeTraceResourceQuery(DetectionCriteria criteria) {
         return "SELECT MAX(timestamp) AS last_received_at FROM " + TRACES_TABLE
-                + " WHERE " + String.join(" AND ", flattenedTraceFilters(criteria));
+                + " WHERE " + String.join(" AND ", nativeTraceFilters(criteria));
     }
 
-    private List<String> flattenedTraceFilters(DetectionCriteria criteria) {
+    private List<String> nativeTraceFilters(DetectionCriteria criteria) {
         List<String> filters = new ArrayList<>();
+        filters.add(equalsColumn(GreptimeNativeTraces.resource(null, "hertzbeat.workspace_id"), workspaceId));
         filters.add(equalsColumn("service_name", criteria.serviceName()));
-        filters.add(equalsColumn(quotedIdentifier("resource_attributes.service.namespace"),
+        filters.add(equalsColumn(GreptimeNativeTraces.resource(null, "service.namespace"),
                 criteria.serviceNamespace()));
-        filters.add(equalsColumn(quotedIdentifier("resource_attributes.deployment.environment.name"),
+        filters.add(equalsColumn(GreptimeNativeTraces.resource(null, "deployment.environment.name"),
                 criteria.environment()));
         filters.add(collectorColumnPredicate(
-                quotedIdentifier("resource_attributes.hertzbeat.collector.id"), criteria.collectorId()));
-        addOptionalColumn(filters, quotedIdentifier("resource_attributes.service.instance.id"),
+                GreptimeNativeTraces.resource(null, "hertzbeat.collector.id"), criteria.collectorId()));
+        addOptionalColumn(filters, GreptimeNativeTraces.resource(null, "service.instance.id"),
                 criteria.serviceInstanceId());
-        addOptionalColumn(filters, quotedIdentifier("span_attributes.http.route"), criteria.endpoint());
+        addOptionalColumn(filters, GreptimeNativeTraces.span("http.route"), criteria.endpoint());
         addTimeWindow(filters, "timestamp", criteria);
         return filters;
     }
@@ -102,7 +123,7 @@ final class GreptimeInstrumentationDetectionQueryFactory {
         }
         String directEndpoint = equalsJsonAttribute("log_attributes", "http.route", criteria.endpoint());
         String correlatedTrace = "trace_id IN (SELECT trace_id FROM " + TRACES_TABLE
-                + " WHERE " + String.join(" AND ", flattenedTraceFilters(criteria)) + ")";
+                + " WHERE " + String.join(" AND ", nativeTraceFilters(criteria)) + ")";
         // Application logs normally carry trace/span IDs, not HTTP span attributes. Correlating
         // against a trace in the same service, collector and time scope preserves endpoint
         // precision without requiring users to duplicate http.route onto every log record.
@@ -110,7 +131,7 @@ final class GreptimeInstrumentationDetectionQueryFactory {
     }
 
     private String equalsColumn(String column, String value) {
-        return column + " = '" + escapeSql(value) + "'";
+        return value == null ? "COALESCE(" + column + ", '') = ''" : column + " = '" + escapeSql(value) + "'";
     }
 
     private String equalsResourceAttribute(String attribute, String value) {
@@ -118,7 +139,7 @@ final class GreptimeInstrumentationDetectionQueryFactory {
     }
 
     private String equalsJsonAttribute(String column, String attribute, String value) {
-        return jsonStringExpression(column, attribute) + " = '" + escapeSql(value) + "'";
+        return equalsColumn(jsonStringExpression(column, attribute), value);
     }
 
     private String jsonStringExpression(String column, String attribute) {
@@ -160,10 +181,6 @@ final class GreptimeInstrumentationDetectionQueryFactory {
             return;
         }
         filters.add(column + " < to_timestamp_millis(" + (criteria.detectedAt() + 1) + ")");
-    }
-
-    private String quotedIdentifier(String identifier) {
-        return "\"" + identifier.replace("\"", "\"\"") + "\"";
     }
 
     private String escapeSql(String value) {

@@ -143,9 +143,7 @@
 }
 
 @media (max-width: 768px) {
-  :global(body:has([data-explore-investigation='true']) [data-testid='shell-time-policy']),
-  :global(body:has([data-explore-investigation='true']) [data-testid='shell-status-greptime']),
-  :global(body:has([data-explore-investigation='true']) [data-testid='shell-status-collector']) {
+  :global(body:has([data-explore-investigation='true']) [data-testid='shell-time-policy']) {
     display: none;
   }
 

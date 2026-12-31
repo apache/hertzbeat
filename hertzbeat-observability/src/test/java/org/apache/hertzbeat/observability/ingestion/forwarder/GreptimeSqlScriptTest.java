@@ -70,8 +70,8 @@ class GreptimeSqlScriptTest {
         assertTrue(sql.contains("-- (the \"License\");"));
         List<String> statements = GreptimeSqlScript.statements(sql);
         assertEquals(2, statements.size());
-        assertTrue(statements.get(0).startsWith("CREATE TABLE IF NOT EXISTS hertzbeat_apm_red_1m"));
-        assertTrue(statements.get(1).startsWith("CREATE FLOW IF NOT EXISTS hertzbeat_apm_red_1m_flow"));
+        assertTrue(statements.get(0).startsWith("CREATE TABLE IF NOT EXISTS hertzbeat_apm_red_v2_1m"));
+        assertTrue(statements.get(1).startsWith("CREATE FLOW IF NOT EXISTS hertzbeat_apm_red_v2_1m_flow"));
         assertTrue(statements.get(1).contains("EXPIRE AFTER '6 hours'::INTERVAL"));
     }
 }

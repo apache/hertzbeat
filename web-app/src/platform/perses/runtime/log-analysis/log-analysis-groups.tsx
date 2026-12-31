@@ -25,11 +25,10 @@ import { LogMeasureValue, LogAnalysisRankBar } from './log-measure-value';
 
 import { groupValueLabel, logAnalysisGroupLabel, logGroupingFieldLabel } from './log-grouping-display';
 
+import { LogGroupPresentation } from './log-group-presentation';
 import styles from './log-analysis.module.css';
-export type GroupActions = {
-  onGroup?: ((group: LogAnalysisGroup) => void) | undefined;
-  canOpenGroup?: ((group: LogAnalysisGroup) => boolean) | undefined;
-};
+import type { GroupActions } from './log-grouping-display';
+export type { GroupActions } from './log-grouping-display';
 export function AnalysisGroups({
   data,
   representation,
@@ -40,6 +39,8 @@ export function AnalysisGroups({
   representation: LogAnalysisState['representation'];
   t: TFunction;
 }) {
+  if (data.view === 'hierarchy' || representation === 'pie' || representation === 'treemap')
+    return <LogGroupPresentation data={data} representation={representation} t={t} {...actions} />;
   return (
     <div className={styles.scroll}>
       <table

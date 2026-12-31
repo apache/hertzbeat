@@ -18,7 +18,12 @@
 import { readLogNumericRange, validLogNumericRange } from '@/shared/log-numeric-range';
 import { readLogGroupSelection, validLogGroupSelection } from '@/shared/log-group-selection';
 import { readLogSort } from './explore-log-order';
-import { blockedHandoffMode, validLogPanelQuery } from './explore-dashboard-handoff-mode';
+import {
+  exactExploreReturnPath,
+  blockedHandoffMode,
+  validLogPanelQuery,
+  validTraceListPanelQuery
+} from './explore-dashboard-handoff-mode';
 
 import {
   parseHertzBeatDashboardDocument,
@@ -28,16 +33,14 @@ import {
   parseLogAnalysis,
   DEFAULT_LOG_ANALYSIS
 } from '@/platform/perses';
-import { safeDashboardExploreReturnPath, type DashboardPanelHandoff } from '@/shared/navigation/signal-dashboard-paths';
+import type { DashboardPanelHandoff } from '@/shared/navigation/signal-dashboard-paths';
 import type { ExactTimeWindow } from '@/shared/query-context';
 import { parseMetricAggregation, parseMetricStep } from './explore-field-contract';
 
 import { readTraceView } from './explore-trace-view';
 import { panelOptions, analyticalPanelHeight } from './explore-dashboard-panel-presentation';
 
-import { buildExplorePath, mergeExploreQuery } from './explore-model';
 import {
-  exploreHandoffState,
   type ExploreQuery,
   type LogExploreQuery,
   type MetricExploreQuery,
@@ -90,20 +93,6 @@ export function buildExploreDashboardHandoff(query: ExploreQuery, options: Hando
   } catch {
     return { state: 'unsupported' };
   }
-}
-
-function exactExploreReturnPath(query: ExploreQuery, options: HandoffOptions) {
-  const fixed = mergeExploreQuery(query, {
-    start: options.timeWindow.from,
-    end: options.timeWindow.to,
-    timeZone: options.timeZone,
-    windowMode: undefined,
-    autoRefreshMs: undefined,
-    pageIndex: undefined,
-    // Changing the window ordinarily retires selection; this handoff keeps the inspected evidence.
-    ...(query.signal !== 'metrics' ? { traceId: query.traceId, spanId: query.spanId } : {})
-  });
-  return exploreHandoffState(fixed) === 'invalid' ? undefined : safeDashboardExploreReturnPath(buildExplorePath(fixed));
 }
 
 function controlledPanelQuery(query: ExploreQuery) {
@@ -189,7 +178,7 @@ function tracePanelQuery(query: TraceExploreQuery) {
   if (query.traceId) {
     return { signal: 'traces', queryKind: 'gantt', traceId: query.traceId, ...definedFields({ spanId: query.spanId }) };
   }
-  if (query.spanId) return undefined;
+  if (!validTraceListPanelQuery(query)) return undefined;
   const view = readTraceView(query.traceView);
   if (!view) return undefined;
   const common = {
@@ -219,6 +208,7 @@ function tracePanelQuery(query: TraceExploreQuery) {
   return {
     ...common,
     queryKind: view.population === 'matched_spans' ? 'spans' : 'table',
+    limit: view.population === 'matched_spans' ? (view.spanPageSize ?? common.limit) : common.limit,
     ...definedFields({ sort: query.sort === 'newest' ? undefined : query.sort })
   };
 }

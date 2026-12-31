@@ -15,10 +15,15 @@
  * limitations under the License.
  */
 
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { ConfigProvider } from 'antd';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { createNoticeReceiverDraft } from '../model/notice-receiver-model';
+import {
+  createNoticeReceiverDraft,
+  noticeReceiverDraftFromDetail,
+  type NoticeReceiverDraft
+} from '../model/notice-receiver-model';
 import { NoticeReceiverEditor } from './notice-receiver-editor';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
@@ -60,6 +65,103 @@ describe('NoticeReceiverEditor', () => {
     expect(setSecretCleared).toHaveBeenCalledWith('slackWebHookUrl', true);
   });
 
+  it('asks for the saved credential again as soon as its destination changes', () => {
+    const saved = noticeReceiverDraftFromDetail({
+      id: 15,
+      name: 'Ntfy',
+      type: 15,
+      typeKey: 'ntfy',
+      options: { ntfyTopic: 'alerts' },
+      configuredSecrets: ['ntfyToken']
+    });
+    const editor = (draft: NoticeReceiverDraft) => (
+      <NoticeReceiverEditor
+        draft={draft}
+        saving={false}
+        testing={false}
+        busy={false}
+        canTest
+        update={vi.fn()}
+        selectType={vi.fn()}
+        setSecretCleared={vi.fn()}
+        close={vi.fn()}
+        submit={vi.fn()}
+        test={vi.fn()}
+      />
+    );
+    const { rerender } = render(editor(saved));
+    expect(screen.queryByText('noticeReceivers.secret.reenter')).not.toBeInTheDocument();
+
+    rerender(editor({ ...saved, ntfyTopic: 'other' }));
+
+    expect(screen.getByText('noticeReceivers.secret.destinationChanged')).toBeInTheDocument();
+    expect(screen.queryByPlaceholderText('noticeReceivers.secret.retainHint')).not.toBeInTheDocument();
+    expect(screen.getByText('noticeReceivers.secret.clearSaved')).toBeInTheDocument();
+  });
+
+  it('allows explicitly clearing a stored token after switching off WebHook authentication', async () => {
+    const setSecretCleared = vi.fn();
+    const draft = {
+      ...createNoticeReceiverDraft(),
+      id: 5,
+      name: 'Gateway',
+      type: 2 as const,
+      originalOptions: { hookAuthType: 'Bearer' as const },
+      configuredSecrets: ['hookAuthToken' as const, 'hookUrl' as const]
+    };
+    render(
+      <ConfigProvider theme={{ token: { motion: false } }}>
+        <NoticeReceiverEditor
+          draft={draft}
+          saving={false}
+          testing={false}
+          update={vi.fn()}
+          busy={false}
+          canTest
+          selectType={vi.fn()}
+          setSecretCleared={setSecretCleared}
+          close={vi.fn()}
+          submit={vi.fn()}
+          test={vi.fn()}
+        />
+      </ConfigProvider>
+    );
+    await waitFor(() => expect(screen.getByText('noticeReceivers.secret.confirmDisable')).toBeVisible());
+    const controls = screen.getAllByText('noticeReceivers.secret.clearSaved');
+    expect(controls).toHaveLength(2);
+    fireEvent.click(controls[1]!);
+    expect(setSecretCleared).toHaveBeenCalledWith('hookAuthToken', true);
+  });
+  it('requests the replacement token on a changed chat without showing a misleading retain hint', async () => {
+    const draft = {
+      ...createNoticeReceiverDraft(),
+      id: 8,
+      name: 'On call',
+      type: 7 as const,
+      originalOptions: { tgUserId: 'room-a' },
+      tgUserId: 'room-b',
+      configuredSecrets: ['tgBotToken' as const]
+    };
+    render(
+      <ConfigProvider theme={{ token: { motion: false } }}>
+        <NoticeReceiverEditor
+          draft={draft}
+          saving={false}
+          testing={false}
+          update={vi.fn()}
+          busy={false}
+          canTest
+          selectType={vi.fn()}
+          setSecretCleared={vi.fn()}
+          close={vi.fn()}
+          submit={vi.fn()}
+          test={vi.fn()}
+        />
+      </ConfigProvider>
+    );
+    await waitFor(() => expect(screen.getByText('noticeReceivers.secret.destinationChanged')).toBeVisible());
+    expect(screen.queryByPlaceholderText('noticeReceivers.secret.retainHint')).toBeNull();
+  });
   it('disables every draft mutation and close affordance while busy', () => {
     const draft = { ...createNoticeReceiverDraft(), name: 'Email', email: 'ops@example.test' };
     render(

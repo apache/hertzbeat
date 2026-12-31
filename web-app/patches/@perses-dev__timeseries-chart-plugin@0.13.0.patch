@@ -55,27 +55,57 @@ index cb435001f0313bf0731a1de9e0e5bcddd51c31f9..6412dbef8ac3de9f3504c4889c1a265f
                  pinnedPos: tooltipPinnedCoords,
                  format: format,
 diff --git a/lib/TimeSeriesChartPanel.d.ts b/lib/TimeSeriesChartPanel.d.ts
-index 3c15f0d295f9f594111e5e88259f664f7a579c8a..d027487243c2a2935d85c7ba459df7a91a2bd089 100644
+index 3c15f0d295f9f594111e5e88259f664f7a579c8a..6d72e733c0cbeeabb31bf782675c0046c7e43246 100644
 --- a/lib/TimeSeriesChartPanel.d.ts
 +++ b/lib/TimeSeriesChartPanel.d.ts
-@@ -2,6 +2,6 @@ import { ReactElement } from 'react';
+@@ -2,6 +2,13 @@ import { ReactElement } from 'react';
  import { PanelProps } from '@perses-dev/plugin-system';
  import { TimeSeriesData } from '@perses-dev/spec';
  import { TimeSeriesChartOptions } from './time-series-chart-model';
 -export type TimeSeriesChartProps = PanelProps<TimeSeriesChartOptions, TimeSeriesData>;
-+export type TimeSeriesChartProps = PanelProps<TimeSeriesChartOptions, TimeSeriesData> & { renderTimestamp?: (timestamp: number) => import("react").ReactNode };
++export type TimeSeriesChartProps = PanelProps<TimeSeriesChartOptions, TimeSeriesData> & {
++    renderTimestamp?: (timestamp: number) => import("react").ReactNode;
++    transformOptions?: (options: import("echarts/core").EChartsCoreOption, visible: ReadonlyArray<{
++        sourceSeries?: import("@perses-dev/spec").TimeSeries;
++        queryIndex?: number;
++        values: import("@perses-dev/spec").TimeSeries["values"];
++    }>) => import("echarts/core").EChartsCoreOption;
++};
  export declare function TimeSeriesChartPanel(props: TimeSeriesChartProps): ReactElement | null;
  //# sourceMappingURL=TimeSeriesChartPanel.d.ts.map
 \ No newline at end of file
 diff --git a/lib/TimeSeriesChartPanel.js b/lib/TimeSeriesChartPanel.js
-index 13321f9a2ef0d8eaacb303cba8b6984e5ac040f2..72ddaca9acdb74beec4a5e894e9a009b78ef684e 100644
+index 13321f9a2ef0d8eaacb303cba8b6984e5ac040f2..290bd681d2592a4295eb39e00632f737ddc11d21 100644
 --- a/lib/TimeSeriesChartPanel.js
 +++ b/lib/TimeSeriesChartPanel.js
-@@ -435,6 +435,7 @@ export function TimeSeriesChartPanel(props) {
+@@ -210,7 +210,8 @@ export function TimeSeriesChartPanel(props) {
+                         }) : baseValues;
+                         timeChartData.push({
+                             name: formattedSeriesName,
+-                            values: renderedValues
++                            values: renderedValues,
++                            ...props.transformOptions && { sourceSeries: timeSeries, queryIndex }
+                         });
+                     }
+                     if (legend && legendItems) {
+@@ -283,8 +284,10 @@ export function TimeSeriesChartPanel(props) {
+         chartsTheme.thresholds,
+         muiTheme.palette.primary.main,
+         formatToYAxisIndex,
+-        seriesFormatMap
++        seriesFormatMap,
++        props.transformOptions
+     ]);
++    const transformOptions = useMemo(()=>props.transformOptions ? (option)=>props.transformOptions(option, timeChartData) : undefined, [props.transformOptions, timeChartData]);
+     // Create multiple Y axes if there are additional formats
+     // Uses max values from data to compute dynamic offsets that adapt to label widths
+     const multipleYAxes = useMemo(()=>{
+@@ -435,6 +438,8 @@ export function TimeSeriesChartPanel(props) {
                              grid: gridOverrides,
                              isStackedBar: isStackedBar,
                              tooltipConfig: tooltipConfig,
 +                            renderTimestamp: props.renderTimestamp,
++                            __experimentalEChartsOptionsOverride: transformOptions,
                              syncGroup: "default-panel-group",
                              onDataZoom: handleDataZoom,
                              //  Show an empty chart when there is no data because the user unselected all items in
@@ -124,14 +154,37 @@ index d18677fadb1988dbf03f7f6de05d014b20c6d20b..32756824220d64fcfdd734a660adc939
                  pinnedPos: tooltipPinnedCoords,
                  format: format,
 diff --git a/lib/cjs/TimeSeriesChartPanel.js b/lib/cjs/TimeSeriesChartPanel.js
-index ddbe91d61b12b1281ccde415d8b9ca5920a6060f..bb52397e4924c960cb0b72c3662aa8c572ebf3c7 100644
+index ddbe91d61b12b1281ccde415d8b9ca5920a6060f..b5017485af77de64e00d9b8adba7f2c3efa75260 100644
 --- a/lib/cjs/TimeSeriesChartPanel.js
 +++ b/lib/cjs/TimeSeriesChartPanel.js
-@@ -442,6 +442,7 @@ function TimeSeriesChartPanel(props) {
+@@ -217,7 +217,8 @@ function TimeSeriesChartPanel(props) {
+                         }) : baseValues;
+                         timeChartData.push({
+                             name: formattedSeriesName,
+-                            values: renderedValues
++                            values: renderedValues,
++                            ...props.transformOptions && { sourceSeries: timeSeries, queryIndex }
+                         });
+                     }
+                     if (legend && legendItems) {
+@@ -290,8 +291,10 @@ function TimeSeriesChartPanel(props) {
+         chartsTheme.thresholds,
+         muiTheme.palette.primary.main,
+         formatToYAxisIndex,
+-        seriesFormatMap
++        seriesFormatMap,
++        props.transformOptions
+     ]);
++    const transformOptions = (0, _react.useMemo)(()=>props.transformOptions ? (option)=>props.transformOptions(option, timeChartData) : undefined, [props.transformOptions, timeChartData]);
+     // Create multiple Y axes if there are additional formats
+     // Uses max values from data to compute dynamic offsets that adapt to label widths
+     const multipleYAxes = (0, _react.useMemo)(()=>{
+@@ -442,6 +445,8 @@ function TimeSeriesChartPanel(props) {
                              grid: gridOverrides,
                              isStackedBar: isStackedBar,
                              tooltipConfig: tooltipConfig,
 +                            renderTimestamp: props.renderTimestamp,
++                            __experimentalEChartsOptionsOverride: transformOptions,
                              syncGroup: "default-panel-group",
                              onDataZoom: handleDataZoom,
                              //  Show an empty chart when there is no data because the user unselected all items in

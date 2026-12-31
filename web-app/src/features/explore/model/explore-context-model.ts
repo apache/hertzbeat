@@ -49,6 +49,7 @@ export function mergeExploreContextChanges(context: QueryContext, changes: Explo
   if (queryContextScopeKey(next) === queryContextScopeKey(context)) return changes;
   return {
     traceId: undefined,
+    traceSearchId: undefined,
     spanId: undefined,
     operationName: undefined,
     pageIndex: undefined,

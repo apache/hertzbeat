@@ -92,6 +92,9 @@ public interface LogQueryService {
         }
     }
 
+    /** Reads occurrence evidence using the complete applied history predicate. */
+    org.apache.hertzbeat.warehouse.store.history.tsdb.LogIssuePopulation errorIssueRecords(FacetQuery query, String release);
+
     Page<LogEntry> sortedList(FacetQuery query, Integer pageIndex, Integer pageSize, LogSort sort);
 
     Page<LogEntry> structuredList(FacetQuery query, Integer pageIndex, Integer pageSize, String sort);

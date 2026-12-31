@@ -49,11 +49,7 @@ export function SignalDashboardView({ state, actions }: DashboardViewProps) {
           <Button>{t('signalDashboard.reload')}</Button>
         </Popconfirm>
       )}
-      {state.editor && (
-        <Typography.Paragraph type="secondary">
-          {t(state.editor.mode === 'upgrade' ? 'signalDashboard.upgradeExact' : 'signalDashboard.unsaved')}
-        </Typography.Paragraph>
-      )}
+      {state.editor && <Typography.Paragraph type="secondary">{t('signalDashboard.unsaved')}</Typography.Paragraph>}
       {state.document ? (
         <>
           <SignalDashboardQueryControls state={state} actions={actions} />
@@ -62,46 +58,58 @@ export function SignalDashboardView({ state, actions }: DashboardViewProps) {
       ) : (
         <DashboardReadState state={state} actions={actions} />
       )}
-      {importing && (
-        <SignalDashboardImport
-          open={importing}
-          close={() => setImporting(false)}
-          submit={(text, copy) => {
-            const valid = actions.importDocument(text, copy);
-            if (valid) setImporting(false);
-            return valid;
-          }}
-        />
-      )}
+      <SignalDashboardImport open={importing} close={() => setImporting(false)} submit={actions.importDocument} />
     </OperationalPage>
+  );
+}
+
+function isEmptyDirectory(state: DashboardViewProps['state']) {
+  return state.listState === 'ready' && !state.selectedKey && !state.records.length && !state.incoming;
+}
+
+// Opening the default dashboard changes the editor's source and would discard a draft started mid-transition.
+function isSelectingHome(state: DashboardViewProps['state']) {
+  return !state.selectedKey && state.listState === 'loading';
+}
+
+function DashboardEditorActions({ state, actions }: DashboardViewProps) {
+  const { t } = useTranslation();
+  return (
+    <Space wrap>
+      <Button disabled={state.busy} onClick={actions.cancel}>
+        {t('common.cancel')}
+      </Button>
+      <Button
+        disabled={state.busy || state.validationError || !state.canWrite}
+        loading={state.busy}
+        onClick={() => void actions.save()}
+      >
+        {t('common.save')}
+      </Button>
+    </Space>
   );
 }
 
 function DashboardActions({ state, actions, openImport }: DashboardViewProps & { openImport: () => void }) {
   const { t } = useTranslation();
-  if (state.editor)
-    return (
-      <Space wrap>
-        <Button disabled={state.busy} onClick={actions.cancel}>
-          {t('common.cancel')}
-        </Button>
-        <Button
-          disabled={state.busy || state.validationError || !state.canWrite}
-          loading={state.busy}
-          onClick={() => void actions.save()}
-        >
-          {t('common.save')}
-        </Button>
-      </Space>
-    );
+  const selectingHome = isSelectingHome(state);
+  if (state.editor) return <DashboardEditorActions state={state} actions={actions} />;
   return (
     <Space wrap>
       <Button onClick={actions.refreshDirectory}>{t('common.refresh')}</Button>
       {state.selectedKey && <Button onClick={() => actions.open()}>{t('signalDashboard.directory')}</Button>}
       {state.canWrite && (
         <>
-          <Button onClick={() => actions.begin('new')}>{t('signalDashboard.new')}</Button>
-          <Button onClick={openImport}>{t('signalDashboard.import')}</Button>
+          <Button
+            type={isEmptyDirectory(state) ? 'primary' : 'default'}
+            disabled={selectingHome}
+            onClick={() => actions.begin('new')}
+          >
+            {t('signalDashboard.new')}
+          </Button>
+          <Button disabled={selectingHome} onClick={openImport}>
+            {t('signalDashboard.import')}
+          </Button>
         </>
       )}
       {state.document && (
@@ -137,6 +145,7 @@ function DashboardActions({ state, actions, openImport }: DashboardViewProps & {
 
 function DashboardReadState({ state, actions }: DashboardViewProps) {
   const { t } = useTranslation();
+  const count = state.incoming ? Object.keys(state.incoming.document.spec.panels).length : 0;
   const read = state.active ? readSignalDashboard(state.active) : undefined;
   const label = dashboardReadLabel(state.listState, read);
   if (state.selectedKey)
@@ -148,16 +157,13 @@ function DashboardReadState({ state, actions }: DashboardViewProps) {
         {state.active && (
           <Button onClick={() => exportDashboardRecord(state.active!)}>{t('signalDashboard.exportOriginal')}</Button>
         )}
-        {read?.kind === 'legacy' && read.document && state.canWrite && (
-          <Button onClick={() => actions.begin('upgrade')}>{t('signalDashboard.upgrade')}</Button>
-        )}
       </section>
     );
   return (
     <>
       {state.incoming && (
         <section className={styles.incoming}>
-          <strong>{t('signalDashboard.chooseTarget')}</strong>
+          <h3>{count > 1 ? t('signalDashboard.chooseTargets', { count }) : t('signalDashboard.chooseTarget')}</h3>
           <Typography.Paragraph>{t('signalDashboard.addSourceWindow')}</Typography.Paragraph>
           <Space wrap>
             <Button disabled={!state.canWrite} onClick={() => actions.receive()}>

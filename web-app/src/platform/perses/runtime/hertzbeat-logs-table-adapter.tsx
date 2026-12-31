@@ -22,18 +22,20 @@ import {
   useState,
   type MutableRefObject,
   type KeyboardEvent,
-  type DragEvent,
   type MouseEvent,
   type CSSProperties,
   type ReactNode
 } from 'react';
 import { Dropdown, type MenuProps } from 'antd';
 import { EllipsisOutlined } from '@ant-design/icons';
+import { ColumnResizeHandle } from './hertzbeat-log-column-controls';
+import { ColumnDragHandle } from './hertzbeat-log-column-drag';
 import {
   interactiveSelector,
   logIndex,
   resolveRovingIndex,
   decorateRow,
+  decorateLogRowGroup,
   formatVisibleTimestamp,
   setRovingFocus,
   moveLogRowFocus
@@ -61,6 +63,7 @@ export type HertzBeatLogRowSelection = {
   showContent?: boolean | undefined;
   standardizeHeaders?: boolean | undefined;
   controlsId: string;
+  inspectionDisabled?: boolean | undefined;
   selectedIndex?: number | undefined;
   getAriaLabel: (index: number) => string;
   getServiceLabel?: ((index: number) => string | undefined) | undefined;
@@ -78,6 +81,7 @@ type LogAdapterProps =
       ariaLabel: string;
       onSelect?: never;
       controlsId?: never;
+      inspectionDisabled?: never;
       columnLabels?: never;
       showTime?: boolean | undefined;
       rowHeight?: 'small' | 'medium' | 'large' | undefined;
@@ -95,6 +99,7 @@ type LogRowMetadata = {
   columns: LogAdapterProps['columns'];
   timeZone: LogAdapterProps['timeZone'];
   controlsId: LogAdapterProps['controlsId'];
+  inspectionDisabled: LogAdapterProps['inspectionDisabled'];
   selectedIndex: LogAdapterProps['selectedIndex'];
   getAriaLabel: LogAdapterProps['getAriaLabel'];
   getSeverityLabel: LogAdapterProps['getSeverityLabel'];
@@ -109,17 +114,33 @@ type HeaderReorderProps = {
   onColumnMove?: ((columnId: string, direction: 'left' | 'right') => void) | undefined;
   onColumnDrop?: ((sourceId: string, targetId: string, after: boolean) => void) | undefined;
   reorderHint?: string | undefined;
+  onColumnResize?: ((columnId: string, width: number) => void) | undefined;
+  columnResizeLabel?: ((label: string) => string) | undefined;
 };
+
+function useLogColumnWidths(columns: HertzBeatLogColumn[] | undefined) {
+  const [resizing, setResizing] = useState<{ id: string; width: number }>();
+  return {
+    columns: resizing
+      ? columns?.map(column => (column.id === resizing.id ? { ...column, width: resizing.width } : column))
+      : columns,
+    preview: (id: string, width: number | undefined) => setResizing(width == null ? undefined : { id, width })
+  };
+}
 
 export function HertzBeatLogsTableAdapter(props: LogAdapterProps & HeaderReorderProps & { children: ReactNode }) {
   const { children, columnLabels, showTime = true, ariaLabel, onSelect } = props;
-  const visibleColumns = props.columns?.filter(
+  const { columns, preview } = useLogColumnWidths(props.columns);
+  const visibleColumns = columns?.filter(
     column =>
       (props.showContent !== false || column.kind !== 'message') && (props.showTime !== false || column.kind !== 'time')
   );
-  const draggedColumn = useRef<string>();
-  const { rootRef, rovingIndexRef } = useLogRowMetadata(props);
-  const { onClick, onKeyDown } = useLogRowEvents(rootRef, rovingIndexRef, onSelect);
+  const { rootRef, rovingIndexRef } = useLogRowMetadata({ ...props, columns });
+  const { onClick, onKeyDown } = useLogRowEvents(
+    rootRef,
+    rovingIndexRef,
+    props.inspectionDisabled ? undefined : onSelect
+  );
 
   return (
     <div
@@ -147,10 +168,12 @@ export function HertzBeatLogsTableAdapter(props: LogAdapterProps & HeaderReorder
               key={column.id}
               column={column}
               index={index}
-              draggedColumnRef={draggedColumn}
               onMove={props.onColumnMove}
               onDrop={props.onColumnDrop}
               reorderHint={props.reorderHint}
+              onResize={props.onColumnResize}
+              resizeLabel={props.columnResizeLabel?.(column.label)}
+              onPreview={width => preview(column.id, width)}
             />
           ))}
         </div>
@@ -165,17 +188,21 @@ export function HertzBeatLogsTableAdapter(props: LogAdapterProps & HeaderReorder
 function LogColumnHeader({
   column,
   index,
-  draggedColumnRef,
   onMove,
   onDrop,
-  reorderHint
+  reorderHint,
+  onResize,
+  resizeLabel,
+  onPreview
 }: {
   column: HertzBeatLogColumn;
   index: number;
-  draggedColumnRef: MutableRefObject<string | undefined>;
   onMove: HeaderReorderProps['onColumnMove'];
   onDrop: HeaderReorderProps['onColumnDrop'];
   reorderHint: string | undefined;
+  onResize: HeaderReorderProps['onColumnResize'];
+  resizeLabel: string | undefined;
+  onPreview: (width: number | undefined) => void;
 }) {
   const [open, setOpen] = useState(false);
   const canMove = Boolean(column.reorderable && onMove);
@@ -183,35 +210,50 @@ function LogColumnHeader({
   return (
     <span
       role="columnheader"
+      title={column.label}
+      aria-label={column.label}
+      data-log-column-id={column.id}
+      data-actions-open={open}
       aria-colindex={index + 1}
       aria-sort={column.ariaSort}
       aria-description={column.reorderable ? reorderHint : undefined}
       tabIndex={canOpenActions ? 0 : undefined}
-      draggable={Boolean(column.reorderable && (onMove || onDrop))}
-      onDragStart={event => startColumnDrag(event, column, draggedColumnRef, onMove, onDrop)}
-      onDragOver={event => allowColumnDrop(event, column, draggedColumnRef, onDrop)}
-      onDrop={event => dropColumn(event, column, draggedColumnRef, onDrop)}
-      onDragEnd={() => {
-        draggedColumnRef.current = undefined;
-      }}
       onContextMenu={event => openHeaderMenu(event, canOpenActions, setOpen)}
       onKeyDown={event => handleHeaderMenuKey(event, canOpenActions, setOpen)}
     >
-      {column.header ?? column.label}
-      {column.actions && (
-        <Dropdown
-          trigger={['click']}
-          open={open}
-          onOpenChange={setOpen}
-          autoFocus
-          menu={{ items: columnMenuItems(column.actions), onClick: ({ key }) => column.actions?.onAction(key) }}
-        >
-          <button type="button" aria-label={column.actions.menuLabel} title={column.actions.menuLabel}>
-            <EllipsisOutlined aria-hidden="true" />
-          </button>
-        </Dropdown>
+      {column.reorderable && onMove && (
+        <ColumnDragHandle id={column.id} label={column.label} hint={reorderHint} onMove={onMove} onDrop={onDrop} />
+      )}
+      <span className={styles.columnLabel}>{column.header ?? column.label}</span>
+      {column.actions && <LogColumnActionMenu actions={column.actions} open={open} setOpen={setOpen} />}
+      {column.reorderable && onResize && resizeLabel && (
+        <ColumnResizeHandle label={resizeLabel} onPreview={onPreview} onCommit={width => onResize(column.id, width)} />
       )}
     </span>
+  );
+}
+
+function LogColumnActionMenu({
+  actions,
+  open,
+  setOpen
+}: {
+  actions: NonNullable<HertzBeatLogColumn['actions']>;
+  open: boolean;
+  setOpen: (open: boolean) => void;
+}) {
+  return (
+    <Dropdown
+      trigger={['click']}
+      open={open}
+      onOpenChange={setOpen}
+      autoFocus
+      menu={{ items: columnMenuItems(actions), onClick: ({ key }) => actions.onAction(key) }}
+    >
+      <button type="button" className={styles.menuTrigger} aria-label={actions.menuLabel} title={actions.menuLabel}>
+        <EllipsisOutlined aria-hidden="true" />
+      </button>
+    </Dropdown>
   );
 }
 
@@ -249,42 +291,6 @@ function columnMenuItems(actions: NonNullable<HertzBeatLogColumn['actions']>): N
     { type: 'divider' },
     { key: 'remove', label: actions.remove, disabled: actions.removeDisabled }
   ];
-}
-
-function startColumnDrag(
-  event: DragEvent<HTMLSpanElement>,
-  column: HertzBeatLogColumn,
-  draggedColumnRef: MutableRefObject<string | undefined>,
-  onMove: HeaderReorderProps['onColumnMove'],
-  onDrop: HeaderReorderProps['onColumnDrop']
-) {
-  if (!column.reorderable || (!onMove && !onDrop)) return;
-  draggedColumnRef.current = column.id;
-  event.dataTransfer?.setData('text/plain', column.id);
-  if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
-}
-
-function allowColumnDrop(
-  event: DragEvent<HTMLSpanElement>,
-  column: HertzBeatLogColumn,
-  draggedColumnRef: MutableRefObject<string | undefined>,
-  onDrop: HeaderReorderProps['onColumnDrop']
-) {
-  if (draggedColumnRef.current && column.reorderable && onDrop) event.preventDefault();
-}
-
-function dropColumn(
-  event: DragEvent<HTMLSpanElement>,
-  column: HertzBeatLogColumn,
-  draggedColumnRef: MutableRefObject<string | undefined>,
-  onDrop: HeaderReorderProps['onColumnDrop']
-) {
-  event.preventDefault();
-  const source = draggedColumnRef.current ?? event.dataTransfer?.getData('text/plain');
-  draggedColumnRef.current = undefined;
-  if (!source || source === column.id || !column.reorderable || !onDrop) return;
-  const bounds = event.currentTarget.getBoundingClientRect();
-  onDrop(source, column.id, event.clientX >= bounds.left + bounds.width / 2);
 }
 
 function openHeaderMenu(event: MouseEvent<HTMLSpanElement>, canMove: boolean, setOpen: (open: boolean) => void) {
@@ -336,6 +342,7 @@ function useLogRowMetadata({
   columns,
   timeZone,
   controlsId,
+  inspectionDisabled,
   selectedIndex,
   getAriaLabel,
   getSeverityLabel,
@@ -357,6 +364,7 @@ function useLogRowMetadata({
         columns,
         timeZone,
         controlsId,
+        inspectionDisabled,
         selectedIndex,
         getAriaLabel,
         getSeverityLabel,
@@ -371,6 +379,7 @@ function useLogRowMetadata({
     columns,
     timeZone,
     controlsId,
+    inspectionDisabled,
     getAriaLabel,
     getSeverityLabel,
     getServiceLabel,
@@ -433,7 +442,7 @@ function useLogRowEvents(
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const target = event.target;
     if (!(target instanceof HTMLElement) || !target.matches('[data-log-index]')) return;
-    if (event.key === 'Enter' || event.key === ' ') {
+    if (onSelect && (event.key === 'Enter' || event.key === ' ')) {
       event.preventDefault();
       selectFromTarget(target);
       return;
@@ -451,21 +460,18 @@ function synchronizeLogRows(
   root: HTMLElement,
   rovingIndexRef: MutableRefObject<number | undefined>,
   clearHighlights: MutableRefObject<() => void>,
-  {
+  metadata: LogRowMetadata
+) {
+  const {
     columns,
     timeZone,
-    controlsId,
     selectedIndex,
-    getAriaLabel,
-    getSeverityLabel,
-    getServiceLabel,
     getArrival,
     messageSearch,
     showTime = true,
     rowHeight = 'small',
     showContent = true
-  }: LogRowMetadata
-) {
+  } = metadata;
   const rows = Array.from(root.querySelectorAll<HTMLElement>('[data-log-index]'));
   const rovingIndex = resolveRovingIndex(rows, selectedIndex, rovingIndexRef.current);
   rovingIndexRef.current = rovingIndex;
@@ -474,17 +480,11 @@ function synchronizeLogRows(
     if (index == null) continue;
     formatVisibleTimestamp(row.querySelector('time'), timeZone);
     if (!columns) resetLogColumns(row);
-    decorateSelectableLogRow(row, index, rovingIndex, {
-      controlsId,
-      getAriaLabel,
-      getSeverityLabel,
-      getServiceLabel,
-      selectedIndex,
-      showTime
-    });
+    decorateSelectableLogRow(row, index, rovingIndex, metadata);
     if (columns) decorateLogColumns(row, index, columns, rowHeight, showContent, showTime);
     animateLogArrival(row, getArrival?.(index));
   }
+  if (metadata.getAriaLabel) decorateLogRowGroup(root);
   clearHighlights.current();
   clearHighlights.current = highlightLogMessages(root, messageSearch);
 }
@@ -495,19 +495,18 @@ function decorateSelectableLogRow(
   rovingIndex: number | undefined,
   {
     controlsId,
+    inspectionDisabled,
     getAriaLabel,
     getSeverityLabel,
     getServiceLabel,
     selectedIndex,
     showTime = true
-  }: Pick<
-    LogRowMetadata,
-    'controlsId' | 'getAriaLabel' | 'getSeverityLabel' | 'getServiceLabel' | 'selectedIndex' | 'showTime'
-  >
+  }: LogRowMetadata
 ) {
   if (controlsId && getAriaLabel)
     decorateRow(row, index, index === rovingIndex, selectedIndex === index, {
       controlsId,
+      inspectionDisabled,
       ariaLabel: getAriaLabel(index),
       severityLabel: getSeverityLabel?.(index),
       serviceLabel: getServiceLabel?.(index),

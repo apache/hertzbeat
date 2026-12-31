@@ -40,9 +40,6 @@ export function CollectorRuntimeSourceSummary({
           <Typography.Text>
             {t('collectors.runtime.schemaRevision', { schema: config.schemaVersion, revision: config.revision })}
           </Typography.Text>
-          {config.schemaVersion < 3 && (
-            <Typography.Text type="warning">{t('collectors.runtime.upgradeNotice')}</Typography.Text>
-          )}
           <Typography.Text>
             {t('collectors.runtime.prometheusSummary', { count: config.prometheusTargetCount })}
           </Typography.Text>

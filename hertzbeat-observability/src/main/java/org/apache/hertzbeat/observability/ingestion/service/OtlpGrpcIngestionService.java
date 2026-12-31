@@ -44,5 +44,8 @@ public interface OtlpGrpcIngestionService {
 
     ExportTraceServiceResponse ingestTracesGrpc(ExportTraceServiceRequest request);
 
+    /** Prepares an administrator's sample using the same scope, normalization and redaction as log intake. */
+    ExportLogsServiceRequest prepareLogPipelineSample(ExportLogsServiceRequest sample);
+
     List<String> getGrpcSupportedSignals();
 }

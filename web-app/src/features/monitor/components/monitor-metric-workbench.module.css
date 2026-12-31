@@ -15,10 +15,14 @@
  * limitations under the License.
  */
 
-.workbench {
+.workbench,
+.metricView {
   display: grid;
   min-width: 0;
   gap: var(--hb-space-2);
+}
+
+.workbench {
   container-name: monitor-workbench;
   container-type: inline-size;
 }

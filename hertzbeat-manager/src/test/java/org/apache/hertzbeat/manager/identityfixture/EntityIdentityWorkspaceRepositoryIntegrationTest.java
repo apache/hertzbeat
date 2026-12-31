@@ -28,10 +28,15 @@ import java.util.Set;
 import javax.sql.DataSource;
 import org.apache.hertzbeat.common.entity.manager.EntityIdentity;
 import org.apache.hertzbeat.common.entity.manager.EntityMonitorBind;
+import org.apache.hertzbeat.common.entity.manager.Monitor;
 import org.apache.hertzbeat.common.entity.manager.ObserveEntity;
 import org.apache.hertzbeat.manager.dao.EntityIdentityDao;
 import org.apache.hertzbeat.manager.dao.EntityMonitorBindDao;
 import org.apache.hertzbeat.manager.dao.ObserveEntityDao;
+import org.apache.hertzbeat.manager.dao.ServiceAssignmentDao;
+import org.apache.hertzbeat.manager.service.entity.ServiceAssignment;
+import org.apache.hertzbeat.manager.setup.installation.InstallationRecord;
+import org.apache.hertzbeat.manager.setup.installation.InstallationRecordRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.context.annotation.Bean;
@@ -146,6 +151,12 @@ class EntityIdentityWorkspaceRepositoryIntegrationTest {
     interface TestObserveEntityRepository extends ObserveEntityDao {
     }
 
+    interface TestAssignments extends ServiceAssignmentDao {
+    }
+
+    interface TestInstallation extends InstallationRecordRepository {
+    }
+
     interface TestEntityMonitorBindRepository extends EntityMonitorBindDao {
     }
 
@@ -170,7 +181,10 @@ class EntityIdentityWorkspaceRepositoryIntegrationTest {
             factory.setPersistenceUnitPostProcessors(persistenceUnit -> {
                 persistenceUnit.addManagedClassName(EntityIdentity.class.getName());
                 persistenceUnit.addManagedClassName(EntityMonitorBind.class.getName());
+                persistenceUnit.addManagedClassName(Monitor.class.getName());
                 persistenceUnit.addManagedClassName(ObserveEntity.class.getName());
+                persistenceUnit.addManagedClassName(ServiceAssignment.class.getName());
+                persistenceUnit.addManagedClassName(InstallationRecord.class.getName());
             });
             factory.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
             factory.setJpaPropertyMap(Map.of("hibernate.hbm2ddl.auto", "create-drop"));

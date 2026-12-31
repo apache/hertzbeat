@@ -34,9 +34,9 @@ import java.util.concurrent.TimeUnit;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hertzbeat.common.observability.gateway.SelfTelemetryProperties;
-import org.apache.hertzbeat.observability.ingestion.forwarder.GreptimeOtlpForwarder;
 import org.apache.hertzbeat.observability.ingestion.redaction.OtlpIngestionRedactionService;
 import org.apache.hertzbeat.observability.logs.sse.LogSseManager;
+import org.apache.hertzbeat.warehouse.store.history.tsdb.greptime.GreptimeNativeTraces;
 import org.apache.hertzbeat.warehouse.constants.WarehouseConstants;
 import org.apache.hertzbeat.warehouse.store.history.tsdb.greptime.GreptimeProperties;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -53,10 +53,9 @@ import org.springframework.context.annotation.Configuration;
 public class OpenTelemetryConfig {
 
     private static final String HERTZBEAT_SERVICE_NAME = "HertzBeat";
-    private static final String DEFAULT_TRACES_TABLE_NAME = "hzb_traces";
+    private static final String DEFAULT_TRACES_TABLE_NAME = WarehouseConstants.TRACE_TABLE_NAME;
     private static final String GREPTIME_DB_NAME_HEADER = "X-Greptime-DB-Name";
     private static final String GREPTIME_LOG_TABLE_NAME_HEADER = "X-Greptime-Log-Table-Name";
-    private static final String GREPTIME_LOG_PIPELINE_NAME_HEADER = "X-Greptime-Log-Pipeline-Name";
     private static final String GREPTIME_TRACE_TABLE_NAME_HEADER = "X-Greptime-Trace-Table-Name";
     private static final String GREPTIME_PIPELINE_NAME_HEADER = "X-Greptime-Pipeline-Name";
     private static final String GREPTIME_LOGS_PATH = "/v1/otlp/v1/logs";
@@ -81,7 +80,6 @@ public class OpenTelemetryConfig {
         headers.put(GREPTIME_DB_NAME_HEADER, self.isEnabled() ? self.getDatabase()
                 : StringUtils.defaultIfBlank(greptimeProps == null ? null : StringUtils.trim(greptimeProps.database()), "public"));
         headers.put(GREPTIME_LOG_TABLE_NAME_HEADER, WarehouseConstants.LOG_TABLE_NAME);
-        headers.put(GREPTIME_LOG_PIPELINE_NAME_HEADER, GreptimeOtlpForwarder.LOG_PIPELINE_NAME);
         addAuthenticationHeaders(headers, greptimeProps);
         return Collections.unmodifiableMap(headers);
     }
@@ -92,7 +90,7 @@ public class OpenTelemetryConfig {
                 : StringUtils.defaultIfBlank(greptimeProps == null ? null : StringUtils.trim(greptimeProps.database()), "public"));
         headers.put(GREPTIME_TRACE_TABLE_NAME_HEADER, DEFAULT_TRACES_TABLE_NAME);
         headers.put(CONTENT_TYPE, "application/x-protobuf");
-        headers.put(GREPTIME_PIPELINE_NAME_HEADER, "greptime_trace_v1");
+        headers.put(GREPTIME_PIPELINE_NAME_HEADER, GreptimeNativeTraces.MODEL);
         addAuthenticationHeaders(headers, greptimeProps);
         return Collections.unmodifiableMap(headers);
     }

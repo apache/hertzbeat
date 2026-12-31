@@ -47,6 +47,37 @@ describe('monitor import task stream', () => {
     vi.unstubAllGlobals();
   });
 
+  it('opens one native subscription for three visible shells in the same session', async () => {
+    const tails = new Map<string, Promise<unknown>>();
+    const request = (name: string, _options: LockOptions, run: () => Promise<unknown>) => {
+      if (name === 'hertzbeat-ui-session-mutation') return run();
+      const next = (tails.get(name) ?? Promise.resolve()).then(run);
+      tails.set(name, next);
+      return next;
+    };
+    vi.stubGlobal('navigator', { locks: { request } });
+    vi.stubGlobal('crypto', { subtle: { digest: () => Promise.resolve(new Uint8Array(32).buffer) } });
+    vi.stubGlobal(
+      'BroadcastChannel',
+      class {
+        postMessage() {}
+        close() {}
+      }
+    );
+    const handlers = { scope: 'same authenticated session', onCanonicalReread: vi.fn() };
+    const shells = Array.from({ length: 3 }, () => openMonitorImportTaskStream(handlers));
+    try {
+      await flush();
+      expect(FakeEventSource.instances).toHaveLength(1);
+      shells[0]!.close();
+      await flush();
+      expect(FakeEventSource.instances[0]!.close).toHaveBeenCalledOnce();
+      expect(FakeEventSource.instances).toHaveLength(2);
+    } finally {
+      shells.forEach(shell => shell.close());
+    }
+  });
+
   it('treats ready and task events only as validated canonical-reread triggers', async () => {
     const onCanonicalReread = vi.fn();
     stream = openMonitorImportTaskStream({ onCanonicalReread });
@@ -145,6 +176,30 @@ describe('monitor import task stream', () => {
     visibility('visible');
     await flush();
     expect(FakeEventSource.instances).toHaveLength(1);
+  });
+
+  it('reopens once after exhausted retries and cancels an exhausted hidden subscription', async () => {
+    const reread = vi.fn();
+    stream = openMonitorImportTaskStream({ onCanonicalReread: reread });
+    await flush();
+    async function exhaust() {
+      for (const delay of [1_000, 3_000, 10_000, 0]) {
+        FakeEventSource.instances.at(-1)!.onerror?.();
+        await vi.advanceTimersByTimeAsync(delay);
+      }
+    }
+    await exhaust();
+    expect(FakeEventSource.instances).toHaveLength(4);
+    expect(reread).toHaveBeenCalledExactlyOnceWith('resync');
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(FakeEventSource.instances).toHaveLength(5);
+    FakeEventSource.instances.at(-1)!.emit('manager-ready', payload);
+    expect(reread).toHaveBeenLastCalledWith('manager-ready');
+    await exhaust();
+    visibility('hidden');
+    const count = FakeEventSource.instances.length;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(FakeEventSource.instances).toHaveLength(count);
   });
 });
 

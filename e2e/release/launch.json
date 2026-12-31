@@ -1,0 +1,45 @@
+{
+  "launch-java": {
+    "java_spring_boot_zero_code": ["script", "systemd", "jboss", "tomcat", "docker", "compose", "kubernetes"],
+    "java_java_jar_zero_code": ["script", "systemd", "jboss", "tomcat", "docker", "compose", "kubernetes"]
+  },
+  "launch-services": {
+    "dotnet_aspnet_core_zero_code": ["script", "systemd", "docker", "compose", "kubernetes"],
+    "go_go_generic_sdk": ["script", "systemd", "integrate", "docker", "compose", "kubernetes"],
+    "generic_generic_sdk_preview": ["script", "systemd", "docker", "compose", "kubernetes"]
+  },
+  "launch-nodejs": {
+    "nodejs_nodejs_zero_code": ["script", "systemd", "pm2", "npm", "docker", "compose", "kubernetes"],
+    "nodejs_express_zero_code": ["script", "systemd", "pm2", "npm", "docker", "compose", "kubernetes"]
+  },
+  "launch-python": {
+    "python_django_zero_code": ["script", "gunicorn", "docker", "compose", "kubernetes"],
+    "python_flask_zero_code": ["script", "gunicorn", "flask", "docker", "compose", "kubernetes"]
+  },
+  "launch-php": {
+    "php_php_generic_zero_code": ["script", "fpm", "apache", "docker", "compose", "kubernetes"],
+    "php_laravel_zero_code": ["script", "fpm", "apache", "artisan", "queue", "docker", "compose", "kubernetes"]
+  },
+  "launch-libraries": {
+    "ruby_sdk": ["integrate", "script", "systemd"],
+    "rust_sdk": ["integrate", "script", "systemd"],
+    "elixir_sdk": ["integrate", "script", "systemd"],
+    "cpp_sdk": ["integrate", "script", "systemd"],
+    "swift_sdk": ["integrate", "script", "systemd"]
+  },
+  "launch-hybrid": {
+    "hertzbeat_hybrid_collector": ["merge"],
+    "nginx": ["merge"],
+    "hertzbeat_host_metrics": ["merge"],
+    "hertzbeat_prometheus": ["merge"],
+    "hertzbeat_file_logs": ["merge"]
+  },
+  "launch-forward": {
+    "opentelemetry_collector": ["merge"],
+    "logstash": ["merge"],
+    "fluent_bit": ["merge"],
+    "fluentd": ["merge"],
+    "syslog": ["merge"],
+    "vector": ["merge"]
+  }
+}

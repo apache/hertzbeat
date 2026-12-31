@@ -48,7 +48,7 @@ class LogSelectedGroupMatcherTest {
     void distinguishesPresenceAndRustUtf8Replacement() {
         assertTrue(matcher("non_scalar", null, null, null).test(log(List.of(1L))));
         assertFalse(matcher("non_scalar", null, null, null).test(log(new byte[] {65})));
-        assertTrue(matcher("value", "A", null, null).test(log(new byte[] {65})));
+        assertTrue(matcher("value", "41", null, null).test(log(new byte[] {65})));
         assertEquals("\ufffd\ufffd\ufffd", LogUtf8Lossy.decode(new byte[] {(byte) 0xed, (byte) 0xa0, (byte) 0x80}));
         assertEquals("\ufffdA", LogUtf8Lossy.decode(new byte[] {(byte) 0xe1, (byte) 0x80, 65}));
         assertEquals("\ufffd", LogUtf8Lossy.decode(new byte[] {(byte) 0xf0, (byte) 0x90}));
@@ -64,6 +64,10 @@ class LogSelectedGroupMatcherTest {
         assertTrue(matcher("builtin:environment", "missing", null, null, null).test(entry));
         entry.getResource().put("service.name", "raw");
         assertTrue(matcher("builtin:serviceName", "value", "raw", null, null).test(entry));
+        entry.getResource().put("service.name", 2L);
+        assertTrue(matcher("builtin:serviceName", "missing", null, null, null).test(entry));
+        entry.getResource().put("service.name", new byte[] {65});
+        assertTrue(matcher("builtin:serviceName", "value", "A", null, null).test(entry));
         entry.setAttributes(new java.util.HashMap<>());
         entry.getAttributes().put("a_b", "alias");
         assertTrue(matcher("missing", null, null, null).test(entry));

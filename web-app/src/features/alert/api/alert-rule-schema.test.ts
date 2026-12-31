@@ -90,6 +90,14 @@ describe('alert rule wire schemas', () => {
     expect(() => parseAlertRuleDetail({ ...persisted, id: 0 })).toThrow(AlertRuleContractError);
   });
 
+  it('reads stored expressions up to the entity limit without invalidating a whole list page', () => {
+    const expr = 'x'.repeat(65_535);
+    const legacy = { ...persisted, type: 'periodic_metric', expr };
+    const page = { content: [legacy, { ...persisted, id: 9 }], totalElements: 2, totalPages: 1, number: 0, size: 8 };
+    expect(parseAlertRuleDetail(legacy).expr).toBe(expr);
+    expect(parseAlertRulePage(page, query).content.map(rule => rule.id)).toEqual([legacy.id, 9]);
+  });
+
   it.each([
     ['type', { type: 'realtime_trace' }],
     ['datasource', { datasource: 'elasticsearch' }],
@@ -99,7 +107,7 @@ describe('alert rule wire schemas', () => {
     ['labels', { labels: { '': 'value' } }],
     ['annotations', { annotations: { summary: 1 } }],
     ['name', { name: 'x'.repeat(101) }],
-    ['expr', { expr: 'x'.repeat(2049) }],
+    ['expr', { expr: 'x'.repeat(65_536) }],
     ['template', { template: 'x'.repeat(2049) }],
     ['audit time', { gmtUpdate: '2026-02-30T09:00:00' }]
   ])('rejects invalid persisted %s evidence', (_field, patch) => {
@@ -256,9 +264,15 @@ describe('alert rule wire schemas', () => {
         hasPromqlExecutor: true,
         hasSqlExecutor: false,
         availableExecutors: ['greptime'],
+        promqlExecutors: ['greptime'],
         serverOnly: 'discard'
       })
-    ).toEqual({ hasPromqlExecutor: true, hasSqlExecutor: false });
+    ).toEqual({
+      hasPromqlExecutor: true,
+      hasSqlExecutor: false,
+      availableExecutors: ['greptime'],
+      promqlExecutors: ['greptime']
+    });
   });
 
   it.each([

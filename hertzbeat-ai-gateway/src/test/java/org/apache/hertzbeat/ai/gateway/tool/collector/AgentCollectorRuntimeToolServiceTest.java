@@ -37,7 +37,7 @@ class AgentCollectorRuntimeToolServiceTest {
     void updatesThroughVersionedServiceAndReadsBackCurrentState() {
         var runtime = mock(CollectorRuntimeConfigService.class);
         var service = new AgentCollectorRuntimeToolService(runtime, mock(CollectorIntakeAdvertisementService.class));
-        var config = new ManagedOtelRuntimeConfig(3, 2, true, Duration.ofSeconds(30));
+        var config = ManagedOtelRuntimeConfig.hostMetrics(2, Duration.ofSeconds(30));
         when(runtime.current("collector-a")).thenReturn(Optional.of(config));
         assertEquals(config, service.runtimeUpdate("collector-a", config));
         verify(runtime).update("collector-a", config);

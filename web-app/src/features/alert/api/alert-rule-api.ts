@@ -77,12 +77,17 @@ export async function loadAlertRuleDatasourceStatus(signal?: AbortSignal) {
   return parseAlertRuleDatasourceStatus(response);
 }
 
+function definitionPath(annotations: Record<string, string> | null) {
+  return annotations?.hertzbeat_metric_source === 'self' ? '/api/alert/define?source=self' : '/api/alert/define';
+}
+
 export async function saveAlertRule(mode: 'new' | 'edit', draft: AlertRuleDraft): Promise<void> {
   if (mode === 'new' && draft.id !== undefined) throw new AlertRuleContractError('create must not carry an id');
   if (mode === 'edit' && draft.id === undefined) throw new AlertRuleContractError('update requires an id');
   const payload = buildAlertRulePayload(draft);
-  if (mode === 'new') await alertRuleWriteApiRequest(() => apiMessagePost('/api/alert/define', payload));
-  else await alertRuleWriteApiRequest(() => apiMessagePut('/api/alert/define', payload));
+  const path = definitionPath(payload.annotations);
+  if (mode === 'new') await alertRuleWriteApiRequest(() => apiMessagePost(path, payload));
+  else await alertRuleWriteApiRequest(() => apiMessagePut(path, payload));
 }
 
 export async function deleteAlertRules(ids: number[]): Promise<void> {
@@ -93,16 +98,25 @@ export async function deleteAlertRules(ids: number[]): Promise<void> {
 }
 
 export async function updateAlertRuleEnabled(rule: AlertRule, enable: boolean): Promise<void> {
-  await alertRuleWriteApiRequest(() => apiMessagePut('/api/alert/define', buildAlertRuleTogglePayload(rule, enable)));
+  if (!enable && rule.annotations?.hertzbeat_metric_source === 'self') {
+    await alertRuleWriteApiRequest(() => apiMessagePut(`/api/alert/define?disable=${normalizeId(rule.id)}`, undefined));
+    return;
+  }
+  const payload = buildAlertRuleTogglePayload(rule, enable);
+  await alertRuleWriteApiRequest(() => apiMessagePut(definitionPath(payload.annotations), payload));
 }
 
 export async function previewAlertRule(request: AlertRulePreviewRequest) {
-  const params = new URLSearchParams({ type: request.type, expr: request.expr });
-  // The backend currently exposes preview only as GET, so the expression
-  // remains in the URL until that contract supports a request body.
-  const response = await alertRuleApiRequest(() =>
-    apiMessageGet(`/api/alert/define/preview/${encodeURIComponent(request.datasource)}?${params.toString()}`)
-  );
+  const path = `/api/alert/define/preview/${encodeURIComponent(request.datasource)}`;
+  const { type, expr, provider } = request;
+  const response = await alertRuleApiRequest(() => {
+    if (type !== 'periodic_metric' && request.datasource !== 'log_window')
+      return apiMessageGet(`${path}?${new URLSearchParams({ type, expr })}`);
+    const params = new URLSearchParams();
+    if (request.end !== undefined) params.set('end', String(request.end));
+    if (request.source) params.set('source', request.source);
+    return apiMessagePost(params.size ? `${path}?${params}` : path, { type, expr, ...(provider && { provider }) });
+  });
   return parseAlertRulePreview(response);
 }
 

@@ -18,6 +18,7 @@
 import { Button, Input, Select } from 'antd';
 import { useTranslation } from 'react-i18next';
 import type { HertzBeatDashboardDocument } from '@/platform/perses';
+import { ListDefaults } from './dashboard-list-defaults';
 import styles from './signal-dashboard.module.css';
 
 type Variable = HertzBeatDashboardDocument['spec']['variables'][number];
@@ -107,7 +108,11 @@ function VariableFields({
           )
         }
       />
-      <VariableValueFields variable={variable} disabled={disabled} change={change} />
+      {variable.kind === 'TextVariable' ? (
+        <TextDefault variable={variable} disabled={disabled} change={change} />
+      ) : (
+        <ListDefaults variable={variable} disabled={disabled} change={change} />
+      )}
       <Button disabled={disabled} onClick={() => remove()}>
         {t('signalDashboard.removeVariable')}
       </Button>
@@ -115,56 +120,25 @@ function VariableFields({
   );
 }
 
-function VariableValueFields({
+function TextDefault({
   variable,
-  disabled,
-  change
+  change,
+  disabled
 }: {
-  variable: Variable;
+  variable: Extract<Variable, { kind: 'TextVariable' }>;
+  change: (v: Variable) => void;
   disabled: boolean;
-  change: (variable: Variable) => void;
 }) {
   const { t } = useTranslation();
   return (
-    <>
-      {' '}
-      {variable.kind === 'TextVariable' ? (
-        <label>
-          {t('signalDashboard.defaultValue')}
-          <Input
-            value={variable.spec.value}
-            maxLength={256}
-            onChange={event => change({ ...variable, spec: { ...variable.spec, value: event.target.value } })}
-          />
-        </label>
-      ) : (
-        <>
-          <label>
-            {t('signalDashboard.staticValues')}
-            <Input.TextArea
-              value={variable.spec.plugin.spec.values.join('\n')}
-              onChange={event =>
-                change({
-                  ...variable,
-                  spec: {
-                    ...variable.spec,
-                    plugin: { kind: 'StaticListVariable', spec: { values: event.target.value.split('\n') } }
-                  }
-                })
-              }
-            />
-          </label>
-          <label>
-            {t('signalDashboard.defaultValue')}
-            <Select
-              disabled={disabled}
-              value={variable.spec.defaultValue}
-              options={variable.spec.plugin.spec.values.map(value => ({ value, label: value }))}
-              onChange={defaultValue => change({ ...variable, spec: { ...variable.spec, defaultValue } })}
-            />
-          </label>
-        </>
-      )}
-    </>
+    <label>
+      {t('signalDashboard.defaultValue')}
+      <Input
+        disabled={disabled}
+        value={variable.spec.value}
+        maxLength={256}
+        onChange={event => change({ ...variable, spec: { ...variable.spec, value: event.target.value } })}
+      />
+    </label>
   );
 }

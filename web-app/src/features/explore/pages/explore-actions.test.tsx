@@ -24,12 +24,26 @@ vi.mock('../components/explore-dashboard-action', () => ({ ExploreDashboardActio
 vi.mock('../components/explore-saved-query-actions', () => ({
   ExploreSavedQueryActions: ({ children }: { children: React.ReactNode }) => <>{children}</>
 }));
-it('keeps removed utilities absent in focused log investigations too', () => {
+it.each([{ logRecordUid: 'record' }, { live: true }])('keeps dashboard utilities absent for %j', extra => {
   const props = {
-    controller: { query: { signal: 'logs', logRecordUid: 'record' }, result: {}, transactions: {} },
+    controller: { query: { signal: 'logs', ...extra }, result: {}, transactions: {} },
     savedQueries: {}
   } as unknown as ComponentProps<typeof ExploreActions>;
   render(<ExploreActions {...props} />);
   expect(screen.queryByRole('button', { name: 'Share' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Dashboard' })).not.toBeInTheDocument();
+});
+
+it('offers the applied historical log window to the dashboard without duplicating sharing controls', () => {
+  const props = {
+    controller: {
+      query: { signal: 'logs', query: 'checkout' },
+      result: { window: { from: 1000, to: 2000 } },
+      transactions: {}
+    },
+    savedQueries: { canWrite: true }
+  } as unknown as ComponentProps<typeof ExploreActions>;
+  render(<ExploreActions {...props} />);
+  expect(screen.getByRole('button', { name: 'Dashboard' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Share' })).not.toBeInTheDocument();
 });

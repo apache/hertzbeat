@@ -34,7 +34,7 @@ class MonitorDefinitionRouteAuthorizationConfigTest {
     private static final String VALIDATE_RULE =
             "  - /api/monitor-definitions/v1/validate===post===[admin]";
     private static final String READ_RULE =
-            "  - /api/monitor-definitions/v1/**===get===[admin,user,guest]";
+            "  - /api/monitor-definitions/v1/**===get===[admin]";
     private static final String CREATE_RULE =
             "  - /api/monitor-definitions/v1===post===[admin]";
     private static final String UPDATE_RULE =
@@ -53,7 +53,7 @@ class MonitorDefinitionRouteAuthorizationConfigTest {
             "script/docker-compose/hertzbeat-postgresql-victoria-metrics/conf/sureness.yml");
 
     @Test
-    void shippedConfigsAllowReadRolesAndRestrictValidationToAdmin() {
+    void shippedConfigsRequireAdminForMonitorDefinitions() {
         List<Executable> checks = new ArrayList<>();
         for (String config : SURENESS_CONFIGS) {
             checks.add(() -> assertRules(config));
@@ -64,7 +64,7 @@ class MonitorDefinitionRouteAuthorizationConfigTest {
     private static void assertRules(String config) throws IOException {
         List<String> lines = Files.readAllLines(repoRoot().resolve(config));
         assertTrue(lines.contains(VALIDATE_RULE), () -> config + " must restrict validation to admin");
-        assertTrue(lines.contains(READ_RULE), () -> config + " must allow existing read roles");
+        assertTrue(lines.contains(READ_RULE), () -> config + " must restrict reads to admin");
         assertTrue(lines.contains(CREATE_RULE), () -> config + " must restrict create to admin");
         assertTrue(lines.contains(UPDATE_RULE), () -> config + " must restrict update to admin");
         assertTrue(lines.contains(DELETE_RULE), () -> config + " must restrict delete to admin");

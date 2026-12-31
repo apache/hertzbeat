@@ -15,14 +15,18 @@
  * limitations under the License.
  */
 
-import type { RefObject } from 'react';
+import { useMemo, useRef, type RefObject } from 'react';
 
+import { topologyEvidencePage } from '../model/service-relation-pages';
+import { serviceCallSource } from '../model/topology-service-source';
 import type { TopologyPageActions, TopologyPageState } from '../model/topology-page-contract';
 import type { TopologyPresentation } from '../model/topology-view-model';
 import { TopologyCanvas, type TopologyCanvasHandle, type TopologyCanvasRuntimeState } from './topology-canvas';
 import { TopologyCanvasControls } from './topology-canvas-controls';
 import { TopologyCanvasLegend } from './topology-canvas-legend';
 import { TopologyMetricTable } from './topology-metric-table';
+import { TopologyRelationPagination } from './topology-relation-pagination';
+import { ServiceMapGroups } from './service-map-groups';
 import { TopologyToolbar } from './topology-toolbar';
 import styles from './topology-page.module.css';
 
@@ -55,11 +59,17 @@ export function TopologyGraphColumn({
   onZoomIn,
   onZoomOut
 }: Props) {
+  const frame = useRef<HTMLDivElement>(null);
+  const cursor = presentation.summary.nextCursor;
+  const evidence = useMemo(() => topologyEvidencePage(presentation, state.query), [presentation, state.query]);
   return (
-    <main className={styles.graphColumn}>
-      <div className={styles.canvasFrame}>
+    <div className={styles.graphColumn}>
+      <div ref={frame} className={styles.canvasFrame}>
         <TopologyCanvas
           ref={canvasRef as RefObject<TopologyCanvasHandle> | undefined}
+          getFitPadding={
+            state.query?.sourceKind === serviceCallSource ? () => callMapPadding(frame.current) : undefined
+          }
           presentation={presentation}
           interaction={interaction}
           onClearSelection={actions.clearSelection}
@@ -70,7 +80,16 @@ export function TopologyGraphColumn({
           onRuntimeStateChange={onRuntimeStateChange}
           onScaleChange={onScaleChange}
         />
-        {state.query ? <TopologyToolbar query={state.query} changeScope={actions.changeScope} /> : null}
+        {state.query ? (
+          <TopologyToolbar query={state.query} changeScope={actions.changeScope}>
+            <ServiceMapGroups
+              groupBy={state.query.groupBy}
+              nodes={presentation.graph.nodes}
+              selected={interaction.selected}
+              select={actions.selectNode}
+            />
+          </TopologyToolbar>
+        ) : null}
         <TopologyCanvasControls
           scale={scale}
           refreshing={state.refreshing}
@@ -81,12 +100,16 @@ export function TopologyGraphColumn({
         />
         <TopologyCanvasLegend presentation={presentation} />
       </div>
-      <TopologyMetricTable
-        rows={presentation.metricRows}
-        interaction={interaction}
-        edgePage={presentation.summary.edgePage}
-        actions={actions}
-      />
-    </main>
+      <TopologyMetricTable {...evidence} interaction={interaction} actions={actions} />
+      <TopologyRelationPagination query={state.query} nextCursor={cursor} changeScope={actions.changeScope} />
+    </div>
   );
+}
+
+function callMapPadding(frame: HTMLDivElement | null) {
+  const controls = frame?.querySelector<HTMLElement>('.' + styles.canvasControls);
+  const legend = frame?.querySelector<HTMLElement>('.' + styles.canvasLegend);
+  const inset = 12;
+  const height = Math.max(36, controls?.offsetHeight ?? 0, legend?.offsetHeight ?? 0);
+  return [inset + height + 8, inset] as const;
 }

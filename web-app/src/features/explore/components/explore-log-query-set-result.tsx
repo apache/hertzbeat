@@ -15,6 +15,9 @@
  * limitations under the License.
  */
 
+import { querySetCsv } from '../model/explore-log-analysis-export';
+import { LogGroupToolbar } from './log-group-toolbar';
+import { LogGroupExport } from './explore-log-group-export';
 import { Button } from 'antd';
 import type { TFunction } from 'i18next';
 import { LogQuerySetEvidence, type LogQuerySetResult } from '@/platform/perses';
@@ -42,7 +45,20 @@ export function ExploreLogQuerySetResult({
   return (
     <section className={styles.result} aria-label={t('explore.logAnalysis.label')}>
       {load.state === 'ready' && load.data ? (
-        <LogQuerySetEvidence data={load.data} t={t} formulaFunctions={formulaFunctions} />
+        <>
+          <LogGroupToolbar
+            actions={
+              <LogGroupExport
+                data={load.data}
+                kind="query-set"
+                t={t}
+                csv={result => querySetCsv(result, formulaFunctions)}
+                source={result => ({ result, formulas: formulaFunctions ?? result.executed.formulas })}
+              />
+            }
+          />
+          <LogQuerySetEvidence data={load.data} t={t} formulaFunctions={formulaFunctions} />
+        </>
       ) : (
         <div role="status" className={styles.state}>
           <p>

@@ -31,6 +31,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.Capability;
 import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.DetectionErrorCode;
 import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.Environment;
 import org.apache.hertzbeat.observability.instrumentation.api.InstrumentationApiContract.Framework;
@@ -54,7 +55,9 @@ import org.apache.hertzbeat.observability.instrumentation.v2.api.Instrumentation
 import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationGuideV2.BlockType;
 import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationGuideV2.GuideBlock;
 import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationGuideV2.RenderRequest;
+import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationGuideV2.Setup;
 import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationGuideV2.RenderResponse;
+import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationIntakeProfileV2.Authentication;
 import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationIntakeProfileV2.Availability;
 import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationIntakeProfileV2.DiscoveryStatus;
 import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationIntakeProfileV2.ErrorCode;
@@ -64,6 +67,7 @@ import org.apache.hertzbeat.observability.instrumentation.v2.api.Instrumentation
 import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationIntakeProfileV2.IntakeProfile;
 import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationIntakeProfileV2.OtlpTransport;
 import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationIntakeProfileV2.TransportSecurity;
+import org.apache.hertzbeat.observability.instrumentation.v2.api.InstrumentationV2RequestException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -73,7 +77,47 @@ class InstrumentationV2ReviewContractTest {
     private static final long DETECTED_AT = STARTED_AT + 5_000L;
 
     @Test
-    void adaptsEveryOfficialV1ApplicationGuideWithoutBundling() {
+    void rejectsUnlistedCollectorRecipeForRenderingAndDetection() {
+        var profiles = List.of(serverProfile());
+        var renderer = renderer(profiles);
+        var detector = detectionService(profiles, ignored -> {
+            throw new AssertionError("An unknown recipe must never query storage");
+        }, ignored -> {
+            throw new AssertionError("An unknown recipe must never check Collector readiness");
+        });
+        String unknown = "existing_otlp";
+        assertTrue(catalog().catalog().recipes().stream().noneMatch(recipe -> recipe.id().equals(unknown)));
+        var render = new RenderRequest(2, SourceKind.EXISTING_OPENTELEMETRY, unknown, null, null, null,
+                Environment.VM, Platform.LINUX_ARM64, serverProfile().id(), service(), null);
+        var detect = new DetectionRequest(2, SourceKind.EXISTING_OPENTELEMETRY, unknown, null, null, null,
+                Environment.VM, Platform.LINUX_ARM64, service(), serverProfile().id(), STARTED_AT);
+        assertEquals(InstrumentationV2RequestException.ErrorCode.SELECTION_INVALID,
+                assertThrows(InstrumentationV2RequestException.class, () -> renderer.render(render)).errorCode());
+        assertEquals(InstrumentationV2RequestException.ErrorCode.SELECTION_INVALID,
+                assertThrows(InstrumentationV2RequestException.class, () -> detector.detect(detect)).errorCode());
+    }
+
+    @Test
+    void requiresTheCatalogRecipeEvenWhenApplicationFieldsAreComplete() {
+        var profiles = List.of(serverProfile());
+        var renderer = renderer(profiles);
+        var detector = detectionService(profiles, ignored -> waitingSnapshot(), ignored -> {
+            throw new AssertionError("Invalid recipes must not check Collector readiness");
+        });
+        var render = new RenderRequest(2, SourceKind.APPLICATION, null, Language.JAVA,
+                Framework.JAVA_JAR, Method.ZERO_CODE, Environment.VM, Platform.LINUX_AMD64,
+                serverProfile().id(), service(), null);
+        var detect = new DetectionRequest(2, SourceKind.APPLICATION, null, Language.JAVA,
+                Framework.JAVA_JAR, Method.ZERO_CODE, Environment.VM, Platform.LINUX_AMD64,
+                service(), serverProfile().id(), STARTED_AT);
+        assertEquals(InstrumentationV2RequestException.ErrorCode.SELECTION_INVALID,
+                assertThrows(InstrumentationV2RequestException.class, () -> renderer.render(render)).errorCode());
+        assertEquals(InstrumentationV2RequestException.ErrorCode.SELECTION_INVALID,
+                assertThrows(InstrumentationV2RequestException.class, () -> detector.detect(detect)).errorCode());
+    }
+
+    @Test
+    void rendersEveryOfficialApplicationGuideWithoutBundling() {
         InstrumentationGuideV2Renderer renderer = renderer(List.of(serverProfile()));
         List<ApplicationCase> cases = List.of(
                 new ApplicationCase(
@@ -81,7 +125,7 @@ class InstrumentationV2ReviewContractTest {
                         Environment.VM, Platform.LINUX_AMD64, "opentelemetry-javaagent.jar"),
                 new ApplicationCase(
                         Language.DOTNET, Framework.ASPNET_CORE, Method.ZERO_CODE,
-                        Environment.WINDOWS_SERVICE, Platform.WINDOWS_AMD64, "Invoke-WebRequest"),
+                        Environment.VM, Platform.LINUX_ARM64, "opentelemetry-dotnet-instrumentation-linux-glibc-"),
                 new ApplicationCase(
                         Language.NODEJS, Framework.NODEJS, Method.ZERO_CODE,
                         Environment.DOCKER, Platform.LINUX_AMD64, "auto-instrumentations-node"),
@@ -99,7 +143,7 @@ class InstrumentationV2ReviewContractTest {
                         Environment.KUBERNETES, Platform.LINUX_AMD64, "OTEL_GO_AUTO_TARGET_EXE"),
                 new ApplicationCase(
                         Language.GENERIC, Framework.GENERIC, Method.SDK,
-                        Environment.VM, Platform.ANY, "https://opentelemetry.io/docs/languages/"));
+                        Environment.VM, Platform.LINUX_ARM64, "https://opentelemetry.io/docs/languages/"));
 
         for (ApplicationCase item : cases) {
             var response = renderer.render(applicationRequest(item));
@@ -115,14 +159,216 @@ class InstrumentationV2ReviewContractTest {
     }
 
     @Test
+    void limitsNewApplicationLogSupportToVerifiedLinuxArm64Hosts() {
+        var renderer = renderer(List.of(serverProfile()));
+        for (var app : List.of(
+                new ApplicationCase(Language.DOTNET, Framework.ASPNET_CORE, Method.ZERO_CODE,
+                        Environment.VM, Platform.LINUX_ARM64, ""),
+                new ApplicationCase(Language.PYTHON, Framework.FLASK, Method.ZERO_CODE,
+                        Environment.VM, Platform.LINUX_ARM64, ""),
+                new ApplicationCase(Language.PYTHON, Framework.DJANGO, Method.ZERO_CODE,
+                        Environment.VM, Platform.LINUX_ARM64, ""),
+                new ApplicationCase(Language.GO, Framework.GO_GENERIC, Method.SDK,
+                        Environment.VM, Platform.LINUX_ARM64, ""))) {
+            for (Environment environment : Environment.values()) {
+                for (Platform platform : Platform.values()) {
+                    var guide = renderer.render(applicationRequest(new ApplicationCase(
+                            app.language(), app.framework(), app.method(), environment, platform, "")));
+                    var exporter = guide.blocks().stream().filter(block -> "configure_exporter".equals(block.id()))
+                            .findFirst().orElseThrow();
+                    boolean host = environment == Environment.VM;
+                    assertEquals(host ? "bash" : "dotenv", exporter.language());
+                    String prefix = host ? LaunchGuide.clearSignalOverrides("unset ") + "export " : "";
+                    assertTrue(exporter.content().startsWith(prefix + "OTEL_EXPORTER_OTLP_ENDPOINT="), app::toString);
+                    assertEquals(host, exporter.content().contains("unset OTEL_EXPORTER_OTLP_LOGS_ENDPOINT"));
+                    boolean certified = app.language() != Language.PYTHON
+                            && environment == Environment.VM && platform == Platform.LINUX_ARM64;
+                    assertEquals(certified ? Capability.SUPPORTED : Capability.PREVIEW, guide.signals().logs(), app::toString);
+                }
+            }
+        }
+    }
+
+    @Test
+    void rejectsRemovedPowerShellSourceBeforeRenderingOrDetecting() {
+        var profiles = List.of(serverProfile());
+        var request = new RenderRequest(2, SourceKind.EXISTING_OPENTELEMETRY, "powershell", null, null, null,
+                Environment.VM, Platform.LINUX_ARM64, "server-primary", service(), null);
+        var detection = new DetectionRequest(2, request.sourceKind(), request.recipeId(), null, null, null,
+                request.environment(), request.platform(), request.service(), request.intakeProfileId(), STARTED_AT);
+        var detector = detectionService(profiles, ignored -> {
+            throw new AssertionError("No signal query expected");
+        }, ignored -> {
+            throw new AssertionError("No Collector query expected");
+        });
+        var renderError = assertThrows(InstrumentationV2RequestException.class, () -> renderer(profiles).render(request));
+        var detectError = assertThrows(InstrumentationV2RequestException.class, () -> detector.detect(detection));
+        assertEquals(InstrumentationV2RequestException.ErrorCode.SELECTION_INVALID, renderError.errorCode());
+        assertEquals(renderError.errorCode(), detectError.errorCode());
+    }
+
+    @Test
+    void phpRequiresAnActiveHookManagerAndOnlyInstallsGrpcForGrpcProfiles() {
+        var renderer = renderer(List.of(serverProfile(), grpcProfile()));
+        for (String recipe : List.of("php_php_generic_zero_code", "php_laravel_zero_code")) {
+            for (var platform : List.of(Platform.LINUX_AMD64, Platform.LINUX_ARM64)) {
+                for (boolean grpc : List.of(false, true)) {
+                    var guide = renderer.render(sdkRequest(recipe, Environment.VM, platform,
+                            grpc ? grpcProfile() : serverProfile()));
+                    var install = guide.blocks().stream().filter(b -> "install_install_command".equals(b.id()))
+                            .findFirst().orElseThrow().content();
+                    var extensions = guide.blocks().stream().filter(b -> "install_php_extension".equals(b.id()))
+                            .findFirst().orElseThrow().content();
+                    assertTrue(install.contains("composer config --no-plugins allow-plugins.tbachert/spi true\n"
+                            + "composer require "));
+                    List<String> steps = guide.blocks().stream().map(b -> b.id()).toList();
+                    assertTrue(steps.contains("install_pecl"));
+                    assertTrue(steps.indexOf("install_pecl") < steps.indexOf("install_php_ini"));
+                    assertTrue(steps.indexOf("install_php_ini") < steps.indexOf("install_php_extension"));
+                    assertTrue(steps.indexOf("install_php_extension") < steps.indexOf("install_php_check"));
+                    assertTrue(steps.indexOf("install_php_check") < steps.indexOf("install_install_command"));
+                    var pecl = guide.blocks().get(steps.indexOf("install_pecl")).content();
+                    var verify = guide.blocks().get(steps.indexOf("install_php_check")).content();
+                    assertEquals(grpc, pecl.contains("pecl install grpc-1.86.1"));
+                    assertEquals(grpc, pecl.startsWith("php -r 'if (PHP_VERSION_ID >= 80600)"));
+                    assertEquals(grpc, pecl.contains("exit(1); }' &&\npecl install opentelemetry-1.5.0 &&\npecl install grpc-1.86.1"));
+                    assertEquals(grpc, verify.contains("php --ri grpc"));
+                    assertTrue(verify.startsWith("php --ri opentelemetry"));
+                    assertEquals(grpc, install.contains("open-telemetry/transport-grpc:1.4.0 grpc/grpc:1.86.1"));
+                    assertEquals(grpc, extensions.contains("extension=grpc.so"));
+                    assertTrue(extensions.contains("extension=opentelemetry.so"));
+                }
+            }
+        }
+    }
+
+    @Test
+    void linuxSdkGuidesPinDependenciesAndIsolateTransportAndRuntimeRestrictions() {
+        var renderer = renderer(List.of(serverProfile(), grpcProfile()));
+        for (var entry : Map.of(
+                "rust_sdk", "0.33.1", "swift_sdk", "2.6.0", "ruby_sdk", "1.14.0",
+                "cpp_sdk", "1.30.0", "elixir_sdk", "1.7.0").entrySet()) {
+            var id = entry.getKey();
+            var guide = renderer.render(sdkRequest(id, Environment.VM, Platform.LINUX_ARM64, serverProfile()));
+            assertEquals(entry.getValue(), guide.components().getFirst().version(), id);
+            assertFalse(guide.components().getFirst().bundledWithHertzBeat());
+            var headers = guide.blocks().stream().filter(b -> "configure_exporter".equals(b.id())).findFirst().orElseThrow();
+            var sample = guide.blocks().stream().filter(b -> "sdk_example".equals(b.id())).findFirst().orElseThrow();
+            var setup = guide.blocks().stream().filter(b -> "sdk_setup".equals(b.id())).findFirst().orElseThrow();
+            assertTrue(setup.content().contains(entry.getValue()), id);
+            assertEquals(List.of("authorizationToken"), headers.placeholders());
+            assertTrue(headers.content().contains("OTEL_EXPORTER_OTLP_PROTOCOL='http/protobuf'"));
+            String header = "elixir_sdk".equals(id) ? "Bearer " : "Bearer%20";
+            assertTrue(headers.content().contains("Authorization=" + header + "${HERTZBEAT_TOKEN}"), id);
+            if (!"ruby_sdk".equals(id)) {
+                var ids = guide.blocks().stream().map(b -> b.id()).toList();
+                assertTrue(ids.contains("sdk_build"), id);
+                assertTrue(ids.indexOf("sdk_example") < ids.indexOf("sdk_build"), id);
+                assertTrue(ids.indexOf("sdk_build") < ids.indexOf("configure_exporter"), id);
+                assertFalse(guide.blocks().get(ids.indexOf("sdk_run")).content().contains("&&"), id);
+            }
+            assertTrue(sample.content().contains("trace-id "), id);
+            assertTrue(sample.content().contains("OTEL_SERVICE_NAME"), id);
+            assertFalse(sample.content().contains("HERTZBEAT_TOKEN"), id);
+            assertTrue(guide.blocks().stream().anyMatch(b -> "sdk_run".equals(b.id()) && b.type() == BlockType.COMMAND));
+            assertTrue(guide.blocks().stream().anyMatch(b -> b.type() == BlockType.CHECK));
+            assertTrue(guide.blocks().stream().anyMatch(b -> b.type() == BlockType.NOTE));
+            assertEquals(Capability.SUPPORTED, guide.signals().traces());
+            var otherSignals = "elixir_sdk".equals(id) ? Capability.UNSUPPORTED : Capability.SUPPORTED;
+            assertEquals(otherSignals, guide.signals().logs());
+            assertEquals(otherSignals, guide.signals().metrics());
+            assertEquals(otherSignals == Capability.SUPPORTED, sample.content().contains("checkout_source_size"));
+            var preview = renderer.render(sdkRequest(id, Environment.VM, Platform.LINUX_AMD64, serverProfile()));
+            assertEquals(Capability.PREVIEW, preview.signals().traces());
+            var otherPreview = "elixir_sdk".equals(id) ? Capability.UNSUPPORTED : Capability.PREVIEW;
+            assertEquals(otherPreview, preview.signals().metrics());
+            assertEquals(otherPreview, preview.signals().logs());
+            for (var invalid : List.of(
+                    sdkRequest(id, Environment.DOCKER, Platform.LINUX_ARM64, serverProfile()),
+                    sdkRequest(id, Environment.KUBERNETES, Platform.LINUX_ARM64, serverProfile()))) {
+                assertEquals(InstrumentationV2RequestException.ErrorCode.SELECTION_INVALID,
+                        assertThrows(InstrumentationV2RequestException.class, () -> renderer.render(invalid)).errorCode());
+            }
+            var grpcOnly = sdkRequest(id, Environment.VM, Platform.LINUX_ARM64, grpcProfile());
+            assertEquals(InstrumentationV2RequestException.ErrorCode.INTAKE_PROFILE_UNAVAILABLE,
+                    assertThrows(InstrumentationV2RequestException.class, () -> renderer.render(grpcOnly)).errorCode());
+        }
+    }
+
+    @Test
+    void swiftForwardsOnlyTheSelectedIntakeHeadersToAllThreeExporters() {
+        var server = serverProfile();
+        var external = new IntakeProfile(
+                "external-none", IntakeKind.EXTERNAL_OTEL_COLLECTOR, Availability.AVAILABLE, Gateway.EXTERNAL,
+                server.supportedTransports(), server.endpoints(), Authentication.NONE, null, null, null);
+        var renderer = renderer(List.of(server, external));
+        for (var profile : List.of(external, server)) {
+            var guide = renderer.render(sdkRequest("swift_sdk", Environment.VM, Platform.LINUX_ARM64, profile));
+            var sample = guide.blocks().stream().filter(b -> "sdk_example".equals(b.id())).findFirst().orElseThrow();
+            boolean bearer = profile.authentication() == Authentication.BEARER_TOKEN;
+            assertEquals(bearer, sample.content().contains("OTEL_EXPORTER_OTLP_HEADERS"));
+            assertEquals(!bearer, sample.content().contains("let headers = [(String, String)]()"));
+            for (String signal : List.of("metrics", "logs", "traces")) {
+                assertTrue(sample.content().contains("appendingPathComponent(\"v1/" + signal + "\"), envVarHeaders: headers)"));
+            }
+        }
+    }
+
+    private RenderRequest sdkRequest(String id, Environment environment, Platform platform, IntakeProfile profile) {
+        return new RenderRequest(2, SourceKind.APPLICATION, id, null, null, null,
+                environment, platform, profile.id(), service(), null);
+    }
+
+    @Test
+    void usesSchemeDefaultPortsForGrpcCommandsAndApplicationExporters() {
+        for (var example : Map.of("http://receiver.test", "receiver.test:80", "https://[::1]/", "[::1]:443",
+                "http://[::1]:4317", "[::1]:4317").entrySet()) {
+            var profile = intakeEndpoints(Map.of(OtlpTransport.GRPC, IntakeEndpoint.fromUrl(example.getKey())));
+            var commands = sendCommands(quickStart(profile));
+            assertEquals(3, commands.size());
+            assertTrue(commands.stream().allMatch(cmd -> cmd.contains("--otlp-endpoint '" + example.getValue() + "'")));
+            var application = renderer(List.of(profile)).render(applicationRequest(new ApplicationCase(
+                    Language.GO, Framework.GO_GENERIC, Method.SDK, Environment.VM, Platform.LINUX_ARM64, "")));
+            String scheme = example.getKey().startsWith("https:") ? "https://" : "http://";
+            assertTrue(application.blocks().stream().filter(block -> "configure_exporter".equals(block.id()))
+                    .anyMatch(block -> block.content().contains(scheme + example.getValue())));
+        }
+    }
+
+    @Test
+    void rejectsProfilesWithInvalidTransportPaths() {
+        var grpc = IntakeEndpoint.fromUrl("http://receiver.test:4317/api/otlp");
+        var http = IntakeEndpoint.fromUrl("https://receiver.test/proxy/api/otlp");
+        for (var profile : List.of(intakeEndpoints(Map.of(OtlpTransport.GRPC, grpc)),
+                intakeEndpoints(Map.of(OtlpTransport.HTTP_PROTOBUF,
+                        IntakeEndpoint.fromUrl("https://receiver.test/v1/traces/"))))) {
+            var listing = new InstrumentationIntakeProfileV2Service(() -> List.of(profile)).profiles();
+            assertNull(listing.defaultProfileId());
+            assertEquals(Availability.UNAVAILABLE, listing.profiles().getFirst().availability());
+            assertEquals(InstrumentationV2RequestException.ErrorCode.INTAKE_PROFILE_UNAVAILABLE,
+                    assertThrows(InstrumentationV2RequestException.class, () -> quickStart(profile)).errorCode());
+        }
+
+        var mixed = intakeEndpoints(Map.of(OtlpTransport.GRPC, grpc, OtlpTransport.HTTP_PROTOBUF, http));
+        var response = quickStart(mixed);
+        assertEquals(Map.of(OtlpTransport.HTTP_PROTOBUF, http), response.intakeProfile().endpoints());
+        assertTrue(sendCommands(response).stream().allMatch(cmd -> cmd.contains("/proxy/api/otlp/v1/")));
+    }
+
+    private IntakeProfile intakeEndpoints(Map<OtlpTransport, IntakeEndpoint> endpoints) {
+        return new IntakeProfile("server-primary", IntakeKind.SERVER, Availability.AVAILABLE, Gateway.SERVER,
+                List.copyOf(endpoints.keySet()), endpoints, "Authorization", null, null);
+    }
+
+    @Test
     void rendersTelemetrygenCommandsThatActuallyTargetTheSelectedProfile() {
         var response = renderer(List.of(serverProfile())).render(new RenderRequest(
                 2, SourceKind.QUICK_START, "opentelemetry_telemetrygen",
                 null, null, null, Environment.VM, Platform.LINUX_AMD64,
-                "server-primary", service()));
+                "server-primary", service(), null));
 
-        assertEquals("0.156.0", response.components().getFirst().version());
-        assertTrue(response.components().getFirst().sourceUrl().contains("/tree/v0.156.0/cmd/telemetrygen"));
+        assertEquals("0.167.0", response.components().getFirst().version());
+        assertTrue(response.components().getFirst().sourceUrl().contains("/tree/v0.167.0/cmd/telemetrygen"));
         for (String signal : List.of("metrics", "logs", "traces")) {
             assertTrue(response.blocks().stream().anyMatch(block -> block.content() != null
                     && block.content().contains("telemetrygen " + signal)
@@ -139,10 +385,44 @@ class InstrumentationV2ReviewContractTest {
         var grpcResponse = renderer(List.of(grpcProfile())).render(new RenderRequest(
                 2, SourceKind.QUICK_START, "opentelemetry_telemetrygen",
                 null, null, null, Environment.VM, Platform.LINUX_AMD64,
-                "external:grpc", service()));
+                "external:grpc", service(), null));
         assertTrue(grpcResponse.blocks().stream().filter(block -> block.id().startsWith("send_"))
                 .allMatch(block -> block.content().contains("--otlp-endpoint 'grpc.example.test:4317'")
                         && !block.content().contains("--otlp-http")));
+    }
+
+    @Test
+    void scopesEveryQuickStartSignalToTheSelectedInstanceAndRoute() {
+        for (IntakeProfile profile : List.of(serverProfile(), collectorProfile(), grpcProfile())) {
+            List<String> commands = sendCommands(quickStart(profile));
+            assertEquals(3, commands.size());
+            assertEquals(1, commands.stream().filter(command -> command.contains("--otlp-metric-name gen")).count());
+            for (String command : commands) {
+                assertTrue(command.contains("--otlp-attributes 'service.instance.id=\"checkout-7d9\"'"));
+                assertTrue(command.contains("--telemetry-attributes 'http.route=\"/checkout/{id}\"'"));
+                assertFalse(command.contains("--otlp-attributes 'http.route="));
+                assertEquals(profile.collectorId() != null, command.contains("hertzbeat.collector.id"));
+            }
+        }
+    }
+
+    @Test
+    void omitsUnselectedQuickStartAttributesAndQuotesOperatorValues() {
+        var renderer = renderer(List.of(serverProfile()));
+        for (String command : sendCommands(renderer.render(new RenderRequest(
+                2, SourceKind.QUICK_START, "opentelemetry_telemetrygen",
+                null, null, null, Environment.VM, Platform.LINUX_ARM64,
+                "server-primary", new ServiceIdentity("orders", null, null), null)))) {
+            assertFalse(command.contains("--otlp-attributes"));
+            assertFalse(command.contains("--telemetry-attributes"));
+        }
+        for (String command : sendCommands(renderer.render(new RenderRequest(
+                2, SourceKind.QUICK_START, "opentelemetry_telemetrygen",
+                null, null, null, Environment.VM, Platform.LINUX_ARM64,
+                "server-primary", new ServiceIdentity("orders", null, null, "shop's-1", "/shop's/:id"), null)))) {
+            assertTrue(command.contains("'service.instance.id=\"shop'\"'\"'s-1\"'"));
+            assertTrue(command.contains("'http.route=\"/shop'\"'\"'s/:id\"'"));
+        }
     }
 
     @Test
@@ -212,21 +492,43 @@ class InstrumentationV2ReviewContractTest {
     }
 
     @Test
-    void existingCollectorGuideAddsExporterWithoutReplacingPipelines() {
-        var response = renderer(List.of(serverProfile())).render(new RenderRequest(
-                2, SourceKind.EXISTING_OPENTELEMETRY, "existing_otlp",
-                null, null, null, null, null, "server-primary", service()));
+    void treatsTraceExporterErrorsAsFailuresEvenWithZeroExitStatus(@TempDir Path tempDir) throws Exception {
+        Path executable = tempDir.resolve(".hertzbeat-telemetrygen/telemetrygen");
+        Files.createDirectories(executable.getParent());
+        Files.writeString(executable, """
+                #!/bin/sh
+                printf '2026/12/15 00:00:00 traces export: failed to send: 401 (%s)\\n' "$*" >&2
+                exit 0
+                """, StandardCharsets.UTF_8);
+        assertTrue(executable.toFile().setExecutable(true));
+        for (var profile : List.of(serverProfile(), grpcProfile())) {
+            String command = sendCommands(quickStart(profile)).stream()
+                    .filter(value -> value.contains("telemetrygen traces ")).findFirst().orElseThrow()
+                    .replace("${HERTZBEAT_TOKEN}", "hb_sensitive_value");
+            Process process = new ProcessBuilder("bash", "-c", command)
+                    .directory(tempDir.toFile()).redirectErrorStream(true).start();
+            assertEquals(1, process.waitFor());
+            assertEquals("telemetrygen: failed\n", new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8));
+        }
+    }
 
-        String fragment = response.blocks().stream()
-                .filter(block -> "configure_exporter".equals(block.id()))
+    @Test
+    void standaloneCollectorStartsWithThreeLoopbackPipelinesAndDoesNotOverwriteExistingFiles() {
+        var response = renderer(List.of(serverProfile())).render(new RenderRequest(
+                2, SourceKind.EXISTING_OPENTELEMETRY, "opentelemetry_collector",
+                null, null, null, null, null, "server-primary", service(), null));
+        String config = response.blocks().stream()
+                .filter(block -> "configure_source".equals(block.id()))
                 .findFirst().orElseThrow().content();
-        assertTrue(fragment.contains("exporters:"));
-        assertFalse(fragment.contains("pipelines:"));
-        assertFalse(fragment.contains("receivers:"));
+        assertTrue(config.contains("endpoint: 127.0.0.1:4318"));
+        assertTrue(config.contains("endpoint: 127.0.0.1:4317"));
+        assertTrue(config.contains("pipelines:"));
+        assertEquals(3, config.lines().filter(line -> line.contains("receivers: [otlp]")).count());
+        assertEquals(3, config.lines().filter(line -> line.contains("exporters: [otlp_http/hertzbeat]")).count());
         assertTrue(response.blocks().stream().anyMatch(block ->
-                "merge_exporter".equals(block.id()) && block.type() == BlockType.NOTE));
+                "collector_setup".equals(block.id()) && block.type() == BlockType.NOTE));
         assertTrue(response.blocks().stream().anyMatch(block ->
-                "restart_collector".equals(block.id()) && block.type() == BlockType.NOTE));
+                "./.hertzbeat-contrib/otelcol-contrib --config collector.yaml".equals(block.content())));
     }
 
     @Test
@@ -298,6 +600,7 @@ class InstrumentationV2ReviewContractTest {
                 first.method(),
                 first.environments(),
                 first.platforms(),
+                first.previewPlatforms(),
                 first.signals(),
                 first.components(),
                 first.blocksPreview());
@@ -319,8 +622,8 @@ class InstrumentationV2ReviewContractTest {
                 detected.queryJumps()));
 
         RenderResponse rendered = renderer(List.of(serverProfile())).render(new RenderRequest(
-                2, SourceKind.EXISTING_OPENTELEMETRY, "existing_otlp",
-                null, null, null, null, null, "server-primary", service()));
+                2, SourceKind.EXISTING_OPENTELEMETRY, "opentelemetry_collector",
+                null, null, null, null, null, "server-primary", service(), null));
         GuideBlock exporter = rendered.blocks().getFirst();
         GuideBlock undeclaredMarker = new GuideBlock(
                 exporter.id(),
@@ -359,15 +662,14 @@ class InstrumentationV2ReviewContractTest {
         return new InstrumentationGuideV2Renderer(
                 catalog,
                 new InstrumentationIntakeProfileV2Service(() -> profiles),
-                new InstrumentationApplicationGuideV2Adapter(
-                        catalog, InstrumentationGuideAdapterRegistry.official()));
+                new InstrumentationApplicationGuideV2Adapter(InstrumentationGuideAdapterRegistry.official()));
     }
 
     private RenderResponse quickStart(IntakeProfile profile) {
         return renderer(List.of(profile)).render(new RenderRequest(
                 2, SourceKind.QUICK_START, "opentelemetry_telemetrygen",
                 null, null, null, Environment.VM, Platform.LINUX_AMD64,
-                profile.id(), service()));
+                profile.id(), service(), null));
     }
 
     private List<String> sendCommands(RenderResponse response) {
@@ -390,10 +692,17 @@ class InstrumentationV2ReviewContractTest {
     }
 
     private RenderRequest applicationRequest(ApplicationCase item) {
+        var recipe = catalog().catalog().recipes().stream()
+                .filter(r -> r.language() == item.language() && r.framework() == item.framework() && r.method() == item.method())
+                .findFirst().orElseThrow();
+        Setup setup = item.method() == Method.EBPF ? new Setup(null, "/opt/checkout", null, null, null) : null;
+        if (item.framework() == Framework.DJANGO) {
+            setup = new Setup(null, null, null, null, "orders.settings");
+        }
         return new RenderRequest(
-                2, SourceKind.APPLICATION, null,
+                2, SourceKind.APPLICATION, recipe.id(),
                 item.language(), item.framework(), item.method(), item.environment(), item.platform(),
-                "server-primary", service());
+                "server-primary", service(), setup);
     }
 
     private DetectionRequest detectionRequest(String profileId) {

@@ -17,8 +17,9 @@
 
 import { Typography } from 'antd';
 import { useId } from 'react';
-import type { AriaRole, PropsWithChildren, ReactNode } from 'react';
+import type { AriaRole, FocusEvent, PropsWithChildren, ReactNode } from 'react';
 
+import layout from './operational-layout.module.css';
 import styles from './operational-page.module.css';
 
 export type OperationalPageMode = 'data' | 'workspace' | 'form';
@@ -26,12 +27,49 @@ export type OperationalPageMode = 'data' | 'workspace' | 'form';
 export function OperationalPage({
   children,
   mode = 'data',
-  inset
-}: PropsWithChildren<{ mode?: OperationalPageMode | undefined; inset?: 'compact' | undefined }>) {
+  inset,
+  alignControls
+}: PropsWithChildren<{
+  mode?: OperationalPageMode | undefined;
+  inset?: 'compact' | undefined;
+  alignControls?: boolean;
+}>) {
+  const className = alignControls ? `${styles.page} ${layout.aligned}` : styles.page;
   return (
-    <div className={styles.page} data-hb-operational-page="" data-mode={mode} data-inset={inset}>
+    <div
+      className={className}
+      data-hb-operational-page=""
+      data-mode={mode}
+      data-inset={inset}
+      onFocusCapture={mode === 'form' ? revealCoveredField : undefined}
+    >
       {children}
     </div>
+  );
+}
+
+// A focused field behind a sticky footer may still be inside the browser viewport.
+function revealCoveredField({ currentTarget, target }: FocusEvent<HTMLDivElement>) {
+  if (!currentTarget.contains(target) || !target.matches(':focus-visible')) return;
+  const actions = currentTarget.querySelector<HTMLElement>('[data-hb-operational-form-actions]');
+  if (!actions || actions.contains(target) || getComputedStyle(actions).position !== 'sticky') return;
+  const field = target.getBoundingClientRect();
+  const top = actions.getBoundingClientRect().top;
+  if (field.height > 0 && field.bottom > top && field.top < window.innerHeight) {
+    target.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+  }
+}
+
+export function OperationalPageHeading({
+  children,
+  id,
+  level = 2
+}: PropsWithChildren<{ id?: string | undefined; level?: 1 | 2 }>) {
+  const Heading = level === 1 ? 'h1' : 'h2';
+  return (
+    <Heading id={id} className={styles.visuallyHidden}>
+      {children}
+    </Heading>
   );
 }
 
@@ -70,18 +108,23 @@ export function OperationalPageHeader({
 export function OperationalCommandBar({
   primary,
   secondary,
+  wrap,
+  alignControls,
   role,
   ariaLabel
 }: {
   primary: ReactNode;
   secondary?: ReactNode | undefined;
+  wrap?: boolean;
+  alignControls?: boolean;
   role?: AriaRole | undefined;
   ariaLabel?: string | undefined;
 }) {
   return (
     <div
-      className={styles.commandBar}
+      className={alignControls ? `${styles.commandBar} ${layout.aligned}` : styles.commandBar}
       data-hb-operational-command-bar=""
+      data-wrap={wrap || undefined}
       {...(role === undefined ? {} : { role })}
       {...(ariaLabel === undefined ? {} : { 'aria-label': ariaLabel })}
     >
@@ -142,7 +185,7 @@ export function OperationalSection({
 
 export type OperationalStateKind =
   'loading' | 'empty' | 'no-match' | 'unsupported' | 'unavailable' | 'permission' | 'error';
-export type OperationalStatePresentation = 'accent' | 'quiet';
+export type OperationalStatePresentation = 'accent' | 'quiet' | 'embedded';
 
 export function OperationalStatePanel({
   kind,

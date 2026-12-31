@@ -650,12 +650,24 @@ it('updates the caret and completion after an external query change', async () =
 it('shows a native placeholder and updates it and the label with locale', async () => {
   const page = render(<Subject initial="" />);
   const view = editor();
+  expect(view.contentDOM).not.toHaveAttribute('aria-multiline');
+  expect(view.contentDOM).not.toHaveAttribute('aria-placeholder');
+  expect(view.contentDOM).toHaveAttribute(
+    'aria-description',
+    view.contentDOM.querySelector('.cm-placeholder')?.textContent
+  );
   expect(view.contentDOM.querySelector('.cm-placeholder')).toHaveTextContent(
     i18n.t('explore.logAuthoring.exampleHint', { example: i18n.t('explore.logAuthoring.example') })
   );
   await loadLocale('zh-CN');
   page.rerender(<Subject initial="" />);
   expect(view.contentDOM).toHaveAttribute('aria-label', i18n.t('explore.queryLabels.logs'));
+  expect(view.contentDOM).not.toHaveAttribute('aria-multiline');
+  expect(view.contentDOM).not.toHaveAttribute('aria-placeholder');
+  expect(view.contentDOM).toHaveAttribute(
+    'aria-description',
+    view.contentDOM.querySelector('.cm-placeholder')?.textContent
+  );
   expect(view.contentDOM.querySelector('.cm-placeholder')).toHaveTextContent(
     i18n.t('explore.logAuthoring.exampleHint', { example: i18n.t('explore.logAuthoring.example') })
   );

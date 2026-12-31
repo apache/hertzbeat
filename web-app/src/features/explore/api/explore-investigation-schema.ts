@@ -26,6 +26,7 @@ import {
   dependencyEdgeSchema,
   investigationIdentitySchema,
   investigationLogRecordSchema,
+  selectedLogRecordSchema,
   investigationSpanIdSchema,
   investigationTraceIdSchema,
   investigationTraceDetailSchema,
@@ -40,6 +41,7 @@ const reasonSchema = z.enum([
   'observed',
   'no_data',
   'not_found',
+  'outside_retention',
   'not_correlated',
   'storage_unavailable',
   'malformed_data',
@@ -116,7 +118,7 @@ const traceInvestigationSchema = z
     validateTimedBlocks(value.window, value, context);
   });
 
-const selectedLogBlock = block('greptime_logs', { log: investigationLogRecordSchema.nullable() }).superRefine(
+const selectedLogBlock = block('greptime_logs', { log: selectedLogRecordSchema.nullable() }).superRefine(
   (value, context) => requireReadyValue(value.state, value.log, context)
 );
 const traceBlock = ganttBlock;
@@ -208,7 +210,7 @@ export function parseLogInvestigation(
 
 function validStateReason(state: z.infer<typeof stateSchema>, reason: z.infer<typeof reasonSchema>) {
   if (state === 'ready') return reason === 'observed';
-  if (state === 'empty') return ['no_data', 'not_found', 'not_correlated'].includes(reason);
+  if (state === 'empty') return ['no_data', 'not_found', 'outside_retention', 'not_correlated'].includes(reason);
   return [
     'storage_unavailable',
     'malformed_data',

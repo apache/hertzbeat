@@ -15,61 +15,93 @@
  * limitations under the License.
  */
 
-import { ArrowDownOutlined, ArrowUpOutlined, ExportOutlined, LineChartOutlined } from '@ant-design/icons';
-import { Button, Descriptions, Divider, List, Space, Tag, Typography } from 'antd';
+import { ArrowDownOutlined, ArrowUpOutlined } from '@ant-design/icons';
+import { Button, Descriptions, type DescriptionsProps, List, Typography } from 'antd';
+import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import type { ExactTimeWindow } from '@/shared/query-context';
+import { ServiceHealthStatus } from '@/shared/service-catalog/service-health-status';
 
+import type { TopologyInspectorRelation } from '../model/topology-inspector-model';
+import { topologyNodeLabel } from '../model/topology-map-display';
 import type { TopologyPageActions } from '../model/topology-page-contract';
-import type { TopologyInspectorRelation, TopologyInspectorSelection } from '../model/topology-inspector-model';
+import { EdgeInspector } from './topology-edge-inspector';
+import type { NodeInspectorSelection, TopologyInspectorProps } from './topology-inspector-elements';
+import { nullable } from './topology-inspector-display';
+import { InspectorActions, InspectorSection, InspectorTitle } from './topology-inspector-elements';
 import { TopologyInspectorMetrics } from './topology-inspector-metrics';
 import { TopologyMetricValue } from './topology-metric-value';
 import styles from './topology-inspector.module.css';
 
-type Props = {
-  selected: TopologyInspectorSelection;
-  window: ExactTimeWindow | undefined;
-  actions: Pick<TopologyPageActions, 'openEntity' | 'querySignals'>;
+type ContentProps = TopologyInspectorProps & {
+  timeZone: string | undefined;
+  selectEdge: TopologyPageActions['selectEdge'];
 };
 
-export function TopologyInspectorContent({ selected, window, actions }: Props) {
-  return selected.kind === 'node' ? (
-    <NodeInspector selected={selected} window={window} actions={actions} />
-  ) : (
-    <EdgeInspector selected={selected} window={window} actions={actions} />
-  );
+export function TopologyInspectorContent(props: ContentProps) {
+  const pendingEdge = useRef<string>();
+  const { selected } = props;
+  if (selected.kind === 'node') {
+    const selectEdge = (id: string) => {
+      pendingEdge.current = id;
+      props.selectEdge(id);
+    };
+    return <NodeInspector {...props} selected={selected} selectEdge={selectEdge} />;
+  }
+  const focusEdge = (heading: HTMLElement | null) => {
+    if (!heading || pendingEdge.current !== selected.edge.id) return;
+    pendingEdge.current = undefined;
+    heading.focus();
+  };
+  return <EdgeInspector {...props} selected={selected} titleRef={focusEdge} />;
 }
 
 function NodeInspector({
   selected,
   window,
-  actions
-}: Props & { selected: Extract<TopologyInspectorSelection, { kind: 'node' }> }) {
+  timeZone,
+  selectEdge,
+  actions,
+  evidence
+}: ContentProps & { selected: NodeInspectorSelection }) {
   const { t } = useTranslation();
   const { node } = selected;
   return (
     <div className={styles.inspectorContent}>
-      <InspectorTitle title={node.entityName} tags={[node.entityType, node.environment]} />
+      <InspectorTitle title={topologyNodeLabel(node)} tags={[node.entityType, node.environment]} />
       <InspectorSection title={t('topology.detail.identity')}>
-        <Descriptions size="small" column={1} items={nodeIdentityItems(t, node)} />
+        <Descriptions size="small" column={1} items={nodeIdentityItems(t, node, timeZone)} />
       </InspectorSection>
       <TopologyInspectorMetrics metrics={node.redMetrics} />
-      <RelationSection
-        title={t('topology.detail.upstream', { count: selected.upstream.length })}
-        icon={<ArrowUpOutlined />}
-        relations={selected.upstream}
-      />
-      <RelationSection
-        title={t('topology.detail.downstream', { count: selected.downstream.length })}
-        icon={<ArrowDownOutlined />}
-        relations={selected.downstream}
-      />
+      {evidence ?? (
+        <>
+          <RelationSection
+            title={t('topology.detail.upstream', { count: selected.upstream.length })}
+            icon={<ArrowUpOutlined />}
+            relations={selected.upstream}
+            selectEdge={selectEdge}
+          />
+          <RelationSection
+            title={t('topology.detail.downstream', { count: selected.downstream.length })}
+            icon={<ArrowDownOutlined />}
+            relations={selected.downstream}
+            selectEdge={selectEdge}
+          />
+        </>
+      )}
       <InspectorActions
         openLabel={t('topology.detail.openEntity')}
         queryLabel={t('topology.detail.querySignals')}
+        alternatives={
+          node.entityType === 'service' && window
+            ? (['logs', 'traces'] as const).map(signal => ({
+                label: t(signal === 'logs' ? 'entity.explore.logs' : 'entity.explore.traces'),
+                open: () => actions.querySignals(node, window, signal)
+              }))
+            : []
+        }
         canQuery={Boolean(window && node.entityType === 'service')}
-        onOpen={() => actions.openEntity(node.entityId)}
+        onOpen={node.entityId === null ? undefined : () => actions.openEntity(node.entityId!)}
         onQuery={() => {
           if (window) actions.querySignals(node, window);
         }}
@@ -78,67 +110,31 @@ function NodeInspector({
   );
 }
 
-function EdgeInspector({
-  selected,
-  window,
-  actions
-}: Props & { selected: Extract<TopologyInspectorSelection, { kind: 'edge' }> }) {
-  const { t } = useTranslation();
-  const { edge, source } = selected;
-  const target = selected.target?.entityName ?? selected.externalTarget;
-  return (
-    <div className={styles.inspectorContent}>
-      <InspectorTitle title={edge.relationType} tags={[edge.relationSource, edge.status]} />
-      <InspectorSection title={t('topology.detail.identity')}>
-        <Descriptions
-          size="small"
-          column={1}
-          items={[
-            { key: 'source', label: t('topology.detail.source'), children: source?.entityName ?? edge.sourceNodeId },
-            { key: 'target', label: t('topology.detail.target'), children: nullable(target) },
-            { key: 'relationId', label: t('topology.detail.relationId'), children: nullable(edge.relationId) },
-            { key: 'firstSeen', label: t('topology.detail.firstSeen'), children: nullable(edge.firstSeen) },
-            { key: 'lastSeen', label: t('topology.detail.lastSeen'), children: nullable(edge.lastSeen) }
-          ]}
-        />
-      </InspectorSection>
-      <TopologyInspectorMetrics metrics={edge.redMetrics} />
-      {source ? (
-        <InspectorActions
-          openLabel={t('topology.detail.openSourceEntity')}
-          queryLabel={t('topology.detail.querySourceSignals')}
-          canQuery={Boolean(window && source.entityType === 'service')}
-          onOpen={() => actions.openEntity(source.entityId)}
-          onQuery={() => {
-            if (window) actions.querySignals(source, window);
-          }}
-        />
-      ) : null}
-    </div>
-  );
-}
-
-function InspectorTitle({ title, tags }: { title: string; tags: string[] }) {
-  return (
-    <div className={styles.inspectorTitle}>
-      <Typography.Title level={4}>{title}</Typography.Title>
-      <Space size={4} wrap>
-        {tags.filter(Boolean).map(tag => (
-          <Tag key={tag}>{tag}</Tag>
-        ))}
-      </Space>
-    </div>
-  );
+function relationItems(relations: TopologyInspectorRelation[], fallback: string) {
+  const items = relations.map(({ edge, counterpart, externalTarget }) => {
+    const name = counterpart ? topologyNodeLabel(counterpart) : (externalTarget ?? fallback);
+    return { edge, counterpart, label: name + ' · ' + edge.relationType };
+  });
+  for (const field of ['relationSource', 'id'] as const) {
+    const counts = new Map<string, number>();
+    for (const { label } of items) counts.set(label, (counts.get(label) ?? 0) + 1);
+    for (const item of items) {
+      if ((counts.get(item.label) ?? 0) > 1) item.label += ' · ' + item.edge[field];
+    }
+  }
+  return items;
 }
 
 function RelationSection({
   title,
   icon,
-  relations
+  relations,
+  selectEdge
 }: {
   title: string;
   icon: React.ReactNode;
   relations: TopologyInspectorRelation[];
+  selectEdge: TopologyPageActions['selectEdge'];
 }) {
   const { t } = useTranslation();
   return (
@@ -147,13 +143,22 @@ function RelationSection({
         <List
           size="small"
           bordered
-          dataSource={relations}
+          rowKey={relation => relation.edge.id}
+          dataSource={relationItems(relations, t('topology.metrics.unavailable'))}
           renderItem={relation => (
             <List.Item>
               <List.Item.Meta
                 avatar={icon}
-                title={relation.counterpart?.entityName ?? relation.externalTarget ?? t('topology.metrics.unavailable')}
-                description={relation.counterpart?.entityType ?? relation.edge.relationType}
+                title={
+                  <Button
+                    type="link"
+                    className={styles.relationLink ?? ''}
+                    onClick={() => selectEdge(relation.edge.id)}
+                  >
+                    {relation.label}
+                  </Button>
+                }
+                description={relation.counterpart?.entityType}
               />
               <TopologyMetricValue kind="rate" value={relation.edge.redMetrics.requestRatePerSecond} />
             </List.Item>
@@ -166,53 +171,24 @@ function RelationSection({
   );
 }
 
-function InspectorActions({
-  openLabel,
-  queryLabel,
-  canQuery,
-  onOpen,
-  onQuery
-}: {
-  openLabel: string;
-  queryLabel: string;
-  canQuery: boolean;
-  onOpen: () => void;
-  onQuery: () => void;
-}) {
-  return (
-    <div className={styles.inspectorActions}>
-      <Divider />
-      <Button type="primary" block icon={<ExportOutlined />} aria-label={openLabel} onClick={onOpen}>
-        {openLabel}
-      </Button>
-      <Button block icon={<LineChartOutlined />} aria-label={queryLabel} disabled={!canQuery} onClick={onQuery}>
-        {queryLabel}
-      </Button>
-    </div>
-  );
-}
-
-function InspectorSection({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section className={styles.inspectorSection}>
-      <Typography.Text strong>{title}</Typography.Text>
-      {children}
-    </section>
-  );
-}
-
-function nodeIdentityItems(
-  t: (key: string) => string,
-  node: Extract<TopologyInspectorSelection, { kind: 'node' }>['node']
-) {
-  return [
+function nodeIdentityItems(t: (key: string) => string, node: NodeInspectorSelection['node'], timeZone?: string) {
+  const items: DescriptionsProps['items'] = [
     { key: 'entityId', label: t('topology.detail.entityId'), children: node.entityId },
     { key: 'type', label: t('topology.detail.node'), children: node.entityType },
     { key: 'environment', label: t('topology.detail.environment'), children: nullable(node.environment) },
     { key: 'namespace', label: t('topology.detail.namespace'), children: nullable(node.namespace) }
   ];
-}
-
-function nullable(value: string | number | null | undefined) {
-  return value === null || value === undefined || value === '' ? '—' : value;
+  if (node.observation) {
+    items.push({
+      key: 'health',
+      label: t('serviceMap.health'),
+      children: (
+        <ServiceHealthStatus
+          evidence={node.observation.profile}
+          timeZone={timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone}
+        />
+      )
+    });
+  }
+  return items;
 }

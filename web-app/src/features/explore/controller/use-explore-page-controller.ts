@@ -21,20 +21,16 @@ import { logFilterFailureReason } from '../api/explore-signal-api-model';
 import { useMemo } from 'react';
 import { useExploreSignalSources } from './use-explore-transaction-source';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { isSavedViewReference } from '../model/explore-saved-query-model';
+import { useSavedQueryActiveContext } from './use-saved-query-active-context';
 
 import { useQueryContextOptional } from '@/shared/query-context';
 import { useSharedTimeOptional } from '@/shared/time';
 
-import { classifyExploreSignalError } from '../api/explore-api';
+import { pageFailureKind } from './explore-page-failure';
 import { useExploreSubmission } from './use-explore-submission';
 import {
-  buildExplorePath,
   exploreHandoffState,
-  mergeExploreContextChanges,
-  mergeManualExploreQuery,
   exploreQueryContext,
-  mergeExploreQuery,
   querySubmissionTimePatch,
   timeRangeMilliseconds,
   type ExploreQuery,
@@ -42,7 +38,6 @@ import {
 } from '../model/explore-model';
 import type {
   ExploreCurrentResultState,
-  ExploreFailureKind,
   ExplorePageResultState,
   HistoricalEvidence
 } from '../model/explore-result-model';
@@ -50,47 +45,42 @@ import { metricResultState } from '../model/explore-signal-model';
 import { isMetricConsole } from '../model/explore-signal-contract';
 import { exploreInvestigationRoute } from '../model/explore-investigation-model';
 import { useExploreLocationQuery } from './use-canonical-explore-location';
-import { useExploreRouteTime } from './use-explore-route-time';
+import { useExploreRouteTime, usePendingLogHistoryClock } from './use-explore-route-time';
 import { useExploreRefresh } from './use-explore-refresh';
 import { traceBackgroundQuery } from '../model/explore-detail-workspace-model';
 import { useTracePageCorrection } from './use-trace-page-correction';
 import { useTraceReturnFocus } from './use-trace-return-focus';
-import { updateExploreSearch } from './update-explore-search';
+import { logAskWindowPatch, type LogAskTimePatch } from '../model/log-ask-window';
+import { exploreQueryNavigation, updateExploreSearch } from './update-explore-search';
 
 export function useExplorePageController() {
   const navigate = useNavigate();
   const location = useLocation();
-  const openPath = useTraceReturnFocus(location.pathname + location.search, path => void navigate(path));
-  const { query: parsedQuery, setSearchParams } = useExploreLocationQuery();
-  const sharedContext = useQueryContextOptional();
+  const openPath = useTraceReturnFocus(location.pathname + location.search, navigate, location.state);
+  const { query: parsedQuery, setSearchParams, canonical } = useExploreLocationQuery();
   const sharedTime = useSharedTimeOptional();
   const query = useMemo(() => traceBackgroundQuery(parsedQuery), [parsedQuery]);
   const fixedWindow = exactWindow(query);
   const handoff = exploreHandoffState(query);
   const investigationRoute = exploreInvestigationRoute(parsedQuery);
-  const context = sharedContext?.context ?? exploreQueryContext(query);
-  const savedViewPending = isSavedViewReference(location.search);
-  const historical = !savedViewPending && canLoadHistory(query, handoff);
+  const context = useExploreContext(query);
+  const sharedWindow = sharedTime?.window;
+  const pendingClock = usePendingLogHistoryClock(query, sharedTime, canonical);
+  const savedViewContext = useSavedQueryActiveContext(query);
+  const pendingRoute = pendingClock || savedViewContext.holdHistory;
+  const historical = !pendingRoute && canLoadHistory(query, handoff);
   const { queryResult, evidence, transactions } = useExploreSignalSources(
     query,
-    fixedWindow ?? relativeHistoryWindow(query, sharedTime?.window),
+    fixedWindow ?? relativeHistoryWindow(query, sharedWindow),
     sharedTime?.refreshRevision ?? 0,
     historical,
     investigationRoute.kind === 'trace'
   );
-  const updateSearch = (path: string) => updateExploreSearch(path, query.signal, location, navigate, setSearchParams);
-  const updateQuery = (changes: ExploreQueryPatch) => {
-    const timePatch =
-      changes.signal && changes.signal !== query.signal ? querySubmissionTimePatch(query, evidence?.window) : {};
-    const next = mergeExploreQuery(query, mergeExploreContextChanges(context, { ...changes, ...timePatch }));
-    updateSearch(buildExplorePath(next));
-  };
-  const updateManualQuery = (changes: ExploreQueryPatch) => {
-    const next = mergeManualExploreQuery(query, context, changes);
-    updateSearch(buildExplorePath(next));
-  };
+  const updateSearch = (path: string, immediate?: boolean) =>
+    updateExploreSearch(path, query.signal, location, navigate, setSearchParams, immediate);
+  const { updateQuery, updateManualQuery } = exploreQueryNavigation(query, context, evidence?.window, updateSearch);
   const time = useExploreRouteTime(query, sharedTime, updateQuery);
-  const submission = useWindowedSubmission(query, fixedWindow, updateManualQuery);
+  const submission = useWindowedSubmission(query, fixedWindow, sharedWindow, updateManualQuery);
   const refresh = useExploreRefresh(
     query,
     historical,
@@ -104,10 +94,11 @@ export function useExplorePageController() {
     transactions,
     handoff,
     investigationRoute,
+    savedViewContext,
     focusedQuery: parsedQuery,
     submission,
     result:
-      savedViewPending || correctingPage
+      pendingRoute || correctingPage
         ? { kind: 'loading' as const }
         : resolveResult(query, handoff, queryResult.isPending, queryResult.isFetching, queryResult.error, evidence),
     time,
@@ -116,6 +107,10 @@ export function useExplorePageController() {
     refresh,
     openPath
   };
+}
+
+function useExploreContext(query: ExploreQuery) {
+  return useQueryContextOptional()?.context ?? exploreQueryContext(query);
 }
 
 function exactWindow(query: ExploreQuery) {
@@ -137,6 +132,7 @@ function resolveResult(
   const current = evidence ? resolveDataResult(query, evidence) : undefined;
   if (error) {
     const errorKind = pageFailureKind(error);
+    if (errorKind === 'permission') return { kind: 'permission' };
     const invalidFilterReason = logFilterFailureReason(error);
     const syntaxDiagnostic =
       query.signal === 'logs' ? logSyntaxDiagnostic(error, query.query, query.searchSyntax) : undefined;
@@ -158,11 +154,6 @@ function immediateResult(
   if (handoff === 'invalid') return { kind: 'invalid' };
   if (query.signal === 'logs' && query.live) return { kind: 'live' };
   return pending && !evidence ? { kind: 'loading' } : undefined;
-}
-
-function pageFailureKind(error: Error): ExploreFailureKind {
-  const kind = classifyExploreSignalError(error);
-  return kind === 'missing' ? 'error' : kind;
 }
 
 function resolveDataResult(query: ExploreQuery, evidence: HistoricalEvidence): ExploreCurrentResultState | undefined {
@@ -213,11 +204,13 @@ function relativeHistoryWindow(query: ExploreQuery, sharedWindow: { from: number
 function useWindowedSubmission(
   query: ExploreQuery,
   window: ReturnType<typeof exactWindow>,
-  update: (patch: ExploreQueryPatch) => void
+  sharedWindow: ReturnType<typeof exactWindow>,
+  update: (patch: ExploreQueryPatch, proposedTime?: LogAskTimePatch) => void
 ) {
-  return useExploreSubmission(query, patch =>
-    update({ ...patch, ...querySubmissionTimePatch(query, window), pageIndex: undefined })
-  );
+  return useExploreSubmission(query, (patch, proposedWindow) => {
+    const proposedTime = proposedWindow && logAskWindowPatch(proposedWindow, window ? undefined : sharedWindow?.to);
+    update({ ...patch, ...querySubmissionTimePatch(query, window), pageIndex: undefined }, proposedTime);
+  });
 }
 
 function canLoadHistory(query: ExploreQuery, handoff: ReturnType<typeof exploreHandoffState>) {

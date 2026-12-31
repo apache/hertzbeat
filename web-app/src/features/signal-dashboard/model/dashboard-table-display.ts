@@ -32,6 +32,10 @@ import {
 } from '@/platform/perses';
 import { orderHertzBeatLogRowsForPerses } from '@/platform/perses';
 type Plugin = HertzBeatDashboardDocument['spec']['panels'][string]['spec']['plugin'];
+export function dashboardTracePalette(plugin: Plugin) {
+  return plugin.kind === 'TraceTable' ? plugin.spec.visual?.palette?.mode : undefined;
+}
+
 export function dashboardTraceDisplay(plugin: Plugin) {
   return plugin.kind === 'TraceTable'
     ? { columns: plugin.spec.columns ?? DEFAULT_TRACE_COLUMNS, density: plugin.spec.density ?? ('compact' as const) }
@@ -153,4 +157,20 @@ function columnLabel(column: LogColumn, t: TFunction) {
   return column.kind === 'field'
     ? `${column.scope}[${column.path.map(part => JSON.stringify(part)).join('][')}]`
     : t(`explore.logColumns.fields.${column.kind}`);
+}
+
+export function selectableDashboardTable(plugin: Plugin) {
+  if (!['Table', 'LogsTable', 'TraceTable'].includes(plugin.kind)) return false;
+  const options = plugin.spec as {
+    actions?: { enabled?: boolean; actionsList?: unknown[] };
+    selection?: { enabled?: boolean };
+    cellSettings?: unknown[];
+    columnSettings?: { cellSettings?: unknown[] }[];
+  };
+  return !!(
+    options.selection?.enabled ||
+    (options.actions?.enabled !== false && options.actions?.actionsList?.length) ||
+    options.cellSettings?.length ||
+    options.columnSettings?.some(column => column.cellSettings?.length)
+  );
 }

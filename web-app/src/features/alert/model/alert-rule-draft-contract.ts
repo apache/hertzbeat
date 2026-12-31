@@ -15,10 +15,27 @@
  * limitations under the License.
  */
 
+import { LOG_MONITOR_EXPRESSION_LIMIT } from '@/shared/navigation/log-monitor-draft';
+import { PERIODIC_METRIC_EXPRESSION_LIMIT } from '@/shared/navigation/metric-alert-draft';
 import type { MetricAlertConditionGroup } from './alert-rule-condition-contract';
 import type { AlertRuleWritableSnapshot } from './alert-rule-draft-snapshot';
 import type { RealtimeMetricTarget } from './alert-rule-metric-expression';
-import type { AlertRuleDataType, AlertRuleKind } from './alert-rule-types';
+import type {
+  AlertRuleDatasource,
+  AlertRuleDatasourceState,
+  AlertRuleDataType,
+  AlertRuleKind,
+  AlertRuleType
+} from './alert-rule-types';
+
+export type AlertRulePreviewRequest = {
+  type: AlertRuleType;
+  datasource: AlertRuleDatasource;
+  expr: string;
+  end?: number;
+  provider?: string;
+  source?: 'self';
+};
 
 export type MetricAlertAuthoring =
   { mode: 'structured'; condition: MetricAlertConditionGroup } | { mode: 'expert'; condition: string };
@@ -52,4 +69,63 @@ export type AlertRuleDraft = {
   strategyChanged?: boolean;
   metricEditor?: MetricAlertEditorDraft;
   persisted?: AlertRuleWritableSnapshot;
+  metricWindow?: boolean | undefined;
+  logMonitor?: { end: number; observed: number | null };
 };
+
+export function alertRuleExpressionLimit(draft: AlertRuleDraft) {
+  if (usesLogWindow(draft)) return LOG_MONITOR_EXPRESSION_LIMIT;
+  return draft.kind === 'periodic' && draft.dataType === 'metric' ? PERIODIC_METRIC_EXPRESSION_LIMIT : 2048;
+}
+
+export function boundMetricProvider(draft: AlertRuleDraft | null) {
+  return draft?.kind === 'periodic' && draft.dataType === 'metric'
+    ? draft.annotations?.hertzbeat_metric_datasource
+    : undefined;
+}
+
+export function alertRulePreviewBinding(
+  draft: AlertRuleDraft
+): Pick<AlertRulePreviewRequest, 'datasource' | 'end' | 'provider' | 'source'> {
+  if (usesLogWindow(draft)) {
+    return { datasource: 'log_window', ...(draft.logMonitor && { end: draft.logMonitor.end }) };
+  }
+  const provider = boundMetricProvider(draft);
+  const self =
+    draft.kind === 'periodic' && draft.dataType === 'metric' && draft.annotations?.hertzbeat_metric_source === 'self';
+  return {
+    datasource: draft.kind === 'periodic' ? periodicQueryLanguage(draft) : 'promql',
+    ...(provider && { provider }),
+    ...(self && { source: 'self' })
+  };
+}
+
+export function usesLogWindow(draft: AlertRuleDraft | null) {
+  return (
+    draft?.kind === 'periodic' &&
+    draft.dataType === 'log' &&
+    (draft.logMonitor !== undefined || draft.persisted?.datasource === 'log_window')
+  );
+}
+
+export function usesMetricWindow(draft: AlertRuleDraft | null) {
+  return (
+    draft?.kind === 'periodic' &&
+    draft.dataType === 'metric' &&
+    (draft.metricWindow || (!draft.strategyChanged && draft.persisted?.datasource === 'metric_window'))
+  );
+}
+
+export function periodicQueryLanguage(draft: AlertRuleDraft) {
+  if (usesMetricWindow(draft)) return 'metric_window';
+  return draft.dataType === 'metric' ? 'promql' : 'sql';
+}
+
+export function missingMetricProvider(draft: AlertRuleDraft | null, datasource: AlertRuleDatasourceState) {
+  const provider = boundMetricProvider(draft);
+  if (!provider || datasource.kind !== 'ready') return provider;
+  const available = usesMetricWindow(draft)
+    ? datasource.status.metricWindowProviders
+    : datasource.status.promqlExecutors;
+  return available?.includes(provider) ? undefined : provider;
+}

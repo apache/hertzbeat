@@ -31,6 +31,8 @@ export type InvestigationEvidenceState = 'ready' | 'empty' | 'unavailable';
 type InvestigationReason =
   | 'observed'
   | 'no_data'
+  | 'permission_denied'
+  | 'outside_retention'
   | 'not_found'
   | 'not_correlated'
   | 'storage_unavailable'
@@ -68,7 +70,7 @@ export type InvestigationLogRecord = {
   identity: InvestigationServiceIdentity | null;
   attributes: Record<string, string>;
   resourceAttributes: Record<string, string>;
-  truncatedFields?: { attributes?: string[]; resourceAttributes?: string[] } | undefined;
+  truncatedFields?: { attributes?: string[] | undefined; resourceAttributes?: string[] | undefined } | undefined;
 };
 
 type InvestigationTraceSpan = {

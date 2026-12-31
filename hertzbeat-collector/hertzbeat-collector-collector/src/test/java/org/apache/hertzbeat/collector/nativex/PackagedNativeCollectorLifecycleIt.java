@@ -47,12 +47,11 @@ import java.util.stream.Stream;
 import java.util.zip.GZIPInputStream;
 import org.apache.hertzbeat.common.entity.dto.ManagedOtelRuntimeConfig;
 import org.apache.hertzbeat.common.entity.dto.ManagedOtelRuntimeStatus;
-import org.apache.hertzbeat.common.entity.dto.ServerInfo;
 import org.apache.hertzbeat.common.entity.message.ClusterMsg;
 import org.apache.hertzbeat.common.support.CommonThreadPool;
-import org.apache.hertzbeat.common.util.AesUtil;
 import org.apache.hertzbeat.common.util.JsonUtil;
 import org.apache.hertzbeat.remoting.RemotingServer;
+import org.apache.hertzbeat.remoting.netty.ClusterMessageAuthConfig;
 import org.apache.hertzbeat.remoting.netty.NettyRemotingServer;
 import org.apache.hertzbeat.remoting.netty.NettyServerConfig;
 import org.junit.jupiter.api.Test;
@@ -61,6 +60,9 @@ import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 class PackagedNativeCollectorLifecycleIt {
 
     private static final String PROOF_TOKEN = "native-lifecycle-proof-token";
+    private final String localKey = java.util.UUID.randomUUID().toString().replace("-", "");
+    private final String signingKey = java.util.UUID.randomUUID().toString();
+
     private static final String COLLECTOR_ID = "native-active-proof";
     private static final String PROMETHEUS_METRIC = "hertzbeat_packaged_prometheus_value";
     private static final String FILE_LOG_LINE = "packaged-runtime-filelog-proof";
@@ -143,14 +145,14 @@ class PackagedNativeCollectorLifecycleIt {
         NettyServerConfig config = new NettyServerConfig();
         config.setPort(port);
         config.setIdleStateEventTriggerTime(60);
-        RemotingServer server = new NettyRemotingServer(config, null, new CommonThreadPool());
+        ClusterMessageAuthConfig authentication = new ClusterMessageAuthConfig();
+        authentication.setActiveSecret(signingKey);
+        RemotingServer server = new NettyRemotingServer(config, null, new CommonThreadPool(), authentication, () -> localKey);
         server.registerProcessor(ClusterMsg.MessageType.GO_ONLINE, (context, message) ->
                 ClusterMsg.Message.newBuilder()
                         .setIdentity(message.getIdentity())
                         .setDirection(ClusterMsg.Direction.RESPONSE)
                         .setType(ClusterMsg.MessageType.GO_ONLINE)
-                        .setMsg(ByteString.copyFromUtf8(JsonUtil.toJson(
-                                ServerInfo.builder().aesSecret(AesUtil.getDefaultSecretKey()).build())))
                         .build());
         server.registerProcessor(ClusterMsg.MessageType.HEARTBEAT, (context, message) -> {
             if (message.getDirection() != ClusterMsg.Direction.REQUEST) {
@@ -203,6 +205,8 @@ class PackagedNativeCollectorLifecycleIt {
                 "--collector.otel-runtime.file-log-allow-roots[0]=" + proofDirectory,
                 "--collector.otel-runtime.file-log-profiles.packaged-filelog-profile[0]=" + applicationLog);
         builder.directory(home.toFile());
+        builder.environment().put("COMMON_SECRET", localKey);
+        builder.environment().put("CLUSTER_AUTH_ACTIVE_SECRET", signingKey);
         builder.environment().put("MANAGER_HOST", "127.0.0.1");
         builder.environment().put("MANAGER_PORT", Integer.toString(managerPort));
         builder.environment().put("IDENTITY", "native-lifecycle-proof");

@@ -17,13 +17,17 @@
 
 package org.apache.hertzbeat.collector.dispatch;
 
+import com.sun.net.httpserver.HttpServer;
+import org.apache.hertzbeat.collector.collect.http.HttpCollectImpl;
 import org.apache.hertzbeat.collector.dispatch.entrance.internal.CollectJobService;
 import org.apache.hertzbeat.collector.metrics.HertzBeatMetricsCollector;
 import org.apache.hertzbeat.collector.timer.TimerDispatch;
 import org.apache.hertzbeat.collector.timer.WheelTimerTask;
+import org.apache.hertzbeat.common.constants.CommonConstants;
 import org.apache.hertzbeat.common.constants.MetricDataConstants;
 import org.apache.hertzbeat.common.entity.job.Job;
 import org.apache.hertzbeat.common.entity.job.Metrics;
+import org.apache.hertzbeat.common.entity.job.protocol.HttpProtocol;
 import org.apache.hertzbeat.common.entity.job.protocol.PrometheusProtocol;
 import org.apache.hertzbeat.common.entity.message.CollectRep;
 import org.apache.hertzbeat.common.queue.CommonDataQueue;
@@ -36,6 +40,8 @@ import org.mockito.ArgumentCaptor;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -47,6 +53,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -219,6 +226,109 @@ class CommonDispatcherTest {
         verify(timerDispatch, times(1)).cyclicJob(task);
         assertTrue(pending.isEmpty());
         verify(requestQueue, times(1)).addJob(any());
+    }
+
+    @Test
+    void healthOnlySupersetRemainsAvailableAcrossRoundsWhenVersionEndpointIsMissing() throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/health", exchange -> {
+            try (exchange) {
+                byte[] body = "OK".getBytes(StandardCharsets.UTF_8);
+                exchange.sendResponseHeaders(200, body.length);
+                exchange.getResponseBody().write(body);
+            }
+        });
+        server.createContext("/version", exchange -> {
+            try (exchange) {
+                byte[] body = "Not Found".getBytes(StandardCharsets.UTF_8);
+                exchange.sendResponseHeaders(404, body.length);
+                exchange.getResponseBody().write(body);
+            }
+        });
+        server.start();
+        try {
+            int port = server.getAddress().getPort();
+            Metrics health = Metrics.builder()
+                    .name("superset_health")
+                    .priority((byte) 0)
+                    .protocol(DispatchConstants.PROTOCOL_HTTP)
+                    .fields(List.of(
+                            Metrics.Field.builder().field("responseTime").type(CommonConstants.TYPE_NUMBER).build(),
+                            Metrics.Field.builder().field("keyword").type(CommonConstants.TYPE_NUMBER).build(),
+                            Metrics.Field.builder().field("statusCode").type(CommonConstants.TYPE_NUMBER).build()))
+                    .aliasFields(List.of("responseTime", "keyword", "statusCode"))
+                    .http(HttpProtocol.builder().host("127.0.0.1").port(String.valueOf(port)).ssl("false")
+                            .url("/health").timeout("6000").method("GET").parseType(DispatchConstants.PARSE_WEBSITE)
+                            .keyword("OK").build())
+                    .build();
+            Metrics version = Metrics.builder()
+                    .name("superset_version")
+                    .priority((byte) 1)
+                    .protocol(DispatchConstants.PROTOCOL_HTTP)
+                    .fields(List.of(
+                            Metrics.Field.builder().field("version_string").type(CommonConstants.TYPE_STRING).build(),
+                            Metrics.Field.builder().field("version_sha").type(CommonConstants.TYPE_STRING).build(),
+                            Metrics.Field.builder().field("build_number").type(CommonConstants.TYPE_STRING).build()))
+                    .aliasFields(List.of("version_string", "version_sha", "build_number"))
+                    .http(HttpProtocol.builder().host("127.0.0.1").port(String.valueOf(port)).ssl("false")
+                            .url("/version").timeout("6000").method("GET").parseType(DispatchConstants.PARSE_JSON_PATH)
+                            .parseScript("$").build())
+                    .build();
+
+            start(health, version);
+            job.setTenantId(0L);
+            runCollectedTask("superset_health", 0);
+            runCollectedTask("superset_version", 1);
+            verify(timerDispatch, times(1)).cyclicJob(any(WheelTimerTask.class));
+
+            job.getMetrics().forEach(metric -> metric.setCollectTime(0));
+            task = new WheelTimerTask(job, dispatcher);
+            timeout = new CancellableTimeout(task);
+            dispatcher.dispatchMetricsTask(timeout);
+            runCollectedTask("superset_health", 2);
+            runCollectedTask("superset_version", 3);
+            verify(timerDispatch, times(2)).cyclicJob(any(WheelTimerTask.class));
+
+            ArgumentCaptor<CollectRep.MetricsData> sent = ArgumentCaptor.forClass(CollectRep.MetricsData.class);
+            verify(dataQueue, times(4)).sendMetricsData(sent.capture());
+            List<CollectRep.MetricsData> results = sent.getAllValues();
+            assertHealthResult(results.get(0));
+            assertEquals(CollectRep.Code.FAIL, results.get(1).getCode());
+            assertEquals(1, results.get(1).getPriority());
+            assertHealthResult(results.get(2));
+            assertEquals(CollectRep.Code.FAIL, results.get(3).getCode());
+            assertEquals(1, results.get(3).getPriority());
+            assertTrue(pending.isEmpty());
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    private void runCollectedTask(String metricName, int taskIndex) {
+        ArgumentCaptor<MetricsCollect> tasks = ArgumentCaptor.forClass(MetricsCollect.class);
+        verify(requestQueue, times(taskIndex + 1)).addJob(tasks.capture());
+        Metrics metric = tasks.getAllValues().get(taskIndex).metrics;
+        assertEquals(metricName, metric.getName());
+        CollectRep.MetricsData.Builder builder = CollectRep.MetricsData.newBuilder()
+                .setId(job.getId()).setTenantId(job.getTenantId()).setApp(job.getApp())
+                .setMetrics(metric.getName()).setPriority(metric.getPriority());
+        metric.getFields().forEach(field -> builder.addField(CollectRep.Field.newBuilder()
+                .setName(field.getField()).setType(field.getType()).build()));
+        new HttpCollectImpl().collect(builder, metric);
+        CollectRep.MetricsData result = builder.build();
+        dispatcher.dispatchCollectData(timeout, metric, result);
+    }
+
+    private void assertHealthResult(CollectRep.MetricsData result) {
+        assertEquals(CollectRep.Code.SUCCESS, result.getCode());
+        assertEquals(0, result.getPriority());
+        assertEquals("superset_health", result.getMetrics());
+        assertEquals(1, result.getValuesCount());
+        List<String> columns = result.getValues().get(0).getColumnsList();
+        assertEquals(3, columns.size());
+        assertNotNull(columns.get(0));
+        assertEquals("1", columns.get(1));
+        assertEquals("200", columns.get(2));
     }
 
     @Test

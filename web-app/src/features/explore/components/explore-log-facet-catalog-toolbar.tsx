@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import { InfoCircleOutlined } from '@ant-design/icons';
+import { InfoCircleOutlined, PlusOutlined } from '@ant-design/icons';
 import { Button, Select, Tooltip } from 'antd';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -38,11 +38,12 @@ export function FacetCatalogToolbar({
   return (
     <>
       <div className={styles.catalogToolbar}>
-        {data?.state === 'ready' && <FacetCatalogHelp data={data} />}
+        {data?.state === 'ready' && <FacetCatalogHelp data={data} count={data.fields.length} />}
         <Button
           ref={addButton}
           className={styles.addField ?? ''}
           type="link"
+          icon={<PlusOutlined aria-hidden />}
           size="small"
           disabled={!hasCatalog}
           aria-expanded={addingField}
@@ -77,7 +78,13 @@ export function FacetCatalogToolbar({
   );
 }
 
-function FacetCatalogHelp({ data }: { data: NonNullable<ExploreLogFacetsProps['fields']['data']> }) {
+function FacetCatalogHelp({
+  data,
+  count
+}: {
+  data: NonNullable<ExploreLogFacetsProps['fields']['data']>;
+  count: number;
+}) {
   const { t } = useTranslation();
   if (data.state !== 'ready') return null;
   return (
@@ -91,7 +98,8 @@ function FacetCatalogHelp({ data }: { data: NonNullable<ExploreLogFacetsProps['f
       trigger={['hover', 'focus']}
     >
       <button className={styles.help} type="button" aria-label={t('explore.logFacets.discoveryHelp')}>
-        <InfoCircleOutlined />
+        <span>{t('explore.logFacets.fieldCount', { count })}</span>
+        <InfoCircleOutlined aria-hidden />
       </button>
     </Tooltip>
   );

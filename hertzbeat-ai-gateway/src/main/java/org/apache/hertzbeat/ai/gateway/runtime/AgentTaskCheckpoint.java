@@ -114,7 +114,11 @@ public record AgentTaskCheckpoint(
             return true;
         }
         try {
-            new AgentMonitorBatch(runUid).initialize(goal);
+            var batch = new AgentMonitorBatch(runUid);
+            if (monitorBatch != null && "monitor-batch.v2".equals(monitorBatch.version())) {
+                batch.enableNativeBulk();
+            }
+            batch.initialize(goal);
             return true;
         } catch (RuntimeException invalid) {
             return false;

@@ -47,6 +47,7 @@ function QuerySetTrendForLogs({
     <>
       {active && trend.data && !trend.isError ? (
         <ExploreLogStatistics
+          timeZone={query.timeZone}
           headerAction={<TimelineTargetControl refs={refs} target={target} onChange={onTarget} t={t} />}
           statistics={trend.data}
           timeWindow={window!}

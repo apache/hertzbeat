@@ -17,6 +17,7 @@
 
 package org.apache.hertzbeat.common.entity.dto;
 
+import com.fasterxml.jackson.annotation.JsonAnySetter;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.PositiveOrZero;
@@ -29,7 +30,7 @@ import lombok.NoArgsConstructor;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Server-backed Perses document, native revision, and legacy fields retained for export.
+ * Server-backed Perses document and native revision.
  */
 @Data
 @Builder
@@ -38,6 +39,9 @@ import tools.jackson.databind.JsonNode;
 public class SignalDashboard {
 
     private Long id;
+
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
+    private String sharingScope;
 
     @NotBlank
     @Size(max = 128)
@@ -52,14 +56,6 @@ public class SignalDashboard {
     @Size(max = 512)
     private String tags;
 
-    private String layout;
-
-    private String widgets;
-
-    private String variables;
-
-    private String panelMap;
-
     @Size(max = 32)
     private String version;
 
@@ -73,4 +69,9 @@ public class SignalDashboard {
     private LocalDateTime createTime;
 
     private LocalDateTime updateTime;
+
+    @JsonAnySetter
+    public void rejectUnknownField(String name, JsonNode value) {
+        throw new IllegalArgumentException("signal_dashboard_field_invalid");
+    }
 }

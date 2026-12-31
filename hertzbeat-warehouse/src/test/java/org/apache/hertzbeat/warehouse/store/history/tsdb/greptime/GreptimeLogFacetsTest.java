@@ -265,8 +265,8 @@ class GreptimeLogFacetsTest {
             }
             var query = org.mockito.ArgumentCaptor.forClass(String.class);
             verify(sql, org.mockito.Mockito.times(2)).executeStrict(query.capture());
-            assertTrue(query.getAllValues().getFirst().contains("ORDER BY timestamp ASC, log_record_uid ASC LIMIT 20 OFFSET 20"));
-            assertTrue(query.getAllValues().getLast().contains("ORDER BY timestamp DESC, log_record_uid DESC LIMIT 20 OFFSET 20"));
+            assertTrue(query.getAllValues().getFirst().contains("ORDER BY timestamp ASC, log_record_uid ASC" + GreptimeNativeLogs.DELIVERY_TIES + " LIMIT 20 OFFSET 20"));
+            assertTrue(query.getAllValues().getLast().contains("ORDER BY timestamp DESC, log_record_uid DESC" + GreptimeNativeLogs.DELIVERY_TIES + " LIMIT 20 OFFSET 20"));
         }
     }
 

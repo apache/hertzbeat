@@ -16,7 +16,7 @@
  */
 
 import { Button, Dropdown } from 'antd';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { TFunction } from 'i18next';
 import {
   DEFAULT_LOG_ANALYSIS,
@@ -31,12 +31,14 @@ import { CalculatedAddEditor } from './explore-log-calculated-add-editor';
 import type { ValidateCalculatedFields } from '../model/explore-calculated-validation-contract';
 import { addMenuItems } from './explore-log-add-menu-items';
 import type { LogFacetField } from '../model/explore-log-facets';
+import { defaultLogReference } from '../model/explore-log-reference-filter';
 import { defaultLogSubquery } from '../model/explore-log-subquery';
 import { writeQuerySet } from './explore-log-add-query-set';
 import styles from './explore-log-add-authoring.module.css';
 import { useLogCalculatedFromField } from './explore-log-calculated-from-field-context';
 
 type Props = {
+  askAction?: ReactNode;
   raw: string | undefined;
   searchSyntax: string | undefined;
   t: TFunction;
@@ -87,8 +89,11 @@ export function ExploreLogAddMenu(props: Props) {
     writeQuerySet(raw, query, searchSyntax, kind, onChange, onQueryChange);
   return (
     <span className={styles.actions} data-log-add-actions>
+      {props.askAction}
       {comparison && !querySet && <VisibilityButton source="a" comparison={comparison} change={change} t={t} />}
+      {/* The opening scale can collapse the pressed menu item before pointerup in WebKit. */}
       <Dropdown
+        transitionName=""
         disabled={raw !== undefined && !analysis}
         trigger={['click']}
         menu={{
@@ -107,8 +112,7 @@ export function ExploreLogAddMenu(props: Props) {
         onChange={onCalculatedChange}
         onSyntaxChange={onSyntaxChange}
         sources={sources}
-        {...(calculatedEditor.expression ? { initialExpression: calculatedEditor.expression } : {})}
-        {...(calculatedEditor.row ? { contextRow: calculatedEditor.row } : {})}
+        origin={calculatedEditor.origin}
       />
     </span>
   );
@@ -120,8 +124,7 @@ function useCalculatedEditorRequest() {
   return {
     open: open || Boolean(context?.request),
     setOpen,
-    expression: context?.request?.expression,
-    row: context?.request?.row,
+    origin: context?.request,
     close: () => {
       setOpen(false);
       context?.clear();
@@ -154,6 +157,7 @@ function handleAddMenuClick(
 ) {
   if (key === 'query' || key === 'formula') changeV2(key);
   if (key === 'calculated') setCalculatedOpen(true);
+  if (key === 'reference' && props.subqueryAvailable) props.onSubqueryChange?.(JSON.stringify(defaultLogReference()));
   if (key === 'subquery' && props.subqueryAvailable) props.onSubqueryChange?.(JSON.stringify(defaultLogSubquery()));
 }
 

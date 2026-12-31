@@ -26,23 +26,26 @@ import { exploreInvestigationRoute } from '../model/explore-investigation-model'
 import { createLogInvestigationPersesResults } from '../model/explore-investigation-perses-model';
 import { exploreQueryContext, type LogExploreQuery } from '../model/explore-model';
 import { exploreQueryKeys } from './explore-query-keys';
+import { useLogPreferenceScope } from './use-log-preference-scope';
 
 export function useLogInvestigationController(query: LogExploreQuery) {
   const route = exploreInvestigationRoute(query);
-  const logRoute = route.kind === 'log' ? route : undefined;
+  const reader = useLogPreferenceScope();
+  const active = reader !== undefined && route.kind === 'log';
   const refreshRevision = useSharedTimeOptional()?.refreshRevision ?? 0;
   const request = useQuery({
-    queryKey: logRoute
+    queryKey: active
       ? exploreQueryKeys.logInvestigation(
+          reader,
           exploreQueryContext(query),
-          logRoute.window,
-          logRoute.logRecordUid,
+          route.window,
+          route.logRecordUid,
           refreshRevision,
           query.source
         )
       : ['explore-investigation', 'log', 'inactive'],
-    queryFn: logRoute
-      ? ({ signal }) => loadLogInvestigation(logRoute.logRecordUid, logRoute.window, signal, query.source)
+    queryFn: active
+      ? ({ signal }) => loadLogInvestigation(route.logRecordUid, route.window, signal, query.source)
       : skipToken,
     retry: false,
     refetchOnWindowFocus: false,
@@ -50,8 +53,8 @@ export function useLogInvestigationController(query: LogExploreQuery) {
   });
   return {
     state: logInvestigationState(query, route, request),
-    evidenceCurrent: !request.isPlaceholderData && !request.isFetching && !request.error,
-    refetch: () => (logRoute ? request.refetch().then(() => undefined) : Promise.resolve())
+    evidenceCurrent: active && !request.isPlaceholderData && !request.isFetching && !request.error,
+    refetch: () => (active ? request.refetch().then(() => undefined) : Promise.resolve())
   };
 }
 

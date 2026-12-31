@@ -36,7 +36,9 @@ function fetchWithAvailableRefresh() {
   const fetchMock = vi
     .fn<typeof fetch>()
     .mockImplementation(input =>
-      Promise.resolve(response(input === '/api/ui/session/refresh' ? renewed : anonymousSession))
+      Promise.resolve(
+        response(input === '/api/ui/session/refresh' ? { ...renewed, roles: ['admin'] } : anonymousSession)
+      )
     );
   vi.stubGlobal('fetch', fetchMock);
   return fetchMock;

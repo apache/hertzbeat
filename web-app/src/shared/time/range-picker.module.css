@@ -1,0 +1,81 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+.popup {
+  max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+@media (width <= 600px) {
+  .popup {
+    width: calc(100dvw - 16px);
+    max-width: calc(100dvw - 16px);
+    max-height: calc(100dvh - 16px);
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
+  .popup :global(.ant-picker-panel-layout > div) {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .popup :global(.ant-picker-panel) {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+  }
+
+  .popup :global(.ant-picker-footer),
+  .popup :global(.ant-picker-footer-extra) {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+  }
+}
+
+@media (width <= 480px) {
+  .range {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    padding-block: 6px;
+  }
+  .range :global(.ant-picker-input) {
+    flex: none;
+    width: 100%;
+  }
+  .range :global(.ant-picker-input:first-child) {
+    padding-right: 24px;
+  }
+  .range :global(.ant-picker-range-separator),
+  .range :global(.ant-picker-active-bar) {
+    display: none;
+  }
+  .range :global(.ant-picker-suffix) {
+    position: absolute;
+    top: 8px;
+    right: 12px;
+  }
+}

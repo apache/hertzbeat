@@ -45,10 +45,7 @@ final class InstrumentationSourceCatalogV2Builder {
                 group("applications"),
                 group("collectors"),
                 group("logs"),
-                group("infrastructure"),
-                group("cloud"),
-                group("databases"),
-                group("messaging"));
+                group("infrastructure"));
         List<SourceEntry> sources = List.of(
                 source(
                         "quick_start",
@@ -80,11 +77,11 @@ final class InstrumentationSourceCatalogV2Builder {
                         Support.SUPPORTED,
                         List.of("go_go_generic_sdk", "go_ebpf_preview")),
                 application("other_languages", Support.PREVIEW, List.of("generic_generic_sdk_preview")),
-                application("ruby", Support.PREVIEW, List.of("generic_generic_sdk_preview")),
-                application("rust", Support.PREVIEW, List.of("generic_generic_sdk_preview")),
-                application("elixir", Support.PREVIEW, List.of("generic_generic_sdk_preview")),
-                application("swift", Support.PREVIEW, List.of("generic_generic_sdk_preview")),
-                application("cpp", Support.PREVIEW, List.of("generic_generic_sdk_preview")),
+                application("ruby", Support.SUPPORTED, List.of("ruby_sdk")),
+                application("rust", Support.SUPPORTED, List.of("rust_sdk")),
+                application("elixir", Support.SUPPORTED, List.of("elixir_sdk")),
+                application("swift", Support.SUPPORTED, List.of("swift_sdk")),
+                application("cpp", Support.SUPPORTED, List.of("cpp_sdk")),
                 existing(
                         "hertzbeat_hybrid_collector",
                         List.of("collectors"),
@@ -97,50 +94,37 @@ final class InstrumentationSourceCatalogV2Builder {
                         "https://opentelemetry.io/docs/collector/"),
                 existing(
                         "logstash",
-                        List.of("collectors", "logs"),
-                        Support.PREVIEW,
+                        List.of("logs", "collectors"),
+                        Support.SUPPORTED,
                         "https://www.elastic.co/docs/reference/logstash/plugins/plugins-outputs-tcp"),
                 existing(
                         "vector",
-                        List.of("collectors", "logs"),
-                        Support.PREVIEW,
+                        List.of("logs", "collectors"),
+                        Support.SUPPORTED,
                         "https://vector.dev/docs/reference/configuration/sinks/opentelemetry/"),
                 existing(
                         "hertzbeat_host_metrics",
-                        List.of("infrastructure"),
+                        List.of("infrastructure", "collectors"),
                         Support.SUPPORTED,
                         null),
                 existing(
                         "hertzbeat_prometheus",
-                        List.of("infrastructure"),
+                        List.of("infrastructure", "collectors"),
                         Support.SUPPORTED,
                         null),
                 existing(
                         "hertzbeat_file_logs",
-                        List.of("logs"),
+                        List.of("logs", "collectors"),
                         Support.SUPPORTED,
                         null),
-                unsupported("fluent_bit", "logs"),
-                unsupported("fluentd", "logs"),
-                unsupported("syslog", "logs"),
-                unsupported("http_logs", "logs"),
-                unsupported("docker", "infrastructure"),
-                unsupported("kubernetes", "infrastructure"),
-                unsupported("nginx", "infrastructure"),
-                unsupported("postgresql", "databases"),
-                unsupported("mysql", "databases"),
-                unsupported("redis", "databases"),
-                unsupported("mongodb", "databases"),
-                unsupported("kafka", "messaging"),
-                unsupported("rabbitmq", "messaging"),
-                unsupported("aws_ec2", "cloud"),
-                unsupported("aws_rds", "cloud"),
-                unsupported("aws_lambda", "cloud"),
-                unsupported("aws_eks", "cloud"),
-                unsupported("azure_vm", "cloud"),
-                unsupported("azure_aks", "cloud"),
-                unsupported("gcp_compute_engine", "cloud"),
-                unsupported("gcp_gke", "cloud"));
+                existing("fluent_bit", List.of("logs", "collectors"), Support.SUPPORTED,
+                        "https://docs.fluentbit.io/manual/data-pipeline/outputs/forward"),
+                existing("fluentd", List.of("logs", "collectors"), Support.SUPPORTED,
+                        "https://docs.fluentd.org/output/forward"),
+                existing("syslog", List.of("logs", "collectors"), Support.SUPPORTED,
+                        "https://www.rfc-editor.org/rfc/rfc5424"),
+                existing("nginx", List.of("logs", "infrastructure", "collectors"), Support.SUPPORTED,
+                        "https://nginx.org/en/docs/http/ngx_http_log_module.html"));
         validate(sources);
         return new Directory(groups, sources);
     }
@@ -168,20 +152,6 @@ final class InstrumentationSourceCatalogV2Builder {
                 SourceKind.EXISTING_OPENTELEMETRY,
                 List.of(id),
                 documentationUrl);
-    }
-
-    private SourceEntry unsupported(String id, String group) {
-        return new SourceEntry(
-                id,
-                labelKey(id),
-                descriptionKey(id),
-                iconKey(id),
-                List.of(group),
-                Support.UNSUPPORTED,
-                null,
-                List.of(),
-                signals(Capability.UNSUPPORTED, Capability.UNSUPPORTED, Capability.UNSUPPORTED),
-                null);
     }
 
     private SourceEntry source(

@@ -17,7 +17,7 @@
 
 import { act, renderHook, waitFor, cleanup } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import type { PropsWithChildren } from 'react';
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { GlobalTimeProvider, RouteTimeProvider } from '@/shared/time';
@@ -67,10 +67,13 @@ beforeEach(() => {
   vi.mocked(loadEntityRedSignal).mockRejectedValue(new Error('unavailable'));
 });
 afterEach(cleanup);
-function wrapper(path: string) {
+function wrapper(path: string, serviceMapSearch?: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const url = new URL(path, 'https://hertzbeat.local');
   return ({ children }: PropsWithChildren) => (
-    <MemoryRouter initialEntries={[path]}>
+    <MemoryRouter
+      initialEntries={[{ pathname: url.pathname, search: url.search, hash: url.hash, state: { serviceMapSearch } }]}
+    >
       <QueryClientProvider client={client}>
         <GlobalTimeProvider>
           <RouteTimeProvider policy="route_owned" canonicalizeInvalidExact={false}>
@@ -82,6 +85,119 @@ function wrapper(path: string) {
   );
 }
 describe('services query controller boundaries', () => {
+  it('keeps the directory focus request local to the return entry', async () => {
+    const original = '?sourceKind=otlp-trace-call&edgeId=selected-call';
+    const { result } = renderHook(() => ({ page: useServicesController(), location: useLocation() }), {
+      wrapper: wrapper(base + '&entityId=7&view=registered', original)
+    });
+    act(() => result.current.page.actions.directory());
+    await waitFor(() => expect(result.current.page.state.returnRowId).toBe('7'));
+    expect(result.current.location.state?.serviceMapSearch).toBe(original);
+    expect(result.current.location.search).not.toContain('serviceReturnRow');
+    act(() => result.current.page.actions.page(2));
+    expect(result.current.page.state.returnRowId).toBeUndefined();
+    expect(result.current.location.state?.serviceMapSearch).toBe(original);
+  });
+
+  it('keeps page, originating map and exact window on a whitespace-only filter edit', async () => {
+    const original = '?sourceKind=otlp-trace-call&edgeId=selected-call';
+    const { result } = renderHook(() => ({ page: useServicesController(), location: useLocation() }), {
+      wrapper: wrapper(base + '&search=pay&environmentFilter=qa&pageIndex=2', original)
+    });
+    await waitFor(() => expect(result.current.page.state.performance?.kind).toBe('ready'));
+    const before = result.current.page.state.query;
+    act(() => result.current.page.actions.updateDraft({ search: '  pay ', environment: ' qa  ' }));
+    act(() => result.current.page.actions.query());
+    expect(result.current.page.state.query).toEqual(before);
+    expect(result.current.location.state?.serviceMapSearch).toBe(original);
+    expect(result.current.page.state.draft).toEqual({ search: 'pay', environment: 'qa' });
+    act(() => result.current.page.actions.updateDraft({ search: ' cart ', environment: '  ' }));
+    act(() => result.current.page.actions.query());
+    expect(result.current.page.state.query).toMatchObject({
+      search: 'cart',
+      start: before.start,
+      end: before.end,
+      timeZone: 'UTC'
+    });
+    expect(result.current.page.state.query.pageIndex).toBeUndefined();
+    expect(result.current.page.state.query.environmentFilter).toBeUndefined();
+    expect(result.current.location.state?.serviceMapSearch).toBeUndefined();
+  });
+
+  it('retains the originating map through the initial list window and sorting until the scope changes', async () => {
+    const original = '?sourceKind=otlp-trace-call&edgeId=selected-call';
+    const { result } = renderHook(() => ({ page: useServicesController(), location: useLocation() }), {
+      wrapper: wrapper('/observability/services?timeZone=Pacific%2FAuckland', original)
+    });
+    await waitFor(() => expect(result.current.location.search).toContain('start='));
+    expect(result.current.page.state.query.timeZone).toBe('Pacific/Auckland');
+    expect(result.current.location.state.serviceMapSearch).toBe(original);
+    act(() => result.current.page.actions.directoryQuery({ sort: 'name' }));
+    expect(result.current.location.state.serviceMapSearch).toBe(original);
+    act(() => result.current.page.actions.directoryQuery({ environmentFilter: 'production' }));
+    expect(result.current.location.state?.serviceMapSearch).toBeUndefined();
+  });
+  it.each([
+    { timeZone: 'UTC', start: '15:06:40', end: '15:07:40' },
+    { timeZone: ' UTC ', start: '15:06:40', end: '15:07:40' },
+    { timeZone: 'America/New_York', start: '11:06:40', end: '11:07:40' }
+  ])('renders the exact window in its route timezone $timeZone', async ({ timeZone, start, end }) => {
+    const { result } = renderHook(useServicesController, {
+      wrapper: wrapper(base.replace('UTC', encodeURIComponent(timeZone)))
+    });
+    await waitFor(() => expect(result.current.state.performance?.kind).toBe('ready'));
+    expect(result.current.state.timeLabel).toContain(start);
+    expect(result.current.state.timeLabel).toContain(end);
+    expect(result.current.state.query.timeZone).toBe(timeZone.trim());
+  });
+
+  it('keeps an invalid timezone out of the time readout and signal requests', async () => {
+    const { result } = renderHook(useServicesController, {
+      wrapper: wrapper(`${base.replace('UTC', 'Invalid%2FZone')}&entityId=7`)
+    });
+    await waitFor(() => expect(result.current.state.detail.kind).toBe('ready'));
+    expect(result.current.state.validWindow).toBe(false);
+    expect(result.current.state.timeLabel).toBe('');
+    expect(loadServiceOperations).not.toHaveBeenCalled();
+    expect(loadEntityRedSignal).not.toHaveBeenCalled();
+  });
+
+  it('never issues a ranking request for invalid windows, even on explicit refresh', () => {
+    const { result } = renderHook(useServicesController, { wrapper: wrapper(base + '&start=1') });
+    expect(result.current.state.validWindow).toBe(false);
+    act(() => result.current.actions.refresh());
+    expect(loadServicePerformance).not.toHaveBeenCalled();
+  });
+  it('preserves the ranking window and directory scope when navigating between deployments', async () => {
+    const route = base + '&search=shop&environmentFilter=prod&pageIndex=3&sort=name&order=asc';
+    const { result } = renderHook(() => ({ page: useServicesController(), location: useLocation() }), {
+      wrapper: wrapper(route)
+    });
+    await waitFor(() => expect(result.current.page.state.performance?.kind).toBe('ready'));
+    const identity = {
+      workspaceId: 'default',
+      entityId: '7',
+      entityType: 'service',
+      serviceName: 'checkout',
+      serviceNamespace: 'store',
+      deploymentEnvironment: 'test'
+    };
+    act(() => result.current.page.actions.select(7, identity));
+    await waitFor(() => expect(result.current.page.state.detail.kind).toBe('ready'));
+    expect(result.current.page.state.query).toMatchObject({
+      serviceName: 'checkout',
+      environment: 'test',
+      environmentFilter: 'prod',
+      pageIndex: 3
+    });
+    const record = new URL(result.current.page.state.paths.entity!, 'https://example.test');
+    expect(record.searchParams.get('returnTo')).toContain('pageIndex=3');
+    expect(record.searchParams.get('start')).toEqual('1750000000000');
+    const endpoint = result.current.page.state.paths.endpoints!;
+    act(() => result.current.page.actions.open(endpoint));
+    expect(result.current.location.state.serviceListSearch).toContain('entityId=7');
+    expect(result.current.location.state.serviceListSearch).toContain('pageIndex=3');
+  });
   it('keeps two invalid time markers through service selection and refresh until an explicit preset Query', async () => {
     const { result } = renderHook(useServicesController, {
       wrapper: wrapper('/observability/services?start=broken&end=broken&timeZone=UTC')

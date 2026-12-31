@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import { Popover } from 'antd';
+import { Modal, Popover } from 'antd';
 import type { TFunction } from 'i18next';
 import { useId, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -31,87 +31,52 @@ import { settingsPaths } from '@/shared/settings/settings-routes';
 import styles from './hertzbeat-shell-status.module.css';
 
 export function ShellStatusSpine({
+  compact = false,
   locale,
   runtime,
   t
 }: {
+  compact?: boolean;
   locale: string | undefined;
   runtime: RuntimeStatusViewModel;
   t: TFunction;
 }) {
-  if (runtime.state === 'loading') return <UnobservedSpine loading t={t} />;
-  if (runtime.state === 'request-failed') return <UnobservedSpine requestFailure={runtime.failure} t={t} />;
   const { snapshot } = runtime;
+  const common = {
+    locale,
+    t,
+    loading: runtime.state === 'loading',
+    requestFailure: runtime.state === 'request-failed' ? runtime.failure : undefined,
+    observedAt: snapshot?.observedAt
+  };
+  const slots: StatusSlotProps[] = [
+    {
+      ...common,
+      id: 'server',
+      label: t('shell.status.server'),
+      managementPath: settingsPaths.system,
+      status: snapshot?.server
+    },
+    {
+      ...common,
+      id: 'greptime',
+      label: t('shell.status.greptime'),
+      managementPath: settingsPaths.deployment,
+      status: snapshot?.storage
+    },
+    {
+      ...common,
+      id: 'collector',
+      label: t('shell.status.collector'),
+      managementPath: settingsPaths.collectors,
+      status: snapshot?.collectors,
+      collectorCounts: snapshot?.collectors,
+      lastReportedAt: snapshot ? observedCollectorReportTime(snapshot.collectors) : undefined
+    }
+  ];
   return (
     <div className={styles.statusSpine} aria-label={t('shell.status.summary')}>
-      <StatusSlot
-        id="server"
-        label={t('shell.status.server')}
-        locale={locale}
-        managementPath={settingsPaths.system}
-        observedAt={snapshot.observedAt}
-        status={snapshot.server}
-        t={t}
-      />
-      <StatusSlot
-        id="greptime"
-        label={t('shell.status.greptime')}
-        locale={locale}
-        managementPath={settingsPaths.deployment}
-        observedAt={snapshot.observedAt}
-        status={snapshot.storage}
-        t={t}
-      />
-      <StatusSlot
-        collectorCounts={snapshot.collectors}
-        id="collector"
-        label={t('shell.status.collector')}
-        lastReportedAt={observedCollectorReportTime(snapshot.collectors)}
-        locale={locale}
-        managementPath={settingsPaths.collectors}
-        observedAt={snapshot.observedAt}
-        status={snapshot.collectors}
-        t={t}
-      />
-    </div>
-  );
-}
-
-function UnobservedSpine({
-  loading = false,
-  requestFailure,
-  t
-}: {
-  loading?: boolean;
-  requestFailure?: RuntimeStatusRequestFailure | undefined;
-  t: TFunction;
-}) {
-  return (
-    <div className={styles.statusSpine} aria-label={t('shell.status.summary')}>
-      <StatusSlot
-        id="server"
-        label={t('shell.status.server')}
-        loading={loading}
-        managementPath={settingsPaths.system}
-        requestFailure={requestFailure}
-        t={t}
-      />
-      <StatusSlot
-        id="greptime"
-        label={t('shell.status.greptime')}
-        loading={loading}
-        managementPath={settingsPaths.deployment}
-        requestFailure={requestFailure}
-        t={t}
-      />
-      <StatusSlot
-        id="collector"
-        label={t('shell.status.collector')}
-        loading={loading}
-        managementPath={settingsPaths.collectors}
-        requestFailure={requestFailure}
-        t={t}
-      />
+      {compact ? <StatusSummary slots={slots} t={t} /> : slots.map(slot => <StatusSlot key={slot.id} {...slot} />)}
     </div>
   );
 }
@@ -130,38 +95,85 @@ type StatusSlotProps = {
   t: TFunction;
 };
 
+function StatusSummary({ slots, t }: { slots: StatusSlotProps[]; t: TFunction }) {
+  const [open, setOpen] = useState(false);
+  const states = slots.map(statusSlotState);
+  const priority = ['unavailable', 'degraded', 'unknown', 'loading'] as const;
+  const state = priority.find(value => states.includes(value)) ?? 'available';
+  const label = t('shell.status.summary');
+  const value = t(`shell.status.state.${state}`);
+  return (
+    <>
+      <button
+        className={`${styles.statusSlot} ${styles.statusSummary}`}
+        data-status={state}
+        type="button"
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        aria-label={`${label}: ${value}`}
+        onClick={() => setOpen(true)}
+      >
+        <span className={styles.statusDot} aria-hidden="true" />
+        <span className={styles.statusSummaryText}>
+          {label}
+          <small className={styles.statusValue}>{value}</small>
+        </span>
+      </button>
+      <Modal title={label} open={open} footer={null} onCancel={() => setOpen(false)} destroyOnHidden>
+        <div className={styles.statusOverview}>
+          {slots.map(slot => (
+            <StatusDetails key={slot.id} slot={slot} onNavigate={() => setOpen(false)} />
+          ))}
+        </div>
+      </Modal>
+    </>
+  );
+}
+
+function StatusDetails({
+  slot,
+  detailsId,
+  onNavigate
+}: {
+  slot: StatusSlotProps;
+  detailsId?: string;
+  onNavigate?: () => void;
+}) {
+  const state = statusSlotState(slot);
+  return (
+    <div
+      className={styles.statusPopover}
+      data-status={state}
+      id={detailsId}
+      role={detailsId ? 'dialog' : 'group'}
+      aria-label={slot.t('shell.status.details', { label: slot.label })}
+    >
+      <div className={styles.statusPopoverHeader}>
+        <strong>{slot.label}</strong>
+        <span>{slot.t(`shell.status.state.${state}`)}</span>
+      </div>
+      <ul className={styles.statusPopoverEvidence}>
+        {statusContextItems(slot).map((item, index) => (
+          <li key={`${slot.id}-${index}`}>{item}</li>
+        ))}
+      </ul>
+      <Link className={styles.statusPopoverLink} to={slot.managementPath} onClick={onNavigate}>
+        {slot.t('shell.status.openManagement')}
+      </Link>
+    </div>
+  );
+}
+
 function StatusSlot(props: StatusSlotProps) {
   const detailsId = useId();
   const [open, setOpen] = useState(false);
   const state = statusSlotState(props);
   const stateLabel = props.t(`shell.status.state.${state}`);
-  const contextItems = statusContextItems(props);
-  const context = contextItems.join(' · ');
+  const context = statusContextItems(props).join(' · ');
   const description = `${props.label}: ${stateLabel} · ${context}`;
   return (
     <Popover
-      content={
-        <div
-          className={styles.statusPopover}
-          data-status={state}
-          id={detailsId}
-          role="dialog"
-          aria-label={props.t('shell.status.details', { label: props.label })}
-        >
-          <div className={styles.statusPopoverHeader}>
-            <strong>{props.label}</strong>
-            <span>{stateLabel}</span>
-          </div>
-          <ul className={styles.statusPopoverEvidence}>
-            {contextItems.map((item, index) => (
-              <li key={`${props.id}-${index}`}>{item}</li>
-            ))}
-          </ul>
-          <Link className={styles.statusPopoverLink} to={props.managementPath}>
-            {props.t('shell.status.openManagement')}
-          </Link>
-        </div>
-      }
+      content={<StatusDetails slot={props} detailsId={detailsId} />}
       open={open}
       placement="bottomLeft"
       trigger="click"
