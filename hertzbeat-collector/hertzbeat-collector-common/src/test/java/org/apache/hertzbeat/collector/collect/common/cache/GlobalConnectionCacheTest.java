@@ -20,8 +20,11 @@ package org.apache.hertzbeat.collector.collect.common.cache;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -148,6 +151,104 @@ class GlobalConnectionCacheTest {
             executor.shutdownNow();
             assertTrue(executor.awaitTermination(5, TimeUnit.SECONDS));
             globalConnectionCache.removeCache("race");
+        }
+    }
+
+    @Test
+    void addCacheClosesConcurrentlyInsertedConnectionInsteadOfLeaking() {
+        TestConnection concurrent = new TestConnection();
+        TestConnection replacement = new TestConnection();
+        CallbackConnection initial = new CallbackConnection(
+                () -> globalConnectionCache.addCache("leak-key", concurrent));
+        globalConnectionCache.addCache("leak-key", initial);
+
+        globalConnectionCache.addCache("leak-key", replacement);
+
+        AbstractConnection<?> active = globalConnectionCache.getCache("leak-key", false).orElseThrow();
+        assertEquals(1, initial.closeCount.get());
+        if (active == replacement) {
+            assertEquals(0, replacement.closeCount.get());
+            assertEquals(1, concurrent.closeCount.get());
+        } else {
+            assertSame(concurrent, active);
+            assertEquals(0, concurrent.closeCount.get());
+            assertEquals(1, replacement.closeCount.get());
+        }
+        globalConnectionCache.removeCache("leak-key");
+        assertEquals(1, concurrent.closeCount.get());
+        assertEquals(1, replacement.closeCount.get());
+    }
+
+    @Test
+    void addCacheWithNullValueDoesNotEvictExistingConnection() {
+        TestConnection existing = new TestConnection();
+        globalConnectionCache.addCache("non-null", existing);
+
+        assertThrows(NullPointerException.class, () -> globalConnectionCache.addCache("non-null", null));
+
+        assertSame(existing, globalConnectionCache.getCache("non-null", false).orElseThrow());
+        assertEquals(0, existing.closeCount.get());
+    }
+
+    @Test
+    void addCacheWithMaxTimeoutDoesNotOverflowAsExpired() {
+        TestConnection connection = new TestConnection();
+        globalConnectionCache.addCache("max-ttl", connection, Long.MAX_VALUE);
+
+        assertSame(connection, globalConnectionCache.getCache("max-ttl", false).orElseThrow());
+        assertEquals(0, connection.closeCount.get());
+    }
+
+    @Test
+    void concurrentAddAndGetClosesEveryReplacedConnectionExactlyOnce() throws Exception {
+        int iterations = 200;
+        List<TestConnection> created = new ArrayList<>(iterations);
+        for (int i = 0; i < iterations; i++) {
+            created.add(new TestConnection());
+        }
+        AtomicBoolean done = new AtomicBoolean(false);
+        var readerExecutor = Executors.newSingleThreadExecutor();
+        try {
+            var reader = readerExecutor.submit(() -> {
+                while (!done.get()) {
+                    globalConnectionCache.getCache("hot", true);
+                }
+            });
+            for (TestConnection conn : created) {
+                globalConnectionCache.addCache("hot", conn, 60_000L);
+            }
+            done.set(true);
+            reader.get(5, TimeUnit.SECONDS);
+            globalConnectionCache.removeCache("hot");
+        } finally {
+            done.set(true);
+            readerExecutor.shutdownNow();
+            assertTrue(readerExecutor.awaitTermination(5, TimeUnit.SECONDS));
+        }
+        for (TestConnection conn : created) {
+            assertEquals(1, conn.closeCount.get());
+        }
+    }
+
+    private static final class CallbackConnection extends AbstractConnection<Object> {
+
+        private final Runnable onClose;
+
+        private final AtomicInteger closeCount = new AtomicInteger();
+
+        private CallbackConnection(Runnable onClose) {
+            this.onClose = onClose;
+        }
+
+        @Override
+        public Object getConnection() {
+            return this;
+        }
+
+        @Override
+        public void closeConnection() {
+            closeCount.incrementAndGet();
+            onClose.run();
         }
     }
 
