@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import java.util.HashMap;
 import java.util.Map;
+import org.apache.hertzbeat.common.entity.log.LogEntry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -110,6 +111,25 @@ class AlertTemplateUtilTest {
         // A missing metric value must not fall back to an unrelated nested property.
         param.put("physical.memory.total", null);
         assertEquals("NullValue", AlertTemplateUtil.render("${physical.memory.total}", param));
+    }
+
+    @Test
+    void renderNormalizedLogKeys() {
+        LogEntry log = LogEntry.builder()
+                .resource(Map.of("service_name", "proof-service"))
+                .attributes(Map.of("http_request_method", "GET"))
+                .build();
+        assertEquals("proof-service GET", AlertTemplateUtil.render(
+                "${log.resource.service.name} ${log.attributes.http.request.method}", Map.of("log", log)));
+    }
+
+    @Test
+    void preserveNestedAndLiteralLogKeysBeforeNormalizedKeys() {
+        Map<String, Object> resource = Map.of("service", Map.of("name", "nested"), "service_name", "normalized",
+                "host.name", "literal", "host_name", "normalized");
+        Map<String, Object> data = Map.of("log", Map.of("resource", resource), "other", Map.of("resource", resource));
+        assertEquals("nested literal NullValue", AlertTemplateUtil.render(
+                "${log.resource.service.name} ${log.resource.host.name} ${other.resource.host.name}", data));
     }
 
     @Test
