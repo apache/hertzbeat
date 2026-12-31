@@ -63,6 +63,10 @@ public interface AgentRunDao extends JpaRepository<AgentRun, Long> {
 
     boolean existsBySessionIdAndStatusIn(Long sessionId, List<String> statuses);
 
+    /** Find active runs for selected entry types ordered deterministically for startup recovery. */
+    List<AgentRun> findByEntryTypeInAndStatusInOrderByIdAsc(
+            Collection<String> entryTypes, Collection<String> statuses);
+
     @Query(
             "select distinct run.sessionId from AgentRun run where run.sessionId in :sessionIds and"
                     + " run.status in ('CREATED', 'RUNNING')")
@@ -83,6 +87,24 @@ public interface AgentRunDao extends JpaRepository<AgentRun, Long> {
             @Param("runId") Long runId,
             @Param("activeStatuses") Collection<String> activeStatuses,
             @Param("cancelledStatus") String cancelledStatus,
+            @Param("reason") String reason,
+            @Param("transitionAt") java.time.LocalDateTime transitionAt);
+
+    /** Transition an active run to a terminal failure or recovery state only while still active. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(
+            """
+            update AgentRun run
+            set run.status = :targetStatus,
+                run.errorMessage = :reason,
+                run.completedAt = :transitionAt,
+                run.gmtUpdate = :transitionAt
+            where run.id = :runId and run.status in :activeStatuses
+            """)
+    int transitionIfActive(
+            @Param("runId") Long runId,
+            @Param("activeStatuses") Collection<String> activeStatuses,
+            @Param("targetStatus") String targetStatus,
             @Param("reason") String reason,
             @Param("transitionAt") java.time.LocalDateTime transitionAt);
 }

@@ -254,6 +254,65 @@ class AgentToolCallLedgerServiceTest {
         assertFalse(failed.getErrorMessage().contains("abc123"));
     }
 
+    @Test
+    void classifyInterruptedMutationShouldDistinguishNoneExecutedAndInFlight() {
+        AgentToolCallLedgerService service = new AgentToolCallLedgerService(toolCallDao);
+        assertEquals(
+                AgentToolCallLedgerService.InterruptedMutationState.NONE,
+                service.classifyInterruptedMutation(null));
+
+        when(toolCallDao.findByRunIdOrderByGmtCreateAsc(10L))
+                .thenReturn(
+                        List.of(
+                                AgentToolCall.builder()
+                                        .risk(AgentToolRisk.READ.name())
+                                        .status(AgentToolStatus.RUNNING.name())
+                                        .build(),
+                                AgentToolCall.builder()
+                                        .risk(AgentToolRisk.CHANGE.name())
+                                        .status(AgentToolStatus.WAITING_APPROVAL.name())
+                                        .build(),
+                                AgentToolCall.builder()
+                                        .risk(AgentToolRisk.DANGEROUS.name())
+                                        .status(AgentToolStatus.DENIED.name())
+                                        .build()));
+        assertEquals(
+                AgentToolCallLedgerService.InterruptedMutationState.NONE,
+                service.classifyInterruptedMutation(10L));
+
+        when(toolCallDao.findByRunIdOrderByGmtCreateAsc(11L))
+                .thenReturn(
+                        List.of(
+                                AgentToolCall.builder()
+                                        .risk(AgentToolRisk.CHANGE.name())
+                                        .status(AgentToolStatus.SUCCEEDED.name())
+                                        .build()));
+        assertEquals(
+                AgentToolCallLedgerService.InterruptedMutationState.EXECUTED,
+                service.classifyInterruptedMutation(11L));
+
+        when(toolCallDao.findByRunIdOrderByGmtCreateAsc(12L))
+                .thenReturn(
+                        List.of(
+                                AgentToolCall.builder()
+                                        .risk(AgentToolRisk.CHANGE.name())
+                                        .status(AgentToolStatus.SUCCEEDED.name())
+                                        .build(),
+                                AgentToolCall.builder()
+                                        .risk(AgentToolRisk.CHANGE.name())
+                                        .status(AgentToolStatus.RUNNING.name())
+                                        .build()));
+        assertEquals(
+                AgentToolCallLedgerService.InterruptedMutationState.IN_FLIGHT,
+                service.classifyInterruptedMutation(12L));
+
+        when(toolCallDao.findByRunIdOrderByGmtCreateAsc(13L))
+                .thenReturn(List.of(AgentToolCall.builder().risk(null).status(null).build()));
+        assertEquals(
+                AgentToolCallLedgerService.InterruptedMutationState.IN_FLIGHT,
+                service.classifyInterruptedMutation(13L));
+    }
+
     private AgentToolExecutionRequest request() {
         Map<String, Object> arguments = new LinkedHashMap<>();
         arguments.put("pageSize", 1);
