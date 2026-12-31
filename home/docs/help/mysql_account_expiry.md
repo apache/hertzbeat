@@ -8,17 +8,18 @@ keywords:
   - mysql security monitoring
 ---
 
-> Monitor MySQL database account password expiration information.
+The `account_expiry` metric set reads one row per MySQL account from `mysql.user`.
+Use both `user` and `host` to identify an account.
 
-## Collection Metric
+## Account expiry metrics
 
-### Metric set：account_expiry
+| Metric | Description |
+| --- | --- |
+| `user` | MySQL user name. |
+| `host` | Host part of the MySQL account name. |
+| `days_left` | Password lifetime in days minus the number of calendar days since the last password change. |
+| `password_expired` | Value of the `password_expired` column in `mysql.user`. |
 
-| Metric name           | Metric unit | Metric help description                              |
-|-----------------------|-------------|------------------------------------------------------|
-| user                  | none        | MySQL account username                               |
-| host                  | none        | Host from which the account is allowed to connect    |
-| password_lifetime     | day         | Password validity period in days                     |
-| password_last_changed | timestamp   | Time when the password was last changed              |
-| password_expired      | none        | Whether the account password is expired (true/false) |
-| days_left             | day         | Remaining days before password expiration            |
+The query uses `password_lifetime` and `password_last_changed` to calculate `days_left`.
+It does not return them as separate metrics. If either is `NULL`, the query returns
+`NULL` for `days_left`. This does not mean that the password expires today.

@@ -187,6 +187,7 @@
           "label": "database",
           "items": [
             "help/mysql",
+            "help/mysql_account_expiry",
             "help/mariadb",
             "help/postgresql",
             "help/greenplum",
