@@ -42,15 +42,11 @@ public final class ScriptResponseParser {
             log.error("ssh response data not enough: {}", result);
             return;
         }
-        boolean contains = lines[0].contains("=");
+        int tab = lines[0].indexOf('\t');
+        int equals = lines[0].indexOf('=');
+        String delimiter = equals >= 0 && (tab < 0 || equals < tab) ? "=" : "\t";
         Map<String, String> mapValue = Arrays.stream(lines)
-                .map(item -> {
-                    if (contains) {
-                        return item.split("=", 2);
-                    } else {
-                        return item.split("\t");
-                    }
-                })
+                .map(item -> item.split(delimiter, 2))
                 .filter(item -> item.length == 2)
                 .collect(Collectors.toMap(x -> x[0], x -> x[1]));
 
