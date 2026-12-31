@@ -79,9 +79,9 @@ public class OnlineParser {
         final Map<String, MetricFamily> metricFamilyMap = new ConcurrentHashMap<>(10);
         int sampleCount = 0;
         try {
-            int i = getChar(inputStream);
-            while (i != -1) {
-                if (i == '#' || i == '\n') {
+            int i;
+            while ((i = nextLineStart(inputStream)) != -1) {
+                if (i == '#') {
                     skipToLineEnd(inputStream).maybeEol().maybeEof().noElse();
                 } else {
                     if (sampleCount >= maxSamples) {
@@ -91,11 +91,6 @@ public class OnlineParser {
                     stringBuilder.append((char) i);
                     parseMetric(inputStream, metricFamilyMap, stringBuilder);
                     sampleCount++;
-                }
-                i = getChar(inputStream);
-                // To address the `\n\r` scenario, it is necessary to skip
-                if (i == '\r') {
-                    i = getChar(inputStream);
                 }
             }
         } catch (FormatException e) {
@@ -129,9 +124,9 @@ public class OnlineParser {
     public static Map<String, MetricFamily> parseMetrics(InputStream inputStream, String metric) throws IOException {
         Map<String, MetricFamily> metricFamilyMap = new ConcurrentHashMap<>(10);
         try {
-            int i = getChar(inputStream);
-            while (i != -1) {
-                if (i == '#' || i == '\n') {
+            int i;
+            while ((i = nextLineStart(inputStream)) != -1) {
+                if (i == '#') {
                     skipToLineEnd(inputStream).maybeEol().maybeEof().noElse();
                 } else {
                     StringBuilder stringBuilder = new StringBuilder();
@@ -148,11 +143,6 @@ public class OnlineParser {
                     } else {
                         skipToLineEnd(inputStream).maybeEol().maybeEof().noElse();
                     }
-                }
-                i = getChar(inputStream);
-                // To address the `\n\r` scenario, it is necessary to skip
-                if (i == '\r') {
-                    i = getChar(inputStream);
                 }
             }
         } catch (FormatException e) {
@@ -204,21 +194,16 @@ public class OnlineParser {
         stringBuilder.append((char) i);
         i = parseOneDouble(inputStream, stringBuilder).maybeSpace().maybeEol().maybeEof().noElse();
         metric.setValue(toDouble(stringBuilder.toString()));
-        if (i == '\n' || i == -1) {
-            metricFamily.getMetricList().add(metric);
-            return new CharChecker(i);
+        if (isSpace(i)) {
+            i = skipSpaces(inputStream).getInt();
         }
-
-        i = skipSpaces(inputStream).getInt();
-        stringBuilder.delete(0, stringBuilder.length());
-        stringBuilder.append((char) i);
-        i = skipOneLong(inputStream).maybeSpace().maybeEol().maybeEof().noElse();
-        if (i == '\n' || i == -1) {
-            metricFamily.getMetricList().add(metric);
-            return new CharChecker(i);
+        // Trailing whitespace does not imply a timestamp follows.
+        if (i != '\n' && i != '\r' && i != -1) {
+            i = skipOneLong(inputStream).maybeSpace().maybeEol().maybeEof().noElse();
+            if (isSpace(i)) {
+                i = skipSpaces(inputStream).maybeEol().maybeEof().noElse();
+            }
         }
-        i = skipSpaces(inputStream).maybeEol().maybeEof().noElse();
-
         metricFamily.getMetricList().add(metric);
         return new CharChecker(i);
     }
@@ -292,7 +277,7 @@ public class OnlineParser {
         }
 
         private CharChecker maybeEol() {
-            if (i == '\n') {
+            if (i == '\n' || i == '\r') {
                 satisfied = true;
             }
             return this;
@@ -515,6 +500,15 @@ public class OnlineParser {
         return -1;
     }
 
+    // At a line boundary, skip indentation and empty lines without consuming the next sample.
+    private static int nextLineStart(InputStream inputStream) throws IOException, FormatException {
+        int i = getChar(inputStream);
+        while (isSpace(i) || i == '\n' || i == '\r') {
+            i = getChar(inputStream);
+        }
+        return i;
+    }
+
     private static CharChecker skipSpaces(InputStream inputStream) throws IOException, FormatException {
         int i = getChar(inputStream);
         while (isSpace(i)) {
@@ -611,52 +605,9 @@ public class OnlineParser {
     }
 
     private static CharChecker parseMetric(InputStream inputStream, Map<String, MetricFamily> metricFamilyMap, StringBuilder stringBuilder) throws IOException, FormatException {
-        MetricFamily metricFamily;
-        MetricFamily.Metric metric = new MetricFamily.Metric();
-        int i = parseMetricName(inputStream, stringBuilder).maybeSpace().maybeLeftBracket().noElse();
+        int next = parseMetricName(inputStream, stringBuilder).maybeSpace().maybeLeftBracket().noElse();
         String metricName = stringBuilder.toString();
-        stringBuilder.delete(0, stringBuilder.length());
-
-        if (!metricFamilyMap.containsKey(metricName)) {
-            metricFamily = new MetricFamily();
-            metricFamily.setMetricList(new ArrayList<>());
-            metricFamily.setName(metricName);
-            metricFamilyMap.put(metricName, metricFamily);
-        } else {
-            metricFamily = metricFamilyMap.get(metricName);
-        }
-
-        if (isSpace(i)) {
-            i = skipSpaces(inputStream).getInt();
-        }
-
-        List<MetricFamily.Label> labelList = new LinkedList<>();
-        metric.setLabels(labelList);
-        if (i == '{') {
-            parseLabels(inputStream, stringBuilder, labelList);
-            i = skipSpaces(inputStream).getInt();
-        }
-
-        stringBuilder.delete(0, stringBuilder.length());
-        stringBuilder.append((char) i);
-        i = parseOneDouble(inputStream, stringBuilder).maybeSpace().maybeEol().maybeEof().noElse();
-        metric.setValue(toDouble(stringBuilder.toString()));
-        if (i == '\n' || i == -1) {
-            metricFamily.getMetricList().add(metric);
-            return new CharChecker(i);
-        }
-
-        i = skipSpaces(inputStream).getInt();
-        stringBuilder.delete(0, stringBuilder.length());
-        stringBuilder.append((char) i);
-        i = skipOneLong(inputStream).maybeSpace().maybeEol().maybeEof().noElse();
-        if (i == '\n' || i == -1) {
-            metricFamily.getMetricList().add(metric);
-            return new CharChecker(i);
-        }
-        i = skipSpaces(inputStream).maybeEol().maybeEof().noElse();
-
-        metricFamily.getMetricList().add(metric);
-        return new CharChecker(i);
+        stringBuilder.setLength(0);
+        return parseMetricFromName(inputStream, stringBuilder, metricFamilyMap, metricName, next);
     }
 }
