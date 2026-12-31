@@ -76,8 +76,8 @@ public class S7CollectImpl extends AbstractPlcCollectImpl {
     @Override
     protected String getConnectionString(Metrics metrics) {
         S7Protocol s7Protocol = metrics.getS7();
-        return "s7://" + s7Protocol.getHost() + ":" + s7Protocol.getPort() + "?remote-rack:" + s7Protocol.getRackId()
-                + "&remote-slot:" + s7Protocol.getSlotId() + "&controller-type=" + s7Protocol.getControllerType();
+        return "s7://" + s7Protocol.getHost() + ":" + s7Protocol.getPort() + "?remote-rack=" + s7Protocol.getRackId()
+                + "&remote-slot=" + s7Protocol.getSlotId() + "&controller-type=" + s7Protocol.getControllerType();
     }
 
     @Override
