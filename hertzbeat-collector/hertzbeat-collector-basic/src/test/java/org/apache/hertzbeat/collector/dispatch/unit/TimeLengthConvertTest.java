@@ -70,4 +70,12 @@ class TimeLengthConvertTest {
         assertEquals("1", result);
     }
 
+    @Test
+    void roundsNanosecondsToDaysOnlyOnce() {
+        // 4,320,000,000 ns is exactly 0.00005 days, halfway to the first displayed increment.
+        assertEquals("0", convert.convert("4319999999", "NS", "D"));
+        assertEquals("0.0001", convert.convert("4320000000", "NS", "D"));
+        assertEquals("0", convert.convert("-4319999999", "NS", "D"));
+        assertEquals("-0.0001", convert.convert("-4320000000", "NS", "D"));
+    }
 }

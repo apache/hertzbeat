@@ -55,9 +55,9 @@ public abstract class AbstractUnitConvert implements UnitConvert {
         wrappedValue = wrappedValue.multiply(new BigDecimal(multipleScale));
 
         Long divideScale = unitMap.get(newUnit.toUpperCase(Locale.ROOT));
-        wrappedValue = wrappedValue.divide(new BigDecimal(divideScale), 12, RoundingMode.HALF_UP);
+        wrappedValue = wrappedValue.divide(new BigDecimal(divideScale), 4, RoundingMode.HALF_UP);
 
-        return wrappedValue.setScale(4, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString();
+        return wrappedValue.stripTrailingZeros().toPlainString();
     }
 
     @Override
