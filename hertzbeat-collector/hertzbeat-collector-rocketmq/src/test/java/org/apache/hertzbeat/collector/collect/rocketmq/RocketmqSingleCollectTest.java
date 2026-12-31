@@ -25,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -51,7 +52,9 @@ import org.apache.hertzbeat.common.entity.message.CollectRep;
 import org.apache.rocketmq.common.MixAll;
 import org.apache.rocketmq.common.admin.ConsumeStats;
 import org.apache.rocketmq.common.protocol.body.ClusterInfo;
+import org.apache.rocketmq.common.protocol.body.KVTable;
 import org.apache.rocketmq.common.protocol.body.SubscriptionGroupWrapper;
+import org.apache.rocketmq.common.protocol.body.TopicList;
 import org.apache.rocketmq.common.protocol.route.BrokerData;
 import org.apache.rocketmq.common.subscription.SubscriptionGroupConfig;
 import org.apache.rocketmq.tools.admin.DefaultMQAdminExt;
@@ -136,6 +139,91 @@ public class RocketmqSingleCollectTest {
             Metrics metrics = Metrics.builder().rocketmq(mq).build();
             collect.collect(builder, metrics);
         });
+    }
+
+    @Test
+    void collectClusterSkipsConsumerAndTopicQueries() throws Exception {
+        try (var admins = mockConstruction(DefaultMQAdminExt.class, (admin, context) -> {
+            when(admin.examineBrokerClusterInfo()).thenReturn(createSingleBrokerClusterInfo());
+            KVTable stats = new KVTable();
+            stats.getTable().put("brokerVersionDesc", "V4_9_4");
+            when(admin.fetchBrokerRuntimeStats("127.0.0.1:10911")).thenReturn(stats);
+            when(admin.getAllSubscriptionGroup("127.0.0.1:10911", 3000L)).thenThrow(new RuntimeException("groups unavailable"));
+        })) {
+            var result = collectMetrics("$.clusterBrokerDataList.*", CLUSTER_FIELDS);
+
+            assertEquals(CollectRep.Code.SUCCESS, result.getCode());
+            assertRowsEqual(List.of(List.of("0", "127.0.0.1:10911", "V4_9_4", "0.0", "0.0", "0", "0", "0", "0")), result);
+            var admin = admins.constructed().get(0);
+            verify(admin, never()).getAllSubscriptionGroup("127.0.0.1:10911", 3000L);
+            verify(admin, never()).fetchAllTopicList();
+            verify(admin).shutdown();
+        }
+    }
+
+    @Test
+    void collectConsumerSkipsBrokerStatsAndTopicQueries() throws Exception {
+        try (var admins = mockConstruction(DefaultMQAdminExt.class, (admin, context) -> {
+            when(admin.examineBrokerClusterInfo()).thenReturn(createSingleBrokerClusterInfo());
+            when(admin.fetchBrokerRuntimeStats(anyString())).thenThrow(new RuntimeException("stats unavailable"));
+            when(admin.getAllSubscriptionGroup("127.0.0.1:10911", 3000L))
+                    .thenReturn(createSubscriptionGroupWrapper("app-consumer-group"));
+            ConsumeStats consumeStats = new ConsumeStats();
+            consumeStats.setConsumeTps(12.5);
+            when(admin.examineConsumeStats("app-consumer-group")).thenReturn(consumeStats);
+        })) {
+            var result = collectMetrics("$.consumerInfoList.*", CONSUMER_FIELDS);
+
+            assertEquals(CollectRep.Code.SUCCESS, result.getCode());
+            assertRowsEqual(List.of(List.of("app-consumer-group", "0", CommonConstants.NULL_VALUE,
+                    CommonConstants.NULL_VALUE, "12.5", "0")), result);
+            var admin = admins.constructed().get(0);
+            verify(admin, never()).fetchBrokerRuntimeStats(anyString());
+            verify(admin, never()).fetchAllTopicList();
+            verify(admin).shutdown();
+        }
+    }
+
+    @Test
+    void collectCustomPathKeepsFullSnapshot() throws Exception {
+        try (var admins = mockConstruction(DefaultMQAdminExt.class, (admin, context) -> {
+            when(admin.examineBrokerClusterInfo()).thenReturn(createSingleBrokerClusterInfo());
+            when(admin.fetchBrokerRuntimeStats(anyString())).thenReturn(new KVTable());
+            when(admin.getAllSubscriptionGroup("127.0.0.1:10911", 3000L)).thenReturn(createSubscriptionGroupWrapper());
+            when(admin.fetchAllTopicList()).thenReturn(new TopicList());
+        })) {
+            var result = collectMetrics("$['clusterBrokerDataList'].*", List.of("address"));
+
+            assertEquals(CollectRep.Code.SUCCESS, result.getCode());
+            assertRowsEqual(List.of(List.of("127.0.0.1:10911")), result);
+            var admin = admins.constructed().get(0);
+            verify(admin).getAllSubscriptionGroup("127.0.0.1:10911", 3000L);
+            verify(admin).fetchAllTopicList();
+        }
+    }
+
+    @Test
+    void collectReportsRequiredQueryFailure() {
+        try (var admins = mockConstruction(DefaultMQAdminExt.class, (admin, context) -> {
+            when(admin.examineBrokerClusterInfo()).thenReturn(createSingleBrokerClusterInfo());
+            when(admin.fetchBrokerRuntimeStats(anyString())).thenThrow(new RuntimeException("stats unavailable"));
+        })) {
+            var result = collectMetrics("$.clusterBrokerDataList.*", CLUSTER_FIELDS);
+
+            assertEquals(CollectRep.Code.FAIL, result.getCode());
+            assertEquals("stats unavailable", result.getMsg());
+            assertEquals(0, result.getValuesCount());
+            verify(admins.constructed().get(0)).shutdown();
+        }
+    }
+
+    private CollectRep.MetricsData.Builder collectMetrics(String parseScript, List<String> aliasFields) {
+        RocketmqProtocol mq = RocketmqProtocol.builder().namesrvHost("127.0.0.1").namesrvPort("9876")
+                .parseScript(parseScript).build();
+        Metrics metrics = Metrics.builder().rocketmq(mq).aliasFields(aliasFields).build();
+        var result = CollectRep.MetricsData.newBuilder();
+        collect.collect(result, metrics);
+        return result;
     }
 
     @Test

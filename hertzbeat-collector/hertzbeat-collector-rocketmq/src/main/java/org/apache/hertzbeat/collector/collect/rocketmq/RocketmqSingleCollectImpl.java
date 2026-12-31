@@ -124,10 +124,10 @@ public class RocketmqSingleCollectImpl extends AbstractCollect {
             mqAdminExt = this.createMqAdminExt(metrics);
             mqAdminExt.start();
 
+            String parseScript = metrics.getRocketmq().getParseScript();
             RocketmqCollectData rocketmqCollectData = new RocketmqCollectData();
-            this.collectData(mqAdminExt, rocketmqCollectData);
-
-            this.fillBuilder(rocketmqCollectData, builder, metrics.getAliasFields(), metrics.getRocketmq().getParseScript());
+            this.collectData(mqAdminExt, rocketmqCollectData, parseScript);
+            this.fillBuilder(rocketmqCollectData, builder, metrics.getAliasFields(), parseScript);
 
         } catch (Exception e) {
             builder.setCode(CollectRep.Code.FAIL);
@@ -169,12 +169,20 @@ public class RocketmqSingleCollectImpl extends AbstractCollect {
      * collect rocketmq data
      * @param mqAdminExt          rocketmq rpc admin
      * @param rocketmqCollectData rocketmq data
+     * @param parseScript         JSON base path
      * @throws Exception when rpc error
      */
-    private void collectData(DefaultMQAdminExt mqAdminExt, RocketmqCollectData rocketmqCollectData) throws Exception {
-        this.collectClusterData(mqAdminExt, rocketmqCollectData);
-        this.collectConsumerData(mqAdminExt, rocketmqCollectData);
-        this.collectTopicData(mqAdminExt, rocketmqCollectData);
+    private void collectData(DefaultMQAdminExt mqAdminExt, RocketmqCollectData rocketmqCollectData, String parseScript) throws Exception {
+        switch (parseScript) {
+            case "$.clusterBrokerDataList.*" -> collectClusterData(mqAdminExt, rocketmqCollectData);
+            case "$.consumerInfoList.*" -> collectConsumerData(mqAdminExt, rocketmqCollectData);
+            case null, default -> {
+                // Custom JSONPath expressions may depend on more than one section of the snapshot.
+                collectClusterData(mqAdminExt, rocketmqCollectData);
+                collectConsumerData(mqAdminExt, rocketmqCollectData);
+                collectTopicData(mqAdminExt, rocketmqCollectData);
+            }
+        }
     }
 
     /**
