@@ -46,6 +46,7 @@ import org.apache.hertzbeat.common.util.JsonUtil;
 import org.apache.hertzbeat.manager.service.impl.MonitorServiceImpl;
 import org.apache.hertzbeat.manager.service.importtask.ImportTaskStatus;
 import org.apache.hertzbeat.manager.service.importtask.ImportTaskView;
+import org.apache.hertzbeat.manager.support.GlobalExceptionHandler;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -400,6 +401,32 @@ class MonitorsControllerTest {
 
         assertTrue(source.contains("@RequestParam(\"file\") MultipartFile file"),
                 "monitor import must bind the uploaded config through the explicit multipart `file` part");
+    }
+
+    @Test
+    void importMonitorsWithoutFilePartReturnsBadRequest() throws Exception {
+        mockMvcWithGlobalAdvice().perform(MockMvcRequestBuilders.multipart("/api/monitors/import"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value((int) CommonConstants.PARAM_INVALID_CODE))
+                .andExpect(jsonPath("$.msg").value("A multipart request with a 'file' part is required"));
+
+        verifyNoInteractions(monitorService);
+    }
+
+    @Test
+    void importMonitorsWithoutMultipartBodyReturnsBadRequest() throws Exception {
+        mockMvcWithGlobalAdvice().perform(MockMvcRequestBuilders.post("/api/monitors/import"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value((int) CommonConstants.PARAM_INVALID_CODE))
+                .andExpect(jsonPath("$.msg").value("A multipart request with a 'file' part is required"));
+
+        verifyNoInteractions(monitorService);
+    }
+
+    private MockMvc mockMvcWithGlobalAdvice() {
+        return MockMvcBuilders.standaloneSetup(monitorsController)
+                .setControllerAdvice(new GlobalExceptionHandler())
+                .build();
     }
 
     @Test
