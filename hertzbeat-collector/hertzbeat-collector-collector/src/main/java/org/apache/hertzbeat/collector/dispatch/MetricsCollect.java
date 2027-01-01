@@ -372,17 +372,20 @@ public class MetricsCollect implements Runnable, Comparable<MetricsCollect> {
                 }
 
                 Pair<String, String> unitPair = fieldUnitMap.get(realField);
+                String originUnit = unitPair == null ? null : unitPair.getLeft();
+                String targetUnit = unitPair == null ? null : unitPair.getRight();
                 if (aliasFieldUnit != null) {
                     if (unitPair != null) {
-                        unitPair.setLeft(aliasFieldUnit);
+                        originUnit = aliasFieldUnit;
                     } else if (field.getUnit() != null && !aliasFieldUnit.equalsIgnoreCase(field.getUnit())) {
-                        unitPair = Pair.of(aliasFieldUnit, field.getUnit());
+                        originUnit = aliasFieldUnit;
+                        targetUnit = field.getUnit();
                     }
                 }
-                if (value != null && unitPair != null) {
+                if (value != null && originUnit != null && targetUnit != null) {
                     for (UnitConvert unitConvert : unitConvertList) {
-                        if (unitConvert.checkUnit(unitPair.getLeft()) && unitConvert.checkUnit(unitPair.getRight())) {
-                            value = unitConvert.convert(value, unitPair.getLeft(), unitPair.getRight());
+                        if (unitConvert.checkUnit(originUnit) && unitConvert.checkUnit(targetUnit)) {
+                            value = unitConvert.convert(value, originUnit, targetUnit);
                         }
                     }
                 }
