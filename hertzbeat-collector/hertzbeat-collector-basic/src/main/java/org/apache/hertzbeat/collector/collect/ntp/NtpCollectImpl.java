@@ -127,8 +127,10 @@ public class NtpCollectImpl extends AbstractCollect {
         SimpleDateFormat simpleDateFormat = new SimpleDateFormat("yyyy/MM/dd HH:mm:ss");
         valueMap.put("time", Long.toString(timeStamp.getTime()));
         valueMap.put("date", simpleDateFormat.format(date));
-        valueMap.put("offset", Long.toString(timeInfo.getOffset()));
-        valueMap.put("delay", Long.toString(timeInfo.getDelay()));
+        Long offset = timeInfo.getOffset();
+        Long delay = timeInfo.getDelay();
+        valueMap.put("offset", offset == null ? CommonConstants.NULL_VALUE : offset.toString());
+        valueMap.put("delay", delay == null ? CommonConstants.NULL_VALUE : delay.toString());
         valueMap.put("version", Integer.toString(message.getVersion()));
         valueMap.put("mode", Integer.toString(message.getMode()));
         valueMap.put("stratum", Integer.toString(message.getStratum()));
