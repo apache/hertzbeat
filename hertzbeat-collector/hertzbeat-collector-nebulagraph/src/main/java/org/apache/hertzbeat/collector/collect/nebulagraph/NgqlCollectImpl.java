@@ -114,6 +114,7 @@ public class NgqlCollectImpl extends AbstractCollect {
             if (parts.length != 4) {
                 builder.setCode(CollectRep.Code.FAIL);
                 builder.setMsg("The command:[" + command + "] does not meet the requirements");
+                continue;
             }
             String fieldName = parts[0];
             String ngql = parts[1];
