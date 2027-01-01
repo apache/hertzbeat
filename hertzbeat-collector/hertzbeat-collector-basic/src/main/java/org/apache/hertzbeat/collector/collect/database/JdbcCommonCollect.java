@@ -605,7 +605,11 @@ public class JdbcCommonCollect extends AbstractCollect {
             }
             // Custom URLs must pass the same final safety check as assembled URLs.
             JdbcUrlSafetyUtil.requireSafeJdbcUrl(url);
-            return url;
+            if (!cleanedUrl.equals(url)) {
+                // Apply the final guard to the encoded URL that the driver will receive.
+                JdbcUrlSafetyUtil.requireSafeJdbcUrl(cleanedUrl);
+            }
+            return cleanedUrl;
         }
         assert jdbcProtocol.getPlatform() != null;
         // the database name is concatenated into the url below, so it must not carry url syntax
