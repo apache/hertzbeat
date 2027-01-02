@@ -122,6 +122,7 @@ describe('V2 start page', () => {
     expect(screen.getByRole('link', { name: 'checkout-api' })).toHaveAttribute('href', '/monitors/72');
     expect(screen.queryByRole('link', { name: /recent-4/ })).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: i18n.t('dashboard.v4.recent') }));
+    expect(screen.getByRole('heading', { name: i18n.t('dashboard.v4.recentQueries') })).toBeVisible();
     expect(screen.getByRole('link', { name: /recent-4/ })).toHaveAttribute(
       'href',
       '/explore?signal=metrics&savedView=4'

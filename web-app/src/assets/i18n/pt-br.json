@@ -2341,7 +2341,8 @@
   },
   "dashboard": {
     "v4": {
-      "recent": "Consultas salvas abertas recentemente",
+      "recent": "Recentes",
+      "recentQueries": "Consultas salvas abertas recentemente",
       "operations": "Visão geral de operações",
       "recentMonitors": "Monitores atualizados recentemente"
     },
