@@ -2341,7 +2341,8 @@
   },
   "dashboard": {
     "v4": {
-      "recent": "最近開いた保存済みクエリ",
+      "recent": "最近のアクセス",
+      "recentQueries": "最近開いた保存済みクエリ",
       "operations": "運用概要",
       "recentMonitors": "最近更新された監視"
     },

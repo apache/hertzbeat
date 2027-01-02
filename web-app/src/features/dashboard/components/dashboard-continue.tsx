@@ -32,7 +32,7 @@ export function DashboardContinue({ overview, directoryTarget, preview = false }
       <div className={styles.historyHeading}>
         <h3 id={titleId}>
           <HistoryOutlined aria-hidden="true" />
-          {t('dashboard.v2.continue')}
+          {preview ? t('dashboard.v2.continue') : t('dashboard.v4.recentQueries')}
         </h3>
         {empty && <p>{t('dashboard.v2.noContinue')}</p>}
         <Link to={directoryTarget}>{t('dashboard.v3.allQueries')}</Link>

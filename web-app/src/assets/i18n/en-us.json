@@ -2341,7 +2341,8 @@
   },
   "dashboard": {
     "v4": {
-      "recent": "Recently opened saved queries",
+      "recent": "Recent",
+      "recentQueries": "Recently opened saved queries",
       "operations": "Operations overview",
       "recentMonitors": "Recently updated monitors"
     },

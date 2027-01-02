@@ -2341,7 +2341,8 @@
   },
   "dashboard": {
     "v4": {
-      "recent": "最近打开的已保存查询",
+      "recent": "最近访问",
+      "recentQueries": "最近打开的已保存查询",
       "operations": "运维总览",
       "recentMonitors": "最近更新的监控"
     },
