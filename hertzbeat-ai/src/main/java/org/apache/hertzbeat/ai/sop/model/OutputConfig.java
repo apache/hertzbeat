@@ -17,6 +17,7 @@
 
 package org.apache.hertzbeat.ai.sop.model;
 
+import java.util.Locale;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -89,7 +90,7 @@ public class OutputConfig {
             return OutputType.SIMPLE;
         }
         try {
-            return OutputType.valueOf(type.toUpperCase());
+            return OutputType.valueOf(type.toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
             return OutputType.SIMPLE;
         }
