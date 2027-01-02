@@ -211,6 +211,57 @@ class JdbcCommonCollectTest {
     }
 
     @Test
+    void testConstructDatabaseUrlRejectsUrlSyntaxInHostAndPort() {
+        JdbcProtocol mysqlProtocol = JdbcProtocol.builder()
+                .platform("mysql")
+                .database("test")
+                .build();
+        String[] badHosts = {
+            "localhost:3306/other?sslMode=DISABLED#",
+            "localhost/other?allowPublicKeyRetrieval=true#",
+            "evil.example.com@localhost",
+            "localhost;encrypt=false",
+            "[127.0.0.1]",
+            "",
+            null
+        };
+        for (String badHost : badHosts) {
+            assertThrows(IllegalArgumentException.class,
+                    () -> constructDatabaseUrl(jdbcCommonCollect, mysqlProtocol, badHost, "3306"),
+                    "host should be rejected: " + badHost);
+        }
+        String[] badPorts = {
+            "3306/other?sslMode=DISABLED#",
+            "3306;encrypt=false",
+            "3306?useSSL=false#",
+            "abc",
+            "",
+            null
+        };
+        for (String badPort : badPorts) {
+            assertThrows(IllegalArgumentException.class,
+                    () -> constructDatabaseUrl(jdbcCommonCollect, mysqlProtocol, "localhost", badPort),
+                    "port should be rejected: " + badPort);
+        }
+    }
+
+    @Test
+    void testConstructDatabaseUrlAcceptsBracketedIpv6Host() throws Exception {
+        JdbcProtocol mysqlProtocol = JdbcProtocol.builder()
+                .platform("mysql")
+                .database("test")
+                .build();
+        assertEquals(
+                "jdbc:mysql://[::1]:3306/test?useUnicode=true&characterEncoding=utf-8&useSSL=false",
+                constructDatabaseUrl(jdbcCommonCollect, mysqlProtocol, "[::1]", "3306"));
+        assertEquals(
+                "jdbc:postgresql://[2001:db8::1]:5432/test",
+                constructDatabaseUrl(jdbcCommonCollect,
+                        JdbcProtocol.builder().platform("postgresql").database("test").build(),
+                        "[2001:db8::1]", "5432"));
+    }
+
+    @Test
     void testCloseConnectionWhenCreateStatementFails() throws Exception {
         String url = "jdbc:postgresql://localhost:5432/hertzbeat";
         String username = "root";
